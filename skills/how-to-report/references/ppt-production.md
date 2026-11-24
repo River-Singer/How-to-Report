@@ -75,3 +75,19 @@ inspect读取实际PPTX的画布、所有Theme色槽和字体、Slide/Master/Lay
 按任务需要在目标PowerPoint中修改文字、移动形状、修改图表数据或表格单元格，保存并重开确认。手工编辑后回读Theme及已命名对象，具体样式符合性按模板对照范围判断。实际视觉、编辑、内容审计和真人理解分别记录。
 
 原生PPT保留式编辑需要实际编辑能力、原件对照与对应操作验证。该SVG接口的结果覆盖本次结构SVG项目。失败时保留当前稿、参数和已有文件，按具体原因修复并继续。
+
+
+## 最终对象来源核对（静态 layout 首切片）
+
+正常 `ppt_runtime.py export` 现在同时准备 `<output>.final-binding.json`。
+`validation/ppt-export.json` 的 `final_binding` 记录其绝对路径、实际字节 SHA、合同和覆盖范围；该收据是本次发布完成标志。不能只看到 PPTX 或 map 文件就推断这组输出已完成。发生可捕获的发布失败时只回滚本次创建的文件，不覆盖已有文件；突然中断的候选须按收据与实际 hash 核实，不能自动视为当前。不要把最终 map 写回参与输入指纹的根 object-map。
+
+绑定链只解析 structured 中非背景静态 layout 对象：源 SVG 文件/元素/页 occurrence、转换原生 ID、真实 clone 和重编号、源删除、最终 part URI/ID 与所有引用 layout 的公开页。显示名不能用作身份。背景没有虚构 shape ID；master、placeholder、native 替换、overlay 和其他转换事件保持未覆盖/未决，不能据其 first ID 开放修改。嵌套原生组的 append 原语记录全部后代 ID，但公开 structured 固定 layout 输入目前仍只接受根原子。
+
+只读复核当前文件和映射：
+
+```text
+python <Skill>/scripts/ppt_runtime.py inspect <output.pptx> --binding <output.pptx.final-binding.json>
+```
+
+该检查核实际 PPTX hash、完整对象清单和已声明共享页范围；不认证外部修改过的 sidecar 来源，使用时仍须核 export 收据记录的 sidecar SHA。身份核对不等于操作许可、目标 PowerPoint 显示或编辑性通过，C3 生产接纳政策尚须另行实现。

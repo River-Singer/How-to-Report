@@ -29,7 +29,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "dd400609415a57b6c1303c48962353e4b606394453fd6038c9cfcc3838965282",
+      "sha256": "e6ccd9dea5aa714b842472f3485e1faf0ede6aceb49adf5834071f43d77e6d49",
       "origin": "How-to-Report component integration"
     },
     {
@@ -942,7 +942,7 @@
     },
     {
       "path": "scripts/svg_to_pptx/pptx_package/builder.py",
-      "sha256": "16cc5b7c1431785d96f97202fc1050118820390ab489670894900bafb7425ba2",
+      "sha256": "830d44db335ba855a6923445a3d705e5668942e119b1284e4037a2b8591d57b8",
       "source_path": "scripts/svg_to_pptx/pptx_package/builder.py",
       "source_sha256": "8f1a61e2a20cd1924c8801072d69ca889e5875ef083fac3f28e95c7f4ea42c80",
       "adapted": true
@@ -1072,6 +1072,11 @@
       "source_path": "scripts/visualization_catalog.py",
       "source_sha256": "5541602d797d50d0673ab903bddc5fbd174fa898d54161c605cec7d9777be6e0",
       "adapted": true
+    },
+    {
+      "path": "scripts/svg_to_pptx/pptx_package/final_binding.py",
+      "origin": "How-to-Report component integration",
+      "sha256": "bf06bf795feceb12fb59f075e7ae77558a659d7cd32a56592899c8c4d9e66ab3"
     }
   ],
   "adaptations": [
@@ -1142,6 +1147,14 @@
     {
       "path": "scripts/pptx_to_svg/preset_authoring.py",
       "change": "Accept source shape identity and scope as authored preset semantic metadata and carry them into the native geometry carrier, so computed preset surfaces retain editable connector endpoints. Source-to-output identity validation remains in the native converter."
+    },
+    {
+      "path": "scripts/svg_to_pptx/pptx_package/builder.py",
+      "change": "Return actual clone ID map, record verified structured promotion occurrences with source part/SVG identity, and expose postprocess events in conversion trace. Unmatched prototype carriers do not inherit mapped identity."
+    },
+    {
+      "path": "scripts/svg_to_pptx/pptx_package/final_binding.py",
+      "change": "New derivative final ZIP roster and explicit static-layout promotion reconciliation. Bind actual PPTX SHA and checked source snapshots; retain unresolved branches, shared slide scope and no host/editability claim."
     }
   ]
 }

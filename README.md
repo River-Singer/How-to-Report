@@ -12,6 +12,10 @@ AI 梳理内容与叙事 · Storybook 提供组件 · Engine 计算布局 · Aud
 
 How-to-Report 把汇报思考、PPT 制作和独立审查接成同一条工作流。输入 Word、已有数据或零散材料，先明确听众要理解什么，再安排叙事、选择图表和结构，调用引擎生成 **可编辑 PPTX**。后续修改内容时，保留来源和约束，重新计算页面并复核。
 
+也可以先独立研究业务。[Business Discovery](skills/business-discovery/SKILL.md) 以实践认识论、具体关系与历史条件理解业务，由 AI 自主选择调查和分析方法。默认向用户呈现本次分析路线：要形成哪些认识，它们如何前后依赖、并行、汇合，以及何处需要因新材料返回重研。暗线底稿保存每个环节的依据、所得、未知和修订，供需要时深入查看。路线由本次对象生成，不是固定流水线或事实—证据网络。哲学原理、分析方法、专业知识和本次背景各有责任；不按预写场景选择答案，也不启动后台 Agent。
+
+[0.13.0 开发候选说明](verification/0.13.0/README.md)记录本轮方法重构、分析图与验证边界。[0.12.0 工程记录](verification/0.12.0/README.md)保留独立包装、轻量状态和 PPT 对象来源链的历史证据；其工程通过不代表该版 BD 方法深度已被接受，也不替代新版模型行为验证。
+
 AI 负责内容判断、表达选型与设计意图；程序负责已支持组件的文字测量、容器布局、拓扑几何和导出。用自然语言决定“为什么这样讲”，用可重放的工程决定“这些东西怎样放得下”。
 
 ![PPT Storybook：检索可用于成稿的设计组合](docs/images/storybook-designed-compositions.png)
@@ -205,7 +209,7 @@ git clone https://github.com/River-Singer/How-to-Report.git
 - 独立审核需要宿主支持真实子agent/上下文隔离；无此能力可继续交工作稿，但不能把串行自评写成独立通过。
 - 字体、操作系统和渲染器不同可能改变换行与图形显示；最终应在实际演示环境确认。
 
-`skills/how-to-report/`和`skills/report-audit/`也可作为两个完整独立包安装。`skill-src/`是开发源码；只复制根 `SKILL.md` 无法获得完整能力。宿主是否自动发现Skill取决于其自身支持。[使用指南](docs/usage.md)说明内容任务的其他入口。
+`skills/business-discovery/`、`skills/how-to-report/`和`skills/report-audit/`也可作为三个完整独立包安装。`skill-src/`是开发源码；只复制根 `SKILL.md` 无法获得完整能力。宿主是否自动发现Skill取决于其自身支持。[使用指南](docs/usage.md)说明业务调查与内容任务的其他入口。
 
 ## 当前能力与边界
 

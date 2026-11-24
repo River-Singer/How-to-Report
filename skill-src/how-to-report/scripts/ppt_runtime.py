@@ -400,6 +400,9 @@ def export_project(project, output, tokens, notes=None):
     output = require_external_write(output)
     if output.exists():
         raise PptRuntimeError(f"output already exists: {output}")
+    binding_path = require_external_write(output.with_name(output.name + ".final-binding.json"))
+    if binding_path.exists():
+        raise PptRuntimeError(f"final binding already exists: {binding_path}")
     token_data = _read_tokens(tokens)
     note_data = _notes(root, notes)
     report_path = root / "validation" / "ppt-check.json"
@@ -423,12 +426,14 @@ def export_project(project, output, tokens, notes=None):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".htr-ppt-", dir=output.parent) as temporary:
         candidate = Path(temporary) / "result.pptx"
+        trace_path = Path(temporary) / "conversion.json"
+        binding_candidate = Path(temporary) / "final-binding.json"
         snapshot = _source_snapshot(root, Path(temporary) / "sources", current)
         ok = builder(_svg_files(snapshot), candidate, resource_root=snapshot,
                      verbose=False, transition=None, native_objects=True, notes=note_data,
                      theme_color_spec=color_spec, theme_font_spec=font_spec,
                      master_text_style_spec=text_style, expected_viewbox=f"0 0 {width:g} {height:g}",
-                     workers=1, primary_language="zh-CN")
+                     workers=1, primary_language="zh-CN", conversion_trace_path=trace_path)
         if not ok:
             raise PptRuntimeError("native PPTX compiler did not complete")
         inspection = inspect_pptx(candidate, token_data)
@@ -437,22 +442,50 @@ def export_project(project, output, tokens, notes=None):
         inspection["checked_inputs"] = {"sources": current, "tokens_sha256": _json_hash(token_data),
                                         "notes_sha256": _json_hash(note_data),
                                         "runtime_sha256": runtime_identity}
+        from svg_to_pptx.pptx_package.final_binding import build_final_binding, validate_final_binding
+        binding = build_final_binding(candidate, json.loads(trace_path.read_text(encoding="utf-8")),
+                                      inspection["checked_inputs"], snapshot)
+        validate_final_binding(candidate, binding)
+        _write_json(binding_candidate, binding)
+        inspection["final_binding"] = {
+            "path": str(binding_path),
+            "sha256": hashlib.sha256(binding_candidate.read_bytes()).hexdigest(),
+            "schema": binding["schema"], "scope": binding["scope"],
+            "resolved_promotions": len(binding["bindings"]),
+        }
         if current != _fingerprint(root, excluded=(Path(temporary),)):
             raise PptRuntimeError("project changed during export")
         if token_data != _read_tokens(tokens) or note_data != _notes(root, notes):
             raise PptRuntimeError("tokens or notes changed during export")
         if runtime_identity != _runtime_fingerprint():
             raise PptRuntimeError("PPT runtime changed during export")
-        _publish_candidate(candidate, output)
-        published_stat = output.stat()
+        # Prepare all bytes before publication. The receipt is the commit marker;
+        # files seen before it are candidates, not an admitted complete tuple.
+        published = []
         try:
+            for source, target in ((binding_candidate, binding_path), (candidate, output)):
+                _publish_candidate(source, target)
+                published.append((target, target.stat()))
             _write_json(root / "validation" / "ppt-export.json", inspection)
         except BaseException:
-            # Roll back only the artifact published by this call.
-            if output.exists() and os.path.samestat(published_stat, output.stat()):
-                output.unlink()
+            # Never remove a competing exporter/replacement file.
+            for target, identity in reversed(published):
+                if target.exists() and os.path.samestat(identity, target.stat()):
+                    target.unlink()
             raise
     return inspection
+
+
+def inspect_binding(pptx, binding_path):
+    """Read-only current package/map identity check, not an operation permit."""
+    _engine_modules()
+    from svg_to_pptx.pptx_package.final_binding import validate_final_binding
+    binding = json.loads(Path(binding_path).read_text(encoding="utf-8"))
+    validate_final_binding(pptx, binding)
+    return {"status": "pass", "scope": binding["scope"],
+            "artifact_sha256": binding["artifact_sha256"],
+            "resolved_promotions": len(binding["bindings"]),
+            "operation_support": "not_assessed", "host_render": "not_run"}
 
 
 def main(argv=None):
@@ -462,6 +495,8 @@ def main(argv=None):
         child = commands.add_parser(command)
         child.add_argument("target", type=Path)
         child.add_argument("--tokens", type=Path, required=command == "export")
+        if command == "inspect":
+            child.add_argument("--binding", type=Path)
         if command == "export":
             child.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -472,6 +507,8 @@ def main(argv=None):
             result = export_project(args.target, args.output, args.tokens)
         else:
             result = inspect_pptx(args.target, args.tokens)
+            if args.binding:
+                result["final_binding"] = inspect_binding(args.target, args.binding)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0 if result["status"] == "pass" else 1
     except (OSError, ValueError, RuntimeError, ImportError, BadZipFile, ET.ParseError) as exc:

@@ -16,6 +16,9 @@ import re
 import sys
 from urllib.parse import unquote, urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from discovery_graph import validate_record
+
 CONTRACT_VERSION = "0.1"
 MODES = {"create", "revise", "audit", "analyze-first"}
 WORK_STATES = {"in_progress", "completed", "blocked"}
@@ -47,6 +50,7 @@ class Validator:
         self.prerequisites = {}
         self.checks = {}
         self.run_id = None
+        self.bd = None
 
     def error(self, where, message):
         self.errors.append(f"{where}: {message}")
@@ -78,6 +82,9 @@ class Validator:
     def enum(self, value, choices, where):
         if not isinstance(value, str) or value not in choices:
             self.error(where, "expected one of " + ", ".join(sorted(choices)))
+
+    def read_bytes(self, path):
+        return path.read_bytes()
 
     def load(self, path, where):
         try:
@@ -167,13 +174,14 @@ class Validator:
                 if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
                     self.error(where + ".content_hash", "expected a SHA-256 hex digest")
                 elif path:
-                    actual = hashlib.sha256(path.read_bytes()).hexdigest()
+                    actual = hashlib.sha256(self.read_bytes(path)).hexdigest()
                     if actual != digest.lower():
                         self.error(where + ".content_hash", "local file bytes differ from declared hash")
 
     def read_semantic(self, data):
         data = self.mapping(data, "semantic.json")
         self.header(data, "semantic.json")
+        self.bd = self.mapping(data["bd"], "semantic.bd") if "bd" in data else None
         for i, value in enumerate(self.array(data.get("nodes"), "semantic.json.nodes")):
             where = f"semantic.json.nodes[{i}]"
             node = self.mapping(value, where)
@@ -202,6 +210,54 @@ class Validator:
                         self.error(where + ".verification_refs", f"duplicate check ID {check_id}")
                     seen_checks.add(check_id)
             self.nodes.append((key, node, where))
+
+    def check_bd(self, run):
+        """Optional continuation metadata, never a second selection/approval system."""
+        if self.bd is None:
+            return
+        bd = self.mapping(self.bd, "semantic.bd")
+        expected = {"version", "checkpoint", "owned_ids", "context_ref", "focus_refs", "next_refs", "change"}
+        if set(bd) != expected or bd.get("version") != "0.1":
+            self.error("semantic.bd", "unsupported BD metadata shape/version")
+        self.integer(bd.get("checkpoint"), "semantic.bd.checkpoint")
+        owned = self.array(bd.get("owned_ids"), "semantic.bd.owned_ids")
+        seen = set()
+        for identity in owned:
+            if self.string(identity, "semantic.bd.owned_ids"):
+                if identity in seen or not self.kinds.get(identity, "").startswith("semantic:"):
+                    self.error("semantic.bd.owned_ids", "duplicate or unknown semantic identity")
+                seen.add(identity)
+        selected = {}
+        state = run.get("version_state", {})
+        if isinstance(state, dict) and isinstance(state.get("selections", []), list):
+            for decision in state.get("selections", []):
+                target = decision.get("target") if isinstance(decision, dict) else None
+                if isinstance(target, dict) and isinstance(target.get("id"), str):
+                    selected[target["id"]] = target.get("revision")
+        def check(value, where, kind=None, active=False):
+            key = self.reference(value, where)
+            if key and key in self.objects:
+                if key[0] not in seen:
+                    self.error(where, "BD frontier must reference an owned semantic identity")
+                if kind and self.kinds.get(key[0]) != "semantic:" + kind:
+                    self.error(where, "expected " + kind + " node")
+                if active and key[0] in selected and selected[key[0]] != key[1]:
+                    self.error(where, "BD frontier conflicts with explicit version selection")
+            return key
+        check(bd.get("context_ref"), "semantic.bd.context_ref", "context", True)
+        for field in ("focus_refs", "next_refs"):
+            refs = set()
+            for i, value in enumerate(self.array(bd.get(field), "semantic.bd." + field)):
+                key = check(value, f"semantic.bd.{field}[{i}]", "obligation" if field == "next_refs" else None, True)
+                if key in refs:
+                    self.error("semantic.bd." + field, "duplicate frontier reference")
+                refs.add(key)
+        change = self.mapping(bd.get("change"), "semantic.bd.change")
+        if set(change) != {"reason", "changed_refs"}:
+            self.error("semantic.bd.change", "expected reason and changed_refs")
+        self.string(change.get("reason"), "semantic.bd.change.reason")
+        for i, value in enumerate(self.array(change.get("changed_refs"), "semantic.bd.change.changed_refs")):
+            check(value, f"semantic.bd.change.changed_refs[{i}]")
 
     def read_tasks(self, data):
         data = self.mapping(data, "tasks.json")
@@ -398,6 +454,10 @@ class Validator:
             path = self.file_ref(run["events_ref"], "run.json.events_ref")
             if path:
                 self.read_events(path)
+        self.check_bd(run)
+        for identity, node, where in self.nodes:
+            if "record" in node:
+                validate_record(self, node, identity, where)
         for key, where in self.pending_refs:
             if key not in self.objects:
                 self.error(where, f"unknown exact object version {key[0]}@{key[1]}")

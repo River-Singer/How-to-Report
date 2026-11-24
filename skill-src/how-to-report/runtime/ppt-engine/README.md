@@ -20,3 +20,14 @@ blank rows, line spacing, run formatting and the complete slot geometry.
 Install the dependencies in [requirements.txt](requirements.txt) for this
 production path. The component performs local checking and compilation. Native
 PowerPoint rendering/editing and audience review have separate evidence.
+
+
+Structured export records actual clone/renumber and shared layout promotion
+identities. The HTR wrapper reconciles these with the final ZIP and publishes
+`<output>.final-binding.json`, referenced by the export receipt. This first
+slice resolves non-background layout static promotions only. Conversion traces,
+master promotion, placeholders, native replacement and overlays do not acquire
+complete final identity merely because an ID or shape name matches. Full
+rosters are structural observations; target rendering and editing remain
+separate. The append primitive records nested native group IDs, while the
+current public structured SVG contract still requires fixed layout atoms.

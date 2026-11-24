@@ -991,7 +991,7 @@ def _append_shape_to_master(master_path: Path, elem: ET.Element) -> None:
     )
 
 
-def _append_shape_to_part(part_path: Path, elem: ET.Element) -> None:
+def _append_shape_to_part(part_path: Path, elem: ET.Element) -> dict[str, str]:
     """Append a top-level shape to a master/layout spTree with fresh ids."""
     tree = ET.parse(part_path)
     root = tree.getroot()
@@ -1004,9 +1004,14 @@ def _append_shape_to_part(part_path: Path, elem: ET.Element) -> None:
         if cnv.attrib.get("id", "").isdigit()
     ]
     clone = ET.fromstring(ET.tostring(elem, encoding="utf-8"))
+    originals = [cnv.get("id") for cnv in clone.iter(f"{{{PML_NS}}}cNvPr")]
+    if not originals or any(not value or not value.isdigit() for value in originals) or len(set(originals)) != len(originals):
+        raise TemplateStructureError("Cannot trace absent or duplicate source shape ids")
     _renumber_shape_ids(clone, max(existing_ids, default=1) + 1)
+    id_map = dict(zip(originals, (cnv.get("id") for cnv in clone.iter(f"{{{PML_NS}}}cNvPr"))))
     sp_tree.append(clone)
     _write_xml_tree(part_path, tree)
+    return id_map
 
 
 def _write_xml_tree(path: Path, tree: ET.ElementTree) -> None:
@@ -3607,6 +3612,7 @@ def _move_template_static_shape(
     target_rels_path: Path,
     slide_size_emu: tuple[int, int],
     public_slide_count: int | None = None,
+    postprocess_events: list[dict[str, Any]] | None = None,
 ) -> str | None:
     shapes = [_template_shape_for_item(state, item) for state in states]
     if any(shape is None for shape in shapes):
@@ -3668,7 +3674,34 @@ def _move_template_static_shape(
         target_rels_path,
     )
     _set_shape_name(target_shape, f"{item.element_id} {item.layer.title()}")
-    _append_shape_to_part(target_path, target_shape)
+    id_map = _append_shape_to_part(target_path, target_shape)
+    if postprocess_events is not None:
+        # Canonical equality above establishes the same XML topology. Match every
+        # cNvPr by its position in that verified tree, never by display name/ID.
+        target_ids = list(id_map.values())
+        occurrences = []
+        for state, shape in zip(states, resolved_shapes):
+            if not any(state is reference_state for reference_state, _ in reference):
+                # Unused prototype carriers may intentionally have different
+                # paint/topology. Their removal does not establish equivalence.
+                continue
+            source_ids = [cnv.get("id") for cnv in shape.iter(f"{{{PML_NS}}}cNvPr")]
+            if len(source_ids) != len(target_ids) or len(set(source_ids)) != len(source_ids):
+                raise TemplateStructureError("Cannot establish complete promoted group identity")
+            occurrences.append({
+                "slide_num": state.spec.slide_num,
+                "svg_path": str(state.spec.svg_path),
+                "svg_id": item.element_id,
+                "source_part": f"ppt/slides/slide{state.spec.slide_num}.xml",
+                "id_map": dict(zip(source_ids, target_ids)),
+            })
+        postprocess_events.append({
+            "action": "promote-shared", "layer": item.layer,
+            "svg_id": item.element_id,
+            "target_part": f"ppt/{target_path.parent.name}/{target_path.name}",
+            "target_ids": target_ids, "occurrences": occurrences,
+            "identity_scope": "shape-tree", "operation_support": "not_assessed",
+        })
     for state, shape in zip(states, resolved_shapes):
         _remove_template_shape(state, shape)
     return None
@@ -4266,6 +4299,7 @@ def _apply_explicit_layout_structure(
     use_layout_placeholder_frames: bool = False,
     public_slide_count: int | None = None,
     verbose: bool = False,
+    postprocess_events: list[dict[str, Any]] | None = None,
 ) -> tuple[
     dict[str, str | None],
     dict[str, tuple[str, ...]],
@@ -4305,6 +4339,7 @@ def _apply_explicit_layout_structure(
                 master_rels_path,
                 slide_size_emu,
                 public_slide_count=public_slide_count,
+                postprocess_events=postprocess_events,
             )
             if background_xml is not None:
                 expected_backgrounds[master_part] = background_xml
@@ -4358,6 +4393,7 @@ def _apply_explicit_layout_structure(
                     layout_path,
                     layout_rels_path,
                     slide_size_emu,
+                    postprocess_events=postprocess_events,
                 )
                 if background_xml is not None:
                     expected_backgrounds[layout_part] = background_xml
@@ -7431,6 +7467,7 @@ def create_pptx_with_native_svg(
             separators=(',', ':'),
         )
         animation_rng = random.Random(animation_seed)
+        postprocess_events: list[dict[str, Any]] = []
         conversion_trace: list[dict[str, Any]] | None = [] if conversion_trace_path else None
         structure_trace: list[dict[str, Any]] | None = (
             []
@@ -8425,6 +8462,7 @@ def create_pptx_with_native_svg(
                 use_layout_placeholder_frames=use_layout_placeholder_frames,
                 public_slide_count=public_slide_count,
                 verbose=verbose,
+                postprocess_events=postprocess_events,
             )
             if source_theme_xml_by_master is not None:
                 _install_source_themes_by_master(
@@ -8765,6 +8803,7 @@ def create_pptx_with_native_svg(
             payload = {
                 'output': str(output_path),
                 'slide_count': public_slide_count,
+                'postprocess_events': postprocess_events,
                 'project_contract': {
                     'mode': (
                         'strict-after-dangerous-normalization'

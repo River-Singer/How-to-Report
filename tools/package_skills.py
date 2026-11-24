@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build/check two self-contained Skills using Python 3.10+ standard library.
+"""Build/check three self-contained Skills using Python 3.10+ standard library.
 
 Static dependency checks cover Markdown inline/reference-definition links outside
 fenced code blocks. They do not prove arbitrary Python or host runtime behavior.
@@ -21,8 +21,8 @@ import tempfile
 from urllib.parse import unquote, urlsplit
 
 
-SKILLS = ("how-to-report", "report-audit")
-PACKAGE_VERSION = "0.11.7"
+SKILLS = ("how-to-report", "report-audit", "business-discovery")
+PACKAGE_VERSION = "0.13.0"
 CONTRACT_VERSION = "0.1"
 MANIFEST = "bundle-manifest.json"
 GENERATOR = "tools/package_skills.py"
