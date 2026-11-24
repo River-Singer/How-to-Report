@@ -175,7 +175,7 @@ class BuiltinRequestTests(unittest.TestCase):
         from report_ppt import load_template, validate_document
         root, catalog, _ = load_template()
         templates = [r for r in self.records if r["kind"] == "template"]
-        self.assertEqual(len(templates), 170)
+        self.assertEqual(len(templates), 137)
         for record in templates:
             with self.subTest(asset=record["id"]):
                 page = copy.deepcopy(record["invocation"]["request"]["pages"][0]["template"])
@@ -279,7 +279,7 @@ class BuiltinRequestTests(unittest.TestCase):
         from presentation_text_profile import describe_text_profile
         standard = describe_text_profile()
         with tempfile.TemporaryDirectory() as temp:
-            for identifier in ("template.parallel/columns-2", "template.source-circular/page-01"):
+            for identifier in ("template.parallel/columns-2", "template.source-circular/page-13"):
                 with self.subTest(asset=identifier):
                     record = next(r for r in self.records if r["id"] == identifier)
                     author = record["invocation"]["request"]

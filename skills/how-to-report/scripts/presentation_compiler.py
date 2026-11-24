@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+from xml.etree import ElementTree as ET
 
 from report_ppt import (DEFAULT_TEMPLATE, TemplateInputError, external_target, fingerprint,
                         load_template, read_json, render_page, validate_document as validate_template)
@@ -36,7 +37,9 @@ def _compiler_identity():
     names=("presentation_compiler.py","presentation_composition.py","presentation_svg.py","presentation_document.py","presentation_typography.py",
            "report_ppt.py","report_ppt_layouts.py","report_ppt_source.py",
            "presentation_library.py","presentation_recipes.py","presentation_visual_recipes.py","presentation_layout.py","presentation_topology.py","presentation_cycle_arrows.py","presentation_chart_assets.py","presentation_palette.py",
-           "presentation_content_diagnostics.py","presentation_text_profile.py")
+           "presentation_content_diagnostics.py","presentation_text_profile.py","presentation_preflight.py","presentation_grid_planner.py",
+           "presentation_designs.py","presentation_template_designs.py","presentation_source_designs.py",
+           "presentation_pagination.py","presentation_measurement.py","presentation_selection.py","presentation_layout_quality.py")
     directory=Path(__file__).resolve().parent
     return {name:hashlib.sha256((directory/name).read_bytes()).hexdigest() for name in names}
 
@@ -148,6 +151,13 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
     from presentation_palette import PALETTES, apply_palette
     palette_bytes = PALETTES.read_bytes()
     data_snapshots[PALETTES] = palette_bytes
+    from presentation_source_designs import POLICY as SOURCE_DESIGN_POLICY
+    policy_bytes = SOURCE_DESIGN_POLICY.read_bytes()
+    data_snapshots[SOURCE_DESIGN_POLICY] = policy_bytes
+    for replacement in json.loads(policy_bytes)["raster_replacements"].values():
+        if replacement.get("action") == "reviewed-vector":
+            resource = Path(__file__).resolve().parent.parent / replacement["path"]
+            data_snapshots[resource] = resource.read_bytes()
     if palette_id is not None:
         values = apply_palette(values, palette_id)
         snapshot = values.get("color", {}).get("palette")
@@ -156,12 +166,18 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
     recipe_schema = None
     page_usage = {}
     family_counts, variant_counts, component_counts = Counter(), Counter(), Counter()
+    chart_asset_counts, native_chart_counts = Counter(), Counter()
+    design_counts = Counter()
     kind_counts = Counter()
     for number_index,page in enumerate(data["pages"],1):
         expanded = None
         if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", page["id"]):
             raise TemplateInputError(f"{page['id']}: page ID must be a safe stable filename identifier")
         if page.get("kind","scene") == "template":
+            if geometry_policy == "computed":
+                from presentation_source_designs import _require_active
+                requested = page.get("template", {})
+                _require_active(f"design.{requested.get('family')}/{requested.get('variant')}")
             parameters=_template_parameters(page.get("template",{}),catalog,facts,f"pages.{number_index-1}.template")
             parameters.update({"id":page["id"],"notes":resolve_text(page.get("notes",""),facts)})
             wrapper={"schema_version":1,"template_id":catalog["template_id"],"pages":[parameters]}
@@ -170,6 +186,17 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             family_counts[valid["family"]] += 1
             variant_counts[f"{valid['family']}/{valid['variant']}"] += 1
             svg,mapping,assets=render_page(valid,catalog,values,root,number_index,assets_root)
+            # Templates expose text bindings rather than scene objects. Read the
+            # successfully emitted native-chart payloads to record actual usage.
+            for node in ET.fromstring(svg).iter():
+                if node.get("data-pptx-replace-with") != "chart":
+                    continue
+                metadata = node.find("{http://www.w3.org/2000/svg}metadata")
+                if metadata is not None and metadata.text:
+                    payload = json.loads(metadata.text)
+                    mapping.append({"page_id": page["id"], "svg_id": node.get("id"), "kind": "chart",
+                                    "chart_source": {"mode": "native", "chart_type": payload["type"],
+                                                     "editable_output": "native-chart-with-workbook"}})
         elif page.get("kind","scene") in {"scene", "layout"}:
             kind = page.get("kind", "scene")
             canvas = (values["canvas"]["width"], values["canvas"]["height"])
@@ -224,6 +251,36 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             component_counts.update(counts)
         else:
             raise TemplateInputError(f"{page['id']}: unsupported page kind")
+        chart_assets, native_charts = Counter(), Counter()
+        for mapped in mapping:
+            chart_source = mapped.get("chart_source", {})
+            if chart_source.get("mode") == "asset":
+                chart_assets[chart_source["asset_id"]] += 1
+            elif chart_source.get("mode") == "native":
+                native_charts[chart_source["chart_type"]] += 1
+        page_usage[page["id"]].update(chart_assets=dict(sorted(chart_assets.items())),
+                                     native_charts=dict(sorted(native_charts.items())))
+        designs, design_sources = Counter(), []
+        declared = page.get("template_design_source")
+        if isinstance(declared, dict) and isinstance(declared.get("id"), str):
+            designs[declared["id"]] += 1
+            design_sources.append({"node_id": page["id"], "scope": "page", **copy.deepcopy(declared)})
+        pending_layout = [page.get("layout", {})]
+        while pending_layout:
+            node = pending_layout.pop()
+            declared = node.get("metadata", {}).get("template_design_source") if isinstance(node.get("metadata", {}), dict) else None
+            if declared is None and isinstance(node.get("element"), dict):
+                metadata = node["element"].get("metadata", {})
+                declared = metadata.get("template_design_source") if isinstance(metadata, dict) else None
+            design_id = declared.get("id", declared.get("design_id")) if isinstance(declared, dict) else None
+            if isinstance(design_id, str):
+                designs[design_id] += 1
+                design_sources.append({"node_id": node.get("id"), "scope": "layout-block", **copy.deepcopy(declared)})
+            pending_layout.extend(node.get("children", []))
+        page_usage[page["id"]].update(template_designs=dict(sorted(designs.items())), template_design_sources=design_sources)
+        design_counts.update(designs)
+        chart_asset_counts.update(chart_assets)
+        native_chart_counts.update(native_charts)
         kind_counts[page_usage[page["id"]]["kind"]] += 1
         from presentation_text_profile import validate_profile_text_floor
         validate_profile_text_floor(data, page, svg, geometry_policy)
@@ -234,7 +291,12 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         rendered.append((page,svg,mapping,assets))
     asset_usage = {"scene_pages": kind_counts["scene"], "template_pages": kind_counts["template"],
                    "families": dict(sorted(family_counts.items())), "variants": dict(sorted(variant_counts.items())),
-                   "components": dict(sorted(component_counts.items()))}
+                   "components": dict(sorted(component_counts.items())),
+                   "chart_assets": dict(sorted(chart_asset_counts.items())),
+                   "native_charts": dict(sorted(native_chart_counts.items())),
+                   "template_designs": dict(sorted(design_counts.items())),
+                   "template_design_usage_scope": "declared derivation source of successfully rendered persistent pages/blocks; source content changes require design-compose or design-block again",
+                   "chart_usage_scope": "successfully rendered chart objects with chart_source mappings"}
     if kind_counts["layout"]:
         asset_usage["layout_pages"] = kind_counts["layout"]
     output.parent.mkdir(parents=True,exist_ok=True)

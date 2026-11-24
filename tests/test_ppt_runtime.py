@@ -334,7 +334,8 @@ class PptRuntimeTests(unittest.TestCase):
         shape = next(shape for shape in slide.findall("p:cSld/p:spTree/p:sp", runtime.NS)
                      if shape.find("p:nvSpPr/p:nvPr/p:ph", runtime.NS) is not None)
         self.assertEqual(len(shape.findall("p:txBody/a:p", runtime.NS)), 2)
-        self.assertEqual(shape.find(".//a:spcBef/a:spcPts", runtime.NS).get("val"), "1215")
+        self.assertEqual([n.get("val") for n in shape.findall(".//a:spcBef/a:spcPts", runtime.NS)], ["0", "1215"])
+        self.assertTrue(all(n.get("val") == "0" for n in shape.findall(".//a:spcAft/a:spcPts", runtime.NS)))
 
     def test_near_horizontal_gradient_wraps_full_turn_and_inspection_rejects_invalid_angle(self):
         from xml.etree import ElementTree as ET

@@ -10,12 +10,17 @@
 
 ## 浏览与取用
 
+派生设计的整页调用与多模块同页组合见[模板派生设计](ppt-template-designs.md)。目录默认优先展示当前137个派生设计；同源的137个原结构档案单独筛选，不重复计为独立设计。33个撤下设计及对应原结构资产已从安装包删除，历史备份不参与发现。日常汇报采用daily-report公开偏好，复杂大拓扑低优先；架构或营销任务可显式切换场景。
+
 ```text
-python <Skill>/scripts/report_engine.py storybook-export --catalog <native-catalog> --output <new-site>
+python <Skill>/scripts/report_engine.py storybook-export --output <new-site>
+# 需要合并已导入的原生资产时再加 --catalog <native-catalog>
 python <Skill>/scripts/report_engine.py catalog --catalog <native-catalog> --query <关键词>
 python <Skill>/scripts/report_engine.py catalog <asset-id> --catalog <native-catalog>
 python <Skill>/scripts/report_engine.py chart-assets --executable true
 python <Skill>/scripts/report_engine.py chart-assets <chart-id>
+python <Skill>/scripts/report_engine.py library --kind chart --executable true
+python <Skill>/scripts/report_engine.py library chart.column
 python <Skill>/scripts/report_engine.py library <template-or-component-id>
 ```
 
@@ -42,7 +47,7 @@ sources为列表或仅包含sources字段的对象，每项包含id、project和
 }
 ```
 
-位置、间距、缩放及多项网格由engine计算。原生资产以原稿几何和样式为基础，长文本、增删节点、跨组连接和不支持的高级对象按该资产合同处理，不能擅自补坐标。原稿渐变保留；新设计继续优先纯色。直接可编辑的文字槽位以`capabilities.text_slots`为准。
+位置、间距、缩放及多项网格由engine计算。原生资产以原稿几何和样式为基础，长文本、增删节点、跨组连接和不支持的高级对象按该资产合同处理，不能擅自补坐标。原样取用保留原稿渐变；进入新稿或美化派生设计时统一用本项目tokens覆盖设计样式，禁止渐变填充。直接可编辑的文字槽位以`capabilities.text_slots`为准。
 
 ## 图表参数
 
@@ -51,6 +56,10 @@ python <Skill>/scripts/report_engine.py chart-build --request <request.json> --o
 ```
 
 请求必须提供asset和data，可选options及palette_id。Storybook详情中的示例可编辑并下载；下载后运行显示的正常CLI命令，由engine重新校验与计算。网页当前图片是已生成的示例，修改输入不会让浏览器自行猜测图形或几何。
+
+混合页面使用详情中的“复制栅格块”或“下载栅格块”：它保留当前编辑的数据/options及显式aspect_ratio，直接插入grid-compose请求的`pages[].groups[].blocks`。块没有frame/height，不必先做独立整页chart story；每个块使用唯一ID，外层`brief.palette_id`统一配色。随后执行`grid-compose`得到持久layout作者稿，再正常computed构建。aspect_ratio只是作者尺寸约束，不是对所有图种及标签的自动测量保证。整页chart-build请求保持兼容。
+
+Storybook与library共用实时chart目录，不重复展示旧`chart-vocabulary.*`兼容词汇记录；真实绘制ID为`chart.*`。这些资产输出可编辑形状，数据变更后重新计算；只有原生chart_type入口生成带工作簿的Excel原生Chart。成功构建的对象映射及收据按`chart_source`、`chart_assets`、`native_charts`区分记录。
 
 全部词汇按FT九类收录，可执行状态来自当前实现；待实现图种不能提交生成。说明中分别给出数据形态、场景、禁用条件、编辑能力与限制。缺地图几何、期间、分母或分布明细时不能用占位图片伪装真实数据图表。
 

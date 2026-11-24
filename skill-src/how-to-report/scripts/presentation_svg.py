@@ -57,6 +57,7 @@ def scene_contracts():
         "shape":{"shape","frame","fill","stroke","stroke_width","rotation","d","rx"},
         "chart":{"frame","chart_type","categories","series","style","axes","show_legend","data_labels","plot_padding","hole_size","text_roles","asset","data","options"},
         "image":{"frame","path","fit","position","alt"},
+        "source-region":{"frame","design","content","field_roles"},
         "connector":{"from","to","from_port","to_port","stroke","stroke_width","preset","arrow"},
         "group":{"children"},
     }
@@ -129,7 +130,8 @@ class SceneRenderer:
         item = self.resolve_value(raw, self.facts)
         kind = item.get("type")
         handlers = {"text": self.text, "shape": self.shape, "chart": self.chart,
-                    "image": self.image, "connector": self.connector, "group": self.group}
+                    "image": self.image, "connector": self.connector, "group": self.group,
+                    "source-region": self.source_region}
         if kind not in handlers:
             raise TemplateInputError(f"{item['id']}: unsupported scene type {kind!r}")
         definition = scene_contracts()[kind]
@@ -147,6 +149,16 @@ class SceneRenderer:
         result.set("data-pptx-shape-name", item["id"])
         self.mapping.append({"author_id": item["id"], "page_id": self.page["id"], "svg_id": item["id"],
             "kind": kind, "frame": item.get("frame"), "source_shape_id": self.source_ids[item["id"]]})
+        if kind == "chart":
+            # Only successful rendering creates usage evidence. Asset chart labels
+            # do not identify an Excel-linked chart, even when their names match.
+            if "asset" in item:
+                from presentation_chart_assets import _id
+                self.mapping[-1]["chart_source"] = {"mode": "asset", "asset_id": "chart." + _id(item["asset"]),
+                                                    "editable_output": "engine-calculated-native-shapes"}
+            else:
+                self.mapping[-1]["chart_source"] = {"mode": "native", "chart_type": item.get("chart_type", "column"),
+                                                    "editable_output": "native-chart-with-workbook"}
         metadata = item.get("metadata", {})
         component_keys = ("component", "component_contract", "component_frame")
         if isinstance(metadata, dict) and all(key in metadata for key in component_keys):
@@ -155,6 +167,10 @@ class SceneRenderer:
 
     def identity(self, item):
         return {"id": item["id"], "data-pptx-shape-id": self.source_ids[item["id"]], "data-pptx-shape-scope": "slide"}
+
+    def source_region(self, item):
+        from presentation_source_designs import render_source_region
+        return render_source_region(self, item)
 
     def text(self, item):
         x, y, width, height = frame(item.get("frame"), item["id"], self.canvas)

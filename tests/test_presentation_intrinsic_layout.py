@@ -129,10 +129,11 @@ class IntrinsicLayoutTests(unittest.TestCase):
 
     def test_catalog_and_unsupported_intrinsic_are_explicit(self):
         self.assertIn("sizing", layout_catalog("leaf")["definitions"]["leaf"]["fields"])
-        self.assertEqual(component_catalog("progress-ring")["intrinsic_layout"]["supported"], ["progress-ring"])
+        self.assertEqual(set(component_catalog("progress-ring")["intrinsic_layout"]["supported"]),
+                         {"progress-ring", "partition", "comparison", "paragraph-flow", "evidence-map"})
         wrong = ring("a")
         wrong["element"]["component"] = "comparison"
-        with self.assertRaisesRegex(LayoutError, "progress-ring"):
+        with self.assertRaisesRegex(LayoutError, "unsupported component fields|missing component field"):
             self.solve({"id": "body", "type": "column", "children": [wrong]})
         wrong = ring("a")
         wrong["element"]["computed_layout_metrics"] = {}

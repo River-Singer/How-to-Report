@@ -13,6 +13,12 @@ from presentation_typography import STYLE_FIELDS, measure_text_block, resolve_te
 
 
 COMPONENTS = {
+    "source-region": {
+        "purpose": "Embed an imported source design as editable native atoms inside a computed parent frame.",
+        "required": ["design", "content"],
+        "optional": ["field_roles"],
+        "invariants": ["fixed source topology", "fonts retain declared role sizes", "text collision or insufficient parent frame rejects build"],
+    },
     "topology": {
         "purpose": "Compute editable tree, layered, radial, cycle and arch geometry; cycle arrow-ring provides thick curved stage arrows.",
         "required": ["layout", "nodes"],
@@ -68,6 +74,7 @@ STYLE_SOURCES = {
 }
 COMMON = {"id", "type", "component", "frame", "density", "metadata", "source_ref", "content_ref", "relation_ref", "role", "text_roles"}
 INTERNAL_LAYOUT = "computed_layout_metrics"
+INTRINSIC_COMPONENTS = {"progress-ring", "partition", "comparison", "paragraph-flow", "evidence-map"}
 TEXT_ROLES = {"label": "body", "value": "metric", "detail": "caption", "percent": "caption", "note": "caption"}
 
 
@@ -129,16 +136,16 @@ def component_catalog(name=None, tokens=None):
             "design_preferences": {"automatic_fill": "solid", "gradient": "lowest preference",
                                    "scope": "layout/topology defaults; no general design scoring optimizer"},
             "output": "native editable group with stable child IDs",
-            "intrinsic_layout": {"entry": "layout leaf sizing=intrinsic", "supported": ["progress-ring"],
-                                 "measure": "actual formatted value, label, denominator and detail; typography unchanged",
+            "intrinsic_layout": {"entry": "layout leaf sizing=intrinsic", "supported": sorted(INTRINSIC_COMPONENTS),
+                                 "measure": "actual allocated width; renderer text and spacing formulas including notes/runs; typography unchanged",
                                  "uniform": "grid uniform_components=true shares circle and text-slot geometry",
-                                 "other_components": "require existing explicit height/aspect/stretched allocation"},
+                                 "other_components": "unregistered intrinsic adapters require explicit height/aspect/stretched allocation"},
             "failure_behavior": "reject unsupported fields, capacity, invalid values, inconsistent totals and measured overflow without publishing",
             "measurement": "runtime DrawingML estimator; target rendering remains a separate check"}
 
 
 class Composition:
-    def __init__(self, item, facts, canvas, tokens=None):
+    def __init__(self, item, facts, canvas, tokens=None, *, measure=False, width=None):
         self.item, self.facts = item, facts
         self.identifier = item.get("id", "")
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.:-]*", str(self.identifier)):
@@ -153,7 +160,12 @@ class Composition:
         for key in definition["required"]:
             if key not in item:
                 raise TemplateInputError(f"{self.identifier}: missing component field {key}")
-        self.x, self.y, self.width, self.height = frame(item.get("frame"), self.identifier, canvas)
+        self.measuring = measure
+        self.required_content_height = 0
+        if measure:
+            self.x, self.y, self.width, self.height = 0, 0, width, 0
+        else:
+            self.x, self.y, self.width, self.height = frame(item.get("frame"), self.identifier, canvas)
         if tokens is None:
             _, _, tokens = load_template()
         defaults, self.palette = component_defaults(tokens)
@@ -186,14 +198,111 @@ class Composition:
         if not isinstance(item.get("metadata", {}), dict):
             raise TemplateInputError(f"{self.identifier}: metadata must be an object")
         self.wrap, self.baseline, _, _ = runtime_helpers()
+        if measure and width is None:
+            self.width = self.preferred_width()
+        if not isinstance(self.width, (int, float)) or isinstance(self.width, bool) or not math.isfinite(self.width) or self.width <= 0:
+            raise TemplateInputError(f"{self.identifier}: measurement width must be positive and finite")
+        self.minimum_width = self.preferred_width(minimum=True) if measure else 0
+        if measure and self.width < self.minimum_width - .01:
+            error = TemplateInputError(f"{self.identifier}: {self.kind} needs width {self.minimum_width:.3f}px, available {self.width:.3f}px")
+            error.diagnostic = {"code": "layout_overflow", "node_id": self.identifier, "axis": "x",
+                                "available": self.width, "required": self.minimum_width,
+                                "overflow_px": self.minimum_width-self.width, "unit": "px", "reason": str(error)}
+            raise error
+        self.note_height = 0
         self.content_bottom = self.y + self.height
         if "note" in item:
             note_height = self.text_height(item["note"], self.width, purpose="note")
-            self.content_bottom -= note_height + 16 * self.spacing
-            self.text("note", [self.x, self.content_bottom + 16 * self.spacing, self.width, note_height], item["note"],
-                      color=self.style["muted"], purpose="note")
-        if self.content_bottom <= self.y:
+            self.note_height = note_height + 16 * self.spacing
+            if measure or INTERNAL_LAYOUT in item:
+                # A bottom/middle anchor moves text within the enlarged note
+                # slot. Reserve any remaining visible descent outside that
+                # slot, rather than repeatedly increasing its anchored height.
+                from text_measure import text_box
+                note_style = self.resolve_component_style("note")
+                left, top, right, bottom = note_style["insets"]
+                layout = measure_text_block(resolve_text(item["note"], facts), self.width-left-right,
+                                            note_style, (self.wrap, self.baseline))
+                free = note_height-top-bottom-layout["height"]
+                offset = {"top": 0, "middle": free/2, "bottom": free}[note_style["vertical_anchor"]]
+                envelope = text_box(x=0, baseline_y=top+offset+layout["baselines"][-1],
+                                    size=note_style["font_size"], lines=1,
+                                    dy=note_style["font_size"]*note_style["line_height"],
+                                    width=max(layout["widths"], default=0), anchor="start")
+                self.note_height += max(0, envelope["bottom"]-note_height)
+            self.content_bottom -= self.note_height
+            if not measure:
+                self.text("note", [self.x, self.content_bottom + 16 * self.spacing, self.width, note_height], item["note"],
+                          color=self.style["muted"], purpose="note")
+        if not measure and self.content_bottom <= self.y:
             raise TemplateInputError(f"{self.identifier}: note leaves no component content area")
+
+    def require_content(self, height):
+        """One height formula serves measurement and rendering, including reserved notes."""
+        self.required_content_height = max(self.required_content_height, height)
+        if not self.measuring and height > self.content_bottom - self.y + .01:
+            required = height + self.note_height
+            error = TemplateInputError(f"{self.identifier}: {self.kind} needs {required:.3f}px, exceeds component height {self.height:.3f}px")
+            error.diagnostic = {"code": "layout_overflow", "node_id": self.identifier,
+                                "path": f"components.{self.identifier}", "axis": "y", "width": self.width,
+                                "required": required, "available": self.height,
+                                "overflow_px": max(0, required - self.height), "unit": "px",
+                                "reason": str(error), "constraint": "component_content_height"}
+            raise error
+
+    def preferred_width(self, *, minimum=False):
+        """Unwrapped text contributes to a preferred width; actual columns remeasure height."""
+        from text_measure import measure_text
+
+        def text_width(value, purpose="label", weight=None, style=None):
+            style = style or self.resolve_component_style(purpose, weight=weight)
+            lines = resolve_text(value, self.facts).split("\n")
+            if minimum:
+                units = [unit_width for line in lines for _, unit_width in self.wrap(
+                    line, size=style["font_size"], max_width=1, family=style["font_family"], weight=str(style["weight"]))[2]]
+                return max(units, default=0) + style["insets"][0] + style["insets"][2] + 2
+            return max((measure_text(line, size=style["font_size"], family=style["font_family"],
+                                     weight=str(style["weight"])) for line in lines), default=0) + style["insets"][0] + style["insets"][2] + 2
+
+        note = text_width(self.item["note"], "note") if "note" in self.item else 0
+        if self.kind == "paragraph-flow":
+            widths = []
+            for _, _, local, _, value, weight in self.paragraph_content():
+                widths.append(text_width(value, style={**local, "weight": weight}))
+            return max(note, max(widths) + self.text_styles["label"]["insets"][0] + self.text_styles["label"]["insets"][2])
+        if self.kind == "partition":
+            segments = self.items("segments")
+            total = self.quantity(self.item["total"], "total")
+            columns = []
+            for item in segments:
+                value = self.quantity(item["value"], item["id"] + ".value")
+                metric = text_width(self.value_text(value), "value", 700)
+                share = text_width(format(value / total, ".1%"), "percent") if total else 0
+                columns.append(max(text_width(item["label"]) + max(8, 12 * self.spacing),
+                                   metric + share + 8 * self.spacing if self.compact else max(metric, share),
+                                   text_width(item.get("detail", ""), "detail")))
+            return max(note, text_width(self.item.get("total_label", "")) / .55,
+                       text_width(self.value_text(total), "value", 700) / .4,
+                       max(columns) * len(columns) + 20 * self.spacing * (len(columns) - 1))
+        if self.kind == "comparison":
+            rows = self.items("rows")
+            values = {row["id"]: self.quantity(row["value"], row["id"] + ".value") for row in rows}
+            baseline = self.item.get("baseline_id")
+            widths = [note, 96 / (.4 if baseline is not None else .62)]
+            for row in rows:
+                widths.extend([text_width(row["label"]) / .22, text_width(self.value_text(values[row["id"]]), "value", 700) / .16,
+                               (text_width(row.get("detail", ""), "detail") + 16) / .78])
+                if baseline in values and row["id"] != baseline:
+                    widths.append(text_width(self.delta_text(values[row["id"]], values[baseline]), "detail", 700) / .22)
+            return max(widths)
+        if self.kind == "evidence-map":
+            gap, inset = 26 * self.spacing, 16 * (self.size / 22) * (.65 if self.compact else 1)
+            columns = self.item.get("columns", ["证据", "判断", "建议行动"])
+            widths = [text_width(title, weight=700) for title in columns]
+            widths.extend(text_width(row[key], weight=700 if key == "meaning" else 400) + 2 * inset
+                          for row in self.items("rows") for key in ("evidence", "meaning", "action"))
+            return max(note, max(widths) * 3 + 2 * gap)
+        raise TemplateInputError(f"{self.identifier}: unsupported width measurement")
 
     def child_id(self, suffix):
         return self.identifier + "--" + suffix
@@ -215,7 +324,13 @@ class Composition:
             layout = measure_text_block(resolve_text(value, self.facts), width - left - right, style, (self.wrap, self.baseline))
         except ValueError as exc:
             raise TemplateInputError(f"{self.identifier}: {exc}") from exc
-        return layout["height"] + top + bottom
+        height = layout["height"] + top + bottom
+        if purpose == "note" and (self.measuring or INTERNAL_LAYOUT in self.item):
+            from text_measure import text_box
+            envelope = text_box(x=0, baseline_y=top+layout["baselines"][-1], size=style["font_size"],
+                                lines=1, dy=style["font_size"]*style["line_height"], width=max(layout["widths"], default=0), anchor="start")
+            height = max(height, envelope["bottom"])
+        return height
 
     def text(self, suffix, bounds, value, *, size=None, color=None, weight=None, align=None, purpose=None):
         if purpose is None:
@@ -225,16 +340,14 @@ class Composition:
         self.children.append({"id": self.child_id(suffix), "type": "text", "frame": bounds,
                               "text": value, "role": self.text_roles[purpose], "style": style})
 
-    def paragraph_flow(self):
+    def paragraph_content(self):
+        """Validate and resolve the same paragraph/run inputs before any measurement."""
         paragraphs = self.item["paragraphs"]
         if not isinstance(paragraphs, list) or not 1 <= len(paragraphs) <= 20:
             raise TemplateInputError(f"{self.identifier}: paragraphs capacity is 1..20")
         style = self.text_styles["label"]
         if style["vertical_anchor"] != "top":
             raise TemplateInputError(f"{self.identifier}: paragraph-flow requires top vertical_anchor")
-        left, top, right, bottom = style["insets"]
-        width = self.width - left - right
-        cursor = self.y + top
         seen = set()
         for paragraph in paragraphs:
             if not isinstance(paragraph, dict) or set(paragraph) - {"id", "role", "text", "runs", "style"} or ("text" in paragraph) == ("runs" in paragraph):
@@ -258,13 +371,20 @@ class Composition:
                 raise TemplateInputError(f"{self.identifier}: paragraph runs require text and support weight/color")
             value = "".join(resolve_text(run["text"], self.facts) for run in runs)
             weights = [resolve_text_style(self.tokens, role, {"weight": run.get("weight", local["weight"])})["weight"] for run in runs]
-            layout = measure_text_block(value, width, {**local, "weight": max(weights)}, (self.wrap, self.baseline))
+            yield identifier, role, local, runs, value, max(weights)
+
+    def paragraph_flow(self):
+        style = self.text_styles["label"]
+        left, top, right, bottom = style["insets"]
+        width = self.width - left - right
+        cursor = self.y + top
+        for identifier, role, local, runs, value, weight in self.paragraph_content():
+            layout = measure_text_block(value, width, {**local, "weight": weight}, (self.wrap, self.baseline))
             height = layout["height"]
             self.children.append({"id": self.child_id(identifier), "type": "text", "role": role,
                                   "frame": [self.x + left, cursor, width, height], "runs": runs, "style": local})
             cursor += height + style["paragraph_gap"]
-        if cursor - style["paragraph_gap"] > self.y + self.height - bottom + .01:
-            raise TemplateInputError(f"{self.identifier}: measured paragraphs exceed component frame")
+        self.require_content(cursor - style["paragraph_gap"] - self.y + bottom)
 
     def shape(self, suffix, bounds, fill, *, stroke="none", shape="rect"):
         self.children.append({"id": self.child_id(suffix), "type": "shape", "frame": bounds,
@@ -361,8 +481,7 @@ class Composition:
                 self.text(item["id"] + "--detail", [left, top, column_width, detail_height], item["detail"],
                           size=self.detail_size, color=self.style["muted"])
                 top += detail_height
-            if top > self.content_bottom + .01:
-                raise TemplateInputError(f"{self.identifier}: partition labels exceed component height, enlarge frame or simplify content")
+            self.require_content(top - self.y)
 
     def comparison(self):
         rows = self.items("rows")
@@ -389,9 +508,8 @@ class Composition:
                 main = max(main, self.text_height(self.delta_text(by_id[row["id"]], by_id[baseline_id]), delta_width, self.detail_size, weight=700, purpose="detail"))
             detail = self.text_height(row["detail"], self.width - label_width - 16, self.detail_size, purpose="detail") + 8 * self.spacing if "detail" in row else 0
             heights.append(max(main, 30) + detail + bottom_gap)
-        if sum(heights) > self.content_bottom - self.y + .01:
-            raise TemplateInputError(f"{self.identifier}: comparison rows exceed component height, enlarge frame or simplify content")
-        free = self.content_bottom - self.y - sum(heights)
+        self.require_content(sum(heights))
+        free = 0 if self.measuring else max(0, self.content_bottom - self.y - sum(heights))
         row_gap = min(24 * self.spacing, free / (len(rows) - 1))
         top = self.y
         if baseline_id is not None:
@@ -435,9 +553,7 @@ class Composition:
                        for key in ("evidence", "meaning", "action")) + inset * 2 for row in rows]
         row_gap = 16 * self.spacing
         top = self.y + header_height + 14 * self.spacing
-        if top + sum(heights) + row_gap * (len(rows) - 1) > self.content_bottom + .01:
-            needed = top - self.y + sum(heights) + row_gap * (len(rows) - 1)
-            raise TemplateInputError(f"{self.identifier}: evidence-map rows need {needed:.1f}px, exceed component content height {self.content_bottom-self.y:.1f}px")
+        self.require_content(top - self.y + sum(heights) + row_gap * (len(rows) - 1))
         for row, height in zip(rows, heights):
             for index, key in enumerate(("evidence", "meaning", "action")):
                 left = self.x + index * (width + gap)
@@ -594,9 +710,45 @@ def ring_metrics_height(metrics):
 
 
 def measure_component_intrinsic(element, facts, tokens, width=None):
-    """Finite first adapter: progress-ring. No arbitrary component guesses."""
+    """Measure once at the allocated width using the renderer's own geometry formulas."""
+    if element.get("component") not in INTRINSIC_COMPONENTS:
+        raise TemplateInputError(f"intrinsic sizing supports {sorted(INTRINSIC_COMPONENTS)}")
     if element.get("component") != "progress-ring":
-        raise TemplateInputError("intrinsic sizing currently supports progress-ring only")
+        sample = {**copy.deepcopy(element), "id": element.get("id", "intrinsic-probe")}
+        sample.pop(INTERNAL_LAYOUT, None)
+        composition = Composition(sample, facts, None, tokens, measure=True, width=width)
+        getattr(composition, composition.kind.replace("-", "_"))()
+        height = composition.required_content_height + composition.note_height
+        # The runtime quality gate includes visible descent beyond the DrawingML
+        # advance box. Reserve it at the bottom without changing authored type.
+        from text_measure import text_box
+        bottom = 0
+        for child in composition.children:
+            if child.get("type") != "text":
+                continue
+            x, y, child_width, child_height = child["frame"]
+            style = child["style"]
+            value = child.get("text")
+            if value is None:
+                runs = child["runs"]
+                value = "".join(resolve_text(run["text"], facts) for run in runs)
+                style = {**style, "weight": max(resolve_text_style(tokens, child["role"], {"weight": run.get("weight", style["weight"])})["weight"] for run in runs)}
+            left, top, right, inset_bottom = style["insets"]
+            layout = measure_text_block(resolve_text(value, facts), child_width-left-right, style, (composition.wrap, composition.baseline))
+            free_height = child_height-top-inset_bottom-layout["height"]
+            offset = {"top": 0, "middle": free_height/2, "bottom": free_height}[style["vertical_anchor"]]
+            envelope = text_box(x=x+left, baseline_y=y+top+offset+layout["baselines"][-1], size=style["font_size"],
+                                lines=1, dy=style["font_size"]*style["line_height"], width=max(layout["widths"], default=0), anchor="start")
+            bottom = max(bottom, envelope["bottom"])
+        # Notes are positioned against the frame bottom; reserve their own terminal
+        # overhang in the note's measured slot as well (see text_height).
+        height = max(height, bottom + composition.note_height)
+        return {"component": composition.kind, "width": composition.width, "natural_height": height,
+                "minimum_height": height, "preferred_height": height, "maximum_height": None,
+                "minimum_width": composition.minimum_width, "preferred_width": composition.preferred_width(),
+                "measurement": "shared-renderer-formulas", "unit": "px",
+                "metrics": {"content_height": composition.required_content_height, "note_height": composition.note_height,
+                            "bottom_padding": max(0, height-composition.required_content_height-composition.note_height)}}
     sample = {**copy.deepcopy(element), "id": element.get("id", "intrinsic-probe"),
               "frame": [0, 0, width if width is not None else 1000000, 1000000]}
     sample.pop(INTERNAL_LAYOUT, None)
@@ -613,7 +765,12 @@ def expand_page(page, facts, canvas, tokens=None):
             if not isinstance(item, dict):
                 raise TemplateInputError("scene elements must be objects")
             if item.get("type") == "component":
-                if item.get("component") == "topology":
+                if item.get("component") == "source-region":
+                    lowered = copy.deepcopy(item)
+                    lowered.pop("component")
+                    lowered["type"] = "source-region"
+                    output.append(lowered)
+                elif item.get("component") == "topology":
                     from presentation_topology import lower_topology
                     lowered = lower_topology(item, facts, canvas, tokens)
                     output.append({**lowered, "children": expand(lowered.get("children", []))})

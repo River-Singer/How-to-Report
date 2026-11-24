@@ -1,0 +1,533 @@
+{
+  "grid_request_version": "0.1",
+  "project_id": "synthetic-grid-patterns",
+  "revision": 1,
+  "brief": {
+    "purpose": "Synthetic engineering examples, not business findings"
+  },
+  "facts": {
+    "scope": {
+      "value": "Synthetic data; retain scope and conditions."
+    }
+  },
+  "pages": [
+    {
+      "id": "g01",
+      "title": "G01 computed semantic grid",
+      "job": "Validate declared grouping, measured text and stable order.",
+      "source": "Synthetic engineering sample",
+      "patterns": [
+        "grid.G01"
+      ],
+      "groups": [
+        {
+          "id": "g01-group-1",
+          "role": "flow",
+          "blocks": [
+            {
+              "id": "g01-heading-1",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "flow 1"
+              }
+            },
+            {
+              "id": "g01-copy-1",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "g01-group-2",
+          "role": "flow",
+          "blocks": [
+            {
+              "id": "g01-heading-2",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "flow 2"
+              }
+            },
+            {
+              "id": "g01-copy-2",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "g02",
+      "title": "G02 computed semantic grid",
+      "job": "Validate declared grouping, measured text and stable order.",
+      "source": "Synthetic engineering sample",
+      "patterns": [
+        "grid.G02"
+      ],
+      "groups": [
+        {
+          "id": "g02-group-1",
+          "role": "peer",
+          "blocks": [
+            {
+              "id": "g02-heading-1",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "peer 1"
+              }
+            },
+            {
+              "id": "g02-copy-1",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "g02-group-2",
+          "role": "peer",
+          "blocks": [
+            {
+              "id": "g02-heading-2",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "peer 2"
+              }
+            },
+            {
+              "id": "g02-copy-2",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "g03",
+      "title": "G03 computed semantic grid",
+      "job": "Validate declared grouping, measured text and stable order.",
+      "source": "Synthetic engineering sample",
+      "patterns": [
+        "grid.G03"
+      ],
+      "groups": [
+        {
+          "id": "g03-group-1",
+          "role": "primary",
+          "blocks": [
+            {
+              "id": "g03-heading-1",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "primary 1"
+              }
+            },
+            {
+              "id": "g03-copy-1",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "g03-group-2",
+          "role": "supporting",
+          "blocks": [
+            {
+              "id": "g03-heading-2",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "supporting 2"
+              }
+            },
+            {
+              "id": "g03-copy-2",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "g04",
+      "title": "G04 computed semantic grid",
+      "job": "Validate declared grouping, measured text and stable order.",
+      "source": "Synthetic engineering sample",
+      "patterns": [
+        "grid.G04"
+      ],
+      "groups": [
+        {
+          "id": "g04-group-1",
+          "role": "supporting",
+          "blocks": [
+            {
+              "id": "g04-heading-1",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "supporting 1"
+              }
+            },
+            {
+              "id": "g04-copy-1",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "g04-group-2",
+          "role": "primary",
+          "blocks": [
+            {
+              "id": "g04-heading-2",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "primary 2"
+              }
+            },
+            {
+              "id": "g04-copy-2",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "g06",
+      "title": "G06 computed semantic grid",
+      "job": "Validate declared grouping, measured text and stable order.",
+      "source": "Synthetic engineering sample",
+      "patterns": [
+        "grid.G06"
+      ],
+      "groups": [
+        {
+          "id": "g06-group-1",
+          "role": "peer",
+          "blocks": [
+            {
+              "id": "g06-heading-1",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "peer 1"
+              }
+            },
+            {
+              "id": "g06-copy-1",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "g06-group-2",
+          "role": "peer",
+          "blocks": [
+            {
+              "id": "g06-heading-2",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "peer 2"
+              }
+            },
+            {
+              "id": "g06-copy-2",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "g06-group-3",
+          "role": "peer",
+          "blocks": [
+            {
+              "id": "g06-heading-3",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "peer 3"
+              }
+            },
+            {
+              "id": "g06-copy-3",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "g06-group-4",
+          "role": "peer",
+          "blocks": [
+            {
+              "id": "g06-heading-4",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "peer 4"
+              }
+            },
+            {
+              "id": "g06-copy-4",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "g07",
+      "title": "G07 computed semantic grid",
+      "job": "Validate declared grouping, measured text and stable order.",
+      "source": "Synthetic engineering sample",
+      "patterns": [
+        "grid.G07"
+      ],
+      "groups": [
+        {
+          "id": "g07-group-1",
+          "role": "lead",
+          "blocks": [
+            {
+              "id": "g07-heading-1",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "lead 1"
+              }
+            },
+            {
+              "id": "g07-copy-1",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "g07-group-2",
+          "role": "supporting",
+          "blocks": [
+            {
+              "id": "g07-heading-2",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "supporting 2"
+              }
+            },
+            {
+              "id": "g07-copy-2",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "g07-group-3",
+          "role": "supporting",
+          "blocks": [
+            {
+              "id": "g07-heading-3",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "supporting 3"
+              }
+            },
+            {
+              "id": "g07-copy-3",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "g10",
+      "title": "G10 computed semantic grid",
+      "job": "Validate declared grouping, measured text and stable order.",
+      "source": "Synthetic engineering sample",
+      "patterns": [
+        "grid.G10"
+      ],
+      "groups": [
+        {
+          "id": "g10-group-1",
+          "role": "flow",
+          "blocks": [
+            {
+              "id": "g10-heading-1",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "flow 1"
+              }
+            },
+            {
+              "id": "g10-copy-1",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "g10-group-2",
+          "role": "peer",
+          "blocks": [
+            {
+              "id": "g10-heading-2",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "peer 2"
+              }
+            },
+            {
+              "id": "g10-copy-2",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "g10-group-3",
+          "role": "peer",
+          "blocks": [
+            {
+              "id": "g10-heading-3",
+              "element": {
+                "type": "text",
+                "role": "heading",
+                "text": "peer 3"
+              }
+            },
+            {
+              "id": "g10-copy-3",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": {
+                  "ref": "scope"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "bands": [
+        [
+          "g10-group-1"
+        ],
+        [
+          "g10-group-2",
+          "g10-group-3"
+        ]
+      ]
+    }
+  ]
+}

@@ -12,6 +12,8 @@ sys.path.insert(0, str(ROOT / "skill-src/how-to-report/scripts"))
 
 from presentation_storybook import _builtin_records, build_storybook
 from report_ppt import DEFAULT_TEMPLATE
+from presentation_source_designs import withdrawn_source_designs
+ACTIVE_TEMPLATE_COUNT = 170 - len(withdrawn_source_designs())
 
 
 @unittest.skipUnless(importlib.util.find_spec("playwright"), "Playwright is required for actual browser search")
@@ -21,7 +23,7 @@ class StorybookSearchTests(unittest.TestCase):
         expected = {"editorial-pillars", "stage-ribbon", "capability-platform"}
         records = list(_builtin_records(DEFAULT_TEMPLATE))
         self.assertEqual(sum(r.get("presentation_role") == "designed-composition" for r in records), 3)
-        self.assertEqual(sum(r.get("presentation_role") == "structural-template" for r in records), 170)
+        self.assertEqual(sum(r.get("presentation_role") == "structural-template" for r in records), ACTIVE_TEMPLATE_COUNT)
         self.assertTrue(any(r["kind"] == "icon" for r in records))
         self.assertTrue(any(r["kind"] == "chart" for r in records))
         with tempfile.TemporaryDirectory(prefix="storybook-search-") as temporary:
@@ -34,6 +36,22 @@ class StorybookSearchTests(unittest.TestCase):
                 try:
                     page = browser.new_page()
                     page.goto((output / "index.html").as_uri(), wait_until="networkidle")
+                    expect(page.locator("#cards article.card").first).to_contain_text("可用设计")
+                    expect(page.locator("#inventory-note")).to_contain_text("不重复算独立设计")
+                    page.locator("#search").fill("design.parallel/columns-2")
+                    expect(page.locator("#results")).to_have_text(re.compile(r"^找到 1 项"))
+                    expect(page.locator("#cards")).to_contain_text("template.parallel/columns-2")
+                    page.locator("#cards").get_by_role("button", name="查看详情").click()
+                    expect(page.locator("#command")).to_contain_text("design-compose")
+                    expect(page.locator("#command")).to_contain_text("design-block")
+                    expect(page.get_by_role("button", name="下载模块请求")).to_be_visible()
+                    page.locator("#close-detail").click()
+                    page.locator("#search").fill("design.source-house/page-01")
+                    expect(page.locator("#results")).to_have_text(re.compile(r"^找到 1 项"))
+                    expect(page.locator("#cards")).to_contain_text("template.source-house/page-01")
+                    page.locator("#cards").get_by_role("button", name="查看详情").click()
+                    expect(page.locator("#command")).to_contain_text("--template derived-template build")
+                    page.locator("#close-detail").click()
                     page.locator("#search").fill("DESIGNED-COMPOSITION")
                     expect(page.locator("#results")).to_have_text(re.compile(r"^找到 3 项"))
                     self.assertEqual(page.locator("#cards article.card").count(), 3)
@@ -47,7 +65,7 @@ class StorybookSearchTests(unittest.TestCase):
                         page.locator("#close-detail").click()
                     self.assertEqual(found, expected)
                     page.locator("#search").fill("structural-template")
-                    expect(page.locator("#results")).to_have_text(re.compile(r"^找到 170 项"))
+                    expect(page.locator("#results")).to_have_text(re.compile(rf"^找到 {ACTIVE_TEMPLATE_COUNT} 项"))
                     self.assertEqual(page.locator("#cards article.card").count(), 24)
                     # The narrow index must retain useful selection guidance too.
                     selected = next(r for r in records if r.get("presentation_role") == "designed-composition")
@@ -55,7 +73,7 @@ class StorybookSearchTests(unittest.TestCase):
                     page.locator("#search").fill(guidance)
                     expect(page.locator("#results")).to_have_text(re.compile(r"^找到 3 项"))
                     page.locator("#search").fill("结构基础候选")
-                    expect(page.locator("#results")).to_have_text(re.compile(r"^找到 170 项"))
+                    expect(page.locator("#results")).to_have_text(re.compile(rf"^找到 {ACTIVE_TEMPLATE_COUNT} 项"))
                     page.locator("#search").fill("no-such-design-role-0116")
                     expect(page.locator("#results")).to_have_text(re.compile(r"^找到 0 项"))
                     self.assertEqual(page.locator("#cards article.card").count(), 0)

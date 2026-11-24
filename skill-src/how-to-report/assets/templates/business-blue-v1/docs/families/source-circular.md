@@ -60,19 +60,6 @@ content按以下schema提供，所有可见文字均为输入或明确派生显�
 
 diagramCompact为14px、diagramMicro为12px，限密集体系总览或附录的局部标签。关键判断使用全局标题和正常正文字阶。源图的所有文本框各有独立字段，实际输入同时接受长度和字体框体测量。
 
-### page-01
-
-蓝色几何装饰封面，中央叠片标题框
-
-Layout为`source-circular-01`，原型为`templates/prototypes/source-circular-01.svg`。
-
-| 字段或派生文字 | 最短 | 最长 | 字阶 | 框体px |
-|---|---:|---:|---|---|
-| title | 2 | 32 | title | [48, 24, 1184, 48] |
-| section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
-| source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
-| page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| nodes.shape_38 | 1 | 172 | heading | [363.2913, 299.3587, 553.4247, 163.504] |
 ### page-02
 
 半圆同心3层；中心运营、内层人货场、中层6步触点与定向箭头、外层3价值；下沿有意裁圆
@@ -199,50 +186,6 @@ Layout为`source-circular-05`，原型为`templates/prototypes/source-circular-0
 | nodes.shape_53 | 1 | 16 | diagramCompact | [434.3293, 270.6193, 53.438, 40.282] |
 | nodes.shape_54 | 1 | 14 | diagramCompact | [551.8093, 228.4747, 45.7527, 40.282] |
 | nodes.shape_55 | 1 | 16 | diagramCompact | [679.402, 228.4747, 51.832, 40.282] |
-### page-06
-
-中心品牌；左右物理/数字触点两圈及列表；内体验闭环，外品牌印迹弧；对角分区
-
-Layout为`source-circular-06`，原型为`templates/prototypes/source-circular-06.svg`。
-
-| 字段或派生文字 | 最短 | 最长 | 字阶 | 框体px |
-|---|---:|---:|---|---|
-| title | 2 | 32 | title | [48, 24, 1184, 48] |
-| section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
-| source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
-| page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| nodes.shape_65 | 1 | 40 | diagramMicro | [217.006, 322.1653, 28.4387, 123.904] |
-| nodes.shape_66 | 1 | 14 | diagramMicro | [287.362, 351.4253, 77.066, 18.9567] |
-| nodes.shape_67 | 1 | 40 | diagramMicro | [1034.5553, 322.774, 28.4387, 123.904] |
-| nodes.shape_68 | 1 | 14 | diagramMicro | [287.362, 375.6473, 77.066, 18.9567] |
-| nodes.shape_69 | 1 | 14 | diagramMicro | [287.362, 399.8693, 77.066, 18.9567] |
-| nodes.shape_70 | 1 | 14 | diagramMicro | [377.4887, 336.7293, 80.4907, 18.9567] |
-| nodes.shape_71 | 1 | 14 | diagramMicro | [377.4887, 360.57, 80.4907, 18.9567] |
-| nodes.shape_72 | 1 | 14 | diagramMicro | [377.4887, 384.4107, 80.4907, 18.9567] |
-| nodes.shape_73 | 1 | 14 | diagramMicro | [377.4887, 408.2513, 80.4907, 18.9567] |
-| nodes.shape_74 | 1 | 18 | diagramMicro | [825.02, 330.9727, 99.0587, 18.9567] |
-| nodes.shape_75 | 1 | 18 | diagramMicro | [825.02, 353.7133, 99.0587, 18.9567] |
-| nodes.shape_76 | 1 | 18 | diagramMicro | [825.02, 376.4613, 99.0587, 18.9567] |
-| nodes.shape_77 | 1 | 18 | diagramMicro | [825.02, 399.202, 99.0587, 18.9567] |
-| nodes.shape_78 | 1 | 18 | diagramMicro | [825.02, 421.9427, 99.0587, 18.9567] |
-| nodes.shape_79 | 1 | 13 | diagramMicro | [927.8773, 338.7827, 71.368, 18.9567] |
-| nodes.shape_80 | 1 | 13 | diagramMicro | [927.8773, 361.5307, 71.368, 18.9567] |
-| nodes.shape_81 | 1 | 13 | diagramMicro | [927.8773, 384.2713, 71.368, 18.9567] |
-| nodes.shape_82 | 1 | 13 | diagramMicro | [927.8773, 407.012, 71.368, 18.9567] |
-| nodes.shape_84 | 1 | 13 | diagramCompact | [470.754, 379.336, 83.666, 23.694] |
-| nodes.shape_85 | 1 | 15 | diagramMicro | [470.754, 367.6907, 83.666, 15.4] |
-| nodes.shape_86 | 1 | 13 | diagramCompact | [734.4167, 379.336, 83.666, 23.694] |
-| nodes.shape_87 | 1 | 15 | diagramMicro | [734.4167, 367.6907, 83.666, 15.4] |
-| nodes.shape_88 | 1 | 13 | diagramCompact | [598.596, 363.804, 83.666, 23.694] |
-| nodes.shape_89 | 1 | 15 | diagramMicro | [598.596, 382.966, 83.666, 15.4] |
-| nodes.shape_90 | 1 | 13 | diagramCompact | [598.596, 218.12, 83.666, 23.694] |
-| nodes.shape_91 | 1 | 20 | diagramMicro | [517.9293, 189.9967, 27.2507, 61.842] |
-| nodes.shape_92 | 1 | 20 | diagramMicro | [734.358, 192.7687, 27.2507, 61.842] |
-| nodes.shape_93 | 1 | 20 | diagramMicro | [490.6713, 499.4193, 27.2507, 61.842] |
-| nodes.shape_94 | 1 | 20 | diagramMicro | [550.988, 533.754, 27.2507, 61.842] |
-| nodes.shape_95 | 1 | 20 | diagramMicro | [626.8073, 551.9407, 27.2507, 61.842] |
-| nodes.shape_96 | 1 | 20 | diagramMicro | [709.278, 535.0447, 27.2507, 61.842] |
-| nodes.shape_97 | 1 | 20 | diagramMicro | [765.4953, 501.6487, 27.2507, 61.842] |
 ### page-07
 
 中心球体、内外3环轨道、10个功能图标球与大小节点
@@ -268,78 +211,6 @@ Layout为`source-circular-07`，原型为`templates/prototypes/source-circular-0
 | nodes.shape_69 | 1 | 16 | diagramMicro | [229.3883, 525.5903, 88.0, 15.0] |
 | nodes.shape_70 | 1 | 16 | diagramMicro | [318.3637, 444.887, 88.0, 15.0] |
 | nodes.shape_71 | 1 | 16 | diagramMicro | [248.3963, 333.6623, 88.0, 15.0] |
-### page-08
-
-扇形同心层，从职业角色→岗位领域→趋势→5推荐功能；两侧径向上箭头
-
-Layout为`source-circular-08`，原型为`templates/prototypes/source-circular-08.svg`。
-
-| 字段或派生文字 | 最短 | 最长 | 字阶 | 框体px |
-|---|---:|---:|---|---|
-| title | 2 | 32 | title | [48, 24, 1184, 48] |
-| section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
-| source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
-| page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| nodes.shape_84 | 1 | 2340 | compactBody | [53.7776, 174.2324, 1174.1486, 473.7676] |
-| nodes.shape_159 | 1 | 12 | diagramCompact | [453.7226, 610.2839, 76.5453, 24.8986] |
-| nodes.shape_160 | 1 | 12 | diagramCompact | [488.3821, 556.8648, 76.5453, 24.8986] |
-| nodes.shape_161 | 1 | 12 | diagramCompact | [547.786, 512.4531, 76.5453, 24.8986] |
-| nodes.shape_162 | 1 | 12 | diagramCompact | [655.1978, 512.085, 76.5453, 24.8986] |
-| nodes.shape_163 | 1 | 12 | diagramCompact | [722.8299, 555.4178, 76.5453, 24.8986] |
-| nodes.shape_164 | 1 | 12 | diagramCompact | [755.6742, 606.4737, 76.5453, 24.8986] |
-| nodes.shape_165 | 1 | 12 | diagramCompact | [603.6024, 461.5514, 76.5453, 24.8986] |
-| nodes.shape_166 | 1 | 12 | diagramCompact | [602.4466, 581.3268, 76.5453, 24.8986] |
-| nodes.shape_167 | 1 | 12 | diagramCompact | [599.5526, 329.1554, 76.5453, 24.8986] |
-| nodes.shape_168 | 1 | 6 | compactBody | [459.699, 436.7127, 55.7907, 30.4298] |
-| nodes.shape_169 | 1 | 6 | compactBody | [520.7725, 395.0408, 55.7907, 30.4298] |
-| nodes.shape_170 | 1 | 6 | compactBody | [608.1061, 379.629, 55.7907, 30.4298] |
-| nodes.shape_171 | 1 | 6 | compactBody | [693.7273, 395.0408, 55.7907, 30.4298] |
-| nodes.shape_172 | 1 | 6 | compactBody | [757.6606, 436.7127, 55.7907, 30.4298] |
-| nodes.shape_173 | 1 | 12 | diagramMicro | [357.4673, 339.31, 67.3239, 22.1331] |
-| nodes.shape_174 | 1 | 12 | diagramMicro | [476.1211, 279.8804, 67.3239, 22.1331] |
-| nodes.shape_175 | 1 | 12 | diagramMicro | [604.3388, 253.569, 67.3239, 22.1331] |
-| nodes.shape_176 | 1 | 12 | diagramMicro | [729.5169, 279.5465, 67.3239, 22.1331] |
-| nodes.shape_177 | 1 | 12 | diagramMicro | [847.9395, 338.7364, 67.3239, 22.1331] |
-| nodes.shape_178 | 1 | 14 | compactBody | [572.9073, 137.9034, 134.1855, 30.4298] |
-### page-09
-
-中心主题，3同心圆环上散布6重点词与约20联想词，无箭头
-
-Layout为`source-circular-09`，原型为`templates/prototypes/source-circular-09.svg`。
-
-| 字段或派生文字 | 最短 | 最长 | 字阶 | 框体px |
-|---|---:|---:|---|---|
-| title | 2 | 32 | title | [48, 24, 1184, 48] |
-| section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
-| source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
-| page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| nodes.shape_14 | 1 | 63 | diagramMicro | [339.8906, 199.6033, 340.4867, 20.1447] |
-| nodes.shape_15 | 1 | 19 | caption | [575.1806, 408.112, 137.3827, 28.4387] |
-| nodes.shape_16 | 1 | 25 | diagramMicro | [575.1806, 433.1553, 137.3827, 20.1447] |
-| nodes.shape_22 | 1 | 9 | diagramCompact | [482.4433, 329.506, 58.234, 23.694] |
-| nodes.shape_23 | 1 | 9 | diagramCompact | [444.86, 464.564, 58.234, 23.694] |
-| nodes.shape_24 | 1 | 9 | diagramCompact | [553.914, 514.5993, 58.234, 23.694] |
-| nodes.shape_25 | 1 | 9 | diagramCompact | [767.182, 380.7, 58.234, 23.694] |
-| nodes.shape_26 | 1 | 9 | diagramCompact | [620.6693, 276.904, 58.234, 23.694] |
-| nodes.shape_27 | 1 | 9 | diagramCompact | [747.162, 501.9567, 58.234, 23.694] |
-| nodes.shape_28 | 1 | 10 | diagramMicro | [794.9313, 435.9567, 58.234, 21.3253] |
-| nodes.shape_29 | 1 | 10 | diagramMicro | [767.182, 340.1687, 58.234, 21.3253] |
-| nodes.shape_30 | 1 | 10 | diagramMicro | [694.9633, 325.8247, 58.234, 21.3253] |
-| nodes.shape_31 | 1 | 10 | diagramMicro | [703.91, 274.3447, 58.234, 21.3253] |
-| nodes.shape_32 | 1 | 10 | diagramMicro | [540.6773, 304.4407, 58.234, 21.3253] |
-| nodes.shape_33 | 1 | 10 | diagramMicro | [415.732, 352.7527, 58.234, 21.3253] |
-| nodes.shape_34 | 1 | 10 | diagramMicro | [390.982, 401.006, 58.234, 21.3253] |
-| nodes.shape_35 | 1 | 10 | diagramMicro | [404.6513, 436.624, 58.234, 21.3253] |
-| nodes.shape_36 | 1 | 10 | diagramMicro | [467.674, 507.1047, 58.234, 21.3253] |
-| nodes.shape_37 | 1 | 10 | diagramMicro | [688.7446, 570.1273, 58.234, 21.3253] |
-| nodes.shape_38 | 1 | 10 | diagramMicro | [776.752, 285.8287, 58.234, 21.3253] |
-| nodes.shape_40 | 1 | 10 | diagramMicro | [827.3373, 322.686, 58.234, 21.3253] |
-| nodes.shape_41 | 1 | 10 | diagramMicro | [871.8213, 435.392, 58.234, 21.3253] |
-| nodes.shape_42 | 1 | 10 | diagramMicro | [818.112, 544.9593, 58.234, 21.3253] |
-| nodes.shape_43 | 1 | 10 | diagramMicro | [540.6773, 562.8673, 58.234, 21.3253] |
-| nodes.shape_44 | 1 | 10 | diagramMicro | [444.86, 548.3767, 58.234, 21.3253] |
-| nodes.shape_45 | 1 | 10 | diagramMicro | [556.95, 266.2413, 58.234, 21.3253] |
-| nodes.shape_46 | 1 | 10 | diagramMicro | [479.2166, 283.6433, 58.234, 21.3253] |
 ### page-10
 
 中心系统；4扇区商品/库存/物流/设备；每区4外围小条；外围圈
@@ -374,49 +245,6 @@ Layout为`source-circular-10`，原型为`templates/prototypes/source-circular-1
 | nodes.shape_45 | 1 | 9 | diagramMicro | [299.7179, 425.4113, 53.8633, 19.1913] |
 | nodes.shape_50 | 1 | 9 | diagramMicro | [319.6279, 481.6433, 53.8633, 19.1913] |
 | nodes.shape_53 | 1 | 11 | diagramCompact | [539.6719, 466.6247, 70.642, 24.266] |
-### page-11
-
-两个并列环形箭头，内部/外部驱动；中双向横箭头；左右各3收益
-
-Layout为`source-circular-11`，原型为`templates/prototypes/source-circular-11.svg`。
-
-| 字段或派生文字 | 最短 | 最长 | 字阶 | 框体px |
-|---|---:|---:|---|---|
-| title | 2 | 32 | title | [48, 24, 1184, 48] |
-| section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
-| source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
-| page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| nodes.shape_7 | 1 | 16 | caption | [593.0598, 399.1926, 121.946, 29.7409] |
-| nodes.shape_8 | 1 | 16 | caption | [593.0598, 473.8072, 121.946, 29.7409] |
-| nodes.shape_11 | 1 | 12 | heading | [397.3737, 414.7488, 77.33, 80.3032] |
-| nodes.shape_20 | 1 | 15 | compactBody | [113.5694, 348.4554, 136.821, 32.7141] |
-| nodes.shape_25 | 1 | 15 | compactBody | [92.9874, 437.9727, 136.821, 32.7141] |
-| nodes.shape_30 | 1 | 15 | compactBody | [113.5694, 528.613, 136.821, 32.7141] |
-| nodes.shape_34 | 1 | 15 | compactBody | [1060.05, 349.5876, 136.821, 32.7141] |
-| nodes.shape_35 | 1 | 15 | compactBody | [1078.2572, 437.9727, 136.821, 32.7141] |
-| nodes.shape_36 | 1 | 15 | compactBody | [1057.6751, 529.7544, 136.821, 32.7141] |
-| nodes.shape_55 | 1 | 12 | heading | [833.3619, 414.7488, 77.33, 80.3032] |
-### page-12
-
-中心危机球；外围8球沿椭圆按箭头循环；大背景环
-
-Layout为`source-circular-12`，原型为`templates/prototypes/source-circular-12.svg`。
-
-| 字段或派生文字 | 最短 | 最长 | 字阶 | 框体px |
-|---|---:|---:|---|---|
-| title | 2 | 32 | title | [48, 24, 1184, 48] |
-| section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
-| source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
-| page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| nodes.shape_42 | 1 | 10 | heading | [360.6923, 537.197, 138.5746, 44.3207] |
-| nodes.shape_33 | 1 | 10 | body | [1070.5511, 256.735, 111.5982, 37.4948] |
-| nodes.shape_36 | 1 | 10 | heading | [1090.2269, 456.3099, 126.843, 40.913] |
-| nodes.shape_39 | 1 | 11 | heading | [774.3801, 535.4984, 142.0034, 44.3207] |
-| nodes.shape_45 | 1 | 10 | heading | [55.5433, 456.3099, 132.3396, 40.913] |
-| nodes.shape_53 | 1 | 11 | body | [309.3454, 161.8902, 129.1535, 37.4948] |
-| nodes.shape_61 | 1 | 15 | metric | [459.5989, 335.5121, 353.1517, 84.4002] |
-| nodes.shape_50 | 1 | 10 | body | [847.534, 161.8902, 111.5982, 37.4948] |
-| nodes.shape_30 | 1 | 11 | body | [84.4398, 256.735, 129.1535, 37.4948] |
 ### page-13
 
 左中心主题+6外围功能圈，右触达/激活/沉淀3说明行
@@ -536,56 +364,6 @@ Layout为`source-circular-16`，原型为`templates/prototypes/source-circular-1
 | nodes.shape_69 | 1 | 34 | diagramMicro | [609.2923, 185.6768, 97.0264, 42.1486] |
 | nodes.shape_70 | 1 | 34 | diagramMicro | [484.7281, 450.2218, 97.0264, 42.1486] |
 | nodes.shape_71 | 1 | 34 | diagramMicro | [726.3563, 446.7917, 97.0264, 42.1486] |
-### page-17
-
-中心系统圆；6扇区功能，3段外方向箭头；左右各4扩展服务
-
-Layout为`source-circular-17`，原型为`templates/prototypes/source-circular-17.svg`。
-
-| 字段或派生文字 | 最短 | 最长 | 字阶 | 框体px |
-|---|---:|---:|---|---|
-| title | 2 | 32 | title | [48, 24, 1184, 48] |
-| section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
-| source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
-| page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| nodes.shape_44 | 1 | 13 | caption | [294.8933, 263.9387, 95.2307, 28.4387] |
-| nodes.shape_45 | 1 | 13 | caption | [261.16, 359.7633, 95.2307, 28.4387] |
-| nodes.shape_46 | 1 | 13 | caption | [261.16, 456.5633, 95.2307, 28.4387] |
-| nodes.shape_47 | 1 | 13 | caption | [295.3847, 552.3807, 95.2307, 28.4387] |
-| nodes.shape_48 | 1 | 13 | caption | [889.876, 263.9387, 95.2307, 28.4387] |
-| nodes.shape_49 | 1 | 13 | caption | [924.5847, 359.7633, 95.2307, 28.4387] |
-| nodes.shape_50 | 1 | 13 | caption | [924.5847, 456.5633, 95.2307, 28.4387] |
-| nodes.shape_51 | 1 | 13 | caption | [889.876, 552.7253, 95.2307, 28.4387] |
-| nodes.shape_52 | 1 | 30 | diagramCompact | [467.5567, 470.8193, 95.2307, 45.9507] |
-| nodes.shape_53 | 1 | 30 | diagramCompact | [466.684, 330.0413, 95.2307, 45.9507] |
-| nodes.shape_54 | 1 | 30 | diagramCompact | [591.094, 256.6493, 95.2307, 45.9507] |
-| nodes.shape_55 | 1 | 30 | diagramCompact | [715.5847, 328.0247, 95.2307, 45.9507] |
-| nodes.shape_56 | 1 | 30 | diagramCompact | [716.6407, 470.0493, 95.2307, 45.9507] |
-| nodes.shape_57 | 1 | 30 | diagramCompact | [593.4407, 538.2347, 95.2307, 45.9507] |
-### page-18
-
-中心六边形；背景蜂窝；周围10行业球体，部分不同大小，无连线
-
-Layout为`source-circular-18`，原型为`templates/prototypes/source-circular-18.svg`。
-
-| 字段或派生文字 | 最短 | 最长 | 字阶 | 框体px |
-|---|---:|---:|---|---|
-| title | 2 | 32 | title | [48, 24, 1184, 48] |
-| section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
-| source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
-| page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| nodes.shape_47 | 1 | 34 | heading | [529.5465, 431.8011, 225.6151, 91.3803] |
-| nodes.shape_49 | 1 | 7 | body | [204.9709, 251.2309, 82.9094, 35.247] |
-| nodes.shape_50 | 1 | 7 | body | [123.0794, 402.5437, 82.9094, 61.6776] |
-| nodes.shape_51 | 1 | 7 | body | [320.4188, 427.8837, 82.9094, 61.6776] |
-| nodes.shape_52 | 1 | 7 | body | [406.1821, 307.1188, 82.9094, 35.247] |
-| nodes.shape_53 | 1 | 10 | body | [574.2005, 225.5818, 116.0205, 61.6776] |
-| nodes.shape_54 | 1 | 7 | body | [798.6795, 245.9593, 82.9094, 35.247] |
-| nodes.shape_55 | 1 | 9 | body | [1030.1751, 280.8699, 104.8865, 35.247] |
-| nodes.shape_56 | 1 | 7 | body | [1075.3654, 482.8356, 82.9094, 35.247] |
-| nodes.shape_57 | 1 | 7 | body | [862.7566, 400.526, 82.9094, 61.6776] |
-| nodes.shape_58 | 1 | 7 | body | [908.2923, 576.8608, 82.9094, 35.247] |
-| nodes.shape_59 | 1 | 9 | body | [219.8404, 577.1516, 106.4498, 35.247] |
 ### page-19
 
 中心社区，4卫星业务域，4条中心连接；每域外侧3服务条
@@ -638,54 +416,6 @@ Layout为`source-circular-20`，原型为`templates/prototypes/source-circular-2
 | nodes.shape_61 | 1 | 15 | body | [889.6128, 561.5826, 170.9352, 36.0863] |
 | nodes.shape_62 | 1 | 13 | body | [698.7352, 473.2661, 142.446, 36.0863] |
 | nodes.shape_50 | 1 | 14 | caption | [140.0335, 127.8342, 105.1441, 20.0] |
-### page-21
-
-底3驱动球与中心费力度；上3层环经营/现场/执行，多角色节点；总上箭头
-
-Layout为`source-circular-21`，原型为`templates/prototypes/source-circular-21.svg`。
-
-| 字段或派生文字 | 最短 | 最长 | 字阶 | 框体px |
-|---|---:|---:|---|---|
-| title | 2 | 32 | title | [48, 24, 1184, 48] |
-| section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
-| source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
-| page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| nodes.shape_10 | 1 | 7 | diagramMicro | [740.2691, 220.8523, 38.8178, 21.4527] |
-| nodes.shape_30 | 1 | 14 | diagramMicro | [814.2249, 229.7198, 79.6747, 21.4527] |
-| nodes.shape_31 | 1 | 14 | diagramMicro | [872.8831, 254.416, 79.6747, 21.4527] |
-| nodes.shape_32 | 1 | 7 | diagramMicro | [829.1052, 286.1398, 38.8178, 21.4527] |
-| nodes.shape_33 | 1 | 7 | diagramMicro | [779.1533, 295.491, 38.8178, 21.4527] |
-| nodes.shape_34 | 1 | 10 | diagramMicro | [717.6024, 298.6207, 59.2462, 21.4527] |
-| nodes.shape_35 | 1 | 16 | diagramMicro | [491.23, 300.9253, 89.8889, 21.4527] |
-| nodes.shape_36 | 1 | 12 | diagramMicro | [496.4367, 222.2085, 69.4605, 21.4527] |
-| nodes.shape_37 | 1 | 10 | diagramMicro | [465.1681, 167.7801, 59.2462, 21.4527] |
-| nodes.shape_38 | 1 | 7 | diagramMicro | [413.9927, 232.5935, 38.8178, 21.4527] |
-| nodes.shape_39 | 1 | 7 | diagramMicro | [374.4636, 255.0515, 38.8178, 21.4527] |
-| nodes.shape_40 | 1 | 16 | diagramMicro | [405.0304, 289.8196, 89.8889, 21.4527] |
-| nodes.shape_41 | 1 | 9 | diagramMicro | [337.5616, 315.4832, 49.032, 21.4527] |
-| nodes.shape_42 | 1 | 7 | diagramMicro | [387.3808, 381.1311, 38.8178, 21.4527] |
-| nodes.shape_43 | 1 | 7 | diagramMicro | [492.1025, 391.8574, 38.8178, 21.4527] |
-| nodes.shape_44 | 1 | 11 | diagramMicro | [533.3862, 358.5972, 64.3581, 22.9796] |
-| nodes.shape_45 | 1 | 14 | diagramMicro | [601.9077, 358.5972, 75.8432, 22.9796] |
-| nodes.shape_46 | 1 | 11 | diagramMicro | [681.7815, 358.5972, 64.3581, 22.9796] |
-| nodes.shape_47 | 1 | 11 | diagramMicro | [533.3862, 263.1508, 64.3581, 22.9796] |
-| nodes.shape_48 | 1 | 18 | diagramMicro | [590.4985, 263.1508, 98.8322, 22.9796] |
-| nodes.shape_49 | 1 | 9 | diagramMicro | [681.7815, 263.1508, 51.5832, 22.9796] |
-| nodes.shape_50 | 1 | 11 | diagramMicro | [607.655, 189.8588, 64.3581, 22.9796] |
-| nodes.shape_51 | 1 | 9 | body | [587.2266, 159.7567, 105.2149, 35.2424] |
-| nodes.shape_52 | 1 | 9 | body | [587.2266, 233.7031, 105.2149, 35.2424] |
-| nodes.shape_53 | 1 | 9 | body | [587.2266, 327.708, 105.2149, 35.2424] |
-| nodes.shape_61 | 1 | 7 | diagramMicro | [909.5481, 323.4213, 38.8178, 21.4527] |
-| nodes.shape_62 | 1 | 7 | diagramMicro | [941.1676, 346.7328, 38.8178, 21.4527] |
-| nodes.shape_63 | 1 | 7 | diagramMicro | [841.9086, 382.7718, 38.8178, 21.4527] |
-| nodes.shape_64 | 1 | 10 | diagramMicro | [743.0194, 391.8574, 59.2462, 21.4527] |
-| nodes.shape_54 | 1 | 8 | heading | [585.0358, 459.2788, 110.3268, 45.9687] |
-| nodes.shape_55 | 1 | 12 | caption | [594.8896, 563.2229, 89.8889, 30.6426] |
-| nodes.shape_56 | 1 | 8 | diagramCompact | [611.4865, 584.4765, 56.6951, 24.516] |
-| nodes.shape_57 | 1 | 12 | caption | [323.0796, 481.9455, 89.8889, 30.6426] |
-| nodes.shape_58 | 1 | 8 | diagramCompact | [339.686, 503.199, 56.6951, 24.516] |
-| nodes.shape_59 | 1 | 12 | caption | [887.6781, 481.9455, 89.8889, 30.6426] |
-| nodes.shape_60 | 1 | 8 | diagramCompact | [904.275, 503.199, 56.6951, 24.516] |
 ### page-22
 
 中心自动化个性营销；3不完整圆环；四象限分别渠道/行为/转化/触达模块
@@ -1087,31 +817,6 @@ Layout为`source-circular-33`，原型为`templates/prototypes/source-circular-3
 | nodes.shape_74 | 1 | 9 | diagramMicro | [515.1834, 358.2925, 53.6055, 15.0] |
 | nodes.shape_75 | 1 | 9 | diagramCompact | [760.661, 339.364, 60.7662, 17.5] |
 | nodes.shape_76 | 1 | 9 | diagramMicro | [760.661, 358.2925, 53.6055, 15.0] |
-### page-34
-
-中心结果，3重背景环；左右各3带图标的效益球及说明，共6项
-
-Layout为`source-circular-34`，原型为`templates/prototypes/source-circular-34.svg`。
-
-| 字段或派生文字 | 最短 | 最长 | 字阶 | 框体px |
-|---|---:|---:|---|---|
-| title | 2 | 32 | title | [48, 24, 1184, 48] |
-| section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
-| source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
-| page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| nodes.shape_101 | 1 | 26 | heading | [543.8563, 342.53, 170.324, 82.9327] |
-| nodes.shape_328 | 1 | 60 | diagramCompact | [899.7137, 251.8387, 132.242, 60.7053] |
-| nodes.shape_329 | 1 | 19 | caption | [899.7137, 228.6433, 141.5553, 27.346] |
-| nodes.shape_337 | 1 | 60 | diagramCompact | [930.9977, 370.8733, 132.242, 60.7053] |
-| nodes.shape_338 | 1 | 19 | caption | [930.9977, 347.678, 141.5553, 27.346] |
-| nodes.shape_340 | 1 | 60 | diagramCompact | [896.9563, 489.908, 132.242, 60.7053] |
-| nodes.shape_341 | 1 | 19 | caption | [896.9563, 466.7127, 141.5553, 27.346] |
-| nodes.shape_352 | 1 | 60 | diagramCompact | [225.4503, 250.9513, 132.242, 60.7053] |
-| nodes.shape_353 | 1 | 19 | caption | [216.1443, 227.7487, 141.5553, 27.346] |
-| nodes.shape_355 | 1 | 60 | diagramCompact | [225.4503, 369.986, 132.242, 60.7053] |
-| nodes.shape_356 | 1 | 19 | caption | [216.1443, 346.7833, 141.5553, 27.346] |
-| nodes.shape_358 | 1 | 60 | diagramCompact | [225.4503, 489.0207, 132.242, 60.7053] |
-| nodes.shape_359 | 1 | 19 | caption | [207.447, 465.818, 141.5553, 27.346] |
 ### page-35
 
 上中央大环主题，向下5条辐射连接5图标球；外围01–05标题说明
@@ -1180,42 +885,6 @@ Layout为`source-circular-37`，原型为`templates/prototypes/source-circular-3
 | nodes.shape_16 | 1 | 13 | compactBody | [466.4652, 210.5809, 120.4546, 33.233] |
 | nodes.shape_18 | 1 | 31 | heading | [444.6212, 555.7823, 395.0595, 63.5866] |
 | nodes.shape_68 | 1 | 15 | compactBody | [975.6292, 445.7998, 141.2188, 33.233] |
-### page-38
-
-中心每日练习；外周9共创大赛卫星圈；两侧技能提升输入箭头与弧线
-
-Layout为`source-circular-38`，原型为`templates/prototypes/source-circular-38.svg`。
-
-| 字段或派生文字 | 最短 | 最长 | 字阶 | 框体px |
-|---|---:|---:|---|---|
-| title | 2 | 32 | title | [48, 24, 1184, 48] |
-| section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
-| source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
-| page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| nodes.shape_53 | 1 | 18 | caption | [636.7795, 206.2524, 66.0959, 52.0299] |
-| nodes.shape_54 | 1 | 18 | caption | [745.1018, 247.5032, 66.0959, 52.0299] |
-| nodes.shape_55 | 1 | 18 | caption | [808.2329, 349.6023, 66.0959, 52.0299] |
-| nodes.shape_56 | 1 | 18 | caption | [789.0899, 465.7201, 66.0959, 52.0299] |
-| nodes.shape_57 | 1 | 18 | caption | [694.9189, 540.1893, 66.0959, 52.0299] |
-| nodes.shape_58 | 1 | 18 | caption | [581.0365, 540.6818, 66.0959, 52.0299] |
-| nodes.shape_59 | 1 | 18 | caption | [489.3377, 465.4359, 66.0959, 52.0299] |
-| nodes.shape_60 | 1 | 18 | caption | [469.4085, 351.6577, 66.0959, 52.0299] |
-| nodes.shape_61 | 1 | 18 | caption | [528.0215, 247.5032, 66.0959, 52.0299] |
-| nodes.shape_62 | 1 | 27 | heading | [604.8587, 347.6889, 120.3897, 131.6046] |
-| nodes.shape_63 | 1 | 23 | diagramCompact | [879.5669, 447.8463, 149.3267, 26.0197] |
-| nodes.shape_64 | 1 | 11 | heading | [869.8202, 395.4754, 149.3267, 39.792] |
-| nodes.shape_65 | 1 | 20 | caption | [1001.6899, 359.8037, 149.3267, 30.6042] |
-| nodes.shape_66 | 1 | 20 | caption | [1060.8712, 395.4754, 149.3267, 30.6042] |
-| nodes.shape_67 | 1 | 20 | caption | [982.2912, 437.8817, 149.3267, 30.6042] |
-| nodes.shape_68 | 1 | 20 | caption | [1057.9065, 467.8986, 149.3267, 30.6042] |
-| nodes.shape_69 | 1 | 20 | caption | [919.5768, 371.3406, 149.3267, 30.6042] |
-| nodes.shape_70 | 1 | 11 | heading | [302.2554, 409.513, 149.3267, 39.792] |
-| nodes.shape_71 | 1 | 20 | caption | [195.6381, 397.0383, 149.3267, 30.6042] |
-| nodes.shape_72 | 1 | 20 | caption | [208.037, 432.8521, 149.3267, 30.6042] |
-| nodes.shape_73 | 1 | 20 | caption | [117.4748, 435.7032, 149.3267, 30.6042] |
-| nodes.shape_74 | 1 | 20 | caption | [69.802, 480.307, 149.3267, 30.6042] |
-| nodes.shape_75 | 1 | 20 | caption | [101.7417, 370.5829, 149.3267, 30.6042] |
-| nodes.shape_76 | 1 | 23 | diagramCompact | [328.7961, 462.8216, 149.3267, 26.0197] |
 ### page-39
 
 中心2相交球市场环境/竞品分析；左右各3标签及括弧，两侧宽弧
@@ -1238,20 +907,6 @@ Layout为`source-circular-39`，原型为`templates/prototypes/source-circular-3
 | nodes.shape_25 | 1 | 10 | compactBody | [922.8094, 503.8014, 90.1135, 30.0404] |
 | nodes.shape_26 | 1 | 10 | compactBody | [932.1515, 324.9843, 90.1135, 30.0404] |
 | nodes.shape_27 | 1 | 10 | compactBody | [937.1789, 413.138, 90.1135, 30.0404] |
-### page-40
-
-几何装饰结束页，叠片标题框
-
-Layout为`source-circular-40`，原型为`templates/prototypes/source-circular-40.svg`。
-
-| 字段或派生文字 | 最短 | 最长 | 字阶 | 框体px |
-|---|---:|---:|---|---|
-| title | 2 | 32 | title | [48, 24, 1184, 48] |
-| section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
-| source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
-| page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| nodes.shape_38 | 1 | 86 | heading | [368.1753, 319.562, 553.4247, 101.8893] |
-
 ## 使用步骤
 
 1. 先确认材料确有本页型所表达的关系，选择`family=source-circular`及兼容variant。
@@ -1304,4 +959,4 @@ Layout为`source-circular-40`，原型为`templates/prototypes/source-circular-4
 
 来源为圆形逻辑图PPT模版.pptx，逐页结构见variants与来源索引。原始文件指纹及资产处理见asset-provenance.json。当前原型完成结构生成与文本测量，实际渲染和原生编辑范围以交付检查记录为准。
 
-catalog指纹为`498fe133ea2d00699bb4c4ea5bc798e78130623b21eea5d3cc8cb10e125af78b`，tokens指纹为`2bb967b3a61bf7a4072665f712f39ac49458d22ebe9407f269236c21adc366f3`，参数schema指纹为`6981096e740f47c827294403dd132d6609fd537f46b15e8164c4b630b9822a61`。
+catalog指纹为`cc7198ecfbb752c51c3c29c3383856c9425ecea2d5c13b64fbdf3781b300818d`，tokens指纹为`2bb967b3a61bf7a4072665f712f39ac49458d22ebe9407f269236c21adc366f3`，参数schema指纹为`6981096e740f47c827294403dd132d6609fd537f46b15e8164c4b630b9822a61`。

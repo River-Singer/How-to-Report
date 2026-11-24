@@ -35,7 +35,7 @@ python <Skill>/scripts/report_engine.py build --input <author.json> --output <ne
 }
 ```
 
-事实引用使用现有同源facts。`evidence-copy`必须在作者facts中声明。使用report-14pt profile可获得14pt正文、最低9pt、正文#333333及注释#A6A6A6；样例已声明该profile的原始字节身份，更新profile后按现有版本方法更新作者身份。默认自动样式使用纯色，渐变为最低设计偏好；当前布局surface不接受渐变。该偏好适用于当前自动默认，尚无通用设计评分搜索器。
+事实引用使用现有同源facts。`evidence-copy`必须在作者facts中声明。使用report-14pt profile可获得14pt正文、最低9pt、正文#333333及注释#A6A6A6；样例已声明该profile的原始字节身份，更新profile后按现有版本方法更新作者身份。新稿与美化派生模板统一使用本项目tokens和纯色，禁止渐变；当前布局surface不接受渐变。原始保真重放另按源样式合同处理；此制作约束不表示存在通用设计评分搜索器。
 
 ## 实际计算范围
 
@@ -63,7 +63,9 @@ python <Skill>/scripts/report_engine.py build --input <author.json> --output <ne
 
 ### 组件内在尺寸与自动小多图
 
-`leaf.sizing="intrinsic"` 当前仅支持 `progress-ring`。作者省略 `height`，程序按实际格式化比例、字体角色、完整标题、分母与 detail 测量自然高度。环内数字的包围矩形必须落入圆孔，由矩形对角线及 hole_size 计算最小直径。文字变长增加文字槽及整体高度，不单独缩小该环或字号。没有启用 intrinsic 的现有显式高度/长宽比继续沿旧合同；其他组件尚无内在尺寸适配器，不能据此宣称所有图表都会自动测高。
+`leaf.sizing="intrinsic"` 支持 `progress-ring`、`partition`、`comparison`、`paragraph-flow` 与 `evidence-map`。作者省略 `height`，程序先取得实际列宽，再调用与组件渲染相同的文字测量、段距及行高公式计算自然高度，包括 notes、富文本 runs、换行、数字与条件说明。测量是一次直接计算，不试探外框高度，不缩小字号。自然高度与固定结构宽度约束记录在 `component_intrinsic`；显式高度仍可使用，但必须容纳实测内容。
+
+`progress-ring` 的环内数字包围矩形必须落入圆孔，由矩形对角线及 hole_size 计算最小直径。文字变长增加文字槽及整体高度，不单独缩小该环或字号。`partition` 取各列所需高度的最大值，`comparison` 累加行内容及约定间距，`paragraph-flow` 累加实测段落和统一段距，`evidence-map` 对每行取三列最大高度后累加。未启用 intrinsic 的现有显式高度/长宽比继续沿旧合同；其他图表和拓扑不能据此宣称自动测高。
 
 ```json
 {
@@ -88,6 +90,17 @@ python <Skill>/scripts/report_engine.py build --input <author.json> --output <ne
 固定尺寸对应显式 width/height；hug 对应省略高度后的实测自然高度；fill 沿已有 grow/fr 分配外部空间。填充外框不会放大 intrinsic 环或缩小文字。若内容在一列或父级高度仍放不下，返回节点路径和容量错误，不自动删项、缩字或分页。
 
 `layouts`、`components progress-ring` 可发现上述字段和支持范围。求解报告记录 `component_intrinsic` 和 `grid_selection`，求解场景中的 `computed_layout_metrics` 由算法写入，作者输入不可指定。测量采用当前 DrawingML 估算器，不等于 PowerPoint 实际成图；仍需目标软件走查。[可直接 build 的内在尺寸样例](../assets/design-system/examples/intrinsic-small-multiples.json)支持事实和 detail 变更后重排。
+
+### 快速布局预检
+
+```text
+python scripts/report_engine.py layout-preflight --input author.json --page page-id --output layout-check.json
+python scripts/report_engine.py build --input author.json --output build --geometry-policy computed --pptx result.pptx
+```
+
+预检默认 `computed`，可重复 `--page` 只检查指定页；省略则检查全稿。它使用正常构建的 tokens/profile、事实计算、layout/recipe 展开、组件展开、SVG 文字适配和字号下限检查，不创建完整构建工程、不导出 PPTX。标准输出和可选新建 JSON 报告包含逐节点几何、不可行节点、约束轴、需要与可用空间、缺口，以及读取验证、tokens/facts、布局、组件展开和渲染验证的实际毫秒计时。失败返回非零，仍可保存失败报告；不能覆盖历史报告。总耗时包含子阶段，不能再与子阶段相加。
+
+预检通过只说明这次已执行的几何/文字检查通过，不代表全稿内容正确、完成 PowerPoint 成图验收或自动分页。最终交付仍走正常 computed build 与目标软件复核。
 
 ## 计算拓扑
 

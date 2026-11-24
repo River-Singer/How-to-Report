@@ -45,12 +45,12 @@ class ReportPptTests(unittest.TestCase):
                 for binding in bindings:
                     self.assertLessEqual(binding["min_length"], binding["max_length"])
                 total += 1
-        self.assertEqual(total, 170)
+        self.assertEqual(total, 137)
 
-    def test_source_collections_cover_each_original_page_and_text_field(self):
+    def test_source_collections_cover_each_retained_page_and_text_field(self):
         collections = ppt.read_json(self.root / "templates" / "source-collections.json")
-        self.assertEqual(collections["source_pages"], 128)
-        self.assertEqual([len(group["pages"]) for group in collections["collections"]], [30, 24, 34, 40])
+        self.assertEqual(collections["source_pages"], 95)
+        self.assertEqual([len(group["pages"]) for group in collections["collections"]], [22, 22, 23, 28])
         for group in collections["collections"]:
             family = self.catalog["families"][group["family"]]
             for page in group["pages"]:
@@ -68,7 +68,7 @@ class ReportPptTests(unittest.TestCase):
                     self.assertGreaterEqual(field["max_length"], 1)
 
     def test_source_diagram_nodes_reject_unknown_missing_and_oversized_values(self):
-        document = self.document("source-circular", "page-12")
+        document = self.document("source-circular", "page-13")
         nodes = document["pages"][0]["content"]["nodes"]
         key = next(iter(nodes))
         nodes["unexpected"] = "节点"
@@ -78,7 +78,7 @@ class ReportPptTests(unittest.TestCase):
         value = nodes.pop(key)
         with self.assertRaisesRegex(ppt.TemplateInputError, key):
             ppt.validate_document(document, self.catalog, self.root)
-        nodes[key] = "文" * (self.catalog["families"]["source-circular"]["variants"]["page-12"]["fields"][key]["max_length"] + 1)
+        nodes[key] = "文" * (self.catalog["families"]["source-circular"]["variants"]["page-13"]["fields"][key]["max_length"] + 1)
         with self.assertRaisesRegex(ppt.TemplateInputError, key):
             ppt.validate_document(document, self.catalog, self.root)
         nodes[key] = value
@@ -286,7 +286,7 @@ class ReportPptTests(unittest.TestCase):
         self.assertEqual(receipt["tokens_sha256"], ppt.fingerprint(self.tokens))
         self.assertEqual(receipt["catalog_sha256"], ppt.fingerprint(self.catalog))
         self.assertEqual(receipt["pages_schema_sha256"], ppt.fingerprint(ppt.read_json(self.root / "templates" / "pages.schema.json")))
-        self.assertEqual(len(receipt["variants"]), 170)
+        self.assertEqual(len(receipt["variants"]), 137)
         for family_id in self.catalog["families"]:
             doc = (self.root / "docs" / "families" / f"{family_id}.md").read_text(encoding="utf-8")
             self.assertIn(ppt.fingerprint(self.catalog), doc)

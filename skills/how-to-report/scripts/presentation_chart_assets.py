@@ -488,14 +488,23 @@ def describe_chart_asset(identifier):
     if record is None:
         raise TemplateInputError(f"unknown chart asset {identifier!r}")
     limits = ["PPT output is editable shapes; change the data and rebuild to recalculate. It is not an Excel-linked native chart.",
+              "Grid blocks require an explicit aspect_ratio, not intrinsic chart sizing. The example ratio is a starting constraint; capacity still depends on chart, labels and data. Rebuild and inspect the actual output after changes.",
               "Examples are synthetic. This contract does not establish business comparability or causality."]
     if not record["executable"]:
         limits = ["No executable algorithm for this named chart. Selection is rejected until its specialized data and geometry contract is implemented."]
     limits.extend(_limits(key))
     option_schemas={"title":{"type":"string","minLength":1,"maxLength":60},"note":{"type":"string","minLength":1,"maxLength":60},
                     "bins":{"type":"integer","minimum":1,"maximum":30},"symbol_unit":{"type":"number","exclusiveMinimum":0},"bandwidth":{"type":"number","exclusiveMinimum":0},"show_values":{"type":"boolean","default":True}}
+    example = _example(key)
+    grid_block = {"id": "chart-" + key, "aspect_ratio": 2,
+                  "element": {"type": "chart", "asset": record["id"],
+                              "data": copy.deepcopy(example["data"]), "options": copy.deepcopy(example.get("options", {}))}}
     return {**record, "options_schema": {"type": "object", "additionalProperties": False, "properties": {k:option_schemas[k] for k in sorted(_option_fields(key))}},
             "example": _example(key), "use_cases": [USE.get(c, c) for c in record["categories"]],
+            "grid_block": grid_block,
+            "usage": {"grid_block": "Insert grid_block into pages[].groups[].blocks; run grid-compose, then build --geometry-policy computed. Give each block a unique ID. Palette is inherited from the enclosing document brief.",
+                      "layout_leaf": "Add type=leaf to grid_block to use it in an ordinary persistent layout tree.",
+                      "standalone": "Pass example to chart-build for a standalone full-page chart story; its fixed story height is not a sub-block sizing contract."},
             "avoid": _avoid(key),
             "limitations": limits, "geometry_policy": "computed", "typography_profile": "report-14pt"}
 
@@ -532,7 +541,7 @@ class _Canvas:
         self.add = lambda tag, attrs: svg_node(tag, attrs, self.node)
         self.x, self.y, self.w, self.h = frame(item["frame"], item["id"], renderer.canvas)
         self.node.set("data-pptx-bounds", f"{self.x:g} {self.y:g} {self.w:g} {self.h:g}")
-        self.style = resolve_text_style(renderer.tokens, "dataCaption")
+        self.style = resolve_text_style(renderer.tokens, item.get("role", "dataCaption"))
         self.size = self.style["font_size"]
         if self.size < 12:
             raise TemplateInputError("chart label font must be at least9pt (12SVG px); enlarge the chart instead of shrinking type")

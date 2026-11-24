@@ -16,7 +16,7 @@ AI 负责内容判断、表达选型与设计意图；程序负责已支持组�
 
 ![PPT Storybook：检索可用于成稿的设计组合](docs/images/storybook-designed-compositions.png)
 
-*实际 Storybook 页面截图：检索`designed-composition`，查看可用于成稿的设计组合。上方原生资产数量来自本地导入的6份PPT素材库，随输入变化；这些原始文件不随公开仓库发布。所有展示文字和数据为合成示例。*
+*当前 Storybook 的实际页面截图：137个可用派生设计中，检索出4个流程与闭环设计。按日常汇报场景取用，界面只包含包内资产，不依赖私有原生素材库；撤下的33项不再显示。所有展示文字和数据为合成示例。*
 
 ## 完整制作链路
 
@@ -55,7 +55,7 @@ flowchart LR
 Storybook 是引擎资产的离线浏览与取用界面。可以按类型、来源、图表关系与关键词检索，查看预览、用途、输入规格和实际可变范围，再下载参数请求交引擎生成。
 
 - **数据表达**：68种注册图表，覆盖偏差、相关、排名、分布、时间、规模、部分与整体、空间和流向。图种有各自的数据条件和编辑等级，见[图表使用手册](skills/how-to-report/references/ppt-chart-usage.md)。
-- **组件与组合**：参数模板、语义组件、组合样式、独立图标，以及可选导入的原生页/组合/对象。实际目录与调用方式见[组件系统](skills/how-to-report/references/ppt-component-system.md)。
+- **组件与组合**：137个当前可用的派生设计（42个参数设计、95个源结构设计）、语义组件、组合样式、独立图标，以及可选导入的原生页/组合/对象。`design-block`把设计实例化为局部布局子树，多个设计可与真实图表、图标和文字合在一页。实际目录与调用方式见[组件系统](skills/how-to-report/references/ppt-component-system.md)。
 - **成稿设计组合**：`recipe.editorial-pillars`（并列解释）、`recipe.stage-ribbon`（阶段过程）、`recipe.capability-platform`（共享平台），可通过`library`及Storybook的`designed-composition`关键词检索；按实际关系与容量选择。
 - **全局控制**：六套注册色卡、正文14pt和最小9pt的文字规范。默认`report-default`以深蓝、蓝、青绿、灰蓝组织页面，橘红少量强调；可选的第六套`consulting-spectrum`增加草绿等配色。按角色/系列使用，不要求每页用齐全部颜色。
 - **可重放请求**：选中参数不等于生成完成。浏览器展示已生成预览，修改内容或配色后由引擎重新校验、计算和导出。
@@ -64,10 +64,10 @@ Storybook 是引擎资产的离线浏览与取用界面。可以按类型、来�
 
 *这是实际色卡目录界面。全局选择会进入后续生成请求；原生保真资产保留源颜色，已有静态缩略图不会伪装成实时重算。*
 
-完整使用方法见[Storybook手册](skills/how-to-report/references/ppt-storybook.md)。已有原生资产catalog时，可生成自己的离线站点：
+完整使用方法见[Storybook手册](skills/how-to-report/references/ppt-storybook.md)。直接用安装包导出离线站点；需要合并已导入的原生资产时再加`--catalog`：
 
 ```bash
-python skills/how-to-report/scripts/report_engine.py storybook-export --catalog /path/to/catalog --output /path/to/new-storybook
+python skills/how-to-report/scripts/report_engine.py storybook-export --output /path/to/new-storybook
 ```
 
 目录生成后打开 `index.html`。Storybook是浏览入口；生成仍需要对应完整资产和本地运行环境。
@@ -97,7 +97,9 @@ python skills/how-to-report/scripts/report_engine.py storybook-export --catalog 
 
 这些样例采用自有tokens与计算容器，吸收原材料的结构方法。它们是独立索引，当前不自动注册到 `library`，也不代表PDF逐像素复刻。绑定新内容后须重新构建和查看输出。
 
-资产用途分三类：原生保真资产用于保留原稿；结构原型提供关系和槽位；成稿设计组合进一步组织形状、分区、色义、主次和阅读节奏。当前已实际查看31个公开结构样例，以及170个参数模板中的23个变体、覆盖21个family；其余147个尚未逐项查看。新增3个设计recipe解决代表性场景，不代表170个模板都已完成美化。
+资产用途分三类：原生保真资产用于保留原稿；结构原型提供关系和槽位；派生设计进一步组织分区、主次和阅读节奏。历史清点覆盖21个family、170个原型；按用户选择撤下33个源结构设计后，当前可调用设计为 **137个＝42个参数设计＋95个源结构设计**。撤下项及对应geometry、原型预览、模板手册从安装包实际删除，旧ID不能绕回调用；修改tokens前的样式与源资产先在独立工作工程备份并校验。保留设计使用独立`design.*`身份，并覆盖全局tokens与纯色样式。
+
+42个参数设计已生成同内容前后对照，另有17族可读长度的合成填充对照，并经实际PowerPoint成图复看；95个源结构设计保留其源锚点、字段和拓扑约束。两者的算法范围不同：参数设计能按已支持的内容关系重排，源结构设计只在声明的结构与区域内重算，不具备任意拓扑自动重排。构建通过、内容保留和视觉审阅分别记录，不能由可调用数量推导全部页面的审美评价。见[参数设计与组合合同](skills/how-to-report/references/ppt-template-designs.md)及[源结构设计边界](skills/how-to-report/references/ppt-source-designs.md)。
 
 [3种成稿设计的真实PPT样例与调用方式](examples/presentation-ui/README.md)提供中性内容的作者请求、实际成图及可编辑PPTX。取用时仍需检查本次内容、容量和目标渲染器结果。
 
@@ -106,6 +108,51 @@ python skills/how-to-report/scripts/report_engine.py storybook-export --catalog 
 *共享平台通过分支连接对应的输入与输出，跨列主体表达共同支撑范围。主展示使用`report-default`；这是合成组件示例，实际报告仍须检查内容密度与篇幅。另可查看[并列解释](examples/presentation-ui/previews/editorial-pillars.png)和[阶段过程](examples/presentation-ui/previews/stage-ribbon.png)。*
 
 [制作前评估与方法导航](docs/ppt-design-methods.md)继续列出16类栅格的适配场景、长文本结构化、图表选型、字体颜色和减页审阅。
+
+## 从内容直接计算组件高度
+
+0.11.7把组件内部测量接到外层布局。`partition`、`comparison`、`paragraph-flow`、`evidence-map`与原有`progress-ring`共5类组件支持`leaf.sizing="intrinsic"`：作者提供内容、字体角色和宽度约束，程序在真实列宽下计算自然高度，包含换行、富文本runs、数字单位、说明及页底文字包络。常规作者无需另写Python或反复试填组件高度；显式尺寸仍可使用，低于内容所需空间时返回节点和缺口。
+
+已有Grid内核之外，以下 **7个ID可以直接调用**。AI提交JSON中的内容组、语义角色、阅读顺序及允许比较的候选，程序测排并保存正常作者工程。
+
+| 可调用ID | 内容关系与结构 |
+|---|---|
+| `grid.G01` | 通栏文档流，保持已声明组的顺序 |
+| `grid.G02` | 两个同级组，等宽双栏 |
+| `grid.G03` | 主体在左、辅助在右，比较2:1与3:2列比 |
+| `grid.G04` | 引导在左、主体在右，比较1:2与2:3列比 |
+| `grid.G06` | 四个同级组，按行阅读的2×2矩阵 |
+| `grid.G07` | 上方总述，下方2–3个支撑组 |
+| `grid.G10` | 明确划分的2–3条内容带，各带保持组序 |
+
+以下PowerShell命令从仓库根目录运行，使用随包提供的合成请求，并创建独立绝对输出目录：
+
+```powershell
+$layoutOutput = Join-Path $env:TEMP ('htr-grid-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $layoutOutput | Out-Null
+python skills/how-to-report/scripts/report_engine.py grid-patterns
+python skills/how-to-report/scripts/report_engine.py grid-compose --input skills/how-to-report/assets/design-system/examples/grid-patterns.json --output "$layoutOutput/author.json" --report "$layoutOutput/grid-report.json"
+python skills/how-to-report/scripts/report_engine.py layout-preflight --input "$layoutOutput/author.json" --output "$layoutOutput/layout-check.json"
+python skills/how-to-report/scripts/report_engine.py build --input "$layoutOutput/author.json" --output "$layoutOutput/build" --geometry-policy computed --pptx "$layoutOutput/result.pptx"
+```
+
+`layout-preflight`可用`--page PAGE_ID`检查指定页，返回几何、不可行约束及分段计时，复用正常构建的布局、组件展开、文字适配和字号下限检查，不要求每次导出PPTX。修改作者工程的内容后，`build`重算已选布局树；若要重新比较模式和列比，应更新原JSON请求并再次运行`grid-compose`。候选选择不自动推断业务关系、改变阅读顺序或拆开语义组。
+
+## 把多个设计和图表组成一页，再优化整稿页数
+
+设计不必占满一页。`designs`和`library --kind template-design`提供输入schema、来源ID、容量与包内示例；`design-block`输出普通`{id, layout}`子树。把它放入`grid-compose`的内容组，就能与其他设计、真实`chart.*`资产、图标和文字共同测排。图表通过`library --kind chart`发现，元素保留`asset`、`data`和`options`，直接进入注册renderer；不能把图种名称写在说明中就算实际使用。
+
+[包内混排JSON](skills/how-to-report/assets/design-system/examples/template-design-composition.json)把并列说明、共同基准对照和`chart.lollipop`放在同一页。所有内容为合成数据，局部标题与来源保留，最终frame由引擎计算。设计块的生成仅确认声明有效，真正容量要等父容器给出宽度后再检验；这些示例不依赖外部案例脚本。
+
+整稿使用`paginate`：作者提供有序、不可拆的内容组，明确`merge_regions`允许哪些组同页，以及必须相邻、必须分页的边界。程序对每个合法连续区间运行真实栅格测排，用动态规划依次最小化页数、所需高度和实测文字行数，再以稳定ID破同分。报告保存全部候选、失败节点、选中路径及相邻页不能合并的证据。字号、内容、事实和阅读顺序保留。
+
+最少页数结论只覆盖声明的语义边界、模式与有限候选。预算耗尽时可以返回完整可行稿，但标明未证明最优；没有完整路径则返回诊断，不输出缺内容的半份稿。合页后必须重新读正文和备注，检查论证、比较与讲述顺序。具体JSON、预算与三页压两页的同内容示例见[分页合同](skills/how-to-report/references/ppt-pagination.md)。
+
+同内容的版式备选可用`layout-quality`排序：先排除正常computed预检失败的候选，再比较明确声明的对齐/等距、实测短末行与行数、文字槽多余高度。结果公开Pareto前沿、字典序和未知项；背景填色不会被当作内容占用奖励，删内容或缩字号也不是合法备选。这是可解释的有限几何偏好，不能替代审美与叙事判断。见[排序合同与合成对照](skills/how-to-report/references/ppt-layout-quality.md)。
+
+`measure-layout`是同一计算链路的尺寸与图层检查入口：返回各级容器的所需/可用宽高、内外距与间距、文字测量行、实际SVG形状范围、已知不透明矩形遮挡及未知项。行用最大高度、列用高度累加，重叠区域按并集计算，不能把底色面积当内容；字体估计和可选HarfBuzz结果也不冒充PowerPoint字形像素。直接使用[计算器合同与包内样例](skills/how-to-report/references/ppt-layout-measurement.md)，无需临时Python。
+
+本轮早期把内容诊断中的runtime测量上下文复用限定在同一次页面分析内，减少逐段重复初始化；新分析仍检查运行时身份。该次复核前实现的匿名八页同输入完整CLI三轮计时，中位数由14.071761秒降至10.455198秒，约减少25.7%；8份SVG与8份slide XML逐字节相同。后续输入校验、文字锚点修正、设计组合与分页能力未混入这组计时。该样本不含模型调用、Office成图或环境准备，n=3不能作为SLA，也不能代表整份报告制作时间。详见[0.11.7工程说明与验证记录](verification/0.11.7/README.md)、[可调用栅格合同](skills/how-to-report/references/ppt-grid-patterns.md)及[内在尺寸和预检](skills/how-to-report/references/ppt-layout.md)。
 
 ## 让视觉形式表达内容关系
 
@@ -165,6 +212,10 @@ git clone https://github.com/River-Singer/How-to-Report.git
 | 已有能力 | 需要保留的边界 |
 |---|---|
 | row、column、grid、有限内在尺寸协商、有界column_span、参数模板与recipe | column_span限显式列Grid的直接子项，不与auto_fit混用；没有row_span、subgrid、自动跨栏续排或通用孤行控制 |
+| 7个可调用grid模式、5类组件自然高度与单页布局预检 | 候选须由作者声明；build重算已选树，重新选型须再运行grid-compose |
+| 137个派生设计与可组合design-block | 42个参数设计与95个源结构设计保留各自容量/重排边界；不能任意缩成可读小块，33个用户撤下项拒绝新调用 |
+| 有序组的整稿分页与最少页数证明 | 仅在明确允许合页的边界、有限模式和预算完整时成立；不自动改语义、不缩字号，不证明审美最优 |
+| 同内容布局的可核查候选排序 | 硬可行性过滤后按共同已知指标做Pareto/字典序；未知不当零，不给审美百分制 |
 | 按容器计算rail / rule / bracket，显式row / column的sequence连接 | 顺序须由作者声明，端点须支持连接；没有任意连线避障、通用路径布尔、遮罩或完整CSS/Figma能力 |
 | `arrow-ring`厚弧闭环、3种注册成稿设计recipe | 厚弧闭环支持3–6个定性阶段，等角不表示数值占比；recipe有明确容量，不提供任意内容自动美化 |
 | 文字、形状、受支持原生图表/表格和图片导出 | 图表有原生Chart或可编辑形状等不同等级；截图内部不可逐字编辑 |
@@ -186,9 +237,11 @@ python -m unittest discover -s tests -v
 
 Windows目录被占用时可显式使用 `build --preserve-directories`，沿已有备份与恢复事务更新。不要跳过失败或把生成目录存在当作构建成功。
 
-[0.11.6工程记录](verification/0.11.6/README.md)：247项相关引擎/打包回归最终通过、无跳过；两包正常build/check及validator通过，237个Python文件完成语法解析。真实Chromium检查验证Storybook在混合目录中按角色精确检索3个设计组合和170个结构模板。7页视觉组合与3页设计recipe均有实际查看的PowerPoint预览；最终包绑定、预览继承条件和文件身份见工程记录。厚弧几何、标签安全区、可编辑形状与平台分支连接均有专项检查。
+[0.11.7工程说明](verification/0.11.7/README.md)记录最终154项整合回归全部通过，以及计算器、打包、实际PowerPoint和Storybook的分别验证；早期内在尺寸/七栅格117项保留为历史记录。早期七页稀疏结构探针不能替代后续模板对照与异质混排。当前源码、生成包、CLI产物、实际成图和发布状态按各自版本记录，不将旧包hash或旧计时冒作新实现的证据。
 
-这次未重新运行全部历史测试；[0.11.5的654项全套记录](verification/0.11.5/README.md)保留在其版本范围，不与本轮相加。工程检查不替代真实报告质量，也不代表跨AI业务测试成绩。较早的[内容评测](evaluation/content-0.9.1/README.md)同样保留原任务范围。
+[0.11.6工程记录](verification/0.11.6/README.md)保留其版本范围：247项相关引擎/打包回归最终通过、无跳过；两包正常build/check及validator通过，237个Python文件完成语法解析。真实Chromium检查验证Storybook在混合目录中按角色精确检索3个设计组合和170个结构模板。7页视觉组合与3页设计recipe均有实际查看的PowerPoint预览；最终包绑定、预览继承条件和文件身份见工程记录。
+
+[0.11.5的654项全套记录](verification/0.11.5/README.md)保留在其版本范围，不与本轮相加。工程检查不替代真实报告质量，也不代表跨AI业务测试成绩。较早的[内容评测](evaluation/content-0.9.1/README.md)同样保留原任务范围。
 
 跨AI测试应冻结同一材料、brief和包版本，单列宿主/模型/工具/字体/渲染器条件；比较内容、叙事、数据表达、审美、计算路径和实际交付。模型案例由用户运行，结果返回后再对照审阅；尚未运行的测试不写成绩。
 

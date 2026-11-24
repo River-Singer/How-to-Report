@@ -22,6 +22,32 @@ OCCUPANCY_THRESHOLDS = {"low_content_fraction": .30, "large_chart_region_fractio
                         "few_chart_records": 4}
 
 
+class _MeasurementSession:
+    """Resolve trusted helpers lazily, once for one synchronous page analysis.
+
+    Never retain this session across analyze_page calls: each new analysis must
+    recheck module origins and required helpers through runtime_helpers().
+    """
+
+    def __init__(self):
+        self._helpers = None
+        self._measure_text = None
+
+    @property
+    def helpers(self):
+        if self._helpers is None:
+            from presentation_svg import runtime_helpers
+            helpers = runtime_helpers()
+            from text_measure import measure_text
+            self._helpers, self._measure_text = helpers, measure_text
+        return self._helpers
+
+    @property
+    def measure_text(self):
+        self.helpers
+        return self._measure_text
+
+
 def validate_page_intent(page):
     """Optional for existing documents; no page role is guessed from its text."""
     if "intent" in page and (not isinstance(page["intent"], str) or page["intent"] not in INTENTS):
@@ -87,10 +113,9 @@ def _rotated_bounds(rect, angle, center):
     return [left, top, right-left, bottom-top]
 
 
-def _text_region(item, facts, tokens):
+def _text_region(item, facts, tokens, measurements=None):
     # The same role resolver and DrawingML estimator as SceneRenderer.text.
     from presentation_document import resolve_text
-    from presentation_svg import runtime_helpers
     from presentation_typography import measure_text_block, resolve_text_style
     role = item.get("role", "body")
     known = {*tokens["font"]["sizes"], *tokens["font"].get("textStyles", {})}
@@ -103,7 +128,8 @@ def _text_region(item, facts, tokens):
                           {"weight": run.get("weight", style["weight"])})["weight"] for run in runs)
     x, y, w, h = item["frame"]
     left, top, right, bottom = style["insets"]
-    measurement = measure_text_block(text, w-left-right, style, runtime_helpers())
+    measurements = measurements if measurements is not None else _MeasurementSession()
+    measurement = measure_text_block(text, w-left-right, style, measurements.helpers)
     width, height = max(measurement["widths"], default=0), measurement["height"]
     dx = {"left": 0, "center": (w-left-right-width)/2, "right": w-left-right-width}[style["align"]]
     dy = {"top": 0, "middle": (h-top-bottom-height)/2, "bottom": h-top-bottom-height}[style["vertical_anchor"]]
@@ -162,7 +188,7 @@ def _ring_rectangles(plot, hole):
     return rectangles
 
 
-def _chart_content(item, svg_index):
+def _chart_content(item, svg_index, measurements=None):
     """Read this build's actual classic Chart fallback, not a second chart layout."""
     node = svg_index.get(item["id"])
     if node is None or node.get("transform"):
@@ -184,9 +210,8 @@ def _chart_content(item, svg_index):
     rectangles = []
     if kind in {"pie", "doughnut"}:
         rectangles.extend(_ring_rectangles(plot, payload.get("hole_size", 0)))
-    from presentation_svg import runtime_helpers
-    runtime_helpers()
-    from text_measure import measure_text
+    measurements = measurements if measurements is not None else _MeasurementSession()
+    measure_text = measurements.measure_text
     for child in node:
         tag = child.tag.rsplit("}", 1)[-1]
         if tag == "rect":
@@ -212,7 +237,7 @@ def _chart_content(item, svg_index):
     return rectangles
 
 
-def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg):
+def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurements=None):
     region, source = _region(page, canvas, layout_report)
     area = region[2]*region[3]
     thresholds = {**OCCUPANCY_THRESHOLDS, **page.get("content_diagnostics", {}).get("thresholds", {})}
@@ -224,6 +249,7 @@ def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg):
         return {**result, "status": "not_assessable", "allocated_fraction": None,
                 "estimated_content_fraction": None, "estimated_blank_fraction": None,
                 "unknown_visual_ids": [page["id"]]}
+    measurements = measurements if measurements is not None else _MeasurementSession()
     svg_index = {node.get("id"): node for node in ET.fromstring(rendered_svg).iter() if node.get("id")} if rendered_svg else {}
     allocated, content, unknown, chart_observations = [], [], [], []
     allocations, text_rectangles, chart_rectangles, topology_rectangles = [], [], [], []
@@ -263,7 +289,7 @@ def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg):
             if kind == "text" and item["id"] in text_index:
                 text_rectangles.extend(text_index[item["id"]]["line_rectangles"])
             elif kind == "chart":
-                marks = _chart_content(item, svg_index)
+                marks = _chart_content(item, svg_index, measurements)
                 if marks is None:
                     unknown.append({"id": item["id"], "frame": visible_box, "reason": "chart marks not supported by occupancy estimator"})
                 else:
@@ -340,6 +366,7 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
 
     from presentation_document import resolve_value
     scene = resolve_value(scene, facts)
+    measurements = _MeasurementSession()
 
     texts, charts, images, topologies, skipped = [], [], [], [], []
 
@@ -363,7 +390,7 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
                     "has_interior": "interior_bounds" in topology})
             kind = item.get("type")
             if kind == "text":
-                region = _text_region(item, facts, tokens)
+                region = _text_region(item, facts, tokens, measurements)
                 if region is not None:
                     texts.append(region)
             elif kind == "chart":
@@ -383,7 +410,7 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
         "data_visualizations": charts, "supplied_data_record_count": sum(c["supplied_record_count"] for c in charts),
         "images": images, "topologies": topologies, "excluded_invisible_or_declared_decorative": skipped,
         "excluded_geometry": "unlabelled shapes, connector paths, container backgrounds and chart frames are not counted as text content"}
-    occupancy = _occupancy(page, scene, texts, canvas, layout_report, rendered_svg)
+    occupancy = _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurements)
     result["occupancy"] = occupancy
     if occupancy["status"] == "partial":
         warn("measurement_incomplete", occupancy["unknown_visual_ids"],

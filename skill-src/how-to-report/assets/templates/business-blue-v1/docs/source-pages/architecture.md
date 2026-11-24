@@ -10,7 +10,6 @@
 - [page-04 · 平台建设与阶段目标](architecture-04.md) · 建设路线与阶段目标
 - [page-05 · 多主体协作与治理](architecture-05.md) · 多主体资产流通与治理
 - [page-06 · 组织决策与支持关系](architecture-06.md) · 组织治理、决策与支持关系
-- [page-07 · 用户旅程与体验设计](architecture-07.md) · 用户旅程或体验设计
 - [page-08 · 数据能力分层架构](architecture-08.md) · 数据能力架构
 - [page-09 · 多行业产品能力](architecture-09.md) · 多行业产品能力地图
 - [page-10 · 用户生命周期运营](architecture-10.md) · 生命周期运营与分工
@@ -18,7 +17,6 @@
 - [page-12 · 应用分层与外部接入](architecture-12.md) · 应用系统分层与外部接入
 - [page-13 · 多维诊断与方法选择](architecture-13.md) · 设计分析框架，多维诊断
 - [page-14 · 综合平台与基础支撑](architecture-14.md) · 园区/企业综合平台
-- [page-15 · 组织转型与能力建设](architecture-15.md) · 组织转型诊断与路径
 - [page-16 · 获客、服务与持续运营](architecture-16.md) · 拉新-服务-留存运营链
 - [page-17 · AI能力与技术支撑](architecture-17.md) · AI能力分层地图
 - [page-18 · 行动、效果与数据反馈](architecture-18.md) · 动作-效果-数据反馈闭环

@@ -58,6 +58,20 @@ class CycleArrowsTests(unittest.TestCase):
         # crosses it; merely checking corners would produce unsafe labels.
         self.assertFalse(rect_in_sector([-9, 2, 18, 2], [0, 0], 5, 20, 0, math.pi))
 
+    def test_four_character_labels_balance_without_rewriting_source(self):
+        item = ring(size=440)
+        for node, text in zip(item["nodes"], ["界定问题", "执行处理", "复核证据", "更新约定"]):
+            node["label"] = text
+        original = copy.deepcopy(item)
+        result = self.lower(item)
+        self.assertEqual(original, item)
+        report = result["metadata"]["topology_report"]
+        for index in (1, 3):
+            measure = report["measurements"]["n" + str(index)]
+            self.assertEqual([len(line) for line in measure["wrapped_lines"]], [2, 2])
+        labels = [c["text"] for c in result["children"] if c["type"] == "text"]
+        self.assertEqual(labels, [n["label"] for n in item["nodes"]])
+
     def test_reverse_cycle_changes_geometry_direction_not_stage_identities(self):
         item = ring()
         forward = self.lower(item)

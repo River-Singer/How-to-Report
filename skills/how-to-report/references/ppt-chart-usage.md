@@ -4,9 +4,15 @@
 
 ## 当前注册资产入口（2026-11-16）
 
-FT九类的68个图样现有独立数据合同和算法入口，详见[注册图表手册与逐项限制](../assets/design-system/chart-assets/README.md)。先运行`report_engine.py chart-assets <chart-id>`取得当前schema、示例和使用边界，再用`chart-build --request <request.json> --output <new-project> --pptx <new.pptx>`。输入为asset/data/options，位置与几何由engine计算，浏览和取用见[PPT Storybook](ppt-storybook.md)。
+FT九类的68个图样现有独立数据合同和算法入口，详见[注册图表手册与逐项限制](../assets/design-system/chart-assets/README.md)。统一入口`report_engine.py library --kind chart --executable true`与`chart-assets`消费同一实时目录；`library chart.column`或`chart-assets chart.column`返回数据schema、示例、使用边界及`grid_block`。默认library按可执行优先、再按ID稳定分页；这只是可调用性排序，不是语义推荐。旧`chart-vocabulary.*`保留为不可执行的历史词汇映射，其`executable_asset_id`指向真实`chart.*`，不能把旧ID填作绘制asset。
+
+混合页面直接将描述中的`grid_block`加入`pages[].groups[].blocks`，然后执行`grid-compose`和正常`build --geometry-policy computed`。块内为`element: {type: "chart", asset: "chart.column", data: {...}, options: {...}}`，块上显式给`aspect_ratio`；没有frame或固定height。若直接使用持久layout树，为该块加`type: "leaf"`。图表目前没有通用内在尺寸协商，示例比例只是起始约束，须按标签、数据量和实际容器复算并检查；不能推定68种图在任何窄栏都容得下。
+
+独立整页示例继续支持`chart-build --request <request.json> --output <new-project> --pptx <new.pptx>`，请求为asset/data/options；其整页story高度不应复制到子块。浏览、复制和下载见[PPT Storybook](ppt-storybook.md)。
 
 这68项输出为可编辑形状和文字，修改数据需引擎重建；它们不等同于下述5种Excel链接原生Chart入口，也不能仅凭注册状态宣布所有Office环境和业务输入都已验收。新算法包含明确限定的分箱、KDE、ECDF、网络与区域地理绘制；回归、预测和缺失业务事实不因此自动产生。
+
+成功构建后，`object-map.json`和`engine-receipt.json`的图表对象记录`chart_source`：`mode=asset`带`asset_id`和`engine-calculated-native-shapes`，`mode=native`带`chart_type`和`native-chart-with-workbook`。逐页及总`asset_usage`分别统计`chart_assets`与`native_charts`；例如`chart.column`不会与原生`column`合并计数。该记录证明编译器成功输出相应对象，PPTX导出和实际Office复核仍按各自结果判断，失败构建不发布成功收据。
 
 下面保留的是原有Chart/模板入口的兼容手册和扩展前能力快照。其FT表格中的“底层/规划”描述旧接口，不是新`chart-assets`入口状态；新制作优先查实时注册合同，不能据旧表退回手画SVG。
 

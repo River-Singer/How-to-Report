@@ -1,0 +1,264 @@
+{
+  "layout_quality_version": "0.1",
+  "candidates": [
+    {
+      "id": "aligned-natural",
+      "author": {
+        "schema_version": "0.1",
+        "project_id": "layout-quality-synthetic",
+        "revision": 1,
+        "facts": {
+          "sample": {
+            "value": "synthetic"
+          }
+        },
+        "sources": [
+          {
+            "id": "example",
+            "kind": "synthetic"
+          }
+        ],
+        "brief": {
+          "design_profile": {
+            "id": "report-14pt",
+            "sha256": "0c7ca4e4f2797b6a61473bffbf8b5a5cd7727da116c5a98f7d7cafe6fe079bba",
+            "hash_method": "sha256-file-bytes"
+          },
+          "palette_id": "report-default",
+          "synthetic": true
+        },
+        "pages": [
+          {
+            "id": "content",
+            "kind": "layout",
+            "layout_version": "0.1",
+            "job": "同内容几何对照",
+            "layout": {
+              "id": "flow",
+              "type": "column",
+              "padding": 24,
+              "gap": 16,
+              "align": "start",
+              "surface": {
+                "fill": "surface",
+                "stroke": "none"
+              },
+              "children": [
+                {
+                  "id": "copy-0",
+                  "type": "leaf",
+                  "width": 500,
+                  "element": {
+                    "type": "text",
+                    "role": "body",
+                    "text": "登记需求并核对所需材料。"
+                  }
+                },
+                {
+                  "id": "copy-1",
+                  "type": "leaf",
+                  "width": 500,
+                  "element": {
+                    "type": "text",
+                    "role": "body",
+                    "text": "确认服务范围与共同基准。"
+                  }
+                },
+                {
+                  "id": "copy-2",
+                  "type": "leaf",
+                  "width": 500,
+                  "element": {
+                    "type": "text",
+                    "role": "body",
+                    "text": "保留反馈记录以便后续核验。"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "staggered",
+      "author": {
+        "schema_version": "0.1",
+        "project_id": "layout-quality-synthetic",
+        "revision": 1,
+        "facts": {
+          "sample": {
+            "value": "synthetic"
+          }
+        },
+        "sources": [
+          {
+            "id": "example",
+            "kind": "synthetic"
+          }
+        ],
+        "brief": {
+          "design_profile": {
+            "id": "report-14pt",
+            "sha256": "0c7ca4e4f2797b6a61473bffbf8b5a5cd7727da116c5a98f7d7cafe6fe079bba",
+            "hash_method": "sha256-file-bytes"
+          },
+          "palette_id": "report-default",
+          "synthetic": true
+        },
+        "pages": [
+          {
+            "id": "content",
+            "kind": "layout",
+            "layout_version": "0.1",
+            "job": "同内容几何对照",
+            "layout": {
+              "id": "flow",
+              "type": "column",
+              "padding": 24,
+              "gap": 16,
+              "align": "start",
+              "surface": {
+                "fill": "surface",
+                "stroke": "none"
+              },
+              "children": [
+                {
+                  "id": "copy-0",
+                  "type": "leaf",
+                  "width": 500,
+                  "element": {
+                    "type": "text",
+                    "role": "body",
+                    "text": "登记需求并核对所需材料。"
+                  }
+                },
+                {
+                  "id": "copy-1",
+                  "type": "leaf",
+                  "width": 500,
+                  "element": {
+                    "type": "text",
+                    "role": "body",
+                    "text": "确认服务范围与共同基准。"
+                  },
+                  "margin": [
+                    48,
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "id": "copy-2",
+                  "type": "leaf",
+                  "width": 500,
+                  "element": {
+                    "type": "text",
+                    "role": "body",
+                    "text": "保留反馈记录以便后续核验。"
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "aligned-oversized",
+      "author": {
+        "schema_version": "0.1",
+        "project_id": "layout-quality-synthetic",
+        "revision": 1,
+        "facts": {
+          "sample": {
+            "value": "synthetic"
+          }
+        },
+        "sources": [
+          {
+            "id": "example",
+            "kind": "synthetic"
+          }
+        ],
+        "brief": {
+          "design_profile": {
+            "id": "report-14pt",
+            "sha256": "0c7ca4e4f2797b6a61473bffbf8b5a5cd7727da116c5a98f7d7cafe6fe079bba",
+            "hash_method": "sha256-file-bytes"
+          },
+          "palette_id": "report-default",
+          "synthetic": true
+        },
+        "pages": [
+          {
+            "id": "content",
+            "kind": "layout",
+            "layout_version": "0.1",
+            "job": "同内容几何对照",
+            "layout": {
+              "id": "flow",
+              "type": "column",
+              "padding": 24,
+              "gap": 16,
+              "align": "start",
+              "surface": {
+                "fill": "surface",
+                "stroke": "none"
+              },
+              "children": [
+                {
+                  "id": "copy-0",
+                  "type": "leaf",
+                  "width": 500,
+                  "element": {
+                    "type": "text",
+                    "role": "body",
+                    "text": "登记需求并核对所需材料。"
+                  },
+                  "height": 190
+                },
+                {
+                  "id": "copy-1",
+                  "type": "leaf",
+                  "width": 500,
+                  "element": {
+                    "type": "text",
+                    "role": "body",
+                    "text": "确认服务范围与共同基准。"
+                  },
+                  "height": 190
+                },
+                {
+                  "id": "copy-2",
+                  "type": "leaf",
+                  "width": 500,
+                  "element": {
+                    "type": "text",
+                    "role": "body",
+                    "text": "保留反馈记录以便后续核验。"
+                  },
+                  "height": 190
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "expectations": {
+    "alignments": [
+      {
+        "page_id": "content",
+        "node_ids": [
+          "copy-0",
+          "copy-1",
+          "copy-2"
+        ],
+        "edge": "left"
+      }
+    ]
+  }
+}

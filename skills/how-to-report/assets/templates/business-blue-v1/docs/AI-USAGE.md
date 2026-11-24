@@ -44,4 +44,5 @@ python scripts/report_ppt.py copy-template --output <私有模板根>
 - [圆形逻辑图PPT模版.pptx](families/source-circular.md) · 环绕扇区与循环关系
 - [树状层级](families/hierarchy.md) · 表达根节点、分支与子项的有据归属关系
 
-新增四套源模板的128页入口见[按原文件名索引](SOURCE-COLLECTIONS.md)。每页包含关系、场景、完整调用、逐框字段与可见预览。
+
+当前四套源模板的95页入口见[按原文件名索引](SOURCE-COLLECTIONS.md)。每页包含关系、场景、完整调用、逐框字段与可见预览。

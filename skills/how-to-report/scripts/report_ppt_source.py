@@ -162,7 +162,8 @@ def refresh_source_docs(root, catalog, bindings):
     (root / "docs" / "SOURCE-COLLECTIONS.md").write_text("\n".join(index) + "\n", encoding="utf-8")
     (root / "templates" / "source-collections.json").write_text(json.dumps({"schema_version": 1, "source_pages": sum(len(group["pages"]) for group in collections), "collections": collections, "excluded_source_textboxes": [{"source_id": "circular-04", "source_ref": "slide:2", "status": "source-hidden", "reason": "原cNvPr hidden=1的校验串水印，保持隐藏，不设可见业务字段"}]}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     usage = root / "docs" / "AI-USAGE.md"
-    usage.write_text(usage.read_text(encoding="utf-8") + "\n新增四套源模板的128页入口见[按原文件名索引](SOURCE-COLLECTIONS.md)。每页包含关系、场景、完整调用、逐框字段与可见预览。\n", encoding="utf-8")
+    source_count = sum(len(group["pages"]) for group in collections)
+    usage.write_text(usage.read_text(encoding="utf-8") + f"\n当前四套源模板的{source_count}页入口见[按原文件名索引](SOURCE-COLLECTIONS.md)。每页包含关系、场景、完整调用、逐框字段与可见预览。\n", encoding="utf-8")
     write_source_coverage(root, catalog, bindings)
 
 
@@ -204,10 +205,11 @@ def write_source_coverage(root, catalog, bindings):
             pages.append({"source_id": variant["source_id"], "family": family_id, "variant": variant_id, "original_textboxes": original_records, "derived_text_carriers": derived, "image_slots": variant.get("image_slots", {}), "chart_slots": variant.get("chart_slots", {}), "retained_source_images": variant.get("retained_source_images", [])})
     if unmapped:
         raise ValueError("unmapped original source textboxes: " + json.dumps(unmapped, ensure_ascii=False))
-    receipt = {"schema_version": 1, "counting_scope": "原128源页的4154有字文本框单独计数。原表格单元格、轮廓字重建和语义分段增加的最终carrier分别登记。", "totals": totals, "unmapped": unmapped, "pages": pages}
+    receipt = {"schema_version": 1, "counting_scope": f"当前{len(pages)}源页的{totals['original_textboxes']}有字文本框单独计数。原表格单元格、轮廓字重建和语义分段增加的最终carrier分别登记。", "totals": totals, "unmapped": unmapped, "pages": pages}
     (root / "templates" / "source-field-coverage.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     provenance_path = root / "asset-provenance.json"
     provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
     provenance["source_example_scope"] = {"included": "用户模板的原例文作为source_text、字段角色与来源说明保留，原结构图标和装饰资产按逐页记录保留。", "visible_defaults": "正文用通用语义占位，源案例照片、截图与已识别品牌改为可替换空槽，源图表用零值结构样本。", "excluded": "飞书测试材料、案例输出及四份原始PPTX源件不进入分发包。", "legacy_business_data_flag_scope": "business_data_included=false针对实际汇报案例材料，模板原例文追溯的范围由本项明确。"}
-    provenance["source_page_coverage"] = {"source_pages": len(pages), "collections": 4, "old_compatible_variants": 37, "new_source_variants": len(pages), "field_coverage": "templates/source-field-coverage.json", "index": "docs/SOURCE-COLLECTIONS.md"}
+    parameter_count = sum(len(family["variants"]) for fid, family in catalog["families"].items() if not fid.startswith("source-"))
+    provenance["source_page_coverage"] = {"source_pages": len(pages), "collections": 4, "old_compatible_variants": parameter_count, "new_source_variants": len(pages), "field_coverage": "templates/source-field-coverage.json", "index": "docs/SOURCE-COLLECTIONS.md"}
     provenance_path.write_text(json.dumps(provenance, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

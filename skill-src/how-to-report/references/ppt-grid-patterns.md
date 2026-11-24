@@ -1,6 +1,46 @@
 # 16种PPT栅格与内容模式
 
-沿[制作前设计评估](ppt-design-preflight.md)和[栅格基本原则](ppt-grid-design.md)，先确定关系、读序和听众任务，再选择空间结构。以下包含基础几何与语义模式，有些共享同一种两栏几何，不是16个新算法，也不是全部已注册的模板ID。数量建议是候选起点，实际容量按真实中英文、14pt正文和最小9pt角色测量。
+沿[制作前设计评估](ppt-design-preflight.md)和[栅格基本原则](ppt-grid-design.md)，先确定关系、读序和听众任务，再选择空间结构。以下包含基础几何与语义模式，有些共享同一种两栏几何，不是16个新算法。当前 **7 种已注册**为 `grid.G01/G02/G03/G04/G06/G07/G10`，其余仍是设计指导，不能传作可执行ID。数量建议是候选起点，实际容量按真实中英文、14pt正文和最小9pt角色测量。
+
+## 正常可执行入口
+
+```text
+python scripts/report_engine.py library --kind grid-pattern --query 栅格
+python scripts/report_engine.py grid-patterns grid.G03
+python scripts/report_engine.py grid-compose --input request.json --output author.json --report grid-report.json
+python scripts/report_engine.py build --input author.json --output project --geometry-policy computed
+```
+
+使用[可运行JSON样例](../assets/design-system/examples/grid-patterns.json)的请求合同：声明页面、完整内容块、稳定ID、语义group及role，并在 `patterns` 明确给出允许比较的ID。程序计算布局树、文字高度及组件内在高度，常规作者无需编写Python或猜组件高度。`grid.G02`只接两个peer；G03接primary→supporting；G04接supporting→primary；G06接四个peer；G07接lead→2–3个supporting；G10要求明确2–3带及连续group ID。G01保留任意已声明组的原顺序。不得为了用模式而改事实或伪造关系。
+
+候选上限96。G03/G04比较两个注册列比，G07比较支撑区列数，G10枚举每带合法列数；所有候选沿同一正常求解器按实际宽度测量，再通过组件扩展、文字溢出及profile字号下限验证。失败保留节点、约束和所需尺寸；可行者按所需页面高度、文字行数、固定ID和变体次序决定，保存各候选树、测量报告、分组顺序和身份。这个目标只比较有界容量与紧凑度，不给图框面积奖励，也不是审美分或全局最少页数证明。
+
+输出是正常layout作者工程，事实修改后build重新测量所选树；想重新比较模式时，再运行grid-compose。不会静默换序、拆段、删条件、缩字或自动分页。文字及已提供intrinsic合同的组件可自然测高；图片/chart/shape和其他组件须声明宽高比约束，不能把它们称为自然测高。当前7种模式不替代已注册recipe、完整参数模板及专业拓扑。
+
+### 循环、注册图表、图标与正文混排
+
+`block.aspect_ratio`对非文字叶优先于默认intrinsic，例如循环箭头的组件声明`aspect_ratio:1`，程序收到真实列宽后计算正方形外框，再由原拓扑算法计算箭头和标签安全区。未声明宽高比时，只有5类已支持的组件自动启用intrinsic；其他组件返回明确缺失尺寸合同的错误。字号和内容仍沿原组件检查，不以拉伸外框替代文字适配。
+
+扩展图表直接使用既有`chart-assets`合同，无第二套图表接口：`element`填写`{"type":"chart","asset":"chart.lollipop","data":{...},"options":{...}}`，块上声明`aspect_ratio`。正常渲染仍调用注册图表生成器；可用`chart-assets chart.lollipop`取得数据规格。`chart_type`调用的是原生Chart合同，不能把它当成已经调用68种扩展图表资产的证据。
+
+局部图标＋正文、并列图表或小图与解释可用`block.layout`嵌套已有row/column/grid树。块须在`element`和`layout`之间二选一；layout根不写id，由block.id赋予，内部节点保留稳定ID。嵌套叶遵循相同尺寸合同，leaf不能带children；子树先检查现有256节点/深度12上限，最终生成的完整树仍须通过同一布局上限及尺寸校验。最终frame由正常求解器计算。示例中的SVG应放在`--assets`指定目录下，图像保持既有image输出能力，不声称新增独立原生图标叶接口。
+
+```json
+{
+  "id": "icon-explanation",
+  "layout": {
+    "type": "grid", "columns": [{"fr": 1}, {"fr": 16}],
+    "children": [
+      {"id": "scope-icon", "type": "leaf", "aspect_ratio": 1,
+       "element": {"type": "image", "path": "briefcase.svg", "fit": "contain"}},
+      {"id": "scope-copy", "type": "leaf",
+       "element": {"type": "text", "role": "body", "text": "保留本次观察的完整范围和必要条件。"}}
+    ]
+  }
+}
+```
+
+容器树继续受正常layout的节点数、层数、字段、尺寸和图像路径检查。多张可比较图仍须明确相同单位、期间及比例尺；布局程序不自动改变数据语义、坐标轴或配色来让候选通过。
 
 选型依次检查语义保真、必要内容、同类角色、无遮挡和可读性，再在成立的方案中减少篇幅。图表与明细表按[听众任务](ppt-data-display.md)选择；有日期的名单不自动变时间线，没有顺序的类别不加流程箭头。容量不足先共享重复信息、改变比例/方向或解释行，不能先删条件、缩字或把背景放大充当信息量。
 
@@ -150,7 +190,7 @@
 
 ## 执行与能力边界
 
-所有位置与尺寸由现有布局树、参数模板或可重放recipe计算。正常查询实际library和组件合同，再computed build、读当前布局/内容诊断并看目标PowerPoint成图。这里的模式名不是可以直接传给CLI的asset ID。文字量、连线和素材变化都要重测；没有新增接口的选型建议不能写成已实现字段。
+所有位置与尺寸由现有布局树、参数模板或可重放recipe计算。正常先查library中的grid-pattern/recipe和组件合同，再用JSON请求实例化、computed build、读当前布局/内容诊断并看目标PowerPoint成图。只有上方列明的7个 `grid.Gxx` 是可执行ID，不能把其余编号直接传CLI。文字量、连线和素材变化都要重测；没有新增接口的选型建议不能写成已实现字段。
 
 当前没有通用跨栏自动续排、keep-with-next/孤行控制、row_span/subgrid或任意连接线避障。显式列Grid的column_span、比例轨道、分组及显式段落可通过现有容器声明；column_span不与auto_fit混用，图内不可测部分保留未知。容量通过不证明叙事或审美；合页/拆页/改序后按最终读序复验理解关系。
 

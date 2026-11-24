@@ -1,0 +1,90 @@
+{
+  "grid_request_version": "0.1",
+  "project_id": "pagination-three-page-baseline",
+  "brief": {
+    "synthetic": true,
+    "palette_id": "report-default"
+  },
+  "facts": {
+    "scope": {
+      "value": "synthetic"
+    }
+  },
+  "sources": [
+    {
+      "id": "synthetic-source",
+      "kind": "synthetic"
+    }
+  ],
+  "pages": [
+    {
+      "id": "baseline-1",
+      "title": "合成样例｜三组完整记录的有序分页",
+      "patterns": [
+        "grid.G01"
+      ],
+      "groups": [
+        {
+          "id": "group-0",
+          "role": "flow",
+          "blocks": [
+            {
+              "id": "text-0",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": "合成组0记录0：保留输入与条件。\n合成组0记录1：保留输入与条件。\n合成组0记录2：保留输入与条件。\n合成组0记录3：保留输入与条件。\n合成组0记录4：保留输入与条件。\n合成组0记录5：保留输入与条件。\n合成组0记录6：保留输入与条件。\n合成组0记录7：保留输入与条件。\n合成组0记录8：保留输入与条件。"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "baseline-2",
+      "title": "合成样例｜三组完整记录的有序分页",
+      "patterns": [
+        "grid.G01"
+      ],
+      "groups": [
+        {
+          "id": "group-1",
+          "role": "flow",
+          "blocks": [
+            {
+              "id": "text-1",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": "合成组1记录0：保留输入与条件。\n合成组1记录1：保留输入与条件。\n合成组1记录2：保留输入与条件。\n合成组1记录3：保留输入与条件。\n合成组1记录4：保留输入与条件。\n合成组1记录5：保留输入与条件。\n合成组1记录6：保留输入与条件。\n合成组1记录7：保留输入与条件。\n合成组1记录8：保留输入与条件。"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "baseline-3",
+      "title": "合成样例｜三组完整记录的有序分页",
+      "patterns": [
+        "grid.G01"
+      ],
+      "groups": [
+        {
+          "id": "group-2",
+          "role": "flow",
+          "blocks": [
+            {
+              "id": "text-2",
+              "element": {
+                "type": "text",
+                "role": "body",
+                "text": "合成组2记录0：保留输入与条件。\n合成组2记录1：保留输入与条件。\n合成组2记录2：保留输入与条件。\n合成组2记录3：保留输入与条件。\n合成组2记录4：保留输入与条件。\n合成组2记录5：保留输入与条件。\n合成组2记录6：保留输入与条件。\n合成组2记录7：保留输入与条件。\n合成组2记录8：保留输入与条件。"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

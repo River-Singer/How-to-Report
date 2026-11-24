@@ -1,0 +1,48 @@
+{
+  "schema_version": "0.1",
+  "project_id": "synthetic-layout-measurement",
+  "revision": 1,
+  "brief": {
+    "audience": "Engineering example",
+    "palette_id": "report-default",
+    "design_profile": {
+      "id": "report-14pt",
+      "sha256": "0c7ca4e4f2797b6a61473bffbf8b5a5cd7727da116c5a98f7d7cafe6fe079bba",
+      "hash_method": "sha256-file-bytes"
+    }
+  },
+  "sources": [],
+  "facts": {},
+  "pages": [{
+    "id": "mixed-measurement",
+    "kind": "layout",
+    "layout_version": "0.1",
+    "job": "Synthetic engineering example: measured mixed content and noncollapsing margins",
+    "notes": "Synthetic data only. Layout and paint estimates do not certify PowerPoint raster output or aesthetic quality.",
+    "layout": {
+      "id": "root", "type": "column", "margin": 24, "padding": 16, "gap": 20,
+      "children": [
+        {"id": "title", "type": "leaf", "element": {"type": "text", "role": "title", "text": "合成样例｜图表、闭环与文字共用计算布局"}},
+        {"id": "mixed-grid", "type": "grid", "columns": [{"fr": 1}, {"fr": 1}, {"fr": 1}, {"fr": 1}], "gap": 16,
+         "children": [
+           {"id": "sample-a", "type": "leaf", "sizing": "intrinsic", "margin": 4, "element": {"type": "component", "component": "progress-ring", "value": 25, "total": 100, "label": "样本甲／总体", "detail": "合成观察组甲", "text_roles": {"label": "body", "value": "heading", "detail": "body"}}},
+           {"id": "sample-b", "type": "leaf", "sizing": "intrinsic", "margin": 4, "element": {"type": "component", "component": "progress-ring", "value": 60, "total": 100, "label": "样本乙／总体", "detail": "合成观察组乙", "text_roles": {"label": "body", "value": "heading", "detail": "body"}}},
+           {"id": "sample-c", "type": "leaf", "sizing": "intrinsic", "margin": 4, "element": {"type": "component", "component": "progress-ring", "value": 80, "total": 100, "label": "样本丙／总体", "detail": "合成观察组丙", "text_roles": {"label": "body", "value": "heading", "detail": "body"}}},
+           {"id": "cycle", "type": "leaf", "margin": 4, "aspect_ratio": 1, "element": {"type": "component", "component": "topology", "layout": "cycle", "variant": "arrow-ring", "nodes": [{"id": "a", "label": "发现"}, {"id": "b", "label": "设计"}, {"id": "c", "label": "验证"}, {"id": "d", "label": "改进"}], "edges": [{"id": "ab", "from": "a", "to": "b", "arrow": true}, {"id": "bc", "from": "b", "to": "c", "arrow": true}, {"id": "cd", "from": "c", "to": "d", "arrow": true}, {"id": "da", "from": "d", "to": "a", "arrow": true}]}}
+         ]},
+        {"id": "notes-grid", "type": "grid", "columns": [{"fr": 1}, {"fr": 1}], "gap": 24,
+         "children": [
+           {"id": "flow-notes", "type": "column", "padding": 16, "gap": 12, "surface": {"fill": "surface", "accent": {"kind": "rail", "color": "primary"}}, "children": [
+             {"id": "flow-heading", "type": "leaf", "element": {"type": "text", "role": "heading", "text": "流式尺寸"}},
+             {"id": "flow-copy", "type": "leaf", "element": {"type": "text", "role": "body", "text": "宽度下传，文字按实际可用宽度换行。\n高度上收，外距与内距分别累计。\n同页图表和拓扑由轨道宽度生成几何。"}}
+           ]},
+           {"id": "paint-notes", "type": "column", "padding": 16, "gap": 12, "surface": {"fill": "surface", "accent": {"kind": "rail", "color": "secondary"}}, "children": [
+             {"id": "paint-heading", "type": "leaf", "element": {"type": "text", "role": "heading", "text": "图层测量"}},
+             {"id": "paint-copy", "type": "leaf", "element": {"type": "text", "role": "body", "text": "按真实绘制顺序区分前后覆盖。\n不透明矩形计算面积并集，避免重复累计。\n曲线和字形覆盖未精算时保留未知。"}}
+           ]}
+         ]},
+        {"id": "footer", "type": "leaf", "element": {"type": "text", "role": "caption", "text": "合成工程样例；测量报告的布局通过不等于目标软件成图或业务审美通过。"}}
+      ]
+    }
+  }]
+}

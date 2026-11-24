@@ -402,49 +402,6 @@ Layout为`source-architecture-06`，原型为`templates/prototypes/source-archit
 | nodes.shape_212 | 1 | 21 | caption | [1063.1112, 620.2612, 153.0805, 20.166] |
 | nodes.shape_213 | 1 | 126 | caption | [623.2869, 473.1609, 152.1549, 131.7081] |
 | nodes.shape_186 | 1 | 15 | compactBody | [571.5667, 274.1542, 140.0906, 25.0] |
-### page-07
-
-3阶段时间轴与目标/视角/结构/内容/效果泳道；底部曲面感知带
-
-Layout为`source-architecture-07`，原型为`templates/prototypes/source-architecture-07.svg`。
-
-| 字段或派生文字 | 最短 | 最长 | 字阶 | 框体px |
-|---|---:|---:|---|---|
-| title | 2 | 32 | title | [48, 24, 1184, 48] |
-| section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
-| source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
-| page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| nodes.shape_239 | 1 | 9 | caption | [164.2733, 157.6467, 69.0501, 20.7121] |
-| nodes.shape_240 | 1 | 9 | caption | [164.2733, 212.8788, 69.0501, 20.7121] |
-| nodes.shape_241 | 1 | 9 | caption | [164.2733, 258.2481, 69.0501, 20.7121] |
-| nodes.shape_242 | 1 | 11 | caption | [155.6433, 319.6545, 86.3102, 20.7121] |
-| nodes.shape_243 | 1 | 8 | diagramMicro | [174.8957, 341.615, 47.8054, 15.0] |
-| nodes.shape_246 | 1 | 11 | caption | [155.6433, 414.9991, 86.3102, 20.7121] |
-| nodes.shape_247 | 1 | 8 | diagramMicro | [174.8957, 436.9595, 47.8054, 15.0] |
-| nodes.shape_249 | 1 | 11 | caption | [155.6433, 514.2888, 86.3102, 20.7121] |
-| nodes.shape_250 | 1 | 8 | diagramMicro | [174.8957, 536.2493, 47.8054, 15.0] |
-| nodes.shape_251 | 1 | 9 | caption | [164.2733, 594.2473, 69.0501, 20.7121] |
-| nodes.shape_252 | 1 | 31 | caption | [375.0828, 157.6467, 224.4104, 20.7121] |
-| nodes.shape_257 | 1 | 28 | caption | [784.1462, 157.6467, 207.1503, 20.7121] |
-| nodes.shape_258 | 1 | 4 | caption | [396.5444, 212.8788, 34.53, 20.7121] |
-| nodes.shape_259 | 1 | 4 | caption | [671.0682, 212.8788, 34.53, 20.7121] |
-| nodes.shape_260 | 1 | 4 | caption | [945.582, 212.8788, 34.53, 20.7121] |
-| nodes.shape_261 | 1 | 2 | caption | [404.8544, 258.2481, 17.92, 20.7121] |
-| nodes.shape_262 | 1 | 2 | caption | [679.0427, 258.2481, 17.92, 20.7121] |
-| nodes.shape_263 | 1 | 2 | caption | [953.8821, 258.2481, 17.92, 20.7121] |
-| nodes.shape_264 | 1 | 12 | diagramCompact | [373.9781, 320.3532, 79.6724, 17.5] |
-| nodes.shape_265 | 1 | 12 | diagramCompact | [648.1665, 320.3532, 79.6724, 17.5] |
-| nodes.shape_266 | 1 | 12 | diagramCompact | [923.0059, 320.3532, 79.6724, 17.5] |
-| nodes.shape_267 | 1 | 36 | diagramCompact | [572.7253, 521.2208, 230.555, 17.5] |
-| nodes.shape_269 | 1 | 8 | caption | [384.6005, 402.8736, 58.4278, 20.0] |
-| nodes.shape_272 | 1 | 3 | caption | [399.7006, 420.6663, 28.2177, 20.0] |
-| nodes.shape_273 | 1 | 8 | caption | [659.1143, 402.8736, 58.4278, 20.0] |
-| nodes.shape_274 | 1 | 5 | caption | [668.4939, 420.6663, 39.6685, 20.0] |
-| nodes.shape_275 | 1 | 8 | caption | [932.6419, 402.8736, 58.4278, 20.0] |
-| nodes.shape_276 | 1 | 6 | caption | [937.3761, 420.6663, 48.9693, 20.0] |
-| nodes.shape_277 | 1 | 21 | diagramCompact | [621.6058, 595.8533, 132.794, 17.5] |
-| nodes.shape_278 | 1 | 25 | diagramCompact | [335.1282, 595.8533, 159.3449, 17.5] |
-| nodes.shape_279 | 1 | 18 | diagramCompact | [902.1064, 595.8533, 119.5087, 17.5] |
 ### page-08
 
 前台7应用；中台开发/标准/治理3列；统一查询；基础设施；数据源4类；向上依赖箭头
@@ -835,41 +792,6 @@ Layout为`source-architecture-14`，原型为`templates/prototypes/source-archit
 | nodes.shape_385 | 1 | 7 | diagramMicro | [1091.4718, 376.1448, 39.9711, 15.0] |
 | nodes.shape_386 | 1 | 7 | diagramMicro | [1091.4718, 411.4827, 39.9711, 15.0] |
 | nodes.shape_387 | 1 | 7 | diagramMicro | [1091.4718, 446.8205, 39.9711, 15.0] |
-### page-15
-
-传统组织→多种环境变化→节能/增效两翼→新组织能力底座；中心改造项目
-
-Layout为`source-architecture-15`，原型为`templates/prototypes/source-architecture-15.svg`。
-
-| 字段或派生文字 | 最短 | 最长 | 字阶 | 框体px |
-|---|---:|---:|---|---|
-| title | 2 | 32 | title | [48, 24, 1184, 48] |
-| section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
-| source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
-| page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| nodes.shape_192 | 1 | 14 | compactBody | [573.2619, 134.7356, 133.4762, 25.0] |
-| nodes.shape_194 | 1 | 4 | compactBody | [167.7349, 281.0778, 38.1407, 25.0] |
-| nodes.shape_195 | 1 | 4 | compactBody | [1083.5696, 281.0778, 38.1407, 25.0] |
-| nodes.shape_196 | 1 | 12 | diagramCompact | [793.5869, 256.5028, 79.2011, 17.5] |
-| nodes.shape_198 | 1 | 12 | diagramCompact | [612.0236, 256.5028, 79.2011, 17.5] |
-| nodes.shape_199 | 1 | 12 | diagramCompact | [430.4494, 256.5028, 79.2011, 17.5] |
-| nodes.shape_204 | 1 | 12 | diagramCompact | [793.5869, 318.9595, 79.2011, 17.5] |
-| nodes.shape_206 | 1 | 12 | diagramCompact | [612.0236, 318.9595, 79.2011, 17.5] |
-| nodes.shape_207 | 1 | 12 | diagramCompact | [430.4494, 318.9595, 79.2011, 17.5] |
-| nodes.shape_210 | 1 | 10 | diagramCompact | [1069.6359, 474.1934, 66.0082, 33.8702] |
-| nodes.shape_211 | 1 | 8 | diagramCompact | [1076.2378, 405.9192, 52.8044, 33.8702] |
-| nodes.shape_213 | 1 | 12 | diagramCompact | [147.1993, 474.1934, 79.2011, 33.8702] |
-| nodes.shape_214 | 1 | 14 | diagramCompact | [140.5974, 405.9192, 92.4049, 33.8702] |
-| nodes.shape_215 | 1 | 18 | diagramCompact | [410.6437, 448.2414, 118.8016, 17.5] |
-| nodes.shape_217 | 1 | 14 | diagramCompact | [605.4217, 448.2414, 92.4049, 17.5] |
-| nodes.shape_218 | 1 | 16 | diagramCompact | [780.3831, 448.2414, 105.6087, 17.5] |
-| nodes.shape_219 | 1 | 19 | compactBody | [554.5565, 546.1673, 171.606, 25.0] |
-| nodes.shape_220 | 1 | 14 | caption | [503.6695, 614.2061, 105.6087, 21.1239] |
-| nodes.shape_221 | 1 | 14 | caption | [675.7984, 614.2061, 105.6087, 21.1239] |
-| nodes.shape_223 | 1 | 14 | caption | [852.6554, 614.2061, 105.6087, 21.1239] |
-| nodes.shape_224 | 1 | 14 | caption | [1024.7843, 614.2061, 105.6087, 21.1239] |
-| nodes.shape_225 | 1 | 14 | caption | [326.4639, 614.2061, 105.6087, 21.1239] |
-| nodes.shape_226 | 1 | 14 | caption | [149.6069, 614.2061, 105.6087, 21.1239] |
 ### page-16
 
 上方用户旅程；下方公域入口、创意生产/转化、教务教学/学员服务、持续运营4区；内部向下与横向流
@@ -1398,4 +1320,4 @@ Layout为`source-architecture-24`，原型为`templates/prototypes/source-archit
 
 来源为蓝色逻辑架构图.pptx，逐页结构见variants与来源索引。原始文件指纹及资产处理见asset-provenance.json。当前原型完成结构生成与文本测量，实际渲染和原生编辑范围以交付检查记录为准。
 
-catalog指纹为`498fe133ea2d00699bb4c4ea5bc798e78130623b21eea5d3cc8cb10e125af78b`，tokens指纹为`2bb967b3a61bf7a4072665f712f39ac49458d22ebe9407f269236c21adc366f3`，参数schema指纹为`6981096e740f47c827294403dd132d6609fd537f46b15e8164c4b630b9822a61`。
+catalog指纹为`cc7198ecfbb752c51c3c29c3383856c9425ecea2d5c13b64fbdf3781b300818d`，tokens指纹为`2bb967b3a61bf7a4072665f712f39ac49458d22ebe9407f269236c21adc366f3`，参数schema指纹为`6981096e740f47c827294403dd132d6609fd537f46b15e8164c4b630b9822a61`。

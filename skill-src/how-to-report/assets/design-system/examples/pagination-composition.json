@@ -1,0 +1,408 @@
+{
+  "pagination_request_version": "0.1",
+  "project_id": "pagination-designs-and-chart",
+  "brief": {
+    "synthetic": true,
+    "palette_id": "report-default"
+  },
+  "title": "合成样例｜登记方式与请求数量同页查看",
+  "groups": [
+    {
+      "id": "registration",
+      "role": "peer",
+      "blocks": [
+        {
+          "id": "registration-block",
+          "layout": {
+            "type": "column",
+            "gap": 20,
+            "align": "stretch",
+            "children": [
+              {
+                "id": "registration-block--title",
+                "type": "leaf",
+                "element": {
+                  "type": "text",
+                  "text": "两个登记入口",
+                  "role": "heading"
+                }
+              },
+              {
+                "id": "registration-block--groups",
+                "type": "grid",
+                "gap": 28,
+                "row_gap": 28,
+                "columns": [
+                  {
+                    "fr": 1
+                  },
+                  {
+                    "fr": 1
+                  }
+                ],
+                "align": "stretch",
+                "children": [
+                  {
+                    "id": "registration-block--items-0-group",
+                    "type": "column",
+                    "gap": 16,
+                    "align": "stretch",
+                    "children": [
+                      {
+                        "id": "registration-block--items-0-copy",
+                        "type": "column",
+                        "gap": 12,
+                        "align": "stretch",
+                        "children": [
+                          {
+                            "id": "registration-block--items-0-title",
+                            "type": "leaf",
+                            "element": {
+                              "type": "text",
+                              "text": "现场登记",
+                              "role": "heading"
+                            }
+                          },
+                          {
+                            "id": "registration-block--items-0-body",
+                            "type": "leaf",
+                            "element": {
+                              "type": "text",
+                              "text": "当面核对材料，保留原始来源。",
+                              "role": "body"
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": [
+                      18,
+                      12,
+                      8,
+                      12
+                    ],
+                    "surface": {
+                      "fill": "none",
+                      "accent": {
+                        "kind": "rule",
+                        "color": "#153653",
+                        "thickness": 4,
+                        "gap": 12
+                      }
+                    }
+                  },
+                  {
+                    "id": "registration-block--items-1-group",
+                    "type": "column",
+                    "gap": 16,
+                    "align": "stretch",
+                    "children": [
+                      {
+                        "id": "registration-block--items-1-copy",
+                        "type": "column",
+                        "gap": 12,
+                        "align": "stretch",
+                        "children": [
+                          {
+                            "id": "registration-block--items-1-title",
+                            "type": "leaf",
+                            "element": {
+                              "type": "text",
+                              "text": "线上登记",
+                              "role": "heading"
+                            }
+                          },
+                          {
+                            "id": "registration-block--items-1-body",
+                            "type": "leaf",
+                            "element": {
+                              "type": "text",
+                              "text": "上传统一字段，保留提交版本。",
+                              "role": "body"
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": [
+                      18,
+                      12,
+                      8,
+                      12
+                    ],
+                    "surface": {
+                      "fill": "none",
+                      "accent": {
+                        "kind": "rule",
+                        "color": "#0756B8",
+                        "thickness": 4,
+                        "gap": 12
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "metadata": {
+              "template_design_source": {
+                "id": "design.parallel/columns-2",
+                "source_id": "template.parallel/columns-2",
+                "version": "0.1",
+                "content": {
+                  "title": "两个登记入口",
+                  "items": [
+                    {
+                      "title": "现场登记",
+                      "body": "当面核对材料，保留原始来源。"
+                    },
+                    {
+                      "title": "线上登记",
+                      "body": "上传统一字段，保留提交版本。"
+                    }
+                  ]
+                },
+                "config": {
+                  "show_page_number": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "boundary",
+      "role": "peer",
+      "blocks": [
+        {
+          "id": "boundary-block",
+          "layout": {
+            "type": "column",
+            "gap": 20,
+            "align": "stretch",
+            "children": [
+              {
+                "id": "boundary-block--title",
+                "type": "leaf",
+                "element": {
+                  "type": "text",
+                  "text": "共同条件下比较路径",
+                  "role": "heading"
+                }
+              },
+              {
+                "id": "boundary-block--comparison",
+                "type": "column",
+                "gap": 24,
+                "align": "stretch",
+                "children": [
+                  {
+                    "id": "boundary-block--headers",
+                    "type": "grid",
+                    "gap": 28,
+                    "row_gap": 28,
+                    "columns": [
+                      {
+                        "fr": 1
+                      },
+                      {
+                        "fr": 1
+                      }
+                    ],
+                    "align": "stretch",
+                    "children": [
+                      {
+                        "id": "boundary-block--left_heading",
+                        "type": "leaf",
+                        "element": {
+                          "type": "text",
+                          "text": "现场入口",
+                          "role": "heading"
+                        }
+                      },
+                      {
+                        "id": "boundary-block--right_heading",
+                        "type": "leaf",
+                        "element": {
+                          "type": "text",
+                          "text": "线上入口",
+                          "role": "heading"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "boundary-block--pairs-0-pair",
+                    "type": "column",
+                    "gap": 16,
+                    "align": "stretch",
+                    "children": [
+                      {
+                        "id": "boundary-block--pairs-0-row",
+                        "type": "grid",
+                        "gap": 28,
+                        "row_gap": 28,
+                        "columns": [
+                          {
+                            "fr": 1
+                          },
+                          {
+                            "fr": 1
+                          }
+                        ],
+                        "align": "stretch",
+                        "children": [
+                          {
+                            "id": "boundary-block--pairs-0-problem",
+                            "type": "leaf",
+                            "element": {
+                              "type": "text",
+                              "text": "工作人员当面核验。",
+                              "role": "body"
+                            }
+                          },
+                          {
+                            "id": "boundary-block--pairs-0-right",
+                            "type": "column",
+                            "gap": 16,
+                            "align": "stretch",
+                            "children": [
+                              {
+                                "id": "boundary-block--pairs-0-solution",
+                                "type": "leaf",
+                                "element": {
+                                  "type": "text",
+                                  "text": "通过消息反馈缺失项。",
+                                  "role": "body"
+                                }
+                              },
+                              {
+                                "id": "boundary-block--pairs-0-action",
+                                "type": "leaf",
+                                "element": {
+                                  "type": "text",
+                                  "text": "两种入口使用相同材料清单。",
+                                  "role": "body"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": [
+                      18,
+                      12,
+                      8,
+                      12
+                    ],
+                    "surface": {
+                      "fill": "none",
+                      "accent": {
+                        "kind": "rule",
+                        "color": "#153653",
+                        "thickness": 4,
+                        "gap": 12
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "metadata": {
+              "template_design_source": {
+                "id": "design.comparison/pairs-2",
+                "source_id": "template.comparison/pairs-2",
+                "version": "0.1",
+                "content": {
+                  "title": "共同条件下比较路径",
+                  "left_heading": "现场入口",
+                  "right_heading": "线上入口",
+                  "pairs": [
+                    {
+                      "problem": "工作人员当面核验。",
+                      "solution": "通过消息反馈缺失项。",
+                      "action": "两种入口使用相同材料清单。"
+                    }
+                  ]
+                },
+                "config": {
+                  "show_page_number": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "quantities",
+      "role": "peer",
+      "blocks": [
+        {
+          "id": "quantities-title",
+          "element": {
+            "type": "text",
+            "role": "heading",
+            "text": "同季度示例请求量（件）"
+          }
+        },
+        {
+          "id": "quantities-ft-chart",
+          "aspect_ratio": 4.5,
+          "element": {
+            "type": "chart",
+            "asset": "chart.lollipop",
+            "data": {
+              "categories": [
+                "材料咨询",
+                "进度查询",
+                "服务变更"
+              ],
+              "series": [
+                {
+                  "name": "请求量",
+                  "values": [
+                    120,
+                    85,
+                    64
+                  ]
+                }
+              ],
+              "scope": "同一合成服务中心",
+              "period": "同一合成季度",
+              "unit": "件"
+            },
+            "options": {}
+          }
+        }
+      ]
+    }
+  ],
+  "patterns": [
+    "grid.G10"
+  ],
+  "bands": [
+    [
+      "registration",
+      "boundary"
+    ],
+    [
+      "quantities"
+    ]
+  ],
+  "constraints": {
+    "merge_regions": [
+      [
+        "registration",
+        "boundary",
+        "quantities"
+      ]
+    ]
+  },
+  "budget": {
+    "max_interval_pattern_evaluations": 32,
+    "max_layout_candidates": 64
+  },
+  "source": "合成工程数据；只验证两个参数设计与 FT 图表混排，不代表真实业务结果。"
+}

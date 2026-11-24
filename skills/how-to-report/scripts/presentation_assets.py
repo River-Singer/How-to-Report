@@ -175,7 +175,7 @@ def _match(fields, terms):
     return score, len(matched), evidence
 
 
-def query_assets(template, task="", limit=5, *, variants=False):
+def query_assets(template, task="", limit=5, *, variants=False, scenario=None):
     """Rank declared catalog metadata and expose the exact lexical evidence."""
     _page_parameters(0, limit, 50)
     root, catalog, _ = load_template(template)
@@ -204,9 +204,22 @@ def query_assets(template, task="", limit=5, *, variants=False):
             candidate.update(match_score=best[0], match_count=best[1], match_evidence=best[2],
                              best_matching_variant=best[3])
             candidates.append(candidate)
-    candidates.sort(key=lambda item: (-item["match_score"], item["id"]))
+    if scenario is not None:
+        from presentation_selection import selection_metadata, priority_rank
+        for candidate in candidates:
+            family_id = candidate.get("family", candidate["id"])
+            variant_id = candidate.get("variant", candidate.get("best_matching_variant"))
+            variant = catalog["families"][family_id]["variants"].get(variant_id, {})
+            candidate.update(selection_metadata({"kind": "template-design", "family": family_id,
+                "capacity": variant.get("capacity"), "fields": len(variant.get("fields", {}))}))
+            candidate["design_id"] = f"design.{family_id}/{variant_id}" if variant_id else None
+        candidates.sort(key=lambda item: (priority_rank(item, scenario), -item["match_score"], item["id"]))
+    else:
+        candidates.sort(key=lambda item: (-item["match_score"], item["id"]))
     return {**_catalog_identity(catalog), "query": task, "result_level": "variants" if variants else "families",
             "match_method": "declared metadata word and Chinese-bigram overlap",
             "matching_scope": "family and variant metadata including field roles",
             "selection_boundary": "Lexical candidates require prototype review and actual content-fit checks.",
+            "scenario": scenario,
+            "sort_scope": "declared task-context priority, lexical evidence, stable ID; no aesthetic score" if scenario else "legacy lexical evidence then stable ID",
             "total_matches": len(candidates), "limit": limit, "candidates": candidates[:limit]}

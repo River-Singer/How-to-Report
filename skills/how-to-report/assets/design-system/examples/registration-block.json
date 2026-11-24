@@ -1,0 +1,25 @@
+{
+  "design_block_version": "0.1",
+  "id": "registration-block",
+  "design": "design.parallel/columns-2",
+  "include_heading": true,
+  "content": {
+    "title": "两个登记入口",
+    "items": [
+      {
+        "title": "现场登记",
+        "body": "当面核对材料，保留原始来源。"
+      },
+      {
+        "title": "线上登记",
+        "body": "上传统一字段，保留提交版本。"
+      }
+    ]
+  },
+  "config": {
+    "show_page_number": false
+  },
+  "brief": {
+    "synthetic": true
+  }
+}

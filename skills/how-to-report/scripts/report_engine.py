@@ -138,6 +138,63 @@ def parser():
     layouts = commands.add_parser("layouts")
     layouts.add_argument("name", nargs="?")
     layouts.add_argument("--tokens", type=Path)
+    patterns = commands.add_parser("grid-patterns", help="Describe executable grid patterns and their semantic contracts")
+    patterns.add_argument("identifier", nargs="?")
+    designs = commands.add_parser("designs", help="Discover derived template designs, their sources and actual layout capabilities")
+    designs.add_argument("identifier", nargs="?")
+    designs.add_argument("--offset", type=int, default=0)
+    designs.add_argument("--limit", type=int, default=20)
+    designs.add_argument("--scenario", choices=("daily-report", "architecture", "marketing"), default="daily-report")
+    design_compose = commands.add_parser("design-compose", help="Derive a persistent author from declared template design content")
+    design_compose.add_argument("--input", required=True, type=Path)
+    design_compose.add_argument("--output", required=True, type=Path)
+    design_compose.add_argument("--report", required=True, type=Path)
+    design_compose.add_argument("--output-template", type=Path)
+    design_compose.add_argument("--tokens", type=Path)
+    design_compose.add_argument("--profile", default="report-14pt")
+    design_compose.add_argument("--assets", type=Path)
+    design_block = commands.add_parser("design-block", help="Compile a reusable derived layout block for a parent grid or layout")
+    design_block.add_argument("--input", required=True, type=Path)
+    design_block.add_argument("--output", required=True, type=Path)
+    design_block.add_argument("--report", required=True, type=Path)
+    design_block.add_argument("--tokens", type=Path)
+    design_block.add_argument("--profile", default="report-14pt")
+    design_block.add_argument("--assets", type=Path)
+    grid_compose = commands.add_parser("grid-compose", help="Measure declared grid candidates and save a computed author document")
+    grid_compose.add_argument("--input", required=True, type=Path)
+    grid_compose.add_argument("--output", required=True, type=Path)
+    grid_compose.add_argument("--report", required=True, type=Path)
+    grid_compose.add_argument("--tokens", type=Path)
+    grid_compose.add_argument("--profile")
+    grid_compose.add_argument("--assets", type=Path)
+    preflight = commands.add_parser("layout-preflight", help="Measure and validate layout without building a project or PPTX")
+    preflight.add_argument("--input", required=True, type=Path)
+    preflight.add_argument("--page", action="append", dest="page_ids")
+    preflight.add_argument("--output", type=Path)
+    preflight.add_argument("--tokens", type=Path)
+    preflight.add_argument("--assets", type=Path)
+    preflight.add_argument("--geometry-policy", choices=("computed", "legacy-replay"), default="computed")
+    paginate = commands.add_parser("paginate", help="Measure permitted group intervals and paginate without dropping content")
+    paginate.add_argument("--input", required=True, type=Path)
+    paginate.add_argument("--output", required=True, type=Path)
+    paginate.add_argument("--report", required=True, type=Path)
+    paginate.add_argument("--tokens", type=Path)
+    paginate.add_argument("--profile")
+    paginate.add_argument("--assets", type=Path)
+    measure = commands.add_parser("measure-layout", help="Measure solved flow, rendered paint and bounded layer overlap through normal preflight")
+    measure.add_argument("--input", required=True, type=Path)
+    measure.add_argument("--report", required=True, type=Path)
+    measure.add_argument("--page", action="append", dest="page_ids")
+    measure_style = measure.add_mutually_exclusive_group()
+    measure_style.add_argument("--tokens", type=Path)
+    measure_style.add_argument("--profile")
+    measure.add_argument("--assets", type=Path)
+    measure.add_argument("--geometry-policy", choices=("computed", "legacy-replay"), default="computed")
+    quality = commands.add_parser("layout-quality", help="Compare equivalent computed authors with measured metrics and explicit unknowns")
+    quality.add_argument("--input", required=True, type=Path)
+    quality.add_argument("--output", required=True, type=Path)
+    quality.add_argument("--tokens", type=Path)
+    quality.add_argument("--assets", type=Path)
     icons = commands.add_parser("icons")
     icons.add_argument("key", nargs="?")
     icons.add_argument("--tokens", type=Path)
@@ -156,6 +213,7 @@ def parser():
     library.add_argument("--executable", choices=("true", "false"))
     library.add_argument("--offset", type=int, default=0)
     library.add_argument("--limit", type=int, default=20)
+    library.add_argument("--scenario", choices=("daily-report", "architecture", "marketing"), default="daily-report")
     compose = commands.add_parser("compose")
     compose.add_argument("--input", required=True, type=Path)
     compose.add_argument("--output", required=True, type=Path)
@@ -171,6 +229,7 @@ def parser():
     query.add_argument("--task", default="")
     query.add_argument("--limit", type=int, default=5)
     query.add_argument("--variants", action="store_true")
+    query.add_argument("--scenario", choices=("daily-report", "architecture", "marketing"), default="daily-report")
     describe = commands.add_parser("describe")
     describe.add_argument("family")
     describe.add_argument("--variant")
@@ -234,6 +293,137 @@ def build_author(source, args, *, asset_root=None):
 
 
 def execute(args):
+    if args.command == "layout-quality":
+        from presentation_layout_quality import rank_layout_candidates, LayoutQualityError
+        if external_target(args.output).exists():
+            raise ValueError("layout quality report must be a new path")
+        try:
+            report = rank_layout_candidates(read_json(args.input), template_root=args.template,
+                tokens=args.tokens, asset_root=args.assets or args.input.parent)
+        except LayoutQualityError as exc:
+            write_new_json(args.output, exc.report)
+            raise
+        write_new_json(args.output, report)
+        return {"valid": report["valid"], "status": report["status"], "ranking": report.get("ranking"),
+                "selected": report.get("selected"), "report": str(args.output.resolve()),
+                "scope": "measured hard constraints then transparent Pareto/lexicographic comparison; unknown is not zero and no human aesthetic verdict is implied"}
+    if args.command == "paginate":
+        from presentation_pagination import paginate_document, PaginationError
+        targets = [external_target(path) for path in (args.output, args.report)]
+        if targets[0] == targets[1] or any(path.exists() for path in targets):
+            raise ValueError("pagination author and report must be distinct new paths")
+        try:
+            author, report = paginate_document(read_json(args.input), template_root=args.template,
+                tokens=args.tokens, profile=args.profile, asset_root=args.assets or args.input.parent)
+        except PaginationError as exc:
+            write_new_json(args.report, exc.report)
+            raise
+        write_new_json(args.report, report)
+        write_new_json(args.output, author)
+        return {"valid": True, "status": report.get("status"), "optimal": report.get("optimal_within_declared_constraints", False),
+                "output": str(args.output.resolve()), "report": str(args.report.resolve()),
+                "page_count": len(author["pages"]), "geometry_policy": "computed",
+                "scope": "optimality only within declared merge regions, candidates and evaluated budget; no semantic or aesthetic verdict"}
+    if args.command == "measure-layout":
+        from presentation_measurement import measure_document
+        from presentation_library import profile_path
+        if external_target(args.report).exists():
+            raise ValueError("measurement report must be a new path")
+        report = measure_document(args.input, template_root=args.template,
+            tokens=profile_path(args.profile) if args.profile else args.tokens, page_ids=args.page_ids,
+            asset_root=args.assets or args.input.parent, geometry_policy=args.geometry_policy)
+        write_new_json(args.report, report)
+        return {"valid": report["valid"], "report": str(args.report.resolve()), "scope": report["scope"],
+                "timings_ms": report.get("timings_ms"),
+                "pages": [{"page_id": page["page_id"], "valid": page["valid"],
+                           "flow": {key: value for key, value in page.get("measurement", {}).get("flow", {}).items() if key in {"available", "required", "slack"}},
+                           "diagnostic": page.get("diagnostic")} for page in report["pages"]]}
+    if args.command == "design-block":
+        from presentation_designs import compose_design_block
+        targets = [external_target(path) for path in (args.output, args.report)]
+        if targets[0] == targets[1] or any(path.exists() for path in targets):
+            raise ValueError("block and report destinations must be distinct new paths")
+        try:
+            block, report = compose_design_block(read_json(args.input), template_root=args.template,
+                tokens=args.tokens, profile=args.profile, asset_root=args.assets or args.output.parent)
+        except ValueError as exc:
+            if isinstance(getattr(exc, "report", None), dict):
+                write_new_json(args.report, exc.report)
+            raise
+        write_new_json(args.report, report)
+        write_new_json(args.output, block)
+        return {"valid": True, "output": str(args.output.resolve()), "report": str(args.report.resolve()),
+                "parent_measurement": "required: insert block into grid-compose pages[].groups[].blocks; build the resulting author with computed geometry",
+                "asset_root": str((args.assets or args.output.parent).resolve())}
+    if args.command == "designs":
+        from presentation_designs import design_catalog
+        if args.identifier:
+            return design_catalog(args.identifier, template_root=args.template)
+        if args.offset < 0 or not 1 <= args.limit <= 100:
+            raise ValueError("designs offset must be nonnegative and limit must be 1..100")
+        records = design_catalog(template_root=args.template)
+        from presentation_selection import selection_metadata, priority_rank
+        records = [{**record, **selection_metadata(record)} for record in records]
+        records.sort(key=lambda record: (priority_rank(record, args.scenario), record["id"]))
+        return {"total": len(records), "offset": args.offset, "limit": args.limit,
+                "next_offset": args.offset + args.limit if args.offset + args.limit < len(records) else None,
+                "items": records[args.offset:args.offset + args.limit],
+                "scenario": args.scenario,
+                "sort_scope": "explicit task-context priority then stable ID; not an aesthetic score",
+                "count_scope": "active derived versions only; physically removed IDs remain tombstones, not selectable designs; do not add originals to claim independent designs"}
+    if args.command == "design-compose":
+        from presentation_designs import compose_design_document
+        destinations = [args.output, args.report] + ([args.output_template] if args.output_template else [])
+        resolved = [external_target(path) for path in destinations]
+        if len(set(resolved)) != len(resolved) or any(a in b.parents or b in a.parents for i, a in enumerate(resolved) for b in resolved[i + 1:]):
+            raise ValueError("author, report and derived template destinations must be distinct and outside one another")
+        if any(path.exists() for path in resolved):
+            raise ValueError("design output destinations must not already exist")
+        assets = args.assets or args.output.parent
+        try:
+            author, report = compose_design_document(read_json(args.input), template_root=args.template,
+                output_template=args.output_template, tokens=args.tokens, profile=args.profile, asset_root=assets)
+        except ValueError as exc:
+            if isinstance(getattr(exc, "report", None), dict):
+                write_new_json(args.report, exc.report)
+            raise
+        write_new_json(args.report, report)
+        write_new_json(args.output, author)
+        return {"valid": True, "output": str(args.output.resolve()), "report": str(args.report.resolve()),
+                "page_count": len(author["pages"]), "geometry_policy": "computed",
+                "build_template": report["build_template"], "asset_root": str(assets.resolve()),
+                "next_command": ["python", str(Path(__file__).resolve()), "--template", report["build_template"],
+                                 "build", "--input", str(args.output.resolve()), "--output", "NEW_BUILD_DIRECTORY",
+                                 "--assets", str(assets.resolve()), "--geometry-policy", "computed"],
+                "recompose": report["recompose"]}
+    if args.command == "grid-patterns":
+        from presentation_grid_planner import grid_pattern_catalog
+        return grid_pattern_catalog(args.identifier)
+    if args.command == "grid-compose":
+        from presentation_grid_planner import plan_grid_document, GridPlanningError
+        for destination in (args.output, args.report):
+            if external_target(destination).exists():
+                raise ValueError(f"output already exists: {destination}")
+        if args.output.resolve() == args.report.resolve():
+            raise ValueError("author and report destinations must differ")
+        try:
+            author, report = plan_grid_document(read_json(args.input), template_root=args.template,
+                                                tokens=args.tokens, profile=args.profile,
+                                                asset_root=args.assets or args.input.parent)
+        except GridPlanningError as exc:
+            write_new_json(args.report, exc.report)
+            raise
+        write_new_json(args.report, report)
+        write_new_json(args.output, author)
+        return {"valid": True, "output": str(args.output.resolve()), "report": str(args.report.resolve()),
+                "page_count": len(author["pages"]), "geometry_policy": "computed"}
+    if args.command == "layout-preflight":
+        from presentation_preflight import preflight_document
+        result = preflight_document(args.input, template_root=args.template, tokens=args.tokens,
+                                    page_ids=args.page_ids, asset_root=args.assets, geometry_policy=args.geometry_policy)
+        if args.output:
+            write_new_json(args.output, result)
+        return result
     if args.command == "catalog-import":
         from presentation_native_catalog import build_native_catalog
         sources = read_json(args.sources)
@@ -303,7 +493,7 @@ def execute(args):
         return rebuild_native_project(args.project, args.pptx)
     if args.command == "library":
         from presentation_library import library
-        return library(args.template, identifier=args.identifier, kind=args.kind,
+        return library(args.template, identifier=args.identifier, kind=args.kind, scenario=args.scenario,
                        relationship=args.relationship, status=args.status, query=args.query or "",
                        executable=None if args.executable is None else args.executable == "true",
                        offset=args.offset, limit=args.limit)
@@ -345,6 +535,11 @@ def execute(args):
                                     "raw_scene_frames": "rejected in computed mode"},
                 "layouts": {"command": "layouts [name] [--tokens PATH]", "layout_version": "0.1",
                             "source": "persistent author tree, re-solved on each build", "output": "layout/*.report.json and *.scene.json"},
+                "layout_preflight": {"command": "layout-preflight --input AUTHOR [--page ID] [--output NEW_REPORT]",
+                                     "scope": "same layout/component/text-fit/profile-floor path; stage timings and constraint deficits; no project/PPTX export"},
+                "grid_patterns": {"discover": "grid-patterns [grid.ID]",
+                                  "compose": "grid-compose --input REQUEST --output NEW_AUTHOR --report NEW_REPORT [--profile ID] [--tokens PATH] [--assets PATH]",
+                                  "scope": "explicit semantic groups and finite declared candidates; persistent layout tree; no global pagination"},
                 "icons": "icons [key] [--query TEXT] [--offset N --limit N] [--tokens PATH]",
                 "design_preferences": {"automatic_fill": "solid", "gradient": "lowest preference",
                                        "scope": "layout/topology defaults; no general design scoring optimizer"},
@@ -354,6 +549,14 @@ def execute(args):
                 "typography": {"command": "typography [--tokens PATH | --profile report-14pt] [--example]",
                                "units": "SVG px; named profile also reports native pt", "global_field": "brief.design_profile"},
                 "library": "library [ID] [--kind KIND] [--relationship TYPE] [--status STATUS] [--query TEXT] [--offset N --limit N]",
+                "template_designs": {"discovery": "designs [design.ID] [--offset N --limit N]; library --kind template-design",
+                                     "compose": "design-compose --input REQUEST --output AUTHOR --report REPORT [--output-template NEW_TEMPLATE] [--assets ASSETS]",
+                                     "block": "design-block --input REQUEST --output BLOCK --report REPORT; insert BLOCK into grid-compose groups[].blocks",
+                                     "scope": "derived versions of preserved prototypes; source content changes require recompose; block_capability declares actual embedding support; generated author uses normal computed build"},
+                "pagination": {"command": "paginate --input REQUEST --output AUTHOR --report REPORT [--assets DIR] [--tokens TOKENS | --profile ID]",
+                               "scope": "explicit merge regions, bounded interval evaluation and minimum page count within declared constraints; budget exhaustion is reported"},
+                "measurement": "measure-layout --input AUTHOR --report REPORT [--page ID] [--tokens TOKENS | --profile ID] [--assets DIR]",
+                "layout_quality": "layout-quality --input REQUEST --output REPORT [--tokens TOKENS] [--assets DIR]; optional measured candidate comparison, existing compact grid default unchanged",
                 "compose": "compose --input REQUEST --output NEW_AUTHOR [--profile report-14pt] [--tokens PATH]",
                 "asset_discovery": {"inventory": "inventory [--variants] [--family ID] [--offset N] [--limit N]",
                                     "query": "query --task TEXT [--variants] [--limit N]",
@@ -386,8 +589,11 @@ def execute(args):
         return inventory_assets(args.template, family=args.family, variants=args.variants,
                                 offset=args.offset, limit=args.limit)
     if args.command == "query":
-        return query_assets(args.template, args.task, args.limit, variants=args.variants)
+        return query_assets(args.template, args.task, args.limit, variants=args.variants, scenario=args.scenario)
     if args.command == "describe":
+        if args.variant:
+            from presentation_source_designs import _require_active
+            _require_active(f"design.{args.family}/{args.variant}")
         root, catalog, _ = load_template(args.template)
         family = catalog["families"][args.family]
         if args.variant:
@@ -440,8 +646,9 @@ def main(argv=None):
             stream.reconfigure(encoding="utf-8")
     args = parser().parse_args(argv)
     try:
-        print(json.dumps(execute(args), ensure_ascii=False, indent=2, allow_nan=False))
-        return 0
+        result = execute(args)
+        print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+        return 1 if isinstance(result, dict) and result.get("valid") is False else 0
     except (ValueError, KeyError, TypeError, OSError) as exc:
         result = {"valid": False, "error": str(exc)}
         if isinstance(getattr(exc, "diagnostic", None), dict):

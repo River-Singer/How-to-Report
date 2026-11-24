@@ -3661,10 +3661,12 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
             ln_spc_xml = f'<a:lnSpc><a:spcPts val="{line_spc_val}"/></a:lnSpc>'
             paragraph_xml_chunks = []
             for line, extra_px, bullet in zip(paragraph_runs, paragraph_space_before, paragraph_bullets):
-                spc_bef_xml = ''
-                if extra_px > 0:
-                    spc_bef_val = round(extra_px * FONT_PX_TO_HUNDREDTHS_PT)
-                    spc_bef_xml = f'<a:spcBef><a:spcPts val="{spc_bef_val}"/></a:spcBef>'
+                # Explicit SVG flow owns paragraph spacing, including zero.
+                # Omitting zero lets a body placeholder inherit the master's
+                # spacing (often 20%), which is absent from the measured SVG.
+                spc_bef_val = round(extra_px * FONT_PX_TO_HUNDREDTHS_PT)
+                spc_bef_xml = f'<a:spcBef><a:spcPts val="{spc_bef_val}"/></a:spcBef>'
+                spc_aft_xml = '<a:spcAft><a:spcPts val="0"/></a:spcAft>'
                 runs_inner = _runs_xml(line)
                 first_text_run = next(
                     (run for run in line if not run.get('_line_break')),
@@ -3682,7 +3684,7 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
                         if first_text_run is not None
                         else font_size
                     ),
-                    body_xml=f'{effective_line_spacing}{spc_bef_xml}',
+                    body_xml=f'{effective_line_spacing}{spc_bef_xml}{spc_aft_xml}',
                     bullet=bullet,
                     ctx=ctx,
                     rtl=text_uses_rtl(

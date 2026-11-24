@@ -8,8 +8,10 @@
       0.3,
       0.4
     ],
-    "gradient_preference": "lowest",
-    "text_overrides": "explicit local fixed colours are preserved; new content uses semantic roles"
+    "gradient_preference": "forbidden",
+    "policy_scope": "new presentations and all beautified derived templates use project tokens and solid fills",
+    "native_replay": "original-fidelity replay preserves source styles including gradients",
+    "text_overrides": "new and beautified derived designs use project semantic tokens; legacy and original-fidelity replay retain explicit source colours"
   },
   "palettes": [
     {

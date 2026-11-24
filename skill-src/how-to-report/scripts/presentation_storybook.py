@@ -67,22 +67,30 @@ def _native_records(catalog):
 def _builtin_records(template):
     # Adapt the existing registries rather than maintaining a second template list.
     from presentation_library import _records, _describe
+    from presentation_designs import design_catalog
+    designs_by_id = {record["id"]: record for record in design_catalog(template_root=template)}
     _, catalog, _ = load_template(template)
     for summary in _records(template):
         if summary["kind"] == "chart-vocabulary":
-            continue  # The chart adapter below owns the live vocabulary state.
-        record = _describe(summary, template) if summary["kind"] != "icon" else copy.deepcopy(summary)
+            continue  # Compatibility aliases are not additional executable assets.
+        record = copy.deepcopy(designs_by_id[summary["id"]]) if summary["kind"] == "template-design" else (
+            _describe(summary, template) if summary["kind"] != "icon" else copy.deepcopy(summary))
+        for key in ("selection_priority", "topology_complexity"):
+            record[key] = copy.deepcopy(summary[key])
         record["label"] = record.get("label") or record.get("purpose") or record["id"]
         if record["kind"] == "component":
             record["label"] = {"topology": "拓扑结构", "paragraph-flow": "段落文档流", "partition": "整体构成",
-                               "comparison": "基准比较", "evidence-map": "证据与解释", "progress-ring": "进度环形图"}[record["id"].split(".", 1)[1]]
+                               "comparison": "基准比较", "evidence-map": "证据与解释", "progress-ring": "进度环形图",
+                               "source-region": "源锚点模块"}.get(record["id"].split(".", 1)[1], record["label"])
         if record["kind"] == "profile":
             from presentation_text_profile import describe_text_profile
             record.update(describe_text_profile(record["id"].split(".", 1)[1]))
             record.update(kind="profile", label="全局文字规范 · report-14pt", executable=True)
-        record["mode"] = "computed" if record["kind"] in {"template", "component", "recipe", "profile"} else "registered"
-        record["style_scope"] = "report-14pt：正文14pt、最低9pt、正文80%黑、注释35%黑" if record["kind"] in {"component", "recipe"} else "当前模板或原资产声明的样式"
+        record["mode"] = "computed" if record["kind"] in {"template", "component", "recipe", "profile", "grid-pattern"} else "registered"
+        record["style_scope"] = "report-14pt：正文14pt、最低9pt、正文80%黑、注释35%黑" if record["kind"] in {"component", "recipe", "grid-pattern"} else "当前模板或原资产声明的样式"
         if record["kind"] == "template":
+            record["label"] += " · 原结构档案"
+            record["source_name"] = "保留的原结构档案"
             record["style_scope"] = "新请求的角色文字使用report-14pt；原型预览保留原模板样式，源几何/图像内文字不承诺改写"
             record["contract"]["array_key"] = catalog["families"][record["family"]].get("array_key")
             if record["contract"]["variant"].get("renderer") == "source-diagram":
@@ -92,19 +100,20 @@ def _builtin_records(template):
             record["executable"] = False
             record["limitations"] = ["底层绘图合同；AI新稿须通过参数组件或计算容器调用，不直接填写自由几何。"]
         record["preview_scope"] = "原模板原型；下载的新稿请求按report-14pt重新计算文字，预览未随请求重算" if record["kind"] == "template" else "独立资产"
+        if record["kind"] == "chart":
+            record.update(mode="computed" if record["executable"] else "planned",
+                          preview_scope="引擎按示例数据计算的SVG；示例不代表业务事实",
+                          style_scope="report-14pt：正文14pt、最低9pt、正文80%黑、注释35%黑")
+        if record["kind"] == "template-design":
+            record.update(mode="computed" if record["derivation_method"] == "measured-layout" else "source-parameter",
+                          source_name=record["source_id"],
+                          preview_scope="由原型内容经派生算法实际生成；仍须逐页检查目标PPTX，不等于所有业务内容已验收")
         refs = record.get("preview_refs", [])
         if refs:
             ref = refs[0]
             root = SKILL_ROOT if ref["scope"] == "package" else Path(template)
             record["preview"] = {"image": str(root / ref["ref"])}
-        _add_invocation(record)
-        yield record
-    from presentation_chart_assets import chart_assets, describe_chart_asset
-    for summary in chart_assets():
-        record = describe_chart_asset(summary["id"])
-        record.update(kind="chart", mode="computed" if record["executable"] else "planned",
-                      preview_scope="引擎按示例数据计算的SVG；示例不代表业务事实",
-                      style_scope="report-14pt：正文14pt、最低9pt、正文80%黑、注释35%黑")
+        _add_invocation(record, template=template)
         yield record
     from presentation_palette import palette_catalog, palette_story
     for palette in palette_catalog():
@@ -135,7 +144,7 @@ def _leaf_story(element, title):
                                  {"id": "source", "type": "leaf", "element": {"type": "text", "role": "caption", "text": "Synthetic data / engine component example"}}]}}]}
 
 
-def _add_invocation(record):
+def _add_invocation(record, *, template=DEFAULT_TEMPLATE):
     """Adapt registry examples into actual geometry-free public author requests."""
     kind = record["kind"]
     if kind == "profile":
@@ -144,6 +153,18 @@ def _add_invocation(record):
         record["preview_scope"] = "引擎按现有report-14pt规范计算的角色、段落与富文本示例，可切换实际预览页"
         record["style_scope"] = "通过brief.design_profile绑定全局文字规范；原生源格式保持不变"
     elif kind == "component":
+        if record["id"] == "component.source-region":
+            from presentation_source_designs import source_design_catalog, instantiate_source_design_block
+            designs = source_design_catalog(template_root=template)
+            if not designs:
+                record["limitations"] = ["当前模板包没有有效源结构；先导入或选择可用源结构设计。"]
+                return
+            selected = min(designs, key=lambda item: (item["fields"], item["id"]))
+            block, _ = instantiate_source_design_block({"design_block_version": "0.1", "design": selected["id"],
+                                                       "id": "source-module", "include_heading": False}, template_root=template)
+            record["invocation"] = {"mode": "author", "request": _leaf_story(block["element"], record["label"])}
+            record["preview_scope"] = "当前有效源结构的合成示例；固定拓扑，替换内容或缩小区域后重新检查文字容量"
+            return
         variant_example = record.get("variant_examples", {}).get("arrow-ring")
         if variant_example:
             record["invocation"] = {"mode": "author", "request": read_json(SKILL_ROOT / variant_example["example_ref"])}
@@ -164,6 +185,13 @@ def _add_invocation(record):
         if request["pages"]:
             record["invocation"] = {"mode": "recipe", "request": request}
             record["preview_scope"] = "引擎计算的组合示例；示例不代表业务事实"
+    elif kind == "grid-pattern":
+        record["invocation"] = {"mode": "grid", "request": copy.deepcopy(record["example"])}
+        record["preview_scope"] = "引擎按声明分组及真实测量计算的合成SVG；不是目标PowerPoint成图或审美验收"
+        record["limitations"] = copy.deepcopy(record["unsupported"])
+    elif kind == "template-design":
+        record["invocation"] = {"mode": "design", "request": copy.deepcopy(record["example"]),
+                                "requires_template_copy": record["derivation_method"] == "source-anchor"}
     elif kind == "template":
         from presentation_library import profile_identity
         content = copy.deepcopy(record["contract"].get("prototype_content", {}))
@@ -187,10 +215,13 @@ def _component_previews(records, work, template):
     from presentation_compiler import build_project
     from presentation_recipes import compose_document
     for record in records:
-        if record["kind"] not in {"component", "recipe", "palette", "profile"} or "invocation" not in record:
+        if record["kind"] not in {"component", "recipe", "palette", "profile", "grid-pattern"} or "invocation" not in record:
             continue
         request = record["invocation"]["request"]
         author = compose_document(request, template_root=template) if record["kind"] == "recipe" else request
+        if record["kind"] == "grid-pattern":
+            from presentation_grid_planner import plan_grid_document
+            author, _ = plan_grid_document(request, template_root=template)
         output = work / record["id"]
         receipt = build_project(author, output, template_root=template, geometry_policy="computed")
         record["preview"] = {"image": str(output / receipt["pages"][0]["svg"])}
@@ -223,6 +254,29 @@ def _chart_previews(records, work, template):
     receipt = build_project(author, work, template_root=template, geometry_policy="computed")
     for record, page in zip(charts, receipt["pages"]):
         record["preview"] = {"image": str(work / page["svg"])}
+
+
+def _design_previews(records, work, template):
+    from presentation_designs import compose_design_document
+    from presentation_compiler import build_project
+    designs = [record for record in records if record["kind"] == "template-design" and record["executable"]]
+    if not designs:
+        return
+    request = copy.deepcopy(designs[0]["example"])
+    request["project_id"] = "storybook-derived-designs"
+    request["pages"] = []
+    for number, record in enumerate(designs, 1):
+        page = copy.deepcopy(record["example"]["pages"][0])
+        page["id"] = f"design-{number:03}"
+        request["pages"].append(page)
+    assets = work / "assets"
+    author, report = compose_design_document(request, template_root=template,
+        output_template=work / "derived-template", asset_root=assets)
+    output = work / "project"
+    receipt = build_project(author, output, template_root=Path(report["build_template"]),
+                            asset_root=assets, geometry_policy="computed")
+    for record, page in zip(designs, receipt["pages"]):
+        record["preview"] = {"image": str(output / page["svg"])}
 
 
 def _valid_crop(preview):
@@ -281,7 +335,7 @@ def _publish(records, stage, catalog, title):
         index.append({key: copy.deepcopy(record.get(key)) for key in (
             "id", "kind", "label", "purpose", "executable", "mode", "source_id", "source_name",
             "slide_number", "hidden", "conditional", "visible_default", "categories", "relations", "preview", "preview_scope",
-            "presentation_role", "selection_guidance")})
+            "presentation_role", "selection_guidance", "derivation_method", "source_relation", "selection_priority", "topology_complexity")})
         index[-1]["chunk"] = f"chunk-{chunk:04}"
     for number, records_chunk in enumerate(chunks):
         (stage / "data" / f"chunk-{number:04}.js").write_text(
@@ -291,6 +345,10 @@ def _publish(records, stage, catalog, title):
               "palettes": [{key: copy.deepcopy(r.get(key)) for key in ("id", "palette_id", "label", "roles", "categorical")}
                            for r in records if r["kind"] == "palette"],
               "items": index}
+    config["template_designs"] = {"derived_versions": sum(r["kind"] == "template-design" for r in records),
+        "source_prototypes": sum(r["kind"] == "template" for r in records),
+        "unique_derivation_sources": len({r["source_id"] for r in records if r["kind"] == "template-design"}),
+        "count_scope": "original and derived versions of the same source are not independent designs"}
     profile = next((r for r in records if r["kind"] == "profile" and r.get("profile_id") == "report-14pt"), None)
     if profile:
         role_sizes = [r["font_size_pt"] for r in profile["roles"].values()]
@@ -325,6 +383,7 @@ def build_storybook(catalog, output, *, template=DEFAULT_TEMPLATE, extra_records
         if include_builtin and chart_previews:
             _chart_previews(records, temporary / "chart-previews", template)
             _component_previews(records, temporary / "component-previews", template)
+            _design_previews(records, temporary / "design-previews", template)
         stage = temporary / "site"
         stage.mkdir()
         summary = _publish(records, stage, catalog, title)

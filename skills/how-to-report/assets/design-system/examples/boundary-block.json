@@ -1,0 +1,24 @@
+{
+  "design_block_version": "0.1",
+  "id": "boundary-block",
+  "design": "design.comparison/pairs-2",
+  "include_heading": true,
+  "content": {
+    "title": "共同条件下比较路径",
+    "left_heading": "现场入口",
+    "right_heading": "线上入口",
+    "pairs": [
+      {
+        "problem": "工作人员当面核验。",
+        "solution": "通过消息反馈缺失项。",
+        "action": "两种入口使用相同材料清单。"
+      }
+    ]
+  },
+  "config": {
+    "show_page_number": false
+  },
+  "brief": {
+    "synthetic": true
+  }
+}

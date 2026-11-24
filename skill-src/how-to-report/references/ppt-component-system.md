@@ -2,17 +2,20 @@
 
 制作前先形成页面任务、主要证据、关系和必要限定。用library发现当前可调用的对象、组件、整页模板和推荐组合，再绑定本次事实。recipe为已登记的组合分配区域，scene支持按作者工程直接组合对象。两个入口共用文字测量、主题和原生导出链。[作者工程](ppt-engine.md)、[图表使用场景](ppt-chart-usage.md)
 
-需要内容变长后重新排布时使用[计算排版与拓扑](ppt-layout.md)的持久layout作者。layouts发现row、column和grid，正常build每次重算；components topology发现可变节点树、分层、圆周及弧形结构。默认自动样式优先纯色，渐变为最低设计偏好。
+需要内容变长后重新排布时使用[计算排版与拓扑](ppt-layout.md)的持久layout作者。layouts发现row、column和grid，正常build每次重算；components topology发现可变节点树、分层、圆周及弧形结构。新稿与美化派生模板统一使用本项目tokens和纯色填充，禁止渐变；原始保真重放按独立合同保留源样式。
 
 页面任务承接[内容交接](ppt-handoff.md#制作输入)中的实际分析记录，交清业务问题、事实支持的状况、建议理由和会改变判断的未决。主值加图需要有据解释，双图需要说明比较意义，evidence-action需要说明动作回应何种原因或检验何种解释。组合器承担输入、数值域、容量和排布校验，诊断与建议依据由上游分析及独立内容审阅完成。用户允许`draft-analysis`时，可先做解释页并列补数，当前结尾按已有证据与本场用途确定。
 
 ## 层级与调用位置
+
+当前137个模板来源有单独的派生设计身份与正常design-compose入口，42项参数设计与95项源结构设计均提供design-block局部入口，可多个设计块和图表合并同页；源结构固定拓扑，缩小到父容器后仍须重新测量，不代表任意尺寸都可放入。撤下的33项及对应源资产已从安装包删除。调用及重算限制见[模板派生设计](ppt-template-designs.md)。
 
 | 层级 | 作用 | 当前调用位置 |
 | --- | --- | --- |
 | Tokens与profile | 统一字体角色、文字色、图表色、字阶、间距和画布 | profile.report-14pt，compose选择后写入作者的profile身份 |
 | Primitive | text、shape、image、chart、connector、group等绘图对象 | scene的elements，用library primitive.ID查询实际合同 |
 | Component | 具有数据语义和局部布局算法的块 | scene的type=component，含partition、comparison、progress-ring、paragraph-flow、evidence-map |
+| Chart asset | 68种有独立数据合同的计算图样，输出可编辑形状 | library chart.ID；将describe的grid_block插入grid-compose，或作为计算layout的leaf |
 | Pattern与recipe | 主值加主图、双图对照、证据到行动、并列解释、阶段带、共享平台 | 当前6种recipe有compose入口；后三种为可重放的成稿设计候选，schema规定输入和数量 |
 | Page template | 已有完整页面结构、Master/Layout及槽位 | kind=template页，按family/variant绑定，library读取现有catalog |
 | Page与deck | 当前页的业务问题、整稿叙事与页面推进 | How-to-Report形成任务与内容，作者工程保存实际页序和采用理由 |
@@ -25,15 +28,17 @@
 python <Skill>/scripts/report_engine.py library --executable true --limit 20
 python <Skill>/scripts/report_engine.py library --kind component --relationship part-to-whole --limit 10
 python <Skill>/scripts/report_engine.py library --kind recipe --limit 10
+python <Skill>/scripts/report_engine.py library --kind chart --executable true --limit 20
+python <Skill>/scripts/report_engine.py library chart.column
 python <Skill>/scripts/report_engine.py library component.progress-ring
 python <Skill>/scripts/report_engine.py library recipe.kpi-chart-explanation
 python <Skill>/scripts/report_engine.py library profile.report-14pt
 python <Skill>/scripts/report_engine.py library --kind chart-vocabulary --status backend_only --executable false --limit 20
 ```
 
-library不带ID时按offset、limit分页，沿next_offset读取到null。kind可为primitive、component、template、profile、chart-vocabulary、recipe或icon。relationship按登记的关系名过滤，query按文本词项过滤，status可为high_level、backend_only或planned。带完整ID取得输入合同、限制、schema、样例及已有预览，ID以返回结果为准。
+library不带ID时按offset、limit分页，沿next_offset读取到null；按executable优先、再按ID稳定排序，不是语义推荐。kind可为primitive、component、template、profile、chart、chart-vocabulary、recipe、icon或grid-pattern。relationship按登记的关系名过滤，query按文本词项过滤，status可为high_level、backend_only、planned或executable。带完整ID取得输入合同、限制、schema、样例及已有预览，ID以返回结果为准。
 
-先读kind、executable和compile_contract，再读status_scope与validation。primitive、component、template及recipe分别声明自己的正常入口。profile提供主题参数。chart-vocabulary的high_level表示可用当前公共图种承载该表达，全部FT词汇条目的executable仍为false。当前5种chart_type承载10种FT表达，具体条件见图表手册。
+先读kind、executable和compile_contract，再读status_scope与validation。primitive、component、template及recipe分别声明自己的正常入口。profile提供主题参数。chart与chart-assets/Storybook共用实时注册合同，当前68项可执行，输出为可编辑形状；describe中的grid_block带data/options与显式aspect_ratio，无frame/固定height。chart-vocabulary仍为不可执行的历史词汇映射，其executable_asset_id指向真实chart资产；旧high_level/backend_only状态不可用于判断新资产是否可用。另有5种原生chart_type输出带工作簿的Chart，两种编辑能力分别记录，具体条件见图表手册。
 
 high_level、backend_only和planned描述各自kind的实现状态。validation记录实际验证范围，preview_refs记录预览来源，user_quality_acceptance记录用户评价身份。采用前查看当前图像，并确认其数据与关系适合本页。推荐样板的视觉效果证据与语义保真证据分别记录，新图样所需数据或分支条件在材料中缺失时标记data-required，补齐有来源的输入后再实例化。[注册记录](../assets/design-system/registry.json)
 
@@ -51,7 +56,7 @@ high_level、backend_only和planned描述各自kind的实现状态。validation�
 
 paired的scope和period分别展示在各panel。编译器检查声明的单位和数值域，业务可比性仍由材料审核确认。不同人群或期间可以用于有目的的对照，需要解释为何可比及哪些条件影响结论。单位相同并不能单独证明业务含义相同。
 
-child通过use指定library ID，并保留其本身的数据字段。recipe分配frame和统一文字样式，子输入的frame、rotation、transform及字体、字号、行距、内边距等度量覆盖会报错。recipe内图表的axis、legend和data_label统一采用dataCaption，省略时自动写入，冲突角色明确报错。需要另一种几何时，使用scene或新的明确组合。图表仍沿5种公共chart_type及其数据条件，FT词汇名只用于发现和规划。[完整请求schema](../assets/design-system/recipe-request.schema.json)
+child通过use指定library ID，并保留其本身的数据字段。recipe分配frame和统一文字样式，子输入的frame、rotation、transform及字体、字号、行距、内边距等度量覆盖会报错。recipe内图表的axis、legend和data_label统一采用dataCaption，省略时自动写入，冲突角色明确报错。这三种数据recipe的图表slot仍沿5种公共chart_type及其数据条件；要调用chart.*资产，可使用持久layout或grid-compose的geometry-free块，不能把任意library ID强塞进既有recipe slot。[完整请求schema](../assets/design-system/recipe-request.schema.json)
 
 recipe内比例环的detail用途承载分母，比例分解的percent用途承载组成占比，省略时同样写入dataCaption，冲突角色及会覆盖该角色的style.muted/style.color会报错。图表的style.text_color与全局、系列、单点data_labels文字色覆盖也会报错，重要文字色沿profile角色取得。series/point填充及style.colors继续用于数据配色，普通scene和既有组件保留原显式覆盖合同。
 

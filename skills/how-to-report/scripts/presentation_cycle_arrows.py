@@ -90,7 +90,9 @@ def _label(topology, node, center, radius, angle, start, sweep):
     center_label = point(center, .68*radius, angle)
     candidates = []
     # Width candidates are deterministic; measurement keeps exact characters,
-    # font size, paragraph gaps and explicit newlines. Prefer fewer lines.
+    # font size, paragraph gaps and explicit newlines. Prefer fewer lines,
+    # then balanced measured line widths (e.g. 2+2 instead of 3+1 CJK), then
+    # the widest safe box. Only the computed box changes; node.label survives.
     for step in range(96, 0, -1):
         width = radius * 1.6 * step / 96
         if width <= left + right:
@@ -102,14 +104,17 @@ def _label(topology, node, center, radius, angle, start, sweep):
         height = max(measured["height"], len(measured["lines"]) * style["font_size"]) + top + bottom
         box = [center_label[0]-width/2, center_label[1]-height/2, width, height]
         if rect_in_sector(box, center, inner, outer, start, sweep):
-            candidates.append((len(measured["lines"]), -width, box, measured))
+            imbalance = max(measured["widths"]) - min(measured["widths"])
+            candidates.append((len(measured["lines"]), imbalance, -width, box, measured))
     if not candidates:
         topology.fail("arrow-ring label cannot fit its measured annular safe area; enlarge the component or shorten the label",
                       node_id=node["id"], reason="text_overflow", path="nodes.label", available_radius=radius,
                       font_size=style["font_size"])
-    _, _, box, measured = min(candidates, key=lambda candidate: candidate[:2])
+    _, imbalance, _, box, measured = min(candidates, key=lambda candidate: candidate[:3])
     topology.measurements[node["id"]] = {"label": measured["text"], "lines": len(measured["lines"]),
-        "text_width": max(measured["widths"]), "required_height": box[3], "font_size": style["font_size"]}
+        "text_width": max(measured["widths"]), "required_height": box[3], "font_size": style["font_size"],
+        "line_width_imbalance": imbalance, "wrapped_lines": measured["lines"],
+        "line_break_policy": "fewest lines, balanced measured widths, widest annular-safe box"}
     return box, style
 
 
@@ -160,7 +165,7 @@ def lower_arrow_ring(topology):
                          "label_contrast_ratio": round(contrast_ratio(fill, _color(topology, style["color"])), 3),
                          "shape_bounds": bounds, "label_safe_frame": box})
     topology.children.extend(stages + labels)
-    topology.report.update(variant="arrow-ring", algorithm="equal-angle-annular-arrows-v1", center=list(center), radius=radius,
+    topology.report.update(variant="arrow-ring", algorithm="equal-angle-annular-arrows-v2", center=list(center), radius=radius,
         direction="clockwise" if sign > 0 else "counterclockwise", gap_radians=gap,
         body_radii=[.44*radius, .92*radius], label_clearance=topology.node_pad, segments=segments,
         encoding="qualitative ordered stages; equal angular allocation does not encode numeric shares",

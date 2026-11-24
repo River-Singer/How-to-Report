@@ -10,8 +10,8 @@ from report_ppt import DEFAULT_TEMPLATE, SKILL_ROOT, fingerprint, load_template,
 
 
 SYSTEM = SKILL_ROOT / "assets/design-system"
-KINDS = {"primitive", "component", "template", "profile", "chart-vocabulary", "recipe", "icon"}
-STATUSES = {"high_level", "backend_only", "planned"}
+KINDS = {"primitive", "component", "template", "template-design", "profile", "chart", "chart-vocabulary", "recipe", "icon", "grid-pattern"}
+STATUSES = {"high_level", "backend_only", "planned", "executable"}
 COMPONENT_RELATIONS = {
     "partition": ["part-to-whole", "组成", "比例"],
     "comparison": ["magnitude", "comparison", "比较"],
@@ -52,7 +52,7 @@ def resolve_profile_tokens(document, tokens=None):
 
 def _record(identifier, kind, purpose, relations=(), **extra):
     return {"id": identifier, "kind": kind, "version": "0.1", "status": "high_level",
-            "purpose": purpose, "relations": list(relations), "schema_ref": None,
+            "purpose": purpose, "relations": [relations] if isinstance(relations, str) else list(relations), "schema_ref": None,
             "executable": kind in {"primitive", "component", "template", "recipe", "icon"},
             "compile_contract": {"primitive": "scene element", "component": "scene component",
                                  "template": "template page", "recipe": "compose request", "icon": "template icon_key or individual image asset"}.get(kind),
@@ -67,6 +67,13 @@ def _records(template, *, include_icons=True):
     from presentation_composition import COMPONENTS
     from presentation_assets import variant_summary
     records = []
+    from presentation_source_designs import withdrawn_source_designs
+    withdrawn = {item["id"].replace("design.", "template.", 1) for item in withdrawn_source_designs()}
+    from presentation_grid_planner import grid_pattern_catalog
+    records.extend(grid_pattern_catalog())
+    from presentation_designs import design_catalog
+    records.extend({key: copy.deepcopy(value) for key, value in record.items() if key not in {"example", "content_schema", "fields_contract"}}
+                   for record in design_catalog(template_root=template))
     for name in scene_contracts():
         records.append(_record("primitive." + name, "primitive", "Editable scene " + name,
                                compiler_ref="scripts/presentation_svg.py"))
@@ -99,6 +106,8 @@ def _records(template, *, include_icons=True):
     catalog_hash = fingerprint(catalog)
     for family_id, family in catalog["families"].items():
         for variant_id, variant in family["variants"].items():
+            if f"template.{family_id}/{variant_id}" in withdrawn:
+                continue
             summary = variant_summary(root, catalog, family_id, family, variant_id, variant)
             preview = Path(summary.pop("preview")) if summary.get("preview") else None
             preview_refs = []
@@ -127,18 +136,30 @@ def _records(template, *, include_icons=True):
         status_scope="available theme parameter profile; not a drawing child",
         compiler_ref="scripts/presentation_typography.py"))
     vocabulary = read_json(SYSTEM / "visual-vocabulary.json")
+    from presentation_chart_assets import chart_assets
+    for asset in chart_assets():
+        records.append({**_record(asset["id"], "chart", asset["label"]), **copy.deepcopy(asset),
+            "compiler_ref": "scripts/presentation_chart_assets.py",
+            "compile_contract": "geometry-free chart element in a computed layout or grid block; chart-build also supported",
+            "status_scope": "chart-assets algorithm availability; editable shapes, not an Excel-linked native chart"})
     for entry in vocabulary["entries"]:
         records.append(_record("chart-vocabulary." + entry["id"], "chart-vocabulary", entry["label"],
             entry["categories"], status=entry["readiness"], versions=entry["versions"],
             compiler_ref=None, schema_scope="vocabulary-mapping-not-an-executable-child",
             status_scope="data-expression mapping readiness; not an independent executable asset",
+            executable_asset_id="chart." + entry["id"],
+            compatibility="Legacy vocabulary ID only; use executable_asset_id as element.asset and describe that ID for the live contract.",
             editable_output=entry["editable_output"], limitations=entry["notes"],
             provenance={"license": vocabulary["license"], "sources": entry["source"]}))
-    return records
+    from presentation_selection import selection_metadata
+    return [{**record, **selection_metadata(record)} for record in records]
 
 
 def library(template=DEFAULT_TEMPLATE, *, identifier=None, kind=None, relationship=None,
-            status=None, executable=None, query="", offset=0, limit=20):
+            status=None, executable=None, query="", offset=0, limit=20, scenario="daily-report"):
+    from presentation_selection import priority_rank, SCENARIOS
+    if scenario not in SCENARIOS:
+        raise ValueError("unknown selection scenario")
     if kind is not None and kind not in KINDS:
         raise ValueError("unknown library kind")
     if status is not None and status not in STATUSES:
@@ -152,6 +173,9 @@ def library(template=DEFAULT_TEMPLATE, *, identifier=None, kind=None, relationsh
     if relationship is not None and (not isinstance(relationship, str) or len(relationship) > 100):
         raise ValueError("relationship must be text of at most 100 characters")
     include_icons = identifier.startswith("icon.") if isinstance(identifier, str) else kind in {None, "icon"}
+    if isinstance(identifier, str):
+        from presentation_source_designs import _require_active
+        _require_active(identifier.replace("template.", "design.", 1))
     records = _records(template, include_icons=include_icons)
     if identifier is not None:
         record = next((record for record in records if record["id"] == identifier), None)
@@ -169,10 +193,12 @@ def library(template=DEFAULT_TEMPLATE, *, identifier=None, kind=None, relationsh
                and (relationship is None or relationship in record["relations"])
                and (record.get("presentation_role", "").casefold() == role_query if exact_role
                     else all(term in json.dumps(record, ensure_ascii=False).casefold() for term in terms))]
-    matches.sort(key=lambda record: record["id"])
+    matches.sort(key=lambda record: (not record["executable"], priority_rank(record, scenario), record["id"]))
     return {"library_version": "0.1", "total": len(matches), "offset": offset, "limit": limit,
             "next_offset": offset + limit if offset + limit < len(matches) else None,
             "items": matches[offset:offset + limit],
+            "scenario": scenario,
+            "sort_scope": "executable first, explicit task-context priority, then stable ID; public user preference rules, not semantic inference or an aesthetic score",
             "status_scope": "read status per kind; executable indicates an author entry, and evidence/quality maturity is separate"}
 
 
@@ -182,6 +208,12 @@ def _describe(record, template):
     if kind == "primitive":
         from presentation_svg import scene_contracts
         result["contract"] = scene_contracts()[identifier]
+    elif kind == "chart":
+        from presentation_chart_assets import describe_chart_asset
+        result.update(describe_chart_asset(record["id"]))
+    elif kind == "template-design":
+        from presentation_designs import design_catalog
+        result.update(design_catalog(record["id"], template_root=template))
     elif kind == "icon":
         from presentation_icons import icon_catalog
         result["contract"] = icon_catalog(identifier)
@@ -209,6 +241,12 @@ def _describe(record, template):
     elif kind == "recipe":
         result["schema"] = read_json(SYSTEM / "recipe-request.schema.json")
         result["example"] = read_json(SKILL_ROOT / result.get("example_ref", "assets/design-system/examples/three-recipes.json"))
+    elif kind == "grid-pattern":
+        from presentation_grid_planner import grid_pattern_catalog
+        result["contract"] = grid_pattern_catalog(record["id"])["contract"]
+        example = read_json(SKILL_ROOT / record["example_ref"])
+        example["pages"] = [page for page in example["pages"] if record["id"] in page["patterns"]]
+        result["example"] = example
     else:
         vocabulary = read_json(SYSTEM / "visual-vocabulary.json")
         result["definition"] = next(entry for entry in vocabulary["entries"] if entry["id"] == identifier)

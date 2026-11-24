@@ -1,0 +1,261 @@
+{
+  "version": "0.1",
+  "review_scope": "All 85 embedded objects in the 128 source diagrams were inventoried; 33 raster objects reviewed visually. Vector images are inlined without changing paths. No source files are overwritten.",
+  "raster_replacements": {
+    "b39fdce8ec9caaa31ce7761364c53ff325866b000419bc830658981b389fd491": {
+      "action": "remove-decoration",
+      "reason": "Full raster review: isolated blur/glow or white light-ray decoration, no text/data/connection; remove visual noise"
+    },
+    "71068117c5a97f15b1838f8262987f9c2dba0d14a83f07ff909b63bb91ce506e": {
+      "action": "reviewed-vector",
+      "path": "assets/design-system/source-design-icons/cloud-upload.svg",
+      "reason": "Cloud upload remains cloud upload; replace glossy 3D illustration by a native solid-colour vector"
+    },
+    "62b637d896c63c6aa4578655cad548b2083409fcdc3e04a3168eefb9d901e049": {
+      "action": "registered-icon",
+      "icon": "shield",
+      "reason": "Preserve the security cue with the registered editable shield/check icon; no raster server pedestal"
+    },
+    "2cacb409a8186c917e3f5323f798edeecda66d123a134029de0de85e21c03775": {
+      "action": "remove-decoration",
+      "reason": "Full raster review: isolated blur/glow or white light-ray decoration, no text/data/connection; remove visual noise"
+    },
+    "a6e28db9ba2081c3ecaa65ab87281a6c675bbc989e22feef1aae7c8674be928e": {
+      "action": "reviewed-vector",
+      "path": "assets/design-system/source-design-icons/route.svg",
+      "reason": "Preserve route/navigation cue with two connected native location marks"
+    },
+    "8b877fb850a065cbb84c3ee04c1ee60788785a429410f32103cca7f3de2744a3": {
+      "action": "registered-icon",
+      "icon": "document",
+      "reason": "Preserve document cue with the registered native document icon"
+    },
+    "9fd2cbcc348f13a84a56dcdac1f05d2842aea15781a2e44a4753866c23a02e93": {
+      "action": "registered-icon",
+      "icon": "search",
+      "reason": "Preserve observation/search cue with the registered native search icon"
+    },
+    "bbbae43c38fec27a22343ef3c39ba814923ede6e8211a49bd0aa7373ea14fc42": {
+      "action": "solid-panel",
+      "reason": "Replace the original coloured/glowing label band by a native solid panel at its source anchor"
+    },
+    "63cecdd392acc747dd900caa09d3bb90c93d62402590bce17cb92b3843846af1": {
+      "action": "remove-decoration",
+      "reason": "Full raster review: isolated blur/glow or white light-ray decoration, no text/data/connection; remove visual noise"
+    },
+    "f02c7d9e39a1e15a74cc8d4f583892a6434e99535b0322afbde9a5167b426eca": {
+      "action": "reviewed-vector",
+      "path": "assets/design-system/source-design-icons/cloud-upload.svg",
+      "reason": "Cloud upload remains cloud upload; remove raster gradient and orbit decoration"
+    },
+    "fcf4018f4845fc8426b5d817cd5556b042ba4ffdb0ab6ce2074551cb3f2c9608": {
+      "action": "solid-panel",
+      "reason": "Replace the original coloured/glowing label band by a native solid panel at its source anchor"
+    },
+    "c7628f43e98d05bebdf50fdff2047c6e65a7f0962ddcb5f242f9de50473c9f54": {
+      "action": "reviewed-vector",
+      "path": "assets/design-system/source-design-icons/cloud-upload.svg",
+      "reason": "Cloud upload remains cloud upload; remove glossy platform decoration"
+    }
+  },
+  "withdrawn": [
+    {
+      "id": "design.source-circular/page-09",
+      "source_page_id": "circular-09",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-circular/page-11",
+      "source_page_id": "circular-11",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-circular/page-17",
+      "source_page_id": "circular-17",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-circular/page-18",
+      "source_page_id": "circular-18",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-circular/page-21",
+      "source_page_id": "circular-21",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-spatial/page-14",
+      "source_page_id": "spatial-14",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-spatial/page-16",
+      "source_page_id": "spatial-16",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-spatial/page-18",
+      "source_page_id": "spatial-18",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-spatial/page-19",
+      "source_page_id": "spatial-19",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-spatial/page-20",
+      "source_page_id": "spatial-20",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-spatial/page-21",
+      "source_page_id": "spatial-21",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-architecture/page-07",
+      "source_page_id": "architecture-07",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-architecture/page-15",
+      "source_page_id": "architecture-15",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-house/page-17",
+      "source_page_id": "house-17",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-house/page-19",
+      "source_page_id": "house-19",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-house/page-20",
+      "source_page_id": "house-20",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-house/page-21",
+      "source_page_id": "house-21",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-house/page-23",
+      "source_page_id": "house-23",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-house/page-27",
+      "source_page_id": "house-27",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-house/page-28",
+      "source_page_id": "house-28",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-house/page-30",
+      "source_page_id": "house-30",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-spatial/page-01",
+      "source_page_id": "spatial-01",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-spatial/page-02",
+      "source_page_id": "spatial-02",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-spatial/page-05",
+      "source_page_id": "spatial-05",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-spatial/page-06",
+      "source_page_id": "spatial-06",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-spatial/page-10",
+      "source_page_id": "spatial-10",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-circular/page-01",
+      "source_page_id": "circular-01",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-circular/page-06",
+      "source_page_id": "circular-06",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-circular/page-08",
+      "source_page_id": "circular-08",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-circular/page-12",
+      "source_page_id": "circular-12",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-circular/page-34",
+      "source_page_id": "circular-34",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-circular/page-38",
+      "source_page_id": "circular-38",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    },
+    {
+      "id": "design.source-circular/page-40",
+      "source_page_id": "circular-40",
+      "status": "user_rejected",
+      "reason": "user-request: explicitly excluded from the active derived library on 2026-11-18; original geometry and historical v4 evidence retained"
+    }
+  ]
+}

@@ -88,6 +88,12 @@ class TextProfileTests(unittest.TestCase):
             before_values = [[int(n.get("val")) for n in shape.findall(".//a:spcBef/a:spcPts", ns)] for shape in paragraph_shapes]
             self.assertTrue(any(900 in values for values in before_values), before_values)
             self.assertTrue(any(900 not in values for values in before_values), before_values)
+            # Every explicit SVG paragraph owns both spacing values. In
+            # particular zero must override bodyStyle's inherited 20% before.
+            for shape in paragraph_shapes:
+                for paragraph in shape.findall("p:txBody/a:p", ns):
+                    self.assertIsNotNone(paragraph.find("a:pPr/a:spcBef/a:spcPts", ns))
+                    self.assertEqual(paragraph.find("a:pPr/a:spcAft/a:spcPts", ns).get("val"), "0")
             alignment_shapes = [shape for shape in slides[2].findall(".//p:sp", ns)
                                 if "正文14pt" in "".join(node.text or "" for node in shape.findall(".//a:t", ns))]
             self.assertEqual(len(alignment_shapes), 3)

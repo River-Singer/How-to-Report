@@ -38,7 +38,10 @@ PPT在内容路线明确后先完成[制作前设计评估](references/ppt-desig
 | 请求制作 PPT、确认内容后继续制作，或制作中需要回改内容 | [PPT 交接](references/ppt-handoff.md)，承接当前稿、来源、属性级确认及实际制作状态 |
 | PPT需要模板、组件及推荐组合发现、跨页数字联动或持续局部修改 | [组件系统](references/ppt-component-system.md)通过library发现、compose调用3个受约束组合，查看slot、profile及样例。自由编排与版本化修改沿[作者工程](references/ppt-engine.md) |
 | PPT需要判断图表或明细表、比较图种或查数据表达条件 | 先读[听众任务与表示选择](references/ppt-data-display.md)，再读[图表使用场景手册](references/ppt-chart-usage.md)及[68种注册图表](assets/design-system/chart-assets/README.md)：先用chart-assets读取当前数据合同、算法限制及可编辑等级，再由chart-build计算；既有5种原生Chart入口按兼容合同使用 |
-| PPT需要选择主次比例、双栏/三栏、重复小图或统一对齐线 | [栅格设计选择](references/ppt-grid-design.md)及[16种模式详解](references/ppt-grid-patterns.md)：先按内容关系选择结构，再映射现有布局容器；12/24列是设计参照，实际column_span仅按显式列Grid合同，未实现row_span/subgrid |
+| PPT需要选择主次比例、双栏/三栏、重复小图或统一对齐线 | [栅格设计选择](references/ppt-grid-design.md)及[16种模式详解](references/ppt-grid-patterns.md)：优先查library的grid-pattern/recipe，读取合同后用JSON grid-compose声明完整内容、语义分组与合法候选；7种已注册模式由引擎测量选择，其余是指导。无需手拼尺寸或写Python；不强制所有页套同一模式，实例化不代表审美通过 |
+| 同一页需要多个模板模块与图表组合 | [计算派生设计与同页组合](references/ppt-template-designs.md)：查询template-design，使用design-block产出普通内容子树，再送入grid-compose与注册图表/图标/组件混排；不把整页模板缩成缩略图，实际父宽下测量后再build |
+| 需要在完整内容不变时尝试全稿合页/分页 | [有序计算分页](references/ppt-pagination.md)：声明合法merge_regions与保留约束后调用paginate，保留预算及最优范围；合页后重新审阅整篇叙事 |
+| 需要实际尺寸、留白/遮挡或比较同内容布局 | [布局计算器](references/ppt-layout-measurement.md)的measure-layout计算所需/可用空间与SVG包络；[布局候选比较](references/ppt-layout-quality.md)用layout-quality比较硬约束合格候选，未知不算零缺陷，测排或排序通过不等于审美通过 |
 | PPT看起来只有描边填充，主次、分组或关系不清 | [视觉组织与形状组合](references/ppt-visual-design.md)：从信息关系选择区域、轨道、连接与强调，再由engine计算；实际成图审美与几何检查分开，不用装饰数量或机械总分判断 |
 | 资讯、介绍或技术说明文字多，需要短语、解释段与图形分工 | [长文本结构化](references/ppt-explanatory-content.md)，保留关系与必要条件后选栅格，不把全部说明压成标签 |
 | PPT需要自动测高、Grid/Flex、文档流或计算拓扑 | [计算排版与拓扑](references/ppt-layout.md)：layouts发现持久布局树，components topology发现节点、连线及弧形结构。每次正常build重新计算坐标 |
@@ -48,6 +51,10 @@ PPT在内容路线明确后先完成[制作前设计评估](references/ppt-desig
 | 专业关系需要领域知识 | [知识目录元信息](knowledge/index.md)，正文按已有授权范围读取 |
 
 新制作的一切排版和布局依靠算法和数学。正常build默认computed，只接受计算树、参数模板或可重放recipe_source；手写scene仅以显式legacy-replay身份复现历史产物。实际字段与限制沿[计算排版合同](references/ppt-layout.md)。
+
+选型默认使用`--scenario daily-report`的公开偏好，复杂大拓扑在日常汇报中低优先；明确架构或营销任务才选择相应场景。该优先级已进入library/designs/query与Storybook，不是学习得到的审美分或自动语义判断。撤下模板按当前policy从可选资产中删除，不能因历史图册仍有旧图而继续调用。
+
+新稿和美化派生模板统一使用本项目tokens覆盖设计样式，禁止渐变填充；文字、图形、图表及背景沿同一主题角色生成，不保留源模板的配色作为美化稿默认值。具体范围见[色彩标准](references/ppt-color-standard.md#颜色角色与优先级)。
 
 原样重建沿原生配置路径保留源坐标、样式及继承关系，源渐变也保留。该路径的可编辑配置与重建验收按其实际证据说明，不代表已经从任意原稿推导出可增删节点的动态布局规则。
 

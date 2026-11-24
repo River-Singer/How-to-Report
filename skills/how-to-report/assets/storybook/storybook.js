@@ -3,22 +3,37 @@
   const data = window.STORYBOOK_INDEX;
   window.STORYBOOK_CHUNKS = {};
   const $ = id => document.getElementById(id);
-  const labels = {"native-page":"源页面", "native-group":"原生组合", "native-atom":"原子对象", icon:"独立图标", chart:"数据图表",template:"参数模板",component:"语义组件",recipe:"组合样式",palette:"全局色卡",primitive:"底层图元",profile:"文字规范"};
+  const labels = {"template-design":"可用设计", "native-page":"源页面", "native-group":"原生组合", "native-atom":"原子对象", "grid-pattern":"计算栅格", icon:"独立图标", chart:"数据图表",template:"原结构档案",component:"语义组件",recipe:"组合方案",palette:"全局色卡",primitive:"底层图元",profile:"文字规范"};
   const modes = {"source-anchor":"保留源几何","source-parameter":"源结构固定锚点",computed:"引擎计算",registered:"已注册",planned:"待实现"};
   const categories = {deviation:"偏差",correlation:"相关性",ranking:"排名",distribution:"分布","change-over-time":"时间变化",magnitude:"量级","part-to-whole":"整体与部分",spatial:"空间",flow:"流向"};
   let kind = "", page = 0, current = null, currentMode = "", currentPaletteDefault = null, activePalette = "", detailEpoch = 0;
   const selection = new Set(), loaded = new Map(), requests = new Map();
   const lookup = new Map(data.items.map(x=>[x.id,x]));
   const presentationRoles = new Set(data.items.map(x=>x.presentation_role?.toLocaleLowerCase()).filter(Boolean));
-  const displayOrder = new Map(["component", "recipe", "chart", "palette", "profile", "template", "icon", "native-page", "native-group", "native-atom", "primitive"].map((kind, index)=>[kind,index]));
-  const browseItems = data.items.map((record,index)=>({record,index})).sort((a,b)=>(displayOrder.get(a.record.kind)??100)-(displayOrder.get(b.record.kind)??100)||a.index-b.index).map(item=>item.record);
+  const displayOrder = new Map(["template-design", "component", "recipe", "grid-pattern", "chart", "palette", "profile", "template", "icon", "native-page", "native-group", "native-atom", "primitive"].map((kind, index)=>[kind,index]));
+  const browseItems = data.items.map((record,index)=>({record,index}));
   const native = r=>r.kind.startsWith("native-");
   const append = (parent, tag, text, className) => {const e=document.createElement(tag); if(text!=null)e.textContent=text;if(className)e.className=className;parent.append(e);return e;};
   const badge = (parent,text,warn=false)=>append(parent,"span",text,"badge"+(warn?" warning":""));
+  const scenarioLabel = append($("source").parentNode,"label","使用场景");
+  scenarioLabel.htmlFor="scenario";$("source").before(scenarioLabel);
+  const scenarioSelect = append($("source").parentNode,"select");scenarioSelect.id="scenario";scenarioLabel.after(scenarioSelect);
+  for(const [value,label] of [["daily-report","日常汇报"],["architecture","架构说明"],["marketing","营销展示"]]){const option=append(scenarioSelect,"option",label);option.value=value;}
+  const scenarioNote = append($("source").parentNode,"p","按公开场景偏好排列；复杂大拓扑在日常汇报中低优先，不是自动审美评分。","aside-note");scenarioSelect.after(scenarioNote);
   const palettePanel = append($("preview-scope").parentNode,"section",null,"palette-details");
   $("preview-scope").after(palettePanel);
   const profilePanel = append($("preview-scope").parentNode,"section",null,"profile-details");palettePanel.after(profilePanel);
   const previewPages = append($("detail-preview").parentNode,"div",null,"preview-pages");$("detail-preview").after(previewPages);
+  const chartBlockActions = append($("request-note").parentNode,"div",null,"card-actions");
+  $("request-note").after(chartBlockActions);
+  const copyChartBlock = append(chartBlockActions,"button","复制栅格块");
+  const downloadChartBlock = append(chartBlockActions,"button","下载栅格块");
+  chartBlockActions.hidden = true;
+  const designBlockActions = append($("request-note").parentNode,"div",null,"card-actions");
+  chartBlockActions.after(designBlockActions);
+  const downloadDesignBlock = append(designBlockActions,"button","下载模块请求");
+  const copyDesignBlock = append(designBlockActions,"button","复制模块请求");
+  designBlockActions.hidden = true;
   const roleLabels = {primary:"主色",secondary:"辅色",tertiary:"第三色",accent:"强调",body:"正文",muted:"注释",surface:"背景",surfaceMuted:"浅背景",border:"边框",success:"成功",warning:"警示",danger:"风险",positive:"正向",negative:"负向",neutral:"中性"};
   function swatch(parent,color,label){
     const item=append(parent,"span",null,"swatch");const chip=append(item,"span",null,"swatch-chip");
@@ -96,17 +111,19 @@
     const query=$("search").value.trim().toLocaleLowerCase(),q=query.split(/\s+/).filter(Boolean);
     const text=[r.id,r.label,r.purpose,r.source_name,r.presentation_role,r.selection_guidance,...(r.categories||[]),...(r.relations||[])].join(" ").toLocaleLowerCase();
     const queryMatch=presentationRoles.has(query)?r.presentation_role?.toLocaleLowerCase()===query:q.every(t=>text.includes(t));
-    return (!kind||r.kind===kind) && (!$("source").value||r.source_id===$("source").value) && (!$("category").value||(r.categories||r.relations||[]).includes($("category").value)) && (!$("executable").checked||r.executable===true) && ($("hidden").checked||(!r.hidden&&!r.conditional&&r.visible_default!==false)) && queryMatch;
+    return (!kind||r.kind===kind) && (kind||query||r.kind!=="template") && (!$("source").value||r.source_id===$("source").value) && (!$("category").value||(r.categories||r.relations||[]).includes($("category").value)) && (!$("executable").checked||r.executable===true) && ($("hidden").checked||(!r.hidden&&!r.conditional&&r.visible_default!==false)) && queryMatch;
   }
   function updateSelection(){ $("selection-count").textContent=`已选 ${selection.size} 个原生资产`;$("download-selection").disabled=!selection.size;$("clear-selection").disabled=!selection.size; }
   function render(){
-    const filtered=browseItems.filter(matches),pages=Math.max(1,Math.ceil(filtered.length/data.page_size));page=Math.min(page,pages-1);
+    const filtered=browseItems.slice().sort((a,b)=>(a.record.selection_priority?.[scenarioSelect.value]?.rank??0)-(b.record.selection_priority?.[scenarioSelect.value]?.rank??0)||(displayOrder.get(a.record.kind)??100)-(displayOrder.get(b.record.kind)??100)||a.index-b.index).map(item=>item.record).filter(matches),pages=Math.max(1,Math.ceil(filtered.length/data.page_size));page=Math.min(page,pages-1);
     $("heading").textContent=kind?(labels[kind]||kind):"所有组件";$("results").textContent=`找到 ${filtered.length.toLocaleString()} 项 · 每页 ${data.page_size} 项 · 预览与实际可变范围分别说明`;
     $("cards").replaceChildren();
     for(const r of filtered.slice(page*data.page_size,(page+1)*data.page_size)){
       const card=append($("cards"),"article",null,"card");card.append(preview(r));const body=append(card,"div",null,"card-content");
       const badges=append(body,"div",null,"badges");badge(badges,labels[r.kind]||r.kind);badge(badges,modes[r.mode]||r.mode||"查看合同",!r.executable);
       append(body,"h2",r.label||r.id);append(body,"p",r.purpose||r.id);if(native(r))append(body,"p",`${r.source_id} · 第 ${r.slide_number} 页 · 源区域预览`);
+      if(r.kind==="template-design")append(body,"p",`来源 ${r.source_id} · ${r.derivation_method==="source-anchor"?"固定源锚点，内容变化须重派生":"持久布局，按内容测量"}`);
+      if(r.selection_priority?.[scenarioSelect.value]?.rank===2)append(body,"p","当前场景低优先：复杂大拓扑");
       const actions=append(body,"div",null,"card-actions");const button=append(actions,"button","查看详情");button.onclick=()=>show(r);
       if(native(r)&&r.executable){const label=append(actions,"label");const c=append(label,"input");c.type="checkbox";c.checked=selection.has(r.id);label.append(" 选取");c.onchange=()=>{c.checked?selection.add(r.id):selection.delete(r.id);updateSelection();};}
     }
@@ -120,6 +137,8 @@
     if(mode==="chart")return `${cli} chart-build --request request.json --output chart-project --pptx chart.pptx`;
     if(mode==="author")return `${cli} build --input request.json --output ppt-project --geometry-policy computed --pptx report.pptx`+(current?.invocation?.asset_root?` --assets ${quote(current.invocation.asset_root)}`:"");
     if(mode==="recipe")return `${cli} compose --input request.json --output author.json\n${cli} build --input author.json --output ppt-project --geometry-policy computed --pptx report.pptx`;
+    if(mode==="grid")return `${cli} grid-compose --input request.json --output author.json --report grid-report.json\n${cli} build --input author.json --output ppt-project --geometry-policy computed --pptx report.pptx`;
+    if(mode==="design"){const copy=current?.invocation?.requires_template_copy;return `${cli} design-compose --input request.json --output author.json --report design-report.json --assets assets${copy?" --output-template derived-template":""}\n${cli}${copy?" --template derived-template":""} build --input author.json --output ppt-project --assets assets --geometry-policy computed --pptx report.pptx`+(current?.block_capability?.executable?`\n\n# 同页组合：下载模块请求，生成的block放入父grid-compose的groups[].blocks\n${cli} design-block --input design-block-request.json --output block.json --report block-report.json --assets assets`:"");}
     return `${cli} library ${quote(current.id)}`;
   }
   function setRequest(value,mode,note){currentMode=mode;currentPaletteDefault=mode==="chart"?value?.palette_id:value?.brief?.palette_id;$("request").value=JSON.stringify(selectedRequest(value),null,2);$("request-note").textContent=note+(mode==="native"?" 全局配色不修改原生资产。":" 全局配色仅进入生成请求，静态预览保持当前已生成的颜色。");$("command").textContent=command(mode);$("download-request").disabled=!mode;$("copy-request").disabled=!mode;}
@@ -132,24 +151,30 @@
       renderProfileDetails(r);previewPages.replaceChildren();for(const [i,p] of (r.preview_pages||[]).entries()){const button=append(previewPages,"button",p.title||"图样 "+(i+1),"quiet");button.onclick=()=>{$("detail-preview").replaceChildren(preview({...r,preview:p}));};}
       $("detail-badges").replaceChildren();badge($("detail-badges"),r.executable?"有调用入口":"待实现",!r.executable);badge($("detail-badges"),modes[r.mode]||r.mode||"注册合同");
       $("limitations").replaceChildren();let limits=r.limitations||[];if(typeof limits==="string")limits=[limits];if(r.avoid)limits=limits.concat(r.avoid);if(native(r))limits=limits.concat(["原稿样式保留；文字修改仅限当前资产声明的范围，长文本与新增节点须另走受支持组件。"]);for(const l of limits)append($("limitations"),"li",typeof l==="string"?l:JSON.stringify(l));
-      $("relations").replaceChildren();for(const id of [r.parent_id,...(r.children||[])].filter(Boolean).slice(0,80)){if(lookup.has(id)){const b=append($("relations"),"button",id===r.parent_id?"查看父级":lookup.get(id).label||id,"quiet");b.onclick=()=>show(lookup.get(id));}}
+      $("relations").replaceChildren();for(const id of [r.parent_id,r.kind==="template-design"?r.source_id:null,...(r.children||[])].filter(Boolean).slice(0,80)){if(lookup.has(id)){const b=append($("relations"),"button",id===r.parent_id?"查看父级":id===r.source_id?"查看保留的原结构原型":lookup.get(id).label||id,"quiet");b.onclick=()=>show(lookup.get(id));}}
       $("contract").textContent=JSON.stringify(r,null,2);
       if(native(r)&&r.executable){const texts={};for(const slot of r.capabilities?.text_slots||[])texts[slot.id]=slot.text;const request={asset_ids:[r.id],texts:{}};if(Object.keys(texts).length)request.texts[r.id]=texts;setRequest(request,"native","编辑已声明的文本槽位后下载请求。多资产通过页面上的选取框加入组合，位置由engine计算。");}
-      else if(r.kind==="chart"&&r.executable)setRequest(r.example,"chart","可修改示例中的数据及允许选项。下载并运行命令后，由engine重新计算图形与布局；当前图片是示例预览。");
-      else if(r.invocation)setRequest(r.invocation.request,r.invocation.mode,"可编辑示例内容、事实与受支持的约束；布局和几何由engine计算。按下方命令生成，当前图片为已生成的示例。");
+      else if(r.kind==="chart"&&r.executable)setRequest(r.example,"chart","可修改数据与允许选项。整页示例使用下方chart-build；加入混合页面请复制/下载栅格块，放入grid-compose请求的pages[].groups[].blocks，再正常computed构建。块保留显式aspect_ratio，无frame/height；色卡继承外层brief.palette_id。输出为可编辑形状，不是Excel原生Chart。");
+      else if(r.invocation)setRequest(r.invocation.request,r.invocation.mode,r.kind==="template-design"?"编辑来源内容后重新执行design-compose，保存正常作者工程；再按下方computed命令构建。原型身份保留，派生版本不增加独立设计数量。源锚点派生必须使用生成的template副本；实际支持范围见详情。":"可编辑示例内容、事实与受支持的约束；布局和几何由engine计算。按下方命令生成，当前图片为已生成的示例。");
       else setRequest(r.usage||r.example||r.contract||{},"",r.kind==="primitive"?"底层图元仅供引擎实现与受约束容器使用，不作为AI手填坐标的新稿入口。":"查看合同并通过支持该组件的计算布局或组合样式调用。");
+      chartBlockActions.hidden = !(r.kind==="chart"&&r.executable&&r.grid_block);
+      designBlockActions.hidden = !(r.kind==="template-design"&&r.block_capability?.executable);
       if(requests.has(r.id)&&currentMode){const cached=requests.get(r.id);currentPaletteDefault=cached.base;$("request").value=JSON.stringify(selectedRequest(JSON.parse(cached.text),!$("palette").value&&!!cached.palette),null,2);}
       updatePaletteStatus();
       if(!$("detail").open)$("detail").showModal();
     }catch(error){$("results").textContent=error.message;}
   }
   function download(value,name){const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)+"\n"],{type:"application/json;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  downloadDesignBlock.onclick=()=>{try{download(window.STORYBOOK_REQUESTS.designBlockRequest(current,selectedRequest(JSON.parse($("request").value))),"design-block-request.json");$("request-status").textContent="模块请求已下载；运行design-block后，把输出块与其他图文块交给父栅格测量。";}catch(e){$("request-status").textContent=e.message;}};
+  copyDesignBlock.onclick=async()=>{try{const value=JSON.stringify(window.STORYBOOK_REQUESTS.designBlockRequest(current,selectedRequest(JSON.parse($("request").value))),null,2);if(!navigator.clipboard)throw new Error("浏览器不支持剪贴板，请下载模块请求。");await navigator.clipboard.writeText(value);$("request-status").textContent="已复制模块请求；可修改include_heading，源内容变化后重新生成模块。";}catch(e){$("request-status").textContent=e.message;}};
+  downloadChartBlock.onclick=()=>{try{download(window.STORYBOOK_REQUESTS.chartGridBlock(current,JSON.parse($("request").value)),"chart-grid-block.json");$("request-status").textContent="栅格块已下载；插入groups[].blocks后运行grid-compose。色卡设置在外层brief.palette_id。";}catch(e){$("request-status").textContent=e.message;}};
+  copyChartBlock.onclick=async()=>{try{const value=JSON.stringify(window.STORYBOOK_REQUESTS.chartGridBlock(current,JSON.parse($("request").value)),null,2);if(!navigator.clipboard)throw new Error("浏览器不支持剪贴板，请使用下载栅格块。");await navigator.clipboard.writeText(value);$("request-status").textContent="已复制栅格块；插入groups[].blocks后运行grid-compose。";}catch(e){$("request-status").textContent=e.message;}};
   $("download-request").onclick=()=>{try{const value=selectedRequest(JSON.parse($("request").value));$("request").value=JSON.stringify(value,null,2);download(value,"request.json");cacheRequest();$("request-status").textContent="请求已下载。请用下方命令交给engine生成。";}catch(e){$("request-status").textContent="参数JSON无效："+e.message;}};
   $("copy-request").onclick=async()=>{try{$("request").value=JSON.stringify(selectedRequest(JSON.parse($("request").value)),null,2);if(navigator.clipboard){await navigator.clipboard.writeText($("request").value);}else{$("request").select();if(!document.execCommand("copy"))throw new Error("请手动复制已选中的文本");}$("request-status").textContent="已复制参数请求";}catch(e){$("request-status").textContent=e.message;$("request").select();}};
   $("download-selection").onclick=()=>{const value={asset_ids:[...selection]};if($("columns").value)value.columns=Number($("columns").value);download(value,"native-selection.json");$("results").textContent=command("native").replace("request.json","native-selection.json");};
   $("clear-selection").onclick=()=>{selection.clear();render();};$("close-detail").onclick=()=>$("detail").close();
   $("previous").onclick=()=>{page--;render();};$("next").onclick=()=>{page++;render();};
-  let timer;$("search").oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{page=0;render();},120);};for(const id of ["source","category","executable","hidden"])$(id).onchange=()=>{page=0;render();};
+  let timer;$("search").oninput=()=>{clearTimeout(timer);timer=setTimeout(()=>{page=0;render();},120);};for(const id of ["source","category","executable","hidden","scenario"])$(id).onchange=()=>{page=0;render();};
   const navEntries=[["","全部组件"],...Object.entries(labels).filter(([k])=>data.items.some(r=>r.kind===k))];
   for(const [k,label] of navEntries){const b=append($("kinds"),"button",null,k===""?"active":"");append(b,"span",label);append(b,"span",(k?data.items.filter(r=>r.kind===k).length:data.items.length).toLocaleString(),"count");b.onclick=()=>{kind=k;page=0;for(const sibling of $("kinds").children)sibling.classList.toggle("active",sibling===b);render();};}
   const sources=[...new Set(data.items.map(r=>r.source_id).filter(Boolean))];for(const s of sources){const opt=append($("source"),"option",s);opt.value=s;}
@@ -158,5 +183,5 @@
   $("palette").disabled=!(data.palettes||[]).length;$("palette").onchange=changePalette;updatePaletteStatus();
   if(data.text_profile&&lookup.has(data.text_profile.id)){$("text-profile-summary").textContent=`report-14pt · 正文 ${data.text_profile.body_pt}pt · computed生成文字最低 ${data.text_profile.minimum_pt}pt`;
     $("show-text-profile").disabled=false;$("show-text-profile").onclick=()=>show(lookup.get(data.text_profile.id));}
-  document.title=data.title;$("inventory-note").textContent=`${data.items.length.toLocaleString()} 项 · ${sources.length} 个源库 · 离线可浏览`;render();
+  document.title=data.title;const designs=data.template_designs;$("inventory-note").textContent=`${data.items.length.toLocaleString()} 个目录条目 · 离线可浏览`+(designs?.derived_versions?` · ${designs.unique_derivation_sources} 个来源的 ${designs.derived_versions} 个派生版本（原型另存，不重复算独立设计）`:"");render();
 })();

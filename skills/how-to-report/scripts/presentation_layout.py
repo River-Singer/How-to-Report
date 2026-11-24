@@ -15,14 +15,14 @@ from presentation_typography import measure_text_block, resolve_text_style
 
 
 VERSION = "0.1"
-ALGORITHM = "width-down-height-up-spans-v4"
+ALGORITHM = "width-down-height-up-margins-v6"
 TOLERANCE = .01
 PRECISION = 6
 EPSILON = .000001
 LIMITS = {"nodes": 256, "depth": 12, "children": 64, "tracks": 12}
 ALIGN = {"start", "center", "end", "stretch"}
 COMMON = {"id", "type", "width", "height", "min_width", "max_width", "min_height", "max_height",
-          "basis", "grow", "shrink", "align_self", "column_span", "metadata", "source_ref", "content_ref", "relation_ref"}
+          "basis", "grow", "shrink", "align_self", "column_span", "margin", "metadata", "source_ref", "content_ref", "relation_ref"}
 CONTAINER = {"children", "padding", "gap", "align", "justify", "surface", "connect"}
 
 
@@ -39,7 +39,7 @@ def _fail(node, path, reason, *, axis=None, available=None, required=None, code=
         available, required = None, None
         reason += "; size arithmetic exceeds finite range"
         code = "layout_invalid"
-    diagnostic = {"code": code, "node_id": node.get("id") if isinstance(node, dict) else None,
+    diagnostic = {"code": code, "node_id": node.get("_margin_for", node.get("id")) if isinstance(node, dict) else None,
                   "path": path, "reason": reason}
     if axis is not None:
         diagnostic["axis"] = axis
@@ -99,6 +99,15 @@ def _grid_cells(children, count):
 
 def _sequence_id(node, left, right):
     return f"{node['id']}--link-{left['id']}-to-{right['id']}"
+
+
+def _needs_stretched_height(node):
+    """Recognize indefinite leaves through their private margin padding box."""
+    if "_margin_for" in node:
+        node = node["children"][0]
+    return (node["type"] == "leaf" and node["element"]["type"] != "text"
+            and _dimension(node, "y") is None and "aspect_ratio" not in node
+            and node.get("sizing") != "intrinsic")
 
 
 def _span_requirements(values, columns, cells, requirements, gap, node, path, *, strict=True):
@@ -206,6 +215,15 @@ def validate_layout_page(page):
         unknown = set(node) - allowed
         if unknown:
             _fail(node, path, f"unsupported layout fields {sorted(unknown)}")
+        margin = node.get("margin", 0)
+        margin = [margin] * 4 if isinstance(margin, (int, float)) else margin
+        if not isinstance(margin, list) or len(margin) != 4:
+            _fail(node, path + ".margin", "margin must be a number or [left,top,right,bottom]")
+        for value in margin:
+            _number(value, node, path + ".margin")
+        if any(margin) and parent and (parent.get("uniform_components") or
+                isinstance(parent.get("columns"), dict) and parent["columns"].get("auto_fit") == "content"):
+            _fail(node, path + ".margin", "margin on direct uniform/content-auto-fit leaves is unsupported; use container padding/gap")
         if "column_span" in node:
             span = node["column_span"]
             if not parent or parent["type"] != "grid":
@@ -253,8 +271,9 @@ def validate_layout_page(page):
             if "computed_layout_metrics" in element:
                 _fail(node, path + ".element", "computed_layout_metrics is assigned by the engine, not authored")
             if "sizing" in node:
-                if node["sizing"] != "intrinsic" or element.get("type") != "component" or element.get("component") != "progress-ring":
-                    _fail(node, path + ".sizing", "intrinsic sizing currently supports progress-ring components only")
+                from presentation_composition import INTRINSIC_COMPONENTS
+                if node["sizing"] != "intrinsic" or element.get("type") != "component" or element.get("component") not in INTRINSIC_COMPONENTS:
+                    _fail(node, path + ".sizing", f"intrinsic sizing supports {sorted(INTRINSIC_COMPONENTS)}")
                 if "aspect_ratio" in node:
                     _fail(node, path, "intrinsic sizing cannot be combined with aspect_ratio")
             if "aspect_ratio" in node:
@@ -454,6 +473,10 @@ class _Solver:
         except (ValueError, TypeError, KeyError) as exc:
             if isinstance(exc, LayoutError):
                 raise
+            diagnostic = getattr(exc, "diagnostic", None)
+            if isinstance(diagnostic, dict):
+                _fail(node, path, str(exc), axis=diagnostic.get("axis"), available=diagnostic.get("available"),
+                      required=diagnostic.get("required"), code=diagnostic.get("code", "layout_measurement"))
             _fail(node, path, str(exc), code="layout_measurement")
 
     def text(self, node, path, width=None):
@@ -525,6 +548,7 @@ class _Solver:
                   available=width, code="layout_measurement")
 
     def preferred(self, node, path):
+        path = node.get("_source_path", path)
         explicit = _dimension(node, "x")
         if explicit is not None:
             return _clamp(explicit, node, "x")
@@ -567,6 +591,7 @@ class _Solver:
         return width
 
     def solve(self, node, path, width, height=None):
+        path = node.get("_source_path", path)
         width = _quantize(width)
         if not math.isfinite(width) or height is not None and not math.isfinite(height):
             _fail(node, path, "size arithmetic exceeds finite range")
@@ -622,9 +647,7 @@ class _Solver:
             for i, (child, child_width) in enumerate(zip(children, widths)):
                 align = child.get("align_self", node.get("align", "stretch"))
                 assigned = inner_target if align == "stretch" and _dimension(child, "y") is None else None
-                deferred = (assigned is None and align == "stretch" and child["type"] == "leaf"
-                            and child["element"]["type"] != "text" and _dimension(child, "y") is None
-                            and "aspect_ratio" not in child and child.get("sizing") != "intrinsic")
+                deferred = assigned is None and align == "stretch" and _needs_stretched_height(child)
                 solved.append(None if deferred else self.solve(child, f"{path}.children[{i}]", child_width, assigned))
             if any(child is None for child in solved):
                 measured_siblings = [child["height"] for child in solved if child is not None]
@@ -643,11 +666,12 @@ class _Solver:
                 location = f"{path}.children[{i}]"
                 child_width = self.cross_width(child, node, inner_width, location)
                 assigned = None
-                if child["type"] == "leaf" and child["element"]["type"] != "text" and _dimension(child, "y") is None and "aspect_ratio" not in child and child.get("sizing") != "intrinsic":
+                if _needs_stretched_height(child):
                     if child.get("basis", "auto") != "auto":
                         assigned = max(EPSILON, float(child["basis"]))
                     elif inner_target is not None and child.get("grow", 0) > 0:
-                        assigned = max(EPSILON, _limits(child, "y")[0])
+                        padding = _padding(child) if "_margin_for" in child else [0, 0, 0, 0]
+                        assigned = max(EPSILON + padding[1] + padding[3], _limits(child, "y")[0])
                 solved.append(self.solve(child, location, child_width, max(EPSILON, assigned) if assigned is not None else None))
             starting = [max(c["minimum_height"], _clamp(float(c["node"]["basis"]), c["node"], "y")) if c["node"].get("basis", "auto") != "auto" else c["height"] for c in solved]
             natural = sum(starting) + gap * (len(solved) - 1)
@@ -742,6 +766,8 @@ class _Solver:
         for child in children:
             self.uniform_metrics.pop(child["id"], None)
         if node.get("uniform_components"):
+            if any(child["element"].get("component") != "progress-ring" for child in children):
+                _fail(node, path + ".uniform_components", "uniform_components supports progress-ring components only")
             measured = [self.intrinsic(child, f"{path}.children[{i}]", self.cross_width(child, node, widths[i%count], path))
                         for i, child in enumerate(children)]
             if len({item["metrics"]["hole_size"] for item in measured}) != 1:
@@ -760,13 +786,13 @@ class _Solver:
         for i, child in enumerate(children):
             row = rows[cells[i][0]]
             assigned = float(row) if isinstance(row, (int, float)) and child.get("align_self", node.get("align", "stretch")) == "stretch" and _dimension(child, "y") is None else None
-            if assigned is None and isinstance(row, dict) and child["type"] == "leaf" and child["element"]["type"] != "text" and _dimension(child, "y") is None and "aspect_ratio" not in child and child.get("sizing") != "intrinsic":
-                assigned = max(EPSILON, _limits(child, "y")[0])
+            if assigned is None and isinstance(row, dict) and _needs_stretched_height(child):
+                padding = _padding(child) if "_margin_for" in child else [0, 0, 0, 0]
+                assigned = max(EPSILON + padding[1] + padding[3], _limits(child, "y")[0])
             location = f"{path}.children[{i}]"
             child_width = self.cross_width(child, node, cell_widths[i], location)
             deferred = (assigned is None and child.get("align_self", node.get("align", "stretch")) == "stretch"
-                        and child["type"] == "leaf" and child["element"]["type"] != "text"
-                        and _dimension(child, "y") is None and "aspect_ratio" not in child and child.get("sizing") != "intrinsic")
+                        and _needs_stretched_height(child))
             solved.append(None if deferred else self.solve(child, location, child_width, assigned))
         for row_index in range(row_count):
             indices = [i for i, cell in enumerate(cells) if cell[0] == row_index]
@@ -810,6 +836,53 @@ class _Solver:
         return solved, natural, sum(row_lows) + row_gap * (row_count - 1)
 
 
+def _margin_tree(node, parent_kind=None, path="layout", identifiers=None):
+    """Lower non-collapsing flow margins into private padding boxes.
+
+    Authored width/height constrain the content box. The existing solver sees
+    its outer box, including margins; no second placement algorithm is used.
+    Private fields are constructed only after public input validation.
+    """
+    if identifiers is None:
+        identifiers = set()
+        pending = [node]
+        while pending:
+            current = pending.pop()
+            identifiers.add(current["id"])
+            pending.extend(current.get("children", []))
+    inner = copy.deepcopy(node)
+    inner["_source_path"] = path
+    if "children" in inner:
+        inner["children"] = [_margin_tree(child, inner["type"], f"{path}.children[{i}]", identifiers)
+                             for i, child in enumerate(inner["children"])]
+    value = inner.pop("margin", 0)
+    margins = [value] * 4 if isinstance(value, (int, float)) else list(value)
+    if not any(margins):
+        return inner
+    identifier = inner["id"] + "--margin"
+    while identifier in identifiers:
+        identifier += "-box"
+    identifiers.add(identifier)
+    outer = {"id": identifier, "type": "column", "padding": margins,
+             "align": "stretch", "children": [inner], "_margin_for": inner["id"], "_source_path": path}
+    for field in ("basis", "grow", "shrink", "align_self", "column_span"):
+        if field in inner:
+            outer[field] = inner.pop(field)
+    for axis, extra in (("width", margins[0] + margins[2]), ("height", margins[1] + margins[3])):
+        for prefix in ("", "min_", "max_"):
+            field = prefix + axis
+            if field in inner and inner[field] != "auto":
+                outer[field] = inner[field] + extra
+    # Width is allocated to the outer box by the original parent (including
+    # flex grow/shrink); the content consumes that width less the margins.
+    inner.pop("width", None)
+    if outer.get("basis", "auto") != "auto":
+        outer["basis"] += margins[0] + margins[2] if parent_kind == "row" else margins[1] + margins[3]
+    # A stretched outer box stretches its content, keeping the four margins fixed.
+    inner["grow"], inner["shrink"] = 1, 1
+    return outer
+
+
 def lower_layout_page(page, facts, canvas, tokens, *, bounds=None):
     """Return a fresh scene page and measured trace, leaving the author untouched."""
     validate_layout_page(page)
@@ -822,7 +895,7 @@ def lower_layout_page(page, facts, canvas, tokens, *, bounds=None):
     x, y, width, height = [_number(value, page, "bounds") for value in bounds]
     if min(width, height) <= 0 or x + width > cw + TOLERANCE or y + height > ch + TOLERANCE:
         _fail(page, "bounds", "bounds must be a positive rectangle inside the canvas")
-    root = page["layout"]
+    root = _margin_tree(page["layout"])
     root_width = _clamp(_dimension(root, "x") or width, root, "x")
     root_height = _clamp(_dimension(root, "y") or height, root, "y")
     if root_width > width + TOLERANCE or root_height > height + TOLERANCE:
@@ -830,13 +903,23 @@ def lower_layout_page(page, facts, canvas, tokens, *, bounds=None):
     solved = _Solver(facts, tokens).solve(root, "layout", root_width, root_height)
     elements, nodes = [], []
 
-    def emit(result, px, py, parent=None):
+    def emit(result, px, py, parent=None, margin_box=None):
         node = result["node"]
         box = [_quantize(value) for value in (px, py, result["width"], result["height"])]
+        if "_margin_for" in node:
+            child = result["children"][0]
+            emit(child, px + child["x"], py + child["y"], parent,
+                 {"margin": list(node["padding"]), "outer_frame": box, "path": node["_source_path"],
+                  **({"grid_cell": copy.deepcopy(result["grid_cell"])} if "grid_cell" in result else {})})
+            return
         if any(not math.isfinite(value) for value in box):
             _fail(node, result["path"], "size arithmetic exceeds finite range")
         record = {"id": node["id"], "node_id": node["id"], "path": result["path"], "type": node["type"],
                   "parent_id": parent, "frame": box, "minimum_height": result["minimum_height"]}
+        if margin_box:
+            record.update(margin_box)
+        else:
+            record.update(margin=[0, 0, 0, 0], outer_frame=list(box))
         for field in ("metadata", "source_ref", "content_ref", "relation_ref"):
             if field in node:
                 record[field] = copy.deepcopy(node[field])
@@ -884,7 +967,8 @@ def lower_layout_page(page, facts, canvas, tokens, *, bounds=None):
                     record["accent_ids"].append(identifier)
         if node.get("connect") == "sequence":
             record["connector_ids"] = []
-            for left_child, right_child in zip(node["children"], node["children"][1:]):
+            targets = [c["children"][0] if "_margin_for" in c else c for c in node["children"]]
+            for left_child, right_child in zip(targets, targets[1:]):
                 identifier = _sequence_id(node, left_child, right_child)
                 endpoint = lambda child: child["id"] if child["type"] == "leaf" else child["id"] + "--surface"
                 connector = {"id": identifier, "type": "connector", "from": endpoint(left_child), "to": endpoint(right_child),
@@ -938,8 +1022,11 @@ def layout_catalog(name=None, tokens=None):
     return {"layout_version": VERSION, "algorithm_version": ALGORITHM,
             "definitions": copy.deepcopy({name: definitions[name]} if name else definitions),
             "defaults": {"width": "auto", "height": "auto", "basis": "auto", "grow": 0, "shrink": 0,
-                         "align": "stretch", "justify": "start", "gap": 0, "padding": 0, "rows": "auto per occupied row"},
-            "units": "SVG px; padding [left,top,right,bottom]; aspect_ratio=width/height",
+                         "align": "stretch", "justify": "start", "gap": 0, "padding": 0, "margin": 0, "rows": "auto per occupied row"},
+            "units": "SVG px; padding/margin [left,top,right,bottom]; aspect_ratio=width/height",
+            "margin": {"sizing": "nonnegative external spacing; width/height constrain content, outer box includes margins",
+                       "flow": "margins add without collapsing in row/column/grid; root margin is inside canvas bounds",
+                       "unsupported": ["negative margins", "overlay/absolute positioning", "direct uniform/content-auto-fit leaves"]},
             "tracks": "positive fixed px, auto preferred-content width (nonshrinking), or {fr:positive}; fr rows require definite height",
             "automatic_grid": {"columns": {"auto_fit": "content or positive minimum track width", "max_columns": "integer 1..12 (default 12)"},
                                "selection": "measure every candidate at final track width; minimize required total height; ties prefer more columns",
@@ -959,7 +1046,7 @@ def layout_catalog(name=None, tokens=None):
                          "targets": "unrotated area-shape leaves or container surfaces; source presets need connection sites",
                          "layering": "parent surface then accents then declared links then child subtrees; stable child-derived IDs",
                          "meaning": "explicit sequence only; never inferred from sibling placement; no obstacle routing"},
-            "intrinsic_components": {"sizing": "intrinsic", "supported": ["progress-ring"],
+            "intrinsic_components": {"sizing": "intrinsic", "supported": ["comparison", "evidence-map", "paragraph-flow", "partition", "progress-ring"],
                                      "height": "omit for hug; explicit height must contain measured content",
                                      "width": "assigned by parent; unbreakable units and measured circle define hard minimum",
                                      "fill": "grow/fr allocates the outer box; intrinsic marks retain their measured diameter",

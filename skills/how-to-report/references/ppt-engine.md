@@ -1,6 +1,10 @@
 # 可持续改稿的PPT作者工程
 
-新稿先沿[PPT Storybook](ppt-storybook.md)发现注册资产并填参数，使用`build --geometry-policy computed`或`chart-build/catalog-build`。下文含frame的scene示例保留作既有工程兼容与引擎接口说明，不是AI新稿手算坐标的入口。当前注册图表入口与能力以`chart-assets`为准。
+新稿先沿[PPT Storybook](ppt-storybook.md)发现注册资产并填参数，使用`build --geometry-policy computed`或`chart-build/catalog-build`。下文含frame的scene示例保留作既有工程兼容与引擎接口说明，不是AI新稿手算坐标的入口。当前注册图表通过`library --kind chart --executable true`或`chart-assets`查询同一实时合同；describe中的grid_block可直接加入混合页面的grid-compose请求。
+
+模板设计使用`designs`发现、`design-compose`生成正常作者工程；可执行模块使用`design-block`生成可混合进父栅格的layout子树。源锚点派生的`--output-template`及后续全局`--template`、内容变更重算和来源计数见[模板派生设计](ppt-template-designs.md)。
+
+有序内容的有限全稿分页使用`paginate`，尺寸与层序测量使用[布局计算器](ppt-layout-measurement.md)的`measure-layout`。同内容候选可选用`layout-quality --input REQUEST --output REPORT`比较真实测量指标，规则及unknown边界见[布局候选比较](ppt-layout-quality.md)。现有grid的compact默认策略不变；场景偏好先用于设计发现，测量比较不声称自动审美评分。
 
 需要跨页数据绑定、自由组合页面或持续局部修改时，使用`scripts/report_engine.py`。既有整页参数模板继续沿`scripts/report_ppt.py`使用。作者工程由内容、页面任务、对象、关系和版本组成，布局与PPTX从工程编译。
 
@@ -141,7 +145,7 @@ style支持`font_family/font_size/value_size/color/muted/accent/background/line/
 
 编译收据包含组合布局模块的实际哈希，对象映射在组件根登记组件类型、合同版本和区域。输入作者副本保留原始数据与引用。生成的比较条和比例段为可编辑原生形状，数据修改通过作者工程重建。原生Chart继续沿chart元素使用其数据工作簿。跨组件端点和通用Office保存回导继续沿具体适配能力验证，组件内部连接已按相同原生组作用域输出。
 
-编译收据与对象映射逐页记录实际`kind`，template页记录标准化后的`family/variant`，scene页记录实际组件实例数。顶层`asset_usage`汇总scene/template页数及family、variant、component使用次数。加载库身份与实际调用模板分别按这两类记录核对，发现入口的候选不会自动计为已使用。
+编译收据与对象映射逐页记录实际`kind`，template页记录标准化后的`family/variant`，scene/layout页记录实际组件实例数。顶层`asset_usage`汇总页数及family、variant、component使用次数。成功渲染图表的对象有`chart_source`，分别记录mode=asset的asset_id/可编辑形状、mode=native的chart_type/带工作簿Chart；逐页与总usage中的`chart_assets`、`native_charts`分别计数，含成功输出的模板原生图表。加载库身份与实际调用分别核对，发现候选不会自动计为已使用，失败构建不发布成功收据。该记录是编译结果，不代替PPTX导出或Office实际验收。
 
 ## 逐页选型与适配
 

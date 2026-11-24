@@ -24,7 +24,7 @@
 | 新稿全部走computed计算，取注册组件、模板或recipe，不手填最终坐标 | [Storybook调用](ppt-storybook.md#图表参数)、[编译器](../scripts/presentation_compiler.py)、[布局算法](../scripts/presentation_layout.py) | 正常computed入口检查其支持的输入并计算几何；兼容入口与源配置重放不等于新稿动态重排 |
 | 正文14 pt、最小9 pt，字体/富文本/行距/段距按全局角色 | [文字标准](ppt-text-standard.md)、[report-14pt profile](../assets/design-profiles/report-14pt.json) | profile解析是程序行为；绑定report-14pt的computed生成文字有9 pt发布闸门。源原生保真对象、图片内部文字及未绑定profile的兼容路径不获同等保证 |
 | 正文80%黑，注释30–40%黑（当前35%）；全局palette控制图形与标题色 | [色彩标准](ppt-color-standard.md#颜色角色与优先级)、[色卡资源](../assets/design-system/palettes.json) | 程序解析注册palette与语义角色；显式固定色、图片及原生资产按实际能力保留，审阅实际成图，不宣称所有内部对象全局改色 |
-| 新设计优先纯色，渐变最低偏好；原件保真不擅改 | [色彩实现](ppt-color-standard.md#颜色角色与优先级)、[原生取用边界](ppt-storybook.md#浏览与取用) | 当前色卡生成实色；这是新设计选择约束，不宣称存在覆盖任意导入对象的全局渐变禁令 |
+| 新稿与全部美化派生模板使用本项目tokens覆盖样式，禁止渐变；原件保真不擅改 | [色彩实现](ppt-color-standard.md#颜色角色与优先级)、[原生取用边界](ppt-storybook.md#浏览与取用) | 这是新稿和美化派生设计的硬约束；原样保真重放保留源样式，不代表任意旧导入资产已自动转为实色 |
 | 复核稀疏页面、大图少数据及内容是否完整，不追求铺满 | [空间诊断](ppt-storybook.md#页面空间诊断)、[诊断实现](../scripts/presentation_content_diagnostics.py) | 程序输出面积估计、未知范围与提示；AI结合page.job和实图审阅，没有自动80分或100%覆盖门槛 |
 
 ## 制作输入

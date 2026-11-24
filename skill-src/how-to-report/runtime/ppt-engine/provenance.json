@@ -711,7 +711,7 @@
     },
     {
       "path": "scripts/svg_to_pptx/drawingml/elements.py",
-      "sha256": "c06038a2667d3af3d66b329989d713a62b7f6e8c01e547e2397591a9c1cce5cd",
+      "sha256": "833e262cee4a4ab81ef3f75c15fb736073574cba7b7e6864db290b775dfe4be3",
       "source_path": "scripts/svg_to_pptx/drawingml/elements.py",
       "source_sha256": "186b5d54fd858e3f6f94be21aa454b3f22657bb9c4f6f433165f096397ed6ce6",
       "adapted": true

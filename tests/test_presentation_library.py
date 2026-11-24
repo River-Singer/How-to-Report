@@ -13,6 +13,8 @@ SOURCE = PROJECT / "skill-src/how-to-report"
 sys.path.insert(0, str(SOURCE / "scripts"))
 from presentation_library import library, profile_identity, profile_path
 from report_ppt import DEFAULT_TEMPLATE, read_json
+from presentation_source_designs import withdrawn_source_designs
+ACTIVE_TEMPLATE_COUNT = 170 - len(withdrawn_source_designs())
 
 
 class LibraryTests(unittest.TestCase):
@@ -22,9 +24,9 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual({r["id"] for r in designed["items"]}, {
             "recipe.editorial-pillars", "recipe.stage-ribbon", "recipe.capability-platform"})
         structural = library(query="structural-template", limit=100)
-        self.assertEqual(structural["total"], 170)
+        self.assertEqual(structural["total"], ACTIVE_TEMPLATE_COUNT)
         self.assertTrue(all(r["presentation_role"] == "structural-template" for r in structural["items"]))
-        self.assertEqual(library(query="结构基础候选", limit=100)["total"], 170)
+        self.assertEqual(library(query="结构基础候选", limit=100)["total"], ACTIVE_TEMPLATE_COUNT)
         self.assertEqual(library(query="语义及容量匹配时作为成稿设计候选", limit=100)["total"], 3)
         self.assertEqual(library(kind="template", query="designed-composition")["total"], 0)
 
@@ -36,7 +38,7 @@ class LibraryTests(unittest.TestCase):
             if result["next_offset"] is None:
                 break
             offset = result["next_offset"]
-        self.assertEqual(len(found), 170)
+        self.assertEqual(len(found), ACTIVE_TEMPLATE_COUNT)
         self.assertEqual(len(found), len(set(found)))
 
     def test_ft_versions_counts_license_and_nonexecutable_mapping(self):
