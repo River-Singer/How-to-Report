@@ -12,6 +12,8 @@
 
 需要程序计算Grid、Flex、文档流或可变节点拓扑时，使用[计算排版与拓扑](ppt-layout.md)。layout作者保留树和稳定ID，每次正常build重新测量；layouts与components topology公开实际字段和算法范围。
 
+来源精确绑定、本地材料独立路径、Run闭包指纹、注册资产锁定与custom computed兼容见[作者来源与注册生产输入](ppt-production-inputs.md)。实际PPTX来源、目标宿主证据和旧Controller政策迁移见[生产接纳](ppt-acceptance.md)。
+
 ## 制作顺序
 
 先沿[生成主线](reporting-method.md)形成当前内容，继承真实来源、重要图像、听众、阅读方式和有效约定。页面任务决定主证据、关系及表达。模板发现、绑定、构建、实际看图与修改围绕这些任务执行，方案选择沿当前授权。

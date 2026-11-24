@@ -78,7 +78,7 @@ def controller_action(state, action):
     action = dict(action)
     name = action.pop("action", None)
     allowed = {"reserve_call", "record_call", "start_repair", "sync_document", "bind_artifact",
-               "record_check", "record_finding", "resolve_finding"}
+               "record_check", "record_finding", "resolve_finding", "upgrade_policy"}
     if name not in allowed:
         raise ValueError("unknown control action")
     return getattr(controller, name)(state, **action)
@@ -89,6 +89,10 @@ def parser():
     result.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE)
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("capabilities")
+    source_identity = commands.add_parser("source-identity", help="Inspect exact Run source closure identity without mutating it")
+    source_identity.add_argument("--run", required=True, type=Path)
+    source_identity.add_argument("--ref", required=True, action="append", dest="refs")
+    source_identity.add_argument("--selection", choices=("current", "frozen"), required=True)
     catalog_import = commands.add_parser("catalog-import", help="Atomize native projects into an engine asset catalog")
     catalog_import.add_argument("--sources", required=True, type=Path)
     catalog_import.add_argument("--output", required=True, type=Path)
@@ -233,11 +237,12 @@ def parser():
     describe = commands.add_parser("describe")
     describe.add_argument("family")
     describe.add_argument("--variant")
-    for name in ("validate", "facts", "build", "patch", "control-init"):
+    for name in ("validate", "facts", "build", "patch", "control-init", "production-lock"):
         command = commands.add_parser(name)
         command.add_argument("--input", required=True, type=Path)
-        if name in {"build", "patch", "control-init"}:
+        if name in {"build", "patch", "control-init", "production-lock"}:
             command.add_argument("--output", required=True, type=Path)
+    commands.choices["production-lock"].add_argument("--tokens", type=Path)
     build = commands.choices["build"]
     build.add_argument("--assets", type=Path)
     build.add_argument("--tokens", type=Path)
@@ -248,6 +253,7 @@ def parser():
     patch.add_argument("--expected-revision", required=True, type=int)
     patch.add_argument("--operation-id", required=True)
     initial = commands.choices["control-init"]
+    initial.add_argument("--validation-policy", choices=("legacy", "production-v1"), default="production-v1")
     initial.add_argument("--max-calls", type=int, default=40)
     initial.add_argument("--max-repairs", type=int, default=2)
     initial.add_argument("--max-seconds", type=float, default=1800)
@@ -293,6 +299,16 @@ def build_author(source, args, *, asset_root=None):
 
 
 def execute(args):
+    if args.command == "source-identity":
+        from presentation_sources import run_identity, _path
+        from validate_run import parse_changed
+        try:
+            refs = [{"id": k[0], "revision": k[1]} for k in (parse_changed(text) for text in args.refs)]
+        except argparse.ArgumentTypeError as exc:
+            raise ValueError(str(exc)) from exc
+        result, view = run_identity(_path(str((args.run / "run.json").absolute()), None), refs, args.selection)
+        view.validator.stable()
+        return result
     if args.command == "layout-quality":
         from presentation_layout_quality import rank_layout_candidates, LayoutQualityError
         if external_target(args.output).exists():
@@ -502,7 +518,7 @@ def execute(args):
         if target.exists():
             raise ValueError("author output already exists")
         from presentation_recipes import compose_document
-        author = compose_document(read_json(args.input), template_root=args.template,
+        author = compose_document(read_json(args.input), template_root=args.template, source_root=args.input.parent,
                                   tokens=args.tokens, profile=args.profile,
                                   asset_root=args.assets or args.input.parent)
         output = write_new_json(args.output, author)
@@ -628,15 +644,20 @@ def execute(args):
         output = write_new_json(args.output, updated)
         return {"output": str(output), "revision": updated["revision"],
                 "sha256": hashlib.sha256(output.read_bytes()).hexdigest()}
+    if args.command == "production-lock":
+        from presentation_registration import lock_document
+        locked = lock_document(source, template_root=args.template, tokens=args.tokens)
+        output = write_new_json(args.output, locked)
+        return {"output": str(output), "pages": len(locked["pages"]), "production": "registered"}
     if args.command == "control-init":
         import presentation_controller as controller
         state = controller.new_control_state(source, max_calls=args.max_calls,
                                              max_repairs=args.max_repairs, max_seconds=args.max_seconds,
-                                             required_checks=args.required_check or None)
+                                             required_checks=args.required_check or None, validation_policy=args.validation_policy)
         output = write_new_json(args.output, state)
         return {"state": str(output), "sha256": hashlib.sha256(output.read_bytes()).hexdigest()}
     if args.command == "build":
-        return build_author(source, args, asset_root=args.assets or args.input.parent)
+        return build_author(args.input, args, asset_root=args.assets or args.input.parent)
     raise ValueError("unknown engine command")
 
 

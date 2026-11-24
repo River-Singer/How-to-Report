@@ -91,3 +91,7 @@ python <Skill>/scripts/ppt_runtime.py inspect <output.pptx> --binding <output.pp
 ```
 
 该检查核实际 PPTX hash、完整对象清单和已声明共享页范围；不认证外部修改过的 sidecar 来源，使用时仍须核 export 收据记录的 sidecar SHA。身份核对不等于操作许可、目标 PowerPoint 显示或编辑性通过，C3 生产接纳政策尚须另行实现。
+
+作者来源、Run精确版本和注册请求见[生产输入](ppt-production-inputs.md)。实际产物来源、Controller政策及类型化证据见[生产接纳](ppt-acceptance.md)；PowerPoint实际成图与编辑保存观察见[宿主观察](ppt-powerpoint-observation.md)。
+
+作者、冻结技术证据和实际PPTX进入Run时，沿[串行交接与恢复](ppt-delivery.md)逐步登记；选版与真实Check接纳分别执行。

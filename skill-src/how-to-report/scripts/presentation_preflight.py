@@ -16,7 +16,7 @@ from report_ppt import DEFAULT_TEMPLATE, TemplateInputError, fingerprint, load_t
 
 
 def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
-                       page_ids=None, asset_root=None, geometry_policy="computed", page_observer=None):
+                       page_ids=None, asset_root=None, geometry_policy="computed", page_observer=None, source_root=None):
     started = perf_counter()
     from presentation_document import validate_document, evaluate_facts, resolve_text, resolve_value
     from presentation_library import resolve_profile_tokens, SYSTEM
@@ -34,9 +34,11 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
         sys.path.insert(0, str(shared))
     if geometry_policy not in {"computed", "legacy-replay"}:
         raise TemplateInputError("geometry_policy must be computed or legacy-replay")
-    source = Path(document) if isinstance(document, (str, Path)) else None
+    from presentation_sources import SourceSnapshot, _path
+    source = _path(str(Path(document).absolute()), None) if isinstance(document, (str, Path)) else None
     data = read_json(source) if source else copy.deepcopy(document)
     validate_document(data)
+    source_snapshot = SourceSnapshot(data, source_root or (source.parent if source else None), source)
     selected = set(page_ids or [page["id"] for page in data["pages"]])
     unknown = selected - {page["id"] for page in data["pages"]}
     if unknown:
@@ -54,6 +56,8 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
             raise TemplateInputError("loaded tokens differ from declared profile snapshot")
     if data.get("brief", {}).get("palette_id") is not None:
         values = apply_palette(values, data["brief"]["palette_id"])
+    from presentation_registration import validate_registered, stable_registrations
+    registrations = validate_registered(data, template_root=root, values=values, geometry_policy=geometry_policy)
     facts = evaluate_facts(data)
     prepared = perf_counter()
     canvas = (values["canvas"]["width"], values["canvas"]["height"])
@@ -122,7 +126,9 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
         reports.append(result)
     if profile_snapshot is not None and Path(resolved_tokens).read_bytes() != profile_snapshot:
         raise TemplateInputError("profile bytes changed during preflight")
-    return {"preflight_version": "0.1", "valid": bool(reports) and all(page["valid"] for page in reports),
+    source_snapshot.stable()
+    stable_registrations(registrations, root)
+    return {"source_bindings": source_snapshot.receipt, "production_inputs": registrations, "preflight_version": "0.1", "valid": bool(reports) and all(page["valid"] for page in reports),
             "project_id": data["project_id"], "revision": data["revision"], "geometry_policy": geometry_policy,
             "input_sha256": fingerprint(data), "tokens_sha256": fingerprint(values), "pages": reports,
             "timings_ms": {"read_validate": (read_finished-started)*1000,

@@ -39,9 +39,15 @@ def _compiler_identity():
            "presentation_library.py","presentation_recipes.py","presentation_visual_recipes.py","presentation_layout.py","presentation_topology.py","presentation_cycle_arrows.py","presentation_chart_assets.py","presentation_palette.py",
            "presentation_content_diagnostics.py","presentation_text_profile.py","presentation_preflight.py","presentation_grid_planner.py",
            "presentation_designs.py","presentation_template_designs.py","presentation_source_designs.py",
-           "presentation_pagination.py","presentation_measurement.py","presentation_selection.py","presentation_layout_quality.py")
+           "presentation_sources.py","presentation_registration.py","report_versions.py","report_run.py","presentation_pagination.py","presentation_measurement.py","presentation_selection.py","presentation_layout_quality.py")
     directory=Path(__file__).resolve().parent
-    return {name:hashlib.sha256((directory/name).read_bytes()).hexdigest() for name in names}
+    result = {name:hashlib.sha256((directory/name).read_bytes()).hexdigest() for name in names}
+    for name in ("run_store.py", "validate_run.py", "discovery_graph.py", "write_boundary.py"):
+        path = directory / name
+        if not path.is_file():
+            path = directory.parents[1] / "shared/scripts" / name
+        result[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return result
 
 
 def _template_text_parts(value, facts, path):
@@ -114,14 +120,16 @@ def _template_parameters(template, catalog, facts, path):
     return parameters
 
 
-def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None, asset_root=None, *, geometry_policy="legacy-replay"):
+def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None, asset_root=None, *, geometry_policy="legacy-replay", source_root=None):
     """Validate and render every page before publishing a new project."""
     from presentation_document import validate_document, evaluate_facts, resolve_text, resolve_value
-    source = Path(document).resolve() if isinstance(document,(str,Path)) else None
+    from presentation_sources import SourceSnapshot, _path
+    source = _path(str(Path(document).absolute()), None) if isinstance(document, (str, Path)) else None
     data = read_json(source) if source else copy.deepcopy(document)
     if geometry_policy not in {"computed", "legacy-replay"}:
         raise TemplateInputError("geometry_policy must be computed or legacy-replay")
     validate_document(data)
+    source_snapshot = SourceSnapshot(data, source_root or (source.parent if source else None), source)
     from presentation_library import resolve_profile_tokens
     tokens = resolve_profile_tokens(data, tokens)
     profile_snapshot = None
@@ -163,6 +171,12 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         snapshot = values.get("color", {}).get("palette")
         if snapshot and snapshot["registry_sha256"] != hashlib.sha256(palette_bytes).hexdigest():
             raise TemplateInputError("palette registry changed during resolution")
+    from presentation_registration import validate_registered, stable_registrations, _IdentityScope
+    has_registered_pages = any(page.get("registration") is not None for page in data["pages"])
+    registration_scope = (_IdentityScope(root, compiler_files=compiler_identity, template_hash=template_hash)
+                          if has_registered_pages else None)
+    registrations = validate_registered(data, template_root=root, values=values, geometry_policy=geometry_policy,
+                                        _scope=registration_scope)
     recipe_schema = None
     page_usage = {}
     family_counts, variant_counts, component_counts = Counter(), Counter(), Counter()
@@ -327,6 +341,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                           "source_page_id": page["id"], "input_sha256": fingerprint(data),
                           "source_page_sha256": fingerprint(data["pages"][index-1]), "facts_sha256": fingerprint(facts),
                           "tokens_sha256": fingerprint(values), "compiler_files": compiler_identity,
+                          "source_bindings": source_snapshot.receipt,
                           "geometry_policy": geometry_policy,
             "palette_id": palette_id,
                           "data_dependencies": {path.relative_to(Path(__file__).resolve().parent.parent).as_posix(): hashlib.sha256(raw).hexdigest()
@@ -340,6 +355,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         notes="\n\n".join(f"# {i+1}. {page['id']}\n\n{resolve_text(page.get('notes',''),facts)}" for i,(page,*_) in enumerate(rendered))
         (temporary/"notes"/"total.md").write_text(notes+"\n",encoding="utf-8")
         _write_json(temporary/"inputs"/"presentation.project.json",data)
+        source_snapshot.write(temporary)
         _write_json(temporary/"tokens.json",values)
         _write_json(temporary/"object-map.json",{"project_id":data["project_id"],"revision":data["revision"],
                                                "asset_usage": asset_usage,"pages":page_receipts})
@@ -355,6 +371,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             "runtime_manifest_sha256":fingerprint(runtime_identity),"runtime_sha256":runtime_hash,
             "template_tree_sha256":template_hash,"measurement":"runtime DrawingML estimator",
             "compiler_files":compiler_identity,
+            "source_bindings":source_snapshot.receipt, "production_inputs":registrations,
             "geometry_policy": geometry_policy,
             "palette_id": palette_id,
             "content_diagnostics": {"ref": "content-diagnostics.json", "sha256": hashlib.sha256((temporary/"content-diagnostics.json").read_bytes()).hexdigest(),
@@ -367,8 +384,15 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             raise TemplateInputError("profile bytes changed during compilation")
         if any(path.read_bytes() != raw for path, raw in data_snapshots.items()):
             raise TemplateInputError("recipe schema bytes changed during compilation")
-        if _runtime_fingerprint() != runtime_hash or _tree_identity(root) != template_hash or _compiler_identity() != compiler_identity:
+        current_runtime = _runtime_fingerprint()
+        current_template = _tree_identity(root)
+        current_compiler = _compiler_identity()
+        if current_runtime != runtime_hash or current_template != template_hash or current_compiler != compiler_identity:
             raise TemplateInputError("compiler, runtime or template dependencies changed during compilation")
+        source_snapshot.stable()
+        final_registration_scope = (_IdentityScope(root, compiler_files=current_compiler, template_hash=current_template)
+                                    if has_registered_pages else None)
+        stable_registrations(registrations, root, _scope=final_registration_scope)
         # rename refuses a target created by a concurrent writer.
         temporary.rename(output)
         return receipt

@@ -81,6 +81,7 @@ from .utils import (
     project_mask_errors,
     project_marker_errors,
     project_opacity_errors,
+    quantize_ooxml_alpha,
     project_paint_errors,
     project_paint_reference_errors,
     project_stroke_style_errors,
@@ -1301,14 +1302,14 @@ def convert_g(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
             transform_matrix=parse_transform_matrix(transform),
             filter_id=filter_id,
             style_overrides=style_overrides,
-            opacity_multiplier=local_opacity,
+            opacity_multiplier=1.0,
         )
     elif rotate_pivot is not None:
         child_ctx = ctx.child(
             0, 0, 1.0, 1.0,
             filter_id=filter_id,
             style_overrides=style_overrides,
-            opacity_multiplier=local_opacity,
+            opacity_multiplier=1.0,
         )
     else:
         child_ctx = ctx.child(
@@ -1318,10 +1319,10 @@ def convert_g(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
             sy,
             filter_id=filter_id,
             style_overrides=style_overrides,
-            opacity_multiplier=local_opacity,
+            opacity_multiplier=1.0,
         )
 
-    if native_subtree_active and child_ctx.opacity_multiplier < 1.0:
+    if native_subtree_active and local_opacity < 1.0:
         raise SvgNativeConversionError(
             "Group opacity cannot be applied to an active native replacement; "
             "remove the group opacity or remove data-pptx-replace-with to keep "
@@ -1346,7 +1347,7 @@ def convert_g(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
                 transform_matrix=parse_transform_matrix(transform),
                 filter_id=filter_id,
                 style_overrides=style_overrides,
-                opacity_multiplier=local_opacity,
+                opacity_multiplier=1.0,
             )
         semantic_result = _convert_semantic_shape(elem, geometry_ctx)
         ctx.sync_from_child(geometry_ctx)
@@ -1377,7 +1378,7 @@ def convert_g(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
                 transform_matrix=parse_transform_matrix(transform),
                 filter_id=filter_id,
                 style_overrides=style_overrides,
-                opacity_multiplier=local_opacity,
+                opacity_multiplier=1.0,
             )
         geometry_result = convert_element(geometry_carrier, geometry_ctx)
         ctx.sync_from_child(geometry_ctx)
@@ -1435,6 +1436,7 @@ def convert_g(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
         # so the pivot compensation below runs even for a single text child.
         and (matrix_supported or not angle_deg)
         and not explicit_native_group
+        and local_opacity == 1.0
         and (
             not should_animate_group
             or logical_native_shape_group
@@ -1463,6 +1465,8 @@ def convert_g(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
         max_y = max(max_y, bounds[3])
 
     if min_x == float('inf'):
+        if local_opacity < 1.0:
+            raise SvgNativeConversionError('Isolated group opacity requires known native bounds')
         return ShapeResult(xml='\n'.join(result.xml for result in child_results))
 
     group_x = int(min_x)
@@ -1519,6 +1523,13 @@ def convert_g(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
             ctx.defs[filter_id],
             child_ctx.opacity_multiplier,
         )
+
+    if local_opacity < 1.0:
+        # Apply alpha after the children have composited. Per-child alpha gives
+        # different colours wherever their paint overlaps. Keep native children.
+        group_effect = ('<a:effectDag><a:alphaModFix amt="'
+                        + str(quantize_ooxml_alpha(local_opacity))
+                        + '"/></a:effectDag>')
 
     rot_emu = 0 if matrix_supported else int(angle_deg * 60000)
     rot_attr = f' rot="{rot_emu}"' if rot_emu else ''

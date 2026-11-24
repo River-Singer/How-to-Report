@@ -8,11 +8,19 @@ from pathlib import Path
 import time
 
 from presentation_document import document_hash, validate_document
+from presentation_acceptance import EvidenceFiles, PRODUCTION_POLICY, validate_provenance, revalidate_provenance
 
 
 CHECK_STATUSES = {"not_run", "pass", "fail", "not_assessable"}
 DEFAULT_CHECKS = ["build", "target_render", "content_review", "visual_review",
                   "template-and-dataviz", "editability"]
+
+
+def _policy(state):
+    policy = state.get("validation_policy", "legacy")
+    if policy not in ("legacy", PRODUCTION_POLICY):
+        raise ValueError("unsupported controller validation policy")
+    return policy
 
 
 def _text(value, where):
@@ -33,7 +41,9 @@ def _now(value):
 
 
 def _fingerprint(path):
-    path = Path(path).resolve(strict=True)
+    # Inspect the supplied path before resolving it: otherwise a linked detail
+    # becomes an ordinary target path before the typed-evidence validator sees it.
+    path = EvidenceFiles().path(path)
     if not path.is_file():
         raise ValueError(f"expected a file: {path}")
     data = path.read_bytes()
@@ -68,11 +78,13 @@ def _state(state):
         raise ValueError("required_checks must contain check IDs")
     if len(checks) != len(set(checks)):
         raise ValueError("required_checks must be unique")
+    if _policy(state) == PRODUCTION_POLICY and not set(DEFAULT_CHECKS) <= set(checks):
+        raise ValueError("production policy requires all production check kinds")
     document_hash(state)
 
 
 def new_control_state(document, *, max_calls=40, max_repairs=2, max_seconds=1800,
-                      required_checks=None, now=None):
+                      required_checks=None, now=None, validation_policy="legacy"):
     validate_document(document)
     _integer(max_calls, "max_calls", 1)
     _integer(max_repairs, "max_repairs")
@@ -81,6 +93,7 @@ def new_control_state(document, *, max_calls=40, max_repairs=2, max_seconds=1800
     started = _now(now)
     state = {
         "control_version": "0.1", "project_id": document["project_id"],
+        "validation_policy": validation_policy,
         "document_revision": document["revision"], "document_hash": document_hash(document),
         "stage": "intake", "artifact": None,
         "required_checks": deepcopy(DEFAULT_CHECKS if required_checks is None else required_checks),
@@ -92,6 +105,24 @@ def new_control_state(document, *, max_calls=40, max_repairs=2, max_seconds=1800
     }
     _state(state)
     return state
+
+
+def upgrade_policy(state):
+    """Retain evidence/history and budgets; require a new production binding."""
+    _state(state)
+    if _policy(state) == PRODUCTION_POLICY:
+        return deepcopy(state)
+    updated = deepcopy(state)
+    updated.setdefault("policy_history", []).append({"from": "legacy", "to": PRODUCTION_POLICY,
+                                                       "document_hash": state["document_hash"]})
+    updated["validation_policy"] = PRODUCTION_POLICY
+    updated["required_checks"] = list(dict.fromkeys(DEFAULT_CHECKS + state["required_checks"]))
+    if updated.get("artifact"):
+        updated["artifact_history"].append(updated["artifact"])
+    updated["artifact"] = None
+    updated["stage"] = "review"
+    _state(updated)
+    return updated
 
 
 def reserve_call(state, operation_id, kind, *, now=None):
@@ -181,9 +212,16 @@ def sync_document(state, document):
     return updated
 
 
-def bind_artifact(state, path):
+def bind_artifact(state, path, *, project_dir=None, export_receipt=None, final_binding=None):
     _state(state)
     artifact = _fingerprint(path)
+    if _policy(state) == PRODUCTION_POLICY:
+        if project_dir is None:
+            raise ValueError("production binding requires project_dir and export provenance")
+        artifact["provenance"] = validate_provenance(state, path, project_dir,
+                                                    export_receipt=export_receipt, final_binding=final_binding)
+        if artifact["sha256"] != artifact["provenance"]["artifact_sha256"]:
+            raise ValueError("artifact changed while binding provenance")
     artifact.update(document_revision=state["document_revision"], document_hash=state["document_hash"])
     updated = deepcopy(state)
     if state["artifact"] and state["artifact"] != artifact:
@@ -197,7 +235,10 @@ def _current(record, state):
     artifact = state.get("artifact")
     return bool(artifact and record.get("document_revision") == state["document_revision"]
                 and record.get("document_hash") == state["document_hash"]
-                and record.get("artifact_hash") == artifact["sha256"])
+                and record.get("artifact_hash") == artifact["sha256"]
+                and (record.get("validation_policy", "legacy") == _policy(state))
+                and (_policy(state) == "legacy" or
+                     record.get("binding_sha256") == artifact.get("provenance", {}).get("binding_sha256")))
 
 
 def record_check(state, check_id, status, detail_ref, *, method=None, scope=None,
@@ -220,6 +261,14 @@ def record_check(state, check_id, status, detail_ref, *, method=None, scope=None
              "method": method, "scope": scope, "fatal": fatal,
              "document_revision": state["document_revision"], "document_hash": state["document_hash"],
              "artifact_hash": state["artifact"]["sha256"]}
+    if _policy(state) == PRODUCTION_POLICY:
+        provenance = revalidate_provenance(state)
+        check.update(validation_policy=PRODUCTION_POLICY, binding_sha256=provenance["binding_sha256"])
+        if status == "pass" and check_id in {"target_render", "editability"}:
+            from presentation_host_evidence import validate_host_evidence
+            check["host_evidence"] = validate_host_evidence(state, evidence["path"], check_id)
+            if _fingerprint(evidence["path"])["sha256"] != evidence["sha256"]:
+                raise ValueError("check evidence changed while validating host observation")
     # Retain all earlier checks. New input revisions provide distinct acceptance targets.
     for old in state["checks"]:
         if old["id"] == check_id and _current(old, state):
@@ -272,6 +321,8 @@ def resolve_finding(state, finding_id, check_id, reason):
     finding.update(status="resolved", resolution_check_id=check_id, resolution_reason=reason,
                    resolved_document_hash=state["document_hash"],
                    resolved_artifact_hash=state["artifact"]["sha256"])
+    finding["resolved_validation_policy"] = _policy(state)
+    finding["resolved_binding_sha256"] = state["artifact"].get("provenance", {}).get("binding_sha256")
     return updated
 
 
@@ -296,6 +347,8 @@ def evaluate_release(state, document=None, *, now=None):
             if _fingerprint(artifact["path"])["sha256"] != artifact["sha256"]:
                 reasons.append("bound artifact bytes changed")
                 fatal = True
+            if _policy(state) == PRODUCTION_POLICY:
+                revalidate_provenance(state)
         except (OSError, ValueError) as exc:
             reasons.append(f"bound artifact is unavailable: {exc}")
             fatal = True
@@ -313,6 +366,11 @@ def evaluate_release(state, document=None, *, now=None):
         try:
             if _fingerprint(check["detail_path"])["sha256"] != check["detail_hash"]:
                 reasons.append(f"check evidence changed: {check['id']}")
+            if (_policy(state) == PRODUCTION_POLICY and check["status"] == "pass"
+                    and check["id"] in {"target_render", "editability"}):
+                from presentation_host_evidence import validate_host_evidence
+                if validate_host_evidence(state, check["detail_path"], check["id"]) != check.get("host_evidence"):
+                    reasons.append(f"typed host evidence changed: {check['id']}")
         except (OSError, ValueError, KeyError) as exc:
             reasons.append(f"check evidence unavailable: {check['id']}: {exc}")
     open_findings = []
@@ -320,6 +378,10 @@ def evaluate_release(state, document=None, *, now=None):
         resolution_current = bool(artifact and finding.get("status") == "resolved"
                                   and finding.get("resolved_document_hash") == state["document_hash"]
                                   and finding.get("resolved_artifact_hash") == artifact["sha256"])
+        if _policy(state) == PRODUCTION_POLICY:
+            resolution_current = bool(resolution_current
+                and finding.get("resolved_validation_policy") == PRODUCTION_POLICY
+                and finding.get("resolved_binding_sha256") == artifact.get("provenance", {}).get("binding_sha256"))
         if finding["severity"] == "blocker" and not resolution_current:
             open_findings.append(finding["id"])
             reasons.append(f"unresolved blocker: {finding['id']}")
@@ -334,6 +396,8 @@ def evaluate_release(state, document=None, *, now=None):
         exhausted.append("repairs")
     status = "failed" if fatal else "draft" if reasons else "ready"
     return {"status": status, "reasons": reasons, "budget_exhausted": exhausted,
+            "validation_policy": _policy(state),
+            "production_ready": status == "ready" and _policy(state) == PRODUCTION_POLICY,
             "document_revision": state["document_revision"], "document_hash": state["document_hash"],
             "artifact_hash": artifact["sha256"] if artifact else None,
             "check_ids": [check["id"] for check in current], "open_blockers": open_findings,

@@ -44,9 +44,9 @@ def text(value):
 
 
 class View:
-    def __init__(self, directory):
+    def __init__(self, directory, *, validator_type=ObservedValidator):
         self.directory = resolve_path(directory, strict=True)
-        self.validator = ObservedValidator(self.directory)
+        self.validator = validator_type(self.directory)
         self.base = self.validator.run()
         self.raw = self.validator.observed.get(self.directory / "run.json", b"")
         try:
@@ -244,7 +244,7 @@ def inspect(directory):
 
 
 def mutate(directory, expected, command, *, reason, identity=None, revision=None, kind=None,
-           file=None, uses=(), no_dependencies=False, target=None, acceptance_id=None, check_ids=()):
+           file=None, uses=(), no_dependencies=False, target=None, acceptance_id=None, check_ids=(), precondition=None):
     if not text(reason) or not isinstance(expected, str) or not HEX.fullmatch(expected):
         raise ValueError("reason and expected lowercase run.json SHA-256 are required")
     directory = require_external_write(directory, (PACKAGE,))
@@ -273,6 +273,8 @@ def mutate(directory, expected, command, *, reason, identity=None, revision=None
             raise ValueError("invalid Run or lifecycle: " + "; ".join(summary["errors"]))
         if sha(view.raw) != expected:
             raise ValueError("stale expected run.json SHA-256; inspect before retry")
+        if precondition is not None:
+            precondition(view)
         record = deepcopy(view.record)
         state = deepcopy(view.state)
         snapshot = None
@@ -350,6 +352,8 @@ def mutate(directory, expected, command, *, reason, identity=None, revision=None
         exclusive(no_links(directory / "versions/history" / f"{operation_id}.json"), view.raw)
         temporary = no_links(directory / f".run-{operation_id}.tmp")
         exclusive(temporary, encoded(record))
+        if precondition is not None:
+            precondition(view)
         view.validator.stable()
         # Cooperative writers are serialized. Arbitrary external writers are unsupported.
         no_links(directory / "run.json")

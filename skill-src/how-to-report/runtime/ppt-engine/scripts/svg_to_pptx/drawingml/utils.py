@@ -1694,6 +1694,34 @@ def project_opacity_errors(root: ET.Element) -> list[str]:
             errors.append(
                 f'{label} {source} {property_name}={raw!r}: {exc}'
             )
+    # SVG opacity is an isolated compositing operation, not inherited paint
+    # alpha. Ordinary groups have a native effect container; root SVG is split
+    # across master/layout/slide parts and cannot use that same isolated group.
+    for elem in root.iter():
+        local = parse_inline_style(elem.get('style'))
+        raw = local.get('opacity', elem.get('opacity'))
+        if raw is None:
+            continue
+        try:
+            opacity = parse_project_opacity(raw)
+        except ValueError:
+            continue  # The syntax error is already reported above.
+        if opacity == 1.0:
+            continue
+        tag = _svg_element_tag(elem)
+        label = f'<{tag} id={elem.get("id")!r}>'
+        if tag in {'svg', 'a'}:
+            errors.append(f'{label}: isolated opacity on SVG roots/viewports or anchors is unsupported; use an ordinary g container')
+        elif tag == 'g':
+            if local.get('filter', elem.get('filter', 'none')) != 'none':
+                errors.append(f'{label}: isolated group opacity combined with a filter is unsupported')
+            if (elem.get('data-pptx-semantic-object') is not None
+                    or elem.get('data-pptx-object') not in {None, 'group'}
+                    or elem.get('data-pptx-roundtrip-object') is not None
+                    or any(child.get('data-pptx-replace-with') is not None
+                           or child.get('data-pptx-roundtrip-object') == 'native-restore-placeholder'
+                           for child in elem.iter())):
+                errors.append(f'{label}: isolated group opacity with native replacement/restoration carriers is unsupported')
     return errors
 
 

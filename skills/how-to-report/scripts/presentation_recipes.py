@@ -322,7 +322,7 @@ def lower_recipe_page(page, tokens, facts, index, count, *, schema=None):
             "elements": _header(page, tokens, index, count) + BUILDERS[recipe](page, tokens, facts)}
 
 
-def compose_document(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, profile=None, asset_root=None):
+def compose_document(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, profile=None, asset_root=None, source_root=None):
     """Lower and actually compile-measure the result before callers publish author JSON."""
     validate_schema(request, read_json(SYSTEM / "recipe-request.schema.json"), "recipe request")
     temporary_root = external_target(tempfile.gettempdir())
@@ -360,5 +360,5 @@ def compose_document(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, pr
     from presentation_compiler import build_project
     with tempfile.TemporaryDirectory(prefix="htr-recipe-validation-", dir=temporary_root) as temporary:
         build_project(result, Path(temporary) / "project", template_root=template_root,
-                      tokens=tokens or path, asset_root=asset_root, geometry_policy="computed")
+                      tokens=tokens or path, asset_root=asset_root, geometry_policy="computed", source_root=source_root)
     return result

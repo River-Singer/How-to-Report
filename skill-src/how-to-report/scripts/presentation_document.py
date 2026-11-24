@@ -263,6 +263,9 @@ def validate_document(document):
             raise ValueError("sources: expected source objects")
         register(source.get("id"), "source ID")
         source_ids.add(source["id"])
+        if source.get("binding") is not None:
+            from presentation_sources import validate_binding
+            validate_binding(source)
     for identifier, fact in document.get("facts", {}).items():
         reference = fact.get("source_ref")
         if reference is not None:
@@ -273,6 +276,11 @@ def validate_document(document):
                 source_id = reference.split("#", 1)[0]
             if source_id not in source_ids:
                 raise ValueError(f"facts.{identifier}.source_ref: unknown source")
+            declared = next(item for item in document.get("sources", []) if item["id"] == source_id)
+            if declared.get("binding") is not None or isinstance(reference, dict) and "revision" in reference:
+                if (not isinstance(reference, dict) or type(reference.get("revision")) is not int
+                        or reference["revision"] != declared.get("revision")):
+                    raise ValueError(f"facts.{identifier}.source_ref: exact author source revision mismatch")
 
     def objects(items, where):
         if not isinstance(items, list):

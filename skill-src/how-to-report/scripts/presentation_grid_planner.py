@@ -418,6 +418,7 @@ def plan_grid_document(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, 
         _, chosen, winner = min(feasible, key=lambda item: item[0])
         page_report.update(status="pass", selected={key: copy.deepcopy(winner[key]) for key in ("pattern", "variant", "score")},
                            selected_tree=copy.deepcopy(chosen["layout"]))
+        chosen["grid_source"] = {"page": copy.deepcopy(page), "pattern": winner["pattern"], "variant": winner["variant"]}
         author["pages"].append(chosen)
     if report["status"] == "fail":
         raise GridPlanningError("No feasible grid candidate for: " + ", ".join(page["page_id"] for page in report["pages"] if page["status"] == "fail"), report)

@@ -31,3 +31,16 @@ complete final identity merely because an ID or shape name matches. Full
 rosters are structural observations; target rendering and editing remain
 separate. The append primitive records nested native group IDs, while the
 current public structured SVG contract still requires fixed layout atoms.
+
+Ordinary SVG groups apply local opacity after their children composite, using
+native `effectDag/alphaModFix`. Nested and single-child opacity scopes remain
+separate native groups; inherited fill/stroke opacity and leaf alpha retain
+their own meaning. This preserves editable children instead of rasterizing the
+group. A two-page PowerPoint probe verified ordinary and nested flat-colour
+overlaps and a label edit/save/reopen on the ordinary group.
+
+Non-opaque SVG roots/viewports and anchors are rejected, including zero opacity:
+structured master/layout/slide splitting does not provide root isolation.
+Group opacity combined with filters or native replacement/restoration carriers
+is also outside this support scope and fails the shared preflight. This is not
+a claim of arbitrary SVG effect or blend-mode equivalence.

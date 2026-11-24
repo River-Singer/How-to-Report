@@ -29,7 +29,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "e6ccd9dea5aa714b842472f3485e1faf0ede6aceb49adf5834071f43d77e6d49",
+      "sha256": "457d2b14763c6434b6cacf95f01d1667b8e62afc88886268ac49948efed92c3e",
       "origin": "How-to-Report component integration"
     },
     {
@@ -704,10 +704,10 @@
     },
     {
       "path": "scripts/svg_to_pptx/drawingml/converter.py",
-      "sha256": "3af12064e33ecad05f07a7830b2e57d267ff7dca9f3e4cc79a9899778f4e253a",
+      "sha256": "9e469e31fce5cf368c530256589f866efec14a7257d88ddb6dc26426bfb4b161",
       "source_path": "scripts/svg_to_pptx/drawingml/converter.py",
       "source_sha256": "3af12064e33ecad05f07a7830b2e57d267ff7dca9f3e4cc79a9899778f4e253a",
-      "adapted": false
+      "adapted": true
     },
     {
       "path": "scripts/svg_to_pptx/drawingml/elements.py",
@@ -781,10 +781,10 @@
     },
     {
       "path": "scripts/svg_to_pptx/drawingml/utils.py",
-      "sha256": "32628b1383411e3a8ac102833aab784c6d69965989edd30f7ef18607f11e6ebd",
+      "sha256": "1b83843745b9c3458a80588290977627af85ab1d9add90fe7315d46049207b9f",
       "source_path": "scripts/svg_to_pptx/drawingml/utils.py",
       "source_sha256": "32628b1383411e3a8ac102833aab784c6d69965989edd30f7ef18607f11e6ebd",
-      "adapted": false
+      "adapted": true
     },
     {
       "path": "scripts/svg_to_pptx/geometry_properties.py",
@@ -1155,6 +1155,14 @@
     {
       "path": "scripts/svg_to_pptx/pptx_package/final_binding.py",
       "change": "New derivative final ZIP roster and explicit static-layout promotion reconciliation. Bind actual PPTX SHA and checked source snapshots; retain unresolved branches, shared slide scope and no host/editability claim."
+    },
+    {
+      "path": "scripts/svg_to_pptx/drawingml/converter.py",
+      "change": "Apply ordinary SVG group opacity as isolated native effectDag alphaModFix, retain single-child isolation and nested scopes; do not distribute group opacity into children."
+    },
+    {
+      "path": "scripts/svg_to_pptx/drawingml/utils.py",
+      "change": "Reject unverified isolated root/viewport/anchor opacity and opacity combined with filter or native restoration/replacement carriers in shared project opacity preflight."
     }
   ]
 }
