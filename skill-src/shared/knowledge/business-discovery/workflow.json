@@ -1,0 +1,212 @@
+{
+  "workflow_version": "0.1",
+  "kind": "descriptive_cognitive_work_contract",
+  "title": "Business Discovery认识活动合同",
+  "authority": "workflow.md",
+  "execution": "human_or_host_directed; no_scheduler_no_model_calls",
+  "ordering": "Activities describe responsibilities, not a mandatory sequence; actual analysis routes use Run analysis_step links.",
+  "activities": [
+    {
+      "id": "start",
+      "title": "启动与接续",
+      "inputs": [
+        "当前有效请求与已给材料",
+        "既有Run精确前沿及已解决问题",
+        "已有授权和本次判断责任"
+      ],
+      "outputs": [
+        "当前对象/目标/范围",
+        "可继承的认识与重要未知",
+        "初步分析路线及必要澄清"
+      ],
+      "review_responsibilities": [
+        "区分用户既定目标与分析建议",
+        "检查初始方案是否遮住实际活动",
+        "恢复依据当前指针而非最大版本"
+      ],
+      "method_resources": [
+        "workflow.md",
+        "methods/problem-formation.md"
+      ],
+      "state_mapping": [
+        "bd.context_ref",
+        "bd.focus_refs",
+        "bd.next_refs",
+        "semantic.nodes[].record.scope"
+      ]
+    },
+    {
+      "id": "problem",
+      "title": "对象与问题形成",
+      "inputs": [
+        "现实活动及来源材料",
+        "各主体的现象陈述与既有解释"
+      ],
+      "outputs": [
+        "概念和边界的当前规定",
+        "有来源与条件的现象",
+        "尚待解释的具体关系"
+      ],
+      "review_responsibilities": [
+        "遗漏的主体、活动及后果",
+        "表征是否预设原因或方案",
+        "当前边界是否截断关键关系"
+      ],
+      "method_resources": [
+        "methods/problem-formation.md"
+      ],
+      "state_mapping": [
+        "semantic.nodes[].text",
+        "semantic.nodes[].uses",
+        "semantic.nodes[].record.scope"
+      ]
+    },
+    {
+      "id": "explanation",
+      "title": "分析与综合",
+      "inputs": [
+        "已辨明来源和条件的现象",
+        "活动、组织和历史关系"
+      ],
+      "outputs": [
+        "具体机制与成立条件",
+        "竞争解释及可区分后果",
+        "尚未解释的材料和关系"
+      ],
+      "review_responsibilities": [
+        "现象到本质的推导是否成立",
+        "局部作用怎样进入整体后果",
+        "矛盾、主要关系是否有具体根据"
+      ],
+      "method_resources": [
+        "methods/analysis-synthesis.md"
+      ],
+      "state_mapping": [
+        "semantic.nodes[].uses",
+        "semantic.nodes[].record.relation",
+        "semantic.nodes[].record.condition_refs"
+      ]
+    },
+    {
+      "id": "inquiry",
+      "title": "调查与取证",
+      "inputs": [
+        "需要辨别的关系与关键未知",
+        "候选解释及可达资料/参与者"
+      ],
+      "outputs": [
+        "新的观察和来源",
+        "材料取得条件及局限",
+        "新材料对原认识的影响"
+      ],
+      "review_responsibilities": [
+        "调查能否真正区分解释",
+        "来源知情范围与独立性",
+        "记录生成方式及未观察部分"
+      ],
+      "method_resources": [
+        "methods/inquiry-design.md"
+      ],
+      "state_mapping": [
+        "sources",
+        "semantic.nodes[].uses",
+        "semantic.nodes[].record.input_refs",
+        "semantic.nodes[].record.outcome"
+      ]
+    },
+    {
+      "id": "comparison-argument",
+      "title": "比较与论证",
+      "inputs": [
+        "明确主张与实际材料",
+        "解释或行动候选及比较基准"
+      ],
+      "outputs": [
+        "共同前提/备选支持及根据",
+        "反面理由及其影响",
+        "有条件、有范围的判断"
+      ],
+      "review_responsibilities": [
+        "证明责任与证据适配",
+        "比较口径和可行条件",
+        "收益、负担和风险归属"
+      ],
+      "method_resources": [
+        "methods/comparison.md",
+        "methods/evidence-argument.md"
+      ],
+      "state_mapping": [
+        "semantic.nodes[].record.premises",
+        "semantic.nodes[].record.conclusion_ref",
+        "semantic.nodes[].record.warrant",
+        "semantic.nodes[].record.counter_refs"
+      ]
+    },
+    {
+      "id": "practice-revision",
+      "title": "实践与修订",
+      "inputs": [
+        "有范围的作用假设",
+        "授权内的实际执行与结果",
+        "原认识和精确依据"
+      ],
+      "outputs": [
+        "修订解释及适用范围",
+        "新版本与真实变更理由",
+        "更新后的分析路线"
+      ],
+      "review_responsibilities": [
+        "实践是否实际发生",
+        "变化检验了什么关系",
+        "未变事实与失效结论分别处理"
+      ],
+      "method_resources": [
+        "methods/practice-review.md"
+      ],
+      "state_mapping": [
+        "semantic.nodes[].record.revision_reason",
+        "semantic.nodes[].links",
+        "bd.change.reason",
+        "bd.change.changed_refs"
+      ]
+    },
+    {
+      "id": "synthesis-handoff",
+      "title": "阶段综合与交接",
+      "inputs": [
+        "当前有根据的认识",
+        "重要竞争解释/条件/反证/未知",
+        "本次任务责任"
+      ],
+      "outputs": [
+        "当前可支持的认识或行动范围",
+        "尚待形成的认识及重开条件",
+        "可追溯交接内容和当前路线"
+      ],
+      "review_responsibilities": [
+        "承诺强度不超过依据",
+        "重要未决事项对选择的作用",
+        "知识缺口与维护责任"
+      ],
+      "method_resources": [
+        "methods/practice-review.md",
+        "methods/knowledge-maintenance.md"
+      ],
+      "state_mapping": [
+        "bd.focus_refs",
+        "bd.next_refs",
+        "semantic.nodes[].record.outcome",
+        "semantic.nodes[].record.scope"
+      ]
+    }
+  ],
+  "record_contract": {
+    "run": "0.1",
+    "record": "0.1",
+    "state_authority": "Run root pointer and exact semantic references",
+    "route": "semantic.nodes[kind=analysis_step].links",
+    "knowledge_ids": "Catalog IDs are knowledge addresses, not registered Run references.",
+    "evidence_status": "Evidence status never implies activity completion or business approval.",
+    "next_refs": "Must refer to owned obligation nodes, not workflow activities or catalog entries."
+  }
+}

@@ -13,7 +13,7 @@ description: How-to-Report 总入口：独立调查业务问题、梳理汇报�
 
 | 用户当前需要 | 读取入口与处理方式 |
 |---|---|
-| 先弄清真实业务、问题成因、适用条件或下一步调查，暂不准备汇报 | [business-discovery](skills/business-discovery/SKILL.md)；形成并检验业务认识，以底稿支撑本次分析路线与认识依赖图 |
+| 先弄清真实业务、问题成因、适用条件或下一步调查，暂不准备汇报 | [HTR内的BD流程](skills/how-to-report/knowledge/business-discovery/workflow.md)；形成并检验业务认识，以底稿支撑本次分析路线与认识依赖图 |
 | 先讨论目标、价值、解释或叙事，暂不成稿 | [how-to-report](skills/how-to-report/SKILL.md) 的 `analyze-first` |
 | 从材料生成完整汇报方案 | [how-to-report](skills/how-to-report/SKILL.md) 的 `create` |
 | 从材料制作 PPT，或将当前方案继续制成 PPT | 先沿 [how-to-report](skills/how-to-report/SKILL.md) 创建或修订当前内容，再按 [PPT 交接](skills/how-to-report/references/ppt-handoff.md) 取得实际内容确认并连续进入包内制作流程 |
@@ -32,4 +32,4 @@ PPT 请求保留当前稿、来源和已确认属性。当前内容确认后继�
 
 完整汇报默认交付一份《汇报方案.md》。用户只要分析、口头稿、阅读稿或局部修改时，按其范围交付。PPT 请求另外交付真实制作产物、实际检查范围与尚待完成事项，制作结果按当前稿核对。现有入口负责具体方法、补件、版本续接和审查要求。普通内容工作按需要记录，审计和定向挑战遵守真实委派要求。
 
-本入口随完整仓库使用，相对链接以本文件所在目录为基准；保留 `skills/` 下三个完整包，不要只复制本文件。三个包均可单独安装，各自入口与资源自足。核心方法及来源文字可离线读取，领域知识按对应入口的授权范围使用。真实输入和生成结果保存在仓库及 Skill 安装目录之外。
+本入口随完整仓库使用，相对链接以本文件所在目录为基准；保留 `skills/` 下 HTR 与审计两个完整包，不要只复制本文件。HTR 内含完整 BD；独立 BD 从同一源按清单生成到仓库根的 `business discovery skill`，不是第三套维护源码。两个工作流包及独立 BD 导出均可整体搬移使用。核心方法及来源文字可离线读取，领域知识按对应入口的授权范围使用。真实输入和生成结果保存在仓库及 Skill 安装目录之外。

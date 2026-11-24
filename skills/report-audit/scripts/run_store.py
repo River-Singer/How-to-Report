@@ -66,4 +66,3 @@ class ObservedValidator(Validator):
         for path, data in self.observed.items():
             if path.read_bytes() != data:
                 raise ValueError(f"observed file changed; inspect and retry: {path}")
-

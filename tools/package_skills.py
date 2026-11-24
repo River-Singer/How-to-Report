@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build/check three self-contained Skills using Python 3.10+ standard library.
+"""Build/check HTR and audit, with an explicit standalone BD export.
 
 Static dependency checks cover Markdown inline/reference-definition links outside
 fenced code blocks. They do not prove arbitrary Python or host runtime behavior.
@@ -8,10 +8,11 @@ fenced code blocks. They do not prove arbitrary Python or host runtime behavior.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePath
 import posixpath
 import re
 import shutil
@@ -21,8 +22,8 @@ import tempfile
 from urllib.parse import unquote, urlsplit
 
 
-SKILLS = ("how-to-report", "report-audit", "business-discovery")
-PACKAGE_VERSION = "0.13.0"
+SKILLS = ("how-to-report", "report-audit")
+PACKAGE_VERSION = "0.14.0"
 CONTRACT_VERSION = "0.1"
 MANIFEST = "bundle-manifest.json"
 GENERATOR = "tools/package_skills.py"
@@ -188,7 +189,7 @@ def validate_payload(skill: str, payload: dict[str, bytes]) -> None:
                 raise PackageError(f"{skill}/{document}: missing declared resource {target}")
             if document == "SKILL.md":
                 direct.add(target)
-    for reference in CORE_REFERENCES:
+    for reference in (() if skill == "business-discovery" else CORE_REFERENCES):
         if reference not in direct:
             raise PackageError(f"{skill}/SKILL.md: missing direct core reference {reference}")
     if "scripts/validate_run.py" not in payload:
@@ -201,7 +202,9 @@ def expected_packages(project: Path) -> dict[str, dict[str, bytes]]:
     common = source_tree(source / "shared")
     packages: dict[str, dict[str, bytes]] = {}
     for skill in SKILLS:
-        payload = merge_payloads(skill, source_tree(source / skill), common)
+        own = source_tree(source / skill)
+        selected = select_shared(project, skill, own[0], common)
+        payload = merge_payloads(skill, own, selected)
         validate_payload(skill, payload)
         manifest = {
             "generated_by": GENERATOR,
@@ -213,6 +216,99 @@ def expected_packages(project: Path) -> dict[str, dict[str, bytes]]:
         payload[MANIFEST] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
         packages[skill] = payload
     return packages
+
+
+def select_shared(project, skill, own, common):
+    """Materialize declared roots plus Markdown/Python dependencies, not all shared."""
+    profile_path = project / "tools/package_profiles.json"
+    if not profile_path.exists():
+        return common  # Legacy fixture/source trees have the historical full profile.
+    require_directory(profile_path.parent)
+    checked_stat(profile_path)
+    profiles = json.loads(profile_path.read_text(encoding="utf-8"))
+    if not isinstance(profiles, dict) or not isinstance(profiles.get(skill), dict):
+        raise PackageError(f"{skill}: missing package resource profile")
+    profile = profiles[skill]
+    for field in ("shared_prefixes", "shared_files"):
+        values = profile.get(field, [])
+        if not isinstance(values, list) or any(not isinstance(value, str) or not value
+                or value.startswith("/") or ".." in value.split("/") or "\\" in value
+                or ":" in value for value in values):
+            raise PackageError(f"{skill}: invalid {field} in package resource profile")
+    files, _ = common
+    selected = set()
+    queue = list(own)
+    available = {**files, **own}
+    for prefix in profile.get("shared_prefixes", []):
+        matches = [name for name in files if name.startswith(prefix)]
+        if not matches:
+            raise PackageError(f"{skill}: shared profile prefix has no resources: {prefix}")
+        selected.update(matches)
+        queue.extend(matches)
+    for name in profile.get("shared_files", []):
+        if name not in files:
+            raise PackageError(f"{skill}: shared profile resource missing: {name}")
+        selected.add(name)
+        queue.append(name)
+    scanned = set()
+    while queue:
+        name = queue.pop()
+        if name in scanned:
+            continue
+        scanned.add(name)
+        body = available[name]
+        dependencies = []
+        if name.endswith(".md"):
+            dependencies.extend(local_target(skill, name, link)
+                                for link in markdown_links(body.decode("utf-8-sig")))
+        elif name.endswith(".py"):
+            try:
+                syntax = ast.parse(body.decode("utf-8-sig"))
+            except SyntaxError as error:
+                raise PackageError(f"{skill}/{name}: invalid Python") from error
+            for node in ast.walk(syntax):
+                modules = []
+                if isinstance(node, ast.Import):
+                    modules = [value.name.split(".")[0] for value in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module:
+                    modules = [node.module.split(".")[0]]
+                for module in modules:
+                    target = f"scripts/{module}.py"
+                    if target in files:
+                        dependencies.append(target)
+                # Explicit dynamic module filenames also belong to the closure.
+                if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.endswith(".py"):
+                    target = "scripts/" + PurePath(node.value).name
+                    if target in files:
+                        dependencies.append(target)
+        for dependency in dependencies:
+            if dependency is None:
+                continue
+            if dependency not in available:
+                raise PackageError(f"{skill}/{name}: missing declared resource {dependency}")
+            if dependency in files:
+                selected.add(dependency)
+            queue.append(dependency)
+    chosen = {name: files[name] for name in selected}
+    directories = {"/".join(name.split("/")[:i]) for name in chosen
+                   for i in range(1, len(name.split("/")))}
+    return chosen, directories
+
+
+def expected_bd(project):
+    source = project / "skill-src/shared"
+    common = source_tree(source)
+    entry = project / "tools/package-entries/business-discovery.md"
+    checked_stat(entry)
+    own = {"SKILL.md": entry.read_bytes()}
+    payload = merge_payloads("business-discovery", (own, set()),
+                             select_shared(project, "business-discovery", own, common))
+    validate_payload("business-discovery", payload)
+    manifest = {"generated_by": GENERATOR, "skill_name": "business-discovery",
+                "package_version": PACKAGE_VERSION, "supported_contract_version": CONTRACT_VERSION,
+                "files": {name: hashlib.sha256(data).hexdigest() for name, data in sorted(payload.items())}}
+    payload[MANIFEST] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    return payload
 
 
 def bounded(path: Path, root: Path) -> None:
@@ -232,7 +328,7 @@ def bounded(path: Path, root: Path) -> None:
             checked_stat(current)
 
 
-def existing_package(path: Path, root: Path) -> bool:
+def existing_package(path: Path, root: Path, skill_name: str | None = None) -> bool:
     bounded(path, root)
     if not os.path.lexists(path):
         return False
@@ -242,7 +338,7 @@ def existing_package(path: Path, root: Path) -> bool:
         recognized = (
             isinstance(manifest, dict)
             and manifest.get("generated_by") == GENERATOR
-            and manifest.get("skill_name") == path.name
+            and manifest.get("skill_name") == (skill_name or path.name)
             and isinstance(manifest.get("files"), dict)
             and isinstance(manifest.get("package_version"), str)
             and isinstance(manifest.get("supported_contract_version"), str)
@@ -467,6 +563,82 @@ def check(project: Path, packages: dict[str, dict[str, bytes]]) -> None:
             raise PackageError(f"{skill}: " + "; ".join(differences))
 
 
+def payload_snapshot(payload):
+    directories = {"/".join(name.split("/")[:i]) for name in payload
+                   for i in range(1, len(name.split("/")))}
+    return payload, directories
+
+
+def standalone_bd(destination, payload, *, check_only=False):
+    destination = Path(destination).absolute()
+    if ".." in destination.parts or str(destination).startswith("\\\\"):
+        raise PackageError("BD output must be an explicit local path without parent traversal")
+    root = destination.parent
+    for component in (root, *root.parents):
+        require_directory(component)
+    present = existing_package(destination, root, "business-discovery")
+    expected = payload_snapshot(payload)
+    if check_only:
+        if not present or tree(destination) != expected:
+            raise PackageError(f"{destination}: standalone BD differs from its canonical projection")
+        return
+    previous = tree(destination) if present else None
+    staging = Path(tempfile.mkdtemp(prefix=".bd-export-", dir=root))
+    cleanup = True
+    try:
+        staged = staging / "candidate"
+        staged.mkdir()
+        replace_contents(staged, root, expected)
+        if previous is not None:
+            backup = staging / "previous"
+            backup.mkdir()
+            replace_contents(backup, root, previous)
+        if existing_package(destination, root, "business-discovery") != present or (
+                present and tree(destination) != previous):
+            raise PackageError("BD output changed while preparing replacement")
+        try:
+            if not present:
+                destination.mkdir()
+            replace_contents(destination, root, tree(staged))
+        except (OSError, PackageError) as original:
+            try:
+                if previous is not None:
+                    replace_contents(destination, root, tree(staging / "previous"))
+                else:
+                    replace_contents(destination, root, ({}, set()))
+                    destination.rmdir()
+            except (OSError, PackageError) as recovery:
+                cleanup = False
+                raise DirectoryRecoveryError(f"BD export failed ({original}); recovery failed ({recovery}); "
+                                             f"backup retained at {staging}") from original
+            raise
+    finally:
+        if cleanup:
+            remove_tree(staging, root)
+
+
+def retire_legacy_bd(project):
+    """Explicit migration, refusing edited/unrecognized content or active current packages."""
+    root = project / "skills"
+    target = root / "business-discovery"
+    if not existing_package(target, root):
+        return
+    files, directories = tree(target)
+    manifest = json.loads(files[MANIFEST])
+    if manifest["package_version"] != "0.13.0":
+        raise PackageError("only the known 0.13.0 legacy BD projection can be retired")
+    hashes = manifest["files"]
+    if set(files) != set(hashes) | {MANIFEST} or any(
+            hashlib.sha256(files[name]).hexdigest() != value for name, value in hashes.items()):
+        raise PackageError("legacy BD contains changed/unregistered files; preserve it for review")
+    _, expected_dirs = payload_snapshot(files)
+    if directories != expected_dirs:
+        raise PackageError("legacy BD contains unregistered directories")
+    # The replacement must already exist and match the current canonical export.
+    standalone_bd(project.parent / "business discovery skill", expected_bd(project), check_only=True)
+    remove_tree(target, root)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -476,17 +648,30 @@ def main() -> int:
         help="Use the existing rollback-capable content transaction without renaming managed roots",
     )
     commands.add_parser("check", help="Compare generated packages with validated source payloads")
+    for name in ("export-bd", "check-bd"):
+        command = commands.add_parser(name, help="Build/check the independently installable BD projection")
+        command.add_argument("--output", type=Path, default=PROJECT.parent / "business discovery skill")
+    commands.add_parser("retire-legacy-bd", help="Remove only the unchanged recognized former third package")
     arguments = parser.parse_args()
     try:
-        packages = expected_packages(PROJECT)
-        if arguments.command == "build":
-            build(PROJECT, packages, preserve_directories=arguments.preserve_directories)
+        if arguments.command in ("export-bd", "check-bd"):
+            payload = expected_bd(PROJECT)
+            standalone_bd(arguments.output, payload, check_only=arguments.command == "check-bd")
+        elif arguments.command == "retire-legacy-bd":
+            retire_legacy_bd(PROJECT)
         else:
-            check(PROJECT, packages)
+            packages = expected_packages(PROJECT)
+            if arguments.command == "build":
+                build(PROJECT, packages, preserve_directories=arguments.preserve_directories)
+            else:
+                check(PROJECT, packages)
     except (PackageError, OSError, UnicodeError, ValueError) as error:
         print(f"Package {arguments.command} failed: {error}", file=sys.stderr)
         return 1
-    print(f"Package {arguments.command} passed: {', '.join(SKILLS)} ({PACKAGE_VERSION}; contract {CONTRACT_VERSION})")
+    label = ("business-discovery standalone projection" if arguments.command in ("export-bd", "check-bd")
+             else "unchanged legacy business-discovery projection retired" if arguments.command == "retire-legacy-bd"
+             else ", ".join(SKILLS))
+    print(f"Package {arguments.command} passed: {label} ({PACKAGE_VERSION}; contract {CONTRACT_VERSION})")
     return 0
 
 

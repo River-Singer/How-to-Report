@@ -10,7 +10,7 @@
 
 复用 Run 0.1 的 `sources` 和 `semantic.nodes`。`id/revision` 标识确切对象版本；关系或论证也可以成为有身份的节点，从而记录“事实没有变，但原来的推导改变了”。完整底稿闭包由明确的 BD context/focus/next 引用及其精确关系派生，默认路线从这个闭包投影，不由最大 revision 或最大检查点目录决定。
 
-`links` 声明业务或论证语义；`uses` 表示当前对象实际依赖的精确输入版本，方向为消费者到输入；Task `prerequisites` 则约束执行先后。它们不能相互代替。对一项判断有实质作用的条件和反证也是输入。依赖遍历提示哪些对象需要复核，不会自动撤回、重算或认证判断。完整通用合同见[多图关系](graph-model.md)和[工作区](workspace-contract.md)。
+`links` 声明业务或论证语义；`uses` 表示当前对象实际依赖的精确输入版本，方向为消费者到输入；Task `prerequisites` 则约束执行先后。它们不能相互代替。对一项判断有实质作用的条件和反证也是输入。依赖遍历提示哪些对象需要复核，不会自动撤回、重算或认证判断。本页给出BD使用的精确分析记录合同，文件发布与恢复沿[状态合同](business-discovery-state.md)执行；业务工作过程见[BD工作过程](../knowledge/business-discovery/workflow.md)。
 
 ## 显式建立本次分析路线
 

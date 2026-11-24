@@ -1,0 +1,424 @@
+{
+  "version": "0.1",
+  "entries": [
+    {
+      "id": "workflow",
+      "path": "workflow.md",
+      "title": "BD工作过程",
+      "summary": "启动接续、认识活动的输入输出、持续复核与当前Run映射。",
+      "requires": [],
+      "related": [
+        "method-problem-formation",
+        "method-analysis-synthesis",
+        "method-inquiry-design",
+        "method-evidence-argument",
+        "method-comparison",
+        "method-practice-review",
+        "method-knowledge-maintenance",
+        "loader"
+      ]
+    },
+    {
+      "id": "loader",
+      "path": "loader.md",
+      "title": "知识加载与认识接续",
+      "summary": "显式概念依赖、完整正文字符预算、只读Run前沿投影的真实CLI与边界。",
+      "requires": [],
+      "related": [
+        "workflow"
+      ]
+    },
+    {
+      "id": "method-problem-formation",
+      "path": "methods/problem-formation.md",
+      "title": "问题形成",
+      "summary": "把给定表述还原为活动、概念、边界及可研究关系。",
+      "requires": [],
+      "related": [
+        "workflow"
+      ]
+    },
+    {
+      "id": "method-analysis-synthesis",
+      "path": "methods/analysis-synthesis.md",
+      "title": "分析与综合",
+      "summary": "研究现象、机制、历史与整体联系，形成可区别的解释。",
+      "requires": [],
+      "related": [
+        "workflow"
+      ]
+    },
+    {
+      "id": "method-inquiry-design",
+      "path": "methods/inquiry-design.md",
+      "title": "组织调查",
+      "summary": "由未成立的认识设计材料取得，并研究新所得对解释的影响。",
+      "requires": [],
+      "related": [
+        "workflow"
+      ]
+    },
+    {
+      "id": "method-evidence-argument",
+      "path": "methods/evidence-argument.md",
+      "title": "证据与论证",
+      "summary": "区分主张、证据、前提、推导根据及反证，保留论证责任。",
+      "requires": [],
+      "related": [
+        "workflow"
+      ]
+    },
+    {
+      "id": "method-comparison",
+      "path": "methods/comparison.md",
+      "title": "比较",
+      "summary": "规定可比基准，辨别解释和行动的条件、差异及后果归属。",
+      "requires": [],
+      "related": [
+        "workflow"
+      ]
+    },
+    {
+      "id": "method-practice-review",
+      "path": "methods/practice-review.md",
+      "title": "实践与复核",
+      "summary": "在实际检验中修订认识、路线与适用范围，保留真实版本。",
+      "requires": [],
+      "related": [
+        "workflow"
+      ]
+    },
+    {
+      "id": "method-knowledge-maintenance",
+      "path": "methods/knowledge-maintenance.md",
+      "title": "知识责任与维护",
+      "summary": "从具体失效推断诊断哲学、方法、专业知识或本次背景的缺口。",
+      "requires": [],
+      "related": [
+        "workflow"
+      ]
+    },
+    {
+      "id": "material-consciousness",
+      "path": "philosophy/material-consciousness.md",
+      "title": "物质条件、意识与人的能动性",
+      "summary": "现实条件、主体目的及通过实践改变条件的关系。",
+      "requires": [],
+      "related": [
+        "practice-knowledge",
+        "historical-materialism"
+      ]
+    },
+    {
+      "id": "phenomenon-essence",
+      "path": "philosophy/phenomenon-essence.md",
+      "title": "现象与本质：形成解释而不止于描述",
+      "summary": "从可观察表现形成能够解释中介、反例和边界的认识。",
+      "requires": [],
+      "related": [
+        "abstraction-concrete",
+        "analysis-synthesis"
+      ]
+    },
+    {
+      "id": "connection",
+      "path": "philosophy/connection.md",
+      "title": "普遍联系与具体中介",
+      "summary": "辨认具体联系、中介与研究边界，避免万能影响箭头。",
+      "requires": [],
+      "related": [
+        "whole-part"
+      ]
+    },
+    {
+      "id": "whole-part",
+      "path": "philosophy/whole-part.md",
+      "title": "整体与部分：局部成果如何成为整体能力",
+      "summary": "局部活动怎样组成整体结果及承担跨界成本。",
+      "requires": [],
+      "related": [
+        "cooperation",
+        "division-labor"
+      ]
+    },
+    {
+      "id": "contradiction",
+      "path": "philosophy/contradiction.md",
+      "title": "矛盾的对立统一",
+      "summary": "研究同一过程中的对立、依存与条件化转化。",
+      "requires": [],
+      "related": [
+        "universal-particular",
+        "principal-contradiction",
+        "principal-aspect"
+      ]
+    },
+    {
+      "id": "universal-particular",
+      "path": "philosophy/universal-particular.md",
+      "title": "矛盾普遍性与特殊性",
+      "summary": "概念、方法和经验如何在共性与具体差异之间迁移。",
+      "requires": [
+        "contradiction"
+      ],
+      "related": [
+        "abstraction-concrete"
+      ]
+    },
+    {
+      "id": "principal-contradiction",
+      "path": "philosophy/principal-contradiction.md",
+      "title": "主要矛盾",
+      "summary": "解释多种矛盾在特定整体和阶段的主导关系。",
+      "requires": [
+        "contradiction"
+      ],
+      "related": [
+        "whole-part",
+        "principal-aspect"
+      ]
+    },
+    {
+      "id": "principal-aspect",
+      "path": "philosophy/principal-aspect.md",
+      "title": "矛盾的主要方面",
+      "summary": "研究同一矛盾内部的不平衡、支配作用与转化。",
+      "requires": [
+        "contradiction"
+      ],
+      "related": [
+        "principal-contradiction"
+      ]
+    },
+    {
+      "id": "development",
+      "path": "philosophy/development.md",
+      "title": "发展：形成条件、阶段与现实可能",
+      "summary": "研究现行关系形成、阶段变化与现实可能。",
+      "requires": [],
+      "related": [
+        "quantity-quality",
+        "determinate-negation"
+      ]
+    },
+    {
+      "id": "quantity-quality",
+      "path": "philosophy/quantity-quality.md",
+      "title": "量变与质变：研究限度及其形成条件",
+      "summary": "解释规模或程度变化怎样在条件和限度中改变运作性质。",
+      "requires": [
+        "development"
+      ],
+      "related": [
+        "whole-part"
+      ]
+    },
+    {
+      "id": "determinate-negation",
+      "path": "philosophy/determinate-negation.md",
+      "title": "辩证否定与否定之否定",
+      "summary": "研究发展中的克服、保存和新结合，不用三段式代替证明。",
+      "requires": [
+        "development"
+      ],
+      "related": [
+        "historical-materialism"
+      ]
+    },
+    {
+      "id": "historical-materialism",
+      "path": "philosophy/historical-materialism.md",
+      "title": "历史唯物主义：从社会生活条件理解组织",
+      "summary": "从物质社会生活条件理解组织形成及其历史边界。",
+      "requires": [],
+      "related": [
+        "production-relations"
+      ]
+    },
+    {
+      "id": "production-relations",
+      "path": "philosophy/production-relations.md",
+      "title": "生产力与生产关系",
+      "summary": "研究能力、占有控制、劳动地位及成果分配的相互作用。",
+      "requires": [
+        "historical-materialism"
+      ],
+      "related": [
+        "machinery",
+        "labor-relations"
+      ]
+    },
+    {
+      "id": "labor-process",
+      "path": "philosophy/labor-process.md",
+      "title": "劳动过程",
+      "summary": "用目的、劳动对象、劳动资料与成果还原实际活动。",
+      "requires": [],
+      "related": [
+        "cooperation",
+        "division-labor"
+      ]
+    },
+    {
+      "id": "cooperation",
+      "path": "philosophy/cooperation.md",
+      "title": "协作与共同生产能力",
+      "summary": "共同能力、必要协调及管理控制和成果占有的双重关系。",
+      "requires": [
+        "labor-process"
+      ],
+      "related": [
+        "whole-part",
+        "production-relations"
+      ]
+    },
+    {
+      "id": "division-labor",
+      "path": "philosophy/division-labor.md",
+      "title": "分工：局部专业化与整体知识",
+      "summary": "局部专业化、接口依赖、组织知识与劳动者能力。",
+      "requires": [
+        "labor-process"
+      ],
+      "related": [
+        "whole-part",
+        "mass-line"
+      ]
+    },
+    {
+      "id": "machinery",
+      "path": "philosophy/machinery.md",
+      "title": "机器、技术与劳动控制",
+      "summary": "技术怎样改变劳动结构、判断责任和控制关系。",
+      "requires": [
+        "labor-process"
+      ],
+      "related": [
+        "production-relations",
+        "use-value-value"
+      ]
+    },
+    {
+      "id": "use-value-value",
+      "path": "philosophy/use-value-value.md",
+      "title": "使用价值、价值与企业收益的不同层次",
+      "summary": "区分有用性、政治经济学价值与企业收益的尺度。",
+      "requires": [],
+      "related": [
+        "labor-process",
+        "economics-finance"
+      ]
+    },
+    {
+      "id": "practice-knowledge",
+      "path": "epistemology/practice-knowledge.md",
+      "title": "实践与认识",
+      "summary": "材料形成解释、解释进入实践及据实际过程修订认识。",
+      "requires": [],
+      "related": [
+        "material-consciousness",
+        "investigation"
+      ]
+    },
+    {
+      "id": "abstraction-concrete",
+      "path": "epistemology/abstraction-concrete.md",
+      "title": "抽象与具体",
+      "summary": "从混沌表象获得规定，再综合为可审查的具体理解。",
+      "requires": [],
+      "related": [
+        "analysis-synthesis",
+        "phenomenon-essence"
+      ]
+    },
+    {
+      "id": "analysis-synthesis",
+      "path": "epistemology/analysis-synthesis.md",
+      "title": "分析与综合",
+      "summary": "区分对象与关系并重新解释整体，连接具体分析方法。",
+      "requires": [
+        "abstraction-concrete"
+      ],
+      "related": [
+        "whole-part",
+        "phenomenon-essence"
+      ]
+    },
+    {
+      "id": "investigation",
+      "path": "epistemology/investigation.md",
+      "title": "调查研究与实事求是",
+      "summary": "围绕认识缺口组织材料取得，解释事实的内部联系。",
+      "requires": [],
+      "related": [
+        "practice-knowledge",
+        "mass-line"
+      ]
+    },
+    {
+      "id": "mass-line",
+      "path": "epistemology/mass-line.md",
+      "title": "群众路线的认识方法：集中、返回与共同检视",
+      "summary": "分布经验的集中研究、返回实践及参与者共同纠正。",
+      "requires": [
+        "investigation"
+      ],
+      "related": [
+        "division-labor",
+        "universal-particular"
+      ]
+    },
+    {
+      "id": "enterprise-management",
+      "path": "applications/enterprise-management.md",
+      "title": "哲学与企业管理：研究组织如何形成结果",
+      "summary": "将整体、协作和生产关系用于组织结果及制度变革研究。",
+      "requires": [
+        "whole-part",
+        "production-relations"
+      ],
+      "related": [
+        "cooperation"
+      ]
+    },
+    {
+      "id": "economics-finance",
+      "path": "applications/economics-finance.md",
+      "title": "哲学、政治经济学与经济金融判断",
+      "summary": "连接能力、使用、成果、分配与方案比较，分清价值尺度。",
+      "requires": [
+        "use-value-value"
+      ],
+      "related": [
+        "whole-part"
+      ]
+    },
+    {
+      "id": "labor-relations",
+      "path": "applications/labor-relations.md",
+      "title": "哲学与劳工关系：劳动者不是成本项的附属说明",
+      "summary": "研究劳动条件、控制、责任与收益分配，不把人缩为成本。",
+      "requires": [
+        "labor-process",
+        "production-relations"
+      ],
+      "related": [
+        "machinery",
+        "mass-line"
+      ]
+    },
+    {
+      "id": "managing-up",
+      "path": "applications/managing-up.md",
+      "title": "哲学与向上管理：让决策者接近业务现实",
+      "summary": "区分领导目的、事实知识、决策权和论证责任，形成共同认识。",
+      "requires": [
+        "material-consciousness"
+      ],
+      "related": [
+        "phenomenon-essence",
+        "mass-line"
+      ]
+    }
+  ]
+}

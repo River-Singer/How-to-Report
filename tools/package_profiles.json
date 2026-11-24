@@ -1,0 +1,14 @@
+{
+  "how-to-report": {
+    "shared_prefixes": ["knowledge/", "assets/examples/"],
+    "shared_files": ["scripts/discovery_state.py", "scripts/discovery_context.py"]
+  },
+  "report-audit": {
+    "shared_prefixes": ["knowledge/", "assets/examples/"],
+    "shared_files": ["scripts/discovery_context.py"]
+  },
+  "business-discovery": {
+    "shared_prefixes": ["knowledge/business-discovery/"],
+    "shared_files": ["scripts/discovery_state.py", "scripts/discovery_context.py"]
+  }
+}
