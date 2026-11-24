@@ -211,7 +211,7 @@ git clone https://github.com/River-Singer/How-to-Report.git
 - 独立审核需要宿主支持真实子agent/上下文隔离；无此能力可继续交工作稿，但不能把串行自评写成独立通过。
 - 字体、操作系统和渲染器不同可能改变换行与图形显示；最终应在实际演示环境确认。
 
-`skills/how-to-report/`（内含BD）和`skills/report-audit/`是仓库内两个完整独立包。需要单独BD时，用 `python tools/package_skills.py export-bd` 生成仓库根的 `business discovery skill/`，再用 `check-bd` 对照源检查；此导出只含BD知识和必要工具依赖，不带HTR通用知识树或PPT runtime。`skill-src/`是开发源码；只复制根 `SKILL.md` 无法获得完整能力。宿主是否自动发现Skill取决于其自身支持。[使用指南](docs/usage.md)说明业务调查与内容任务的其他入口。
+`skills/how-to-report/`（内含BD）、`skills/report-audit/`及[独立BD发行包](business-discovery/SKILL.md)都是Git内可整体安装的发行物。运行 `python tools/package_skills.py build` 同步三者，`check`统一核对；`business-discovery/`只含BD知识和必要工具依赖，不带HTR通用知识树或PPT runtime。它与HTR消费同一份canonical源，不是第二套维护源码。`export-bd`仍可生成仓库外层的 `business discovery skill/`，`check-bd`核对这份可搬走的相同投影。`skill-src/`是开发源码；只复制根 `SKILL.md` 无法获得完整能力。宿主是否自动发现Skill取决于其自身支持。[使用指南](docs/usage.md)说明业务调查与内容任务的其他入口。
 
 ## 当前能力与边界
 

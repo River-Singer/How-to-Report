@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build/check HTR and audit, with an explicit standalone BD export.
+"""Build/check HTR, audit and the Git-distributed minimal BD projection.
 
 Static dependency checks cover Markdown inline/reference-definition links outside
 fenced code blocks. They do not prove arbitrary Python or host runtime behavior.
@@ -23,6 +23,7 @@ from urllib.parse import unquote, urlsplit
 
 
 SKILLS = ("how-to-report", "report-audit")
+BD_SKILL = "business-discovery"
 PACKAGE_VERSION = "0.15.0"
 CONTRACT_VERSION = "0.1"
 MANIFEST = "bundle-manifest.json"
@@ -311,6 +312,21 @@ def expected_bd(project):
     return payload
 
 
+def expected_release(project: Path) -> dict[str, dict[str, bytes]]:
+    """Validate all release inputs before mutating any generated destination."""
+    return {**expected_packages(project), BD_SKILL: expected_bd(project)}
+
+
+def managed_targets(project: Path, packages) -> dict[str, Path]:
+    """Fixed output routes; callers cannot turn package keys into arbitrary paths."""
+    if set(packages) not in (set(SKILLS), {*SKILLS, BD_SKILL}):
+        raise PackageError("release must contain HTR/audit and optionally the minimal BD projection")
+    targets = {skill: project / "skills" / skill for skill in SKILLS}
+    if BD_SKILL in packages:
+        targets[BD_SKILL] = project / BD_SKILL
+    return targets
+
+
 def bounded(path: Path, root: Path) -> None:
     """Check lexical and resolved containment and each existing path component."""
     require_directory(root)
@@ -389,60 +405,64 @@ def replace_contents(
         raise PackageError(f"{path}: installed contents differ from the validated snapshot")
 
 
-def build_preserving_directories(output: Path, staging: Path, present: dict[str, bool]) -> None:
+def build_preserving_directories(
+    output: Path, staging: Path, present: dict[str, bool], *, targets: dict[str, Path] | None = None
+) -> None:
     """Install staged payloads while retaining the managed outer directories.
 
-    Back up *both* old trees before any destination mutation. Existing managed
+    Back up all old trees before any destination mutation. Existing managed
     roots are never removed. A failed restore retains all on-disk backups.
     """
+    targets = targets or {skill: output / skill for skill in SKILLS}
+    root = output.parent  # Includes the separately located Git BD projection.
     previous: dict[str, tuple[dict[str, bytes], set[str]]] = {}
     replacements = {}
-    for skill in SKILLS:
-        target = output / skill
-        if existing_package(target, output) != present[skill]:
+    for skill in targets:
+        target = targets[skill]
+        if existing_package(target, root) != present[skill]:
             raise PackageError(f"{target}: destination changed before directory-preserving build")
         staged = staging / skill
-        bounded(staged, output)
+        bounded(staged, root)
         replacements[skill] = tree(staged)
         if present[skill]:
             previous[skill] = tree(target)
     for skill, snapshot in previous.items():
         backup = staging / (skill + ".previous")
-        bounded(backup, output)
+        bounded(backup, root)
         backup.mkdir()
-        replace_contents(backup, output, snapshot)
-    # Backup copying must finish before touching either destination. Detect a
+        replace_contents(backup, root, snapshot)
+    # Backup copying must finish before touching any destination. Detect a
     # changed tree here; this is not a promise of safety against concurrent edits.
-    for skill in SKILLS:
-        target = output / skill
-        if existing_package(target, output) != present[skill] or (
+    for skill in targets:
+        target = targets[skill]
+        if existing_package(target, root) != present[skill] or (
             present[skill] and tree(target) != previous[skill]
         ):
             raise PackageError(f"{target}: destination changed while preparing backups")
     changed: list[str] = []
     try:
-        for skill in SKILLS:
-            target = output / skill
-            bounded(target, output)
+        for skill in targets:
+            target = targets[skill]
+            bounded(target, root)
             changed.append(skill)  # Include a partially written destination.
             if not present[skill]:
                 target.mkdir()
-            replace_contents(target, output, replacements[skill])
+            replace_contents(target, root, replacements[skill])
     except (OSError, PackageError) as original_error:
         recovery_errors: list[str] = []
         for skill in reversed(changed):
-            target = output / skill
+            target = targets[skill]
             try:
                 if present[skill]:
                     backup = staging / (skill + ".previous")
-                    bounded(backup, output)
+                    bounded(backup, root)
                     restore = tree(backup)
                     if restore != previous[skill]:
                         raise PackageError(f"{backup}: recovery snapshot changed")
-                    replace_contents(target, output, restore)
+                    replace_contents(target, root, restore)
                 elif os.path.lexists(target):
-                    replace_contents(target, output, ({}, set()))
-                    bounded(target, output)
+                    replace_contents(target, root, ({}, set()))
+                    bounded(target, root)
                     target.rmdir()  # Only a newly created, now empty root.
             except (OSError, PackageError) as recovery_error:
                 recovery_errors.append(f"{skill}: {recovery_error}")
@@ -457,12 +477,13 @@ def build_preserving_directories(output: Path, staging: Path, present: dict[str,
 def build(
     project: Path, packages: dict[str, dict[str, bytes]], *, preserve_directories: bool = False
 ) -> None:
+    targets = managed_targets(project, packages)
     output = project / "skills"
     if not os.path.lexists(output):
         output.mkdir()
     require_directory(output)
-    for skill in SKILLS:
-        existing_package(output / skill, output)
+    for skill in targets:
+        existing_package(targets[skill], project)
     staging = Path(tempfile.mkdtemp(prefix=".package-build-", dir=output))
     installed: list[str] = []
     backups: list[str] = []
@@ -473,15 +494,15 @@ def build(
             destination.mkdir()
             for relative, content in payload.items():
                 target = destination / relative
-                bounded(target, output)
+                bounded(target, project)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
-        # Validate both destinations again before replacing either package.
-        present = {skill: existing_package(output / skill, output) for skill in SKILLS}
+        # Validate all destinations again before replacing any package.
+        present = {skill: existing_package(targets[skill], project) for skill in targets}
         cleanup_staging = False
         if preserve_directories:
             try:
-                build_preserving_directories(output, staging, present)
+                build_preserving_directories(output, staging, present, targets=targets)
             except DirectoryRecoveryError:
                 raise
             except (OSError, PackageError):
@@ -490,11 +511,11 @@ def build(
             cleanup_staging = True
             return
         try:
-            for skill in SKILLS:
-                target = output / skill
+            for skill in targets:
+                target = targets[skill]
                 backup = staging / (skill + ".previous")
-                bounded(target, output)
-                bounded(backup, output)
+                bounded(target, project)
+                bounded(backup, project)
                 if present[skill]:
                     try:
                         target.rename(backup)
@@ -511,7 +532,7 @@ def build(
                             raise
                         print("Package build: Windows directory rename unavailable; preserving managed roots.", file=sys.stderr)
                         try:
-                            build_preserving_directories(output, staging, present)
+                            build_preserving_directories(output, staging, present, targets=targets)
                         except DirectoryRecoveryError:
                             raise  # Keep staging even if a destination exists.
                         except (OSError, PackageError):
@@ -524,10 +545,10 @@ def build(
                 installed.append(skill)
         except OSError:
             for skill in reversed(installed):
-                remove_tree(output / skill, output)
+                remove_tree(targets[skill], project)
             for skill in reversed(backups):
-                bounded(output / skill, output)
-                (staging / (skill + ".previous")).rename(output / skill)
+                bounded(targets[skill], project)
+                (staging / (skill + ".previous")).rename(targets[skill])
             cleanup_staging = True
             raise
         else:
@@ -540,11 +561,12 @@ def build(
 
 
 def check(project: Path, packages: dict[str, dict[str, bytes]]) -> None:
+    targets = managed_targets(project, packages)
     output = project / "skills"
     require_directory(output)
     for skill, expected in packages.items():
-        bounded(output / skill, output)
-        actual, directories = tree(output / skill)
+        bounded(targets[skill], project)
+        actual, directories = tree(targets[skill])
         expected_directories = {
             "/".join(path.split("/")[:index])
             for path in expected
@@ -660,7 +682,7 @@ def main() -> int:
         elif arguments.command == "retire-legacy-bd":
             retire_legacy_bd(PROJECT)
         else:
-            packages = expected_packages(PROJECT)
+            packages = expected_release(PROJECT)
             if arguments.command == "build":
                 build(PROJECT, packages, preserve_directories=arguments.preserve_directories)
             else:
@@ -670,7 +692,7 @@ def main() -> int:
         return 1
     label = ("business-discovery standalone projection" if arguments.command in ("export-bd", "check-bd")
              else "unchanged legacy business-discovery projection retired" if arguments.command == "retire-legacy-bd"
-             else ", ".join(SKILLS))
+             else ", ".join((*SKILLS, BD_SKILL)))
     print(f"Package {arguments.command} passed: {label} ({PACKAGE_VERSION}; contract {CONTRACT_VERSION})")
     return 0
 
