@@ -3,3 +3,8 @@ __pycache__/
 /skills/.package-build-*/
 /.runs/
 /.profiles/
+
+# Keep development documentation, tests and verification evidence local.
+/docs/
+/verification/
+/tests/
