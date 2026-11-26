@@ -5,9 +5,13 @@
       "id": "workflow",
       "path": "workflow.md",
       "title": "BD工作过程",
-      "summary": "启动接续、认识活动的输入输出、持续复核与当前Run映射。",
+      "summary": "启动接续、认识活动的输入输出、持续复核、真实提问、路线图和单Run交接。",
       "requires": [],
       "related": [
+        "cognitive-quality-contract",
+        "proof-obligation",
+        "inquiry-contract",
+        "decision-readiness",
         "method-problem-formation",
         "method-analysis-synthesis",
         "method-inquiry-design",
@@ -418,6 +422,254 @@
       "related": [
         "phenomenon-essence",
         "mass-line"
+      ]
+    },
+    {
+      "id": "cognitive-quality-contract",
+      "path": "contracts/cognitive-quality-contract.md",
+      "title": "认知质量合同",
+      "summary": "模型自主选择认知路径，同时对关键证明、提问、证据和结论边界负责。",
+      "requires": [
+        "method-problem-formation",
+        "method-evidence-argument"
+      ],
+      "related": [
+        "proof-obligation",
+        "inquiry-contract",
+        "decision-readiness"
+      ]
+    },
+    {
+      "id": "proof-obligation",
+      "path": "contracts/proof-obligation-and-backward-reasoning.md",
+      "title": "Proof Obligation 与反向推导",
+      "summary": "从决策目标反向推导成立条件、障碍、未知和证据责任。",
+      "requires": [
+        "cognitive-quality-contract"
+      ],
+      "related": [
+        "inquiry-contract",
+        "decision-readiness",
+        "operator-goal-backcasting"
+      ]
+    },
+    {
+      "id": "inquiry-contract",
+      "path": "contracts/inquiry-contract.md",
+      "title": "Inquiry Contract 与 Question-only Mode",
+      "summary": "将提问变成真实调查行为，区分 identified、issued、answered 与 resolved。",
+      "requires": [
+        "proof-obligation",
+        "method-inquiry-design"
+      ],
+      "related": [
+        "decision-readiness",
+        "feedback-evolution"
+      ]
+    },
+    {
+      "id": "decision-readiness",
+      "path": "contracts/decision-readiness-and-handoff.md",
+      "title": "Decision Readiness 与 BD→HTR 交接",
+      "summary": "用关键阻塞和条件缺口控制正式决策论证，不阻止探索性草稿。",
+      "requires": [
+        "inquiry-contract"
+      ],
+      "related": [
+        "argumentation-framework"
+      ]
+    },
+    {
+      "id": "argumentation-framework",
+      "path": "argumentation/toulmin-walton-pragma-dialectics.md",
+      "title": "Toulmin、Walton、Pragma-Dialectics 与 GSN",
+      "summary": "论证结构、论证模式、关键质疑、批判性讨论与多层论证审查。",
+      "requires": [
+        "method-evidence-argument"
+      ],
+      "related": [
+        "proof-obligation",
+        "decision-readiness",
+        "operator-adversarial"
+      ]
+    },
+    {
+      "id": "operator-goal-backcasting",
+      "path": "operators/goal-backcasting.md",
+      "title": "Cognitive Operator：目标反向推导",
+      "summary": "从决策目标推导主张、成立条件、障碍、证明义务和调查问题。",
+      "requires": [
+        "proof-obligation"
+      ],
+      "related": [
+        "argumentation-framework"
+      ]
+    },
+    {
+      "id": "operator-causal-diagnosis",
+      "path": "operators/causal-diagnosis.md",
+      "title": "Cognitive Operator：因果诊断",
+      "summary": "识别因果机制、竞争解释、反事实与证据边界。",
+      "requires": [
+        "method-analysis-synthesis",
+        "investigation"
+      ],
+      "related": [
+        "phenomenon-essence",
+        "method-inquiry-design",
+        "operator-evidence-evaluation"
+      ]
+    },
+    {
+      "id": "management-accounting",
+      "path": "applications/management-accounting.md",
+      "title": "管理会计与成本分析",
+      "summary": "相关成本、活动动因、预算、TCO及估算边界；经济金融延伸到价值实现与分配。",
+      "requires": [],
+      "related": [
+        "economics-finance",
+        "procurement-economics",
+        "operator-economic-reasoning"
+      ]
+    },
+    {
+      "id": "operator-economic-reasoning",
+      "path": "operators/economic-reasoning.md",
+      "title": "Cognitive Operator：经济性推理",
+      "summary": "比较增量成本、机会成本、资源约束、替代方案和生命周期后果。",
+      "requires": [
+        "management-accounting",
+        "method-comparison"
+      ],
+      "related": [
+        "procurement-economics"
+      ]
+    },
+    {
+      "id": "operator-system-stakeholder-analysis",
+      "path": "operators/system-stakeholder-analysis.md",
+      "title": "Cognitive Operator：系统与主体分析",
+      "summary": "识别对象边界、主体关系、依赖、责任和影响分配。",
+      "requires": [
+        "enterprise-management"
+      ],
+      "related": [
+        "labor-relations",
+        "managing-up",
+        "operator-economic-reasoning"
+      ]
+    },
+    {
+      "id": "operator-evidence-evaluation",
+      "path": "operators/evidence-evaluation.md",
+      "title": "Cognitive Operator：证据评价",
+      "summary": "判断来源、口径、适用性和证据可支持的主张强度。",
+      "requires": [
+        "method-evidence-argument"
+      ],
+      "related": [
+        "method-inquiry-design",
+        "operator-adversarial"
+      ]
+    },
+    {
+      "id": "operator-adversarial",
+      "path": "operators/adversarial-reasoning.md",
+      "title": "Cognitive Operator：对抗性推理",
+      "summary": "从反方或审查者角度检验主张、推导、替代方案和反例。",
+      "requires": [
+        "argumentation-framework",
+        "operator-evidence-evaluation"
+      ],
+      "related": [
+        "method-comparison",
+        "method-practice-review",
+        "decision-readiness"
+      ]
+    },
+    {
+      "id": "procurement-economics",
+      "path": "applications/procurement-economics.md",
+      "title": "采购经济性",
+      "summary": "Make-or-Buy、Should-Cost、报价评估、合同范围和全生命周期成本。",
+      "requires": [
+        "management-accounting"
+      ],
+      "related": [
+        "enterprise-management",
+        "it-service-management",
+        "scenario-it-operations-budget"
+      ]
+    },
+    {
+      "id": "it-service-management",
+      "path": "applications/it-service-management.md",
+      "title": "IT Service Management",
+      "summary": "服务、事件、问题、变更和固定保障的业务区分；成本与采购是延伸应用而非概念先修。",
+      "requires": [],
+      "related": [
+        "procurement-economics",
+        "management-accounting",
+        "scenario-it-operations-budget"
+      ]
+    },
+    {
+      "id": "scenario-patterns",
+      "path": "scenarios/README.md",
+      "title": "Scenario Pattern Library",
+      "summary": "把实践经验抽象为带适用条件、证明义务和反模式的可迁移论证模式。",
+      "requires": [
+        "cognitive-quality-contract"
+      ],
+      "related": [
+        "scenario-it-operations-budget",
+        "feedback-evolution"
+      ]
+    },
+    {
+      "id": "scenario-it-operations-budget",
+      "path": "scenarios/it-operations-budget.md",
+      "title": "Scenario：IT 运维预算申请",
+      "summary": "区分服务、投入、交付模式与金额主张的可修订样例；专业主题按所承担的责任显式选读。",
+      "requires": [
+        "scenario-patterns",
+        "proof-obligation"
+      ],
+      "related": [
+        "management-accounting",
+        "procurement-economics",
+        "it-service-management",
+        "argumentation-framework",
+        "inquiry-contract",
+        "decision-readiness"
+      ]
+    },
+    {
+      "id": "feedback-evolution",
+      "path": "evaluation/feedback-and-evolution.md",
+      "title": "反馈与知识演化",
+      "summary": "从真实失败归因到候选修改、测试、人工审核和版本发布。",
+      "requires": [
+        "cognitive-quality-contract"
+      ],
+      "related": [
+        "scenario-patterns",
+        "operator-evidence-evaluation",
+        "frozen-cases"
+      ]
+    },
+    {
+      "id": "frozen-cases",
+      "path": "evaluation/frozen-cases.md",
+      "title": "BD 冻结回归用例",
+      "summary": "待冻结的行为验收蓝图；区分真实提问、论证限制与场景迁移，未代表实际模型通过。",
+      "requires": [
+        "feedback-evolution"
+      ],
+      "related": [
+        "scenario-it-operations-budget",
+        "inquiry-contract",
+        "decision-readiness"
       ]
     }
   ]

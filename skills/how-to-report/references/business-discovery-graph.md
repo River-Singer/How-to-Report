@@ -22,9 +22,9 @@
 
 路线不是 Agent 的执行 Task DAG：没有自动执行、排程或完成推断，认识返回可以形成环。`semantic.status` 沿用证据状态，不冒充任务完成状态，因此默认路线盒子不展示它。实际推进情况和所得写入 `record.outcome`，在环节详情中说明；完整底稿仍保留原始证据状态。
 
-## 可选分析记录合同 0.1
+## 可选分析记录合同 0.1 与 0.2
 
-节点仍有既有 `id`、`revision`、`kind`、`text` 或 `text_ref`、`uses`、`links` 等字段。新增的可选 `record` 独立版本为 `"0.1"`；旧节点无需补写。已声明的扩展必须通过校验，未知字段或版本会被拒绝。它描述分析产物，既不枚举哲学方法，也不保存预写问题分支。
+节点仍有既有 `id`、`revision`、`kind`、`text` 或 `text_ref`、`uses`、`links` 等字段。可选 `record` 独立版本接受 `"0.1"` 或 `"0.2"`，后者在原字段上增加可选的 `proof_obligation`、`inquiry`、`argumentation`；旧节点无需补写或自动迁移。已声明的扩展必须通过校验，未知字段或版本会被拒绝。它描述分析产物，既不枚举哲学方法，也不保存预写问题分支。版本为字符串；缺失、空值、其他类型或未知版本均无效。
 
 `purpose`、`method`、`reason`、`scope`、`outcome`、`revision_reason` 为可选非空文本。分别可承载认识目的、实际采用的方法、选择理由、范围、实际所得与修订依据；只写当前有意义的内容，无须逐节点填满。
 
@@ -33,6 +33,22 @@
 论证使用三个同时出现的字段：`premises: {"mode": "all" 或 "any", "refs": [...]}`、`conclusion_ref`、非空 `warrant`。前提数组不能为空、不可重复，必须为实质输入。`all` 表示共同前提，`any` 表示所声明的备选支持。工具将它们画成明确的 AND/OR 论证节点，保留推导根据；无论哪种组合，结构合法均不证明推导充分。混合组合通过中间主张及多个论证节点表达，不引入表达式语言。
 
 `conclusion_ref` 是指向一个语义结论对象的结构引用，不是本论证的输入，不能出现在该论证的 `uses` 中。结论采用此论证时，结论的 `uses` 必须包含此论证的精确版本。这使前提改变能够沿“前提→论证→结论”的消费者索引定位需复核对象。一个主张可以使用多个论证；结论暂不采纳的候选解释可作为普通 hypothesis 保存，不用伪造已采纳的 argument。
+
+### 0.2 的证明义务、调查与论证支撑
+
+`proof_obligation` 只属于 `kind: "obligation"` 节点。声明时须同时给出四个字段：`type` 为 `factual/causal/comparative/normative/quantitative/feasibility/procedural/risk` 之一；`materiality` 为 `critical/material/non_critical` 之一；`blocking` 为 JSON 布尔值；`success_condition` 为非空文本。类型区分要证明什么，不替代针对现实问题的论证。`blocking` 是对有关判断的声明，相关范围及依赖应由 `record.scope`、目的和精确关系说明；程序不把它变成阻断全部工作的统一 Gate，也不判断完成条件已经满足。
+
+`inquiry` 同样只属于 `obligation`。声明时须给出非空文本 `question`、`purpose`，以及 `status`、`priority`。`status` 接受 `identified/issued/answered/evidence_pending/resolved/unavailable/waived`；`priority` 接受 `critical/high/normal/low`。可选 `owner` 是非空责任方文本，`evidence_requirements` 是非空文本组成的数组，可以为空。它保存本次真实调查的问题及其意义，不是场景题库。
+
+问题实际呈现给用户后才能记为 `issued`；得到回答不等于已经解决，记录 `resolved`、`unavailable` 或 `waived` 时应说明依据、边界或留下的风险。程序只验证这些声明的形状、枚举和已有精确引用，不能确认用户真的见过问题，也不能判断回答足够或问题确已解决。没有必须逐级经过的状态机，状态调整通过追加节点版本留下原因；调查状态不会改写语义证据状态或自动生成通过的 Check。
+
+`argumentation` 用于已经具备完整 `premises/conclusion_ref/warrant` 的节点；须给出非空 `scheme_id` 和由非空文本组成的 `critical_questions` 数组，可选非空 `qualifier` 及精确 `backing_refs` 数组。`scheme_id` 是开放的论证模式标识，程序不根据名称选择推理方法或证明它适用；关键质疑可为空，程序不预设条数，也不因填满就认定论证充分。`qualifier` 保存结论限定，`backing_refs` 保存推导根据的支撑，不能只把根据写成一个不受追踪的名称。
+
+每个 `backing_refs` 引用沿用实质输入规则：确切 `id/revision`、可选非空 `locator`，数组内不重复、不自指，并须同时列入该节点的 `uses`。闭包保留所引用的旧版本；支撑更新会沿已有消费者索引提示论证和结论需复核，不自动换成最新版本或重算结论。完整关系图显示“推导根据的支撑”关系，默认分析路线仍只依显式 `analysis_step` 及其 `links` 展开。
+
+以上三个对象均不接受未声明字段，且不能写入 `record.version="0.1"`。采用 `0.2` 不要求同时填写三个对象；未采用的字段应省略，空对象不能代替其必填结构。现有记录可以继续保留 `0.1`，与后续明确追加的 `0.2` 节点共同保存。
+
+### 可修订的业务关系
 
 一项需单独修订的业务关系可用 `record.relation: {"from_ref": {...}, "to_ref": {...}, "type": "有实际含义的关系"}`。起终点是结构引用，不自动计入输入依赖；其真实依据和条件另以 input/condition/counter refs 及 uses 声明。渲染器以关系节点连接起终点，保存关系身份。轻量 `links` 仍可用于一般语义关联。
 

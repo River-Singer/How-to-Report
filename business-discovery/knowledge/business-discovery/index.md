@@ -1,6 +1,6 @@
 # Business Discovery 知识体系索引
 
-这里管理理解业务所用的哲学、认识论、分析方法和领域转译。入口先读[BD工作过程](workflow.md)，概念查阅由本次认识任务决定。索引给出体系和关系，不要求每次加载整库；机器可读条目及少量必要先修见[catalog.json](catalog.json)。加载工具只组织明确选定的知识，不代替选方法、开展调查或作业务判断。
+这里管理理解业务所用的哲学、认识论、分析方法、论证、领域转译和可修订的实践模式。入口先读[BD工作过程](workflow.md)和[认识质量合同](contracts/cognitive-quality-contract.md)，概念查阅由本次认识任务决定。索引给出体系和关系，不要求每次加载整库；机器可读条目及少量必要先修见[catalog.json](catalog.json)。加载工具只组织明确选定的知识，不代替选方法、开展调查或作业务判断。
 
 ## 体系怎样相互支撑
 
@@ -28,11 +28,25 @@
 
 方法之间可以组合、往返，实际输入产物由[工作过程](workflow.md)说明；读取边界和轻量工具沿[知识加载](loader.md)执行。认识论中的分析综合解释其根据，本节同名方法说明具体操作，两者承担不同责任。
 
+## 认识质量与论证责任
+
+[认识质量合同](contracts/cognitive-quality-contract.md)规定关键主张、未知、论证和范围的责任；[反向推导与待证明义务](contracts/proof-obligation-and-backward-reasoning.md)研究判断成立需要什么；[调查合同](contracts/inquiry-contract.md)把重要未知落实到实际取证与提问；[准备程度与交接](contracts/decision-readiness-and-handoff.md)说明哪些承诺已有依据、哪些缺口必须保留。合同约束产物质量，不代替自主方法选择或变成新的阶段机。
+
+[论证专题](argumentation/toulmin-walton-pragma-dialectics.md)展开推导根据、论证模式、批判性讨论与保证论证的区别。[六类认识操作](operators/README.md)将原有方法组合为有输入和产物的工作单元，详文仍由上面的单概念、认识论和方法资源负责。操作卡不按业务词汇触发，不另建理论副本；调用过也不等于形成了有效认识。
+
 ## 领域转译
 
 [企业管理](applications/enterprise-management.md)研究共同结果、分工与治理；[经济金融](applications/economics-finance.md)研究价值实现、分配与可比较选择；[劳工关系](applications/labor-relations.md)研究劳动条件、控制和主体参与；[向上管理](applications/managing-up.md)研究上下级如何形成有根据的共同认识。
 
+[管理会计与成本分析](applications/management-accounting.md)具体处理相关成本、活动动因、预算和估算；[采购经济性](applications/procurement-economics.md)进一步研究交付模式、报价与合同边界；[IT服务管理](applications/it-service-management.md)辨别服务活动、固定保障及事件、问题和变更。服务概念不以采购结论为前提，成本计量也不能替代价值实现、劳动关系和后果分配的研究。
+
 这些文稿是理论与业务之间的桥梁，包含可操作的分析责任，尚非完整财务、劳动法、审计或采购手册。具体专业规则应记录适用地区、制度主体、版本、有效时间及本次材料，不能由行业关键词猜测。缺口先定位到概念、方法、专业知识或本次背景，再更新对应资源；不把一次案例答案升格为一般规律。
+
+## 实践模式与能力改进
+
+[场景模式](scenarios/README.md)保存有条件的研究样例，当前[IT运维预算](scenarios/it-operations-budget.md)展示如何区分服务、投入、模式与金额主张。模式可拒绝、修订或部分采用，不能成为问题匹配器或暗中的标准答案。专业知识按实际认识责任分别读取。
+
+[反馈与知识演进](evaluation/feedback-and-evolution.md)区分本次Run修订、能力评价和公共知识维护；[行为验收蓝图](evaluation/frozen-cases.md)记录待具体化的评价标准，不代表已有模型测试结果。工程结构检查与真实方法应用的评价分别负责。
 
 ## 使用与维护
 

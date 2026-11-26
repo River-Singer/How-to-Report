@@ -14,7 +14,9 @@ How-to-Report 把汇报思考、PPT 制作和独立审查接成同一条工作�
 
 也可以先独立研究业务。[HTR内的Business Discovery](skills/how-to-report/knowledge/business-discovery/workflow.md) 以实践认识论、具体关系与历史条件理解业务，由 AI 自主选择调查和分析方法。默认向用户呈现本次分析路线：要形成哪些认识，它们如何前后依赖、并行、汇合，以及何处需要因新材料返回重研。暗线底稿保存每个环节的依据、所得、未知和修订，供需要时深入查看。路线由本次对象生成，不是固定流水线或事实—证据网络。哲学原理、分析方法、专业知识和本次背景各有责任；不按预写场景选择答案，也不启动后台 Agent。
 
-0.16.0工程候选补上跨富文本片段换行的字符与样式保真、固定视角的分层扇环组件，以及单个原生freeform的纯色编辑观察。三项实现已独立复核，打包、最终PPTX核验及真实PowerPoint文字/填充保存重开已通过；证据见[0.16.0验证记录](verification/0.16.0/README.md)，范围与commit节点见[PPT实施计划](docs/ppt-quality-development-plan.md)。
+0.17.0吸收用户优化版BD的认知质量、证明义务、实际提问和交接责任，补入可组合算子与专业桥梁，并以可选record 0.2沿既有Run保存调查和论证记录。HTR内BD与独立BD消费同一份知识；上下文按必要前提完整加载，相关专业资料由任务明确选择。工程验证与模型行为分开，真实行为案例仍由用户运行；范围见[BD开发计划](docs/bd-development-plan.md)。
+
+0.16.0工程版本补上跨富文本片段换行的字符与样式保真、固定视角的分层扇环组件，以及单个原生freeform的纯色编辑观察。三项实现已独立复核，打包、最终PPTX核验及真实PowerPoint文字/填充保存重开已通过；证据见[0.16.0验证记录](verification/0.16.0/README.md)，范围与commit节点见[PPT实施计划](docs/ppt-quality-development-plan.md)。
 
 0.15.0连接Run精确来源、注册计算制作、实际PPTX与宿主证据，并提供逐步登记和中断恢复。实现范围及实际检查见[0.15.0验证记录](verification/0.15.0/README.md)。BD延续0.14的单源概念索引、明确输入/产出的工作过程和只读上下文工具；详见[开发计划](docs/bd-development-plan.md)与[可选BD engine路径](docs/bd-engine-options.md)。
 

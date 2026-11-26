@@ -1,5 +1,5 @@
 {
-  "workflow_version": "0.1",
+  "workflow_version": "0.2",
   "kind": "descriptive_cognitive_work_contract",
   "title": "Business Discovery认识活动合同",
   "authority": "workflow.md",
@@ -17,16 +17,21 @@
       "outputs": [
         "当前对象/目标/范围",
         "可继承的认识与重要未知",
-        "初步分析路线及必要澄清"
+        "初步分析路线及必要澄清",
+        "明确的决策目标/顶层主张（若任务涉及决策）",
+        "从目标反向推导的候选证明义务"
       ],
       "review_responsibilities": [
         "区分用户既定目标与分析建议",
         "检查初始方案是否遮住实际活动",
-        "恢复依据当前指针而非最大版本"
+        "恢复依据当前指针而非最大版本",
+        "不能默认用户初始表述或材料清单已覆盖全部证明责任"
       ],
       "method_resources": [
         "workflow.md",
-        "methods/problem-formation.md"
+        "methods/problem-formation.md",
+        "contracts/cognitive-quality-contract.md",
+        "contracts/proof-obligation-and-backward-reasoning.md"
       ],
       "state_mapping": [
         "bd.context_ref",
@@ -45,15 +50,18 @@
       "outputs": [
         "概念和边界的当前规定",
         "有来源与条件的现象",
-        "尚待解释的具体关系"
+        "尚待解释的具体关系",
+        "待证明命题、关键未知及可能击败主张的条件"
       ],
       "review_responsibilities": [
         "遗漏的主体、活动及后果",
         "表征是否预设原因或方案",
-        "当前边界是否截断关键关系"
+        "当前边界是否截断关键关系",
+        "分别审查本次主张的必要条件，不能从局部事实直接推出整体结论"
       ],
       "method_resources": [
-        "methods/problem-formation.md"
+        "methods/problem-formation.md",
+        "contracts/proof-obligation-and-backward-reasoning.md"
       ],
       "state_mapping": [
         "semantic.nodes[].text",
@@ -97,21 +105,27 @@
       "outputs": [
         "新的观察和来源",
         "材料取得条件及局限",
-        "新材料对原认识的影响"
+        "新材料对原认识的影响",
+        "实际向用户提出的问题及其状态",
+        "问题对应的证明义务和证据需求"
       ],
       "review_responsibilities": [
         "调查能否真正区分解释",
         "来源知情范围与独立性",
-        "记录生成方式及未观察部分"
+        "记录生成方式及未观察部分",
+        "identified 不等于 issued；只有真实显示给用户后才能记录 issued",
+        "优先调查会改变判断的未知，不制造冗余问卷"
       ],
       "method_resources": [
-        "methods/inquiry-design.md"
+        "methods/inquiry-design.md",
+        "contracts/inquiry-contract.md"
       ],
       "state_mapping": [
         "sources",
         "semantic.nodes[].uses",
         "semantic.nodes[].record.input_refs",
-        "semantic.nodes[].record.outcome"
+        "semantic.nodes[].record.outcome",
+        "semantic.nodes[].record.inquiry"
       ]
     },
     {
@@ -124,22 +138,28 @@
       "outputs": [
         "共同前提/备选支持及根据",
         "反面理由及其影响",
-        "有条件、有范围的判断"
+        "有条件、有范围的判断",
+        "论证模式、推导根据的支撑、结论限定和关键质疑"
       ],
       "review_responsibilities": [
         "证明责任与证据适配",
         "比较口径和可行条件",
-        "收益、负担和风险归属"
+        "收益、负担和风险归属",
+        "证据不能直接跳到结论；检查 warrant、backing、qualifier 和 rebuttal",
+        "重要主张应接受适用的 Critical Questions"
       ],
       "method_resources": [
         "methods/comparison.md",
-        "methods/evidence-argument.md"
+        "methods/evidence-argument.md",
+        "argumentation/toulmin-walton-pragma-dialectics.md",
+        "operators/adversarial-reasoning.md"
       ],
       "state_mapping": [
         "semantic.nodes[].record.premises",
         "semantic.nodes[].record.conclusion_ref",
         "semantic.nodes[].record.warrant",
-        "semantic.nodes[].record.counter_refs"
+        "semantic.nodes[].record.counter_refs",
+        "semantic.nodes[].record.argumentation"
       ]
     },
     {
@@ -181,32 +201,42 @@
       "outputs": [
         "当前可支持的认识或行动范围",
         "尚待形成的认识及重开条件",
-        "可追溯交接内容和当前路线"
+        "可追溯交接内容和当前路线",
+        "R0/R1/R2/R3 决策准备状态及其理由",
+        "明确区分 critical blocker、conditional gap 和 non-blocking gap"
       ],
       "review_responsibilities": [
         "承诺强度不超过依据",
         "重要未决事项对选择的作用",
-        "知识缺口与维护责任"
+        "知识缺口与维护责任",
+        "不得以总分抵消关键证明缺口",
+        "HTR 不得提高 BD 结论强度；HTR 发现新缺口可返回 BD"
       ],
       "method_resources": [
         "methods/practice-review.md",
-        "methods/knowledge-maintenance.md"
+        "methods/knowledge-maintenance.md",
+        "contracts/decision-readiness-and-handoff.md"
       ],
       "state_mapping": [
         "bd.focus_refs",
         "bd.next_refs",
         "semantic.nodes[].record.outcome",
-        "semantic.nodes[].record.scope"
+        "semantic.nodes[].record.scope",
+        "semantic.nodes[].record.proof_obligation"
       ]
     }
   ],
   "record_contract": {
     "run": "0.1",
-    "record": "0.1",
+    "record": "0.1 legacy; 0.2 optional inquiry/proof/argumentation metadata",
     "state_authority": "Run root pointer and exact semantic references",
     "route": "semantic.nodes[kind=analysis_step].links",
     "knowledge_ids": "Catalog IDs are knowledge addresses, not registered Run references.",
     "evidence_status": "Evidence status never implies activity completion or business approval.",
-    "next_refs": "Must refer to owned obligation nodes, not workflow activities or catalog entries."
+    "next_refs": "Must refer to owned obligation nodes, not workflow activities or catalog entries.",
+    "quality": "Structure validation does not prove facts, argument sufficiency, or actual user-visible question issuance.",
+    "execution": "descriptive responsibilities only; model chooses order, methods and tools; no scheduler or mandatory linear workflow",
+    "readiness": "R0-R3 is an assessed summary in context.record.outcome with scope and exact uses; not a Run enum, automatic gate, approval, or production_ready.",
+    "interaction": "question_only exposes questions only; show analysis route after mode ends or explicit graph request."
   }
 }

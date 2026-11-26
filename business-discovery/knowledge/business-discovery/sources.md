@@ -2,7 +2,7 @@
 
 [知识体系索引](index.md)提供理论正文、原文短引及本项目的解释；[劳动过程](philosophy/labor-process.md)展开企业共同活动的实质关系。本文用于查证这些知识来自何处、实际核过哪些内容，以及哪些部分属于本项目综合。正文及本页均随包提供，运行时可以离线理解方法；外链用于追溯，不是执行前提。
 
-文献给出理论、分析方法或既有研究证据，本次业务材料支持本次业务主张，两者具有不同责任。引用了原著不等于具体解释成立，研究过人的活动也不等于已经验证 LLM 使用本 Skill 的效果。以下维护记录截至 2026-11-24；经典短引本次重新核对，现代研究保留已有实际阅读范围，并注明本次新增复核。
+文献给出理论、分析方法或既有研究证据，本次业务材料支持本次业务主张，两者具有不同责任。引用了原著不等于具体解释成立，研究过人的活动也不等于已经验证 LLM 使用本 Skill 的效果。下文至“0.14.0 模块化扩展”的阅读记录继承自截至 2026-11-24 的项目知识版本；其中“本次”“此前”“本轮”均指原记录所述研究阶段，不是 2026-11-26 工程吸收者重新完成的阅读声明。原概念正文及其原有范围保持，0.17.0 增量的来源与新增核查范围另列于末节。
 
 ## 马克思、恩格斯：现实活动、抽象与历史关系
 
@@ -132,3 +132,39 @@ BD 将上述知识组织为现实与表征、概念与关系、解释与调查�
 
 新增领域桥接包括企业管理、经济金融、劳工关系和向上管理。它们说明如何从理论关系开展实质研究；具体会计、税务、采购、劳动法律、审计准则仍需按任务加载现行一手资料。完整《毛概》课程体系、资本循环与分配理论的系统研究、因果/必然偶然/可能现实等范畴的独立专题，以及现代组织理论原著，仍可按发现的知识缺口深化。当前索引的完整性仅相对于本轮已声明资源，不等于哲学知识已穷尽。
 
+
+
+## 0.17.0 增量：反向推导、论证、采购经济性与 ITSM
+
+以下书目与方法转译来自用户 2026-11-26 提供的 BD 0.17.0 优化材料。本轮工程吸收读取了这些知识文稿，未重新核读全部原著、论证专著或行业指南。书目存在、原材料中的阅读声明及本轮实际核查是不同证据，不将其合并成完整原文研究。它们提供研究线索及有限方法依据，不证明 Skill 已具备对应能力；[行为验收蓝图](evaluation/frozen-cases.md)仍需冻结输入、版本并按用户执行分工取得真实结果。
+
+本轮新增的外部核查仅确认了 SCSC GSN 官方入口的维护与标准归属，以及 HM Treasury Green Book 官方 2026 版及入口更新日期。未完成 GSN 标准全文认证、Green Book 全部估值方法复核，亦未据其他书目链接宣称通读其原文。各新增专题中的概括为继承材料与项目转译，重要专业结论须在具体任务中回到适用的一手原文、版本及业务证据。
+
+### 目标反向推导与障碍分析
+
+- **Dijkstra, E. W. (1975), “Guarded commands, nondeterminancy and formal derivation of programs,” Communications of the ACM 18(8), 453–457.** [ACM DOI](https://doi.org/10.1145/360933.360975)；[作者文本](https://www.cs.cmu.edu/~crary/819-f09/Dijkstra75.pdf)。最弱前置条件从期望后置条件反推程序执行前提。BD 仅借鉴从目标反推成立条件的思路；程序正确性证明不能直接替代开放业务判断。
+- **van Lamsweerde, A. & Letier, E. (2000), “Handling obstacles in goal-oriented requirements engineering,” IEEE Transactions on Software Engineering 26(10), 978–1005.** [DOI](https://doi.org/10.1109/32.879820)。用于目标细化、假设与障碍分析的研究参考；本 Skill 不声称实现完整 KAOS。
+- **Assurance Case Working Group (2021), Goal Structuring Notation Community Standard, Version 3.** [SCSC 标准入口](https://scsc.uk/gsn)；[版本 3 发布记录](https://scsc.uk/resources/citation_r1386.html)。GSN 用于结构化主张、论证策略、证据、上下文、假设和理由；结构合法不等于论证为真。
+
+### 论证理论
+
+- **Toulmin, S. E. (1958), *The Uses of Argument*.** [Cambridge University Press 书目](https://www.cambridge.org/core/books/uses-of-argument/)。用于区分 Claim、Data、Warrant、Backing、Qualifier 和 Rebuttal；其字段是论证功能，不是强制模板。
+- **Walton, D., Reed, C. & Macagno, F. (2008), *Argumentation Schemes*, Cambridge University Press.** [出版社书目](https://www.cambridge.org/core/books/argumentation-schemes/)。系统讨论论证模式、攻击、反驳和 Critical Questions；BD 只选择适用模式，不机械使用所有问题。
+- **Yu & Zenker (2020), “Schemes, Critical Questions, and Complete Argument Evaluation.”** [Argumentation 论文](https://link.springer.com/article/10.1007/s10503-020-09512-4)。研究论证模式与关键问题的评价关系；通用完整评价仍有理论问题，不能把问题清单复制等同于完整评价。
+- **van Eemeren & Grootendorst (2004), *A Systematic Theory of Argumentation*；van Eemeren & van Haaften (2024), “The Making of Pragma-Dialectics: A Synopsis.”** [2024 综述](https://link.springer.com/article/10.1007/s11245-024-10074-3)。用于批判性讨论阶段与合理讨论规则；BD 只借鉴主张/质疑/回应/结论修订的责任，不把理想讨论程序变成固定 Agent 流程。
+
+### 管理会计、成本估算与采购经济性
+
+- **ACCA, “Relevant costs.”** [ACCA 技术文章](https://www.accaglobal.com/gb/en/student/exam-support-resources/fundamentals-exams-study-resources/f5/technical-articles/relevant-costs.html)。区分未来现金流变化、沉没成本、已承诺成本、可避免成本和机会成本；具体企业成本仍需本次数据。
+- **ACCA, “Activity-based costing.”** [ACCA 技术文章](https://www.accaglobal.com/an/en/student/exam-support-resources/fundamentals-exams-study-resources/f5/technical-articles/ABC.html)。说明活动、成本池和成本动因的成本归集思路；不意味着每个运维服务都适合完整 ABC。
+- **U.S. GAO (2020), *Cost Estimating and Assessment Guide*, GAO-20-195G.** [GAO 官方页面](https://www.gao.gov/products/gao-20-195g)。涵盖范围/技术基线、WBS、假设、数据收集、估算方法、敏感性与风险分析、实际成本更新及替代方案；其政府项目指南仅作方法参考。
+- **UK Cabinet Office, *The Sourcing Playbook*（用户材料列有版本日期，本轮未独立核实，使用时核对页面）.** [GOV.UK 官方指南](https://www.gov.uk/government/publications/the-sourcing-and-consultancy-playbooks/the-sourcing-playbook-html)。讨论交付模式评估、Make-or-Buy、Should Cost、全生命周期成本、风险、市场与供应商管理；英国公共部门规则不自动适用于中国企业。
+- **HM Treasury, *The Green Book 2026*.** [官方入口](https://www.gov.uk/government/publications/the-green-book--2)。公共部门方案评价参考；不把英国折现率、社会价值或审批规则直接用于企业。
+
+### IT Service Management
+
+- **PeopleCert, ITIL 4 Practitioner: Incident Management.** [官方介绍](https://www.peoplecert.org/browse-certifications/it-governance-and-service-management/ITIL-1/itil4-practices-incident-management-3684)。用于识别事件恢复实践及其服务指标。
+- **PeopleCert, ITIL 4 Practitioner: Problem Management.** [官方介绍](https://www.peoplecert.org/browse-certifications/it-governance-and-service-management/ITIL-1/itil4-practices-problem-management-3688)。用于区分事件处理与根因治理。
+- **PeopleCert, ITIL 4 Practitioner: Change Enablement.** [官方介绍](https://www.peoplecert.org/browse-certifications/it-governance-and-service-management/ITIL-1/itil-4-practitioner-change-enablement-3794)。用于识别变更风险评估、授权和计划管理。
+
+上述来源的知识适用边界、对 BD 的工程转译和非适用事项分别写入对应知识文稿；不能将专业机构的通用指导冒充用户企业的正式制度。

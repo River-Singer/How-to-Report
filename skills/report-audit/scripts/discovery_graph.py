@@ -31,13 +31,18 @@ def name(ref):
 
 
 def validate_record(validator, node, identity, where):
-    """Validate declared structure only; references are resolved by the caller."""
+    """Validate declared analysis records (0.1 legacy, 0.2 inquiry/argument extensions)."""
     record = node.get("record")
     loc = where + ".record"
-    allowed = {"version", *TEXT_FIELDS, *INPUT_FIELDS, "premises", "conclusion_ref", "warrant", "relation"}
-    if not isinstance(record, dict) or record.get("version") != "0.1" or set(record) - allowed:
+    base_allowed = {"version", *TEXT_FIELDS, *INPUT_FIELDS, "premises", "conclusion_ref", "warrant", "relation"}
+    extension_allowed = {"proof_obligation", "inquiry", "argumentation"}
+    version = record.get("version") if isinstance(record, dict) else None
+    allowed = base_allowed | (extension_allowed if version == "0.2" else set())
+    if (not isinstance(record, dict) or not isinstance(version, str)
+            or version not in {"0.1", "0.2"} or set(record) - allowed):
         validator.error(loc, "unsupported analysis record shape/version")
         return
+
     for field in (*TEXT_FIELDS, "warrant"):
         if field in record:
             validator.string(record[field], loc + "." + field)
@@ -53,7 +58,7 @@ def validate_record(validator, node, identity, where):
     def inputs(refs, place, nonempty=False):
         values = validator.array(refs, place)
         if nonempty and not values:
-            validator.error(place, "at least one premise is required")
+            validator.error(place, "at least one reference is required")
         seen = set()
         for index, ref in enumerate(values):
             target = reference(ref, f"{place}[{index}]")
@@ -69,6 +74,7 @@ def validate_record(validator, node, identity, where):
     for field in INPUT_FIELDS:
         if field in record:
             inputs(record[field], loc + "." + field)
+
     argument_fields = {"premises", "conclusion_ref", "warrant"}
     if set(record) & argument_fields:
         if not argument_fields <= set(record):
@@ -93,6 +99,7 @@ def validate_record(validator, node, identity, where):
                     and r.get("revision") == identity[1] for r in adopted)
                 if not matches:
                     validator.error(loc, "conclusion must declare this exact argument in uses")
+
     if "relation" in record:
         relation = record["relation"]
         if not isinstance(relation, dict) or set(relation) != {"from_ref", "to_ref", "type"}:
@@ -102,10 +109,72 @@ def validate_record(validator, node, identity, where):
             reference(relation["from_ref"], loc + ".relation.from_ref")
             reference(relation["to_ref"], loc + ".relation.to_ref")
 
+    if version == "0.2":
+        if "proof_obligation" in record:
+            po = record["proof_obligation"]
+            place = loc + ".proof_obligation"
+            required = {"type", "materiality", "blocking", "success_condition"}
+            if not isinstance(po, dict) or set(po) != required:
+                validator.error(place, "expected type, materiality, blocking and success_condition")
+            else:
+                validator.enum(po["type"], {"factual", "causal", "comparative", "normative", "quantitative",
+                                              "feasibility", "procedural", "risk"}, place + ".type")
+                validator.enum(po["materiality"], {"critical", "material", "non_critical"}, place + ".materiality")
+                if type(po["blocking"]) is not bool:
+                    validator.error(place + ".blocking", "expected boolean")
+                validator.string(po["success_condition"], place + ".success_condition")
+            if node.get("kind") != "obligation":
+                validator.error(place, "proof_obligation metadata belongs on kind=obligation nodes")
+
+        if "inquiry" in record:
+            inquiry = record["inquiry"]
+            place = loc + ".inquiry"
+            allowed_inquiry = {"question", "purpose", "status", "priority", "owner", "evidence_requirements"}
+            required_inquiry = {"question", "purpose", "status", "priority"}
+            if not isinstance(inquiry, dict) or set(inquiry) - allowed_inquiry or not required_inquiry <= set(inquiry):
+                validator.error(place, "expected question, purpose, status and priority; owner/evidence_requirements optional")
+            else:
+                for field in ("question", "purpose"):
+                    validator.string(inquiry[field], place + "." + field)
+                validator.enum(inquiry["status"], {"identified", "issued", "answered", "evidence_pending",
+                                                    "resolved", "unavailable", "waived"}, place + ".status")
+                validator.enum(inquiry["priority"], {"critical", "high", "normal", "low"}, place + ".priority")
+                if "owner" in inquiry:
+                    validator.string(inquiry["owner"], place + ".owner")
+                if "evidence_requirements" in inquiry:
+                    requirements = validator.array(inquiry["evidence_requirements"], place + ".evidence_requirements")
+                    for index, item in enumerate(requirements):
+                        validator.string(item, f"{place}.evidence_requirements[{index}]")
+                if (inquiry.get("status") == "issued" and isinstance(inquiry["question"], str)
+                        and not inquiry["question"].strip()):
+                    validator.error(place + ".question", "issued inquiry requires a non-empty recorded question")
+            if node.get("kind") != "obligation":
+                validator.error(place, "inquiry metadata belongs on kind=obligation nodes")
+
+        if "argumentation" in record:
+            argumentation = record["argumentation"]
+            place = loc + ".argumentation"
+            allowed_argumentation = {"scheme_id", "backing_refs", "qualifier", "critical_questions"}
+            required_argumentation = {"scheme_id", "critical_questions"}
+            if not isinstance(argumentation, dict) or set(argumentation) - allowed_argumentation or not required_argumentation <= set(argumentation):
+                validator.error(place, "expected scheme_id and critical_questions; backing_refs/qualifier optional")
+            else:
+                validator.string(argumentation["scheme_id"], place + ".scheme_id")
+                questions = validator.array(argumentation["critical_questions"], place + ".critical_questions")
+                for index, item in enumerate(questions):
+                    validator.string(item, f"{place}.critical_questions[{index}]")
+                if "qualifier" in argumentation:
+                    validator.string(argumentation["qualifier"], place + ".qualifier")
+                if "backing_refs" in argumentation:
+                    inputs(argumentation["backing_refs"], place + ".backing_refs")
+                if not argument_fields <= set(record):
+                    validator.error(place, "argumentation metadata requires premises, conclusion_ref and warrant")
+
 
 def record_refs(record):
     result = [r for field in INPUT_FIELDS for r in record.get(field, [])]
     result += record.get("premises", {}).get("refs", [])
+    result += record.get("argumentation", {}).get("backing_refs", [])
     if "conclusion_ref" in record:
         result.append(record["conclusion_ref"])
     if "relation" in record:
@@ -161,6 +230,8 @@ def project(run, semantic, objects=None):
             relation = record["relation"]
             edges.add((key(relation["from_ref"]), identity, "关系起点", "semantic"))
             edges.add((identity, key(relation["to_ref"]), relation["type"], "semantic"))
+        for ref in record.get("argumentation", {}).get("backing_refs", []):
+            edges.add((key(ref), identity, "推导根据的支撑", "semantic"))
     semantic_pairs = {frozenset((a, b)) for a, b, _, kind in edges if kind == "semantic"}
     visible = [edge for edge in edges if edge[3] != "dependency" or frozenset(edge[:2]) not in semantic_pairs]
     return {"objects": dict(sorted(selected.items())), "roots": roots, "edges": sorted(visible),
@@ -450,6 +521,24 @@ def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None
             readable += referenced(heading, record.get(field, []))
         if "premises" in record:
             readable += referenced("共同前提 AND" if record["premises"]["mode"] == "all" else "备选支持 OR", record["premises"]["refs"])
+        if "proof_obligation" in record:
+            po = record["proof_obligation"]
+            readable += '<p><strong>证明义务：</strong>' + escape(str(po.get("type"))) + ' / ' + escape(str(po.get("materiality"))) + '；声明阻塞相关判断：' + escape(str(po.get("blocking"))) + '；完成条件：' + escape(po.get("success_condition", "")) + '</p>'
+        if "inquiry" in record:
+            inquiry = record["inquiry"]
+            readable += '<p><strong>调查问题：</strong>' + escape(inquiry.get("question", "")) + '；目的：' + escape(inquiry.get("purpose", "")) + '；状态：' + escape(inquiry.get("status", "")) + '；优先级：' + escape(inquiry.get("priority", "")) + '</p>'
+            if inquiry.get("owner"):
+                readable += '<p><strong>回答责任方：</strong>' + escape(inquiry["owner"]) + '</p>'
+            if inquiry.get("evidence_requirements"):
+                readable += '<p><strong>期望材料：</strong>' + escape("；".join(inquiry["evidence_requirements"])) + '</p>'
+        if "argumentation" in record:
+            argumentation = record["argumentation"]
+            readable += '<p><strong>论证模式：</strong>' + escape(argumentation.get("scheme_id", "")) + '</p>'
+            if argumentation.get("qualifier"):
+                readable += '<p><strong>结论限定：</strong>' + escape(argumentation["qualifier"]) + '</p>'
+            if argumentation.get("critical_questions"):
+                readable += '<p><strong>关键质疑：</strong>' + escape("；".join(argumentation["critical_questions"])) + '</p>'
+            readable += referenced("推导根据的支撑", argumentation.get("backing_refs", []))
         for link in node.get("links", []) if domain == "semantic" else []:
             readable += referenced(escape(link["type"]), [link["target"]])
         readable += referenced("实际采用的精确版本", node.get("uses", []) if domain != "task" else node.get("input_refs", []))
