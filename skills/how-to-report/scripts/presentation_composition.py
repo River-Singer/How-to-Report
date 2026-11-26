@@ -13,6 +13,13 @@ from presentation_typography import STYLE_FIELDS, measure_text_block, resolve_te
 
 
 COMPONENTS = {
+    "exploded-layers": {
+        "purpose": "Compute categorical exploded annular layers with true holes, side walls and protected screen labels.",
+        "capacity": {"layers": [2, 4], "segments_per_layer": [2, 6]},
+        "required": ["encoding", "projection", "radius", "inner_radius", "thickness", "explosion_gap", "angular_gap_degrees", "layers"],
+        "optional": ["style"], "contract_command": "components exploded-layers",
+        "invariants": ["fixed dimetric projection", "native opaque faces", "model dimensions are not scene coordinates", "labels and visible anchors checked"],
+    },
     "source-region": {
         "purpose": "Embed an imported source design as editable native atoms inside a computed parent frame.",
         "required": ["design", "content"],
@@ -100,6 +107,9 @@ def component_catalog(name=None, tokens=None):
         return {**topology_catalog(tokens=tokens),
                 "design_preferences": {"automatic_fill": "solid", "gradient": "lowest preference",
                                        "scope": "layout/topology defaults; no general design scoring optimizer"}}
+    if name == "exploded-layers":
+        from presentation_spatial import spatial_catalog
+        return spatial_catalog()
     style, palette = component_defaults(tokens)
     definitions = {name: COMPONENTS[name]} if name else COMPONENTS
     examples = {
@@ -774,6 +784,9 @@ def expand_page(page, facts, canvas, tokens=None):
                     from presentation_topology import lower_topology
                     lowered = lower_topology(item, facts, canvas, tokens)
                     output.append({**lowered, "children": expand(lowered.get("children", []))})
+                elif item.get("component") == "exploded-layers":
+                    from presentation_spatial import lower_spatial
+                    output.append(lower_spatial(item, facts, canvas, tokens))
                 else:
                     output.append(Composition(item, facts, canvas, tokens).render())
             elif item.get("type") == "group":

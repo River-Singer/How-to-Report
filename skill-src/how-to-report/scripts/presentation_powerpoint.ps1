@@ -26,6 +26,38 @@ function Release-Com($value) {
         [void][Runtime.InteropServices.Marshal]::ReleaseComObject($value)
     }
 }
+function Read-Fill($shape, [int]$page) {
+    if ($null -eq $shape -or $shape.Type -ne 5) { throw 'Target is not a native freeform.' }
+    $fill = $null
+    $color = $null
+    try {
+        $fill = $shape.Fill
+        $color = $fill.ForeColor
+        $record = [ordered]@{native_id=[string]$shape.Id; page=$page; shape_type=[int]$shape.Type;
+            visible=[int]$fill.Visible; fill_type=[int]$fill.Type; color_type=[int]$color.Type;
+            transparency=[double]$fill.Transparency; rgb_long=[int]$color.RGB}
+        if ($record.visible -ne -1 -or $record.fill_type -ne 1 -or $record.color_type -ne 1 -or
+            $record.transparency -ne 0 -or $record.rgb_long -lt 0 -or $record.rgb_long -gt 16777215) {
+            throw 'Only explicit opaque solid RGB freeform fill is supported.'
+        }
+        $rgb = $record.rgb_long
+        $record.fill_srgb = '{0:X2}{1:X2}{2:X2}' -f ($rgb -band 255), (($rgb -shr 8) -band 255), (($rgb -shr 16) -band 255)
+        return $record
+    } finally { Release-Com $color; Release-Com $fill }
+}
+function Set-Fill($shape, [string]$hex) {
+    if ($hex -cnotmatch '^[0-9A-F]{6}$') { throw 'Expected canonical six-digit RGB.' }
+    $red = [Convert]::ToInt32($hex.Substring(0,2),16)
+    $green = [Convert]::ToInt32($hex.Substring(2,2),16)
+    $blue = [Convert]::ToInt32($hex.Substring(4,2),16)
+    $fill = $null
+    $color = $null
+    try {
+        $fill = $shape.Fill
+        $color = $fill.ForeColor
+        $color.RGB = $red -bor ($green -shl 8) -bor ($blue -shl 16)
+    } finally { Release-Com $color; Release-Com $fill }
+}
 function Read-Shape($shape) {
     $record = [ordered]@{id=[string]$shape.Id; name=$shape.Name; type=$shape.Type;
         frame=@($shape.Left,$shape.Top,$shape.Width,$shape.Height); rotation=$shape.Rotation}
@@ -87,7 +119,7 @@ try {
         platform=[Environment]::OSVersion.VersionString; fonts='unknown'}
     $receipt.repair_dialog_observation = 'unknown; alerts suppressed, no repair-dialog detection'
     $readOnly = -1
-    if ($request.mode -eq 'edit-text') { $readOnly = 0 }
+    if ($request.mode -in @('edit-text', 'edit-fill')) { $readOnly = 0 }
     $presentation = $application.Presentations.Open($inputCopy, $readOnly, 0, 0)
     if ($presentation.Slides.Count -ne $request.page_count) { throw 'Public slide count differs from input ZIP.' }
     $receipt.slide_size_pt = @($presentation.PageSetup.SlideWidth,$presentation.PageSetup.SlideHeight)
@@ -95,15 +127,24 @@ try {
         for ($page=1; $page -le $presentation.Slides.Count; $page++) {
             Observe-Page $page ('slide-{0:d3}.png' -f $page)
         }
-    } elseif ($request.mode -eq 'edit-text') {
+    } elseif ($request.mode -in @('edit-text', 'edit-fill')) {
         $operation = $request.operation
         $slide = $presentation.Slides.Item($operation.page)
         $shape = Find-Shape $slide.Shapes $operation.native_id
         try {
-            if ($null -eq $shape -or $shape.HasTextFrame -ne -1) { throw 'Target is not an editable text shape.' }
-            $receipt.before_text = $shape.TextFrame.TextRange.Text
-            if ($receipt.before_text -cne $operation.before) { throw 'Target before text differs from explicit expectation.' }
-            $shape.TextFrame.TextRange.Text = $operation.after
+            if ($request.mode -eq 'edit-fill') {
+                if ($operation.property -ne 'solid_fill_srgb') { throw 'Unexpected fill property.' }
+                $receipt.before_fill = Read-Fill $shape ([int]$slide.SlideIndex)
+                if ($receipt.before_fill.fill_srgb -cne $operation.before) { throw 'Target before fill differs from explicit expectation.' }
+                Set-Fill $shape $operation.after
+                $receipt.after_fill = Read-Fill $shape ([int]$slide.SlideIndex)
+                if ($receipt.after_fill.fill_srgb -cne $operation.after) { throw 'Fill did not read back after setting.' }
+            } else {
+                if ($null -eq $shape -or $shape.HasTextFrame -ne -1) { throw 'Target is not an editable text shape.' }
+                $receipt.before_text = $shape.TextFrame.TextRange.Text
+                if ($receipt.before_text -cne $operation.before) { throw 'Target before text differs from explicit expectation.' }
+                $shape.TextFrame.TextRange.Text = $operation.after
+            }
         } finally { Release-Com $shape; Release-Com $slide }
         $saved = Join-Path $output 'edited-copy.pptx'
         if (Test-Path -LiteralPath $saved) { throw 'Edited output already exists.' }
@@ -116,9 +157,14 @@ try {
         $slide = $presentation.Slides.Item($operation.page)
         $shape = Find-Shape $slide.Shapes $operation.native_id
         try {
-            if ($null -eq $shape -or $shape.HasTextFrame -ne -1) { throw 'Reopened object identity was not preserved.' }
-            $receipt.reopened_text = $shape.TextFrame.TextRange.Text
-            if ($receipt.reopened_text -cne $operation.after) { throw 'Reopened text differs from requested edit.' }
+            if ($request.mode -eq 'edit-fill') {
+                $receipt.reopened_fill = Read-Fill $shape ([int]$slide.SlideIndex)
+                if ($receipt.reopened_fill.fill_srgb -cne $operation.after) { throw 'Reopened fill differs from requested edit.' }
+            } else {
+                if ($null -eq $shape -or $shape.HasTextFrame -ne -1) { throw 'Reopened object identity was not preserved.' }
+                $receipt.reopened_text = $shape.TextFrame.TextRange.Text
+                if ($receipt.reopened_text -cne $operation.after) { throw 'Reopened text differs from requested edit.' }
+            }
         } finally { Release-Com $shape; Release-Com $slide }
         Observe-Page $operation.page 'edited-page.png'
     } else { throw 'Unknown host operation.' }

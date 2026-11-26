@@ -13,6 +13,7 @@ SYSTEM = SKILL_ROOT / "assets/design-system"
 KINDS = {"primitive", "component", "template", "template-design", "profile", "chart", "chart-vocabulary", "recipe", "icon", "grid-pattern"}
 STATUSES = {"high_level", "backend_only", "planned", "executable"}
 COMPONENT_RELATIONS = {
+    "exploded-layers": ["spatial-layering", "categorical", "轴测", "爆炸分层", "扇环", "侧壁"],
     "partition": ["part-to-whole", "组成", "比例"],
     "comparison": ["magnitude", "comparison", "比较"],
     "progress-ring": ["part-to-whole", "比例", "占比"],
@@ -87,7 +88,7 @@ def _records(template, *, include_icons=True):
                           "scope": "qualitative cycle; 3..6 measured thick arrows; not quantitative shares"}}}
         records.append(_record("component." + name, "component", definition["purpose"],
                                COMPONENT_RELATIONS.get(name, []), capacity=definition.get("capacity"),
-                               compiler_ref="scripts/presentation_topology.py" if name == "topology" else "scripts/presentation_composition.py", **visual))
+                               compiler_ref={"topology": "scripts/presentation_topology.py", "exploded-layers": "scripts/presentation_spatial.py"}.get(name, "scripts/presentation_composition.py"), **visual))
     if include_icons:
         from presentation_icons import icon_catalog
         icon_offset = 0

@@ -69,6 +69,25 @@ def resolve_text_style(tokens, role="body", style=None):
     return copy.deepcopy(result)
 
 
+def normalize_text_runs(runs):
+    """Normalize resolved runs in one stream, retaining each character's source.
+
+    CRLF becomes one LF even across empty/run boundaries; the LF belongs to
+    the CR's run. Lone CR becomes LF. Other characters and their run metadata
+    are unchanged, so measurement ranges and styled output share coordinates.
+    The input runs are only read, never rewritten.
+    """
+    characters, previous_cr = [], False
+    for run in runs:
+        for char in run["text"]:
+            if char == "\n" and previous_cr:
+                previous_cr = False
+                continue
+            previous_cr = char == "\r"
+            characters.append((run, "\n" if previous_cr else char))
+    return "".join(char for _, char in characters), characters
+
+
 def source_line_ranges(paragraph, lines):
     """Map normalized wrap results to the exact original character ranges."""
     ranges, cursor = [], 0

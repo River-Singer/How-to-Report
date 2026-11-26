@@ -10,7 +10,7 @@ import re
 from xml.etree import ElementTree as ET
 
 from report_ppt import SVG_NS, TemplateInputError
-from presentation_typography import ANCHORS, measure_text_block, resolve_text_style, source_line_ranges
+from presentation_typography import ANCHORS, measure_text_block, normalize_text_runs, resolve_text_style, source_line_ranges
 
 
 def runtime_helpers():
@@ -193,13 +193,15 @@ class SceneRenderer:
         if not runs or any(set(run)-{"text","weight","color"} for run in runs):
             raise TemplateInputError(f"{item['id']}: each text run supports text, weight and color")
         resolved_runs = [{**run, "text": self.resolve_text(run["text"], self.facts)} for run in runs]
-        value = "".join(run["text"] for run in resolved_runs).replace("\r\n", "\n").replace("\r", "\n")
+        value, char_styles = normalize_text_runs(resolved_runs)
         run_weights = [resolve_text_style(self.tokens, role, {"weight": run.get("weight", weight)})["weight"] for run in resolved_runs]
         try:
             layout = measure_text_block(value, content_width, {**style, "weight": max(run_weights)}, self.helpers)
         except ValueError as exc:
             raise TemplateInputError(f"{item['id']}: {exc}") from exc
         lines, widths, line_ranges = layout["lines"], layout["widths"], layout["ranges"]
+        if layout["text"] != value or len(lines) != len(line_ranges):
+            raise TemplateInputError(f"{item['id']}: measured text differs from the styled character stream")
         maximum_lines = item.get("max_lines")
         if maximum_lines is not None and (type(maximum_lines) is not int or maximum_lines < 1):
             raise TemplateInputError(f"{item['id']}: max_lines must be a positive integer")
@@ -222,11 +224,10 @@ class SceneRenderer:
             "data-htr-resolved-style": json.dumps(style, ensure_ascii=False)}
         attrs["{http://www.w3.org/XML/1998/namespace}space"] = "preserve"
         result = svg_node("text", attrs)
-        char_styles = []
-        for run in resolved_runs:
-            normalized = run["text"].replace("\r\n", "\n").replace("\r", "\n")
-            char_styles.extend((run, char) for char in normalized)
         for index, (line,(start,end)) in enumerate(zip(lines,line_ranges)):
+            fragment = char_styles[start:end]
+            if not 0 <= start <= end <= len(char_styles) or "".join(char for _, char in fragment) != line:
+                raise TemplateInputError(f"{item['id']}: measured text range differs from the styled characters")
             line_node = svg_node("tspan", {"x": tx, "y": content_y + layout["baselines"][index]}, result)
             if index and index in layout["paragraph_starts"]:
                 line_node.set("data-paragraph-space-before", str(style["paragraph_gap"]))
@@ -234,7 +235,6 @@ class SceneRenderer:
                 line_node.set("data-paragraph-line-break", "1")
             if not line:
                 continue
-            fragment = char_styles[start:end]
             current, buffer = None, ""
             for run, char in fragment:
                 signature = (str(resolve_text_style(self.tokens, role, {"weight": run.get("weight", weight)})["weight"]), self.color(run.get("color", style.get("color", "text"))))

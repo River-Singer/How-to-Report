@@ -28,7 +28,7 @@ Python接口：`bind_artifact(state, pptx_path, project_dir=compiled_project, ex
 
 ## 类型化PowerPoint证据
 
-`target_render`和`editability`的pass详情必须为JSON，schema为 `htr-host-evidence/0.1`。共同字段：
+`target_render`和`editability`的pass详情必须为JSON。版本与操作严格对应：`htr-host-evidence/0.1`支持全公开页target_render和`property=text`的editability；`htr-host-evidence/0.2`只支持`property=solid_fill_srgb`的editability。其他组合拒绝，接纳摘要返回实际输入schema，旧0.1摘要和scope保持原值。以下以0.1成图说明共同字段：
 
 ```json
 {
@@ -67,5 +67,9 @@ editability复用共同字段，kind改为editability，requested/succeeded/rend
 ```
 
 工具核原稿的精确可编辑文本对象before、独立保存副本的公开页与对象after、关闭重开的声明及实际页图。只能据此说明一次明确的原生文字修改/保存重开，不能推广为整稿任意结构均可编辑。保存副本不成为生产当前稿：Office可能重排原生ID，原作者、旧map和旧检查不能直接套到副本。视觉、内容、数据表达审核各自留下实际检查结果。
+
+0.2填充证据沿用共同字段，但operation的property为`solid_fill_srgb`，before/after为大写六位`RRGGBB`且必须不同，reopened使用`fill_srgb`字段代替text。另须提供`native_fill_reader: {"path": "实际读取helper.py", "sha256": "实际SHA256"}`，该附件与collector/wrapper/observation一样按真实字节读取并持续复核。采集器和接纳器独立核原稿与保存副本的唯一slide-local原生freeform、闭合可填充路径、显式不透明直接srgb及前后值；详细支持范围见[宿主观察](ppt-powerpoint-observation.md)。
+
+填充reopened的part与native ID必须与operation完全一致，不能把另一个实际存在且颜色相同的对象当作目标。公开页映射、隔离副本SHA、关闭重开和修改页PNG要求仍保留，摘要scope为`isolated-native-freeform-solid-fill-save-reopen`。它只接纳该对象存储的直接填充变化，不判最终像素、几何等价、整组件重排或业务交付。文字与填充有各自证据，不能把其中一个scope描述成两者都已测试；Controller检查种类和生产政策不因新增fill而改变。
 
 Pillow用于解码真实宿主页图，属于PPT运行依赖；此模块不进入独立BD发行。没有Office或相应真实结果时保留not_run，不能用单元测试的合成图片和声明作为用户成品检查。

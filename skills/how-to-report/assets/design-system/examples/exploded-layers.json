@@ -1,0 +1,97 @@
+{
+  "grid_request_version": "0.1",
+  "project_id": "synthetic-spatial-layers",
+  "revision": 1,
+  "brief": {
+    "purpose": "Synthetic engineering only; categorical layers are not measured shares"
+  },
+  "facts": {},
+  "sources": [],
+  "pages": [
+    {
+      "id": "spatial",
+      "title": "分层扇环：合成技术示例",
+      "job": "Check actual computed faces, visible anchors and editable screen labels.",
+      "source": "Synthetic engineering",
+      "patterns": [
+        "grid.G01"
+      ],
+      "groups": [
+        {
+          "id": "structure",
+          "role": "flow",
+          "blocks": [
+            {
+              "id": "layers",
+              "aspect_ratio": 2.05,
+              "element": {
+                "type": "component",
+                "component": "exploded-layers",
+                "encoding": "categorical",
+                "projection": "dimetric-2to1",
+                "radius": 40,
+                "inner_radius": 20,
+                "thickness": 8,
+                "explosion_gap": 24,
+                "angular_gap_degrees": 6,
+                "layers": [
+                  {
+                    "id": "base",
+                    "segments": [
+                      {
+                        "id": "s0",
+                        "label": "基础甲"
+                      },
+                      {
+                        "id": "s1",
+                        "label": "基础乙"
+                      },
+                      {
+                        "id": "s2",
+                        "label": "基础丙"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "middle",
+                    "segments": [
+                      {
+                        "id": "s0",
+                        "label": "协同甲"
+                      },
+                      {
+                        "id": "s1",
+                        "label": "协同乙"
+                      },
+                      {
+                        "id": "s2",
+                        "label": "协同丙"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "top",
+                    "segments": [
+                      {
+                        "id": "s0",
+                        "label": "交付甲"
+                      },
+                      {
+                        "id": "s1",
+                        "label": "交付乙"
+                      },
+                      {
+                        "id": "s2",
+                        "label": "交付丙"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

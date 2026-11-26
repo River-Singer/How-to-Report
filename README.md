@@ -14,6 +14,8 @@ How-to-Report 把汇报思考、PPT 制作和独立审查接成同一条工作�
 
 也可以先独立研究业务。[HTR内的Business Discovery](skills/how-to-report/knowledge/business-discovery/workflow.md) 以实践认识论、具体关系与历史条件理解业务，由 AI 自主选择调查和分析方法。默认向用户呈现本次分析路线：要形成哪些认识，它们如何前后依赖、并行、汇合，以及何处需要因新材料返回重研。暗线底稿保存每个环节的依据、所得、未知和修订，供需要时深入查看。路线由本次对象生成，不是固定流水线或事实—证据网络。哲学原理、分析方法、专业知识和本次背景各有责任；不按预写场景选择答案，也不启动后台 Agent。
 
+0.16.0工程候选补上跨富文本片段换行的字符与样式保真、固定视角的分层扇环组件，以及单个原生freeform的纯色编辑观察。三项实现已独立复核，打包、最终PPTX核验及真实PowerPoint文字/填充保存重开已通过；证据见[0.16.0验证记录](verification/0.16.0/README.md)，范围与commit节点见[PPT实施计划](docs/ppt-quality-development-plan.md)。
+
 0.15.0连接Run精确来源、注册计算制作、实际PPTX与宿主证据，并提供逐步登记和中断恢复。实现范围及实际检查见[0.15.0验证记录](verification/0.15.0/README.md)。BD延续0.14的单源概念索引、明确输入/产出的工作过程和只读上下文工具；详见[开发计划](docs/bd-development-plan.md)与[可选BD engine路径](docs/bd-engine-options.md)。
 
 [0.14.0验证记录](verification/0.14.0/README.md)保存BD模块化、独立发行及用户执行的冻结案例；[0.13.0候选说明](verification/0.13.0/README.md)和[0.12.0工程记录](verification/0.12.0/README.md)保留各自历史证据。工程通过不代表BD方法深度已获业务验收，也不替代模型行为验证。
@@ -225,6 +227,7 @@ git clone https://github.com/River-Singer/How-to-Report.git
 | 按容器计算rail / rule / bracket，显式row / column的sequence连接 | 顺序须由作者声明，端点须支持连接；没有任意连线避障、通用路径布尔、遮罩或完整CSS/Figma能力 |
 | `arrow-ring`厚弧闭环、3种注册成稿设计recipe | 厚弧闭环支持3–6个定性阶段，等角不表示数值占比；recipe有明确容量，不提供任意内容自动美化 |
 | 文字、形状、受支持原生图表/表格和图片导出 | 图表有原生Chart或可编辑形状等不同等级；截图内部不可逐字编辑 |
+| 0.16候选：`exploded-layers`分层扇环及受限改色观察 | 固定投影、2–4层、每层2–6个定性类别；等角不编码份额。改色仅限显式不透明sRGB的单个custom freeform；已通过限定对象的实际保存重开验证 |
 | 原生PPTX配置读取与重建、原生资产目录 | 原样重放不等于内容改变后的任意自动重排；不同渲染环境仍需对照 |
 | 内容占用、溢出和部分几何诊断 | 不是语义正确性或审美分数；铺满画面不能证明信息充分 |
 | 模板/数据/叙事/视觉的审查方法 | 只有真实执行的审阅才算证据，方法存在不等于每次已达标 |
@@ -233,7 +236,7 @@ git clone https://github.com/River-Singer/How-to-Report.git
 
 ## 开发与验证
 
-源码集中在 `skill-src/`，生成包在 `skills/`。改源码后统一构建，不手改生成包；业务材料与运行结果放在包外。
+源码集中在 `skill-src/`，生成包在 `skills/` 与 `business-discovery/`。改源码后统一构建，不手改生成包；业务材料与运行结果放在包外。
 
 ```bash
 python tools/package_skills.py build

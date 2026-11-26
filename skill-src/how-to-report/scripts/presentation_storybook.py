@@ -81,7 +81,7 @@ def _builtin_records(template):
         if record["kind"] == "component":
             record["label"] = {"topology": "拓扑结构", "paragraph-flow": "段落文档流", "partition": "整体构成",
                                "comparison": "基准比较", "evidence-map": "证据与解释", "progress-ring": "进度环形图",
-                               "source-region": "源锚点模块"}.get(record["id"].split(".", 1)[1], record["label"])
+                               "source-region": "源锚点模块", "exploded-layers": "分层扇环"}.get(record["id"].split(".", 1)[1], record["label"])
         if record["kind"] == "profile":
             from presentation_text_profile import describe_text_profile
             record.update(describe_text_profile(record["id"].split(".", 1)[1]))
@@ -170,9 +170,10 @@ def _add_invocation(record, *, template=DEFAULT_TEMPLATE):
             record["invocation"] = {"mode": "author", "request": read_json(SKILL_ROOT / variant_example["example_ref"])}
             record["preview_scope"] = "arrow-ring变体的实际合成示例；其他topology布局见组件合同，不表示数量占比"
             return
-        examples = record.get("contract", {}).get("examples", {})
-        if examples:
-            record["invocation"] = {"mode": "author", "request": _leaf_story(next(iter(examples.values())), record["label"])}
+        contract = record.get("contract", {})
+        example = contract.get("example") or next(iter(contract.get("examples", {}).values()), None)
+        if example:
+            record["invocation"] = {"mode": "author", "request": _leaf_story(example, record["label"])}
             record["preview_scope"] = "引擎计算的独立组件示例；示例不代表业务事实"
     elif kind == "icon":
         record["invocation"] = {"mode": "author", "asset_root": str(SKILL_ROOT),
