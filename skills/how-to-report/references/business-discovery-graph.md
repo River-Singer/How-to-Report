@@ -40,6 +40,8 @@
 
 `inquiry` 同样只属于 `obligation`。声明时须给出非空文本 `question`、`purpose`，以及 `status`、`priority`。`status` 接受 `identified/issued/answered/evidence_pending/resolved/unavailable/waived`；`priority` 接受 `critical/high/normal/low`。可选 `owner` 是非空责任方文本，`evidence_requirements` 是非空文本组成的数组，可以为空。它保存本次真实调查的问题及其意义，不是场景题库。
 
+针对已有判断的质疑可带 `inquiry.subject_refs`，每项指向一个确切的 claim 版本。以 `inquiry.response_refs` 标记实际收到的答复来源、产物或 finding，可用 locator 定位答复原句或附件段落。这两个可选字段一旦给出均须为非空、无重项的精确引用数组，条目须同时列入本义务的 uses。局部答复仍可处于 evidence_pending。反面证据沿 counter_refs 登记。补充答复追加义务修订，判断依据改变则追加主张修订并引用所采用的义务版本。只有依赖这个未知的主张范围会受影响。
+
 问题实际呈现给用户后才能记为 `issued`；得到回答不等于已经解决，记录 `resolved`、`unavailable` 或 `waived` 时应说明依据、边界或留下的风险。程序只验证这些声明的形状、枚举和已有精确引用，不能确认用户真的见过问题，也不能判断回答足够或问题确已解决。没有必须逐级经过的状态机，状态调整通过追加节点版本留下原因；调查状态不会改写语义证据状态或自动生成通过的 Check。
 
 `argumentation` 用于已经具备完整 `premises/conclusion_ref/warrant` 的节点；须给出非空 `scheme_id` 和由非空文本组成的 `critical_questions` 数组，可选非空 `qualifier` 及精确 `backing_refs` 数组。`scheme_id` 是开放的论证模式标识，程序不根据名称选择推理方法或证明它适用；关键质疑可为空，程序不预设条数，也不因填满就认定论证充分。`qualifier` 保存结论限定，`backing_refs` 保存推导根据的支撑，不能只把根据写成一个不受追踪的名称。

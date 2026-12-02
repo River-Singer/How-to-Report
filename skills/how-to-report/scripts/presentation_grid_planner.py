@@ -68,7 +68,7 @@ def grid_pattern_catalog(identifier=None):
         "request": "grid_request_version=0.1, project_id, pages, optional revision/brief/sources/facts/profile",
         "page": "id,title,patterns:[grid.ID,...],groups; optional job,notes,intent,source,bands",
         "group": "id,role (flow|peer|primary|supporting|lead),blocks; optional metadata/source_ref/content_ref/relation_ref",
-        "block": "id and exactly one of element or layout; element is a normal geometry-free payload; layout is a normal row/column/grid subtree without its root id; optional aspect_ratio for element blocks,metadata/source_ref/content_ref/relation_ref",
+        "block": "id and exactly one of element or layout; element is a normal geometry-free payload; layout is a normal row/column/grid/overlay subtree without its root id; optional aspect_ratio for element blocks,metadata/source_ref/content_ref/relation_ref",
         "sizing": "text measured at actual width; explicit aspect_ratio takes precedence for non-text; registered intrinsic components otherwise measure content; remaining components/image/chart/shape require aspect_ratio",
         "registered_charts": "element type=chart, asset=chart.ID, data and options use the existing chart-assets contract unchanged; aspect_ratio allocates its box",
         "bands": "G10 only: list of consecutive arrays of group IDs; every group exactly once in original order",
@@ -127,16 +127,19 @@ def _size_leaf(node, *, nested=False):
 
 def _block_tree(block):
     """Use the existing layout vocabulary for bounded local mixed-content groups."""
-    _keys(block, {"id", "element", "layout", "aspect_ratio"} | REFERENCES, "block")
+    _keys(block, {"id", "element", "layout", "aspect_ratio", "max_width", "min_width", "min_height"} | REFERENCES, "block")
     bid = _id(block.get("id"), "block.id")
     if ("element" in block) == ("layout" in block):
         raise TemplateInputError(f"{bid}: block requires exactly one of element or layout")
+    if {"max_width", "min_width", "min_height"} & block.keys() and ("element" not in block or not isinstance(block["element"], dict)
+                                 or block["element"].get("type") not in ("chart", "component", "image")):
+        raise TemplateInputError(f"{bid}: width/height limits on blocks require an image, chart or component")
     if "element" in block:
         node = {**block, "type": "leaf"}
     else:
         subtree = block["layout"]
-        if not isinstance(subtree, dict) or not isinstance(subtree.get("type"), str) or subtree["type"] not in {"row", "column", "grid"}:
-            raise TemplateInputError(f"{bid}: block.layout requires a row/column/grid subtree")
+        if not isinstance(subtree, dict) or not isinstance(subtree.get("type"), str) or subtree["type"] not in {"row", "column", "grid", "overlay"}:
+            raise TemplateInputError(f"{bid}: block.layout requires a row/column/grid/overlay subtree")
         if "id" in subtree or "aspect_ratio" in block:
             raise TemplateInputError(f"{bid}: block.layout root ID is assigned from the block; aspect_ratio belongs to leaves")
         node = {**subtree, "id": bid,
@@ -156,8 +159,8 @@ def _block_tree(block):
             if "children" in child:
                 raise TemplateInputError(f"{bid}: nested leaf cannot have children")
         else:
-            if not isinstance(child.get("type"), str) or child["type"] not in {"row", "column", "grid"}:
-                raise TemplateInputError(f"{bid}: nested layout requires row/column/grid/leaf nodes")
+            if not isinstance(child.get("type"), str) or child["type"] not in {"row", "column", "grid", "overlay"}:
+                raise TemplateInputError(f"{bid}: nested layout requires row/column/grid/overlay/leaf nodes")
             children = child.get("children")
             if not isinstance(children, list):
                 raise TemplateInputError(f"{bid}: nested container requires children")

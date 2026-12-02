@@ -1,0 +1,78 @@
+# 将 BD 的问题、答复和复审交接给 HTR
+
+用 [report_handoff.py](../scripts/report_handoff.py) 把一项具体调查交给专业分析，再把答复送回原问题。业务判断、义务和修订保存在同一个 Run 的 semantic 中。消息登记为该 Run 的 Artifact。可按 [BD 工作合同](../knowledge/business-discovery/contracts/bd-htr-context-handoff.md)理解角色，按[只读论证复审](../knowledge/business-discovery/tools/discovery-review.md)回看业务判断的证据与变化。
+
+## 发出第一项调查
+
+在已安装的 HTR 目录下执行。将 RUN 换成实际 Run 路径，message.json 放在工作目录中。先用 baseline 取得 run_id 及基线的三个值，用 contract challenge 取得可编辑的完整样例，替换示例 ID、引用、范围和问题。
+
+~~~text
+python scripts/report_handoff.py baseline RUN
+python scripts/report_handoff.py contract challenge
+python scripts/report_handoff.py check RUN --input message.json
+python scripts/report_handoff.py record RUN --input message.json
+~~~
+
+下例的 claim 和 obligation 需已在 Run 登记。subject_refs 表达正在讨论什么，proof_refs 表达需要证明什么。source_refs 的 locator 标出正文位置，调查尚未取得材料时可以是空数组。
+
+~~~json
+{
+  "protocol": "bd-htr-handoff/1",
+  "type": "challenge",
+  "message_id": "time-savings-01",
+  "run_id": "pilot",
+  "baseline": {
+    "run_record_sha256": "<取自当前 baseline>",
+    "inputs_sha256": "<取自当前 baseline>",
+    "semantic_ref": "<取自当前 baseline>"
+  },
+  "subject_refs": [{"id": "claim-pilot", "revision": 1}],
+  "proof_refs": [{"id": "obligation-benefit", "revision": 1}],
+  "source_refs": [],
+  "scope": "A组，本季度，以实际支出计",
+  "reply_to": null,
+  "payload": {
+    "question": "工时下降后，哪项实际支出发生了变化？",
+    "decision_impact": "决定是否将试点收益用于支持全面投资",
+    "success_condition": "同一期间和主体的工作量可以追到相应支出",
+    "acceptable_evidence": ["试点前后的支出明细、岗位或合同安排"],
+    "disconfirming_evidence": ["支出仍固定或新增复核成本抵消了节约"],
+    "resolved_parts": ["业务已确认试点时间"],
+    "reopen_reason": null
+  }
+}
+~~~
+
+check 只读，record 沿 [Run 版本写入器](../scripts/report_versions.py)登记原始消息字节，返回 artifact_ref。在这个例子中是 handoff-time-savings-01@1。写入只记录消息及其精确依赖，不选定版本，不创建 Check，也不改变 semantic 中的任何判断。
+
+## 接回专业答复
+
+分别用 contract work_order、contract answer、contract review 和 contract audit 取得各自的完整 JSON。每封新消息使用新的 message_id 和当前 baseline。reply_to 复制上一封相关消息返回的 artifact_ref。其 scope 须一致，subject_refs 与 proof_refs 可以取父消息的子集。一个问题可拆成若干专业工作单或局部答复。另一项调查即使文字近似，也需引用它自己的消息和义务。变更决策范围时从新的 challenge 开始。
+
+| 消息 | 回复对象 | 应由作者形成的内容 |
+|---|---|---|
+| challenge | 首次为 null，重开时指向 review | 问题、决策影响、检验标准、可接受的支持与反证。重开要说明理由。 |
+| work_order | challenge | 单一目标、专业方法及适用理由、缺失条件、最小上下文、权限、预算、交付合同和隔离记录。message_id 是工作单身份。顶层 source_refs 是允许读取的来源，subject_refs 和 proof_refs 是允许使用的认识对象。 |
+| answer | challenge 或该 challenge 的 work_order | 对每个 obligation_ref 单列回答状态、信息性质、依据和推导。method_execution 交代实际使用的输入、执行过程、已满足或缺失的前提。保留假设、反例、计算、未知、限制与实际提问。各证据 locator 必须出自本封 source_refs。 |
+| review | answer | 对纳入本次复审的每个义务给出处置和理由，点明过度声称、新问题与下一步。收窄投资判断时，另沿 semantic 提交流程追加主张版本，引用实际采用的答复或义务版本。 |
+| audit | review | 已实际独立执行时给出宿主回执、原始来源、方法与计算复核、发现和有范围的 Check。尚未执行用 not_run。 |
+
+例如本季度只发现工时减少，尚未发现人工支出降低，answer 可将信息记为 estimate、状态记为 partially_answered，引用工时表的具体行。review 可保留节时结论，把现金兑现义务记为 open，向实际掌握岗位或合同调整的人取证。某组支出未改变属于有来源的观察，在其范围内可能构成对降本主张的反证。
+
+回复专业工单的 answer，其全部 source_refs 须位于该工单声明的 source_refs 内，逐项核对 ID、revision 与 locator。新增来源或要读取同一文件的其他位置时，Parent 应核实已有授权，另发包含所需范围的工单。直接回答 challenge 时，Parent 可以纳入已获授权的新材料。
+
+## 执行回执与版本
+
+专业工作单适用于需要独立完成的专业判断、取证、计算或交叉复核。Parent 先查现有资料，再决定是否需要派发。用户独有的事实或取舍须由用户回答。工作单列出允许的工具和具体来源，Worker 只能向自己的产物区写入。消息检查与登记由 Parent 执行。真实工具权限、隔离和派发由宿主提供。
+
+work_order 中的 isolation 可声明 instruction_only 或 unavailable。声明 verified、或在 audit 中记录已执行的结果，需要宿主产生并通过既有 Artifact 登记的本地回执。其 protocol 为 bd-htr-execution/1，purpose 为 specialist 或 audit，包含 run_id、本次 message_id、target_ref（被回复的 challenge 或 review）、scope、不同的 host_context_id 与 worker_context_id。
+
+controls 分 conversation、peer、memory、write、tools_sources 五项记录。例如一项可以写成 `{"status":"verified","mechanism":"宿主以独立会话启动审阅者","evidence_ref":{"id":"host-log","revision":1,"locator":"session-start 事件 34"}}`。每项 status 分别取 verified、instruction_only 或 unavailable，mechanism 说明实际措施或缺失的保证。verified 需要独立于回执、具备内容哈希的本地 Source 或 Artifact，并能定位其中的执行证据。其他状态可用 null。整体 verified 与审计通过要求五项均有相应证据。验证器检查结构、引用、范围和字节，宿主对执行记录的真实性负责。
+
+audit 的 pass 和 pass_with_conditions 还须在相同 scope 有覆盖每个 subject 精确版本的通过 Check、可定位的来源和方法审查，存在同范围未通过 Check 会拒收通过结论。条件通过另需列明条件。审计消息记录已发生的审查，不产生新 Check 或业务批准。
+
+实际执行审计的宿主回执另含 audit 对象。它记录审阅者返回的 subject_refs、proof_refs、source_refs（含 locator）、check_ids、result、method_review、calculation_review、findings 和 conditions。Parent 转交时须保留该范围、结论、意见和条件。可用登记好的回执校对转述内容，源记录的真实性由提供回执的宿主负责。
+
+同一 Run 中已成功登记的同一 message_id 和相同字节可安全重试。相同 ID 换内容会被拒绝。已有新证据或输入指纹改变时，先重新读取当前 Run，对照前后变化，再生成新消息。跨 Run 交接需要使用实际目标 Run 中已登记的对象和新的调查关系。
+
+重试得到 already_registered 与 historical_registration_only，只证明原消息字节已登记。要对当前输入形成新判断，应使用新基线和新消息 ID。

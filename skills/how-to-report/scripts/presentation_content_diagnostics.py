@@ -8,10 +8,11 @@ from __future__ import annotations
 from collections import Counter
 import json
 import math
+import re
 import xml.etree.ElementTree as ET
 
 
-VERSION = "0.3"
+VERSION = "0.4"
 INTENTS = {"cover", "section", "summary", "analysis", "comparison", "process",
            "architecture", "decision", "appendix", "demo"}
 SPARSE_REVIEW_INTENTS = {"analysis", "comparison", "decision"}
@@ -250,7 +251,8 @@ def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurem
                 "estimated_content_fraction": None, "estimated_blank_fraction": None,
                 "unknown_visual_ids": [page["id"]]}
     measurements = measurements if measurements is not None else _MeasurementSession()
-    svg_index = {node.get("id"): node for node in ET.fromstring(rendered_svg).iter() if node.get("id")} if rendered_svg else {}
+    svg_root = ET.fromstring(rendered_svg) if isinstance(rendered_svg, (str, bytes)) else rendered_svg
+    svg_index = {node.get("id"): node for node in svg_root.iter() if node.get("id")} if svg_root is not None else {}
     allocated, content, unknown, chart_observations = [], [], [], []
     allocations, text_rectangles, chart_rectangles, topology_rectangles = [], [], [], []
     text_index = {text["id"]: text for text in texts}
@@ -339,9 +341,182 @@ def _records(chart):
     return 0
 
 
+def _svg_complexity(root):
+    """Summarize emitted marks and text runs without expanding media or remeasuring fonts."""
+    from presentation_measurement import _styles
+
+    marks, commands, colors, sizes, weights, roles = (Counter() for _ in range(6))
+    lines = []
+    max_depth = connectors = media = effect_nodes = bold_runs = 0
+    paint_tags = {"rect", "circle", "ellipse", "path", "line", "polyline", "polygon", "text", "image", "use"}
+
+    def transparent(value):
+        value = str(value).strip()
+        return value.lower() in {"none", "transparent"} or bool(re.fullmatch(r"[+-]?(?:0+(?:\.0*)?|\.0+)%?", value))
+
+    def style_for(node, inherited):
+        style = _styles(node, inherited)
+        if style.get("display") == "none" or style.get("visibility") in {"hidden", "collapse"} or transparent(style.get("opacity", 1)):
+            return None
+        return style
+
+    def paint(style, field, default):
+        value = style.get(field, default)
+        if transparent(style.get(field + "-opacity", 1)) or transparent(value):
+            return None
+        return value.lower()
+
+    def text_run(value, style):
+        nonlocal bold_runs
+        if value and value.strip() and paint(style, "fill", "black"):
+            lines[-1] += len(value)
+            colors[paint(style, "fill", "black")] += 1
+            sizes[style.get("font-size", "16")] += 1
+            weight = style.get("font-weight", "400")
+            weights[weight] += 1
+            if weight in {"bold", "bolder"} or weight.isdigit() and int(weight) >= 600:
+                bold_runs += 1
+
+    def spans(node, style):
+        text_run(node.text, style)
+        for child in node:
+            if child.tag.rsplit("}", 1)[-1] == "tspan":
+                child_style = style_for(child, style)
+                if child_style is not None:
+                    if any(key in child.attrib for key in ("y", "dy")):
+                        lines.append(0)
+                    spans(child, child_style)
+            text_run(child.tail, style)
+
+    def visit(node, inherited, depth):
+        nonlocal max_depth, connectors, media, effect_nodes
+        tag = node.tag.rsplit("}", 1)[-1]
+        if node.get("data-pptx-layer") == "master" or node.get("id") in {"engine-background", "page-background"}:
+            return
+        style = style_for(node, inherited)
+        if style is None:
+            return
+        if any(style.get(k, "none") != "none" for k in ("filter", "mask", "clip-path")):
+            effect_nodes += 1
+        if tag in {"svg", "g", "a"}:
+            depth += tag == "g"
+            max_depth = max(depth, max_depth)
+            for child in node:
+                visit(child, style, depth)
+            return
+        if tag not in paint_tags:
+            return
+        if tag == "text":
+            start = len(lines)
+            lines.append(0)
+            spans(node, style)
+            if not any(lines[start:]):
+                return
+            role = node.get("data-htr-text-role")
+            if role:
+                roles[role] += 1
+        elif tag in {"image", "use"}:
+            media += 1
+        else:
+            fill = None if tag == "line" else paint(style, "fill", "black")
+            stroke = paint(style, "stroke", "none")
+            if transparent(style.get("stroke-width", "1")):
+                stroke = None
+            if not fill and not stroke:
+                return
+            colors.update(color for color in (fill, stroke) if color)
+            if tag == "path":
+                commands.update(re.findall("[MLHVCSQTAZ]", node.get("d", "").upper()))
+        marks[tag] += 1
+        connectors += node.get("data-pptx-object") == "connector"
+
+    visit(root, {}, 0)
+    lengths = [n for n in lines if n]
+    return {"marks": dict(marks), "path_commands": dict(commands), "max_group_depth": max_depth,
+            "connector_marks": connectors, "opaque_interiors": media, "effect_nodes": effect_nodes,
+            "text_lines": len(lengths), "text_characters": sum(lengths),
+            "max_line_characters": max(lengths, default=0), "line_length_histogram": dict(sorted(Counter(lengths).items())),
+            "text_role_counts": dict(roles), "paint_use_counts": dict(colors), "font_size_run_counts": dict(sizes),
+            "font_weight_run_counts": dict(weights), "emphasized_weight_runs": bold_runs}
+
+
+def _complexity_profile(page, scene, svg, layout_report, observations, occupancy, canvas):
+    """Keep the seven observations separate and identify the evidence surface of each."""
+    from presentation_measurement import _paint_candidates
+
+    svg_metrics = _svg_complexity(svg) if svg is not None else {}
+    scene_kinds = Counter()
+    atoms = []
+    def frames(items):
+        for item in items:
+            if item.get("opacity") == 0:
+                continue
+            kind = item["type"]
+            scene_kinds[kind] += 1
+            if kind == "group":
+                frames(item.get("children", []))
+            elif "frame" in item:
+                x, y, w, h = item["frame"]
+                box = _clip(_rotated_bounds(item["frame"], item.get("rotation", 0), (x+w/2, y+h/2)), canvas)
+                if box[2] and box[3]:
+                    atoms.append({"id": item["id"], "order": len(atoms), "bounds": box})
+    frame_overlap = None
+    if scene is not None:
+        frames(scene.get("elements", []))
+        pairs, stats = _paint_candidates(atoms)
+        samples = []
+        for below, above_list in pairs.items():
+            for above in above_list[:16-len(samples)]:
+                samples.append({"below": atoms[below]["id"], "above": atoms[above]["id"]})
+            if len(samples) == 16:
+                break
+        frame_overlap = {"measured_leaf_frames": len(atoms), **stats, "examples": samples,
+                         "scope": "Clipped expanded leaf frame intersections in paint order. A frame can contain blank space; pixel visibility is unmeasured."}
+    nodes = (layout_report or {}).get("nodes")
+    wireframe = (layout_report or {}).get("wireframe") or {}
+    db = page.get("design_brief") or {}
+    svg_status = "observed_svg" if svg is not None else "unavailable"
+    line_centres = Counter()
+    for text in observations.get("text_regions", []):
+        for line_box in text["line_rectangles"]:
+            x, y, w, h = _clip(line_box, canvas)
+            if w and h:
+                row = "top" if y + h / 2 < canvas[1] / 2 else "bottom"
+                col = "left" if x + w / 2 < canvas[0] / 2 else "right"
+                line_centres[f"{row}_{col}"] += 1
+    return {
+        "version": "0.1",
+        "element_count": {"status": svg_status, "expanded_scene_types": dict(scene_kinds) if scene is not None else None,
+            "svg_marks_by_tag": svg_metrics.get("marks"), "explicit_path_command_letters": svg_metrics.get("path_commands"),
+            "unexpanded_images_or_uses": svg_metrics.get("opaque_interiors"), "effect_nodes": svg_metrics.get("effect_nodes"),
+            "scope": "Emitted slide marks before clipping and compositing; source geometry/command counts describe editing structure. Media interiors and implicit path operations are unmeasured."},
+        "relation_complexity": {"status": "observed" if scene is not None or svg is not None else "unavailable",
+            "rendered_connector_marks": svg_metrics.get("connector_marks"),
+            "topologies": [{k: topo[k] for k in ("id", "node_count", "edge_count")} for topo in observations.get("topologies", [])] if scene is not None else None,
+            "wireframe_declared_relations": len(wireframe["relationships"]) if "relationships" in wireframe else None},
+        "text_density": {"status": svg_status, **{k: svg_metrics.get(k) for k in
+            ("text_lines", "text_characters", "max_line_characters", "line_length_histogram", "text_role_counts")},
+            "scene_text_line_region_fraction": occupancy.get("estimated_text_line_fraction"),
+            "scene_line_centres_by_canvas_quadrant": dict(line_centres) if scene is not None else None,
+            "scope": "SVG nonblank lines (positioned tspan baselines), Unicode code points and author text roles. Media interiors excluded. Region coverage uses measured scene text only."},
+        "contrast_structure": {"status": svg_status, **{k: svg_metrics.get(k) for k in
+            ("paint_use_counts", "font_size_run_counts", "font_weight_run_counts", "emphasized_weight_runs")},
+            "scope": "Fill/stroke occurrences and text run styles in rendered markup. Frequency does not establish perceived emphasis, pixel contrast or reader attention."},
+        "spatial_depth": {"status": "observed" if scene is not None or svg is not None else "unavailable",
+            "svg_group_depth": svg_metrics.get("max_group_depth"), "frame_overlap": frame_overlap,
+            "paint_scopes": [{"node_id": n["node_id"], "type": n["type"], "child_order": n["child_order"], "paint_order": n["paint_order"]}
+                             for n in nodes if "paint_order" in n] if nodes is not None else None},
+        "motion_complexity": {"status": "not_assessed", "reason": "Static build diagnostics do not inspect PowerPoint timing or transitions."},
+        "semantic_complexity": {"status": "not_assessed", "declared_job": page.get("job"),
+            "declared_message_count": len(db["messages"]) if "messages" in db else None,
+            "declared_relationship_ids": db.get("relationship_ids"),
+            "reason": "Declared tasks and relationships do not measure audience comprehension or cognitive load."}}
+
+
 def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendered_svg=None):
     """Inspect an already expanded, successfully rendered scene without edits."""
     validate_page_intent(page)
+    svg_root = ET.fromstring(rendered_svg) if rendered_svg else None
     facts = facts or {}
     canvas = (tokens["canvas"]["width"], tokens["canvas"]["height"])
     area = canvas[0] * canvas[1]
@@ -361,7 +536,8 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
     if scene is None:
         result.update(status="not_assessable", review_required=True)
         result["observations"] = {"reason": "This page has no expanded scene available; source/template interiors are not estimated from a container."}
-        result["occupancy"] = _occupancy(page, scene, [], canvas, layout_report, rendered_svg)
+        result["occupancy"] = _occupancy(page, scene, [], canvas, layout_report, svg_root)
+        result["visual_complexity_profile"] = _complexity_profile(page, scene, svg_root, layout_report, result["observations"], result["occupancy"], canvas)
         return result
 
     from presentation_document import resolve_value
@@ -410,8 +586,9 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
         "data_visualizations": charts, "supplied_data_record_count": sum(c["supplied_record_count"] for c in charts),
         "images": images, "topologies": topologies, "excluded_invisible_or_declared_decorative": skipped,
         "excluded_geometry": "unlabelled shapes, connector paths, container backgrounds and chart frames are not counted as text content"}
-    occupancy = _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurements)
+    occupancy = _occupancy(page, scene, texts, canvas, layout_report, svg_root, measurements)
     result["occupancy"] = occupancy
+    result["visual_complexity_profile"] = _complexity_profile(page, scene, svg_root, layout_report, result["observations"], occupancy, canvas)
     if occupancy["status"] == "partial":
         warn("measurement_incomplete", occupancy["unknown_visual_ids"],
              "Some visible data-visualization or image interiors are not supported by the footprint estimator; total content/blank fractions remain unknown.",

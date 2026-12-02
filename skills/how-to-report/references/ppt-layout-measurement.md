@@ -26,7 +26,7 @@ python scripts/report_engine.py build --input assets/design-system/examples/layo
 
 独立算例：两个100×80、150×40矩形，各margin4，容器padding12、gap8，行向占用298×112，列向占用182×168。此算例说明容量，不是推荐幻灯片的业务布局。
 
-边界：不支持负margin、margin折叠、absolute/overlay布局。直接`uniform_components`或`columns.auto_fit="content"`子项暂不允许margin；用父padding/gap或显式轨道。绘制层叠由已有scene/组件树序实现，不隐式加入流式margin。
+边界：不支持负margin、margin折叠、absolute定位。直接`uniform_components`或`columns.auto_fit="content"`子项暂不允许margin；用父padding/gap或显式轨道。overlay 中每个子项的 margin 计入自己的外框。共享区域在两个轴上分别取最大外框尺寸，加上父 padding。节点报告保留 child_order 与实际 paint_order；SVG 层序逐对象见 layers.atoms。
 
 `measurement.flow.nodes`逐项保存`frame`内容框、`outer_frame`外框、margin、有效padding、实测文本行数、组件内在尺寸、grid_cell及来源路径。`required/available/slack`说明当前求解分配下的流式占用；grow/justify可能使用剩余空间，所以它不是全局最小内容宽高。`minimum_accepted_height`是当前求解器的下限，不能直接宣称最少页数。模板/旧recipe没有持久flow树时，流式所需宽高为null并解释原因；仍测量实际绘图层。
 

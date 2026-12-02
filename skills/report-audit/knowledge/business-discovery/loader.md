@@ -41,6 +41,8 @@ context在上述知识之外，给出Run当前context/focus/next及显式--ref�
 
 ## 状态与证据的责任
 
+产品论证、方法选择和面向受众的复读分别可以独立加载。例如 `load --id product-discovery-contract`、`load --id domain-reasoning`、`load --id operator-stakeholder-viewpoint-review` 各自输出完整正文和所需前提。组合超过预算时分次取得，再沿当前主张关联各次输出。`tool-discovery-review` 可单独查阅 CLI 范围，精确调查依据见[论证复审](tools/discovery-review.md)。
+
 认知state由[状态CLI](../../references/business-discovery-state.md)提交，context命令只读。投影中的重点仍来自显式前沿，不由模型自动评出“最重要事实”。先沿记录的条件、反证和来源定位取得必要材料；不要把投影中没有的对象解释为不存在。
 
 新的资料、概念解释或任务目标改变后，沿真实认识修订原Run，再重新投影。输出包不是第二份事实库，不能在其中修改结论却保留旧权威状态。重要推断需要具体资料作为依据，知识正文与业务来源的用途分别记录。路径、字节和依赖检查只验证工程一致性，不能判定原理理解、材料真实性或推理充分。

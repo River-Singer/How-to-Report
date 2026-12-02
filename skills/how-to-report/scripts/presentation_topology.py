@@ -509,6 +509,9 @@ class _Topology:
                 return
             if isinstance(current.get("id"),str):
                 current["id"]=self.cid("interior--"+current["id"])
+            if isinstance(current.get("paint_order"), list):
+                current["paint_order"] = [self.cid("interior--"+key) if isinstance(key, str) else key
+                                          for key in current["paint_order"]]
             for child in current.get("children",[]):
                 prefix(child)
         prefix(node)

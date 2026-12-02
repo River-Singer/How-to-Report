@@ -55,7 +55,7 @@ def validate_record(validator, node, identity, where):
             validator.error(place, "expected an exact reference")
         return validator.reference(ref, place)
 
-    def inputs(refs, place, nonempty=False):
+    def inputs(refs, place, nonempty=False, kinds=None):
         values = validator.array(refs, place)
         if nonempty and not values:
             validator.error(place, "at least one reference is required")
@@ -69,6 +69,8 @@ def validate_record(validator, node, identity, where):
                     validator.error(place, "record cannot use itself as an input")
                 if target not in uses:
                     validator.error(place, "record input must be declared in node uses")
+                if kinds and target in validator.objects and validator.kinds.get(target[0]) not in kinds:
+                    validator.error(place, "expected a reference to " + " or ".join(sorted(kinds)))
                 seen.add(target)
 
     for field in INPUT_FIELDS:
@@ -129,10 +131,11 @@ def validate_record(validator, node, identity, where):
         if "inquiry" in record:
             inquiry = record["inquiry"]
             place = loc + ".inquiry"
-            allowed_inquiry = {"question", "purpose", "status", "priority", "owner", "evidence_requirements"}
+            allowed_inquiry = {"question", "purpose", "status", "priority", "owner", "evidence_requirements",
+                               "subject_refs", "response_refs"}
             required_inquiry = {"question", "purpose", "status", "priority"}
             if not isinstance(inquiry, dict) or set(inquiry) - allowed_inquiry or not required_inquiry <= set(inquiry):
-                validator.error(place, "expected question, purpose, status and priority; owner/evidence_requirements optional")
+                validator.error(place, "expected question, purpose, status and priority with supported inquiry fields")
             else:
                 for field in ("question", "purpose"):
                     validator.string(inquiry[field], place + "." + field)
@@ -141,6 +144,11 @@ def validate_record(validator, node, identity, where):
                 validator.enum(inquiry["priority"], {"critical", "high", "normal", "low"}, place + ".priority")
                 if "owner" in inquiry:
                     validator.string(inquiry["owner"], place + ".owner")
+                if "subject_refs" in inquiry:
+                    inputs(inquiry["subject_refs"], place + ".subject_refs", nonempty=True, kinds={"semantic:claim"})
+                if "response_refs" in inquiry:
+                    inputs(inquiry["response_refs"], place + ".response_refs", nonempty=True,
+                           kinds={"source", "artifact", "semantic:finding"})
                 if "evidence_requirements" in inquiry:
                     requirements = validator.array(inquiry["evidence_requirements"], place + ".evidence_requirements")
                     for index, item in enumerate(requirements):
@@ -175,6 +183,8 @@ def record_refs(record):
     result = [r for field in INPUT_FIELDS for r in record.get(field, [])]
     result += record.get("premises", {}).get("refs", [])
     result += record.get("argumentation", {}).get("backing_refs", [])
+    inquiry = record.get("inquiry", {})
+    result += [r for field in ("subject_refs", "response_refs") for r in inquiry.get(field, [])]
     if "conclusion_ref" in record:
         result.append(record["conclusion_ref"])
     if "relation" in record:
@@ -182,7 +192,7 @@ def record_refs(record):
     return result
 
 
-def project(run, semantic, objects=None):
+def project(run, semantic, objects=None, *, roots=None):
     """Exact frontier closure, including declared conditions and objections."""
     objects = objects or {key(n): n for n in [*run["sources"], *run["artifacts"], *semantic["nodes"]]}
     domains = {key(n): "asset" for n in [*run["sources"], *run["artifacts"]]}
@@ -191,7 +201,8 @@ def project(run, semantic, objects=None):
     # Asset metadata may contain arbitrary same-named fields; it is not a node.
     domains.update({identity: "task" for identity in objects if identity not in domains})
     bd = semantic.get("bd", {})
-    roots = [key(r) for r in [bd.get("context_ref"), *bd.get("focus_refs", []), *bd.get("next_refs", [])] if r]
+    if roots is None:
+        roots = [key(r) for r in [bd.get("context_ref"), *bd.get("focus_refs", []), *bd.get("next_refs", [])] if r]
     queue, selected = deque(roots), {}
     while queue:
         identity = queue.popleft()
@@ -232,6 +243,10 @@ def project(run, semantic, objects=None):
             edges.add((identity, key(relation["to_ref"]), relation["type"], "semantic"))
         for ref in record.get("argumentation", {}).get("backing_refs", []):
             edges.add((key(ref), identity, "推导根据的支撑", "semantic"))
+        inquiry = record.get("inquiry", {})
+        for field, label in (("subject_refs", "受质疑的主张"), ("response_refs", "实际答复")):
+            for ref in inquiry.get(field, []):
+                edges.add((key(ref), identity, label, "semantic"))
     semantic_pairs = {frozenset((a, b)) for a, b, _, kind in edges if kind == "semantic"}
     visible = [edge for edge in edges if edge[3] != "dependency" or frozenset(edge[:2]) not in semantic_pairs]
     return {"objects": dict(sorted(selected.items())), "roots": roots, "edges": sorted(visible),
@@ -531,6 +546,8 @@ def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None
                 readable += '<p><strong>回答责任方：</strong>' + escape(inquiry["owner"]) + '</p>'
             if inquiry.get("evidence_requirements"):
                 readable += '<p><strong>期望材料：</strong>' + escape("；".join(inquiry["evidence_requirements"])) + '</p>'
+            readable += referenced("受质疑的主张版本", inquiry.get("subject_refs", []))
+            readable += referenced("实际答复依据", inquiry.get("response_refs", []))
         if "argumentation" in record:
             argumentation = record["argumentation"]
             readable += '<p><strong>论证模式：</strong>' + escape(argumentation.get("scheme_id", "")) + '</p>'

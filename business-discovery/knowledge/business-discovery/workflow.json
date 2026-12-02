@@ -1,5 +1,5 @@
 {
-  "workflow_version": "0.2",
+  "workflow_version": "0.3",
   "kind": "descriptive_cognitive_work_contract",
   "title": "Business Discovery认识活动合同",
   "authority": "workflow.md",
@@ -12,26 +12,38 @@
       "inputs": [
         "当前有效请求与已给材料",
         "既有Run精确前沿及已解决问题",
-        "已有授权和本次判断责任"
+        "已有授权和本次判断责任",
+        "当前有效请求、已给材料与本次沟通目标",
+        "既有Run精确前沿、已解决问题与授权",
+        "本场主要听众及其已确认的决策/责任框架（若有）"
       ],
       "outputs": [
         "当前对象/目标/范围",
         "可继承的认识与重要未知",
         "初步分析路线及必要澄清",
         "明确的决策目标/顶层主张（若任务涉及决策）",
-        "从目标反向推导的候选证明义务"
+        "从目标反向推导的候选证明义务",
+        "当前对象、范围和本次希望支持的判断/行动",
+        "可继承的认识、材料和关键未知",
+        "初步可选择的认知活动与知识资源"
       ],
       "review_responsibilities": [
         "区分用户既定目标与分析建议",
         "检查初始方案是否遮住实际活动",
         "恢复依据当前指针而非最大版本",
-        "不能默认用户初始表述或材料清单已覆盖全部证明责任"
+        "不能默认用户初始表述或材料清单已覆盖全部证明责任",
+        "区分用户既定目标、材料中的主张和分析者建议",
+        "局部编辑不强制执行完整汇报审查",
+        "完整汇报不把用户材料当作完整现实",
+        "不把岗位标签直接推断为KPI、性格或偏好",
+        "保留模型自主选择认知路径的空间"
       ],
       "method_resources": [
         "workflow.md",
         "methods/problem-formation.md",
         "contracts/cognitive-quality-contract.md",
-        "contracts/proof-obligation-and-backward-reasoning.md"
+        "contracts/proof-obligation-and-backward-reasoning.md",
+        "reporting/context-discovery.md"
       ],
       "state_mapping": [
         "bd.context_ref",
@@ -45,23 +57,35 @@
       "title": "对象与问题形成",
       "inputs": [
         "现实活动及来源材料",
-        "各主体的现象陈述与既有解释"
+        "各主体的现象陈述与既有解释",
+        "已重建来源与条件的材料事实",
+        "用户初始问题、异常、差异、冲突和受影响主体"
       ],
       "outputs": [
         "概念和边界的当前规定",
         "有来源与条件的现象",
         "尚待解释的具体关系",
-        "待证明命题、关键未知及可能击败主张的条件"
+        "待证明命题、关键未知及可能击败主张的条件",
+        "问题症状与值得解释的差异",
+        "多个有依据的候选问题框架",
+        "边界、遗漏主体和相关后果"
       ],
       "review_responsibilities": [
         "遗漏的主体、活动及后果",
         "表征是否预设原因或方案",
         "当前边界是否截断关键关系",
-        "分别审查本次主张的必要条件，不能从局部事实直接推出整体结论"
+        "分别审查本次主张的必要条件，不能从局部事实直接推出整体结论",
+        "不把用户初始表述、现成方案或材料目录当作完整问题",
+        "在复杂/定义不清时允许多个相关框架并存",
+        "识别被排除的主体、系统边界和后果",
+        "不为展示发散而堆砌视角",
+        "不在证据不足时过早收敛到单一原因"
       ],
       "method_resources": [
         "methods/problem-formation.md",
-        "contracts/proof-obligation-and-backward-reasoning.md"
+        "contracts/proof-obligation-and-backward-reasoning.md",
+        "methods/analysis-synthesis.md",
+        "architecture/cognitive-architecture-and-node-design.md"
       ],
       "state_mapping": [
         "semantic.nodes[].text",
@@ -74,20 +98,36 @@
       "title": "分析与综合",
       "inputs": [
         "已辨明来源和条件的现象",
-        "活动、组织和历史关系"
+        "活动、组织和历史关系",
+        "候选问题框架",
+        "有来源的现象、历史、主体关系和调查结果",
+        "本次决策目标（若有）"
       ],
       "outputs": [
         "具体机制与成立条件",
         "竞争解释及可区分后果",
-        "尚未解释的材料和关系"
+        "尚未解释的材料和关系",
+        "具体机制、成立条件与竞争解释",
+        "经证据约束的工作性问题表述",
+        "决策型任务的顶层主张、子主张和Proof Obligation",
+        "尚未解释的关系及需要调查的未知"
       ],
       "review_responsibilities": [
         "现象到本质的推导是否成立",
         "局部作用怎样进入整体后果",
-        "矛盾、主要关系是否有具体根据"
+        "矛盾、主要关系是否有具体根据",
+        "区分症状、问题框架、根因解释和决策目标",
+        "从多个框架收敛时保留重要差异和条件",
+        "现象到机制的推导必须有证据，不以抽象词语代替解释",
+        "从决策目标反向推导成立条件，不把必要条件误认为充分条件",
+        "保留能够击败当前解释的竞争机制和反例"
       ],
       "method_resources": [
-        "methods/analysis-synthesis.md"
+        "methods/analysis-synthesis.md",
+        "methods/problem-formation.md",
+        "contracts/proof-obligation-and-backward-reasoning.md",
+        "operators/goal-backcasting.md",
+        "operators/causal-diagnosis.md"
       ],
       "state_mapping": [
         "semantic.nodes[].uses",
@@ -114,11 +154,19 @@
         "来源知情范围与独立性",
         "记录生成方式及未观察部分",
         "identified 不等于 issued；只有真实显示给用户后才能记录 issued",
-        "优先调查会改变判断的未知，不制造冗余问卷"
+        "优先调查会改变判断的未知，不制造冗余问卷",
+        "调查是否能区分竞争解释或解决关键证明义务",
+        "先用当前材料、历史资料和已授权工具自行取得信息",
+        "问题价值取决于答案是否可能改变判断，而非字段是否为空",
+        "识别来源知情范围、独立性、时效和未观察部分",
+        "identified不等于issued；只有真实显示给用户后才能记录issued",
+        "不把Stakeholder模拟问题直接变成冗长用户问卷",
+        "若需要价值取舍而非更多事实，应指出有权决定的主体"
       ],
       "method_resources": [
         "methods/inquiry-design.md",
-        "contracts/inquiry-contract.md"
+        "contracts/inquiry-contract.md",
+        "operators/stakeholder-viewpoint-review.md"
       ],
       "state_mapping": [
         "sources",
@@ -133,7 +181,8 @@
       "title": "比较与论证",
       "inputs": [
         "明确主张与实际材料",
-        "解释或行动候选及比较基准"
+        "解释或行动候选及比较基准",
+        "Stakeholder视角走查中识别的决策标准、关键问题与证据缺口（若相关）"
       ],
       "outputs": [
         "共同前提/备选支持及根据",
@@ -146,7 +195,9 @@
         "比较口径和可行条件",
         "收益、负担和风险归属",
         "证据不能直接跳到结论；检查 warrant、backing、qualifier 和 rebuttal",
-        "重要主张应接受适用的 Critical Questions"
+        "重要主张应接受适用的 Critical Questions",
+        "同一事实基线服务不同Stakeholder；只调整解释入口、证据顺序和细节深度",
+        "区分证据不足与真实价值冲突，不能用话术替代取舍"
       ],
       "method_resources": [
         "methods/comparison.md",
@@ -178,7 +229,9 @@
       "review_responsibilities": [
         "实践是否实际发生",
         "变化检验了什么关系",
-        "未变事实与失效结论分别处理"
+        "未变事实与失效结论分别处理",
+        "新共享背景、听众角色或会议目标改变时，重开受影响的受众模拟",
+        "只重开受影响的主张、证据、共同知识和分析路线，不全量重跑"
       ],
       "method_resources": [
         "methods/practice-review.md"
@@ -203,19 +256,24 @@
         "尚待形成的认识及重开条件",
         "可追溯交接内容和当前路线",
         "R0/R1/R2/R3 决策准备状态及其理由",
-        "明确区分 critical blocker、conditional gap 和 non-blocking gap"
+        "明确区分 critical blocker、conditional gap 和 non-blocking gap",
+        "与本次决策相关的Stakeholder视角摘要：材料可重建内容、共同背景、关键缺口与未决问题"
       ],
       "review_responsibilities": [
         "承诺强度不超过依据",
         "重要未决事项对选择的作用",
         "知识缺口与维护责任",
         "不得以总分抵消关键证明缺口",
-        "HTR 不得提高 BD 结论强度；HTR 发现新缺口可返回 BD"
+        "HTR 不得提高 BD 结论强度；HTR 发现新缺口可返回 BD",
+        "交接中区分材料可见、已确认共同背景、作者私有知识和未知",
+        "HTR不得将模拟的候选追问写成真实听众已经表达的意见",
+        "HTR可以使用受众走查结果组织汇报；发现新实质未知时返回BD"
       ],
       "method_resources": [
         "methods/practice-review.md",
         "methods/knowledge-maintenance.md",
-        "contracts/decision-readiness-and-handoff.md"
+        "contracts/decision-readiness-and-handoff.md",
+        "operators/stakeholder-viewpoint-review.md"
       ],
       "state_mapping": [
         "bd.focus_refs",
@@ -224,19 +282,151 @@
         "semantic.nodes[].record.scope",
         "semantic.nodes[].record.proof_obligation"
       ]
+    },
+    {
+      "id": "material-reconstruction",
+      "title": "材料与项目现实重建",
+      "inputs": [
+        "当前汇报材料、附件、旧稿、会议纪要及可用来源",
+        "已有Run和经确认的共同背景"
+      ],
+      "outputs": [
+        "有来源的事实与材料可见信息边界",
+        "项目时间线、版本、批准基线和重大变化",
+        "材料中的矛盾、未解释关系及无法还原的部分"
+      ],
+      "review_responsibilities": [
+        "区分材料明确表达、已确认共享背景、作者私有知识和未知",
+        "区分最初设想、估算、批准、申请、实际发生和预测",
+        "不把材料未提及写成现实中不存在",
+        "不从时间先后自动推断因果",
+        "保留来源、口径、时间和版本"
+      ],
+      "method_resources": [
+        "reporting/context-discovery.md",
+        "methods/evidence-argument.md",
+        "methods/comparison.md"
+      ],
+      "state_mapping": [
+        "sources",
+        "semantic.nodes[].uses",
+        "semantic.nodes[].record.scope",
+        "semantic.nodes[].record.input_refs"
+      ]
+    },
+    {
+      "id": "audience-viewpoint",
+      "title": "Stakeholder视角走查",
+      "inputs": [
+        "材料重建结果",
+        "本场主要Stakeholder的实际角色、权限和责任",
+        "有依据的KPI/战略/制度及已确认共同背景"
+      ],
+      "outputs": [
+        "Material-only Cold Read的读者重建结果",
+        "Confirmed-context Read与决策演练结果",
+        "候选敏感信号、无法判断的断点及高价值问题"
+      ],
+      "review_responsibilities": [
+        "先限制材料可见信息，再加入已确认共同背景和决策框架",
+        "不注入作者私有知识，不臆测真实人物的性格或必然反应",
+        "根据本场决策任务动态识别关注点，不套岗位敏感点词典",
+        "不同视角保持同一事实基线",
+        "模拟问题是候选，不是对真实听众提问的预测",
+        "只模拟与本次决定相关的主要决策者和必要把关/受影响主体"
+      ],
+      "method_resources": [
+        "operators/stakeholder-viewpoint-review.md",
+        "reporting/context-discovery.md",
+        "applications/managing-up.md"
+      ],
+      "state_mapping": [
+        "semantic.nodes[].uses",
+        "semantic.nodes[].record.input_refs",
+        "semantic.nodes[].record.outcome",
+        "semantic.nodes[].record.scope"
+      ]
+    },
+    {
+      "id": "product-case-formation",
+      "title": "产品发现与必要性判断",
+      "inputs": [
+        "具体业务活动、用户/Stakeholder、情境与约束",
+        "材料重建结果、现有系统/流程能力和当前决策目标"
+      ],
+      "outputs": [
+        "需求/机会本质与问题边界",
+        "AS-IS / TO-BE 与待验证的变化机制",
+        "价值类型、基线、兑现条件和替代方案",
+        "产品/服务边界及目标—能力—模块—功能—场景—验收追溯"
+      ],
+      "review_responsibilities": [
+        "分开判断需求是否真实、方案是否有效、是否值得当前投入",
+        "不把功能请求当作问题定义，不为证明立项而虚构痛点",
+        "不强制所有价值货币化；现金节约、成本避免、容量释放、增收和风险降低分开记录",
+        "能力/模块/功能/场景可多对多追溯，不从页面清单倒推必要性",
+        "替代方案未核实时只形成调查义务，不将未知方案当作已证实更优"
+      ],
+      "method_resources": [
+        "contracts/product-discovery-contract.md",
+        "methods/problem-formation.md",
+        "methods/comparison.md",
+        "applications/management-accounting.md",
+        "applications/procurement-economics.md"
+      ],
+      "state_mapping": [
+        "semantic.nodes[].uses",
+        "semantic.nodes[].record.scope",
+        "semantic.nodes[].record.input_refs",
+        "semantic.nodes[].record.condition_refs"
+      ]
+    },
+    {
+      "id": "answer-rechallenge",
+      "title": "专业答案回流与 BD 再挑战",
+      "inputs": [
+        "HTR Parent 的综合答案与精确来源引用",
+        "Specialist Work Order / Answer 的真实执行回执",
+        "用户回答、证据、偏好或授权决定"
+      ],
+      "outputs": [
+        "逐项 Proof Obligation 处置及理由",
+        "未解决的反证、竞争解释、前提缺口和翻转条件",
+        "新问题、有限结论、重开条件或 Audit 准备建议"
+      ],
+      "review_responsibilities": [
+        "不因答案流畅、Worker 自述或多数意见自动关闭义务",
+        "检查方法适配、前提、执行、输入证据和结论范围",
+        "区分 identified / issued / answered / evidence_pending / resolved",
+        "用户陈述、用户证据、偏好、判断和正式决定分别处理",
+        "独立 Audit 必须具备真实新上下文与原始来源访问；角色切换不算独立"
+      ],
+      "method_resources": [
+        "contracts/bd-htr-context-handoff.md",
+        "contracts/claim-evidence-reasoning.md",
+        "contracts/decision-readiness-and-handoff.md"
+      ],
+      "state_mapping": [
+        "semantic.nodes[].record.inquiry",
+        "semantic.nodes[].record.proof_obligation",
+        "semantic.nodes[].record.revision_reason",
+        "bd.change.changed_refs"
+      ]
     }
   ],
   "record_contract": {
     "run": "0.1",
-    "record": "0.1 legacy; 0.2 optional inquiry/proof/argumentation metadata",
+    "record": "0.1 legacy; 0.2 optional inquiry/proof/argumentation metadata; no new record version in v0.20",
     "state_authority": "Run root pointer and exact semantic references",
     "route": "semantic.nodes[kind=analysis_step].links",
     "knowledge_ids": "Catalog IDs are knowledge addresses, not registered Run references.",
     "evidence_status": "Evidence status never implies activity completion or business approval.",
     "next_refs": "Must refer to owned obligation nodes, not workflow activities or catalog entries.",
-    "quality": "Structure validation does not prove facts, argument sufficiency, or actual user-visible question issuance.",
-    "execution": "descriptive responsibilities only; model chooses order, methods and tools; no scheduler or mandatory linear workflow",
+    "quality": "Structure validation does not prove facts, argument sufficiency, method execution, actual user-visible question issuance, runtime isolation or business approval.",
+    "execution": "descriptive responsibilities only; model chooses order, methods and tools; no scheduler, mandatory linear workflow, audience database or separate agent runtime",
     "readiness": "R0-R3 is an assessed summary in context.record.outcome with scope and exact uses; not a Run enum, automatic gate, approval, or production_ready.",
-    "interaction": "question_only exposes questions only; show analysis route after mode ends or explicit graph request."
+    "interaction": "question_only exposes questions only; show analysis route after mode ends or explicit graph request.",
+    "method_selection": "Method selection is a model-authored responsibility; record.method/reason/scope/outcome and exact refs carry reviewable summaries; no fixed method workflow.",
+    "handoff": "challenge/work_order/answer/review/audit are derived host messages; not a second canonical state or database."
   }
 }

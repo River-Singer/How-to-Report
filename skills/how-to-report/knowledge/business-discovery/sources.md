@@ -168,3 +168,47 @@ BD 将上述知识组织为现实与表征、概念与关系、解释与调查�
 - **PeopleCert, ITIL 4 Practitioner: Change Enablement.** [官方介绍](https://www.peoplecert.org/browse-certifications/it-governance-and-service-management/ITIL-1/itil-4-practitioner-change-enablement-3794)。用于识别变更风险评估、授权和计划管理。
 
 上述来源的知识适用边界、对 BD 的工程转译和非适用事项分别写入对应知识文稿；不能将专业机构的通用指导冒充用户企业的正式制度。
+
+## 19.0 增量：问题表征、组织注意力与 Stakeholder 视角模拟
+
+本次研究用于修订 BD 的认知责任与节点设计。文献结论与本项目工程综合分开记录；没有文献直接验证 BD v0.19.0 的行为表现。
+
+### 复杂问题表征
+
+**Ananth, P., Baer, M., & Deichmann, D. (2025).** *Developing Problem Representations in Organizations: A Synthesis across Literatures and an Integrative Framework*. Journal of Management, 51(6). https://doi.org/10.1177/01492063241291532
+
+本次核读摘要、Problem Finding、Problem Framing、Problem Formulating、Deliberate/Emergent approaches 与结论。该综述明确区分症状识别、多个问题框架的发散，以及对根因/问题结构的收敛解释。它支持将BD的“问题发现/框定”与“解释/收敛”作为不同认知责任；不支持将它们写成固定时间顺序或必经工作流。
+
+### 组织注意力
+
+**Ocasio, W. (1997).** *Towards an Attention-Based View of the Firm*. Strategic Management Journal, 18(S1), 187–206. https://doi.org/10.1002/(SICI)1097-0266(199707)18:1+<187::AID-SMJ936>3.0.CO;2-K
+
+本次核读摘要、三项基本原则、组织作为分布式注意力系统及情境化注意力。决策者关注什么，受到当前情境、组织规则、资源、关系和沟通程序影响。因此本项目不再把Stakeholder敏感点固化为岗位词典，而是从本场职责、决策任务和材料信号中动态形成候选关注点。该理论不提供某位具体领导的心理画像。
+
+### Stakeholder系统边界与多视角
+
+**The importance of eliciting stakeholders’ system boundary perceptions for problem structuring and decision-making (2020).** https://pmc.ncbi.nlm.nih.gov/articles/PMC7616725/
+
+本次核读检索摘要与研究描述。该研究将心理模型、系统边界、注意力和问题框架联系起来，支持检查不同主体对问题边界及受影响范围的理解差异。它不意味着模型可以凭职位自动推断每个人的系统边界。
+
+**Brouwer, H. & Woodhill, J. (2015).** *The MSP Guide: How to Design and Facilitate Multi-Stakeholder Partnerships*. https://www.fws.gov/sites/default/files/2022-02/Brouwer_et-al_2015_The_MSP_Guide.pdf
+
+本次核读Stakeholder不同利益、系统关系、视角、权力与冲突相关章节。其适用场景主要是多方合作与复杂社会问题；BD只借鉴其多视角、系统边界与利益冲突的认识，不将多方协商流程照搬为企业汇报SOP。
+
+### 提问价值与调查选择
+
+**Rao, S. & Daumé III, H. (2018).** *Learning to Ask Good Questions: Ranking Clarification Questions using Neural Expected Value of Perfect Information*. Proceedings of ACL. https://aclanthology.org/P18-1255/
+
+本次核读ACL论文摘要、数据集和方法说明。该研究以预期完美信息价值为启发，排序可能带来有用回答的澄清问题。BD据此强调问题是否可能改善判断，而不是是否填满某个背景字段。论文任务是StackExchange澄清问题排序，不等于验证企业决策访谈。
+
+### 上下文工程与渐进披露
+
+**Anthropic (2025-09-29).** *Effective Context Engineering for AI Agents*. https://www.anthropic.com/research/effective-context-engineering-for-ai-agents
+
+本次核读Context Engineering、注意力预算、提示约束高度、工具简洁性、渐进检索相关章节。BD据此保持主入口轻量、知识按需加载、认知节点作为责任面而不是固定执行顺序。Anthropic文章是工程经验，不是对本Skill的独立实验验证。
+
+### 角色模拟的评价边界
+
+**El Boudouri, Y., Nuninger, W., Alvarez, J., & Peter, Y. (2025).** *Role-Playing Evaluation for Large Language Models*. https://arxiv.org/abs/2505.13157
+
+本次核读摘要与评价设计、角色一致性和自动评估限制。BD将Stakeholder Viewpoint Review定义为证据约束的决策阅读模拟，要求标注不确定性，不能声称预测真实人物的必然反应。该预印本的角色扮演基准并非企业汇报评估基准，本项目另设SVR测试集。

@@ -19,7 +19,16 @@
         "method-comparison",
         "method-practice-review",
         "method-knowledge-maintenance",
-        "loader"
+        "loader",
+        "reporting-context-discovery",
+        "enterprise-reporting-map",
+        "bd-htr-context-handoff",
+        "cognitive-architecture-node-design",
+        "operator-stakeholder-viewpoint-review",
+        "product-discovery-contract",
+        "claim-evidence-reasoning",
+        "domain-reasoning",
+        "tool-discovery-review"
       ]
     },
     {
@@ -29,7 +38,11 @@
       "summary": "显式概念依赖、完整正文字符预算、只读Run前沿投影的真实CLI与边界。",
       "requires": [],
       "related": [
-        "workflow"
+        "workflow",
+        "product-discovery-contract",
+        "claim-evidence-reasoning",
+        "domain-reasoning",
+        "tool-discovery-review"
       ]
     },
     {
@@ -450,7 +463,9 @@
       "related": [
         "inquiry-contract",
         "decision-readiness",
-        "operator-goal-backcasting"
+        "operator-goal-backcasting",
+        "method-problem-formation",
+        "method-evidence-argument"
       ]
     },
     {
@@ -476,7 +491,11 @@
         "inquiry-contract"
       ],
       "related": [
-        "argumentation-framework"
+        "argumentation-framework",
+        "cognitive-quality-contract",
+        "bd-htr-context-handoff",
+        "proof-obligation",
+        "method-evidence-argument"
       ]
     },
     {
@@ -542,7 +561,8 @@
         "method-comparison"
       ],
       "related": [
-        "procurement-economics"
+        "procurement-economics",
+        "economics-finance"
       ]
     },
     {
@@ -556,7 +576,8 @@
       "related": [
         "labor-relations",
         "managing-up",
-        "operator-economic-reasoning"
+        "operator-economic-reasoning",
+        "whole-part"
       ]
     },
     {
@@ -641,7 +662,8 @@
         "it-service-management",
         "argumentation-framework",
         "inquiry-contract",
-        "decision-readiness"
+        "decision-readiness",
+        "scenario-patterns"
       ]
     },
     {
@@ -669,7 +691,167 @@
       "related": [
         "scenario-it-operations-budget",
         "inquiry-contract",
+        "decision-readiness",
+        "stakeholder-viewpoint-benchmark"
+      ]
+    },
+    {
+      "id": "reporting-context-discovery",
+      "path": "reporting/context-discovery.md",
+      "title": "汇报情境发现",
+      "summary": "通用汇报思考地图；检查企业、Stakeholder、项目历史和会议目标；按影响补问。",
+      "requires": [],
+      "related": [
+        "workflow",
+        "method-problem-formation",
+        "method-inquiry-design",
+        "operator-system-stakeholder-analysis",
+        "bd-htr-context-handoff",
+        "operator-stakeholder-viewpoint-review",
+        "cognitive-architecture-node-design"
+      ]
+    },
+    {
+      "id": "enterprise-reporting-map",
+      "path": "scenarios/enterprise-reporting-map.md",
+      "title": "企业内部汇报场景地图",
+      "summary": "16类、84项常见企业汇报场景导航；仅作按需识别线索，不是固定问卷。",
+      "requires": [],
+      "related": [
+        "reporting-context-discovery",
+        "scenario-patterns"
+      ]
+    },
+    {
+      "id": "reporting-context-pack",
+      "path": "templates/reporting-context-pack.md",
+      "title": "企业与Stakeholder Context Pack模板",
+      "summary": "可选的企业、Stakeholder、项目历史和会议背景参考模板；不建立新的数据库。",
+      "requires": [],
+      "related": [
+        "reporting-context-discovery",
+        "operator-system-stakeholder-analysis"
+      ]
+    },
+    {
+      "id": "bd-htr-context-handoff",
+      "path": "contracts/bd-htr-context-handoff.md",
+      "title": "BD与HTR受众视角交接约定",
+      "summary": "BD先完成Stakeholder视角走查并交接材料边界、共同背景和关键缺口；HTR据此组织表达。",
+      "requires": [],
+      "related": [
+        "reporting-context-discovery",
         "decision-readiness"
+      ]
+    },
+    {
+      "id": "cognitive-architecture-node-design",
+      "path": "architecture/cognitive-architecture-and-node-design.md",
+      "title": "BD认知架构与节点设计",
+      "summary": "研究依据、认知责任面、材料与共同知识边界、模型自主节点关系和评价方法。",
+      "requires": [
+        "workflow"
+      ],
+      "related": [
+        "reporting-context-discovery",
+        "operator-stakeholder-viewpoint-review",
+        "method-problem-formation",
+        "method-analysis-synthesis",
+        "method-inquiry-design",
+        "decision-readiness"
+      ]
+    },
+    {
+      "id": "operator-stakeholder-viewpoint-review",
+      "path": "operators/stakeholder-viewpoint-review.md",
+      "title": "Cognitive Operator：Stakeholder视角走查",
+      "summary": "材料盲读、已确认共同背景、角色决策框架与决策演练；由无法完成的判断发现沟通缺口。",
+      "requires": [
+        "operator-system-stakeholder-analysis"
+      ],
+      "related": [
+        "cognitive-architecture-node-design",
+        "reporting-context-discovery",
+        "inquiry-contract",
+        "decision-readiness",
+        "operator-adversarial"
+      ]
+    },
+    {
+      "id": "stakeholder-viewpoint-benchmark",
+      "path": "evaluation/stakeholder-viewpoint-benchmark.md",
+      "title": "Stakeholder视角走查回归基准",
+      "summary": "验证材料可见边界、共同背景、角色变化、决策演练、候选问题和模拟校准。",
+      "requires": [
+        "operator-stakeholder-viewpoint-review"
+      ],
+      "related": [
+        "frozen-cases",
+        "feedback-evolution",
+        "cognitive-architecture-node-design"
+      ]
+    },
+    {
+      "id": "product-discovery-contract",
+      "path": "contracts/product-discovery-contract.md",
+      "title": "Product Discovery Contract",
+      "summary": "把需求本质、方案有效性、投资必要性、价值机制、替代方案和产品边界分开判断。",
+      "requires": [
+        "cognitive-quality-contract",
+        "proof-obligation"
+      ],
+      "related": [
+        "method-problem-formation",
+        "method-comparison",
+        "management-accounting",
+        "procurement-economics",
+        "decision-readiness",
+        "bd-htr-context-handoff"
+      ]
+    },
+    {
+      "id": "claim-evidence-reasoning",
+      "path": "contracts/claim-evidence-reasoning.md",
+      "title": "Claim–Evidence–Reasoning Contract",
+      "summary": "区分信息身份、未知、反证、竞争解释、前提缺口和翻转条件；让重要结论带可复核推导说明。",
+      "requires": [
+        "cognitive-quality-contract",
+        "proof-obligation",
+        "method-evidence-argument"
+      ],
+      "related": [
+        "argumentation-framework",
+        "operator-evidence-evaluation",
+        "bd-htr-context-handoff",
+        "tool-discovery-review"
+      ]
+    },
+    {
+      "id": "domain-reasoning",
+      "path": "methods/domain-reasoning.md",
+      "title": "Domain Reasoning Method Map",
+      "summary": "按领域、任务、命题、决策、证据成熟度和风险选择最小充分专业方法。",
+      "requires": [
+        "workflow",
+        "cognitive-quality-contract"
+      ],
+      "related": [
+        "management-accounting",
+        "procurement-economics",
+        "it-service-management",
+        "argumentation-framework",
+        "claim-evidence-reasoning"
+      ]
+    },
+    {
+      "id": "tool-discovery-review",
+      "path": "tools/discovery-review.md",
+      "title": "只读论证查看工具",
+      "summary": "从现有 Run 精确投影主张、依据、方法、核验范围、冲突处置和未决义务。",
+      "requires": [],
+      "related": [
+        "decision-readiness",
+        "bd-htr-context-handoff"
       ]
     }
   ]

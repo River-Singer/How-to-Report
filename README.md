@@ -12,6 +12,8 @@ AI 梳理内容与叙事 · Storybook 提供组件 · Engine 计算布局 · Aud
 
 How-to-Report 把汇报思考、PPT 制作和独立审查接成同一条工作流。输入 Word、已有数据或零散材料，先明确听众要理解什么，再安排叙事、选择图表和结构，调用引擎生成 **可编辑 PPTX**。后续修改内容时，保留来源和约束，重新计算页面并复核。
 
+**0.20.0** 支持在同一 Run 上复审具体业务判断，并登记 BD 与 HTR 之间的调查和答复。受众不同的页面可以沿用同一主张版本，把各自需要看的证据、限定和未决事项绑定到实际文本对象。制作端可把来自 Storybook 的设计块、原生图表和标注组装到同一页，分别声明读序和前后遮挡。[BD 交接操作](skills/how-to-report/references/bd-htr-handoff.md) · [受众与页面](skills/how-to-report/references/audience-handoff.md) · [计算布局](skills/how-to-report/references/ppt-layout.md)
+
 0.18.1 把可直接运行的 PPTX 制作入口放进 HTR Skill。可以先定框线再填图表和文本，也可以围绕关键图设计自己的组合。栅格按约束计算位置，实际数据、标注和读序决定页面怎样讲清问题。[从材料制作 PPTX](skills/how-to-report/SKILL.md#制作-pptx)
 
 0.18.0 将消息架构、语义线框和受控局部 SVG 接入正常 computed 制作链。全稿默认色卡为用户提供的 **Classic**；四张规范图提供样式 tokens，报表与甘特继续复用既有模板结构。表格按内容、字体和约束自动分配列宽与行高，标题与正文共用基础行高；日期轴按跨度、实际容器与标签测量选择季／月／周／日刻度。作者声明内容、引用和结构，程序计算几何；局部 SVG 在 PPTX 中保留同一图片对象的 SVG 与 PNG 回退资源。具体合同见[引擎入口](skills/how-to-report/references/ppt-engine.md)。
@@ -23,6 +25,8 @@ BD以认知质量、证明义务、实际提问和交接责任组织调查，结
 AI 负责内容判断、表达选型与设计意图；程序负责已支持组件的文字测量、容器布局、拓扑几何和导出。用自然语言决定“为什么这样讲”，用可重放的工程决定“这些东西怎样放得下”。
 
 同一页可以在栅格内放入真实设计块。例如，甘特块负责把起止日期编码为条长，栅格给它分配可用宽度，Classic 决定颜色与线条。正文适合直接阅读时可以只排文字。构建收据分别记录父容器和页面实际采用的设计，审阅者再对照字段、成图和原始材料。[制作前设计评估](skills/how-to-report/references/ppt-design-preflight.md)
+
+0.20.0 的成稿复审同时看内容与容量。引擎在构建时记录可观测的页面复杂度，并能实际测量允许合页的内容组。几何上放得下的方案，仍可能因为主题、论点或讲述顺序被驳回。审阅时可回到候选、原始内容和最终页数核对结果。[全稿减页审阅](skills/how-to-report/references/ppt-visual-review.md#全稿减页挑战) · [分页输入与回执](skills/how-to-report/references/ppt-pagination.md)
 
 ## 完整制作链路
 

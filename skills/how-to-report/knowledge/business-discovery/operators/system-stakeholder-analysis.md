@@ -36,3 +36,14 @@
 [整体与部分](../philosophy/whole-part.md)解释整体规定与局部作用；[企业管理](../applications/enterprise-management.md)将其转译到协作与治理。涉及劳动控制、参与和成果分配时深入[劳工关系](../applications/labor-relations.md)，涉及上下级认识与承诺时读[向上管理](../applications/managing-up.md)。
 
 需要比较这些主体承担的资源代价时，可进一步组合[经济性推理](economic-reasoning.md)；先保持成本归属与利益分配的区别。
+
+## 从主体分析进入受众视角走查
+
+识别 Stakeholder 后，不要停留在角色、KPI 和敏感点列表。对完整汇报，调用 [Stakeholder Viewpoint Review](stakeholder-viewpoint-review.md)：
+
+- 先只读材料，重建这个读者能看到的项目事实；
+- 再加入已确认共享背景与本场决策框架；
+- 尝试完成其本次需要作出的判断；
+- 由无法完成的判断反推出材料缺口和候选问题。
+
+角色信息用于形成决策框架，不用于虚构其项目知识或心理偏好。职位、专业背景和组织层级不自动等于实际 KPI、关切或立场。
