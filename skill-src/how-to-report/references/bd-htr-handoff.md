@@ -59,6 +59,8 @@ check 只读，record 沿 [Run 版本写入器](../scripts/report_versions.py)�
 
 例如本季度只发现工时减少，尚未发现人工支出降低，answer 可将信息记为 estimate、状态记为 partially_answered，引用工时表的具体行。review 可保留节时结论，把现金兑现义务记为 open，向实际掌握岗位或合同调整的人取证。某组支出未改变属于有来源的观察，在其范围内可能构成对降本主张的反证。
 
+回复专业工单的 answer，其全部 source_refs 须位于该工单声明的 source_refs 内，逐项核对 ID、revision 与 locator。新增来源或要读取同一文件的其他位置时，Parent 应核实已有授权，另发包含所需范围的工单。直接回答 challenge 时，Parent 可以纳入已获授权的新材料。
+
 ## 执行回执与版本
 
 专业工作单适用于需要独立完成的专业判断、取证、计算或交叉复核。Parent 先查现有资料，再决定是否需要派发。用户独有的事实或取舍须由用户回答。工作单列出允许的工具和具体来源，Worker 只能向自己的产物区写入。消息检查与登记由 Parent 执行。真实工具权限、隔离和派发由宿主提供。
@@ -69,4 +71,8 @@ controls 分 conversation、peer、memory、write、tools_sources 五项记录�
 
 audit 的 pass 和 pass_with_conditions 还须在相同 scope 有覆盖每个 subject 精确版本的通过 Check、可定位的来源和方法审查，存在同范围未通过 Check 会拒收通过结论。条件通过另需列明条件。审计消息记录已发生的审查，不产生新 Check 或业务批准。
 
+实际执行审计的宿主回执另含 audit 对象。它记录审阅者返回的 subject_refs、proof_refs、source_refs（含 locator）、check_ids、result、method_review、calculation_review、findings 和 conditions。Parent 转交时须保留该范围、结论、意见和条件。可用登记好的回执校对转述内容，源记录的真实性由提供回执的宿主负责。
+
 同一 Run 中已成功登记的同一 message_id 和相同字节可安全重试。相同 ID 换内容会被拒绝。已有新证据或输入指纹改变时，先重新读取当前 Run，对照前后变化，再生成新消息。跨 Run 交接需要使用实际目标 Run 中已登记的对象和新的调查关系。
+
+重试得到 already_registered 与 historical_registration_only，只证明原消息字节已登记。要对当前输入形成新判断，应使用新基线和新消息 ID。

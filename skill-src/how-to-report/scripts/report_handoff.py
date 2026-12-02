@@ -153,17 +153,34 @@ class Message:
         require(self.subjects <= parent.refs(previous["subject_refs"], "parent subjects", {"semantic"}, True) and
                 self.proofs <= parent.refs(previous["proof_refs"], "parent obligations", {"semantic:obligation"}, True),
                 "reply_to subject or obligation mismatch")
+        if parent.kind == "work_order":
+            allowed_sources = parent.sources(previous["source_refs"])
+            require(self.evidence <= allowed_sources,
+                    "answer source version or locator outside the replied-to work_order")
 
     def receipt(self, ref, purpose, strict):
         _, raw = self.artifact_bytes(ref, purpose + " receipt")
         receipt = read_json(raw)
-        shape(receipt, "protocol purpose run_id message_id target_ref scope host_context_id worker_context_id controls", "host receipt")
+        fields = "protocol purpose run_id message_id target_ref scope host_context_id worker_context_id controls"
+        shape(receipt, fields + (" audit" if purpose == "audit" else ""), "host receipt")
         require(receipt["protocol"] == "bd-htr-execution/1" and receipt["purpose"] == purpose and
                 receipt["run_id"] == self.value["run_id"] and receipt["message_id"] == self.value["message_id"] and
                 receipt["scope"] == self.value["scope"] and
                 exact(receipt["target_ref"]) == exact(self.value["reply_to"]), "receipt belongs to a different execution")
         require(string(receipt["host_context_id"], "host context") != string(receipt["worker_context_id"], "worker context"),
                 "independence requires distinct context identities")
+        if purpose == "audit":
+            attested = receipt["audit"]
+            payload = self.value["payload"]
+            result_fields = ("result", "method_review", "calculation_review", "findings", "conditions")
+            shape(attested, "subject_refs proof_refs source_refs check_ids " + " ".join(result_fields), "host audit result")
+            checked = texts(attested["check_ids"], "host audit check_ids")
+            require(all(attested[field] == payload[field] for field in result_fields) and
+                    sorted(checked) == sorted(payload["check_ids"]) and
+                    self.sources(attested["source_refs"]) == self.evidence and
+                    self.refs(attested["subject_refs"], "host audit subjects", {"semantic"}, True) == self.subjects and
+                    self.refs(attested["proof_refs"], "host audit proofs", {"semantic:obligation"}, True) == self.proofs,
+                    "audit subjects, outcome or evidence differ from host receipt")
         controls = receipt["controls"]
         shape(controls, "conversation peer memory write tools_sources", "recorded isolation controls")
         for field, control in controls.items():
@@ -318,7 +335,8 @@ def process(directory, path, record):
     value = read_json(raw)
     message = Message(Snapshot(directory), value)
     target = {"id": message.id, "revision": 1}
-    replay = {"valid": True, "state": "already_registered", "artifact_ref": target}
+    replay = {"valid": True, "state": "already_registered", "artifact_ref": target,
+              "scope": "historical_registration_only"}
     if registered(message, target, raw):
         return replay
     message.validate()
