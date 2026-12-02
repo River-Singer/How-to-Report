@@ -382,7 +382,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                                                layout_report=layout_report, rendered_svg=svg))
         content_diagnostics[-1]["visual_assets"] = [u for u in visual_snapshot.uses if u["page_id"] == page["id"]]
         content_diagnostics[-1]["tables"] = [copy.deepcopy(m["table"]) for m in mapping if "table" in m]
-        observed_messages = observe_message_page(page, message_contract, expanded, mapping, svg, content_diagnostics[-1])
+        observed_messages = observe_message_page(page, message_contract, expanded, mapping, svg, content_diagnostics[-1], page_usage[page["id"]])
         if observed_messages is not None:
             message_receipts[page["id"]] = observed_messages
         rendered.append((page,svg,mapping,assets))

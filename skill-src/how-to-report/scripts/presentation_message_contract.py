@@ -10,6 +10,7 @@ from xml.etree import ElementTree as ET
 
 VERSION = "0.1"
 KINDS = {"fact", "synthesis", "inference", "recommendation", "hypothesis", "unknown"}
+DISCLOSURE_ROLES = {"rule", "observed_fact", "qualifier", "counterevidence", "alternative", "open_question", "confirmed_context"}
 RELATIONS = {"supports", "qualifies", "contradicts", "contrasts_with", "precedes", "contains",
              "belongs_to", "originates_from", "depends_on", "applies_to", "same_scope_as"}
 
@@ -98,7 +99,7 @@ def validate_message_contract(document):
             raise ValueError("design_brief supports persistent layout text leaves only")
         db = page["design_brief"]
         _object(db, {"version", "audience_move", "messages"},
-                {"relationship_ids", "previous_dependency", "next_transition"}, "design_brief")
+                {"relationship_ids", "previous_dependency", "next_transition", "audience_handoff"}, "design_brief")
         _enum(db["version"], {VERSION}, "design_brief.version")
         _text(db["audience_move"], "design_brief.audience_move")
         leaves = _leaves(page)
@@ -157,6 +158,30 @@ def validate_message_contract(document):
             raise ValueError("top_level_messages: duplicate target")
         selections.extend(_ids(ma.get("relationship_ids", []), "message_architecture.relationship_ids"))
     for pid, (index, db, leaves) in pages.items():
+        if "audience_handoff" in db:
+            handoff = db["audience_handoff"]
+            _object(handoff, {"claim_node_id", "disclosures", "design_relation"}, set(), "audience_handoff")
+            _text(brief.get("audience"), "audience_handoff brief.audience")
+            _text(document["pages"][index].get("job"), "audience_handoff page.job")
+            _text(handoff["design_relation"], "audience_handoff.design_relation")
+            claim = handoff["claim_node_id"]
+            _text(claim, "audience_handoff.claim_node_id")
+            if not messages.get((pid, claim), {}).get("semantic_ref"):
+                raise ValueError("audience_handoff claim requires a same-page message bound to an adopted Run semantic revision")
+            seen = {claim}
+            for item in _list(handoff["disclosures"], "audience_handoff.disclosures"):
+                _object(item, {"role", "node_id"}, set(), "audience_handoff disclosure")
+                _enum(item["role"], DISCLOSURE_ROLES, "audience_handoff disclosure role")
+                node = item["node_id"]
+                _text(node, "audience_handoff disclosure node_id")
+                message = messages.get((pid, node))
+                if node in seen or not message:
+                    raise ValueError("audience_handoff disclosures require distinct, bound messages on this page")
+                seen.add(node)
+                if not message.get("semantic_ref") and not message.get("evidence_refs"):
+                    raise ValueError("audience_handoff disclosure requires an exact semantic or evidence reference")
+                if item["role"] in {"confirmed_context", "rule", "observed_fact"} and message["claim_kind"] != "fact":
+                    raise ValueError("audience_handoff observed facts, rules and confirmed context require claim_kind=fact")
         refs = [target(v, "previous_dependency") for v in _list(db.get("previous_dependency", []), "previous_dependency")]
         if len(set(refs)) != len(refs) or any(pages[p][0] >= index for p, _ in refs):
             raise ValueError("previous_dependency: expected distinct messages on earlier pages")
@@ -272,10 +297,45 @@ def resolve_message_contract(document, snapshot, facts):
         result["semantic_quality"] = "not_assessed"
         result["unanchored_message"] = not (result.get("semantic") or result["evidence"] or result["fact_chain"])
         resolved[pair] = result
+    for pid, (_, db, _) in pages.items():
+        if "audience_handoff" not in db:
+            continue
+        handoff = db["audience_handoff"]
+        claim = resolved[pid, handoff["claim_node_id"]]["semantic"]
+        def key(ref):
+            return ref["id"], ref["revision"]
+        shown = {}
+        for item in handoff["disclosures"]:
+            msg = resolved[pid, item["node_id"]]
+            refs = [msg["semantic"]] if msg.get("semantic") else []
+            for ref in refs + msg["evidence"]:
+                if ref.get("source_ref") == claim["source_ref"] and "target_ref" in ref:
+                    shown.setdefault(key(ref["target_ref"]), set()).add(item["role"])
+        records = [claim["object"].get("record", {})]
+        uses = {key(r) for r in claim["object"].get("uses", [])}
+        required = []
+        for dep in claim["dependency_states"]:
+            if key(dep["target"]) not in uses:
+                continue
+            kind, record = dep["kind"], dep.get("record") or {}
+            if kind == "argument" and record.get("conclusion_ref") and key(record["conclusion_ref"]) == key(claim["target_ref"]):
+                records.append(record)
+            inquiry = record.get("inquiry", {})
+            if (kind in {"unknown", "obligation"} and dep.get("status") not in {"verified", "invalidated"}
+                    and inquiry.get("status") not in {"resolved", "waived"}):
+                required.append((dep["target"], {"open_question"}))
+            if kind == "hypothesis" and dep.get("status") != "invalidated":
+                required.append((dep["target"], {"alternative"}))
+        for record in records:
+            required.extend((r, {"qualifier", "confirmed_context", "rule", "observed_fact"}) for r in record.get("condition_refs", []))
+            required.extend((r, {"counterevidence", "alternative"}) for r in record.get("counter_refs", []))
+        for ref, roles in required:
+            if not shown.get(key(ref), set()) & roles:
+                raise ValueError(f"audience_handoff {pid}: missing source disclosure for {key(ref)} ({sorted(roles)})")
     return {"pages": pages, "messages": resolved, "relations": deepcopy(relations), "observed": {}, "document": document}
 
 
-def observe_message_page(page, contract, scene, mapping, svg, diagnostics):
+def observe_message_page(page, contract, scene, mapping, svg, diagnostics, page_usage=None):
     """Bind the declarations to emitted text objects, refusing observable loss."""
     if page["id"] not in contract["pages"]:
         return None
@@ -362,6 +422,33 @@ def observe_message_page(page, contract, scene, mapping, svg, diagnostics):
         resolved.update(rendered)
         resolved["preserved"] = [actual(i) for i in message.get("preserve_node_ids", [])]
         result["messages"].append(resolved)
+    if "audience_handoff" in page["design_brief"]:
+        handoff = page["design_brief"]["audience_handoff"]
+        observed = {m["node_id"]: m for m in result["messages"]}
+        template_fields = {}
+        for design in (page_usage or {}).get("template_design_sources", []):
+            for target in design.get("field_targets", []):
+                if target.get("observed"):
+                    template_fields.setdefault(target["object_id"], []).append(
+                        {"design": design["id"], "instance": design["node_id"], "field": target["field"]})
+
+        def binding(node_id):
+            msg = observed[node_id]
+            refs = [msg["semantic"]] if msg.get("semantic") else []
+            refs.extend(msg["evidence"])
+            if not refs or any(r["status"] != "bytes_verified" for r in refs):
+                raise ValueError(f"audience_handoff {node_id}: requires byte-verified source bindings")
+            return {"node_id": node_id, "text_sha256": msg["text_sha256"], "object": msg["object"],
+                    "template_fields": template_fields.get(node_id, []),
+                    "refs": [{k: r[k] for k in ("source_ref", "target_ref", "locator", "run_id", "closure_sha256") if k in r}
+                             for r in refs]}
+        result["audience_handoff"] = {"audience": contract["document"]["brief"]["audience"],
+                "page_job": page["job"], "audience_move": result["audience_move"],
+                "design_relation": handoff["design_relation"], "claim": binding(handoff["claim_node_id"]),
+                "disclosures": [{"role": d["role"], **binding(d["node_id"])} for d in handoff["disclosures"]],
+                "actual_design": {k: deepcopy(v) for k, v in (page_usage or {}).items()
+                                  if k in {"kind", "components", "template_designs", "grid", "chart_assets", "native_charts"}},
+                "semantic_quality": "not_assessed"}
     contract["observed"][page["id"]] = observations
     diagnostics.update(message_contract=result, review_required=True)
     return [{"node_id": o["node_id"], "text_sha256": o["text_sha256"], "object": o["object"]} for o in observations.values()]
