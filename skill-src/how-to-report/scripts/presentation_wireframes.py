@@ -10,7 +10,7 @@ from presentation_layout import COMMON, LIMITS, validate_layout_page
 
 VERSION = "0.1"
 SIZES = COMMON - {"id", "type", "metadata", "source_ref", "content_ref", "relation_ref"}
-STRUCTURE = SIZES | {"id", "type", "children", "padding", "gap", "align", "justify", "columns", "rows", "row_gap", "column_gap"}
+STRUCTURE = SIZES | {"id", "type", "children", "padding", "gap", "align", "justify", "paint_order", "columns", "rows", "row_gap", "column_gap"}
 TYPES = {"text", "image", "chart", "component", "shape", "layout"}
 RELATIONS = {"parallel", "precedes", "contains", "applies_to"}
 
@@ -64,8 +64,8 @@ def validate_definition(definition):
             order.append(nid)
         else:
             _keys(node, STRUCTURE, "structure")
-            if not isinstance(kind, str) or kind not in {"row", "column", "grid"} or nid in ids:
-                raise TemplateInputError("structure requires a distinct row/column/grid ID")
+            if not isinstance(kind, str) or kind not in {"row", "column", "grid", "overlay"} or nid in ids:
+                raise TemplateInputError("structure requires a distinct row/column/grid/overlay ID")
             children = node.get("children")
             if not isinstance(children, list) or not children:
                 raise TemplateInputError("structure requires children")
@@ -150,8 +150,8 @@ def lower_source(source, page_id, *, check_builtin=True):
         if node["type"] == "slot":
             sid = node["id"]
             if sid not in bindings:
-                if slots[sid]["required"] or parent != "column":
-                    raise TemplateInputError("missing required slot or optional omission outside column")
+                if slots[sid]["required"] or parent not in ("column", "overlay"):
+                    raise TemplateInputError("missing required slot or optional omission outside column/overlay")
                 return None
             block = bindings[sid]
             lowered = _block_tree(block)
@@ -168,6 +168,8 @@ def lower_source(source, page_id, *, check_builtin=True):
         result["id"] = f"{page_id}--wf--{node['id']}"
         all_mapping[node["id"]] = result["id"]
         result["children"] = [c for child in node["children"] if (c := visit(child, node["type"])) is not None]
+        if "paint_order" in node:
+            result["paint_order"] = [all_mapping[key] for key in node["paint_order"] if key in all_mapping]
         if not result["children"]:
             raise TemplateInputError("optional omission leaves an empty container; revise the structure explicitly")
         return result
@@ -262,6 +264,10 @@ def observe_wireframe_page(page, layout_report):
     if any(node_id not in nodes for node_id in declared["slots"].values()):
         raise TemplateInputError("wireframe slot missing from actual layout report")
     result.update({k: copy.deepcopy(declared[k]) for k in ("slots", "reading_order", "relationships", "omitted_slots", "omitted_relationship_ids")})
+    scopes = [{"node_id": node["node_id"], "child_order": list(node["child_order"]),
+               "paint_order": list(node["paint_order"])} for node in layout_report["nodes"] if "paint_order" in node]
+    if scopes:
+        result["paint_scopes"] = scopes
     result["mapping_status"] = "observed_layout"
     result["slot_frames"] = {slot: {"node_id": nid, "frame": copy.deepcopy(nodes[nid]["frame"]), "path": nodes[nid]["path"]}
                              for slot, nid in declared["slots"].items()}

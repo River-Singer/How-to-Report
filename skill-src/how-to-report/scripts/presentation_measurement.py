@@ -459,6 +459,9 @@ def _flow_report(page, layout_report, canvas):
         elif record["type"] == "column":
             required_w, occupied_h = max(widths)+pad[0]+pad[2], sum(heights)+gap*(len(children)-1)+pad[1]+pad[3]
             equation = "width=max(child outer widths)+horizontal padding; height=sum(child outer heights)+gaps+vertical padding"
+        elif record["type"] == "overlay":
+            required_w, occupied_h = max(widths)+pad[0]+pad[2], max(heights)+pad[1]+pad[3]
+            equation = "shared area: maximum child outer width and height plus padding"
         elif record["type"] == "grid":
             box = _box_union([child["outer_frame"] for child in children])
             required_w, occupied_h = box[2]+pad[0]+pad[2], box[3]+pad[1]+pad[3]
@@ -480,7 +483,7 @@ def _flow_report(page, layout_report, canvas):
             "slack": [canvas[i]-root_required[i] for i in range(2)],
             "measurement_scope": "flow footprint at solved child allocations; minimum_accepted_height is the solver lower bound; no global minimum-size search",
             "margin_contract": "nonnegative [left,top,right,bottom], outside content size; no collapsing; included in flow tracks and canvas bounds",
-            "overlay_margin": "unsupported: layout has row/column/grid only; scene paint stacking has no implicit flow margin"}
+            "overlay_margin": "nonnegative margins inset each outer box inside the shared overlay area; paint order consumes no space"}
 
 
 def measure_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,

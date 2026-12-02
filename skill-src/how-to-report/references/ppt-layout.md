@@ -15,7 +15,7 @@ python <Skill>/scripts/report_engine.py validate --input <author.json>
 python <Skill>/scripts/report_engine.py build --input <author.json> --output <new-project> --pptx <new.pptx>
 ```
 
-`layouts [row|column|grid|leaf]`直接读取求解器的字段、默认值、限制和示例；`components topology`直接读取拓扑实现的输入合同。两者与实际编译共用Python合同，不维护另一份可漂移的JSON Schema。[可运行合成样例](../assets/design-system/examples/computed-layout.json)包含文档流、Grid及节点拓扑，用于接口教学。
+`layouts [row|column|grid|overlay|leaf]`直接读取求解器的字段、默认值、限制和示例；`components topology`直接读取拓扑实现的输入合同。两者与实际编译共用Python合同，不维护另一份可漂移的JSON Schema。[可运行合成样例](../assets/design-system/examples/computed-layout.json)包含文档流、Grid及节点拓扑，用于接口教学。
 
 作者页使用`kind: "layout"`、`layout_version: "0.1"`、`layout: {根节点}`。节点有全稿唯一id。叶为`type: "leaf"`，其`element`保存text、shape、image、chart或component参数；element没有另一个id、frame或坐标。生成对象继承叶id，稳定ID可继续用于关系、patch和对象映射。非文字需要声明height、aspect_ratio或由容器明确分配尺寸。
 
@@ -132,3 +132,11 @@ python <Skill>/scripts/report_engine.py library icon.<key>
 项目保留`inputs/presentation.project.json`原树，并逐layout页输出`layout/*.report.json`与`layout/*.scene.json`。报告记录节点frame、测量范围、实际算法版本及bounds；scene记录当前展开后的原生对象。两者携带source_page_id、作者/facts/tokens哈希、revision和编译源身份，文件哈希进入engine-receipt及object-map。topology的计算报告保留在生成group的metadata中。
 
 CLI容量或语法失败返回`valid: false`、`error`及实际可用的diagnostic，包括node_id、path、axis、available、required、overflow_px及建议。所有页成立后再暂存发布，失败不会发布残缺项目。实际PPT成图、文字编辑、图表工作簿和整组移动继续按目标操作复核；工程计算通过不等于用户质量验收通过。
+
+## 同槽叠放与绘制顺序
+
+`overlay` 把多个直接子项放进同一格。一格可容纳主图、标注和说明面板。引擎测量每个子项，按两轴上最大的外框和父级 padding 计算容器。父 `align` 和子 `align_self` 控制水平对齐，父 `justify` 和子 `justify_self` 控制垂直对齐。可用 `start`、`center`、`end`，水平另支持 `stretch`。固定高度或内容测得的高度须能容纳每个子项；空间不足时求解器报告节点及所需尺寸。需要留边时使用正 margin。
+
+在 row、column、grid、overlay 的 `paint_order` 中把全部直接子项 ID 从底至顶列出一次。省略此项沿用 `children` 顺序。父容器先画自己的底板、强调线和顺序连线，再按声明绘制完整子树。组件内的图元、文字和分组保持组件自身的次序。跨组覆盖需在这些组的共同父容器编排。作者树的遍历、网格选位、文字测量和 wireframe 的逻辑读序独立于绘制顺序。PPTX 对象前后次序跟随实际绘制；报告中的逻辑读序只描述作者声明。
+
+`layouts overlay` 可查约束；Storybook 中 `wireframe.annotated-figure` 有一页可下载的实例。构建目录的 `layout/*.report.json` 中查节点的 `child_order`、`paint_order` 和 frame，再以 `measure-layout` 的 SVG 遮挡记录和最终 PPTX 预览核对标注可见性。

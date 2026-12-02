@@ -75,6 +75,244 @@
           }
         }
       }
+    },
+    {
+      "id": "review-batch",
+      "wireframe": "wireframe.annotated-figure",
+      "bindings": {
+        "heading": {
+          "id": "batch-heading",
+          "element": {
+            "type": "text",
+            "role": "title",
+            "text": "本批 50 件申请中，40 件首次提交后可直接确认"
+          }
+        },
+        "annotation": {
+          "id": "batch-reading",
+          "element": {
+            "type": "text",
+            "role": "heading",
+            "text": "40 / 50",
+            "style": {
+              "align": "center"
+            }
+          }
+        },
+        "figure": {
+          "id": "batch-mix",
+          "aspect_ratio": 1,
+          "element": {
+            "type": "chart",
+            "chart_type": "doughnut",
+            "categories": [
+              "直接确认",
+              "补齐材料"
+            ],
+            "series": [
+              {
+                "name": "件数",
+                "values": [
+                  40,
+                  10
+                ],
+                "point_colors": [
+                  "primary",
+                  "secondary"
+                ]
+              }
+            ],
+            "hole_size": 72,
+            "show_legend": false,
+            "data_labels": false,
+            "plot_padding": [
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        "context": {
+          "id": "review-paths",
+          "layout": {
+            "type": "column",
+            "gap": 20,
+            "align": "stretch",
+            "children": [
+              {
+                "id": "review-paths--title",
+                "type": "leaf",
+                "element": {
+                  "type": "text",
+                  "text": "两种处理路径",
+                  "role": "heading"
+                }
+              },
+              {
+                "id": "review-paths--groups",
+                "type": "grid",
+                "gap": 28,
+                "row_gap": 28,
+                "columns": [
+                  {
+                    "fr": 1
+                  },
+                  {
+                    "fr": 1
+                  }
+                ],
+                "align": "stretch",
+                "children": [
+                  {
+                    "id": "review-paths--items-0-group",
+                    "type": "column",
+                    "gap": 16,
+                    "align": "stretch",
+                    "children": [
+                      {
+                        "id": "review-paths--items-0-copy",
+                        "type": "column",
+                        "gap": 12,
+                        "align": "stretch",
+                        "children": [
+                          {
+                            "id": "review-paths--items-0-title",
+                            "type": "leaf",
+                            "element": {
+                              "type": "text",
+                              "text": "直接确认",
+                              "role": "heading"
+                            }
+                          },
+                          {
+                            "id": "review-paths--items-0-body",
+                            "type": "leaf",
+                            "element": {
+                              "type": "text",
+                              "text": "40 件材料齐全，首次提交后进入确认。",
+                              "role": "body"
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": [
+                      18,
+                      12,
+                      8,
+                      12
+                    ],
+                    "surface": {
+                      "fill": "none",
+                      "accent": {
+                        "kind": "rule",
+                        "color": "#333F48",
+                        "thickness": 4,
+                        "gap": 12
+                      }
+                    }
+                  },
+                  {
+                    "id": "review-paths--items-1-group",
+                    "type": "column",
+                    "gap": 16,
+                    "align": "stretch",
+                    "children": [
+                      {
+                        "id": "review-paths--items-1-copy",
+                        "type": "column",
+                        "gap": 12,
+                        "align": "stretch",
+                        "children": [
+                          {
+                            "id": "review-paths--items-1-title",
+                            "type": "leaf",
+                            "element": {
+                              "type": "text",
+                              "text": "补齐材料",
+                              "role": "heading"
+                            }
+                          },
+                          {
+                            "id": "review-paths--items-1-body",
+                            "type": "leaf",
+                            "element": {
+                              "type": "text",
+                              "text": "10 件需补交证明，计入同一批次。",
+                              "role": "body"
+                            }
+                          }
+                        ]
+                      }
+                    ],
+                    "padding": [
+                      18,
+                      12,
+                      8,
+                      12
+                    ],
+                    "surface": {
+                      "fill": "none",
+                      "accent": {
+                        "kind": "rule",
+                        "color": "#0077C8",
+                        "thickness": 4,
+                        "gap": 12
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "metadata": {
+              "template_design_source": {
+                "id": "design.parallel/columns-2",
+                "source_id": "template.parallel/columns-2",
+                "version": "0.1",
+                "content": {
+                  "title": "两种处理路径",
+                  "items": [
+                    {
+                      "title": "直接确认",
+                      "body": "40 件材料齐全，首次提交后进入确认。"
+                    },
+                    {
+                      "title": "补齐材料",
+                      "body": "10 件需补交证明，计入同一批次。"
+                    }
+                  ]
+                },
+                "config": {
+                  "show_page_number": false
+                },
+                "field_targets": [
+                  {
+                    "field": "items.0.title",
+                    "object_id": "review-paths--items-0-title"
+                  },
+                  {
+                    "field": "items.0.body",
+                    "object_id": "review-paths--items-0-body"
+                  },
+                  {
+                    "field": "items.1.title",
+                    "object_id": "review-paths--items-1-title"
+                  },
+                  {
+                    "field": "items.1.body",
+                    "object_id": "review-paths--items-1-body"
+                  },
+                  {
+                    "field": "title",
+                    "object_id": "review-paths--title"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

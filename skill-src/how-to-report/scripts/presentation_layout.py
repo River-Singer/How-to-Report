@@ -15,15 +15,15 @@ from presentation_typography import measure_text_block, resolve_text_style
 
 
 VERSION = "0.1"
-ALGORITHM = "width-down-height-up-margins-v6"
+ALGORITHM = "width-down-height-up-overlay-v7"
 TOLERANCE = .01
 PRECISION = 6
 EPSILON = .000001
 LIMITS = {"nodes": 256, "depth": 12, "children": 64, "tracks": 12}
 ALIGN = {"start", "center", "end", "stretch"}
 COMMON = {"id", "type", "width", "height", "min_width", "max_width", "min_height", "max_height",
-          "basis", "grow", "shrink", "align_self", "column_span", "margin", "metadata", "source_ref", "content_ref", "relation_ref"}
-CONTAINER = {"children", "padding", "gap", "align", "justify", "surface", "connect", "connector_style"}
+          "basis", "grow", "shrink", "align_self", "justify_self", "column_span", "margin", "metadata", "source_ref", "content_ref", "relation_ref"}
+CONTAINER = {"children", "paint_order", "padding", "gap", "align", "justify", "surface", "connect", "connector_style"}
 
 
 class LayoutError(TemplateInputError):
@@ -207,8 +207,8 @@ def validate_layout_page(page):
         identifiers.add(identifier)
         if len(identifiers) > LIMITS["nodes"]:
             _fail(node, path, "layout node count exceeds 256")
-        if not isinstance(kind, str) or kind not in {"row", "column", "grid", "leaf"}:
-            _fail(node, path + ".type", "expected row, column, grid or leaf")
+        if not isinstance(kind, str) or kind not in {"row", "column", "grid", "overlay", "leaf"}:
+            _fail(node, path + ".type", "expected row, column, grid, overlay or leaf")
         allowed = COMMON | ({"element", "aspect_ratio", "sizing"} if kind == "leaf" else CONTAINER)
         if kind == "grid":
             allowed |= {"columns", "rows", "uniform_components", "row_gap", "column_gap"}
@@ -224,6 +224,11 @@ def validate_layout_page(page):
         if any(margin) and parent and (parent.get("uniform_components") or
                 isinstance(parent.get("columns"), dict) and parent["columns"].get("auto_fit") == "content"):
             _fail(node, path + ".margin", "margin on direct uniform/content-auto-fit leaves is unsupported; use container padding/gap")
+        if "justify_self" in node and (not parent or parent["type"] != "overlay"
+                or node["justify_self"] not in ("start", "center", "end")):
+            _fail(node, path + ".justify_self", "expected start, center or end under an overlay")
+        if parent and parent["type"] == "overlay" and {"grow", "shrink", "basis"} & node.keys():
+            _fail(node, path, "overlay siblings share one area; flex fields require a flow parent")
         if "column_span" in node:
             span = node["column_span"]
             if not parent or parent["type"] != "grid":
@@ -287,6 +292,15 @@ def validate_layout_page(page):
             children = node.get("children")
             if not isinstance(children, list) or not 1 <= len(children) <= LIMITS["children"]:
                 _fail(node, path + ".children", "containers require 1..64 children")
+            if "paint_order" in node:
+                order = node["paint_order"]
+                child_ids = [child.get("id") if isinstance(child, dict) else None for child in children]
+                if (not isinstance(order, list) or not all(isinstance(v, str) for v in order)
+                        or not all(isinstance(v, str) for v in child_ids)
+                        or len(order) != len(children) or set(order) != set(child_ids)):
+                    _fail(node, path + ".paint_order", "list every direct child ID once, back to front")
+            if kind == "overlay" and (node.get("gap", 0) != 0 or node.get("justify") == "space-between"):
+                _fail(node, path, "shared overlay area has no gaps or space-between")
             authored_padding = node.get("padding", 0)
             padding = [authored_padding] * 4 if isinstance(authored_padding, (int, float)) else authored_padding
             if not isinstance(padding, list) or len(padding) != 4:
@@ -571,7 +585,7 @@ class _Solver:
         gap = node.get("gap", 0)
         if node["type"] == "row":
             width = sum(preferred) + gap * (len(preferred) - 1)
-        elif node["type"] == "column":
+        elif node["type"] in ("column", "overlay"):
             width = max(preferred)
         else:
             if isinstance(node["columns"], dict):
@@ -643,6 +657,22 @@ class _Solver:
                   required=top + bottom + EPSILON, code="layout_overflow")
         if node["type"] == "grid":
             solved, natural, minimum = self.grid(node, path, inner_width, inner_target)
+        elif node["type"] == "overlay":
+            # Independently measure siblings inside the same inner rectangle.
+            # An unsized primitive stretches to the available height or the tallest measured sibling.
+            widths = [self.cross_width(c, node, inner_width, f"{path}.children[{i}]") for i, c in enumerate(children)]
+            solved = []
+            for i, child in enumerate(children):
+                stretch = _needs_stretched_height(child)
+                solved.append(None if stretch and inner_target is None else
+                              self.solve(child, f"{path}.children[{i}]", widths[i], inner_target if stretch else None))
+            measured = [c["height"] for c in solved if c is not None]
+            if not measured:
+                _fail(node, path, "overlay needs a definite height or a measurable child")
+            for i, child in enumerate(children):
+                if solved[i] is None:
+                    solved[i] = self.solve(child, f"{path}.children[{i}]", widths[i], max(measured))
+            natural = minimum = max(c["height"] for c in solved)
         elif node["type"] == "row":
             bases = [float(c["basis"]) if c.get("basis", "auto") != "auto" else self.preferred(c, f"{path}.children[{i}]") for i, c in enumerate(children)]
             widths = _distribute(bases, [_limits(c, "x")[0] for c in children], [_limits(c, "x")[1] for c in children],
@@ -707,6 +737,12 @@ class _Solver:
                     solved[i] = child
                 free = max(0, available_height - child["height"])
                 child["y"] = free / 2 if align == "center" else free if align == "end" else 0
+        elif node["type"] == "overlay":
+            for child in solved:
+                align = child["node"].get("align_self", node.get("align", "stretch"))
+                justify = child["node"].get("justify_self", node.get("justify", "start"))
+                child["x"] = _position(align, inner_width, [child["width"]], 0)[0]
+                child["y"] = _position(justify, available_height, [child["height"]], 0)[0]
         for child in solved:
             child["x"] += left
             child["y"] += top
@@ -870,7 +906,7 @@ def _margin_tree(node, parent_kind=None, path="layout", identifiers=None):
     identifiers.add(identifier)
     outer = {"id": identifier, "type": "column", "padding": margins,
              "align": "stretch", "children": [inner], "_margin_for": inner["id"], "_source_path": path}
-    for field in ("basis", "grow", "shrink", "align_self", "column_span"):
+    for field in ("basis", "grow", "shrink", "align_self", "justify_self", "column_span"):
         if field in inner:
             outer[field] = inner.pop(field)
     for axis, extra in (("width", margins[0] + margins[2]), ("height", margins[1] + margins[3])):
@@ -1000,12 +1036,27 @@ def lower_layout_page(page, facts, canvas, tokens, *, bounds=None):
                 if field in node:
                     element.setdefault(field, copy.deepcopy(node[field]))
             elements.append(element)
+        spans = {}
+        child_start = len(elements)
         for child in result["children"]:
+            before = len(elements)
             cx, cy = px + child["x"], py + child["y"]
             if (cx < px - TOLERANCE or cy < py - TOLERANCE or cx + child["width"] > px + result["width"] + TOLERANCE
                     or cy + child["height"] > py + result["height"] + TOLERANCE):
                 _fail(child["node"], child["path"], "final child frame exceeds its parent", code="layout_overflow")
             emit(child, cx, cy, node["id"])
+            if "paint_order" in node or node["type"] == "overlay":
+                cid = child["node"].get("_margin_for", child["node"]["id"])
+                spans[cid] = (before, len(elements))
+        if spans:
+            record["child_order"] = list(spans)
+            record["paint_order"] = list(node.get("paint_order", spans))
+            if record["paint_order"] != record["child_order"]:
+                ordered = []
+                for cid in record["paint_order"]:
+                    start, end = spans[cid]
+                    ordered.extend(elements[start:end])
+                elements[child_start:] = ordered
 
     emit(solved, x, y)
     scene = {key: copy.deepcopy(value) for key, value in page.items() if key not in {"layout", "layout_version"}}
@@ -1018,12 +1069,13 @@ def lower_layout_page(page, facts, canvas, tokens, *, bounds=None):
 
 def layout_catalog(name=None, tokens=None):
     """Discover the exact finite subset, defaults, limits, and executable examples."""
-    if name is not None and name not in {"row", "column", "grid", "leaf"}:
+    if name is not None and name not in {"row", "column", "grid", "overlay", "leaf"}:
         raise TemplateInputError(f"unknown layout {name!r}")
     definitions = {
         "column": {"purpose": "Document flow: determine widths, measure natural heights, then place in order.", "fields": sorted(COMMON | CONTAINER)},
         "row": {"purpose": "One flex row: allocate widths with freeze/clamp, then remeasure text heights.", "fields": sorted(COMMON | CONTAINER)},
         "grid": {"purpose": "Row-major fixed/auto/fr tracks or measured automatic column selection.", "fields": sorted(COMMON | CONTAINER | {"columns", "rows", "row_gap", "column_gap", "uniform_components"})},
+        "overlay": {"purpose": "Place independent subtrees in one computed content box. Align horizontally and justify vertically.", "fields": sorted((COMMON | CONTAINER) - {"connect", "connector_style", "gap"})},
         "leaf": {"purpose": "Measured text, opt-in intrinsic component, or primitive with declared design height.", "fields": sorted(COMMON | {"element", "aspect_ratio", "sizing"})},
     }
     example = {"id": "layout-example", "kind": "layout", "layout_version": VERSION,
@@ -1035,9 +1087,11 @@ def layout_catalog(name=None, tokens=None):
             "defaults": {"width": "auto", "height": "auto", "basis": "auto", "grow": 0, "shrink": 0,
                          "align": "stretch", "justify": "start", "gap": 0, "padding": 0, "margin": 0, "rows": "auto per occupied row"},
             "units": "SVG px; padding/margin [left,top,right,bottom]; aspect_ratio=width/height",
+            "paint_order": "Optional exhaustive direct child IDs back to front; default is authored children. Moves complete subtrees after parent surface/links, preserving child measurement and declared reading order.",
+            "overlay": "Shared inner box; extent=max sibling size on each axis. align/align_self set horizontal alignment; justify/justify_self set vertical alignment. Use measured text, ratio, intrinsic, or definite height.",
             "margin": {"sizing": "nonnegative external spacing; width/height constrain content, outer box includes margins",
-                       "flow": "margins add without collapsing in row/column/grid; root margin is inside canvas bounds",
-                       "unsupported": ["negative margins", "overlay/absolute positioning", "direct uniform/content-auto-fit leaves"]},
+                       "flow": "margins add without collapsing in row/column/grid/overlay; root margin is inside canvas bounds",
+                       "unsupported": ["negative margins", "absolute positioning", "direct uniform/content-auto-fit leaves"]},
             "tracks": "positive fixed px, auto preferred-content width (nonshrinking), or {fr:positive}; fr rows require definite height",
             "automatic_grid": {"columns": {"auto_fit": "content or positive minimum track width", "max_columns": "integer 1..12 (default 12)"},
                                "selection": "measure every candidate at final track width; minimize required total height; ties prefer more columns",

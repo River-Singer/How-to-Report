@@ -484,6 +484,131 @@
           }
         ]
       }
+    },
+    {
+      "wireframe_version": "0.1",
+      "id": "wireframe.annotated-figure",
+      "version": "0.1",
+      "label": "主图注释与解释",
+      "purpose": [
+        "在共享绘图区叠加独立的关键读数，另一栏放解释或明细。"
+      ],
+      "slots": [
+        {
+          "id": "heading",
+          "role": "page-heading",
+          "required": true,
+          "content_types": [
+            "text",
+            "layout"
+          ]
+        },
+        {
+          "id": "annotation",
+          "role": "figure-annotation",
+          "required": false,
+          "content_types": [
+            "text",
+            "component",
+            "layout"
+          ]
+        },
+        {
+          "id": "figure",
+          "role": "primary-figure",
+          "required": true,
+          "content_types": [
+            "chart",
+            "component",
+            "image",
+            "layout"
+          ]
+        },
+        {
+          "id": "context",
+          "role": "interpretation",
+          "required": true,
+          "content_types": [
+            "text",
+            "component",
+            "layout"
+          ]
+        }
+      ],
+      "reading_order": [
+        "heading",
+        "annotation",
+        "figure",
+        "context"
+      ],
+      "relationships": [
+        {
+          "id": "figure-note",
+          "from": "annotation",
+          "to": "figure",
+          "type": "applies_to"
+        },
+        {
+          "id": "explanation",
+          "from": "context",
+          "to": "figure",
+          "type": "applies_to"
+        }
+      ],
+      "layout": {
+        "id": "root",
+        "type": "column",
+        "padding": 48,
+        "gap": 36,
+        "children": [
+          {
+            "id": "heading",
+            "type": "slot"
+          },
+          {
+            "id": "body",
+            "type": "grid",
+            "columns": [
+              {
+                "fr": 1
+              },
+              {
+                "fr": 1.35
+              }
+            ],
+            "gap": 40,
+            "children": [
+              {
+                "id": "plot",
+                "type": "overlay",
+                "align": "center",
+                "justify": "center",
+                "paint_order": [
+                  "figure",
+                  "annotation"
+                ],
+                "children": [
+                  {
+                    "id": "annotation",
+                    "type": "slot",
+                    "width": 150
+                  },
+                  {
+                    "id": "figure",
+                    "type": "slot",
+                    "align_self": "stretch"
+                  }
+                ],
+                "max_width": 400
+              },
+              {
+                "id": "context",
+                "type": "slot"
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

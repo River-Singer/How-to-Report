@@ -113,10 +113,18 @@ python <Skill>/scripts/report_engine.py build --input locked.json --output new-p
 
 Storybook详情下载可执行请求；实际预览经同一adapter与solver产生，合成示例的样式不属于结构合同。请求使用`wireframe_request_version=0.1`、project_id、pages，可带revision/brief/sources/facts/relations/assets。每页提供id、wireframe、bindings及可选job/notes/intent/title/design_brief。wireframe为实际查询的ID或任务内完整definition；后者不要求先写入永久目录，也不向安装包写文件。
 
-definition使用`wireframe_version=0.1`、id/version/label/purpose、slots、reading_order、relationships和layout。slot声明id/role/required/content_types；类型限text/image/chart/component/shape/layout。结构只组合row/column/grid与slot，沿现有尺寸约束，不能带颜色、字体、surface、最终frame、手写path或未实现的排版字段。reading_order必须与实际结构遍历的完整槽位顺序一致；relationships描述结构意图，不能充当因果证据或自动证明听众理解。首版不开放容器皮肤覆盖，内容角色与全稿tokens/palette沿既有机制。
+definition使用`wireframe_version=0.1`、id/version/label/purpose、slots、reading_order、relationships和layout。slot声明id/role/required/content_types；类型限text/image/chart/component/shape/layout。结构可组合 row、column、grid、overlay 与 slot，沿现有尺寸约束，不能带颜色、字体、surface、最终frame、手写path或未实现的排版字段。reading_order必须与实际结构遍历的完整槽位顺序一致；relationships描述结构意图，不能充当因果证据或自动证明听众理解。首版不开放容器皮肤覆盖，内容角色与全稿tokens/palette沿既有机制。
 
-bindings按slot ID映射到现有grid block：唯一id、element或layout二选一，可带aspect_ratio和真实引用；正常文字用测量高度，其他类型沿原尺寸合同。缺必填槽、未知槽或错误类型拒绝；可选槽只能从column中省略，不能静默改变row/grid位置，空容器须显式调整。结构容器ID由page ID确定，真实内容节点保留binding ID；QM的主张/限定引用指这些真实节点，不指抽象slot。
+bindings按slot ID映射到现有grid block：唯一id、element或layout二选一，可带aspect_ratio和真实引用；正常文字用测量高度，其他类型沿原尺寸合同。缺必填槽、未知槽或错误类型拒绝；可选槽可从 column 或 overlay 中省略，不能静默改变row/grid位置，空容器须显式调整。结构容器ID由page ID确定，真实内容节点保留binding ID；QM的主张/限定引用指这些真实节点，不指抽象slot。
 
 author保存`wireframe_source`的采用definition、canonical JSON SHA和绑定，同时保存派生layout；这沿既有grid_source模式，不是两个可独立维护的状态。production-lock重建并核对真实树。builtin原型变化须重compose；task-local定义随作者稿冻结。结构、绑定或依赖变化使旧锁失效；facts值变化沿真实引用重新测量，不能改成缓存frame。无registration的正常custom computed页保持可用，但不获得已注册生产证明。
 
 输出报告包含slot→实际节点映射、实际读序、结构关系及测量报告。字节/几何通过不证明消息、关系或视觉审美正确；原型预览也不能替代目标PowerPoint验证。
+
+### 同一绘图区里的组件与标注
+
+在 Storybook 搜索 `wireframe.annotated-figure`，下载详情中的可执行请求。这个示例将 50 件合成申请按两种处理路径拆开。左栏在同一计算区域放入原生圆环图与独立的中心读数。右栏通过 `design-block` 实例化 `design.parallel/columns-2`，解释每类申请怎样处理。替换 `bindings` 后沿上面的命令重新组装。若改变口径或批次，同时更新图表数值、中心读数与说明。
+
+结构槽可以接收已选设计块。给带有 `template_design_source` 的设计分配外部宽度或弹性空间时，把尺寸写在包住 slot 的结构容器上，让原来源声明与内容树逐项相符。构建收据分别记录 wireframe 结构、已实际渲染的图表和核验通过的具体模板设计。
+
+`reading_order` 保留“标题、中心读数、图、解释”的消息顺序。`plot.paint_order: ["figure","annotation"]` 把独立读数绘制在图的上方；翻转绘制顺序可在同一份数据、位置和尺寸下核对覆盖效果。槽名随绑定转换为实际节点 ID。构建收据的 wireframe.paint_scopes 与对象映射记录实际作用域及两种顺序。[计算布局与绘制顺序](ppt-layout.md#同槽叠放与绘制顺序)
