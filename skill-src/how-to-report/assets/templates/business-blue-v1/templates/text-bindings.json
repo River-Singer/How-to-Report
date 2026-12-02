@@ -1,5 +1,5 @@
 {
-  "tokens_sha256": "2bb967b3a61bf7a4072665f712f39ac49458d22ebe9407f269236c21adc366f3",
+  "tokens_sha256": "c1ae82b9fe1c07cfd7cf7186f2339d2ec7fbcd2099281011f5c70350274b967b",
   "catalog_sha256": "cc7198ecfbb752c51c3c29c3383856c9425ecea2d5c13b64fbdf3781b300818d",
   "pages_schema_sha256": "6981096e740f47c827294403dd132d6609fd537f46b15e8164c4b630b9822a61",
   "variants": {
@@ -6277,7 +6277,7 @@
         },
         "frame": [
           48,
-          572.0,
+          540.0,
           70,
           28
         ],
@@ -6314,7 +6314,7 @@
         },
         "frame": [
           48,
-          494.0,
+          468.40000000000003,
           70,
           28
         ],
@@ -6351,7 +6351,7 @@
         },
         "frame": [
           48,
-          416.0,
+          396.79999999999995,
           70,
           28
         ],
@@ -6388,7 +6388,7 @@
         },
         "frame": [
           48,
-          338.0,
+          325.19999999999993,
           70,
           28
         ],
@@ -6425,7 +6425,7 @@
         },
         "frame": [
           48,
-          260.0,
+          253.59999999999997,
           70,
           28
         ],
@@ -6499,7 +6499,7 @@
         },
         "frame": [
           132.0,
-          598,
+          566,
           708.8,
           48
         ],
@@ -6532,13 +6532,13 @@
           ],
           "align": "left",
           "vertical_anchor": "top",
-          "color": "text"
+          "color": "#000000"
         },
         "frame": [
-          128.0,
-          128,
-          268.4,
-          32
+          430.784,
+          624.0,
+          71.73200000000001,
+          24.0
         ],
         "text": "{{数列}}",
         "measured_width": 71.23200000000001,
@@ -6797,7 +6797,7 @@
         },
         "frame": [
           48,
-          452.0,
+          420.0,
           70,
           28
         ],
@@ -6834,7 +6834,7 @@
         },
         "frame": [
           48,
-          398.0,
+          372.4,
           70,
           28
         ],
@@ -6871,7 +6871,7 @@
         },
         "frame": [
           48,
-          344.0,
+          324.79999999999995,
           70,
           28
         ],
@@ -6908,7 +6908,7 @@
         },
         "frame": [
           48,
-          290.0,
+          277.2,
           70,
           28
         ],
@@ -6945,7 +6945,7 @@
         },
         "frame": [
           48,
-          236.0,
+          229.6,
           70,
           28
         ],
@@ -7019,7 +7019,7 @@
         },
         "frame": [
           132.0,
-          478,
+          446,
           1064.0,
           48
         ],
@@ -7052,13 +7052,13 @@
           ],
           "align": "left",
           "vertical_anchor": "top",
-          "color": "text"
+          "color": "#000000"
         },
         "frame": [
-          128.0,
-          128,
-          446.0,
-          32
+          608.384,
+          504.0,
+          71.73200000000001,
+          24.0
         ],
         "text": "{{数列}}",
         "measured_width": 71.23200000000001,
@@ -25975,43 +25975,6 @@
         "measured_height": 20.0
       },
       {
-        "selector": "text-charts-chart_130-title",
-        "field": "charts.chart_130.title",
-        "derived_from": null,
-        "required": true,
-        "active": true,
-        "inactive_when": "optional field hidden or capacity slot has no corresponding input item",
-        "min_length": 1,
-        "max_length": 24,
-        "counting": "Unicode code points after CRLF normalization; whitespace and punctuation count",
-        "font_role": "diagramMicro",
-        "resolved_style": {
-          "font_family": "Microsoft YaHei",
-          "font_size": 12,
-          "weight": 400,
-          "line_height": 1.2,
-          "paragraph_gap": 0,
-          "insets": [
-            0,
-            0,
-            0,
-            0
-          ],
-          "align": "left",
-          "vertical_anchor": "top",
-          "color": "text"
-        },
-        "frame": [
-          206.5577,
-          533.6392,
-          284.621755,
-          20
-        ],
-        "text": "变化趋势",
-        "measured_width": 50.88,
-        "measured_height": 15.0
-      },
-      {
         "selector": "text-charts-chart_130-axis_caption",
         "field": "charts.chart_130.axis_caption",
         "derived_from": "content.axis_title + content.unit",
@@ -26040,7 +26003,7 @@
         },
         "frame": [
           544.0518,
-          533.6392,
+          565.6392,
           180,
           20
         ],
@@ -26114,7 +26077,7 @@
         },
         "frame": [
           206.5577,
-          549.6392,
+          581.6392,
           36,
           20
         ],
@@ -26234,21 +26197,21 @@
         "measured_height": 15.0
       },
       {
-        "selector": "text-charts-chart_130-series-0-name",
-        "field": "charts.chart_130.series.0.name",
+        "selector": "text-charts-chart_130-title",
+        "field": "charts.chart_130.title",
         "derived_from": null,
         "required": false,
-        "active": false,
+        "active": true,
         "inactive_when": "optional field hidden or capacity slot has no corresponding input item",
         "min_length": 0,
-        "max_length": 16,
+        "max_length": 100,
         "counting": "Unicode code points after CRLF normalization; whitespace and punctuation count",
-        "font_role": "diagramMicro",
+        "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
-          "font_size": 12,
+          "font_size": 16,
           "weight": 400,
-          "line_height": 1.2,
+          "line_height": 1.25,
           "paragraph_gap": 0,
           "insets": [
             0,
@@ -26256,19 +26219,19 @@
             0,
             0
           ],
-          "align": "left",
+          "align": "center",
           "vertical_anchor": "top",
-          "color": "text"
+          "color": "#000000"
         },
         "frame": [
-          248.5577,
-          553.6392,
-          140.74705,
-          20
+          206.5577,
+          533.6392,
+          517.4941,
+          32
         ],
-        "text": "",
-        "measured_width": 0,
-        "measured_height": 15.0
+        "text": "变化趋势",
+        "measured_width": 67.84,
+        "measured_height": 20.0
       },
       {
         "selector": "text-nodes-shape_7",

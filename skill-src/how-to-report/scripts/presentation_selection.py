@@ -6,6 +6,7 @@ An active ID remains callable regardless of its contextual discovery priority.
 SCENARIOS = ("daily-report", "architecture", "marketing")
 ARCHITECTURE = {"architecture", "hierarchy", "hub", "strategy", "source-house", "source-architecture"}
 MARKETING = {"cover", "strategy", "source-spatial", "source-circular"}
+PREFERRED_NATIVE_PAGE = "native:business-blue:p0250:page"
 
 
 def selection_metadata(record):
@@ -23,7 +24,11 @@ def selection_metadata(record):
     priority = {}
     for scenario in SCENARIOS:
         rank, reason = 0, "一般候选；仍需按实际内容关系与容量选择"
-        if kind == "template":
+        if record.get("id") == PREFERRED_NATIVE_PAGE:
+            rank, reason = -2, "用户明确偏好此原生年度甘特源页；保留源样式，不代表支持自动重排或满足computed新稿条件"
+        elif kind in {"wireframe", "grid-pattern"}:
+            rank, reason = -1, "结构原型优先发现；按实际内容选择，非自动主题路由"
+        elif kind == "template":
             rank, reason = 3, "原结构档案用于追溯；新稿优先查看对应可用设计"
         elif scenario == "daily-report" and large:
             rank, reason = 2, "用户偏好：复杂大拓扑在日常汇报中低优先；复杂度代理为字段数/节点容量，非审美评分"
@@ -36,7 +41,7 @@ def selection_metadata(record):
             "topology_complexity": {"large_topology_proxy": large, "source_field_count": field_count,
                 "declared_maximum_items": numeric_maximum,
                 "layout_scope": "embeddable-with-parent-measurement" if record.get("block_capability", {}).get("executable") else
-                                "whole-page" if kind in {"template", "template-design"} else "component-or-asset",
+                                "whole-page" if kind in {"template", "template-design", "page", "native-page"} else "component-or-asset",
                 "rule": "source fields >= 8, or declared topology-family capacity >= 4; no inferred edges/aesthetic score"}}
 
 

@@ -8,4 +8,4 @@
 - [外来原稿：全新上下文独立审计](seed-audit/README.md)
 - [离线来源：实际读取本地原文](local-sources/README.md)
 
-外来稿独立审计与最终离线检查的结果见[第一版结果](../../docs/first-version-results.md)。
+外来稿独立审计与最终离线检查的结果见维护者本地保留的第一版结果记录（不随Git分发）。

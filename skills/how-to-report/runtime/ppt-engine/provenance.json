@@ -7,6 +7,18 @@
   "upstream_repository": "https://github.com/hugohe3/ppt-master",
   "files": [
     {
+      "path": "LICENSE",
+      "sha256": "80cefc234c1ec12a8cece4344f16300c634fa03df7891686fcf979e3828f0921",
+      "source_path": "LICENSE",
+      "source_sha256": "80cefc234c1ec12a8cece4344f16300c634fa03df7891686fcf979e3828f0921",
+      "adapted": false
+    },
+    {
+      "path": "README.md",
+      "sha256": "5434bb9b51d5759b8745cce04b94c06689eb08b7127bbe0d7992621b8efa3485",
+      "origin": "How-to-Report component integration"
+    },
+    {
       "path": "contracts/schemas/design_spec.schema.json",
       "sha256": "160f60b255bc326038992c150aa5a2e9400b2072b3ad0b099f60ac541e053248",
       "source_path": "templates/schemas/design_spec.schema.json",
@@ -21,16 +33,9 @@
       "adapted": false
     },
     {
-      "path": "LICENSE",
-      "sha256": "80cefc234c1ec12a8cece4344f16300c634fa03df7891686fcf979e3828f0921",
-      "source_path": "LICENSE",
-      "source_sha256": "80cefc234c1ec12a8cece4344f16300c634fa03df7891686fcf979e3828f0921",
-      "adapted": false
-    },
-    {
-      "path": "README.md",
-      "sha256": "457d2b14763c6434b6cacf95f01d1667b8e62afc88886268ac49948efed92c3e",
-      "origin": "How-to-Report component integration"
+      "path": "requirements-svg-assets.txt",
+      "sha256": "5526a53c26cbe28435294bed73e7951d76beb51d0ba6330c7af4d6eeae109de0",
+      "origin": "How-to-Report optional local SVG preview dependency set; tested svglib/ReportLab/rlPyCairo backend"
     },
     {
       "path": "requirements.txt",
@@ -578,10 +583,11 @@
     },
     {
       "path": "scripts/semantic_table.py",
-      "sha256": "b7708ee74d519657b64985f25bd98f6dee2c7b97b42a9d1feea80828bd21e99e",
+      "sha256": "fdf081c853360f83beec026b48ebb42d49fef20a2a9d6b42f97eae1f2d09a20c",
       "source_path": "scripts/semantic_table.py",
       "source_sha256": "b7708ee74d519657b64985f25bd98f6dee2c7b97b42a9d1feea80828bd21e99e",
-      "adapted": false
+      "adapted": true,
+      "adaptation": "Allow optional paragraph space_before_px/space_after_px in semantic-table.v2 expansion and compaction; numeric validation remains in native table validation."
     },
     {
       "path": "scripts/slide_roster.py",
@@ -711,7 +717,7 @@
     },
     {
       "path": "scripts/svg_to_pptx/drawingml/elements.py",
-      "sha256": "833e262cee4a4ab81ef3f75c15fb736073574cba7b7e6864db290b775dfe4be3",
+      "sha256": "f897f9b043834d79ff182b2b4e5616ab7becbeb604a6fec3bc003bf7297e657e",
       "source_path": "scripts/svg_to_pptx/drawingml/elements.py",
       "source_sha256": "186b5d54fd858e3f6f94be21aa454b3f22657bb9c4f6f433165f096397ed6ce6",
       "adapted": true
@@ -823,10 +829,11 @@
     },
     {
       "path": "scripts/svg_to_pptx/native_objects/chart_xml.py",
-      "sha256": "6884852d6d014a1450717f464dc30c8a56679f0dba5cb16674cd6a25f6c6a6aa",
+      "sha256": "dbaebb1c423652f5bdd10540a7497b99672d577c244aa2f61bfee37980c38c6f",
       "source_path": "scripts/svg_to_pptx/native_objects/chart_xml.py",
       "source_sha256": "8172068d9e1b0a250058b376d063de59fc679f85dae40d5c10925147742f7bef",
-      "adapted": true
+      "adapted": true,
+      "adaptation": "Preserve legacy title alignment by default; honor explicit center alignment in generated Classic chart titles."
     },
     {
       "path": "scripts/svg_to_pptx/native_objects/chartex.py",
@@ -921,10 +928,11 @@
     },
     {
       "path": "scripts/svg_to_pptx/native_objects/table.py",
-      "sha256": "a6d47b7c5cfe9006138920fd46bb5187195e1262698d0076b19ebf6e91f5bcf9",
+      "sha256": "901f0391cb40b64007f5696c7a2a4bda0a50d899e4735f733c3c0456384adf14",
       "source_path": "scripts/svg_to_pptx/native_objects/table.py",
       "source_sha256": "a6d47b7c5cfe9006138920fd46bb5187195e1262698d0076b19ebf6e91f5bcf9",
-      "adapted": false
+      "adapted": true,
+      "adaptation": "Keep generated empty plain and rich table paragraph ends explicitly typed after Office save; add optional paragraph spacing in SVG pixels and consume it in generated-table height estimates. Preserve the established imported-native padding estimate and nonempty rich runs."
     },
     {
       "path": "scripts/svg_to_pptx/native_objects/workbook.py",
@@ -969,11 +977,16 @@
       "adapted": false
     },
     {
+      "path": "scripts/svg_to_pptx/pptx_package/final_binding.py",
+      "origin": "How-to-Report component integration",
+      "sha256": "bf06bf795feceb12fb59f075e7ae77558a659d7cd32a56592899c8c4d9e66ab3"
+    },
+    {
       "path": "scripts/svg_to_pptx/pptx_package/media.py",
-      "sha256": "5d359bfc890d151160a980b46ebc3299efe89972fc5d3972956897c88eef87a3",
+      "sha256": "15612f0f63d95c2ce350d5ea94364b86c99d870235c86ebe28586f5a20114c50",
       "source_path": "scripts/svg_to_pptx/pptx_package/media.py",
       "source_sha256": "5d359bfc890d151160a980b46ebc3299efe89972fc5d3972956897c88eef87a3",
-      "adapted": false
+      "adapted": true
     },
     {
       "path": "scripts/svg_to_pptx/pptx_package/narration.py",
@@ -991,10 +1004,10 @@
     },
     {
       "path": "scripts/svg_to_pptx/pptx_package/slide_xml.py",
-      "sha256": "922e2a706b8fd510bf398554e98bd5fa2e896cbcaf56186d3717779c149f3dfb",
+      "sha256": "122a3b36b62a69e9c6bd5505266c6f0070937e42f0f3ab38f363dbbeafe00aae",
       "source_path": "scripts/svg_to_pptx/pptx_package/slide_xml.py",
       "source_sha256": "922e2a706b8fd510bf398554e98bd5fa2e896cbcaf56186d3717779c149f3dfb",
-      "adapted": false
+      "adapted": true
     },
     {
       "path": "scripts/svg_to_pptx/pptx_package/template_structure.py",
@@ -1016,6 +1029,16 @@
       "source_path": "scripts/svg_to_pptx/semantic_markers.py",
       "source_sha256": "fd8a59e49b9846c8f13424b1c73f27860c62a92d04b39883e2b2d7663af5d60e",
       "adapted": false
+    },
+    {
+      "path": "scripts/svg_to_pptx/svg_asset_profile.py",
+      "sha256": "d6aaecaf7ffddab96b3dc74ea4258d2a4c7ba6eaf0cf66264613571f99253762",
+      "origin": "How-to-Report local static SVG asset and dual-resource picture support"
+    },
+    {
+      "path": "scripts/svg_to_pptx/svg_picture.py",
+      "sha256": "75db525a156030f62adbac6eb72a380dfbb145a7bc256a51ec381c4dbe53cdfb",
+      "origin": "How-to-Report local static SVG asset and dual-resource picture support"
     },
     {
       "path": "scripts/svg_to_pptx/tspan_flattener.py",
@@ -1072,11 +1095,6 @@
       "source_path": "scripts/visualization_catalog.py",
       "source_sha256": "5541602d797d50d0673ab903bddc5fbd174fa898d54161c605cec7d9777be6e0",
       "adapted": true
-    },
-    {
-      "path": "scripts/svg_to_pptx/pptx_package/final_binding.py",
-      "origin": "How-to-Report component integration",
-      "sha256": "bf06bf795feceb12fb59f075e7ae77558a659d7cd32a56592899c8c4d9e66ab3"
     }
   ],
   "adaptations": [
@@ -1163,6 +1181,18 @@
     {
       "path": "scripts/svg_to_pptx/drawingml/utils.py",
       "change": "Reject unverified isolated root/viewport/anchor opacity and opacity combined with filter or native restoration/replacement carriers in shared project opacity preflight."
+    },
+    {
+      "path": "scripts/svg_to_pptx/svg_asset_profile.py",
+      "change": "Local static SVG subset; reject render-ignored root transforms and unsupported graphic child content models before claiming computed geometry."
+    },
+    {
+      "path": "scripts/svg_to_pptx/pptx_package/media.py",
+      "change": "Strict bounded RGBA byte rendering and explicit optional dependency failure diagnostics; correct rlPyCairo premultiplied pixels to straight PNG alpha. Existing whole-page renderer defaults are retained."
+    },
+    {
+      "path": "scripts/svg_to_pptx/drawingml/elements.py",
+      "change": "Explicit profile pictures use normalized source bytes for both crop/meet geometry and one-pic SVG/PNG resources; legacy non-profile image path retains previous behavior."
     }
   ]
 }

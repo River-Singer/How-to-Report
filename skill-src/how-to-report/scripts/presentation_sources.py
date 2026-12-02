@@ -172,6 +172,9 @@ class SourceSnapshot:
         self.observed = {}
         self.payloads = {}
         self.bindings = []
+        # In-memory domain labels from the same verified View; not a second
+        # manifest, source traversal or revision-selection mechanism.
+        self.domains = {}
         if author_path is not None:
             path = _path(str(author_path), None)
             raw = self._capture(path)
@@ -202,6 +205,9 @@ class SourceSnapshot:
                 if result["sha256"] != binding["sha256"]:
                     raise ValueError("source Run adopted closure SHA-256 mismatch")
                 files = _snapshot_files(view, result["closure"])
+                for entry in result["closure"]["dependencies"]:
+                    target = entry["target"]
+                    self.domains[((source["id"], source["revision"]), (target["id"], target["revision"]))] = view.validator.kinds[target["id"]]
                 # Retain the full observation set for stability checks even
                 # though only adopted evidence is copied into the project.
                 for file, payload in view.validator.observed.items():

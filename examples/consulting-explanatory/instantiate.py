@@ -3,7 +3,7 @@ import argparse,copy,json
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 def main():
- p=argparse.ArgumentParser();p.add_argument('--template',required=True);p.add_argument('--values');p.add_argument('--output',required=True);p.add_argument('--palette',default='report-default');a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument('--template',required=True);p.add_argument('--values');p.add_argument('--output',required=True);p.add_argument('--palette',default='classic');a=p.parse_args()
  catalog=json.loads((ROOT/'catalog.json').read_text(encoding='utf8'))
  selected=next((x for x in catalog['templates'] if x['id']==a.template),None)
  if selected is None:raise ValueError('unknown registered local template ID')

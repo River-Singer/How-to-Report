@@ -26,10 +26,21 @@ class _IdentityScope:
         tree = _tree_identity(Path(template_root)) if template_hash is None else template_hash
         self.digest = fingerprint({"files": files, "template_tree": tree})
 
-    def identity(self, kind, identifier):
-        if kind not in {"grid", "recipe", "template"}:
-            raise ValueError("registered production supports grid, recipe and template only")
-        return {"kind": kind, "id": identifier, "version": "0.1", "sha256": self.digest}
+    def identity(self, kind, identifier, wireframe_source=None):
+        if kind not in {"grid", "recipe", "template", "wireframe"}:
+            raise ValueError("registered production supports grid, recipe, template and wireframe only")
+        digest = self.digest
+        if kind == "wireframe":
+            from presentation_wireframes import validate_definition, definitions
+            if not isinstance(wireframe_source, dict):
+                raise ValueError("wireframe identity requires its frozen source")
+            definition = validate_definition(wireframe_source.get("definition"))
+            if identifier != definition["id"] or fingerprint(definition) != wireframe_source.get("definition_sha256"):
+                raise ValueError("wireframe identity mismatch")
+            if wireframe_source.get("mode") == "builtin" and definitions().get(identifier) != definition:
+                raise ValueError("builtin wireframe changed")
+            digest = fingerprint({"dependencies": self.digest, "definition": definition, "mode": wireframe_source.get("mode")})
+        return {"kind": kind, "id": identifier, "version": "0.1", "sha256": digest}
 
 
 def identity(kind, identifier, template_root=DEFAULT_TEMPLATE):
@@ -38,6 +49,13 @@ def identity(kind, identifier, template_root=DEFAULT_TEMPLATE):
 
 
 def _asset(page):
+    if sum(name in page for name in ("grid_source", "recipe_source", "wireframe_source")) + (page.get("kind") == "template") > 1:
+        raise ValueError("ambiguous registered source kinds")
+    if "wireframe_source" in page:
+        from presentation_wireframes import lower_source
+        source = page["wireframe_source"]
+        lower_source(source, page["id"])
+        return "wireframe", source["definition"]["id"], copy.deepcopy(source)
     if isinstance(page.get("grid_source"), dict):
         source = page["grid_source"]
         return "grid", source.get("pattern"), copy.deepcopy(source)
@@ -65,7 +83,7 @@ def lock_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None):
     scope = _IdentityScope(template_root) if result["pages"] else None
     for page in result["pages"]:
         kind, identifier, request = _asset(page)
-        page["registration"] = {**scope.identity(kind, identifier), "request": request}
+        page["registration"] = {**scope.identity(kind, identifier, request if kind == "wireframe" else None), "request": request}
     registrations = validate_registered(result, template_root=template_root, values=values,
                                         geometry_policy="computed", _scope=scope)
     stable_registrations(registrations, template_root)
@@ -78,7 +96,7 @@ def stable_registrations(registrations, template_root=DEFAULT_TEMPLATE, *, _scop
             asset = item["asset"]
             if _scope is None:
                 _scope = _IdentityScope(template_root)
-            if _scope.identity(asset["kind"], asset["id"]) != asset:
+            if _scope.identity(asset["kind"], asset["id"], item.get("wireframe_source")) != asset:
                 raise ValueError("registered asset dependencies changed during compilation")
 
 
@@ -108,7 +126,7 @@ def validate_registered(document, *, template_root=DEFAULT_TEMPLATE, values, geo
         kind, identifier, request = _asset(page)
         if _scope is None:
             _scope = _IdentityScope(template_root)
-        expected = _scope.identity(kind, identifier)
+        expected = _scope.identity(kind, identifier, request if kind == "wireframe" else None)
         if {k: declaration[k] for k in expected} != expected:
             raise ValueError(f"{page['id']}: registered asset identity changed or mismatched")
         if declaration["request"] != request:
@@ -127,6 +145,11 @@ def validate_registered(document, *, template_root=DEFAULT_TEMPLATE, values, geo
             lowered = _tree(raw_page, request["pattern"], variants[request["variant"]], values)
             if page.get("kind") != "layout" or page.get("layout") != lowered["layout"]:
                 raise ValueError("registered grid tree differs from trusted lowering; explicitly remove registration to edit custom layout")
+        elif kind == "wireframe":
+            from presentation_wireframes import lower_source
+            lowered, wireframe_report = lower_source(request, page["id"])
+            if page.get("kind") != "layout" or page.get("layout") != lowered["layout"]:
+                raise ValueError("registered wireframe tree differs from trusted lowering")
         elif kind == "recipe":
             from presentation_recipes import lower_recipe_page
             if page.get("kind") != "scene" or request.get("id") != page["id"]:
@@ -139,4 +162,7 @@ def validate_registered(document, *, template_root=DEFAULT_TEMPLATE, values, geo
             validate_template({"schema_version": 1, "template_id": catalog["template_id"], "pages": [parameters]}, catalog, root)
         result.append({"page_id": page["id"], "mode": "registered", "asset": expected,
                        "request_sha256": fingerprint(request), "scope": "asset identity, allowed inputs and deterministic lowering; quality not assessed"})
+        if kind == "wireframe":
+            result[-1]["wireframe_source"] = copy.deepcopy(request)
+            result[-1]["wireframe"] = wireframe_report
     return result

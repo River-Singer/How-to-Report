@@ -1,307 +1,151 @@
 {
-  "version": "0.1",
-  "default": "report-default",
+  "version": "0.2",
+  "default": "classic",
   "policy": {
     "solid_fills": true,
-    "body_black": 0.8,
-    "annotation_black_range": [
-      0.3,
-      0.4
-    ],
     "gradient_preference": "forbidden",
-    "policy_scope": "new presentations and all beautified derived templates use project tokens and solid fills",
-    "native_replay": "original-fidelity replay preserves source styles including gradients",
-    "text_overrides": "new and beautified derived designs use project semantic tokens; legacy and original-fidelity replay retain explicit source colours"
+    "policy_scope": "New computed presentations and beautified derived designs use classic; explicit source-fidelity replay preserves original styles.",
+    "theme_values": "Printed RGB labels in the user color reference; never JPEG pixel sampling.",
+    "text_overrides": "Choose foreground contrast against the actual fill without changing normative swatches.",
+    "derived_neutrals": "#F2F2F2 and #D9D9D9 are implementation neutral bands, not RGB labels transcribed from the image."
   },
   "palettes": [
     {
-      "id": "report-default",
-      "label": "报告蓝 · 当前默认",
-      "purpose": "全局语义配色，适用于计算生成的图表、文字与形状。",
+      "id": "classic",
+      "label": "Classic · 经典",
+      "purpose": "用户指定的唯一现行取色规范；少色建立层级，多系列按六强调色顺序。",
       "roles": {
-        "primary": "#153653",
-        "secondary": "#0756B8",
-        "tertiary": "#087F8C",
-        "accent": "#BC681A",
-        "body": "#333333",
-        "text": "#333333",
-        "muted": "#A6A6A6",
-        "textMuted": "#A6A6A6",
+        "primary": "#333F48",
+        "secondary": "#0077C8",
+        "tertiary": "#A6BBC8",
+        "accent": "#FFC72C",
+        "body": "#000000",
+        "text": "#000000",
+        "muted": "#505050",
+        "textMuted": "#505050",
         "surface": "#FFFFFF",
-        "surfaceMuted": "#EEF4FA",
-        "border": "#CBD8E5",
-        "accentSurface": "#FCF3E8",
-        "success": "#198038",
-        "warning": "#B28600",
-        "danger": "#C21E2B",
-        "positive": "#087F8C",
-        "negative": "#BC681A",
+        "surfaceMuted": "#A6BBC8",
+        "border": "#A6BBC8",
+        "accentSurface": "#F2F2F2",
+        "success": "#84BD00",
+        "warning": "#FFC72C",
+        "danger": "#CB333B",
+        "positive": "#0077C8",
+        "negative": "#CB333B",
         "neutral": "#D9D9D9"
       },
-      "categorical": [
-        "#153653",
-        "#0756B8",
-        "#087F8C",
-        "#CBD8E5",
-        "#BC681A",
-        "#FCF3E8"
-      ],
-      "sequential": [
-        "#E1EBF5",
-        "#0756B8"
-      ],
-      "diverging": [
-        "#BC681A",
-        "#F0F0F0",
-        "#087F8C"
-      ],
-      "provenance": {
-        "sources": [],
-        "relationship": "existing report-14pt profile",
-        "checked_on": "2026-11-16"
-      }
-    },
-    {
-      "id": "ant-business",
-      "label": "商务蓝青",
-      "purpose": "全局语义配色，适用于计算生成的图表、文字与形状。",
-      "roles": {
-        "primary": "#0050B3",
-        "secondary": "#08979C",
-        "tertiary": "#13A8A8",
-        "accent": "#D48806",
-        "body": "#333333",
-        "text": "#333333",
-        "muted": "#A6A6A6",
-        "textMuted": "#A6A6A6",
-        "surface": "#FFFFFF",
-        "surfaceMuted": "#F0F4FA",
-        "border": "#C2D5ED",
-        "accentSurface": "#FCF8F0",
-        "success": "#198038",
-        "warning": "#B28600",
-        "danger": "#C21E2B",
-        "positive": "#13A8A8",
-        "negative": "#D48806",
-        "neutral": "#D9D9D9"
+      "theme_slots": {
+        "dk1": "#000000",
+        "lt1": "#FFFFFF",
+        "dk2": "#505050",
+        "lt2": "#A6BBC8",
+        "accent1": "#333F48",
+        "accent2": "#0077C8",
+        "accent3": "#A6BBC8",
+        "accent4": "#FFC72C",
+        "accent5": "#CB333B",
+        "accent6": "#84BD00",
+        "hlink": "#0077C8",
+        "folHlink": "#A6BBC8"
       },
       "categorical": [
-        "#0050B3",
-        "#08979C",
-        "#722ED1",
-        "#D48806",
-        "#C41D7F",
-        "#389E0D"
+        "#333F48",
+        "#0077C8",
+        "#A6BBC8",
+        "#FFC72C",
+        "#CB333B",
+        "#84BD00"
       ],
       "sequential": [
-        "#EBF1F9",
-        "#0050B3"
+        "#A6BBC8",
+        "#0077C8"
       ],
       "diverging": [
-        "#D48806",
-        "#F0F0F0",
-        "#13A8A8"
+        "#CB333B",
+        "#D9D9D9",
+        "#0077C8"
       ],
       "provenance": {
         "sources": [
-          "https://4x.ant.design/docs/spec/colors"
+          {
+            "name": "User color reference, 2026-11-26",
+            "sha256": "327f010a92f012553e452ef10f9a88bba6d759fd40c2e62bfa59f5fc7326b7a5"
+          },
+          {
+            "name": "User diagram reference, 2026-11-26",
+            "sha256": "8b2ed3d2551524e652309e011f4449117dd5316212d4a0a0cbac9cfb6d573389"
+          },
+          {
+            "name": "User chart reference, 2026-11-26",
+            "sha256": "4564e2e4af5d491ab1b8bd27253fa410a08f235f13a363b276ad87ea6ad2c738"
+          },
+          {
+            "name": "User table reference, 2026-11-26",
+            "sha256": "bc9795475dfbea739f3e2a1da70148a59da6db2d5330cf1854e254ee6afc31ae"
+          }
         ],
-        "relationship": "project-derived semantic assignment; selected source hex swatches, generated light tints; not an official PPT theme",
-        "checked_on": "2026-11-16"
-      }
-    },
-    {
-      "id": "carbon-teal",
-      "label": "青绿琥珀",
-      "purpose": "全局语义配色，适用于计算生成的图表、文字与形状。",
-      "roles": {
-        "primary": "#005D5D",
-        "secondary": "#1192E8",
-        "tertiary": "#009D9A",
-        "accent": "#B28600",
-        "body": "#333333",
-        "text": "#333333",
-        "muted": "#A6A6A6",
-        "textMuted": "#A6A6A6",
-        "surface": "#FFFFFF",
-        "surfaceMuted": "#F0F5F5",
-        "border": "#C2D8D8",
-        "accentSurface": "#FAF8F0",
-        "success": "#198038",
-        "warning": "#B28600",
-        "danger": "#C21E2B",
-        "positive": "#009D9A",
-        "negative": "#B28600",
-        "neutral": "#D9D9D9"
+        "relationship": "user-provided color reference supplies printed RGB theme slots; diagram/chart/table references supply style guidance; semantic assignment, measured spacing and neutral bands are project choices; the later user correction on 2026-11-26 supersedes the table image's 3x title-height rule with a shared single-line row-height baseline",
+        "checked_on": "2026-11-26"
       },
-      "categorical": [
-        "#005D5D",
-        "#1192E8",
-        "#B28600",
-        "#6929C4",
-        "#9F1853",
-        "#198038"
-      ],
-      "sequential": [
-        "#EBF2F2",
-        "#005D5D"
-      ],
-      "diverging": [
-        "#B28600",
-        "#F0F0F0",
-        "#009D9A"
-      ],
-      "provenance": {
-        "sources": [
-          "https://www.carbondesignsystem.com/building-blocks/data-visualization/color-palettes"
-        ],
-        "relationship": "project-derived semantic assignment; selected source hex swatches, generated light tints; not an official PPT theme",
-        "checked_on": "2026-11-16"
-      }
-    },
-    {
-      "id": "carbon-indigo",
-      "label": "靛紫科技",
-      "purpose": "全局语义配色，适用于计算生成的图表、文字与形状。",
-      "roles": {
-        "primary": "#6929C4",
-        "secondary": "#002D9C",
-        "tertiary": "#009D9A",
-        "accent": "#B28600",
-        "body": "#333333",
-        "text": "#333333",
-        "muted": "#A6A6A6",
-        "textMuted": "#A6A6A6",
-        "surface": "#FFFFFF",
-        "surfaceMuted": "#F6F2FB",
-        "border": "#DBCCF1",
-        "accentSurface": "#FAF8F0",
-        "success": "#198038",
-        "warning": "#B28600",
-        "danger": "#C21E2B",
-        "positive": "#009D9A",
-        "negative": "#B28600",
-        "neutral": "#D9D9D9"
-      },
-      "categorical": [
-        "#6929C4",
-        "#002D9C",
-        "#009D9A",
-        "#9F1853",
-        "#1192E8",
-        "#B28600"
-      ],
-      "sequential": [
-        "#F3EEFA",
-        "#6929C4"
-      ],
-      "diverging": [
-        "#B28600",
-        "#F0F0F0",
-        "#009D9A"
-      ],
-      "provenance": {
-        "sources": [
-          "https://www.carbondesignsystem.com/building-blocks/data-visualization/color-palettes"
-        ],
-        "relationship": "project-derived semantic assignment; selected source hex swatches, generated light tints; not an official PPT theme",
-        "checked_on": "2026-11-16"
-      }
-    },
-    {
-      "id": "nord-report",
-      "label": "北欧蓝金",
-      "purpose": "全局语义配色，适用于计算生成的图表、文字与形状。",
-      "roles": {
-        "primary": "#2E3440",
-        "secondary": "#5E81AC",
-        "tertiary": "#81A1C1",
-        "accent": "#EBCB8B",
-        "body": "#333333",
-        "text": "#333333",
-        "muted": "#A6A6A6",
-        "textMuted": "#A6A6A6",
-        "surface": "#FFFFFF",
-        "surfaceMuted": "#F2F3F4",
-        "border": "#CDCED1",
-        "accentSurface": "#FEFCF8",
-        "success": "#198038",
-        "warning": "#B28600",
-        "danger": "#C21E2B",
-        "positive": "#81A1C1",
-        "negative": "#EBCB8B",
-        "neutral": "#D9D9D9"
-      },
-      "categorical": [
-        "#2E3440",
-        "#5E81AC",
-        "#88C0D0",
-        "#A3BE8C",
-        "#B48EAD",
-        "#D08770"
-      ],
-      "sequential": [
-        "#EEEFF0",
-        "#2E3440"
-      ],
-      "diverging": [
-        "#EBCB8B",
-        "#F0F0F0",
-        "#81A1C1"
-      ],
-      "provenance": {
-        "sources": [
-          "https://www.nordtheme.com/docs/colors-and-palettes/"
-        ],
-        "relationship": "project-derived semantic assignment; selected source hex swatches, generated light tints; not an official PPT theme",
-        "checked_on": "2026-11-16"
-      }
-    },
-    {
-      "id": "consulting-spectrum",
-      "label": "青绿多彩 · 结构与重点",
-      "purpose": "草绿、青蓝、深蓝和中性灰建立结构层级；橘色强调、红色少量状态提示。分类色可区分阶段，不表示数值大小。",
-      "roles": {
-        "primary": "#07366E",
-        "secondary": "#00A4CC",
-        "tertiary": "#8AB524",
-        "accent": "#E98732",
-        "body": "#333333",
-        "text": "#333333",
-        "muted": "#A6A6A6",
-        "textMuted": "#A6A6A6",
-        "surface": "#FFFFFF",
-        "surfaceMuted": "#F3F5F4",
-        "border": "#CDD3D5",
-        "accentSurface": "#FFF2E7",
-        "success": "#4F7F1C",
-        "warning": "#B85B13",
-        "danger": "#C7473D",
-        "positive": "#4F7F1C",
-        "negative": "#C7473D",
-        "neutral": "#969DA4"
-      },
-      "categorical": [
-        "#8AB524",
-        "#00A4CC",
-        "#07366E",
-        "#E98732",
-        "#C7473D",
-        "#969DA4"
-      ],
-      "sequential": [
-        "#EDF6F5",
-        "#007C8D"
-      ],
-      "diverging": [
-        "#C7473D",
-        "#F4F4F4",
-        "#4F7F1C"
-      ],
-      "provenance": {
-        "sources": [],
-        "relationship": "project-authored swatches inspired by the user-provided consulting slide and explicit green/cyan/navy/grey/orange/red preference; not an official Deloitte theme",
-        "checked_on": "2026-11-17"
+      "styles": {
+        "chart": {
+          "minimum_font_px": 16,
+          "text_color": "#000000",
+          "chart_area_fill": "none",
+          "plot_area_fill": "none",
+          "gridlines": false,
+          "legend_position": "bottom",
+          "legend_positions": [
+            "bottom",
+            "right"
+          ],
+          "title_align": "center",
+          "axis_color": "#A6BBC8",
+          "grid_color": "#D9D9D9",
+          "line_width_px": 1
+        },
+        "diagram": {
+          "fill_mode": "solid",
+          "line_width_px": 1,
+          "text_color": "#333F48",
+          "weak_band_fill": "#F2F2F2",
+          "line_color": "#505050",
+          "dash_patterns": {
+            "solid": [],
+            "dash": [
+              6,
+              4
+            ],
+            "dot": [
+              1,
+              3
+            ]
+          },
+          "marker_kinds": [
+            "none",
+            "arrow",
+            "circle"
+          ]
+        },
+        "table": {
+          "minimum_font_px": 16,
+          "dense_gantt_font_px": 12,
+          "title_body_height_ratio": 1,
+          "body_fill": "#FFFFFF",
+          "band_fill": "#D9D9D9",
+          "text_color": "#000000",
+          "title_fill": "#333F48",
+          "title_text": "#FFFFFF",
+          "padding_px": 8,
+          "row_min_height_px": 28,
+          "title_blue_fill": "#0077C8",
+          "title_light_fill": "#FFFFFF",
+          "title_light_text": "#333F48",
+          "rule_color": "#A6BBC8",
+          "rule_width_px": 1,
+          "header_font_px": 16,
+          "title_font_px": 16
+        }
       }
     }
   ]

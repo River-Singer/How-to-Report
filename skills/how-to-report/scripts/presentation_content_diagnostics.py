@@ -11,7 +11,7 @@ import math
 import xml.etree.ElementTree as ET
 
 
-VERSION = "0.2"
+VERSION = "0.3"
 INTENTS = {"cover", "section", "summary", "analysis", "comparison", "process",
            "architecture", "decision", "appendix", "demo"}
 SPARSE_REVIEW_INTENTS = {"analysis", "comparison", "decision"}

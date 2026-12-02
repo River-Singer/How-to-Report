@@ -229,6 +229,54 @@ def _locks(document):
         yield path, lock["value"]
 
 
+def _visual_uses(document):
+    """Locate actual layout image leaves; frozen wireframe inputs are not uses."""
+    result = []
+    for page in document.get("pages", []):
+        allowed = set()
+        def layouts(node):
+            if not isinstance(node, dict):
+                return
+            element = node.get("element")
+            if node.get("type") == "leaf" and isinstance(element, dict) and element.get("type") == "image":
+                allowed.add(id(element))
+            for child in node.get("children", []):
+                layouts(child)
+            if isinstance(element, dict):
+                layouts(element.get("interior"))
+        if page.get("kind") == "layout":
+            layouts(page.get("layout"))
+        def visit(value):
+            if isinstance(value, dict):
+                if "asset_ref" in value:
+                    if id(value) not in allowed or "path" in value:
+                        raise ValueError("asset_ref requires a layout image leaf without path")
+                    ref = value["asset_ref"]
+                    if not isinstance(ref, str) or not ref.strip():
+                        raise ValueError("image.asset_ref must be a nonempty asset ID")
+                    result.append((page["id"], ref))
+                for key, child in value.items():
+                    if value is not page or key not in {"wireframe_source", "registration"}:
+                        visit(child)
+            elif isinstance(value, list):
+                for child in value:
+                    visit(child)
+        visit(page)
+    return result
+
+
+def _validate_visual_uses(document):
+    assets = document.get("assets")
+    declared = isinstance(assets, dict) and "visual" in assets
+    uses = _visual_uses(document)
+    if declared or uses:
+        from presentation_visual_assets import visual_items
+        items = visual_items(document)
+        for page, ref in uses:
+            if ref not in items:
+                raise ValueError(f"{page}: unknown visual asset_ref {ref!r}")
+
+
 def validate_document(document):
     """Validate common authoring invariants. Scene details belong to the compiler."""
     if not isinstance(document, dict) or document.get("schema_version") != SCHEMA_VERSION:
@@ -292,6 +340,8 @@ def validate_document(document):
             object_payload(item, location)
 
     def object_payload(item, location, *, register_id=True):
+        if item.get("type") == "table" or "table_payload" in item:
+            raise ValueError(f"{location}: table_payload is internal; author a component=table layout leaf")
         if register_id:
             register(item.get("id"), location + ".id")
         for field in ("elements", "children", "components"):
@@ -337,6 +387,11 @@ def validate_document(document):
         if not isinstance(reference, str) or reference not in facts:
             raise ValueError(f"pages: unknown fact reference {reference!r}")
     resolve_value(document["pages"], facts)
+    from presentation_message_contract import validate_message_contract
+    validate_message_contract(document)
+    from presentation_wireframes import validate_source_refs
+    validate_source_refs(document)
+    _validate_visual_uses(document)
     for path, expected in _locks(document):
         if document_hash(_read_pointer(document, path)) != document_hash(expected):
             raise ValueError(f"lock does not match current value at {path}")
@@ -408,12 +463,22 @@ def _affected_pages(before, after):
                 pending.append(identifier)
     old_pages = {page["id"]: page for page in before["pages"]}
     global_change = any(before.get(key) != after.get(key)
-                        for key in ("brief", "theme", "assets", "sources", "relations", "output_contract"))
+                        for key in ("brief", "theme", "sources", "relations", "output_contract"))
+    old_assets, new_assets = before.get("assets"), after.get("assets")
+    visual_pages = set()
+    if old_assets != new_assets:
+        if isinstance(old_assets, dict) and isinstance(new_assets, dict) and {k:v for k,v in old_assets.items() if k != "visual"} == {k:v for k,v in new_assets.items() if k != "visual"}:
+            from presentation_visual_assets import visual_items
+            old_items, new_items = visual_items(before), visual_items(after)
+            changed_assets = {key for key in old_items.keys() | new_items.keys() if old_items.get(key) != new_items.get(key)}
+            visual_pages = {page for document in (before, after) for page, ref in _visual_uses(document) if ref in changed_assets}
+        else:
+            global_change = True
     affected = []
     for index, page in enumerate(after["pages"]):
         old = old_pages.get(page["id"])
         position_changed = index >= len(before["pages"]) or before["pages"][index]["id"] != page["id"]
-        if global_change or position_changed or old != page or changed.intersection(_references(page)):
+        if global_change or page["id"] in visual_pages or position_changed or old != page or changed.intersection(_references(page)):
             affected.append(page["id"])
     affected.extend(page["id"] for page in before["pages"] if page["id"] not in {p["id"] for p in after["pages"]})
     return affected

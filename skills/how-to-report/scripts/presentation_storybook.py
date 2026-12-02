@@ -38,30 +38,28 @@ def _local(root, reference):
     return path
 
 
-def _native_records(catalog):
-    root = Path(catalog).resolve()
-    if root.is_file():
-        root = root.parent
-    manifest = json.loads((root / "catalog.json").read_text(encoding="utf-8"))
-    if manifest.get("schema") != "how-to-report.native-catalog.v1":
-        raise ValueError("unsupported native catalog schema")
-    for source in manifest["sources"]:
-        for page in source["pages"]:
-            payload = _local(root, page["index"]).read_bytes()
-            if hashlib.sha256(payload).hexdigest() != page.get("sha256"):
-                raise ValueError("catalog page index hash mismatch")
-            index = json.loads(payload)
-            for original in index["assets"]:
-                record = copy.deepcopy(original)
-                record["kind"] = "native-" + record["kind"]
-                record["label"] = record.get("name") or record["id"]
-                record["purpose"] = record.get("text_excerpt") or "原生源对象"
-                origin = source.get("source", source["id"])
-                record["source_name"] = origin.get("name", source["id"]) if isinstance(origin, dict) else str(origin)
-                record["mode"] = "source-anchor"
-                record["style_scope"] = "保留原PPT字体、字号、颜色和效果；不自动套用14pt报告规范"
-                record["preview_scope"] = "源页面区域，可能包含邻近或遮叠对象；实际摘取范围见对象层级"
-                yield record
+def _native_records(catalog=None, *, include_builtin=True):
+    from presentation_native_catalog import load_native_assets, DEFAULT_NATIVE_CATALOG
+    from presentation_selection import selection_metadata
+    for root, source, original in load_native_assets(catalog, include_builtin=include_builtin):
+        record = copy.deepcopy(original)
+        record["kind"] = "native-" + record["kind"]
+        record["label"] = record.get("name") or record["id"]
+        record["purpose"] = record.get("text_excerpt") or "原生源对象"
+        origin = source.get("source", source["id"])
+        record["source_name"] = origin.get("name", source["id"]) if isinstance(origin, dict) else str(origin)
+        record["source_sha256"] = source["source_sha256"]
+        record["mode"] = "source-native"
+        record["style_scope"] = "保留原PPT字体、字号、颜色和效果；不自动套用14pt报告规范或Classic色卡"
+        record["preview_scope"] = "源页面区域，可能包含邻近或遮叠对象；实际摘取范围见对象层级"
+        owner = None if root == DEFAULT_NATIVE_CATALOG.resolve().parent else str(root / "catalog.json")
+        record["invocation"] = {"mode": "native", "catalog": owner,
+                                "request": {"asset_ids": [record["id"]], "texts": {}}}
+        preview = record.get("preview") or {}
+        if preview.get("image") and not Path(preview["image"]).is_absolute():
+            preview["image"] = str(_local(root, preview["image"]))
+        record.update(selection_metadata(record))
+        yield record
 
 
 def _builtin_records(template):
@@ -71,7 +69,7 @@ def _builtin_records(template):
     designs_by_id = {record["id"]: record for record in design_catalog(template_root=template)}
     _, catalog, _ = load_template(template)
     for summary in _records(template):
-        if summary["kind"] == "chart-vocabulary":
+        if summary["kind"] == "chart-vocabulary" or summary["kind"].startswith("native-"):
             continue  # Compatibility aliases are not additional executable assets.
         record = copy.deepcopy(designs_by_id[summary["id"]]) if summary["kind"] == "template-design" else (
             _describe(summary, template) if summary["kind"] != "icon" else copy.deepcopy(summary))
@@ -81,13 +79,13 @@ def _builtin_records(template):
         if record["kind"] == "component":
             record["label"] = {"topology": "拓扑结构", "paragraph-flow": "段落文档流", "partition": "整体构成",
                                "comparison": "基准比较", "evidence-map": "证据与解释", "progress-ring": "进度环形图",
-                               "source-region": "源锚点模块", "exploded-layers": "分层扇环"}.get(record["id"].split(".", 1)[1], record["label"])
+                               "source-region": "源锚点模块", "exploded-layers": "分层扇环", "table": "表格与日期区间"}.get(record["id"].split(".", 1)[1], record["label"])
         if record["kind"] == "profile":
             from presentation_text_profile import describe_text_profile
             record.update(describe_text_profile(record["id"].split(".", 1)[1]))
             record.update(kind="profile", label="全局文字规范 · report-14pt", executable=True)
         record["mode"] = "computed" if record["kind"] in {"template", "component", "recipe", "profile", "grid-pattern"} else "registered"
-        record["style_scope"] = "report-14pt：正文14pt、最低9pt、正文80%黑、注释35%黑" if record["kind"] in {"component", "recipe", "grid-pattern"} else "当前模板或原资产声明的样式"
+        record["style_scope"] = "report-14pt：正文14pt、最低9pt、Classic正文黑、次要深灰" if record["kind"] in {"component", "recipe", "grid-pattern"} else "当前模板或原资产声明的样式"
         if record["kind"] == "template":
             record["label"] += " · 原结构档案"
             record["source_name"] = "保留的原结构档案"
@@ -103,7 +101,7 @@ def _builtin_records(template):
         if record["kind"] == "chart":
             record.update(mode="computed" if record["executable"] else "planned",
                           preview_scope="引擎按示例数据计算的SVG；示例不代表业务事实",
-                          style_scope="report-14pt：正文14pt、最低9pt、正文80%黑、注释35%黑")
+                          style_scope="report-14pt：正文14pt、最低9pt、Classic正文黑、次要深灰")
         if record["kind"] == "template-design":
             record.update(mode="computed" if record["derivation_method"] == "measured-layout" else "source-parameter",
                           source_name=record["source_id"],
@@ -114,15 +112,6 @@ def _builtin_records(template):
             root = SKILL_ROOT if ref["scope"] == "package" else Path(template)
             record["preview"] = {"image": str(root / ref["ref"])}
         _add_invocation(record, template=template)
-        yield record
-    from presentation_palette import palette_catalog, palette_story
-    for palette in palette_catalog():
-        record = copy.deepcopy(palette)
-        identifier = record["id"]
-        record.update(id="palette." + identifier, palette_id=identifier, mode="computed",
-                      preview_scope="引擎按该色卡计算的同数据示例；选择全局配色后，其他静态预览不会自动重算",
-                      style_scope="仅替换语义颜色，正文14pt/80%黑、注释35%黑；原生保真资产不改色",
-                      invocation={"mode": "author", "request": palette_story(identifier)})
         yield record
 
 
@@ -147,7 +136,16 @@ def _leaf_story(element, title):
 def _add_invocation(record, *, template=DEFAULT_TEMPLATE):
     """Adapt registry examples into actual geometry-free public author requests."""
     kind = record["kind"]
-    if kind == "profile":
+    if kind == "wireframe":
+        record["invocation"] = {"mode": "wireframe", "request": copy.deepcopy(record["example"])}
+        record["preview_scope"] = "合成内容的实际计算预览；示意样式不属于结构原型合同"
+        record["style_scope"] = "结构与内容样式分离；使用全局profile/palette或明确内容角色"
+    elif kind == "palette":
+        from presentation_palette import palette_story
+        record.update(mode="computed", preview_scope="同数据配色示例；选择配色不会重算静态预览",
+                      style_scope="语义配色；原生保真资产保持源颜色",
+                      invocation={"mode": "author", "request": palette_story(record["palette_id"])})
+    elif kind == "profile":
         from presentation_text_profile import text_profile_story
         record["invocation"] = {"mode": "author", "request": text_profile_story(record["profile_id"])}
         record["preview_scope"] = "引擎按现有report-14pt规范计算的角色、段落与富文本示例，可切换实际预览页"
@@ -216,13 +214,16 @@ def _component_previews(records, work, template):
     from presentation_compiler import build_project
     from presentation_recipes import compose_document
     for record in records:
-        if record["kind"] not in {"component", "recipe", "palette", "profile", "grid-pattern"} or "invocation" not in record:
+        if record["kind"] not in {"component", "recipe", "palette", "profile", "grid-pattern", "wireframe"} or "invocation" not in record:
             continue
         request = record["invocation"]["request"]
         author = compose_document(request, template_root=template) if record["kind"] == "recipe" else request
         if record["kind"] == "grid-pattern":
             from presentation_grid_planner import plan_grid_document
             author, _ = plan_grid_document(request, template_root=template)
+        if record["kind"] == "wireframe":
+            from presentation_wireframes import compose_wireframe_document
+            author, _ = compose_wireframe_document(request, template_root=template)
         output = work / record["id"]
         receipt = build_project(author, output, template_root=template, geometry_policy="computed")
         record["preview"] = {"image": str(output / receipt["pages"][0]["svg"])}
@@ -310,6 +311,8 @@ def _publish(records, stage, catalog, title):
         if not isinstance(record, dict) or not isinstance(record.get("id"), str) or record["id"] in seen:
             raise ValueError("storybook assets require unique string IDs")
         seen.add(record["id"])
+        from presentation_library import asset_layer
+        record["asset_layer"] = asset_layer(record["kind"])
         previews = [record.get("preview") or {}, *record.get("preview_pages", [])]
         for preview in previews:
             if not preview.get("image"):
@@ -334,7 +337,7 @@ def _publish(records, stage, catalog, title):
             chunks.append([])
         chunks[chunk].append(record)
         index.append({key: copy.deepcopy(record.get(key)) for key in (
-            "id", "kind", "label", "purpose", "executable", "mode", "source_id", "source_name",
+            "id", "kind", "asset_layer", "label", "purpose", "executable", "mode", "source_id", "source_name",
             "slide_number", "hidden", "conditional", "visible_default", "categories", "relations", "preview", "preview_scope",
             "presentation_role", "selection_guidance", "derivation_method", "source_relation", "selection_priority", "topology_complexity")})
         index[-1]["chunk"] = f"chunk-{chunk:04}"
@@ -371,7 +374,7 @@ def build_storybook(catalog, output, *, template=DEFAULT_TEMPLATE, extra_records
         raise ValueError("storybook output already exists")
     if not isinstance(title, str) or not title or len(title) > 160:
         raise ValueError("storybook title must be text of 1..160 characters")
-    records = list(_native_records(catalog)) if catalog is not None else []
+    records = list(_native_records(catalog, include_builtin=include_builtin))
     if include_builtin:
         records.extend(_builtin_records(template))
     if extra_records is not None:

@@ -20,6 +20,7 @@ from zipfile import ZipFile, ZIP_DEFLATED, BadZipFile
 import presentation_native as n
 
 SCHEMA = "how-to-report.native-catalog.v1"
+DEFAULT_NATIVE_CATALOG = Path(__file__).resolve().parents[1] / "assets/native-catalog/catalog.json"
 EMU = 914400
 NativeCatalogError = n.NativeRoundtripError
 
@@ -300,31 +301,52 @@ def _page(root,record):
     return n._json_load(payload,record["index"])
 
 
-def list_native_assets(catalog, query=None, kind=None, source=None, offset=0, limit=50, include_hidden=False):
-    root,data=_catalog(catalog)
+def load_native_assets(catalog=None,*,include_builtin=True):
+    """Return assets with their real catalog/pack owner, including the shipped subset.
+
+    An explicit catalog supplements the installed catalog. Identical assets use
+    the explicit owner; conflicting identities fail instead of mixing packs.
+    """
+    paths=[DEFAULT_NATIVE_CATALOG] if include_builtin else []
+    if catalog is not None:paths.append(catalog)
+    found={};roots=set()
+    for path in paths:
+        root,data=_catalog(path);root=root.resolve()
+        if root in roots:continue
+        roots.add(root)
+        for source in data["sources"]:
+            for page in source["pages"]:
+                for asset in _page(root,page)["assets"]:
+                    identity={"source_sha256":source["source_sha256"],"asset":{
+                        k:v for k,v in asset.items() if k not in {"preview","duplicate_of","visible_default"}}}
+                    previous=found.get(asset["id"])
+                    if previous is not None and previous[0]!=identity:
+                        raise NativeCatalogError("conflicting native asset identity: "+asset["id"])
+                    found[asset["id"]]=(identity,(root,source,asset))
+    return [record for _,record in found.values()]
+
+
+def list_native_assets(catalog=None, query=None, kind=None, source=None, offset=0, limit=50, include_hidden=False):
+    from presentation_selection import selection_metadata, priority_rank
     if type(offset)is not int or offset<0 or type(limit)is not int or not 1<=limit<=100:
         raise NativeCatalogError("offset must be nonnegative; limit must be 1..100")
     found=[]
-    for src in data["sources"]:
+    for _,src,asset in load_native_assets(catalog):
         if source and src["id"]!=source:continue
-        for page in src["pages"]:
-            for asset in _page(root,page)["assets"]:
-                if not include_hidden and not asset["visible_default"]:continue
-                if kind and asset["kind"]!=kind:continue
-                if query and query.casefold() not in (asset["id"]+" "+asset["name"]+" "+asset["text_excerpt"]).casefold():continue
-                found.append(asset)
-    found.sort(key=lambda a:(bool(a.get("gradient_count")),bool(a.get("duplicate_of")),not a["executable"]))
+        if not include_hidden and not asset["visible_default"]:continue
+        if kind and asset["kind"]!=kind:continue
+        if query and query.casefold() not in (asset["id"]+" "+asset["name"]+" "+asset["text_excerpt"]).casefold():continue
+        found.append({**asset,**selection_metadata(asset)})
+    found.sort(key=lambda a:(priority_rank(a,"daily-report"),bool(a.get("gradient_count")),bool(a.get("duplicate_of")),not a["executable"]))
     return {"total":len(found),"offset":offset,"limit":limit,"items":found[offset:offset+limit]}
 
 
 def describe_native_asset(catalog,asset_id):
-    root,data=_catalog(catalog)
     match=re.fullmatch(r"native:([a-z0-9-]+):p(\d+):(page|o[0-9a-f]{12})",asset_id or "")
     if not match:raise NativeCatalogError("invalid native asset ID")
-    source=next((s for s in data["sources"] if s["id"]==match[1]),None)
-    record=next((p for p in source["pages"] if p["number"]==int(match[2])),None) if source else None
-    if record is None:raise NativeCatalogError("native asset not found")
-    return next((a for a in _page(root,record)["assets"] if a["id"]==asset_id),None) or _missing_asset()
+    from presentation_selection import selection_metadata
+    asset=next((a for _,_,a in load_native_assets(catalog) if a["id"]==asset_id),None) or _missing_asset()
+    return {**asset,**selection_metadata(asset)}
 
 
 def _missing_asset():
@@ -347,6 +369,10 @@ class _Pack:
         name=_rels_name(part)
         return self.tree(name) if name in self.parts else None
     def close(self):self.zip.close()
+    def slide(self,number):
+        record=next((r for r in self.manifest["slides"] if r["number"]==number),None)
+        if record is None:raise NativeCatalogError("source pack does not contain slide "+str(number))
+        return record
 
 
 def _rels_name(part):
@@ -382,7 +408,7 @@ def _prune_slide_rels(tree,rels):
 
 
 def _selected(pack,asset,texts):
-    record=pack.manifest["slides"][asset["slide_number"]-1]
+    record=pack.slide(asset["slide_number"])
     tree=copy.deepcopy(pack.tree(record["part"]))
     slide=n._json_load(pack.zip.read(record["config"]),record["config"])
     n._apply_slide({record["part"]:tree},slide,record)
@@ -475,6 +501,107 @@ def _single(pack,asset,texts):
     return entries
 
 
+def archive_native_page(catalog,asset_id,output,*,preview):
+    """Publish one source page and its dependency closure, retaining source IDs.
+
+    This catalog pack is a subset archive, not a new numbered native project or
+    a semantic/reflow template. The original catalog and source pack are read-only.
+    """
+    output=n._new_output(output)
+    root,data=_catalog(catalog)
+    match=re.fullmatch(r"native:([a-z0-9-]+):p(\d+):page",asset_id or "")
+    if not match:raise NativeCatalogError("archive requires one registered native page")
+    matches=[(source,record,page,asset) for source in data["sources"] if source["id"]==match[1]
+             for record in source["pages"] if record["number"]==int(match[2])
+             for page in [_page(root,record)] for asset in page["assets"] if asset["id"]==asset_id]
+    if len(matches)!=1 or matches[0][3]["kind"]!="page":
+        raise NativeCatalogError("archive requires one registered native page")
+    source,record,page,asset=matches[0]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}",source["id"]):raise NativeCatalogError("invalid source ID")
+    preview=Path(preview);image=preview.read_bytes()
+    if not image.startswith(b"\x89PNG\r\n\x1a\n"):raise NativeCatalogError("page archive preview must be a PNG")
+    catalog_payload=n._local_file(root,"catalog.json").read_bytes()
+    page_payload=n._local_file(root,record["index"]).read_bytes()
+    pack=_Pack(root,source)
+    try:
+        entries=_single(pack,asset,{})
+        trees={k:v for k,v in entries.items() if isinstance(v,dict)}
+        presentation,ordered,_=n._validate_trees(trees,set(entries))
+        original_record=pack.slide(asset["slide_number"])
+        if ordered!=[original_record["part"]]:raise NativeCatalogError("page archive closure contains other slides")
+        manifest=copy.deepcopy(pack.manifest)
+        manifest["slides"]=[copy.deepcopy(original_record)]
+        manifest["parts"]=[]
+        payloads={};changes=[]
+        for name,value in sorted(entries.items()):
+            original=pack.parts.get(name)
+            if isinstance(value,dict):
+                relative="xml/"+name+".json"
+                digest=n._hash(n._xml_bytes(value));tree_hash=n._tree_hash(value)
+                part={"name":name,"kind":"xml","config":relative,"source_sha256":digest,"source_tree_sha256":tree_hash}
+                if original is not None:
+                    part["origin_source_sha256"]=original["source_sha256"]
+                    part["origin_source_tree_sha256"]=original.get("source_tree_sha256")
+                    if original.get("source_tree_sha256")!=tree_hash:changes.append(name)
+                else:changes.append(name)
+                payloads[relative]=_json(value)
+            else:
+                digest=n._hash(value);relative="assets/"+digest+".bin"
+                part={"name":name,"kind":"asset","asset":relative,"sha256":digest,"source_sha256":digest}
+                payloads[relative]=value
+            manifest["parts"].append(part)
+        payloads[original_record["config"]]=pack.zip.read(original_record["config"])
+        manifest["coverage"]=n._coverage(trees,ordered,{k:v for k,v in entries.items() if isinstance(v,bytes)})
+        manifest["archive"]={"kind":"single-page-dependency-closure","source_page_id":asset_id,
+                             "source_slide_number":asset["slide_number"],"source_pack_sha256":source["pack_sha256"],
+                             "changed_dependency_parts":changes,"automatic_reflow":False,
+                             "numbering":"original source page numbers retained; consume through native catalog"}
+        payloads["native-project.json"]=_json(manifest)
+        result={"schema":SCHEMA,"sources":[],"counts":{key:0 for key in ("page","group","atom","hidden","conditional","duplicate","unique_structure")}}
+        published=copy.deepcopy(source);published["pages"]=[]
+        published["pack"]=f"sources/{source['id']}.zip"
+        page=copy.deepcopy(page);seen={}
+        image_ref=f"previews/{source['id']}-p{asset['slide_number']:04d}.png"
+        for item in page["assets"]:
+            item["preview"]["image"]=image_ref
+            if item["kind"]!="page":item["visible_default"]=False
+            fingerprint=item["structure_fingerprint"]
+            item["duplicate_of"]=seen.get(fingerprint) if fingerprint else None
+            if item["duplicate_of"]:result["counts"]["duplicate"]+=1
+            elif fingerprint:seen[fingerprint]=item["id"];result["counts"]["unique_structure"]+=1
+            result["counts"][item["kind"]]+=1
+            for key in ("hidden","conditional"):result["counts"][key]+=int(item[key])
+        index_ref=f"assets/{source['id']}/p{asset['slide_number']:04d}.json"
+        published["pages"]=[{"number":asset["slide_number"],"index":index_ref,"asset_count":len(page["assets"]),"sha256":n._hash(_json(page))}]
+        output.parent.mkdir(parents=True,exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".htr-native-page-",dir=output.parent) as temp:
+            stage=Path(temp)/"catalog";stage.mkdir()
+            for relative,payload in ((index_ref,_json(page)),(image_ref,image)):
+                path=stage/relative;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(payload)
+            target=stage/published["pack"];target.parent.mkdir(parents=True,exist_ok=True)
+            with ZipFile(target,"w",ZIP_DEFLATED,compresslevel=9) as archive:
+                for name,payload in sorted(payloads.items()):archive.writestr(name,payload)
+            published["pack_sha256"]=_file_hash(target);result["sources"].append(published)
+            (stage/"catalog.json").write_bytes(_json(result))
+            provenance={"schema":"how-to-report.native-page-archive.v1","source_page_id":asset_id,
+                        "source":source["source"],"source_sha256":source["source_sha256"],
+                        "source_catalog_sha256":n._hash(catalog_payload),"source_index_sha256":n._hash(page_payload),
+                        "source_pack_sha256":source["pack_sha256"],"structure_fingerprint":asset["structure_fingerprint"],
+                        "source_slide_number":asset["slide_number"],"archive_pack_sha256":published["pack_sha256"],
+                        "archive_index_sha256":published["pages"][0]["sha256"],"preview_sha256":n._hash(image),
+                        "part_count":len(entries),"slide_count":1,"changed_dependency_parts":changes,
+                        "style_scope":"original source page, theme and native object styling; no global palette override",
+                        "geometry_method":"source-native-preservation","automatic_reflow":False,
+                        "discovery_scope":"whole page by default; child objects retain source hierarchy for explicit inspection",
+                        "preview_scope":"copied original source-page preview; this operation does not render Office"}
+            (stage/"provenance.json").write_bytes(_json(provenance))
+            if n._local_file(root,"catalog.json").read_bytes()!=catalog_payload or n._local_file(root,record["index"]).read_bytes()!=page_payload or _file_hash(n._local_file(root,source["pack"]))!=source["pack_sha256"]:
+                raise NativeCatalogError("source catalog changed during page archive")
+            n._new_output(output);os.rename(stage,output)
+        return {"catalog":str(output),"asset_id":asset_id,"part_count":len(entries),"counts":result["counts"],"pack_sha256":published["pack_sha256"]}
+    finally:pack.close()
+
+
 def _content_config(groups):
     overrides={}
     for pack,entries in groups:
@@ -491,15 +618,18 @@ def instantiate_native_assets(catalog,asset_ids,output,columns=None,texts=None):
     if not isinstance(asset_ids,list) or not 1<=len(asset_ids)<=16 or any(not isinstance(a,str) for a in asset_ids):raise NativeCatalogError("select 1..16 native assets")
     texts={} if texts is None else texts
     if not isinstance(texts,dict) or set(texts)-set(asset_ids):raise NativeCatalogError("texts must map selected asset IDs to slot values")
-    root,data=_catalog(catalog);assets=[describe_native_asset(catalog,a) for a in asset_ids]
+    records={a["id"]:(root,source,a) for root,source,a in load_native_assets(catalog)}
+    if any(a not in records for a in asset_ids):raise NativeCatalogError("native asset not found")
+    assets=[records[a][2] for a in asset_ids]
     if any(not a["executable"] for a in assets):raise NativeCatalogError("selected source object cannot be extracted independently; use its parent group/page")
-    sources={s["id"]:s for s in data["sources"]};packs={}
+    owners={};packs={}
     try:
         for asset in assets:
-            sid=asset["source_id"]
-            if sid not in packs:packs[sid]=_Pack(root,sources[sid])
+            root,source,_=records[asset["id"]];key=(root,source["id"])
+            if key not in owners:owners[key]=_Pack(root,source)
+            packs[asset["id"]]=owners[key]
         if len(assets)==1:
-            entries=_single(packs[assets[0]["source_id"]],assets[0],texts.get(asset_ids[0],{}));layout=None
+            entries=_single(packs[assets[0]["id"]],assets[0],texts.get(asset_ids[0],{}));layout=None
         else:entries,layout=_compose(packs,assets,columns,texts)
         trees={k:v for k,v in entries.items() if isinstance(v,dict)}
         for tree in trees.values():_coalesce_text(tree)
@@ -515,21 +645,24 @@ def instantiate_native_assets(catalog,asset_ids,output,columns=None,texts=None):
             n._new_output(output);os.rename(candidate,output)
         changed_runs=sum(1 for asset in assets for slot in asset["capabilities"]["text_slots"]
                          if slot["id"] in texts.get(asset["id"],{}) and texts[asset["id"]][slot["id"]]!=slot["text"])
-        return {"status":"pass","pptx":str(output),"sha256":_file_hash(output),"asset_ids":asset_ids,"part_count":len(entries),"layout":layout,"render_verification":"not_run","editable_output":"native shapes/text/groups and dependency closure","automatic_text_reflow":False,
+        return {"status":"pass","pptx":str(output),"sha256":_file_hash(output),"asset_ids":asset_ids,
+                "source_assets":[{"asset_id":a["id"],"source_sha256":records[a["id"]][1]["source_sha256"],
+                                  "pack_sha256":records[a["id"]][1]["pack_sha256"],"structure_fingerprint":a["structure_fingerprint"]} for a in assets],
+                "part_count":len(entries),"layout":layout,"render_verification":"not_run","editable_output":"native shapes/text/groups and dependency closure","automatic_text_reflow":False,
                 "text_replacement_validation":{"mode":"source-character-count-only" if changed_runs else "not_applicable","changed_run_count":changed_runs,"glyph_fit":"not_measured" if changed_runs else "not_applicable","office_review_required":bool(changed_runs)}}
     except (BadZipFile,KeyError,OSError,TypeError) as exc:raise NativeCatalogError(str(exc)) from exc
     finally:
-        for pack in packs.values():pack.close()
+        for pack in owners.values():pack.close()
 
 
 def _compose(packs,assets,columns,texts):
     if any(a["kind"]=="page" for a in assets):raise NativeCatalogError("compose native groups/atoms; whole pages use single-page instantiation")
     if columns is None:columns=math.ceil(math.sqrt(len(assets)))
     if type(columns)is not int or not 1<=columns<=len(assets):raise NativeCatalogError("columns must be an integer within the item count")
-    first=assets[0];pack=packs[first["source_id"]]
+    first=assets[0];pack=packs[first["id"]]
     entries=_single(pack,first,texts.get(first["id"],{}))
     prespart=pack.manifest["presentation_part"]
-    slidepart=pack.manifest["slides"][first["slide_number"]-1]["part"]
+    slidepart=pack.slide(first["slide_number"])["part"]
     slide=entries[slidepart];sp_tree=_find(slide,n.P,"spTree")
     sp_tree["children"]=[c for c in sp_tree["children"] if n._local(c) in {"nvGrpSpPr","grpSpPr"}]
     _root(slide)["children"]=[c for c in _root(slide)["children"] if n._local(c) in {"cSld","clrMapOvr"}]
@@ -548,7 +681,7 @@ def _compose(packs,assets,columns,texts):
     type_root=_root(entries["[Content_Types].xml"])
     next_id=1000;report=[]
     for index,asset in enumerate(assets):
-        sourcepack=packs[asset["source_id"]]
+        sourcepack=packs[asset["id"]]
         sourcepart,source_tree,sourcerels=_selected(sourcepack,asset,texts.get(asset["id"],{}))
         source_fonts=_source_text_sizes(sourcepack,sourcepart,source_tree)
         x,y,w,h=asset["bbox_emu"]
@@ -556,7 +689,7 @@ def _compose(packs,assets,columns,texts):
         scale=min(cw/w,ch/h);ow,oh=w*scale,h*scale
         if source_fonts and min(source_fonts)*scale < 9-1e-6:
             raise NativeCatalogError(f"native grid capacity: {asset['id']} would shrink text below 9pt; choose fewer/smaller atoms or a larger layout")
-        if source_fonts and asset["source_id"]!=first["source_id"] and _find(sourcepack.tree(sourcepack.manifest["presentation_part"]),n.P,"embeddedFontLst"):
+        if source_fonts and sourcepack is not pack and _find(sourcepack.tree(sourcepack.manifest["presentation_part"]),n.P,"embeddedFontLst"):
             raise NativeCatalogError("cross-source embedded fonts need a font merge adapter; use source-preserving extraction")
         _materialize_theme(sourcepack,sourcepart,source_tree)
         _scale_composed_text(source_tree,scale)

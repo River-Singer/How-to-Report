@@ -55,7 +55,9 @@ python <Skill>/scripts/report_engine.py build --input <author.json> --output <ne
 
 容器`surface.accent`可声明`{"kind":"rail","color":"primary","thickness":4,"gap":12}`。rail沿左边、rule沿上边、bracket沿左边及上下短折返建立分区；程序根据容器实测尺寸生成原生矩形，颜色继承tokens，禁止渐变。有效padding在相应边至少预留thickness+gap，防止装饰覆盖文字；作者padding不被改写。bracket折返长为短边的四分之一，受容器宽度及线宽约束。稳定ID为`节点id--accent-rail/rule/top/bottom`；报告记录effective_padding和accent_ids。背景与accent属于装饰，不计入信息占用面积。该能力适用于有语义的组别和层级，不应给每个段落重复加边框。
 
-`row/column`显式声明`connect:"sequence"`才会生成相邻直接子项之间的有向连接，至少两项且gap大于0。端点必须是未旋转的区域形状叶或有surface的子容器，并且形状预设提供连接点。横排使用right→left，竖排使用bottom→top，连接器继承primary纯色并可在PPT继续编辑。并列能力、平级比较不声明sequence；引擎不根据位置推断因果。层序固定为父背景→父accent→关系线→子树，关系线位于子节点后方；connector_ids、端点ID和relation_ref可追溯。没有任意障碍路由，也没有全局CSS zIndex或自动原生容器group。
+`row/column`显式声明`connect:"sequence"`才会生成相邻直接子项之间的有向连接，至少两项且gap大于0。端点必须是未旋转的区域形状叶或有surface的子容器，并且形状预设提供连接点。横排使用right→left，竖排使用bottom→top，computed连接器默认取Classic diagram线色与1px线宽，并可在PPT继续编辑；旧scene没有显式样式时保持其原primary/2px默认。并列能力、平级比较不声明sequence；引擎不根据位置推断因果。层序固定为父背景→父accent→关系线→子树，关系线位于子节点后方；connector_ids、端点ID和relation_ref可追溯。没有任意障碍路由，也没有全局CSS zIndex或自动原生容器group。
+
+仅在`connect:"sequence"`的row/column上可加`connector_style`，闭合字段为`stroke`、`stroke_width`、`stroke_dash: solid|dash|dot`、`start_marker/end_marker: none|arrow|circle`和兼容`arrow`布尔值。不声明end_marker/arrow时仍为有向顺序；同时声明二者须一致。端点与几何仍由solver计算；显式圆端点不自动表达业务因果。虚实段长、线色/线宽和标记集合单源维护于classic.styles.diagram，SVG与原生DrawingML共同消费；scene非直线连接器尚不支持端点标记。形状或surface可用`fill:"diagram_band"`读取同源弱灰带，仍采用纯色填充。
 
 可同时用已有chevron/ellipse等注册形状、progress-ring和拓扑组件表达方向、循环或比例，再用上述容器管理层级。算法负责尺寸、间距与端点；作者负责保证关系及形状语义成立。SVG和原生PPT沿同一场景顺序导出，几何通过后仍需查看PowerPoint成图。
 
@@ -110,7 +112,7 @@ arch的可选interior接受同一种布局树，在弧内安全矩形中调用�
 
 `layout: "cycle", variant: "arrow-ring"`提供3–6个阶段的厚曲箭头闭环，适合持续改进、生命周期或重复流程。各阶段等角度分配，只表达定性顺序，不能解释为数值占比。程序根据容器尺寸及阶段数计算圆半径、弧体、宽箭头、缝隙和水平文字安全区；每个弧段为原生可编辑自定义形状，标签为独立原生文本。正向或逆向显式闭环分别改变箭头方向；不会另叠直线连接器。默认cycle仍保留原有节点连线模式。
 
-厚曲箭头采用当前全局palette的categorical顺序，未指定palette时使用report-default；可显式设节点fill，默认文字颜色按实际背景选择可读的深色或白色。安全区检查排除中央孔及箭头尖端，文字放不下即报错，不缩字。该variant不接受node_width/node_height、节点width/height/shape/stroke或组件paint style；node_padding控制弧内文字净距，node_gap检查标签间距。当前不支持内嵌中心内容、徽标或任意路径布尔。完整参数和可调用示例沿`components topology`以及`library component.topology`读取。
+厚曲箭头采用当前全局palette的categorical顺序，未指定palette时使用classic；可显式设节点fill，默认文字颜色按实际背景选择可读的深色或白色。安全区检查排除中央孔及箭头尖端，文字放不下即报错，不缩字。该variant不接受node_width/node_height、节点width/height/shape/stroke或组件paint style；node_padding控制弧内文字净距，node_gap检查标签间距。当前不支持内嵌中心内容、徽标或任意路径布尔。完整参数和可调用示例沿`components topology`以及`library component.topology`读取。
 
 ## 单图标发现与使用
 

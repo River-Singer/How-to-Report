@@ -55,20 +55,46 @@ def scene_contracts():
     fields = {
         "text":{"frame","text","runs","style","max_lines","rotation"},
         "shape":{"shape","frame","fill","stroke","stroke_width","rotation","d","rx"},
-        "chart":{"frame","chart_type","categories","series","style","axes","show_legend","data_labels","plot_padding","hole_size","text_roles","asset","data","options"},
-        "image":{"frame","path","fit","position","alt"},
+        "chart":{"frame","chart_type","categories","series","style","axes","show_legend","data_labels","plot_padding","hole_size","text_roles","title","legend_position","asset","data","options"},
+        "image":{"frame","path","asset_ref","fit","position","alt"},
+        "table":{"frame","table_payload"},
         "source-region":{"frame","design","content","field_roles"},
-        "connector":{"from","to","from_port","to_port","stroke","stroke_width","preset","arrow"},
+        "connector":{"from","to","from_port","to_port","stroke","stroke_width","preset","arrow","stroke_dash","start_marker","end_marker"},
         "group":{"children"},
     }
-    return {kind: {"common": sorted(common), "fields": sorted(values)} for kind, values in fields.items()}
+    return {kind: {"common": sorted(common), "fields": sorted(values), **({"internal_only": True} if kind == "table" else {})} for kind, values in fields.items()}
+
+
+def connector_style(options):
+    """Closed computed connector styling, shared with the scene renderer."""
+    from presentation_palette import classic_style
+    defaults = classic_style("diagram")
+    if not isinstance(options, dict) or set(options) - {"stroke","stroke_width","stroke_dash","start_marker","end_marker","arrow"}:
+        raise TemplateInputError("connector_style has unknown fields")
+    dash = options.get("stroke_dash", "solid")
+    start = options.get("start_marker", "none")
+    end = options.get("end_marker", "arrow" if options.get("arrow") else "none")
+    if not isinstance(dash, str) or dash not in defaults["dash_patterns"]:
+        raise TemplateInputError("connector stroke_dash must be solid, dash or dot")
+    if "arrow" in options and not isinstance(options["arrow"], bool):
+        raise TemplateInputError("connector arrow must be boolean")
+    if any(not isinstance(m, str) or m not in defaults["marker_kinds"] for m in (start,end)):
+        raise TemplateInputError("connector marker must be none, arrow or circle")
+    if "arrow" in options and "end_marker" in options and end != ("arrow" if options["arrow"] else "none"):
+        raise TemplateInputError("connector arrow conflicts with end_marker")
+    stroke = options.get("stroke", defaults["line_color"])
+    if not isinstance(stroke, str) or not stroke.strip():
+        raise TemplateInputError("connector stroke must be a color or role")
+    return {"stroke":stroke, "stroke_width":number(options.get("stroke_width", defaults["line_width_px"]),"stroke_width",.01),
+            "dash_pattern":defaults["dash_patterns"][dash], "start_marker":start,"end_marker":end}
 
 
 class SceneRenderer:
     """A page-local renderer with source mappings and measured editable text units."""
 
-    def __init__(self, page, tokens, asset_root, resolve_text, resolve_value, facts):
+    def __init__(self, page, tokens, asset_root, resolve_text, resolve_value, facts, *, visual_assets=None):
         self.page, self.tokens = page, tokens
+        self.visual_assets = visual_assets
         self.asset_root_raw = Path(asset_root).absolute() if asset_root else None
         self.asset_root = self.asset_root_raw.resolve() if self.asset_root_raw else None
         self.resolve_text, self.resolve_value, self.facts = resolve_text, resolve_value, facts
@@ -94,6 +120,9 @@ class SceneRenderer:
     def color(self, value):
         if value == "none":
             return value
+        if value == "diagram_band":
+            from presentation_palette import classic_style
+            return classic_style("diagram")["weak_band_fill"]
         if isinstance(value, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
             return value
         from presentation_palette import palette_color
@@ -131,7 +160,7 @@ class SceneRenderer:
         kind = item.get("type")
         handlers = {"text": self.text, "shape": self.shape, "chart": self.chart,
                     "image": self.image, "connector": self.connector, "group": self.group,
-                    "source-region": self.source_region}
+                    "source-region": self.source_region, "table": self.table}
         if kind not in handlers:
             raise TemplateInputError(f"{item['id']}: unsupported scene type {kind!r}")
         definition = scene_contracts()[kind]
@@ -163,7 +192,16 @@ class SceneRenderer:
         component_keys = ("component", "component_contract", "component_frame")
         if isinstance(metadata, dict) and all(key in metadata for key in component_keys):
             self.mapping[-1]["component"] = {key: metadata[key] for key in component_keys}
+        if kind == "table":
+            self.mapping[-1]["table"] = {"node_id":item["id"], **copy.deepcopy(metadata.get("table_report", {})),
+                **{key:copy.deepcopy(item[key]) for key in ("source_ref","content_ref","relation_ref") if key in item}}
+        if kind == "image" and "asset_ref" in item:
+            self.mapping[-1]["visual_asset_ref"] = item["asset_ref"]
         return result
+
+    def table(self, item):
+        from presentation_tables import render_table
+        return render_table(self, item)
 
     def identity(self, item):
         return {"id": item["id"], "data-pptx-shape-id": self.source_ids[item["id"]], "data-pptx-shape-scope": "slide"}
@@ -292,28 +330,43 @@ class SceneRenderer:
 
     def image(self, item):
         x, y, width, height = frame(item.get("frame"), item["id"], self.canvas)
-        if self.asset_root is None or not isinstance(item.get("path"), str):
-            raise TemplateInputError(f"{item['id']}: image requires a local asset root and path")
-        source = (self.asset_root / item["path"]).resolve()
-        supplied = Path(item["path"])
-        if supplied.is_absolute() or ".." in supplied.parts:
-            raise TemplateInputError(f"{item['id']}: image path must be relative to assets root")
-        raw_source = self.asset_root_raw / supplied
-        for candidate in (raw_source, *raw_source.parents):
-            if candidate.exists() or candidate.is_symlink():
-                if candidate.is_symlink() or getattr(candidate.lstat(), "st_file_attributes", 0) & 0x400:
-                    raise TemplateInputError(f"{item['id']}: linked image paths are unsupported")
-        if not source.is_relative_to(self.asset_root) or not source.is_file() or source.is_symlink():
-            raise TemplateInputError(f"{item['id']}: image must be a local file below assets root")
-        data = source.read_bytes()
-        relative = "images/" + hashlib.sha256(data).hexdigest()[:24] + source.suffix.lower()
-        self.assets[relative] = data
+        if ("path" in item) == ("asset_ref" in item):
+            raise TemplateInputError(f"{item['id']}: image requires exactly one of path or asset_ref")
+        prepared = None
+        if "asset_ref" in item:
+            if self.visual_assets is None:
+                raise TemplateInputError(f"{item['id']}: asset_ref requires an author visual snapshot")
+            prepared = self.visual_assets.image(item["asset_ref"], self.page["id"], item["id"])
+            relative = prepared["relative"]
+            for name, payload in prepared["files"].items():
+                if name in self.assets and self.assets[name] != payload:
+                    raise TemplateInputError(f"visual asset collision: {name}")
+                self.assets[name] = payload
+        else:
+            if self.asset_root is None or not isinstance(item.get("path"), str):
+                raise TemplateInputError(f"{item['id']}: image requires a local asset root and path")
+            source = (self.asset_root / item["path"]).resolve()
+            supplied = Path(item["path"])
+            if supplied.is_absolute() or ".." in supplied.parts:
+                raise TemplateInputError(f"{item['id']}: image path must be relative to assets root")
+            raw_source = self.asset_root_raw / supplied
+            for candidate in (raw_source, *raw_source.parents):
+                if candidate.exists() or candidate.is_symlink():
+                    if candidate.is_symlink() or getattr(candidate.lstat(), "st_file_attributes", 0) & 0x400:
+                        raise TemplateInputError(f"{item['id']}: linked image paths are unsupported")
+            if not source.is_relative_to(self.asset_root) or not source.is_file() or source.is_symlink():
+                raise TemplateInputError(f"{item['id']}: image must be a local file below assets root")
+            data = source.read_bytes()
+            relative = "images/" + hashlib.sha256(data).hexdigest()[:24] + source.suffix.lower()
+            self.assets[relative] = data
         fit, position = item.get("fit", "contain"), item.get("position", "xMidYMid")
         if fit not in {"contain", "cover"} or position not in {f"x{x}Y{y}" for x in ("Min", "Mid", "Max") for y in ("Min", "Mid", "Max")}:
             raise TemplateInputError(f"{item['id']}: invalid image fit or position")
         result = svg_node("image", {**self.identity(item), "x": x, "y": y, "width": width, "height": height,
             "href": "../" + relative, "preserveAspectRatio": position + (" meet" if fit == "contain" else " slice")})
-        svg_node("desc", parent=result).text = self.resolve_text(item.get("alt", ""), self.facts)
+        if prepared is not None:
+            result.set("data-pptx-svg-profile", prepared["profile"])
+        svg_node("desc", parent=result).text = self.resolve_text(item.get("alt", prepared["alt_text"] if prepared else ""), self.facts)
         return result
 
     def connector(self, item):
@@ -349,8 +402,11 @@ class SceneRenderer:
         x, y = min(start[0],end[0]), min(start[1],end[1])
         width, height = abs(end[0]-start[0]), abs(end[1]-start[1])
         preset = item.get("preset", "line")
-        style = {"fill":"none", "stroke":self.color(item.get("stroke", "primary")),
-                 "stroke-width":str(number(item.get("stroke_width",2),"stroke_width",.01))}
+        selected = connector_style({"stroke":"primary", "stroke_width":2, **{key:item[key] for key in ("stroke","stroke_width","stroke_dash","start_marker","end_marker","arrow") if key in item}})
+        start_marker, end_marker = selected["start_marker"], selected["end_marker"]
+        style = {"fill":"none", "stroke":self.color(selected["stroke"]), "stroke-width":str(selected["stroke_width"])}
+        if selected["dash_pattern"]:
+            style["stroke-dasharray"] = " ".join(str(v) for v in selected["dash_pattern"])
         if preset == "line":
             result = svg_node("line", {**self.identity(item), **style, "x1":start[0], "y1":start[1],
                 "x2":end[0], "y2":end[1], "data-pptx-object":"connector", "data-pptx-prst":"line",
@@ -366,15 +422,22 @@ class SceneRenderer:
         result.set("data-pptx-start-site", str(start_site))
         result.set("data-pptx-end-shape-id", str(end_id))
         result.set("data-pptx-end-site", str(end_site))
-        if item.get("arrow"):
+        for position, marker_kind in (("start", start_marker), ("end", end_marker)):
+            if marker_kind == "none":
+                continue
             if preset != "line":
-                raise TemplateInputError(f"{item['id']}: arrow markers currently require a straight connector")
-            marker_id = "engine-arrow-" + style["stroke"].lstrip("#")
+                raise TemplateInputError(f"{item['id']}: endpoint markers currently require a straight connector")
+            marker_id = "engine-" + marker_kind + "-" + position + "-" + style["stroke"].lstrip("#")
             if not any(child.get("id") == marker_id for child in self.definitions):
                 marker = svg_node("marker", {"id":marker_id, "markerWidth":8, "markerHeight":8,
-                    "refX":7, "refY":4, "orient":"auto", "markerUnits":"strokeWidth"}, self.definitions)
-                svg_node("path", {"d":"M0 0 L8 4 L0 8 Z", "fill":style["stroke"]}, marker)
-            result.set("marker-end", f"url(#{marker_id})")
+                    "refX":4 if marker_kind == "circle" else (1 if position == "start" else 7), "refY":4,
+                    "orient":"auto", "markerUnits":"strokeWidth"}, self.definitions)
+                if marker_kind == "circle":
+                    svg_node("circle", {"cx":4,"cy":4,"r":3,"fill":style["stroke"]}, marker)
+                else:
+                    path = "M8 0 L0 4 L8 8 Z" if position == "start" else "M0 0 L8 4 L0 8 Z"
+                    svg_node("path", {"d":path,"fill":style["stroke"]}, marker)
+            result.set("marker-" + position, f"url(#{marker_id})")
         return result
 
     def group(self, item):
@@ -451,7 +514,12 @@ def _pie_fragment(renderer, item, categories, series, style, bounds, text_styles
     if not isinstance(padding, list) or len(padding) != 4:
         raise TemplateInputError(f"{item['id']}: plot_padding must be [left,top,right,bottom]")
     left, top, right, bottom = [number(value, "plot_padding", 0) for value in padding]
-    legend_width = width * .4 if item.get("show_legend", False) else 0
+    from presentation_chart_chrome import chart_chrome, render_chrome
+    chrome = chart_chrome(bounds, item.get("title"), categories if item.get("show_legend", False) else [],
+                          text_styles["legend"], item.get("legend_position", "bottom"))
+    top += chrome["top"]
+    bottom += chrome["bottom"]
+    legend_width = chrome["right"]
     diameter = min(width - left - right - legend_width, height - top - bottom)
     if diameter <= 0:
         raise TemplateInputError(f"{item['id']}: plot padding or legend consumes chart frame")
@@ -462,6 +530,9 @@ def _pie_fragment(renderer, item, categories, series, style, bounds, text_styles
                "show_legend": item.get("show_legend", False), "axes": {}, "style": style,
                "data_labels": False, "plot_area": {"x": px, "y": py, "width": diameter, "height": diameter}}
     payload["text_styles"] = {key: text_styles[key] for key in ("base", "legend")}
+    payload["legend_position"] = item.get("legend_position", "bottom")
+    if item.get("title"):
+        payload["title"] = {"text": item["title"], "font_size": chrome["style"]["font_size"], "color": chrome["style"]["color"], "align": "center"}
     if hole is not None:
         payload["hole_size"] = int(hole)
     renderer.helpers[3](payload)
@@ -496,15 +567,7 @@ def _pie_fragment(renderer, item, categories, series, style, bounds, text_styles
                         f"L {ix:g} {iy:g} A {inner_radius:g} {inner_radius:g} 0 {int(sweep > math.pi)} 0 {jx:g} {jy:g} Z")
             svg_node("path", {"d": path, "fill": color}, result)
         angle += sweep
-    if legend_width:
-        size = number(style["legend_font_size"], "legend_font_size", 1)
-        if len(categories) * size * 1.5 > height - top - bottom:
-            raise TemplateInputError(f"{item['id']}: legend exceeds chart height")
-        legend_x = x + width - right - legend_width + 8
-        for index, (category, color) in enumerate(zip(categories, colors)):
-            baseline = y + top + size * (1 + index * 1.5)
-            svg_node("rect", {"x": legend_x, "y": baseline - size * .75, "width": size * .65, "height": size * .65, "fill": color}, result)
-            _plain_text(result, category, legend_x + size, baseline, size, text_styles["legend"]["color"], family=text_styles["legend"]["font_family"], weight=text_styles["legend"]["weight"])
+    render_chrome(result, chrome, colors)
     return result
 
 
@@ -537,7 +600,9 @@ def chart_fragment(renderer, item):
         raise TemplateInputError(f"{item['id']}: chart needs at least one numeric value")
     if not isinstance(item.get("style",{}),dict):
         raise TemplateInputError(f"{item['id']}: chart style must be an object")
-    roles = {"base": "body", "axis": "caption", "legend": "caption", "data_label": "caption"}
+    from presentation_palette import classic_style
+    policy = classic_style("chart")
+    roles = {"base": "body", "axis": "caption", "legend": "dataCaption" if "dataCaption" in renderer.tokens.get("font", {}).get("textStyles", {}) else "caption", "data_label": "caption"}
     declared_roles = item.get("text_roles", {})
     if not isinstance(declared_roles, dict) or set(declared_roles) - set(roles):
         raise TemplateInputError(f"{item['id']}: unsupported chart text_roles")
@@ -556,11 +621,15 @@ def chart_fragment(renderer, item):
             overrides.update({key: item["data_labels"][key] for key in ("font_family", "color") if key in item["data_labels"]})
         text_styles[purpose] = resolve_text_style(renderer.tokens, role, overrides)
         text_styles[purpose]["color"] = renderer.color(text_styles[purpose]["color"])
-    default_colors = [renderer.color(f"accent{index}") for index in range(1, 7)] if kind in {"pie", "doughnut"} else [renderer.color("primary"), renderer.color("accent2")]
+        if purpose == "legend":
+            if "font_size" in overrides and overrides["font_size"] < policy["minimum_font_px"]:
+                raise TemplateInputError("chart legend must be at least 12pt (16 SVG px)")
+            text_styles[purpose]["font_size"] = max(policy["minimum_font_px"], text_styles[purpose]["font_size"])
+    default_colors = [renderer.color(f"accent{index}") for index in range(1, 7)]
     style = {"colors":default_colors,
         "font_family":text_styles["base"]["font_family"], "axis_font_size":text_styles["axis"]["font_size"], "legend_font_size":text_styles["legend"]["font_size"],
-        "text_color":text_styles["base"]["color"], "axis_color":"#CCD6E0", "grid_color":"#E8EDF2",
-        "chart_area_fill":"#FFFFFF", "plot_area_fill":"#FFFFFF", **item.get("style", {})}
+        "text_color":text_styles["base"]["color"], "axis_color":policy["axis_color"], "grid_color":policy["grid_color"],
+        "chart_area_fill":policy["chart_area_fill"], "plot_area_fill":policy["plot_area_fill"], **item.get("style", {})}
     if set(item.get("style",{})) - {"colors","font_family","axis_font_size","legend_font_size","text_color","axis_color","grid_color","chart_area_fill","plot_area_fill"}:
         raise TemplateInputError(f"{item['id']}: unsupported chart style fields")
     style["colors"] = [renderer.color(value) for value in style["colors"]]
@@ -581,6 +650,8 @@ def chart_fragment(renderer, item):
         raise TemplateInputError(f"{item['id']}: bar and column domains must contain zero")
     value_axis.update({"minimum":minimum, "maximum":maximum})
     category_axis = axes.setdefault("category", {})
+    value_axis.setdefault("major_gridlines", policy["gridlines"])
+    category_axis.setdefault("major_gridlines", policy["gridlines"])
     axis_text_styles = {}
     for name, axis in (("value", value_axis), ("category", category_axis)):
         local = {key: axis[key] for key in ("font_size", "font_family", "color") if key in axis}
@@ -592,6 +663,13 @@ def chart_fragment(renderer, item):
     if not isinstance(padding, list) or len(padding) != 4:
         raise TemplateInputError(f"{item['id']}: plot_padding must be [left,top,right,bottom]")
     left, top, right, bottom = [number(v, "plot_padding", 0) for v in padding]
+    from presentation_chart_chrome import chart_chrome, render_chrome
+    chrome = chart_chrome((x, y, width, height), item.get("title"),
+                          [entry.get("name", "") for entry in series] if item.get("show_legend", False) else [],
+                          text_styles["legend"], item.get("legend_position", "bottom"))
+    top += chrome["top"]
+    right += chrome["right"]
+    bottom = max(bottom, chrome["bottom"] + text_styles["axis"]["font_size"] * 2.5)
     px, py, pw, ph = x+left, y+top, width-left-right, height-top-bottom
     if min(pw,ph) <= 0:
         raise TemplateInputError(f"{item['id']}: plot padding consumes chart frame")
@@ -603,7 +681,9 @@ def chart_fragment(renderer, item):
     payload = {"name":item["id"], "type":kind, "x":x, "y":y, "width":width, "height":height,
         "categories":categories, "series":series, "show_legend":item.get("show_legend",False),
         "axes":axes, "style":style, "data_labels":labels, "text_styles": text_styles,
-        "plot_area":{"x":px,"y":py,"width":pw,"height":ph}}
+        "plot_area":{"x":px,"y":py,"width":pw,"height":ph}, "legend_position": item.get("legend_position", "bottom")}
+    if item.get("title"):
+        payload["title"] = {"text": item["title"], "font_size": chrome["style"]["font_size"], "color": chrome["style"]["color"], "align": "center"}
     renderer.helpers[3](payload)
     result = svg_node("g", {"id":item["id"], "data-pptx-replace-with":"chart",
         "data-pptx-native-authority":"json", "data-pptx-bounds":f"{x:g} {y:g} {width:g} {height:g}"})
@@ -616,21 +696,39 @@ def chart_fragment(renderer, item):
     value_visible = value_axis.get("visible",True)
     category_visible = category_axis.get("visible",True)
     if value_visible:
+        svg_node("line", {"x1":px, "y1":py + ph if kind == "bar" else py,
+                          "x2":px + pw if kind == "bar" else px, "y2":py + ph,
+                          "stroke":style["axis_color"], "stroke-width":policy["line_width_px"]}, result)
+    if category_visible:
+        svg_node("line", {"x1":px, "y1":py if kind == "bar" else py + ph,
+                          "x2":px if kind == "bar" else px + pw, "y2":py + ph,
+                          "stroke":style["axis_color"], "stroke-width":policy["line_width_px"]}, result)
+    if value_visible:
         for index in range(5):
             value = minimum + (maximum-minimum)*index/4
             if kind == "bar":
                 axis_x = px + pw*index/4
-                svg_node("line",{"x1":axis_x,"y1":py,"x2":axis_x,"y2":py+ph,"stroke":style["grid_color"]},result)
+                if value_axis["major_gridlines"]:
+                    svg_node("line",{"x1":axis_x,"y1":py,"x2":axis_x,"y2":py+ph,"stroke":style["grid_color"]},result)
                 _role_text(result,f"{value:g}",axis_x,py+ph+size*1.4,axis_text_styles["value"],"middle")
             else:
                 axis_y = py+ph-ph*index/4
-                svg_node("line",{"x1":px,"y1":axis_y,"x2":px+pw,"y2":axis_y,"stroke":style["grid_color"]},result)
+                if value_axis["major_gridlines"]:
+                    svg_node("line",{"x1":px,"y1":axis_y,"x2":px+pw,"y2":axis_y,"stroke":style["grid_color"]},result)
                 _role_text(result,f"{value:g}",px-8,axis_y+size*.3,axis_text_styles["value"],"end")
     count = len(categories)
     band = (ph if kind == "bar" else pw)/count
     baseline = (px + pw*(0-minimum)/(maximum-minimum)) if kind == "bar" else (py+ph-ph*(0-minimum)/(maximum-minimum))
     for index, category in enumerate(categories):
         if category_visible:
+            if category_axis["major_gridlines"]:
+                order = index if category_axis.get("reverse", True) else count - 1 - index
+                center = (order + .5) * band
+                svg_node("line", {"x1":px if kind == "bar" else px + center,
+                                  "y1":py + center if kind == "bar" else py,
+                                  "x2":px + pw if kind == "bar" else px + center,
+                                  "y2":py + center if kind == "bar" else py + ph,
+                                  "stroke":style["grid_color"]}, result)
             if kind == "bar":
                 order = index if category_axis.get("reverse",True) else count-1-index
                 _role_text(result,category,px-12,py+(order+.5)*band+size*.3,axis_text_styles["category"],"end")
@@ -673,9 +771,7 @@ def chart_fragment(renderer, item):
                 _role_text(result,f"{value:,g}",lx,ly,text_styles["data_label"],anchor)
         if points:
             svg_node("polyline",{"points":" ".join(points),"fill":"none","stroke":style["colors"][series_index%len(style["colors"])],"stroke-width":2.5},result)
-    if payload["show_legend"]:
-        for index, entry in enumerate(series):
-            _role_text(result,entry.get("name",""),x+index*width/len(series),y+height-2,text_styles["legend"])
+    render_chrome(result, chrome, style["colors"])
     return result
 
 

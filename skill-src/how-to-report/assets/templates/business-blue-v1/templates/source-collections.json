@@ -154,7 +154,7 @@
           "status": "parameterized-original-geometry",
           "manual": "docs/source-pages/house-03.md",
           "preview": "templates/prototypes/source-house-03.svg",
-          "editable_text_carriers": 36,
+          "editable_text_carriers": 35,
           "source_title_ref": "slide:3",
           "source_text_refs": [
             "slide:7",

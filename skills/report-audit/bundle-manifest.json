@@ -83,7 +83,7 @@
     "knowledge/business-discovery/scenarios/it-operations-budget.md": "2f1013cff78f387ae2ea1ee20c349a90d4df607e7ca2b92409bf01dba4c38a7c",
     "knowledge/business-discovery/sources.md": "806442434b7240ab0551a74edebd3172e8f7758bbe4b0058442516109f684b59",
     "knowledge/business-discovery/workflow.json": "950d8df63d484b6620fd39994bb639d2731f7e50398ffcebdd17e18fbad1142d",
-    "knowledge/business-discovery/workflow.md": "0c4d36a83175ab64acee1555c1590ac499e653eed615e9b570a648758927edce",
+    "knowledge/business-discovery/workflow.md": "1fceaa6ac480ef3b4d3d0a1235a953bc9896e61793d404a08cd5c7acfc63d32c",
     "knowledge/com-01-message-risk.md": "ff2bc9bd975dfcf86a26c9cdc252fda250c33af4d6dd73f17307f86648228d6f",
     "knowledge/com-02-communication-effects.md": "91c5eaa4bf5e62294f79942a80bba3d2b852f6f38ce3dd28484ae0df52b79df7",
     "knowledge/data-01-comparability.md": "865fbba46d115f81325d97124c0c5e2df61a2837caa7b3c30ef9032ad58e85b2",
@@ -214,9 +214,9 @@
     "references/method-sources/sources/toulmin.txt": "d6d36731d0a42e749b49447fc48f382b1ec592e5f87de72b7346d5a62ae1eb7b",
     "references/method-sources/sources/yu-zenker-2020-fulltext.txt": "2772f7eb548e6ce63a47255e4a8e80b62d4f0e615bb1861c39bb60c0d69821d3",
     "references/numeric-evidence.md": "52c91ba2435894a6e271d91d01ed5f664be4d3723d1cedb160924ffeadf31ee0",
-    "references/ppt-data-display.md": "cb472ea2b88ca9c7a10cedbd9a73a5b533367d50f6874ee6394332b306caa999",
-    "references/ppt-visual-design.md": "1aee374cfe1bdb57e96ca17c96dbb861588c56bc38165c4737f8ce89e8379b87",
-    "references/ppt-visual-review.md": "6dfec53df5f3ae0e8fe736975bdbdd2d4d7dc5655fdb348152274dbea65861dd",
+    "references/ppt-data-display.md": "1d8dee06af26e51844e3abf8d19d8485ed96552ae98a25d2c79b417c729f7fa5",
+    "references/ppt-visual-design.md": "c4d87fd37e6dae55646787e62d8f929a6b750ce1665da1c21d55dba82ca5ac56",
+    "references/ppt-visual-review.md": "fa81e6d5488c3c4f711dff8d0c7ffce33e80e0c83d13a7587b087a4988eae1c4",
     "references/reasoning-methods.md": "f35b02f95a32cdf34570ae3c387ae2797aa0c32a40c14fe13fb70501930c99cf",
     "references/report-experience.md": "ae2cf4ae6350037b8fb070ea47cf0b053485434ed5f7efcb9ec668f159325f4d",
     "references/semantic-structuring.md": "2277c38d27aacabce182844e1c50003ebabd2e8f6e44e6916a7ec8b719009b92",
@@ -232,7 +232,7 @@
     "scripts/write_boundary.py": "b3a900dd463e1463a39e4a6069514196b179d52991979f7afa5029916fbe8224"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "0.17.0",
+  "package_version": "0.18.0",
   "skill_name": "report-audit",
   "supported_contract_version": "0.1"
 }

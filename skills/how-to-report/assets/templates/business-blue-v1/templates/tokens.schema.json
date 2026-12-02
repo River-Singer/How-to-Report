@@ -800,11 +800,17 @@
               "surfaceMuted",
               "text",
               "textMuted",
-              "border"
+              "border",
+              "accent1",
+              "accent2",
+              "accent3",
+              "accent4",
+              "accent5",
+              "accent6"
             ]
           },
           "minItems": 2,
-          "maxItems": 2
+          "maxItems": 6
         },
         "axis_role": {
           "type": "string",

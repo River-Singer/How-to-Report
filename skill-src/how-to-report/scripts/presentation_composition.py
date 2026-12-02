@@ -13,6 +13,16 @@ from presentation_typography import STYLE_FIELDS, measure_text_block, resolve_te
 
 
 COMPONENTS = {
+    "template-gantt": {"purpose": "Published Gantt design body: three measured columns and true calendar duration bars",
+                       "required": ["variant", "start", "end", "tasks"],
+                       "optional": ["show_owner", "show_progress", "role"],
+                       "capacity": {"annual-12": 6, "halfyear-6": 4},
+                       "date_axis": "auto day/week/month/quarter at final parent width; inclusive dates",
+                       "source": "design.gantt/annual-12 or design.gantt/halfyear-6; not original PPT pixel replay"},
+    "table": {"purpose": "Measured Classic native table with explicit optional date intervals",
+              "required": ["columns", "rows"],
+              "optional": ["title", "column_weights", "font_size", "title_variant", "banded", "gantt", "compact"],
+              "contract_command": "components table"},
     "exploded-layers": {
         "purpose": "Compute categorical exploded annular layers with true holes, side walls and protected screen labels.",
         "capacity": {"layers": [2, 4], "segments_per_layer": [2, 6]},
@@ -81,7 +91,7 @@ STYLE_SOURCES = {
 }
 COMMON = {"id", "type", "component", "frame", "density", "metadata", "source_ref", "content_ref", "relation_ref", "role", "text_roles"}
 INTERNAL_LAYOUT = "computed_layout_metrics"
-INTRINSIC_COMPONENTS = {"progress-ring", "partition", "comparison", "paragraph-flow", "evidence-map"}
+INTRINSIC_COMPONENTS = {"template-gantt", "table", "progress-ring", "partition", "comparison", "paragraph-flow", "evidence-map"}
 TEXT_ROLES = {"label": "body", "value": "metric", "detail": "caption", "percent": "caption", "note": "caption"}
 
 
@@ -107,6 +117,12 @@ def component_catalog(name=None, tokens=None):
         return {**topology_catalog(tokens=tokens),
                 "design_preferences": {"automatic_fill": "solid", "gradient": "lowest preference",
                                        "scope": "layout/topology defaults; no general design scoring optimizer"}}
+    if name == "table":
+        from presentation_tables import table_catalog
+        return table_catalog()
+    if name == "template-gantt":
+        from presentation_template_gantt import gantt_catalog
+        return gantt_catalog()
     if name == "exploded-layers":
         from presentation_spatial import spatial_catalog
         return spatial_catalog()
@@ -723,6 +739,13 @@ def measure_component_intrinsic(element, facts, tokens, width=None):
     """Measure once at the allocated width using the renderer's own geometry formulas."""
     if element.get("component") not in INTRINSIC_COMPONENTS:
         raise TemplateInputError(f"intrinsic sizing supports {sorted(INTRINSIC_COMPONENTS)}")
+    if element.get("component") == "template-gantt":
+        from presentation_template_gantt import measure_gantt
+        return measure_gantt(element, facts, tokens, width)
+    if element.get("component") == "table":
+        from presentation_tables import measure_table
+        sample = {**copy.deepcopy(element), "id": element.get("id", "intrinsic-probe")}
+        return measure_table(sample, facts, tokens, width)
     if element.get("component") != "progress-ring":
         sample = {**copy.deepcopy(element), "id": element.get("id", "intrinsic-probe")}
         sample.pop(INTERNAL_LAYOUT, None)
@@ -784,6 +807,12 @@ def expand_page(page, facts, canvas, tokens=None):
                     from presentation_topology import lower_topology
                     lowered = lower_topology(item, facts, canvas, tokens)
                     output.append({**lowered, "children": expand(lowered.get("children", []))})
+                elif item.get("component") == "template-gantt":
+                    from presentation_template_gantt import lower_gantt
+                    output.append(lower_gantt(item, facts, canvas, tokens))
+                elif item.get("component") == "table":
+                    from presentation_tables import lower_table
+                    output.append(lower_table(item, facts, canvas, tokens))
                 elif item.get("component") == "exploded-layers":
                     from presentation_spatial import lower_spatial
                     output.append(lower_spatial(item, facts, canvas, tokens))

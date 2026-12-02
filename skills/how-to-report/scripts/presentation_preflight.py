@@ -39,6 +39,8 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
     data = read_json(source) if source else copy.deepcopy(document)
     validate_document(data)
     source_snapshot = SourceSnapshot(data, source_root or (source.parent if source else None), source)
+    from presentation_wireframes import validate_source_refs
+    validate_source_refs(data, snapshot=source_snapshot)
     selected = set(page_ids or [page["id"] for page in data["pages"]])
     unknown = selected - {page["id"] for page in data["pages"]}
     if unknown:
@@ -62,6 +64,8 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
     prepared = perf_counter()
     canvas = (values["canvas"]["width"], values["canvas"]["height"])
     assets = asset_root or (source.parent if source else None)
+    from presentation_visual_assets import VisualAssetSnapshot
+    visual_snapshot = VisualAssetSnapshot(data, assets)
     reports = []
     for index, page in enumerate(data["pages"], 1):
         if page["id"] not in selected:
@@ -107,7 +111,7 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                 valid = validate_template(wrapper, catalog, root)["pages"][0]
                 svg, _, _ = render_page(valid, catalog, values, root, index, assets)
             else:
-                svg, _, _ = SceneRenderer(expanded, values, assets, resolve_text, resolve_value, facts).render()
+                svg, _, _ = SceneRenderer(expanded, values, assets, resolve_text, resolve_value, facts, visual_assets=visual_snapshot).render()
             validate_profile_text_floor(data, page, svg, geometry_policy)
             timings[stage] = (perf_counter()-stage_started)*1000
             if page_observer is not None:
@@ -127,6 +131,7 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
     if profile_snapshot is not None and Path(resolved_tokens).read_bytes() != profile_snapshot:
         raise TemplateInputError("profile bytes changed during preflight")
     source_snapshot.stable()
+    visual_snapshot.stable()
     stable_registrations(registrations, root)
     return {"source_bindings": source_snapshot.receipt, "production_inputs": registrations, "preflight_version": "0.1", "valid": bool(reports) and all(page["valid"] for page in reports),
             "project_id": data["project_id"], "revision": data["revision"], "geometry_policy": geometry_policy,

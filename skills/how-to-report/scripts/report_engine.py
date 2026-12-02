@@ -98,7 +98,7 @@ def parser():
     catalog_import.add_argument("--output", required=True, type=Path)
     catalog = commands.add_parser("catalog", help="Discover native pages, groups and atoms")
     catalog.add_argument("identifier", nargs="?")
-    catalog.add_argument("--catalog", required=True, type=Path)
+    catalog.add_argument("--catalog", type=Path, help="Additional native catalog; installed assets are always available")
     catalog.add_argument("--query")
     catalog.add_argument("--kind")
     catalog.add_argument("--source")
@@ -106,7 +106,7 @@ def parser():
     catalog.add_argument("--limit", type=int, default=50)
     catalog.add_argument("--include-hidden", action="store_true")
     catalog_build = commands.add_parser("catalog-build", help="Instantiate registered native assets using engine layout")
-    catalog_build.add_argument("--catalog", required=True, type=Path)
+    catalog_build.add_argument("--catalog", type=Path, help="Additional native catalog; defaults to installed assets")
     catalog_build.add_argument("--request", required=True, type=Path)
     catalog_build.add_argument("--pptx", required=True, type=Path)
     palettes = commands.add_parser("palettes", help="Discover global semantic colour standards and provenance")
@@ -171,6 +171,18 @@ def parser():
     grid_compose.add_argument("--tokens", type=Path)
     grid_compose.add_argument("--profile")
     grid_compose.add_argument("--assets", type=Path)
+    wireframe_compose = commands.add_parser("wireframe-compose", help="Instantiate a finite structure prototype with computed layout")
+    wireframe_compose.add_argument("--input", required=True, type=Path)
+    wireframe_compose.add_argument("--output", required=True, type=Path)
+    wireframe_compose.add_argument("--report", required=True, type=Path)
+    wireframe_compose.add_argument("--tokens", type=Path)
+    wireframe_compose.add_argument("--profile")
+    wireframe_compose.add_argument("--assets", type=Path)
+    visual = commands.add_parser("visual-validate", help="Validate and preview local SVG declarations into a new directory")
+    visual.add_argument("--input", required=True, type=Path)
+    visual.add_argument("--output", required=True, type=Path)
+    visual.add_argument("--assets", type=Path)
+    visual.add_argument("--asset", action="append", dest="asset_ids")
     preflight = commands.add_parser("layout-preflight", help="Measure and validate layout without building a project or PPTX")
     preflight.add_argument("--input", required=True, type=Path)
     preflight.add_argument("--page", action="append", dest="page_ids")
@@ -212,7 +224,7 @@ def parser():
     typography.add_argument("--example", action="store_true")
     library = commands.add_parser("library")
     library.add_argument("identifier", nargs="?")
-    for field in ("kind", "relationship", "status", "query"):
+    for field in ("kind", "relationship", "status", "query", "layer"):
         library.add_argument("--" + field)
     library.add_argument("--executable", choices=("true", "false"))
     library.add_argument("--offset", type=int, default=0)
@@ -396,9 +408,24 @@ def execute(args):
         if any(path.exists() for path in resolved):
             raise ValueError("design output destinations must not already exist")
         assets = args.assets or args.output.parent
+        request = read_json(args.input)
+        if (args.output.parent.resolve() != args.input.parent.resolve()
+                and isinstance(request, dict) and isinstance(request.get("sources", []), list)):
+            # The saved author is read relative to its own directory on build.
+            # Resolve adopted bindings using the input root before moving it;
+            # keep unbound declarations, exact refs and expected hashes intact.
+            from presentation_sources import _path, validate_binding
+            for source in request.get("sources", []):
+                if not isinstance(source, dict):
+                    continue  # The shared author validator reports malformed sources.
+                validate_binding(source)
+                binding = source.get("binding")
+                if binding is not None:
+                    binding["ref"] = str(_path(binding["ref"], args.input.parent))
         try:
-            author, report = compose_design_document(read_json(args.input), template_root=args.template,
-                output_template=args.output_template, tokens=args.tokens, profile=args.profile, asset_root=assets)
+            author, report = compose_design_document(request, template_root=args.template,
+                output_template=args.output_template, tokens=args.tokens, profile=args.profile,
+                asset_root=assets, source_root=args.input.parent)
         except ValueError as exc:
             if isinstance(getattr(exc, "report", None), dict):
                 write_new_json(args.report, exc.report)
@@ -429,6 +456,23 @@ def execute(args):
         except GridPlanningError as exc:
             write_new_json(args.report, exc.report)
             raise
+        write_new_json(args.report, report)
+        write_new_json(args.output, author)
+        return {"valid": True, "output": str(args.output.resolve()), "report": str(args.report.resolve()),
+                "page_count": len(author["pages"]), "geometry_policy": "computed"}
+    if args.command == "visual-validate":
+        from presentation_compiler import preview_visual_assets
+        return preview_visual_assets(args.input, args.output, args.assets, args.asset_ids)
+    if args.command == "wireframe-compose":
+        from presentation_wireframes import compose_wireframe_document
+        for destination in (args.output, args.report):
+            if external_target(destination).exists():
+                raise ValueError(f"output already exists: {destination}")
+        if args.output.resolve() == args.report.resolve():
+            raise ValueError("author and report destinations must differ")
+        author, report = compose_wireframe_document(read_json(args.input), template_root=args.template,
+                                                   tokens=args.tokens, profile=args.profile,
+                                                   asset_root=args.assets or args.input.parent)
         write_new_json(args.report, report)
         write_new_json(args.output, author)
         return {"valid": True, "output": str(args.output.resolve()), "report": str(args.report.resolve()),
@@ -509,7 +553,7 @@ def execute(args):
         return rebuild_native_project(args.project, args.pptx)
     if args.command == "library":
         from presentation_library import library
-        return library(args.template, identifier=args.identifier, kind=args.kind, scenario=args.scenario,
+        return library(args.template, identifier=args.identifier, kind=args.kind, scenario=args.scenario, layer=args.layer,
                        relationship=args.relationship, status=args.status, query=args.query or "",
                        executable=None if args.executable is None else args.executable == "true",
                        offset=args.offset, limit=args.limit)
@@ -531,9 +575,9 @@ def execute(args):
         return {"schema_version": "0.1", "author_document": "0.1",
                 "page_kinds": ["scene", "template", "layout"],
                 "storybook": {"export": "storybook-export --catalog CATALOG --output NEW_SITE",
-                    "native_discovery": "catalog [ID] --catalog CATALOG [--kind page|group|atom]",
+                    "native_discovery": "catalog [ID] [--catalog ADDITIONAL_CATALOG] [--kind page|group|atom]",
                     "native_import": "catalog-import --sources SOURCES_JSON --output NEW_CATALOG",
-                    "native_build": "catalog-build --catalog CATALOG --request REQUEST_JSON --pptx NEW_PPTX",
+                    "native_build": "catalog-build [--catalog ADDITIONAL_CATALOG] --request REQUEST_JSON --pptx NEW_PPTX",
                     "chart_discovery": "chart-assets [ID] [--category TYPE] [--executable true]",
                     "palette_discovery": "palettes [ID]; author brief.palette_id or chart request palette_id",
                     "chart_build": "chart-build --request REQUEST_JSON --output NEW_PROJECT [--pptx NEW_PPTX]",
@@ -564,7 +608,9 @@ def execute(args):
                                "names": list(COMPONENTS)},
                 "typography": {"command": "typography [--tokens PATH | --profile report-14pt] [--example]",
                                "units": "SVG px; named profile also reports native pt", "global_field": "brief.design_profile"},
-                "library": "library [ID] [--kind KIND] [--relationship TYPE] [--status STATUS] [--query TEXT] [--offset N --limit N]",
+                "visual_assets": "visual-validate --input AUTHOR --output NEW_DIRECTORY [--assets ROOT] [--asset ID]; computed layout image.asset_ref",
+                "wireframes": "wireframe-compose --input REQUEST --output NEW_AUTHOR --report NEW_REPORT; library --layer wireframe",
+                "library": "library [ID] [--layer LAYER] [--kind KIND] [--relationship TYPE] [--status STATUS] [--query TEXT] [--offset N --limit N]",
                 "template_designs": {"discovery": "designs [design.ID] [--offset N --limit N]; library --kind template-design",
                                      "compose": "design-compose --input REQUEST --output AUTHOR --report REPORT [--output-template NEW_TEMPLATE] [--assets ASSETS]",
                                      "block": "design-block --input REQUEST --output BLOCK --report REPORT; insert BLOCK into grid-compose groups[].blocks",

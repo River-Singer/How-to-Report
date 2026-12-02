@@ -2,7 +2,7 @@
   "schema_version": "0.1",
   "project_id": "synthetic-intrinsic-small-multiples",
   "revision": 1,
-  "brief": {"audience": "Engineering example", "design_profile": {"id": "report-14pt", "sha256": "0c7ca4e4f2797b6a61473bffbf8b5a5cd7727da116c5a98f7d7cafe6fe079bba", "hash_method": "sha256-file-bytes"}},
+  "brief": {"audience": "Engineering example", "design_profile": {"id": "report-14pt", "sha256": "886b0d9fdd20f8ee023099e348c91285f93c59a4751fc108cfdcdff01b71f020", "hash_method": "sha256-file-bytes"}},
   "sources": [],
   "facts": {"portion": {"value": 25}, "whole": {"value": 100}, "description": {"value": "保留完整说明"}},
   "pages": [{"id": "multiples", "kind": "layout", "layout_version": "0.1", "job": "Synthetic engineering example: measurable component boxes", "layout": {

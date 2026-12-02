@@ -3,7 +3,7 @@
   "project_id": "pagination-three-page-baseline",
   "brief": {
     "synthetic": true,
-    "palette_id": "report-default"
+    "palette_id": "classic"
   },
   "facts": {
     "scope": {

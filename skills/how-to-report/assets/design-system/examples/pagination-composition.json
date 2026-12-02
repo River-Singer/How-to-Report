@@ -3,7 +3,7 @@
   "project_id": "pagination-designs-and-chart",
   "brief": {
     "synthetic": true,
-    "palette_id": "report-default"
+    "palette_id": "classic"
   },
   "title": "合成样例｜登记方式与请求数量同页查看",
   "groups": [

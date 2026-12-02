@@ -12,21 +12,13 @@ AI 梳理内容与叙事 · Storybook 提供组件 · Engine 计算布局 · Aud
 
 How-to-Report 把汇报思考、PPT 制作和独立审查接成同一条工作流。输入 Word、已有数据或零散材料，先明确听众要理解什么，再安排叙事、选择图表和结构，调用引擎生成 **可编辑 PPTX**。后续修改内容时，保留来源和约束，重新计算页面并复核。
 
+0.18.0 将消息架构、语义线框和受控局部 SVG 接入正常 computed 制作链。全稿默认色卡为用户提供的 **Classic**；四张规范图提供样式 tokens，报表与甘特继续复用既有模板结构。表格按内容、字体和约束自动分配列宽与行高，标题与正文共用基础行高；日期轴按跨度、实际容器与标签测量选择季／月／周／日刻度。作者声明内容、引用和结构，程序计算几何；局部 SVG 在 PPTX 中保留同一图片对象的 SVG 与 PNG 回退资源。具体合同见[引擎入口](skills/how-to-report/references/ppt-engine.md)。
+
 也可以先独立研究业务。[HTR内的Business Discovery](skills/how-to-report/knowledge/business-discovery/workflow.md) 以实践认识论、具体关系与历史条件理解业务，由 AI 自主选择调查和分析方法。默认向用户呈现本次分析路线：要形成哪些认识，它们如何前后依赖、并行、汇合，以及何处需要因新材料返回重研。暗线底稿保存每个环节的依据、所得、未知和修订，供需要时深入查看。路线由本次对象生成，不是固定流水线或事实—证据网络。哲学原理、分析方法、专业知识和本次背景各有责任；不按预写场景选择答案，也不启动后台 Agent。
 
-0.17.0吸收用户优化版BD的认知质量、证明义务、实际提问和交接责任，补入可组合算子与专业桥梁，并以可选record 0.2沿既有Run保存调查和论证记录。HTR内BD与独立BD消费同一份知识；上下文按必要前提完整加载，相关专业资料由任务明确选择。工程验证与模型行为分开，真实行为案例仍由用户运行；范围见[BD开发计划](docs/bd-development-plan.md)。
-
-0.16.0工程版本补上跨富文本片段换行的字符与样式保真、固定视角的分层扇环组件，以及单个原生freeform的纯色编辑观察。三项实现已独立复核，打包、最终PPTX核验及真实PowerPoint文字/填充保存重开已通过；证据见[0.16.0验证记录](verification/0.16.0/README.md)，范围与commit节点见[PPT实施计划](docs/ppt-quality-development-plan.md)。
-
-0.15.0连接Run精确来源、注册计算制作、实际PPTX与宿主证据，并提供逐步登记和中断恢复。实现范围及实际检查见[0.15.0验证记录](verification/0.15.0/README.md)。BD延续0.14的单源概念索引、明确输入/产出的工作过程和只读上下文工具；详见[开发计划](docs/bd-development-plan.md)与[可选BD engine路径](docs/bd-engine-options.md)。
-
-[0.14.0验证记录](verification/0.14.0/README.md)保存BD模块化、独立发行及用户执行的冻结案例；[0.13.0候选说明](verification/0.13.0/README.md)和[0.12.0工程记录](verification/0.12.0/README.md)保留各自历史证据。工程通过不代表BD方法深度已获业务验收，也不替代模型行为验证。
+BD以认知质量、证明义务、实际提问和交接责任组织调查，结合可组合认识操作与专业知识，并以可选record 0.2沿既有Run保存调查和论证记录。HTR内BD与[独立BD](business-discovery/SKILL.md)消费同一份知识；上下文按必要前提完整加载，相关专业资料由任务明确选择。工程验证与模型行为分开，真实行为案例仍由用户运行。
 
 AI 负责内容判断、表达选型与设计意图；程序负责已支持组件的文字测量、容器布局、拓扑几何和导出。用自然语言决定“为什么这样讲”，用可重放的工程决定“这些东西怎样放得下”。
-
-![PPT Storybook：检索可用于成稿的设计组合](docs/images/storybook-designed-compositions.png)
-
-*当前 Storybook 的实际页面截图：137个可用派生设计中，检索出4个流程与闭环设计。按日常汇报场景取用，界面只包含包内资产，不依赖私有原生素材库；撤下的33项不再显示。所有展示文字和数据为合成示例。*
 
 ## 完整制作链路
 
@@ -65,14 +57,14 @@ flowchart LR
 Storybook 是引擎资产的离线浏览与取用界面。可以按类型、来源、图表关系与关键词检索，查看预览、用途、输入规格和实际可变范围，再下载参数请求交引擎生成。
 
 - **数据表达**：68种注册图表，覆盖偏差、相关、排名、分布、时间、规模、部分与整体、空间和流向。图种有各自的数据条件和编辑等级，见[图表使用手册](skills/how-to-report/references/ppt-chart-usage.md)。
-- **组件与组合**：137个当前可用的派生设计（42个参数设计、95个源结构设计）、语义组件、组合样式、独立图标，以及可选导入的原生页/组合/对象。`design-block`把设计实例化为局部布局子树，多个设计可与真实图表、图标和文字合在一页。实际目录与调用方式见[组件系统](skills/how-to-report/references/ppt-component-system.md)。
+- **组件与组合**：137个当前可用的派生设计（42个参数设计、95个源结构设计）、语义组件、组合样式、独立图标，以及原生页/组合/对象。`design-block`把设计实例化为局部布局子树，多个设计可与真实图表、图标和文字合在一页。实际目录与调用方式见[组件系统](skills/how-to-report/references/ppt-component-system.md)。
 - **成稿设计组合**：`recipe.editorial-pillars`（并列解释）、`recipe.stage-ribbon`（阶段过程）、`recipe.capability-platform`（共享平台），可通过`library`及Storybook的`designed-composition`关键词检索；按实际关系与容量选择。
-- **全局控制**：六套注册色卡、正文14pt和最小9pt的文字规范。默认`report-default`以深蓝、蓝、青绿、灰蓝组织页面，橘红少量强调；可选的第六套`consulting-spectrum`增加草绿等配色。按角色/系列使用，不要求每页用齐全部颜色。
+- **全局控制**：唯一内置色卡 `classic`，依次使用深灰蓝 `333F48`、蓝 `0077C8`、灰蓝 `A6BBC8`、黄 `FFC72C`、红 `CB333B`、绿 `84BD00`；文字与背景另有白、黑和灰色角色。普通表格文字至少 12pt，明确启用紧凑甘特时至少 9pt；正文沿既有 14pt 规范。按角色和系列使用，不要求每页用齐全部颜色。
 - **可重放请求**：选中参数不等于生成完成。浏览器展示已生成预览，修改内容或配色后由引擎重新校验、计算和导出。
 
-![Storybook全局色卡：从语义颜色统一控制页面](docs/images/storybook-palettes.png)
+Classic 规范来自用户提供的色彩及配套图示、图表、表格要求，具体值见[颜色规范](skills/how-to-report/references/ppt-color-standard.md)。它定义颜色、字阶、填充、线条和间距等样式角色；报表的图与解释分区、甘特的任务和时间条等结构来自所选模板。旧色卡已退出当前目录与请求入口；原生保真来源保留原字节。显式外部 tokens 仍可表达作者自己的样式。
 
-*这是实际色卡目录界面。全局选择会进入后续生成请求；原生保真资产保留源颜色，已有静态缩略图不会伪装成实时重算。*
+用户指定的年度工作计划甘特图以 `native:business-blue:p0250:page` 随包提供，作为明确偏好优先发现；保留原蓝色层次、任务条、进度列、负责人列与日期标记。它是可编辑的原生源页，原样提取与受限文字槽替换沿源资产合同，不能据此宣称任意日期或任务数量会自动重排。已计算化的 `design.gantt/*` 另有明确合同，不能冒用这张原页的身份。选择仍先核实际内容与能力，偏好不绕过容量和制作约束。
 
 完整使用方法见[Storybook手册](skills/how-to-report/references/ppt-storybook.md)。直接用安装包导出离线站点；需要合并已导入的原生资产时再加`--catalog`：
 
@@ -115,9 +107,9 @@ python skills/how-to-report/scripts/report_engine.py storybook-export --output /
 
 ![共享平台设计组合的实际PowerPoint成图](examples/presentation-ui/previews/capability-platform.png)
 
-*共享平台通过分支连接对应的输入与输出，跨列主体表达共同支撑范围。主展示使用`report-default`；这是合成组件示例，实际报告仍须检查内容密度与篇幅。另可查看[并列解释](examples/presentation-ui/previews/editorial-pillars.png)和[阶段过程](examples/presentation-ui/previews/stage-ribbon.png)。*
+*共享平台通过分支连接对应的输入与输出，跨列主体表达共同支撑范围。这张历史合成示例保留旧配色；当前请求已迁移至 Classic，旧静态图不冒充重算结果。实际报告仍须检查内容密度与篇幅。另可查看历史[并列解释](examples/presentation-ui/previews/editorial-pillars.png)和[阶段过程](examples/presentation-ui/previews/stage-ribbon.png)。*
 
-[制作前评估与方法导航](docs/ppt-design-methods.md)继续列出16类栅格的适配场景、长文本结构化、图表选型、字体颜色和减页审阅。
+[制作前评估](skills/how-to-report/references/ppt-design-preflight.md)提供结构、素材、图表、字体颜色和减页审阅方法。
 
 ## 从内容直接计算组件高度
 
@@ -161,8 +153,6 @@ python skills/how-to-report/scripts/report_engine.py build --input "$layoutOutpu
 同内容的版式备选可用`layout-quality`排序：先排除正常computed预检失败的候选，再比较明确声明的对齐/等距、实测短末行与行数、文字槽多余高度。结果公开Pareto前沿、字典序和未知项；背景填色不会被当作内容占用奖励，删内容或缩字号也不是合法备选。这是可解释的有限几何偏好，不能替代审美与叙事判断。见[排序合同与合成对照](skills/how-to-report/references/ppt-layout-quality.md)。
 
 `measure-layout`是同一计算链路的尺寸与图层检查入口：返回各级容器的所需/可用宽高、内外距与间距、文字测量行、实际SVG形状范围、已知不透明矩形遮挡及未知项。行用最大高度、列用高度累加，重叠区域按并集计算，不能把底色面积当内容；字体估计和可选HarfBuzz结果也不冒充PowerPoint字形像素。直接使用[计算器合同与包内样例](skills/how-to-report/references/ppt-layout-measurement.md)，无需临时Python。
-
-本轮早期把内容诊断中的runtime测量上下文复用限定在同一次页面分析内，减少逐段重复初始化；新分析仍检查运行时身份。该次复核前实现的匿名八页同输入完整CLI三轮计时，中位数由14.071761秒降至10.455198秒，约减少25.7%；8份SVG与8份slide XML逐字节相同。后续输入校验、文字锚点修正、设计组合与分页能力未混入这组计时。该样本不含模型调用、Office成图或环境准备，n=3不能作为SLA，也不能代表整份报告制作时间。详见[0.11.7工程说明与验证记录](verification/0.11.7/README.md)、[可调用栅格合同](skills/how-to-report/references/ppt-grid-patterns.md)及[内在尺寸和预检](skills/how-to-report/references/ppt-layout.md)。
 
 ## 让视觉形式表达内容关系
 
@@ -215,14 +205,14 @@ git clone https://github.com/River-Singer/How-to-Report.git
 - 独立审核需要宿主支持真实子agent/上下文隔离；无此能力可继续交工作稿，但不能把串行自评写成独立通过。
 - 字体、操作系统和渲染器不同可能改变换行与图形显示；最终应在实际演示环境确认。
 
-`skills/how-to-report/`（内含BD）、`skills/report-audit/`及[独立BD发行包](business-discovery/SKILL.md)都是Git内可整体安装的发行物。运行 `python tools/package_skills.py build` 同步三者，`check`统一核对；`business-discovery/`只含BD知识和必要工具依赖，不带HTR通用知识树或PPT runtime。它与HTR消费同一份canonical源，不是第二套维护源码。`export-bd`仍可生成仓库外层的 `business discovery skill/`，`check-bd`核对这份可搬走的相同投影。`skill-src/`是开发源码；只复制根 `SKILL.md` 无法获得完整能力。宿主是否自动发现Skill取决于其自身支持。[使用指南](docs/usage.md)说明业务调查与内容任务的其他入口。
+`skills/how-to-report/`（内含BD）、`skills/report-audit/`及[独立BD发行包](business-discovery/SKILL.md)都是Git内可整体安装的发行物。运行 `python tools/package_skills.py build` 同步三者，`check`统一核对；`business-discovery/`只含BD知识和必要工具依赖，不带HTR通用知识树或PPT runtime。它与HTR消费同一份canonical源，不是第二套维护源码。`export-bd`仍可生成仓库外层的 `business discovery skill/`，`check-bd`核对这份可搬走的相同投影。`skill-src/`是开发源码；只复制根 `SKILL.md` 无法获得完整能力。宿主是否自动发现Skill取决于其自身支持。其他任务从[总入口](SKILL.md)选择。
 
 ## 当前能力与边界
 
 | 已有能力 | 需要保留的边界 |
 |---|---|
 | row、column、grid、有限内在尺寸协商、有界column_span、参数模板与recipe | column_span限显式列Grid的直接子项，不与auto_fit混用；没有row_span、subgrid、自动跨栏续排或通用孤行控制 |
-| 7个可调用grid模式、5类组件自然高度与单页布局预检 | 候选须由作者声明；build重算已选树，重新选型须再运行grid-compose |
+| 7个可调用grid模式、有限组件的自然高度与单页布局预检 | 候选须由作者声明；build重算已选树，重新选型须再运行grid-compose |
 | 137个派生设计与可组合design-block | 42个参数设计与95个源结构设计保留各自容量/重排边界；不能任意缩成可读小块，33个用户撤下项拒绝新调用 |
 | 有序组的整稿分页与最少页数证明 | 仅在明确允许合页的边界、有限模式和预算完整时成立；不自动改语义、不缩字号，不证明审美最优 |
 | 同内容布局的可核查候选排序 | 硬可行性过滤后按共同已知指标做Pareto/字典序；未知不当零，不给审美百分制 |
@@ -243,17 +233,12 @@ git clone https://github.com/River-Singer/How-to-Report.git
 ```bash
 python tools/package_skills.py build
 python tools/package_skills.py check
-python -m unittest discover -s tests -v
 ```
 
 Windows目录被占用时可显式使用 `build --preserve-directories`，沿已有备份与恢复事务更新。不要跳过失败或把生成目录存在当作构建成功。
 
-[0.11.7工程说明](verification/0.11.7/README.md)记录最终154项整合回归全部通过，以及计算器、打包、实际PowerPoint和Storybook的分别验证；早期内在尺寸/七栅格117项保留为历史记录。早期七页稀疏结构探针不能替代后续模板对照与异质混排。当前源码、生成包、CLI产物、实际成图和发布状态按各自版本记录，不将旧包hash或旧计时冒作新实现的证据。
-
-[0.11.6工程记录](verification/0.11.6/README.md)保留其版本范围：247项相关引擎/打包回归最终通过、无跳过；两包正常build/check及validator通过，237个Python文件完成语法解析。真实Chromium检查验证Storybook在混合目录中按角色精确检索3个设计组合和170个结构模板。7页视觉组合与3页设计recipe均有实际查看的PowerPoint预览；最终包绑定、预览继承条件和文件身份见工程记录。
-
-[0.11.5的654项全套记录](verification/0.11.5/README.md)保留在其版本范围，不与本轮相加。工程检查不替代真实报告质量，也不代表跨AI业务测试成绩。较早的[内容评测](evaluation/content-0.9.1/README.md)同样保留原任务范围。
+根目录的 `docs/`、`verification/`、`tests/`仅用于本地开发，已从Git跟踪移除。安装包内的使用说明、知识、模板合同和运行资产仍随包发布。维护者在本地保留完整工程测试与验证记录；工程检查不替代模型行为、业务内容与审美验收。
 
 跨AI测试应冻结同一材料、brief和包版本，单列宿主/模型/工具/字体/渲染器条件；比较内容、叙事、数据表达、审美、计算路径和实际交付。模型案例由用户运行，结果返回后再对照审阅；尚未运行的测试不写成绩。
 
-[设计方法](docs/ppt-design-methods.md) · [架构](docs/architecture.md) · [独立审计](docs/audit-start-here.md) · [来源与离线资源](docs/offline-knowledge.md)
+[制作前设计评估](skills/how-to-report/references/ppt-design-preflight.md) · [引擎合同](skills/how-to-report/references/ppt-engine.md) · [独立审计](skills/report-audit/SKILL.md) · [BD知识索引](business-discovery/knowledge/business-discovery/index.md)

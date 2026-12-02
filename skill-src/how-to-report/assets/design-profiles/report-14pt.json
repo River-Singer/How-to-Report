@@ -7,18 +7,18 @@
   },
   "theme": {
     "slots": {
-      "dk1": "#333333",
+      "dk1": "#000000",
       "lt1": "#FFFFFF",
-      "dk2": "#A6A6A6",
-      "lt2": "#EEF4FA",
-      "accent1": "#153653",
-      "accent2": "#0756B8",
-      "accent3": "#087F8C",
-      "accent4": "#CBD8E5",
-      "accent5": "#BC681A",
-      "accent6": "#FCF3E8",
-      "hlink": "#467886",
-      "folHlink": "#96607D"
+      "dk2": "#505050",
+      "lt2": "#A6BBC8",
+      "accent1": "#333F48",
+      "accent2": "#0077C8",
+      "accent3": "#A6BBC8",
+      "accent4": "#FFC72C",
+      "accent5": "#CB333B",
+      "accent6": "#84BD00",
+      "hlink": "#0077C8",
+      "folHlink": "#A6BBC8"
     }
   },
   "color": {
@@ -30,7 +30,7 @@
       "surfaceMuted": "lt2",
       "text": "dk1",
       "textMuted": "dk2",
-      "border": "accent4"
+      "border": "lt2"
     }
   },
   "font": {
@@ -189,8 +189,12 @@
   },
   "chart": {
     "series_roles": [
-      "primary",
-      "secondary"
+      "accent1",
+      "accent2",
+      "accent3",
+      "accent4",
+      "accent5",
+      "accent6"
     ],
     "axis_role": "label",
     "grid_role": "border"

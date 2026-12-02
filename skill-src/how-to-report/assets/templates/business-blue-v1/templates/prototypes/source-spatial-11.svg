@@ -1,135 +1,135 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" data-pptx-master="business-blue-white" data-pptx-master-name="Business Blue White" data-pptx-layout="source-spatial-11" data-pptx-layout-name="source-spatial-11">
   <rect x="0" y="0" width="1280" height="720" fill="#FFFFFF" id="canvas-background" data-pptx-layer="master" />
-  <line x1="48" y1="84" x2="1232" y2="84" stroke="#003591" stroke-width="1.67" id="header-rule" data-pptx-layer="master" />
-  <line x1="48" y1="672" x2="1232" y2="672" stroke="#BBCDE5" stroke-width="1" id="footer-rule" data-pptx-layer="master" />
+  <line x1="48" y1="84" x2="1232" y2="84" stroke="#333F48" stroke-width="1.67" id="header-rule" data-pptx-layer="master" />
+  <line x1="48" y1="672" x2="1232" y2="672" stroke="#A6BBC8" stroke-width="1" id="footer-rule" data-pptx-layer="master" />
   <defs>
     <linearGradient id="ggrad1" x1="0.5" y1="0" x2="0.5" y2="1">
-      <stop offset="0" stop-color="#80AACD" stop-opacity="0.47" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" stop-opacity="0.47" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
     </linearGradient>
     <linearGradient id="mstrokegrad1" x1="0.5" y1="0" x2="0.5" y2="1">
-      <stop offset="0" stop-color="#80AACD" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
     </linearGradient>
     <linearGradient id="ggrad3" x1="0.5" y1="0" x2="0.5" y2="1">
-      <stop offset="0" stop-color="#80AACD" stop-opacity="0.49" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" stop-opacity="0.49" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
     </linearGradient>
     <linearGradient id="ggrad4" x1="0.5" y1="0" x2="0.5" y2="1">
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.3" data-htr-stop-color="lt1" />
       <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" data-htr-stop-color="lt1" />
     </linearGradient>
     <linearGradient id="mstrokegrad8" x1="0.5" y1="0" x2="0.5" y2="1">
-      <stop offset="0" stop-color="#383535" stop-opacity="0.2" data-htr-stop-color="dk1" />
-      <stop offset="1" stop-color="#383535" stop-opacity="0" data-htr-stop-color="dk1" />
+      <stop offset="0" stop-color="#000000" stop-opacity="0.2" data-htr-stop-color="dk1" />
+      <stop offset="1" stop-color="#000000" stop-opacity="0" data-htr-stop-color="dk1" />
     </linearGradient>
     <linearGradient id="txtgrad11" x1="0.5" y1="0" x2="0.5" y2="1">
       <stop offset="0" stop-color="#FFFFFF" data-htr-stop-color="lt1" />
       <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0" data-htr-stop-color="lt1" />
     </linearGradient>
     <linearGradient id="ggrad12" x1="0.9964" y1="-0.0036" x2="0.0036" y2="1.0036">
-      <stop offset="0" stop-color="#5385C5" data-htr-stop-color="accent2" />
-      <stop offset="1" stop-color="#80AACD" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#0077C8" data-htr-stop-color="accent2" />
+      <stop offset="1" stop-color="#A6BBC8" data-htr-stop-color="accent3" />
     </linearGradient>
     <filter id="fx1" x="-25%" y="-25%" width="150%" height="150%">
       <feDropShadow dx="0" dy="5.33333333" stdDeviation="9.33333333" flood-color="#70A9FA" flood-opacity="0.4" />
     </filter>
     <linearGradient id="ggrad24" x1="0.9964" y1="-0.0036" x2="0.0036" y2="1.0036">
-      <stop offset="0" stop-color="#5385C5" data-htr-stop-color="accent2" />
-      <stop offset="0.99" stop-color="#80AACD" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#0077C8" data-htr-stop-color="accent2" />
+      <stop offset="0.99" stop-color="#A6BBC8" data-htr-stop-color="accent3" />
     </linearGradient>
     <filter id="fx13" x="-25%" y="-25%" width="150%" height="150%">
       <feDropShadow dx="0" dy="5.33333333" stdDeviation="53.46572178" flood-color="#808080" flood-opacity="0.41" />
     </filter>
     <linearGradient id="mstrokegrad14" x1="1" y1="0.5" x2="0" y2="0.5">
-      <stop offset="0" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" data-htr-stop-color="accent3" />
     </linearGradient>
     <marker id="marrow15" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="2.5" markerHeight="2.5" orient="auto" markerUnits="strokeWidth">
-      <path d="M 0 0 L 10 5 L 0 10" fill="none" stroke="#80AACD" data-htr-stroke="accent3" />
+      <path d="M 0 0 L 10 5 L 0 10" fill="none" stroke="#A6BBC8" data-htr-stroke="accent3" />
     </marker>
     <linearGradient id="baked-gradient-1" x1="0.5" y1="1.0000004402898213" x2="0.5" y2="4.402898211845767e-07" gradientUnits="objectBoundingBox">
-      <stop offset="0" stop-color="#80AACD" stop-opacity="0.47" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" stop-opacity="0.47" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
     </linearGradient>
     <linearGradient id="baked-gradient-2" x1="0.5" y1="1.0000004402898213" x2="0.5" y2="4.402898211845767e-07" gradientUnits="objectBoundingBox">
-      <stop offset="0" stop-color="#80AACD" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
     </linearGradient>
     <linearGradient id="baked-gradient-3" x1="0.5" y1="0.9999995597101788" x2="0.5" y2="-4.402898211845767e-07" gradientUnits="objectBoundingBox">
-      <stop offset="0" stop-color="#80AACD" stop-opacity="0.47" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" stop-opacity="0.47" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
     </linearGradient>
     <linearGradient id="baked-gradient-4" x1="0.5" y1="0.9999995597101788" x2="0.5" y2="-4.402898211845767e-07" gradientUnits="objectBoundingBox">
-      <stop offset="0" stop-color="#80AACD" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
     </linearGradient>
     <linearGradient id="baked-gradient-5" x1="0.5" y1="0.999999933580324" x2="0.5" y2="-6.64196759653397e-08" gradientUnits="objectBoundingBox">
-      <stop offset="0" stop-color="#80AACD" stop-opacity="0.49" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" stop-opacity="0.49" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
     </linearGradient>
     <linearGradient id="baked-gradient-6" x1="0.5" y1="0.9999990093479049" x2="0.5" y2="-9.906520951024735e-07" gradientUnits="objectBoundingBox">
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.3" data-htr-stop-color="lt1" />
       <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" data-htr-stop-color="lt1" />
     </linearGradient>
     <linearGradient id="baked-gradient-7" x1="0.5" y1="0.9999990093479049" x2="0.5" y2="-9.906520951024735e-07" gradientUnits="objectBoundingBox">
-      <stop offset="0" stop-color="#80AACD" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
     </linearGradient>
     <linearGradient id="baked-gradient-8" x1="0.5" y1="1.0000005278716222" x2="0.5" y2="5.278716221132404e-07" gradientUnits="objectBoundingBox">
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.3" data-htr-stop-color="lt1" />
       <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" data-htr-stop-color="lt1" />
     </linearGradient>
     <linearGradient id="baked-gradient-9" x1="0.5" y1="1.0000005278716222" x2="0.5" y2="5.278716221132404e-07" gradientUnits="objectBoundingBox">
-      <stop offset="0" stop-color="#80AACD" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
     </linearGradient>
     <linearGradient id="baked-gradient-10" x1="0.5" y1="1.0000001726351673" x2="0.5" y2="1.726351672985332e-07" gradientUnits="objectBoundingBox">
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.3" data-htr-stop-color="lt1" />
       <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" data-htr-stop-color="lt1" />
     </linearGradient>
     <linearGradient id="baked-gradient-11" x1="0.5" y1="1.0000001726351673" x2="0.5" y2="1.726351672985332e-07" gradientUnits="objectBoundingBox">
-      <stop offset="0" stop-color="#80AACD" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
     </linearGradient>
     <linearGradient id="baked-gradient-12" x1="0.5" y1="0.9999996815052644" x2="0.5" y2="-3.1849473559215545e-07" gradientUnits="objectBoundingBox">
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.3" data-htr-stop-color="lt1" />
       <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" data-htr-stop-color="lt1" />
     </linearGradient>
     <linearGradient id="baked-gradient-13" x1="0.5" y1="0.9999996815052644" x2="0.5" y2="-3.1849473559215545e-07" gradientUnits="objectBoundingBox">
-      <stop offset="0" stop-color="#80AACD" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
     </linearGradient>
     <linearGradient id="baked-gradient-14" x1="0.5" y1="0.9999999579564932" x2="0.5" y2="-1.9219888758768967e-07" gradientUnits="objectBoundingBox">
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.3" data-htr-stop-color="lt1" />
       <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" data-htr-stop-color="lt1" />
     </linearGradient>
     <linearGradient id="baked-gradient-15" x1="0.5" y1="0.9999999579564932" x2="0.5" y2="-1.9219888758768967e-07" gradientUnits="objectBoundingBox">
-      <stop offset="0" stop-color="#80AACD" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
     </linearGradient>
     <linearGradient id="baked-gradient-16" x1="0.08654215726861075" y1="0.5525085182700128" x2="0.9134575810644847" y2="0.4474914970169706" gradientUnits="objectBoundingBox">
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.3" data-htr-stop-color="lt1" />
       <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" data-htr-stop-color="lt1" />
     </linearGradient>
     <linearGradient id="baked-gradient-17" x1="0.08654215726861075" y1="0.5525085182700128" x2="0.9134575810644847" y2="0.4474914970169706" gradientUnits="objectBoundingBox">
-      <stop offset="0" stop-color="#383535" stop-opacity="0.2" data-htr-stop-color="dk1" />
-      <stop offset="1" stop-color="#383535" stop-opacity="0" data-htr-stop-color="dk1" />
+      <stop offset="0" stop-color="#000000" stop-opacity="0.2" data-htr-stop-color="dk1" />
+      <stop offset="1" stop-color="#000000" stop-opacity="0" data-htr-stop-color="dk1" />
     </linearGradient>
     <linearGradient id="baked-gradient-18" x1="0.9134574892006692" y1="0.5525085493651378" x2="0.08654206540479518" y2="0.4474915324043741" gradientUnits="objectBoundingBox">
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.3" data-htr-stop-color="lt1" />
       <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" data-htr-stop-color="lt1" />
     </linearGradient>
     <linearGradient id="baked-gradient-19" x1="0.9134574892006692" y1="0.5525085493651378" x2="0.08654206540479518" y2="0.4474915324043741" gradientUnits="objectBoundingBox">
-      <stop offset="0" stop-color="#383535" stop-opacity="0.2" data-htr-stop-color="dk1" />
-      <stop offset="1" stop-color="#383535" stop-opacity="0" data-htr-stop-color="dk1" />
+      <stop offset="0" stop-color="#000000" stop-opacity="0.2" data-htr-stop-color="dk1" />
+      <stop offset="1" stop-color="#000000" stop-opacity="0" data-htr-stop-color="dk1" />
     </linearGradient>
     <linearGradient id="baked-gradient-20" x1="9.757037350166742e-09" y1="0.5" x2="0.9999999487755525" y2="0.5" gradientUnits="objectBoundingBox">
-      <stop offset="0" stop-color="#80AACD" stop-opacity="0" data-htr-stop-color="accent3" />
-      <stop offset="1" stop-color="#80AACD" data-htr-stop-color="accent3" />
+      <stop offset="0" stop-color="#A6BBC8" stop-opacity="0" data-htr-stop-color="accent3" />
+      <stop offset="1" stop-color="#A6BBC8" data-htr-stop-color="accent3" />
     </linearGradient>
     <marker id="marrow15-accent3" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="2.5" markerHeight="2.5" orient="auto" markerUnits="strokeWidth">
-      <path d="M 0 0 L 10 5 L 0 10" fill="none" stroke="#80AACD" data-htr-stroke="accent3" />
+      <path d="M 0 0 L 10 5 L 0 10" fill="none" stroke="#A6BBC8" data-htr-stroke="accent3" />
     </marker>
   </defs>
   <path d="M 0 0 L 1280 0 L 1280 720 L 0 720 Z " fill="none" stroke-width="0.66667" stroke-linecap="butt" stroke="none" stroke-linejoin="miter" opacity="1.0" data-htr-source-ref="slide:2" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-4" data-pptx-layer="layout" />
@@ -168,152 +168,152 @@
   <path d="M 420.81 435.38 L 490.14 435.38 L 490.14 451.54 L 420.81 451.54 Z " fill="none" opacity="1.0" data-htr-source-ref="slide:83" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-37" data-pptx-layer="layout" />
   <path d="M 392.34 370.36 L 461.67 370.36 L 461.67 386.52 L 392.34 386.52 Z " fill="none" opacity="1.0" data-htr-source-ref="slide:84" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-38" data-pptx-layer="layout" />
   <path d="M 357.04 291.92 L 426.37 291.92 L 426.37 308.08 L 357.04 308.08 Z " fill="none" opacity="1.0" data-htr-source-ref="slide:85" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-39" data-pptx-layer="layout" />
-  <path d="M 943.554988 289.175012 L 947.179988 282.896328 L 953.450012 286.516328" fill="none" stroke-width="1.33333" stroke-linecap="round" stroke="#383535" stroke-opacity="0.2" stroke-linejoin="miter" opacity="1.0" data-htr-source-ref="slide:86" data-htr-stroke="dk1" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-40" data-pptx-layer="layout" />
-  <path d="M 931.164988 419.644988 L 937.443672 416.019988 L 941.068672 422.298672" fill="none" stroke-width="1.33333" stroke-linecap="round" stroke="#383535" stroke-opacity="0.2" stroke-linejoin="miter" opacity="1.0" data-htr-source-ref="slide:87" data-htr-stroke="dk1" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-41" data-pptx-layer="layout" />
-  <path d="M 885.896764 532.252862 L 892.899727 530.376424 L 894.776165 537.379386" fill="none" stroke-width="1.33333" stroke-linecap="round" stroke="#383535" stroke-opacity="0.2" stroke-linejoin="miter" opacity="1.0" data-htr-source-ref="slide:88" data-htr-stroke="dk1" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-42" data-pptx-layer="layout" />
-  <path d="M 353.785012 419.644988 L 347.506328 416.019988 L 343.886328 422.290012" fill="none" stroke-width="1.33333" stroke-linecap="round" stroke="#383535" stroke-opacity="0.2" stroke-linejoin="miter" opacity="1.0" data-htr-source-ref="slide:89" data-htr-stroke="dk1" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-43" data-pptx-layer="layout" />
-  <path d="M 397.875824 532.243202 L 390.872862 530.366764 L 388.996424 537.369727" fill="none" stroke-width="1.33333" stroke-linecap="round" stroke="#383535" stroke-opacity="0.2" stroke-linejoin="miter" opacity="1.0" data-htr-source-ref="slide:90" data-htr-stroke="dk1" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-44" data-pptx-layer="layout" />
-  <path d="M 340.283672 289.170012 L 336.658672 282.891328 L 330.379988 286.516328" fill="none" stroke-width="1.33333" stroke-linecap="round" stroke="#383535" stroke-opacity="0.2" stroke-linejoin="miter" opacity="1.0" data-htr-source-ref="slide:91" data-htr-stroke="dk1" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-45" data-pptx-layer="layout" />
-  <path d="M 894.78 378.22 L 1041.33 378.22" stroke-width="1.33333" stroke-linecap="round" stroke="#80AACD" stroke-linejoin="miter" fill="none" opacity="1.0" data-htr-source-ref="slide:93" stroke-opacity="1.0" data-htr-stroke="accent3" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-46" data-pptx-layer="layout" />
+  <path d="M 943.554988 289.175012 L 947.179988 282.896328 L 953.450012 286.516328" fill="none" stroke-width="1.33333" stroke-linecap="round" stroke="#000000" stroke-opacity="0.2" stroke-linejoin="miter" opacity="1.0" data-htr-source-ref="slide:86" data-htr-stroke="dk1" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-40" data-pptx-layer="layout" />
+  <path d="M 931.164988 419.644988 L 937.443672 416.019988 L 941.068672 422.298672" fill="none" stroke-width="1.33333" stroke-linecap="round" stroke="#000000" stroke-opacity="0.2" stroke-linejoin="miter" opacity="1.0" data-htr-source-ref="slide:87" data-htr-stroke="dk1" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-41" data-pptx-layer="layout" />
+  <path d="M 885.896764 532.252862 L 892.899727 530.376424 L 894.776165 537.379386" fill="none" stroke-width="1.33333" stroke-linecap="round" stroke="#000000" stroke-opacity="0.2" stroke-linejoin="miter" opacity="1.0" data-htr-source-ref="slide:88" data-htr-stroke="dk1" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-42" data-pptx-layer="layout" />
+  <path d="M 353.785012 419.644988 L 347.506328 416.019988 L 343.886328 422.290012" fill="none" stroke-width="1.33333" stroke-linecap="round" stroke="#000000" stroke-opacity="0.2" stroke-linejoin="miter" opacity="1.0" data-htr-source-ref="slide:89" data-htr-stroke="dk1" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-43" data-pptx-layer="layout" />
+  <path d="M 397.875824 532.243202 L 390.872862 530.366764 L 388.996424 537.369727" fill="none" stroke-width="1.33333" stroke-linecap="round" stroke="#000000" stroke-opacity="0.2" stroke-linejoin="miter" opacity="1.0" data-htr-source-ref="slide:90" data-htr-stroke="dk1" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-44" data-pptx-layer="layout" />
+  <path d="M 340.283672 289.170012 L 336.658672 282.891328 L 330.379988 286.516328" fill="none" stroke-width="1.33333" stroke-linecap="round" stroke="#000000" stroke-opacity="0.2" stroke-linejoin="miter" opacity="1.0" data-htr-source-ref="slide:91" data-htr-stroke="dk1" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-45" data-pptx-layer="layout" />
+  <path d="M 894.78 378.22 L 1041.33 378.22" stroke-width="1.33333" stroke-linecap="round" stroke="#A6BBC8" stroke-linejoin="miter" fill="none" opacity="1.0" data-htr-source-ref="slide:93" stroke-opacity="1.0" data-htr-stroke="accent3" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-46" data-pptx-layer="layout" />
   <path d="M 1052.85 368.26 L 1211.29 368.26 L 1211.29 387.64 L 1052.85 387.64 Z " fill="none" opacity="1.0" data-htr-source-ref="slide:94" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-47" data-pptx-layer="layout" />
   <path d="M 1052.85 392.31 L 1183.67 392.31 L 1183.67 409.97 L 1052.85 409.97 Z " fill="none" opacity="1.0" data-htr-source-ref="slide:102" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-48" data-pptx-layer="layout" />
-  <path d="M 821.64 500.13 L 968.19 500.13" stroke-width="1.33333" stroke-linecap="round" stroke="#80AACD" stroke-linejoin="miter" fill="none" opacity="1.0" data-htr-source-ref="slide:103" stroke-opacity="1.0" data-htr-stroke="accent3" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-49" data-pptx-layer="layout" />
+  <path d="M 821.64 500.13 L 968.19 500.13" stroke-width="1.33333" stroke-linecap="round" stroke="#A6BBC8" stroke-linejoin="miter" fill="none" opacity="1.0" data-htr-source-ref="slide:103" stroke-opacity="1.0" data-htr-stroke="accent3" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-49" data-pptx-layer="layout" />
   <path d="M 979.7 490.16 L 1138.14 490.16 L 1138.14 509.55 L 979.7 509.55 Z " fill="none" opacity="1.0" data-htr-source-ref="slide:104" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-50" data-pptx-layer="layout" />
   <path d="M 979.7 514.21 L 1110.52 514.21 L 1110.52 531.88 L 979.7 531.88 Z " fill="none" opacity="1.0" data-htr-source-ref="slide:105" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-51" data-pptx-layer="layout" />
-  <path d="M 494.02 562.46 L 347.46 562.46" stroke-width="1.33333" stroke-linecap="round" stroke="#80AACD" stroke-linejoin="miter" fill="none" opacity="1.0" data-htr-source-ref="slide:106" stroke-opacity="1.0" data-htr-stroke="accent3" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-52" data-pptx-layer="layout" />
+  <path d="M 494.02 562.46 L 347.46 562.46" stroke-width="1.33333" stroke-linecap="round" stroke="#A6BBC8" stroke-linejoin="miter" fill="none" opacity="1.0" data-htr-source-ref="slide:106" stroke-opacity="1.0" data-htr-stroke="accent3" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-52" data-pptx-layer="layout" />
   <path d="M 178.64 552.49 L 337.08 552.49 L 337.08 571.87 L 178.64 571.87 Z " fill="none" opacity="1.0" data-htr-source-ref="slide:107" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-53" data-pptx-layer="layout" />
   <path d="M 206.26 576.54 L 337.08 576.54 L 337.08 594.21 L 206.26 594.21 Z " fill="none" opacity="1.0" data-htr-source-ref="slide:108" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-54" data-pptx-layer="layout" />
-  <path d="M 401.53 323.68 L 254.98 323.68" stroke-width="1.33333" stroke-linecap="round" stroke="#80AACD" stroke-linejoin="miter" fill="none" opacity="1.0" data-htr-source-ref="slide:109" stroke-opacity="1.0" data-htr-stroke="accent3" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-55" data-pptx-layer="layout" />
+  <path d="M 401.53 323.68 L 254.98 323.68" stroke-width="1.33333" stroke-linecap="round" stroke="#A6BBC8" stroke-linejoin="miter" fill="none" opacity="1.0" data-htr-source-ref="slide:109" stroke-opacity="1.0" data-htr-stroke="accent3" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-55" data-pptx-layer="layout" />
   <path d="M 86.16 313.71 L 244.6 313.71 L 244.6 333.09 L 86.16 333.09 Z " fill="none" opacity="1.0" data-htr-source-ref="slide:110" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-56" data-pptx-layer="layout" />
   <path d="M 113.78 337.76 L 244.6 337.76 L 244.6 355.43 L 113.78 355.43 Z " fill="none" opacity="1.0" data-htr-source-ref="slide:111" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-57" data-pptx-layer="layout" />
   <path d="M 517.33 277.29 C 517.33 270.394371 520.069278 263.78117 524.945224 258.905224 C 529.82117 254.029278 536.434371 251.29 543.33 251.29 L 736 251.29 C 742.895629 251.29 749.50883 254.029278 754.384776 258.905224 C 759.260722 263.78117 762 270.394371 762 277.29 L 762 277.29 C 761.994479 291.645498 750.355499 303.280001 736 303.28 L 543.33 303.28 C 528.974501 303.280001 517.335521 291.645498 517.33 277.29 Z " fill="url(#ggrad24)" stroke-width="0.66667" stroke-linecap="butt" stroke="none" stroke-linejoin="miter" opacity="1.0" data-htr-source-ref="slide:112" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-58" data-pptx-layer="layout" />
   <path d="M 573.81 262.75 L 705.53 262.75 L 705.53 291.83 L 573.81 291.83 Z " fill="none" opacity="1.0" data-htr-source-ref="slide:56" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-59" data-pptx-layer="layout" />
   <path d="M 545.42 94.57 L 733.91 94.57 L 733.91 146.27 L 545.42 146.27 Z " fill="none" opacity="1.0" data-htr-source-ref="slide:3" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-60" data-pptx-layer="layout" />
   <path d="M 436.89 155.6 L 843.11 155.6 L 843.11 174.99 L 436.89 174.99 Z " fill="none" opacity="1.0" data-htr-source-ref="slide:4" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-61" data-pptx-layer="layout" />
-  <path d="M 843.11 165.3 L 1093.33 165.87" stroke-width="1.33333" stroke-linecap="butt" stroke="#80AACD" stroke-linejoin="miter" marker-end="url(#marrow15-accent3)" fill="none" opacity="1.0" data-htr-source-ref="slide:10" stroke-opacity="1.0" data-htr-stroke="accent3" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-62" data-pptx-layer="layout" />
-  <path d="M 436.89 165.3 L 186.67 165.87" stroke-width="1.33333" stroke-linecap="butt" stroke="#80AACD" stroke-linejoin="miter" marker-end="url(#marrow15-accent3)" fill="none" opacity="1.0" data-htr-source-ref="slide:17" stroke-opacity="1.0" data-htr-stroke="accent3" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-63" data-pptx-layer="layout" />
+  <path d="M 843.11 165.3 L 1093.33 165.87" stroke-width="1.33333" stroke-linecap="butt" stroke="#A6BBC8" stroke-linejoin="miter" marker-end="url(#marrow15-accent3)" fill="none" opacity="1.0" data-htr-source-ref="slide:10" stroke-opacity="1.0" data-htr-stroke="accent3" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-62" data-pptx-layer="layout" />
+  <path d="M 436.89 165.3 L 186.67 165.87" stroke-width="1.33333" stroke-linecap="butt" stroke="#A6BBC8" stroke-linejoin="miter" marker-end="url(#marrow15-accent3)" fill="none" opacity="1.0" data-htr-source-ref="slide:17" stroke-opacity="1.0" data-htr-stroke="accent3" transform="matrix(1.04179002 0 0 1.04179002 -35.84043951 -42.10252707)" id="source-atom-63" data-pptx-layer="layout" />
   <g id="slot-text-title" data-pptx-placeholder="title" data-pptx-idx="0" data-pptx-bounds="48 24 1184 48">
-    <text id="text-title" data-pptx-carrier="true" data-pptx-frame="48 24 1184 48" x="48" y="58.666666666666664" font-family="Microsoft YaHei" font-size="36" font-weight="700" fill="#003591" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="title" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:36,&quot;weight&quot;:700,&quot;line_height&quot;:1.1,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;primary&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="39.6" xml:space="preserve">
+    <text id="text-title" data-pptx-carrier="true" data-pptx-frame="48 24 1184 48" x="48" y="58.666666666666664" font-family="Microsoft YaHei" font-size="36" font-weight="700" fill="#333F48" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="title" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:36,&quot;weight&quot;:700,&quot;line_height&quot;:1.1,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;primary&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="39.6" xml:space="preserve">
       <tspan x="48" y="58.666666666666664">战略到执行的五个层次</tspan>
     </text>
   </g>
   <g id="slot-text-section_name" data-pptx-placeholder="body" data-pptx-idx="1" data-pptx-bounds="48 684 307.84 24">
-    <text id="text-section_name" data-pptx-carrier="true" data-pptx-frame="48 684 307.84 24" x="48" y="700.0" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#383535" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve">
+    <text id="text-section_name" data-pptx-carrier="true" data-pptx-frame="48 684 307.84 24" x="48" y="700.0" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#000000" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve">
       <tspan x="48" y="700.0" />
     </text>
   </g>
   <g id="slot-text-source" data-pptx-placeholder="body" data-pptx-idx="2" data-pptx-bounds="379.52 684 734.08 24">
-    <text id="text-source" data-pptx-carrier="true" data-pptx-frame="379.52 684 734.08 24" x="379.52000000000004" y="700.0" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#383535" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve">
+    <text id="text-source" data-pptx-carrier="true" data-pptx-frame="379.52 684 734.08 24" x="379.52000000000004" y="700.0" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#000000" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve">
       <tspan x="379.52000000000004" y="700.0" />
     </text>
   </g>
   <g id="slot-text-page_number" data-pptx-placeholder="body" data-pptx-idx="3" data-pptx-bounds="1137.28 684 94.72 24">
-    <text id="text-page_number" data-pptx-carrier="true" data-pptx-frame="1137.28 684 94.72 24" x="1137.28" y="700.0" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#383535" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve">
+    <text id="text-page_number" data-pptx-carrier="true" data-pptx-frame="1137.28 684 94.72 24" x="1137.28" y="700.0" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#000000" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve">
       <tspan x="1137.28" y="700.0">1</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_57" data-pptx-placeholder="body" data-pptx-idx="4" data-pptx-bounds="524.57 187.862 211.973 40.4006">
-    <text id="text-nodes-shape_57" data-pptx-carrier="true" data-pptx-frame="524.57 187.862 211.973 40.4006" x="630.5562" y="214.52886666666666" font-family="Microsoft YaHei" font-size="28" font-weight="700" fill="#383535" text-anchor="middle" data-pptx-text-baseline="metrics-v1" data-htr-text-role="heading" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:28,&quot;weight&quot;:700,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;center&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="33.6" xml:space="preserve" data-htr-source-ref="slide:57">
+    <text id="text-nodes-shape_57" data-pptx-carrier="true" data-pptx-frame="524.57 187.862 211.973 40.4006" x="630.5562" y="214.52886666666666" font-family="Microsoft YaHei" font-size="28" font-weight="700" fill="#000000" text-anchor="middle" data-pptx-text-baseline="metrics-v1" data-htr-text-role="heading" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:28,&quot;weight&quot;:700,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;center&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="33.6" xml:space="preserve" data-htr-source-ref="slide:57">
       <tspan x="630.5562" y="214.52886666666666">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_74" data-pptx-placeholder="body" data-pptx-idx="5" data-pptx-bounds="594.786 336.204 72.2273 17.5">
-    <text id="text-nodes-shape_74" data-pptx-carrier="true" data-pptx-frame="594.786 336.204 72.2273 17.5" x="630.89995" y="349.53703333333334" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#383535" text-anchor="middle" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;center&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:74">
+    <text id="text-nodes-shape_74" data-pptx-carrier="true" data-pptx-frame="594.786 336.204 72.2273 17.5" x="630.89995" y="349.53703333333334" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#000000" text-anchor="middle" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;center&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:74">
       <tspan x="630.89995" y="349.53703333333334">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_75" data-pptx-placeholder="body" data-pptx-idx="6" data-pptx-bounds="594.786 403.034 72.2273 17.5">
-    <text id="text-nodes-shape_75" data-pptx-carrier="true" data-pptx-frame="594.786 403.034 72.2273 17.5" x="630.89995" y="416.3678333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#383535" text-anchor="middle" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;center&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:75">
+    <text id="text-nodes-shape_75" data-pptx-carrier="true" data-pptx-frame="594.786 403.034 72.2273 17.5" x="630.89995" y="416.3678333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#000000" text-anchor="middle" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;center&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:75">
       <tspan x="630.89995" y="416.3678333333333">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_76" data-pptx-placeholder="body" data-pptx-idx="7" data-pptx-bounds="594.786 466.417 72.2273 17.5">
-    <text id="text-nodes-shape_76" data-pptx-carrier="true" data-pptx-frame="594.786 466.417 72.2273 17.5" x="630.89995" y="479.7504333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#383535" text-anchor="middle" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;center&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:76">
+    <text id="text-nodes-shape_76" data-pptx-carrier="true" data-pptx-frame="594.786 466.417 72.2273 17.5" x="630.89995" y="479.7504333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#000000" text-anchor="middle" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;center&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:76">
       <tspan x="630.89995" y="479.7504333333333">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_77" data-pptx-placeholder="body" data-pptx-idx="8" data-pptx-bounds="594.786 572.68 72.2273 17.5">
-    <text id="text-nodes-shape_77" data-pptx-carrier="true" data-pptx-frame="594.786 572.68 72.2273 17.5" x="630.89995" y="586.0129333333334" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#383535" text-anchor="middle" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;center&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:77">
+    <text id="text-nodes-shape_77" data-pptx-carrier="true" data-pptx-frame="594.786 572.68 72.2273 17.5" x="630.89995" y="586.0129333333334" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#000000" text-anchor="middle" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;center&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:77">
       <tspan x="630.89995" y="586.0129333333334">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_78" data-pptx-placeholder="body" data-pptx-idx="9" data-pptx-bounds="757.295 472.334 72.2273 17.5">
-    <text id="text-nodes-shape_78" data-pptx-carrier="true" data-pptx-frame="757.295 472.334 72.2273 17.5" x="757.2951" y="485.66773333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#383535" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:78">
+    <text id="text-nodes-shape_78" data-pptx-carrier="true" data-pptx-frame="757.295 472.334 72.2273 17.5" x="757.2951" y="485.66773333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#000000" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:78">
       <tspan x="757.2951" y="485.66773333333333">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_79" data-pptx-placeholder="body" data-pptx-idx="10" data-pptx-bounds="435.83 472.334 72.2273 17.5">
-    <text id="text-nodes-shape_79" data-pptx-carrier="true" data-pptx-frame="435.83 472.334 72.2273 17.5" x="508.0573" y="485.66773333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#383535" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:79">
+    <text id="text-nodes-shape_79" data-pptx-carrier="true" data-pptx-frame="435.83 472.334 72.2273 17.5" x="508.0573" y="485.66773333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#000000" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:79">
       <tspan x="508.0573" y="485.66773333333333">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_80" data-pptx-placeholder="body" data-pptx-idx="11" data-pptx-bounds="784.288 411.598 72.2273 17.5">
-    <text id="text-nodes-shape_80" data-pptx-carrier="true" data-pptx-frame="784.288 411.598 72.2273 17.5" x="784.2879" y="424.9314333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#383535" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:80">
+    <text id="text-nodes-shape_80" data-pptx-carrier="true" data-pptx-frame="784.288 411.598 72.2273 17.5" x="784.2879" y="424.9314333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#000000" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:80">
       <tspan x="784.2879" y="424.9314333333333">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_81" data-pptx-placeholder="body" data-pptx-idx="12" data-pptx-bounds="816.177 343.184 72.2273 17.5">
-    <text id="text-nodes-shape_81" data-pptx-carrier="true" data-pptx-frame="816.177 343.184 72.2273 17.5" x="816.1771" y="356.5170333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#383535" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:81">
+    <text id="text-nodes-shape_81" data-pptx-carrier="true" data-pptx-frame="816.177 343.184 72.2273 17.5" x="816.1771" y="356.5170333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#000000" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:81">
       <tspan x="816.1771" y="356.5170333333333">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_82" data-pptx-placeholder="body" data-pptx-idx="13" data-pptx-bounds="852.286 260.914 72.2273 17.5">
-    <text id="text-nodes-shape_82" data-pptx-carrier="true" data-pptx-frame="852.286 260.914 72.2273 17.5" x="852.2856" y="274.2469333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#383535" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:82">
+    <text id="text-nodes-shape_82" data-pptx-carrier="true" data-pptx-frame="852.286 260.914 72.2273 17.5" x="852.2856" y="274.2469333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#000000" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:82">
       <tspan x="852.2856" y="274.2469333333333">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_83" data-pptx-placeholder="body" data-pptx-idx="14" data-pptx-bounds="402.555 411.14 72.2273 17.5">
-    <text id="text-nodes-shape_83" data-pptx-carrier="true" data-pptx-frame="402.555 411.14 72.2273 17.5" x="474.7825" y="424.4730333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#383535" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:83">
+    <text id="text-nodes-shape_83" data-pptx-carrier="true" data-pptx-frame="402.555 411.14 72.2273 17.5" x="474.7825" y="424.4730333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#000000" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:83">
       <tspan x="474.7825" y="424.4730333333333">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_84" data-pptx-placeholder="body" data-pptx-idx="15" data-pptx-bounds="372.896 343.402 72.2273 17.5">
-    <text id="text-nodes-shape_84" data-pptx-carrier="true" data-pptx-frame="372.896 343.402 72.2273 17.5" x="445.12280000000004" y="356.7358333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#383535" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:84">
+    <text id="text-nodes-shape_84" data-pptx-carrier="true" data-pptx-frame="372.896 343.402 72.2273 17.5" x="445.12280000000004" y="356.7358333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#000000" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:84">
       <tspan x="445.12280000000004" y="356.7358333333333">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_85" data-pptx-placeholder="body" data-pptx-idx="16" data-pptx-bounds="336.12 261.685 72.2273 17.5">
-    <text id="text-nodes-shape_85" data-pptx-carrier="true" data-pptx-frame="336.12 261.685 72.2273 17.5" x="408.3476" y="275.01783333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#383535" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:85">
+    <text id="text-nodes-shape_85" data-pptx-carrier="true" data-pptx-frame="336.12 261.685 72.2273 17.5" x="408.3476" y="275.01783333333333" font-family="Microsoft YaHei" font-size="14" font-weight="400" fill="#000000" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramCompact" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:14,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="16.8" xml:space="preserve" data-htr-source-ref="slide:85">
       <tspan x="408.3476" y="275.01783333333333">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_94" data-pptx-placeholder="body" data-pptx-idx="17" data-pptx-bounds="1061.01 341.547 165.072 20.2003">
-    <text id="text-nodes-shape_94" data-pptx-carrier="true" data-pptx-frame="1061.01 341.547 165.072 20.2003" x="1061.0082" y="357.5471" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#383535" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve" data-htr-source-ref="slide:94">
+    <text id="text-nodes-shape_94" data-pptx-carrier="true" data-pptx-frame="1061.01 341.547 165.072 20.2003" x="1061.0082" y="357.5471" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#000000" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve" data-htr-source-ref="slide:94">
       <tspan x="1061.0082" y="357.5471">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_102" data-pptx-placeholder="body" data-pptx-idx="18" data-pptx-bounds="1061.01 366.602 136.287 18.398">
-    <text id="text-nodes-shape_102" data-pptx-carrier="true" data-pptx-frame="1061.01 366.602 136.287 18.398" x="1061.0082" y="378.6021" font-family="Microsoft YaHei" font-size="12" font-weight="400" fill="#383535" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramMicro" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:12,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="14.399999999999999" xml:space="preserve" data-htr-source-ref="slide:102">
+    <text id="text-nodes-shape_102" data-pptx-carrier="true" data-pptx-frame="1061.01 366.602 136.287 18.398" x="1061.0082" y="378.6021" font-family="Microsoft YaHei" font-size="12" font-weight="400" fill="#000000" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramMicro" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:12,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="14.399999999999999" xml:space="preserve" data-htr-source-ref="slide:102">
       <tspan x="1061.0082" y="378.6021">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_104" data-pptx-placeholder="body" data-pptx-idx="19" data-pptx-bounds="984.801 468.541 165.072 20.2003">
-    <text id="text-nodes-shape_104" data-pptx-carrier="true" data-pptx-frame="984.801 468.541 165.072 20.2003" x="984.8012" y="484.5413" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#383535" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve" data-htr-source-ref="slide:104">
+    <text id="text-nodes-shape_104" data-pptx-carrier="true" data-pptx-frame="984.801 468.541 165.072 20.2003" x="984.8012" y="484.5413" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#000000" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve" data-htr-source-ref="slide:104">
       <tspan x="984.8012" y="484.5413">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_105" data-pptx-placeholder="body" data-pptx-idx="20" data-pptx-bounds="984.801 493.596 136.287 18.398">
-    <text id="text-nodes-shape_105" data-pptx-carrier="true" data-pptx-frame="984.801 493.596 136.287 18.398" x="984.8012" y="505.5963" font-family="Microsoft YaHei" font-size="12" font-weight="400" fill="#383535" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramMicro" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:12,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="14.399999999999999" xml:space="preserve" data-htr-source-ref="slide:105">
+    <text id="text-nodes-shape_105" data-pptx-carrier="true" data-pptx-frame="984.801 493.596 136.287 18.398" x="984.8012" y="505.5963" font-family="Microsoft YaHei" font-size="12" font-weight="400" fill="#000000" text-anchor="start" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramMicro" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:12,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;left&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="14.399999999999999" xml:space="preserve" data-htr-source-ref="slide:105">
       <tspan x="984.8012" y="505.5963">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_107" data-pptx-placeholder="body" data-pptx-idx="21" data-pptx-bounds="150.265 533.476 165.072 20.2003">
-    <text id="text-nodes-shape_107" data-pptx-carrier="true" data-pptx-frame="150.265 533.476 165.072 20.2003" x="315.3365" y="549.476" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#383535" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve" data-htr-source-ref="slide:107">
+    <text id="text-nodes-shape_107" data-pptx-carrier="true" data-pptx-frame="150.265 533.476 165.072 20.2003" x="315.3365" y="549.476" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#000000" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve" data-htr-source-ref="slide:107">
       <tspan x="315.3365" y="549.476">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_108" data-pptx-placeholder="body" data-pptx-idx="22" data-pptx-bounds="179.039 558.531 136.287 18.398">
-    <text id="text-nodes-shape_108" data-pptx-carrier="true" data-pptx-frame="179.039 558.531 136.287 18.398" x="315.3262" y="570.5311" font-family="Microsoft YaHei" font-size="12" font-weight="400" fill="#383535" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramMicro" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:12,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="14.399999999999999" xml:space="preserve" data-htr-source-ref="slide:108">
+    <text id="text-nodes-shape_108" data-pptx-carrier="true" data-pptx-frame="179.039 558.531 136.287 18.398" x="315.3262" y="570.5311" font-family="Microsoft YaHei" font-size="12" font-weight="400" fill="#000000" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramMicro" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:12,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="14.399999999999999" xml:space="preserve" data-htr-source-ref="slide:108">
       <tspan x="315.3262" y="570.5311">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_110" data-pptx-placeholder="body" data-pptx-idx="23" data-pptx-bounds="53.9202 284.717 165.072 20.2003">
-    <text id="text-nodes-shape_110" data-pptx-carrier="true" data-pptx-frame="53.9202 284.717 165.072 20.2003" x="218.99179999999998" y="300.7174" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#383535" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve" data-htr-source-ref="slide:110">
+    <text id="text-nodes-shape_110" data-pptx-carrier="true" data-pptx-frame="53.9202 284.717 165.072 20.2003" x="218.99179999999998" y="300.7174" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#000000" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve" data-htr-source-ref="slide:110">
       <tspan x="218.99179999999998" y="300.7174">层级</tspan>
     </text>
   </g>
   <g id="slot-text-nodes-shape_111" data-pptx-placeholder="body" data-pptx-idx="24" data-pptx-bounds="82.6944 309.772 136.287 18.398">
-    <text id="text-nodes-shape_111" data-pptx-carrier="true" data-pptx-frame="82.6944 309.772 136.287 18.398" x="218.9814" y="321.7725" font-family="Microsoft YaHei" font-size="12" font-weight="400" fill="#383535" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramMicro" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:12,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="14.399999999999999" xml:space="preserve" data-htr-source-ref="slide:111">
+    <text id="text-nodes-shape_111" data-pptx-carrier="true" data-pptx-frame="82.6944 309.772 136.287 18.398" x="218.9814" y="321.7725" font-family="Microsoft YaHei" font-size="12" font-weight="400" fill="#000000" text-anchor="end" data-pptx-text-baseline="metrics-v1" data-htr-text-role="diagramMicro" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:12,&quot;weight&quot;:400,&quot;line_height&quot;:1.2,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;right&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="14.399999999999999" xml:space="preserve" data-htr-source-ref="slide:111">
       <tspan x="218.9814" y="321.7725">层级</tspan>
     </text>
   </g>
@@ -323,7 +323,7 @@
     </text>
   </g>
   <g id="slot-text-nodes-shape_4" data-pptx-placeholder="body" data-pptx-idx="26" data-pptx-bounds="419.307 120 423.196 20.2003">
-    <text id="text-nodes-shape_4" data-pptx-carrier="true" data-pptx-frame="419.307 120 423.196 20.2003" x="630.90515" y="136.0" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#383535" text-anchor="middle" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;center&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve" data-htr-source-ref="slide:4">
+    <text id="text-nodes-shape_4" data-pptx-carrier="true" data-pptx-frame="419.307 120 423.196 20.2003" x="630.90515" y="136.0" font-family="Microsoft YaHei" font-size="16" font-weight="400" fill="#000000" text-anchor="middle" data-pptx-text-baseline="metrics-v1" data-htr-text-role="caption" data-htr-resolved-style="{&quot;font_family&quot;:&quot;Microsoft YaHei&quot;,&quot;font_size&quot;:16,&quot;weight&quot;:400,&quot;line_height&quot;:1.25,&quot;paragraph_gap&quot;:0,&quot;insets&quot;:[0,0,0,0],&quot;align&quot;:&quot;center&quot;,&quot;vertical_anchor&quot;:&quot;top&quot;,&quot;color&quot;:&quot;text&quot;}" data-htr-text-insets="0 0 0 0" data-htr-vertical-anchor="t" data-paragraph-line-height="20.0" xml:space="preserve" data-htr-source-ref="slide:4">
       <tspan x="630.90515" y="136.0">关系说明</tspan>
     </text>
   </g>

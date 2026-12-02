@@ -77,6 +77,8 @@ _CELL_FIELDS = set(_CELL_FORMAT_FIELDS) | {
 _PARAGRAPH_DEFAULT_FIELDS = (
     "align",
     "line_spacing_percent",
+    "space_before_px",
+    "space_after_px",
 )
 _PARAGRAPH_FIELDS = set(_PARAGRAPH_DEFAULT_FIELDS) | {"text", "runs"}
 _PLAIN_TEXT_RUN_FIELDS = ("bold", "color", "font_size")

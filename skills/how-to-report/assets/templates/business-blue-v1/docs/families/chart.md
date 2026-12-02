@@ -119,14 +119,14 @@ Layout为`chart-side`，原型为`templates/prototypes/07a_chart_side.svg`。
 | source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
 | page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
 | axis_caption | 0 | 28 | caption | [696.8, 128, 180, 32] |
-| chart_ticks.0 | 1 | 16 | caption | [48, 572.0, 70, 28] |
-| chart_ticks.1 | 1 | 16 | caption | [48, 494.0, 70, 28] |
-| chart_ticks.2 | 1 | 16 | caption | [48, 416.0, 70, 28] |
-| chart_ticks.3 | 1 | 16 | caption | [48, 338.0, 70, 28] |
-| chart_ticks.4 | 1 | 16 | caption | [48, 260.0, 70, 28] |
+| chart_ticks.0 | 1 | 16 | caption | [48, 540.0, 70, 28] |
+| chart_ticks.1 | 1 | 16 | caption | [48, 468.40000000000003, 70, 28] |
+| chart_ticks.2 | 1 | 16 | caption | [48, 396.79999999999995, 70, 28] |
+| chart_ticks.3 | 1 | 16 | caption | [48, 325.19999999999993, 70, 28] |
+| chart_ticks.4 | 1 | 16 | caption | [48, 253.59999999999997, 70, 28] |
 | chart_ticks.5 | 1 | 16 | caption | [48, 182.0, 70, 28] |
-| categories.0 | 1 | 24 | caption | [132.0, 598, 708.8, 48] |
-| series.0.name | 1 | 16 | caption | [128.0, 128, 268.4, 32] |
+| categories.0 | 1 | 24 | caption | [132.0, 566, 708.8, 48] |
+| series.0.name | 1 | 16 | caption | [430.784, 624.0, 71.73200000000001, 24.0] |
 | conclusions | 1 | 100 | body | [904.8, 144, 327.20000000000005, 504] |
 ### wide
 
@@ -141,14 +141,14 @@ Layout为`chart-wide`，原型为`templates/prototypes/07b_chart_wide.svg`。
 | source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
 | page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
 | axis_caption | 0 | 28 | caption | [1052, 128, 180, 32] |
-| chart_ticks.0 | 1 | 16 | caption | [48, 452.0, 70, 28] |
-| chart_ticks.1 | 1 | 16 | caption | [48, 398.0, 70, 28] |
-| chart_ticks.2 | 1 | 16 | caption | [48, 344.0, 70, 28] |
-| chart_ticks.3 | 1 | 16 | caption | [48, 290.0, 70, 28] |
-| chart_ticks.4 | 1 | 16 | caption | [48, 236.0, 70, 28] |
+| chart_ticks.0 | 1 | 16 | caption | [48, 420.0, 70, 28] |
+| chart_ticks.1 | 1 | 16 | caption | [48, 372.4, 70, 28] |
+| chart_ticks.2 | 1 | 16 | caption | [48, 324.79999999999995, 70, 28] |
+| chart_ticks.3 | 1 | 16 | caption | [48, 277.2, 70, 28] |
+| chart_ticks.4 | 1 | 16 | caption | [48, 229.6, 70, 28] |
 | chart_ticks.5 | 1 | 16 | caption | [48, 182.0, 70, 28] |
-| categories.0 | 1 | 24 | caption | [132.0, 478, 1064.0, 48] |
-| series.0.name | 1 | 16 | caption | [128.0, 128, 446.0, 32] |
+| categories.0 | 1 | 24 | caption | [132.0, 446, 1064.0, 48] |
+| series.0.name | 1 | 16 | caption | [608.384, 504.0, 71.73200000000001, 24.0] |
 | conclusions | 1 | 100 | body | [48, 552, 1184, 96] |
 ### pie
 
@@ -244,4 +244,4 @@ Layout为`chart-doughnut`，原型为`templates/prototypes/07d_chart_doughnut.sv
 
 来源为500页-01商务蓝配色.pptx，第422页。原始文件指纹及资产处理见asset-provenance.json。当前原型完成结构生成与文本测量，实际渲染和原生编辑范围以交付检查记录为准。
 
-catalog指纹为`cc7198ecfbb752c51c3c29c3383856c9425ecea2d5c13b64fbdf3781b300818d`，tokens指纹为`2bb967b3a61bf7a4072665f712f39ac49458d22ebe9407f269236c21adc366f3`，参数schema指纹为`6981096e740f47c827294403dd132d6609fd537f46b15e8164c4b630b9822a61`。
+catalog指纹为`cc7198ecfbb752c51c3c29c3383856c9425ecea2d5c13b64fbdf3781b300818d`，tokens指纹为`c1ae82b9fe1c07cfd7cf7186f2339d2ec7fbcd2099281011f5c70350274b967b`，参数schema指纹为`6981096e740f47c827294403dd132d6609fd537f46b15e8164c4b630b9822a61`。

@@ -522,13 +522,15 @@ def chart_story(identifier, data=None, options=None):
     synthetic = data is None
     element = instantiate_chart_asset(identifier, item["example"]["data"] if synthetic else data, options)
     title = (options or {}).get("title", item["label"])
+    # The standalone story owns its page title; embedded charts own options.title.
+    element.get("options", {}).pop("title", None)
     note = "Synthetic data / algorithm preview" if synthetic else " / ".join(str(data[k]) for k in ("unit", "period", "scope") if k in data)
     if (options or {}).get("note"): note += " / " + options["note"]
     return {"schema_version": "0.1", "project_id": "chart-story-" + _id(identifier), "revision": 1,
             "brief": {"audience": "组件库使用者", "design_profile": profile_identity(), "synthetic": synthetic},
             "sources": [], "facts": {}, "pages": [{"id": "story", "kind": "layout", "layout_version": "0.1", "title": title,
                 "layout": {"id": "page", "type": "column", "padding": [48, 32, 48, 30], "gap": 16, "children": [
-                    {"id": "title", "type": "leaf", "element": {"type": "text", "role": "title", "text": title}},
+                    {"id": "title", "type": "leaf", "element": {"type": "text", "role": "title", "text": title, "style": {"align": "center", "color": "#000000"}}},
                     {"id": "chart", "type": "leaf", "height": 510, "element": element},
                     {"id": "context", "type": "leaf", "element": {"type": "text", "role": "caption", "text": note or "Data supplied by caller"}}]}}]}
 
@@ -542,9 +544,11 @@ class _Canvas:
         self.x, self.y, self.w, self.h = frame(item["frame"], item["id"], renderer.canvas)
         self.node.set("data-pptx-bounds", f"{self.x:g} {self.y:g} {self.w:g} {self.h:g}")
         self.style = resolve_text_style(renderer.tokens, item.get("role", "dataCaption"))
+        from presentation_palette import classic_style
+        self.policy = classic_style("chart")
+        self.style["font_size"] = max(self.style["font_size"], self.policy["minimum_font_px"])
+        self.style["color"] = renderer.color(self.style["color"])
         self.size = self.style["font_size"]
-        if self.size < 12:
-            raise TemplateInputError("chart label font must be at least9pt (12SVG px); enlarge the chart instead of shrinking type")
         if self.w < self.size * 16 or self.h < self.size * 8:
             raise TemplateInputError("chart asset container too small for readable labels")
         slots = renderer.tokens["theme"]["slots"]
@@ -556,7 +560,9 @@ class _Canvas:
         self.negative = self.palette["roles"]["negative"] if self.palette else self.colors[4]
         self.text_color = renderer.color(self.style["color"])
         self.left = self.x + max(self.size * 5, self.w * .1)
-        self.top = self.y + self.size
+        self.title = item.get("options", {}).get("title")
+        self.gridlines = _id(item.get("asset")) in {"scatterplot", "connected-scatterplot", "bubble"}
+        self.top = self.y + self.size * (3 if self.title else 1)
         self.right = self.x + self.w - self.size * 2
         self.bottom = self.y + self.h - self.size * 3
         self.width, self.height = self.right - self.left, self.bottom - self.top
@@ -585,8 +591,10 @@ class _Canvas:
         node = self.add("text", {"x": x, "y": y, "text-anchor": anchor, "font-size": self.size, "font-family": self.style["font_family"], "fill": color or self.text_color})
         node.text = str(text)
 
-    def line(self, x1, y1, x2, y2, color="#A6A6A6", width=1):
-        self.add("line", {"x1": x1, "y1": y1, "x2": x2, "y2": y2, "stroke": color, "stroke-width": width})
+    def line(self, x1, y1, x2, y2, color=None, width=None):
+        self.add("line", {"x1": x1, "y1": y1, "x2": x2, "y2": y2,
+                          "stroke": color or self.policy["axis_color"],
+                          "stroke-width": self.policy["line_width_px"] if width is None else width})
 
     def rect(self, x, y, w, h, color):
         if w > 0 and h > 0:
@@ -602,16 +610,11 @@ class _Canvas:
             self.add("path", {"d": d, "stroke": color, "stroke-width": width, "fill": fill})
 
     def legend(self, labels):
-        from text_measure import measure_text
         if len(labels) <= 1:
             return
-        step = self.width / len(labels)
-        for i, label in enumerate(labels):
-            if measure_text(label,size=self.size,family=self.style["font_family"],weight=str(self.style["weight"])) > step - self.size * 1.5:
-                raise TemplateInputError("legend labels exceed chart capacity")
-            x = self.left + i * step
-            self.rect(x, self.y + self.h - self.size, self.size * .7, self.size * .7, self.colors[i % 6])
-            self.text(label, x + self.size, self.y + self.h - .4 * self.size)
+        from presentation_chart_chrome import chart_chrome, render_chrome
+        chrome = chart_chrome((self.x, self.y, self.w, self.h), None, labels, self.style)
+        render_chrome(self.node, chrome, self.colors)
 
     def axes(self, lo, hi, horizontal=False, descending=False, integer=False):
         self.line(self.left, self.bottom, self.right, self.bottom)
@@ -621,11 +624,13 @@ class _Canvas:
             fraction=(value-lo)/(hi-lo)
             if horizontal:
                 x = self.left + self.width * fraction
-                self.line(x, self.top, x, self.bottom, "#E4E8EC")
+                if self.gridlines:
+                    self.line(x, self.top, x, self.bottom, self.policy["grid_color"])
                 self.text(f"{value:.3g}", x, self.bottom + self.size * 1.3, "middle")
             else:
                 y = self.top + self.height * fraction if descending else self.bottom - self.height * fraction
-                self.line(self.left, y, self.right, y, "#E4E8EC")
+                if self.gridlines:
+                    self.line(self.left, y, self.right, y, self.policy["grid_color"])
                 self.text(f"{value:.3g}", self.left - self.size * .5, y + self.size * .3, "end")
 
 
@@ -1058,6 +1063,9 @@ def render_chart_asset(renderer,item):
     elif family=="field":_field(c,key,data)
     elif family=="sets":_sets(c,data)
     elif family=="voronoi":_voronoi(c,data)
+    if c.title:
+        from presentation_chart_chrome import chart_chrome, render_chrome
+        render_chrome(c.node, chart_chrome((c.x, c.y, c.w, c.h), c.title, [], c.style), c.colors)
     return c.node
 
 

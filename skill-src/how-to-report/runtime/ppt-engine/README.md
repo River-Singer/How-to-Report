@@ -44,3 +44,12 @@ structured master/layout/slide splitting does not provide root isolation.
 Group opacity combined with filters or native replacement/restoration carriers
 is also outside this support scope and fails the shared preflight. This is not
 a claim of arbitrary SVG effect or blend-mode equivalence.
+
+The optional local SVG asset preview and internal SVG-picture PNG fallback also
+need a working SVG renderer. Install [requirements-svg-assets.txt](requirements-svg-assets.txt)
+in addition to the base requirements for the tested svglib 2.0.2 / ReportLab 5.0.0 /
+rlPyCairo 0.4.0 route (`python -m pip install -r requirements-svg-assets.txt`).
+Its Pycairo dependency must be usable on the target system. These extras are not
+needed by the standalone BD package. A usable CairoSVG installation remains the
+existing preferred renderer; each asset receipt records the backend and actual
+library versions, and successful preview is still not target-Office acceptance.

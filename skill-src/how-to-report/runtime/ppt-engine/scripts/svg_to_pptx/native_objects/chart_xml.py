@@ -624,6 +624,7 @@ def _chart_title_paragraph_xml(
     *,
     font_size: int,
     color: str | None = None,
+    align: str | None = None,
     font_face: str | None = None,
     primary_language: str | None = None,
 ) -> str:
@@ -638,8 +639,9 @@ def _chart_title_paragraph_xml(
         else ''
     )
     run_rtl = '<a:rtl val="1"/>' if text_has_rtl_characters(text) else ''
+    align_attr = ' algn="ctr"' if align == "center" else ""
     return (
-        f'<a:p><a:pPr{rtl_attr}/><a:r><a:rPr lang="{lang}" '
+        f'<a:p><a:pPr{rtl_attr}{align_attr}/><a:r><a:rPr lang="{lang}" '
         f'sz="{font_size}">{fill_xml}{_font_face_xml(font_face, primary_language)}'
         f'{run_rtl}</a:rPr>'
         f"<a:t>{_xml_escape(text)}</a:t></a:r></a:p>"
@@ -665,6 +667,7 @@ def _chart_title_xml(
         text, item = title_entry
         paragraphs.append(_chart_title_paragraph_xml(
             text,
+            align=item.get("align"),
             font_size=_chart_text_entry_font_size(item, font_size),
             color=_chart_text_entry_color(item, color),
             font_face=_chart_text_entry_font_face(item, font_face),
@@ -674,6 +677,7 @@ def _chart_title_xml(
         text, item = subtitle_entry
         paragraphs.append(_chart_title_paragraph_xml(
             text,
+            align=item.get("align"),
             font_size=_chart_text_entry_font_size(item, subtitle_font_size or font_size),
             color=_chart_text_entry_color(item, color),
             font_face=_chart_text_entry_font_face(item, font_face),

@@ -124,6 +124,8 @@ def _table_paragraph_properties(
     text: str,
     language: str | None,
     line_spacing_percent: float | None = None,
+    space_before_px: float | None = None,
+    space_after_px: float | None = None,
 ) -> str:
     """Build table paragraph properties with project-aware direction."""
     attrs = []
@@ -132,13 +134,37 @@ def _table_paragraph_properties(
     if text_uses_rtl(text, language):
         attrs.append('rtl="1"')
     suffix = f" {' '.join(attrs)}" if attrs else ''
-    if line_spacing_percent is None:
-        return f'<a:pPr{suffix}/>'
-    spacing = round(line_spacing_percent * 1000)
-    return (
-        f'<a:pPr{suffix}><a:lnSpc><a:spcPct val="{spacing}"/>'
-        '</a:lnSpc></a:pPr>'
-    )
+    children = []
+    if line_spacing_percent is not None:
+        children.append(f'<a:lnSpc><a:spcPct val="{round(line_spacing_percent * 1000)}"/></a:lnSpc>')
+    for tag, pixels in (("spcBef", space_before_px), ("spcAft", space_after_px)):
+        if pixels is not None:
+            children.append(f'<a:{tag}><a:spcPts val="{round(pixels * 75)}"/></a:{tag}>')
+    return f'<a:pPr{suffix}>' + ''.join(children) + '</a:pPr>' if children else f'<a:pPr{suffix}/>'
+
+
+def _plain_table_paragraph(properties: str, run_xml: str, *, empty: bool) -> str:
+    """Keep generated empty paragraphs typed after Office discards empty runs."""
+    if not empty:
+        return f"<a:p>{properties}{run_xml}</a:p>"
+    matches = re.findall(r"<a:rPr\b([^>]*)>(.*?)</a:rPr>", run_xml, re.DOTALL)
+    if not matches:
+        raise RuntimeError("Generated empty table paragraph is missing run properties")
+    # A wholly empty rich paragraph has no visible run to retain. Its final
+    # effective run format belongs to the paragraph end/insertion position.
+    attributes, children = matches[-1]
+    if properties.endswith('/>'):
+        properties = properties[:-2] + '></a:pPr>'
+    opening = properties[:properties.index('>') + 1]
+    spacing = []
+    for tag, default in (("lnSpc", '<a:spcPct val="100000"/>'),
+                         ("spcBef", '<a:spcPts val="0"/>'),
+                         ("spcAft", '<a:spcPts val="0"/>')):
+        declared = re.search(f"<a:{tag}>.*?</a:{tag}>", properties)
+        spacing.append(declared.group() if declared else f"<a:{tag}>{default}</a:{tag}>")
+    body = opening + ''.join(spacing)
+    return (f'<a:p>{body}<a:defRPr{attributes}>{children}</a:defRPr></a:pPr>'
+            f'<a:endParaRPr{attributes}>{children}</a:endParaRPr></a:p>')
 
 
 def _cell_payload(value: Any) -> dict[str, Any]:
@@ -208,6 +234,8 @@ class _TableParagraph:
     align: str | None = None
     runs: tuple[_TableRun, ...] | None = None
     line_spacing_percent: float | None = None
+    space_before_px: float | None = None
+    space_after_px: float | None = None
 
 
 def _table_rows(payload: dict[str, Any]) -> list[list[Any]]:
@@ -248,10 +276,10 @@ def _table_cell_paragraphs(
             raise RuntimeError(
                 f"Native PPTX table paragraph {idx} must be a string or object"
             )
-        if set(value) - {"text", "runs", "align", "line_spacing_percent"}:
+        if set(value) - {"text", "runs", "align", "line_spacing_percent", "space_before_px", "space_after_px"}:
             raise RuntimeError(
                 "Native PPTX table paragraph "
-                f"{idx} accepts text/runs/align/line_spacing_percent only"
+                f"{idx} accepts text/runs/align/line_spacing_percent/space_before_px/space_after_px only"
             )
         has_text = "text" in value
         has_runs = "runs" in value
@@ -276,6 +304,13 @@ def _table_cell_paragraphs(
                     "Native PPTX table paragraph "
                     f"{idx} line_spacing_percent must be in (0, 1000]"
                 )
+        spacing = {}
+        for field in ("space_before_px", "space_after_px"):
+            if field in value:
+                amount = _number(value[field], f"table paragraph {idx} {field}")
+                if amount < 0 or amount * 75 > 2147483647:
+                    raise RuntimeError(f"Native PPTX table paragraph {idx} {field} is outside the nonnegative DrawingML point range")
+                spacing[field] = amount
         if has_text:
             text = value.get("text")
             if not isinstance(text, str):
@@ -287,6 +322,7 @@ def _table_cell_paragraphs(
                     text,
                     align,
                     line_spacing_percent=line_spacing_percent,
+                    **spacing,
                 )
             )
             continue
@@ -306,6 +342,7 @@ def _table_cell_paragraphs(
                 align,
                 runs,
                 line_spacing_percent,
+                **spacing,
             )
         )
     return tuple(paragraphs)
@@ -1498,14 +1535,44 @@ def _table_padding_value(
 _TEXT_LINE_FACTOR = 1.4  # PowerPoint line box per em, covering CJK faces' tall metrics
 
 
-def _table_text_height_emu(paragraphs_xml: str) -> int:
+def _table_text_height_emu(paragraphs_xml: str, *, preserve_source_style: bool = False) -> int:
     """Estimate the vertical space the cell's paragraphs need in PowerPoint."""
-    sizes = [int(value) for value in re.findall(r' sz="(\d+)"', paragraphs_xml)]
-    paragraph_count = max(1, paragraphs_xml.count("<a:p>"))
-    if not sizes:
-        return 0
-    line_px = max(sizes) / 100 / 0.75 * _TEXT_LINE_FACTOR
-    return px_to_emu(line_px * paragraph_count)
+    if preserve_source_style:
+        # Imported native tables keep their established replay/padding policy.
+        # The generated-table spacing correction must not reflow that path.
+        sizes = [int(value) for value in re.findall(r' sz="(\d+)"', paragraphs_xml)]
+        paragraph_count = max(1, paragraphs_xml.count("<a:p>"))
+        if not sizes:
+            return 0
+        line_px = max(sizes) / 100 / 0.75 * _TEXT_LINE_FACTOR
+        return px_to_emu(line_px * paragraph_count)
+    ns = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    root = ET.fromstring(f'<root xmlns:a="{ns[1:-1]}">{paragraphs_xml}</root>')
+    height = 0.0
+    for paragraph in root.findall(ns + "p"):
+        sizes = [int(node.get("sz")) for node in paragraph.iter() if node.get("sz") is not None]
+        if not sizes:
+            continue
+        line_px = max(sizes) / 75 * _TEXT_LINE_FACTOR
+        properties = paragraph.find(ns + "pPr")
+        line_spacing = properties.find(ns + "lnSpc") if properties is not None else None
+        if line_spacing is not None:
+            percent, points = line_spacing.find(ns + "spcPct"), line_spacing.find(ns + "spcPts")
+            if percent is not None:
+                line_px *= int(percent.get("val")) / 100000
+            elif points is not None:
+                line_px = int(points.get("val")) / 75
+        height += line_px * (1 + len(paragraph.findall(ns + "br")))
+        if properties is not None:
+            for tag in ("spcBef", "spcAft"):
+                space = properties.find(ns + tag)
+                if space is not None:
+                    points, percent = space.find(ns + "spcPts"), space.find(ns + "spcPct")
+                    if points is not None:
+                        height += int(points.get("val")) / 75
+                    elif percent is not None:
+                        height += line_px * int(percent.get("val")) / 100000
+    return px_to_emu(height)
 
 
 def _table_padding_attrs(
@@ -1514,6 +1581,7 @@ def _table_padding_attrs(
     *,
     row_height: int | None = None,
     paragraphs_xml: str | None = None,
+    preserve_source_style: bool = False,
 ) -> str:
     values = {
         side: _table_padding_value(cell_data, style, side)
@@ -1525,7 +1593,9 @@ def _table_padding_attrs(
     if row_height is not None and paragraphs_xml is not None:
         top = values["top"] or 0
         bottom = values["bottom"] or 0
-        room = row_height - _table_text_height_emu(paragraphs_xml)
+        room = row_height - _table_text_height_emu(
+            paragraphs_xml, preserve_source_style=preserve_source_style,
+        )
         if top + bottom > room > 0:
             scale = room / (top + bottom)
             values["top"] = int(top * scale) if values["top"] is not None else None
@@ -1945,8 +2015,9 @@ def _build_native_table(elem: ET.Element, ctx: ConvertContext, payload: dict[str
                     default_language=ctx.primary_language,
                     theme_color_spec=ctx.theme_color_spec,
                 )
-                paragraphs_xml = (
-                    f"<a:p>{paragraph_props}{text_run_xml}</a:p>"
+                paragraphs_xml = _plain_table_paragraph(
+                    paragraph_props, text_run_xml,
+                    empty=text == "" and not preserve_source_style,
                 )
             else:
                 paragraph_parts: list[str] = []
@@ -1966,6 +2037,8 @@ def _build_native_table(elem: ET.Element, ctx: ConvertContext, payload: dict[str
                         text=paragraph_text,
                         language=language or ctx.primary_language,
                         line_spacing_percent=paragraph.line_spacing_percent,
+                        space_before_px=paragraph.space_before_px,
+                        space_after_px=paragraph.space_after_px,
                     )
                     if paragraph.runs is None:
                         text_run_xml = _table_text_run(
@@ -2003,13 +2076,14 @@ def _build_native_table(elem: ET.Element, ctx: ConvertContext, payload: dict[str
                             )
                             for run in paragraph.runs
                         )
-                    paragraph_parts.append(
-                        f"<a:p>{paragraph_props}{text_run_xml}</a:p>"
-                    )
+                    paragraph_parts.append(_plain_table_paragraph(
+                        paragraph_props, text_run_xml,
+                        empty=paragraph_text == "" and not preserve_source_style,
+                    ))
                 paragraphs_xml = "".join(paragraph_parts)
             tc_pr_attrs = (
                 f'{anchor_attr}'
-                f'{_table_padding_attrs(cell_data, style, row_height=row_heights[row_idx], paragraphs_xml=paragraphs_xml)}'
+                f'{_table_padding_attrs(cell_data, style, row_height=row_heights[row_idx], paragraphs_xml=paragraphs_xml, preserve_source_style=preserve_source_style)}'
                 f'{_table_cell_extra_attrs(cell_data)}'
             )
             cells_xml.append(

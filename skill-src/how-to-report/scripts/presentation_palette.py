@@ -24,7 +24,7 @@ def contrast_ratio(first, second):
 
 def label_ink(background):
     """Small labels on data marks: prefer body ink, then white, then black."""
-    for ink in ("#333333", "#FFFFFF", "#000000"):
+    for ink in ("#333F48", "#FFFFFF", "#000000"):
         if contrast_ratio(ink, background) >= 4.5:
             return ink
     return max(("#000000", "#FFFFFF"), key=lambda ink: contrast_ratio(ink, background))
@@ -49,11 +49,11 @@ def palette_catalog():
                       geometry_policy="computed", native_source_recolor=False)
         record["contrast"] = {key: {"on_white": round(contrast_ratio(color, "#FFFFFF"), 3),
                                     "white_text": round(contrast_ratio(color, "#FFFFFF"), 3),
-                                    "body_text": round(contrast_ratio(color, "#333333"), 3)}
+                                    "body_text": round(contrast_ratio(color, record["roles"]["body"]), 3)}
                               for key, color in record["roles"].items()}
         record["limitations"] = [
-            "这是本项目根据所列设计系统派生的PPT配色，不是原站官方PPT主题。",
-            "正文固定80%黑，注释35%黑。注释对比度较低，只用于次要注释，不能承担关键数据。",
+            "主题槽严格采用用户图中的RGB标注；语义角色与中性色带是本项目映射。",
+            "正文黑色、次要文字深灰；浅灰蓝、黄、绿底不默认配白字，按实际背景检查对比度。",
             "浅色强调色用于图形；文字需检查对比度。语义状态同时使用文字或标记，不只靠颜色。",
             "全局主题作用于engine语义颜色；原生保真资产、图片内部颜色及显式固定色不会自动重着色。",
         ]
@@ -68,7 +68,7 @@ def describe_palette(identifier):
     for record in palette_catalog():
         if record["id"] == key:
             return record
-    raise TemplateInputError(f"unknown palette_id: {identifier!r}")
+    raise TemplateInputError(f"unknown or retired palette_id: {identifier!r}; select classic explicitly")
 
 
 def apply_palette(tokens, identifier):
@@ -77,14 +77,7 @@ def apply_palette(tokens, identifier):
     if identifier is None:
         return result
     record = describe_palette(identifier)
-    if record["id"] == "report-default":
-        return result
-    roles = record["roles"]
-    slots = result["theme"]["slots"]
-    slots.update(dk1=roles["body"], dk2=roles["muted"], lt1=roles["surface"], lt2=roles["surfaceMuted"],
-                 accent1=roles["primary"], accent2=roles["secondary"], accent3=roles["tertiary"],
-                 accent4=roles["border"], accent5=roles["accent"], accent6=roles["accentSurface"],
-                 hlink=roles["secondary"])
+    result["theme"]["slots"].update(record["theme_slots"])
     # Existing mappings remain valid; full semantic roles/scales are a snapshot.
     result["color"]["palette"] = {key: copy.deepcopy(record[key]) for key in
                                    ("id", "registry_sha256", "roles", "categorical", "sequential", "diverging", "provenance")}
@@ -98,7 +91,7 @@ def palette_color(tokens, value):
         return selected[value]
     # New semantic aliases do not override any existing role or theme slot.
     if value in {"body", "muted", "accent", "positive", "negative", "neutral", "success", "warning", "danger"}:
-        return describe_palette("report-default")["roles"][value]
+        return describe_palette("classic")["roles"][value]
     return None
 
 
@@ -108,8 +101,13 @@ def palette_story(identifier):
     palette = describe_palette(identifier)
     author = chart_story("chart.paired-bar", data={"categories": ["甲", "乙", "丙"],
         "series": [{"name": "本期", "values": [35, 55, 70]}, {"name": "参考", "values": [25, 45, 60]}],
-        "scope": "合成示例"}, options={"title": palette["label"], "note": "同一组数据，切换全局配色"})
+        "scope": "合成示例"}, options={"title": palette["label"], "note": "合成数据：经典强调色与文字对比"})
     author["brief"]["palette_id"] = palette["id"]
     for page in author["pages"]:
         page["intent"] = "demo"
     return author
+
+
+def classic_style(kind):
+    """One user-specified style contract, consumed by the actual render adapters."""
+    return copy.deepcopy(describe_palette("classic")["styles"][kind])

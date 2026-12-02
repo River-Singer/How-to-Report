@@ -23,11 +23,13 @@
 | 每次PPT定稿审核挑战能否少一页且内容和理解关系不变；结构改变重审叙事 | [全稿减页挑战](ppt-visual-review.md#全稿减页挑战)、[叙事复验](meeting-expression.md#结构改变后的叙事复验) | 先核语义再试排；全稿候选及必要试排由真实审阅/制作承担，不是自动求得全局最优页数 |
 | 新稿全部走computed计算，取注册组件、模板或recipe，不手填最终坐标 | [Storybook调用](ppt-storybook.md#图表参数)、[编译器](../scripts/presentation_compiler.py)、[布局算法](../scripts/presentation_layout.py) | 正常computed入口检查其支持的输入并计算几何；兼容入口与源配置重放不等于新稿动态重排 |
 | 正文14 pt、最小9 pt，字体/富文本/行距/段距按全局角色 | [文字标准](ppt-text-standard.md)、[report-14pt profile](../assets/design-profiles/report-14pt.json) | profile解析是程序行为；绑定report-14pt的computed生成文字有9 pt发布闸门。源原生保真对象、图片内部文字及未绑定profile的兼容路径不获同等保证 |
-| 正文80%黑，注释30–40%黑（当前35%）；全局palette控制图形与标题色 | [色彩标准](ppt-color-standard.md#颜色角色与优先级)、[色卡资源](../assets/design-system/palettes.json) | 程序解析注册palette与语义角色；显式固定色、图片及原生资产按实际能力保留，审阅实际成图，不宣称所有内部对象全局改色 |
+| 新稿采用Classic；正文黑、次要文字深灰，图形与标题沿统一语义角色 | [色彩标准](ppt-color-standard.md#颜色角色与优先级)、[色卡资源](../assets/design-system/palettes.json) | 程序解析注册palette与语义角色；显式固定色、图片及原生资产按实际能力保留，审阅实际成图，不宣称所有内部对象全局改色 |
 | 新稿与全部美化派生模板使用本项目tokens覆盖样式，禁止渐变；原件保真不擅改 | [色彩实现](ppt-color-standard.md#颜色角色与优先级)、[原生取用边界](ppt-storybook.md#浏览与取用) | 这是新稿和美化派生设计的硬约束；原样保真重放保留源样式，不代表任意旧导入资产已自动转为实色 |
 | 复核稀疏页面、大图少数据及内容是否完整，不追求铺满 | [空间诊断](ppt-storybook.md#页面空间诊断)、[诊断实现](../scripts/presentation_content_diagnostics.py) | 程序输出面积估计、未知范围与提示；AI结合page.job和实图审阅，没有自动80分或100%覆盖门槛 |
 
 ## 制作输入
+
+制作前明确采用何种视觉资产及其表达责任，或说明当前内容为何无需配图；使用判断记录在现有设计说明，不要求每页加图。局部icon/illustration沿[SVG资产合同](svg-asset-pipeline.md)，表格与日期区间沿[Classic表格](ppt-tables.md)；图片整体与表格单元格的编辑粒度分别验收。
 
 当前稿及其必要原资料是内容来源。复杂任务可以在包外保存简短`ppt-brief.md`，已有记录足够时直接复用。交清本次目标、汇报者、听众职责与知识、现场或阅读、时限、会后用途、当前版本、全部正文和口播，以及真实确认和各属性效力。
 

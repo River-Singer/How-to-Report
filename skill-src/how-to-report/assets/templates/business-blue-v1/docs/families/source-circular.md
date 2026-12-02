@@ -907,6 +907,7 @@ Layout为`source-circular-39`，原型为`templates/prototypes/source-circular-3
 | nodes.shape_25 | 1 | 10 | compactBody | [922.8094, 503.8014, 90.1135, 30.0404] |
 | nodes.shape_26 | 1 | 10 | compactBody | [932.1515, 324.9843, 90.1135, 30.0404] |
 | nodes.shape_27 | 1 | 10 | compactBody | [937.1789, 413.138, 90.1135, 30.0404] |
+
 ## 使用步骤
 
 1. 先确认材料确有本页型所表达的关系，选择`family=source-circular`及兼容variant。
@@ -959,4 +960,4 @@ Layout为`source-circular-39`，原型为`templates/prototypes/source-circular-3
 
 来源为圆形逻辑图PPT模版.pptx，逐页结构见variants与来源索引。原始文件指纹及资产处理见asset-provenance.json。当前原型完成结构生成与文本测量，实际渲染和原生编辑范围以交付检查记录为准。
 
-catalog指纹为`cc7198ecfbb752c51c3c29c3383856c9425ecea2d5c13b64fbdf3781b300818d`，tokens指纹为`2bb967b3a61bf7a4072665f712f39ac49458d22ebe9407f269236c21adc366f3`，参数schema指纹为`6981096e740f47c827294403dd132d6609fd537f46b15e8164c4b630b9822a61`。
+catalog指纹为`cc7198ecfbb752c51c3c29c3383856c9425ecea2d5c13b64fbdf3781b300818d`，tokens指纹为`c1ae82b9fe1c07cfd7cf7186f2339d2ec7fbcd2099281011f5c70350274b967b`，参数schema指纹为`6981096e740f47c827294403dd132d6609fd537f46b15e8164c4b630b9822a61`。

@@ -3,7 +3,7 @@
 ((root) => {
   function applyPalette(request, mode, paletteId, originalPaletteId = null, restoreOriginal = false) {
     const value = JSON.parse(JSON.stringify(request));
-    if (mode === "native" || !["chart", "author", "recipe", "grid", "design"].includes(mode)) return value;
+    if (mode === "native" || !["chart", "author", "recipe", "grid", "design", "wireframe"].includes(mode)) return value;
     if (!paletteId && !restoreOriginal) return value;
     const selected = paletteId || originalPaletteId;
     if (mode === "chart") {

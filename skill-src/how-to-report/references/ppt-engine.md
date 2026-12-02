@@ -1,6 +1,6 @@
 # 可持续改稿的PPT作者工程
 
-新稿先沿[PPT Storybook](ppt-storybook.md)发现注册资产并填参数，使用`build --geometry-policy computed`或`chart-build/catalog-build`。下文含frame的scene示例保留作既有工程兼容与引擎接口说明，不是AI新稿手算坐标的入口。当前注册图表通过`library --kind chart --executable true`或`chart-assets`查询同一实时合同；describe中的grid_block可直接加入混合页面的grid-compose请求。
+新稿先沿[PPT Storybook](ppt-storybook.md)发现适配的模板、设计与组件，再通过`design-compose`或`design-block`／`grid-compose`声明结构，使用`build --geometry-policy computed`。`chart-build`提供独立图预览，`catalog-build`提供目录样例，不能代替报表模板选型。下文含frame的scene示例保留作既有工程兼容与引擎接口说明，不是AI新稿手算坐标的入口。当前注册图表通过`library --kind chart --executable true`或`chart-assets`查询同一实时合同；describe中的grid_block可直接加入混合页面的grid-compose请求。
 
 模板设计使用`designs`发现、`design-compose`生成正常作者工程；可执行模块使用`design-block`生成可混合进父栅格的layout子树。源锚点派生的`--output-template`及后续全局`--template`、内容变更重算和来源计数见[模板派生设计](ppt-template-designs.md)。
 
@@ -13,6 +13,11 @@
 需要程序计算Grid、Flex、文档流或可变节点拓扑时，使用[计算排版与拓扑](ppt-layout.md)。layout作者保留树和稳定ID，每次正常build重新测量；layouts与components topology公开实际字段和算法范围。
 
 来源精确绑定、本地材料独立路径、Run闭包指纹、注册资产锁定与custom computed兼容见[作者来源与注册生产输入](ppt-production-inputs.md)。实际PPTX来源、目标宿主证据和旧Controller政策迁移见[生产接纳](ppt-acceptance.md)。
+
+
+纯结构原型使用`library --layer wireframe`发现，再经`wireframe-compose --input REQUEST --output AUTHOR --report REPORT`实例化；有限task-local候选可随本次作者稿冻结，不要求先入全局库。`production-lock`核真实来源与layout一致后正常computed build，源与现状不一致的custom稿不会获旧原型映射。完整请求沿[Storybook结构原型](ppt-storybook.md#结构原型与任务内候选)，字节与映射边界沿[生产输入](ppt-production-inputs.md#wireframe结构来源与实际映射)。
+
+局部SVG图片先用`visual-validate --input AUTHOR --output NEW_DIRECTORY [--assets ROOT]`取得真实透明预览，再正常computed build；`assets.visual`与`image.asset_ref`的唯一合同见[SVG资产](svg-asset-pipeline.md)。报表与甘特沿[计算派生设计](ppt-template-designs.md)复用合适的模板结构，Classic tokens提供样式；明细查阅及明确采用的表内日期区间沿[table组件](ppt-tables.md)。实虚线和圆/箭头端点沿[顺序连接](ppt-layout.md#实际计算范围)。
 
 ## 制作顺序
 
@@ -228,7 +233,7 @@ scene的chart元素支持`chart_type=pie|doughnut`，沿用`categories`和`serie
 
 percent_decimals为0至4的整数，默认1。0与全量的中心文字分别显示`0%`和`100%`。value_format沿用数量格式，unit位于分母行末尾。可选value_prefix为字符串，设置`"约"`后在分子前显示近似身份，图形和计算继续消费原数值。detail位于分母行下方，实际文字测量决定可用圆径，容量不足返回溢出错误。style沿现有主题tokens和显式字号覆盖，style.accent控制完成段，style.background控制剩余段。
 
-比例环的chart与plot默认透明，环孔和外框显示所在页面区域的底色。可选chart_background可使用主题角色、hex或`none`显式覆盖。普通scene图表沿既有白底默认，需透明时设置style.chart_area_fill和style.plot_area_fill为`none`或`transparent`，这两个字段也支持主题角色。SVG与原生图表使用相同数据、颜色和背景。
+比例环的chart与plot默认透明，环孔和外框显示所在页面区域的底色。可选chart_background可使用主题角色、hex或`none`显式覆盖。普通scene图表也采用Classic无填充默认；style.chart_area_fill和style.plot_area_fill可显式覆盖，支持`none`、`transparent`和主题角色。title为可选真实标题，程序在图上方居中排版；legend_position支持bottom或right并测量居中，二者文字均黑色且至少12pt（16 SVG px），默认无网格。SVG与原生图表使用相同数据、颜色和背景。
 
 比例环的标签、中心百分比和分母行为独立可编辑文字。作者facts变化后重建会同步图表和文字，在Office内仅修改图表工作簿时，需要同步修改这些独立文字。发现入口`components progress-ring`返回当前完整字段和示例。
 

@@ -10,6 +10,8 @@
 
 查看 [PPTX](presentation-ui.pptx)、[请求](request.json)、[作者工程](author.json)与[成图身份](preview-manifest.json)。这些是组件能力示例，不是已完成的业务报告；样例较少的文字不能代替真实材料的密度和减页审查。
 
+2026-11-26：request已迁移为Classic；旧author、PPTX、预览及preview-manifest保留历史身份。以下compose/build生成新Classic作者和成图，不表示旧预览已刷新。
+
 从 `project` 根目录可运行（输出须是新路径）：
 
 ```powershell

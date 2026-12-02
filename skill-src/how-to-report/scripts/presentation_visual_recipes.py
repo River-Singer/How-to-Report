@@ -46,7 +46,7 @@ def _platform_links(elements, prefix, input_count, output_count):
 
 def visual_recipe(page, tokens, facts):
     prefix = page["id"] + "--ui-"
-    palette = tokens.get("color", {}).get("palette") or describe_palette("report-default")
+    palette = tokens.get("color", {}).get("palette") or describe_palette("classic")
     colors = palette["categorical"]
     slots = page["slots"]
 

@@ -271,5 +271,219 @@
     }
   ],
   "template_source": "current catalog adapter",
-  "vocabulary_ref": "assets/design-system/visual-vocabulary.json"
+  "vocabulary_ref": "assets/design-system/visual-vocabulary.json",
+  "wireframes": [
+    {
+      "wireframe_version": "0.1",
+      "id": "wireframe.parallel-band",
+      "version": "0.1",
+      "label": "并列分组与共同限定",
+      "purpose": [
+        "并列内容与共同适用范围"
+      ],
+      "slots": [
+        {
+          "id": "heading",
+          "role": "page-heading",
+          "required": true,
+          "content_types": [
+            "text",
+            "layout",
+            "image",
+            "component",
+            "chart",
+            "shape"
+          ]
+        },
+        {
+          "id": "left",
+          "role": "peer-group",
+          "required": true,
+          "content_types": [
+            "text",
+            "layout",
+            "image",
+            "component",
+            "chart",
+            "shape"
+          ]
+        },
+        {
+          "id": "right",
+          "role": "peer-group",
+          "required": true,
+          "content_types": [
+            "text",
+            "layout",
+            "image",
+            "component",
+            "chart",
+            "shape"
+          ]
+        },
+        {
+          "id": "scope",
+          "role": "shared-scope",
+          "required": false,
+          "content_types": [
+            "text",
+            "layout",
+            "image",
+            "component",
+            "chart",
+            "shape"
+          ]
+        }
+      ],
+      "reading_order": [
+        "heading",
+        "left",
+        "right",
+        "scope"
+      ],
+      "relationships": [
+        {
+          "id": "parallel",
+          "from": "left",
+          "to": "right",
+          "type": "parallel"
+        },
+        {
+          "id": "scope-for-groups",
+          "from": "scope",
+          "to": "peers",
+          "type": "applies_to"
+        }
+      ],
+      "layout": {
+        "id": "root",
+        "type": "column",
+        "padding": 40,
+        "gap": 20,
+        "children": [
+          {
+            "id": "heading",
+            "type": "slot"
+          },
+          {
+            "id": "peers",
+            "type": "row",
+            "gap": 24,
+            "children": [
+              {
+                "id": "left",
+                "type": "slot",
+                "grow": 1,
+                "basis": 0
+              },
+              {
+                "id": "right",
+                "type": "slot",
+                "grow": 1,
+                "basis": 0
+              }
+            ]
+          },
+          {
+            "id": "scope",
+            "type": "slot"
+          }
+        ]
+      }
+    },
+    {
+      "wireframe_version": "0.1",
+      "id": "wireframe.main-context",
+      "version": "0.1",
+      "label": "主体与上下文",
+      "purpose": [
+        "主内容与辅助解释分组"
+      ],
+      "slots": [
+        {
+          "id": "heading",
+          "role": "page-heading",
+          "required": true,
+          "content_types": [
+            "text",
+            "layout",
+            "image",
+            "component",
+            "chart",
+            "shape"
+          ]
+        },
+        {
+          "id": "main",
+          "role": "primary-content",
+          "required": true,
+          "content_types": [
+            "text",
+            "layout",
+            "image",
+            "component",
+            "chart",
+            "shape"
+          ]
+        },
+        {
+          "id": "context",
+          "role": "context",
+          "required": true,
+          "content_types": [
+            "text",
+            "layout",
+            "image",
+            "component",
+            "chart",
+            "shape"
+          ]
+        }
+      ],
+      "reading_order": [
+        "heading",
+        "main",
+        "context"
+      ],
+      "relationships": [
+        {
+          "id": "context-for-main",
+          "from": "context",
+          "to": "main",
+          "type": "applies_to"
+        }
+      ],
+      "layout": {
+        "id": "root",
+        "type": "column",
+        "padding": 40,
+        "gap": 20,
+        "children": [
+          {
+            "id": "heading",
+            "type": "slot"
+          },
+          {
+            "id": "body",
+            "type": "row",
+            "gap": 28,
+            "children": [
+              {
+                "id": "main",
+                "type": "slot",
+                "grow": 2,
+                "basis": 0
+              },
+              {
+                "id": "context",
+                "type": "slot",
+                "grow": 1,
+                "basis": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

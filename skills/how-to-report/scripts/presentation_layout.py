@@ -23,7 +23,7 @@ LIMITS = {"nodes": 256, "depth": 12, "children": 64, "tracks": 12}
 ALIGN = {"start", "center", "end", "stretch"}
 COMMON = {"id", "type", "width", "height", "min_width", "max_width", "min_height", "max_height",
           "basis", "grow", "shrink", "align_self", "column_span", "margin", "metadata", "source_ref", "content_ref", "relation_ref"}
-CONTAINER = {"children", "padding", "gap", "align", "justify", "surface", "connect"}
+CONTAINER = {"children", "padding", "gap", "align", "justify", "surface", "connect", "connector_style"}
 
 
 class LayoutError(TemplateInputError):
@@ -322,6 +322,11 @@ def validate_layout_page(page):
                     _number(accent.get("gap", 12), node, path + ".surface.accent.gap")
                     for part in ("rail", "top", "bottom") if accent["kind"] == "bracket" else (accent["kind"],):
                         surfaces.append((identifier + "--accent-" + part, node, path))
+            if "connector_style" in node:
+                if node.get("connect") != "sequence":
+                    _fail(node, path + ".connector_style", "requires connect=sequence")
+                from presentation_svg import connector_style
+                connector_style(node["connector_style"])
             if "connect" in node:
                 if kind not in {"row", "column"} or node["connect"] != "sequence":
                     _fail(node, path + ".connect", 'connect="sequence" is only supported on row/column')
@@ -966,6 +971,11 @@ def lower_layout_page(page, facts, canvas, tokens, *, bounds=None):
                                      "stroke": "none", "metadata": {"layout_owner": node["id"], "purpose": "section accent"}})
                     record["accent_ids"].append(identifier)
         if node.get("connect") == "sequence":
+            from presentation_svg import connector_style
+            declared_style = copy.deepcopy(node.get("connector_style", {}))
+            computed_style = connector_style(declared_style)
+            declared_style.setdefault("stroke", computed_style["stroke"])
+            declared_style.setdefault("stroke_width", computed_style["stroke_width"])
             record["connector_ids"] = []
             targets = [c["children"][0] if "_margin_for" in c else c for c in node["children"]]
             for left_child, right_child in zip(targets, targets[1:]):
@@ -973,8 +983,9 @@ def lower_layout_page(page, facts, canvas, tokens, *, bounds=None):
                 endpoint = lambda child: child["id"] if child["type"] == "leaf" else child["id"] + "--surface"
                 connector = {"id": identifier, "type": "connector", "from": endpoint(left_child), "to": endpoint(right_child),
                              "from_port": "right" if node["type"] == "row" else "bottom",
-                             "to_port": "left" if node["type"] == "row" else "top", "stroke": "primary", "stroke_width": 2,
-                             "arrow": True, "metadata": {"layout_owner": node["id"], "relation": "declared sequence"}}
+                             "to_port": "left" if node["type"] == "row" else "top",
+                             **({"arrow": True} if "arrow" not in node.get("connector_style", {}) and "end_marker" not in node.get("connector_style", {}) else {}),
+                             **declared_style, "metadata": {"layout_owner": node["id"], "relation": "declared sequence"}}
                 if "relation_ref" in node:
                     connector["relation_ref"] = copy.deepcopy(node["relation_ref"])
                 elements.append(connector)
@@ -1045,8 +1056,13 @@ def layout_catalog(name=None, tokens=None):
             "sequence": {"connect": "sequence", "scope": "row/column direct children, at least two, positive gap",
                          "targets": "unrotated area-shape leaves or container surfaces; source presets need connection sites",
                          "layering": "parent surface then accents then declared links then child subtrees; stable child-derived IDs",
-                         "meaning": "explicit sequence only; never inferred from sibling placement; no obstacle routing"},
-            "intrinsic_components": {"sizing": "intrinsic", "supported": ["comparison", "evidence-map", "paragraph-flow", "partition", "progress-ring"],
+                         "meaning": "explicit sequence only; never inferred from sibling placement; no obstacle routing",
+                         "connector_style": {"stroke":"color/role; Classic default", "stroke_width":"positive px; Classic default",
+                                             "stroke_dash":["solid","dash","dot"], "start_marker":["none","arrow","circle"],
+                                             "end_marker":["none","arrow","circle"], "arrow":"legacy bool; must agree with end_marker"},
+                         "default_end_marker":"arrow; declaring end_marker or arrow takes precedence",
+                         "weak_band_fill":"shape/surface fill=diagram_band resolves classic.styles.diagram.weak_band_fill"},
+            "intrinsic_components": {"sizing": "intrinsic", "supported": ["comparison", "evidence-map", "paragraph-flow", "partition", "progress-ring", "table", "template-gantt"],
                                      "height": "omit for hug; explicit height must contain measured content",
                                      "width": "assigned by parent; unbreakable units and measured circle define hard minimum",
                                      "fill": "grow/fr allocates the outer box; intrinsic marks retain their measured diameter",

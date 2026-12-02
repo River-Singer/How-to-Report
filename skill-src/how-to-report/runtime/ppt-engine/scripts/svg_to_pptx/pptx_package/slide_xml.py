@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pptx_transitions import create_transition_xml
+from ..svg_picture import svg_picture_blip
 
 
 def create_slide_xml_with_svg(
@@ -44,13 +45,7 @@ def create_slide_xml_with_svg(
             transition_xml = '\n' + transition_fragment
 
     if use_compat_mode:
-        blip_xml = f'''<a:blip r:embed="{png_rid}">
-            <a:extLst>
-              <a:ext uri="{{96DAC541-7B7A-43D3-8B79-37D633B846F1}}">
-                <asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="{svg_rid}"/>
-              </a:ext>
-            </a:extLst>
-          </a:blip>'''
+        blip_xml = svg_picture_blip(png_rid, svg_rid)
     else:
         blip_xml = f'<a:blip r:embed="{svg_rid}"/>'
 

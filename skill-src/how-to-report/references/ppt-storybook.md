@@ -1,6 +1,6 @@
 # PPT组件库与Storybook
 
-新稿先沿How-to-Report确定内容路线，并完成[制作前设计评估](ppt-design-preflight.md)，把每页任务、数据分析和素材用途映射到真实查询的组件及容量约束后，再提交参数。AI不临时编写绘图脚本、自由SVG或对象坐标。所有图形、布局与PPTX都由已注册的engine入口生成。缺少合适原生组件时，已有可读原图可经image容器直接使用；必要且缺失的图按授权设明确占位。确需新绘图能力时才扩展engine并取得测试证据后调用。
+新稿先沿How-to-Report确定内容路线，并完成[制作前设计评估](ppt-design-preflight.md)，把每页任务、数据分析和素材用途映射到真实查询的组件及容量约束后，再提交参数。AI不手填最终对象坐标或临时编写整页SVG/PPT绘图脚本。局部icon/illustration可沿[受控SVG资产](svg-asset-pipeline.md)进入computed图片容器；真实图表、关系图、布局与PPTX沿engine入口。缺少合适原生组件时，已有可读原图可经image容器直接使用；必要且缺失的图按授权设明确占位。确需新绘图能力时才扩展engine并取得测试证据后调用。
 
 取组件前先沿[PPT交接](ppt-handoff.md#页面视觉语法与篇幅预算)定本页视觉语法和篇幅预算。同类数据成组选型，统一图种、可比尺度/尺寸、色义与标签位置，再填入各自真实口径；不要为了多用图种而混搭，也不把无分母绝对量伪装为环形比例。主内容与侧栏、等权比较及重复小图的排布先用[栅格设计选择](ppt-grid-design.md)判断，再以现有嵌套row/column/fr-grid表达；这些设计建议不是新增注册asset，不能编造asset ID。跨列仅使用当前明确支持的column_span，不编造row_span/subgrid字段。先尝试在授权内合页，不能让单个组件预览的巨大尺寸决定页面数量。
 
@@ -10,13 +10,13 @@
 
 ## 浏览与取用
 
-派生设计的整页调用与多模块同页组合见[模板派生设计](ppt-template-designs.md)。目录默认优先展示当前137个派生设计；同源的137个原结构档案单独筛选，不重复计为独立设计。33个撤下设计及对应原结构资产已从安装包删除，历史备份不参与发现。日常汇报采用daily-report公开偏好，复杂大拓扑低优先；架构或营销任务可显式切换场景。
+派生设计的整页调用与多模块同页组合见[模板派生设计](ppt-template-designs.md)。目录默认优先展示可计算的结构原型和栅格；当前137个派生设计保留显式调用入口；同源的137个原结构档案单独筛选，不重复计为独立设计。33个撤下设计及对应原结构资产已从安装包删除，历史备份不参与发现。日常汇报采用daily-report公开偏好，复杂大拓扑低优先；架构或营销任务可显式切换场景。
 
 ```text
 python <Skill>/scripts/report_engine.py storybook-export --output <new-site>
 # 需要合并已导入的原生资产时再加 --catalog <native-catalog>
-python <Skill>/scripts/report_engine.py catalog --catalog <native-catalog> --query <关键词>
-python <Skill>/scripts/report_engine.py catalog <asset-id> --catalog <native-catalog>
+python <Skill>/scripts/report_engine.py catalog --query <关键词>
+python <Skill>/scripts/report_engine.py catalog <asset-id> [--catalog <additional-native-catalog>]
 python <Skill>/scripts/report_engine.py chart-assets --executable true
 python <Skill>/scripts/report_engine.py chart-assets <chart-id>
 python <Skill>/scripts/report_engine.py library --kind chart --executable true
@@ -24,7 +24,7 @@ python <Skill>/scripts/report_engine.py library chart.column
 python <Skill>/scripts/report_engine.py library <template-or-component-id>
 ```
 
-导出目录内`index.html`可离线直接打开。列表按类型、来源、图表关系和关键词过滤，每页24项，详情按256项分片加载。图标独立展示。原生页、组合和叶对象保留父子导航、稳定身份和来源，隐藏及兼容分支默认不展示。
+导出目录内`index.html`可离线直接打开。列表按资产层级（结构原型、组件、视觉参考、设计规范）、类型、来源、图表关系和关键词过滤，每页24项，详情按256项分片加载。图标独立展示。原生页、组合和叶对象保留父子导航、稳定身份和来源，隐藏及兼容分支默认不展示。
 
 原生对象预览使用原PowerPoint页面的对应区域，可能包含邻近或遮叠对象，不能据此宣称已取得孤立组件的实际成图。图表预览由engine使用明确的合成示例数据编译SVG。实例导出仍应核实际PPTX，原稿685页保真证据不会自动覆盖任意新组合。
 
@@ -32,10 +32,14 @@ python <Skill>/scripts/report_engine.py library <template-or-component-id>
 
 ```text
 python <Skill>/scripts/report_engine.py catalog-import --sources <sources.json> --output <new-catalog>
-python <Skill>/scripts/report_engine.py catalog-build --catalog <catalog> --request <request.json> --pptx <new.pptx>
+python <Skill>/scripts/report_engine.py catalog-build [--catalog <additional-catalog>] --request <request.json> --pptx <new.pptx>
 ```
 
 sources为列表或仅包含sources字段的对象，每项包含id、project和可选preview_dir。project指向已提取的原生工程。源依赖压缩存储，目录按页分片。保持目录完整即可搬迁；Storybook只是索引和预览，不携带生成所需的全部资产包。
+
+安装包默认包含用户指定的 `native:business-blue:p0250:page`，对应原商务蓝第250页“年度工作计划”；在 `library --kind native-page`、native `catalog` 与 Storybook 均可发现。该精确身份获得用户显式偏好，保留原蓝色、任务—月份—进度—负责人结构及原生图形；简化的09a/09b参数设计保持各自身份。来源、单页闭包和便携预览见[随包原生档案](../assets/native-catalog/README.md)。省略 `--catalog` 即可离线取用；指定外部目录时与随包目录合并，相同ID身份冲突拒绝，同一来源与完整资产身份一致时采用显式目录的真实owner。默认调用不依赖本机路径；外部调用仍需要其实际目录和source pack。
+
+此页 `automatic_reflow=false`，偏好排序不赋予computed布局资格。它支持原样重建和源字符数上限内的单run文字替换；字符数上限不是字形测量，替换后须复核实际显示。它没有任务/日期/进度的语义输入合同，也不自动重排时间条、菱形或今日线。需要内容变化后的计算重排时继续选用具备相应能力的design与正常computed入口。
 
 请求形式如下，使用实际查询得到的asset ID和text slot ID。
 
@@ -67,11 +71,11 @@ Storybook与library共用实时chart目录，不重复展示旧`chart-vocabulary
 
 ## 全局配色
 
-色卡类型同时展示真实引擎预览、语义角色、分类/顺序/发散色列、对比度和参考来源。初始收录报告蓝、商务蓝青、青绿琥珀、靛紫科技和北欧蓝金五套；来源网站颜色由本项目分配为PPT语义角色，不称为原站官方PPT主题。
+色卡类型同时展示真实引擎预览、语义角色、分类/顺序/发散色列、对比度和参考来源。当前只提供用户指定的Classic；原RGB、派生角色与旧色卡移除边界见[色彩标准](ppt-color-standard.md)。
 
 命令行通过`report_engine.py palettes [ID]`查询列表或完整合同。色卡详情同时显示预览主题与当前生成请求采用的主题；点击“应用此配色”会同步全局选项、实色色块和请求。
 
-顶部“全局配色”默认为保留现有配色，不改变现有输出，保留请求中已有或用户手填的palette_id。选择色卡后，下载和复制的作者工程及recipe请求写入`brief.palette_id`，图表请求写入顶层`palette_id`。切回“保留现有配色”会恢复全局覆盖前的主题。正文仍为14pt/80%黑、注释35%黑，颜色不能替代数据标签或状态文字。
+顶部“全局配色”默认为保留现有配色，不改变现有输出，保留请求中已有或用户手填的palette_id。选择色卡后，下载和复制的作者工程及recipe请求写入`brief.palette_id`，图表请求写入顶层`palette_id`。切回“保留现有配色”会恢复全局覆盖前的主题。正文仍为14pt，颜色沿Classic正文黑、次要深灰，颜色不能替代数据标签或状态文字。
 
 选择配色只同步生成请求和显示实色色块，其他静态预览仍显示已经生成的颜色；执行engine后才获得新的SVG/PPTX。原生页/组合/原子请求及多原生选择不会注入palette_id，保持源色。图片内部和显式固定色按资产实际能力处理，不假定全局token会重着色所有对象。
 
@@ -95,3 +99,24 @@ python <Skill>/scripts/report_engine.py typography --profile report-14pt --examp
 正常`build --geometry-policy computed`求解布局后读取本版`content-diagnostics.json`。逐页看诊断所用区域、组件获配面积、估计内容占用、估计空白，以及未知或不可评估的对象；正文区域可由已求解layout节点标识，不能靠AI另填一组坐标。诊断采用的阈值是可调整的审阅提示，不是80分标准或像素级墨迹测量。
 
 将结果对回`page.job`和实际成图：少量数据的巨幅环图、疏松拓扑或相邻页分别讲同一话题，可能需要缩小组件并合并必要内容；组件框覆盖页面不等于信息充足。原生导入内部无法估计时保留未知，不能当0或通过。信息确已完整且留白服务其用途时保留，内容仍缺定义或比较时先补有据内容。重构后重新build并读新报告；不以扩大图形、字号、装饰或编造数据来抬占用率。图表承载遵守[PPT交接](ppt-handoff.md#定量内容的图形承载)的用户约束，诊断文件与补数说明留在作者工作区。
+
+## 结构原型与任务内候选
+
+`library --layer wireframe` 查询纯结构原型与已有计算栅格；四层是同一目录的发现投影，palette与profile统一归入design-token。原视觉模板/原生参考仍保留真实能力与来源，显式选择继续可调用。结构优先不根据行业词自动替用户决定布局。
+
+```text
+python <Skill>/scripts/report_engine.py library wireframe.parallel-band
+python <Skill>/scripts/report_engine.py wireframe-compose --input request.json --output author.json --report wireframe-report.json
+python <Skill>/scripts/report_engine.py production-lock --input author.json --output locked.json
+python <Skill>/scripts/report_engine.py build --input locked.json --output new-project --geometry-policy computed
+```
+
+Storybook详情下载可执行请求；实际预览经同一adapter与solver产生，合成示例的样式不属于结构合同。请求使用`wireframe_request_version=0.1`、project_id、pages，可带revision/brief/sources/facts/relations/assets。每页提供id、wireframe、bindings及可选job/notes/intent/title/design_brief。wireframe为实际查询的ID或任务内完整definition；后者不要求先写入永久目录，也不向安装包写文件。
+
+definition使用`wireframe_version=0.1`、id/version/label/purpose、slots、reading_order、relationships和layout。slot声明id/role/required/content_types；类型限text/image/chart/component/shape/layout。结构只组合row/column/grid与slot，沿现有尺寸约束，不能带颜色、字体、surface、最终frame、手写path或未实现的排版字段。reading_order必须与实际结构遍历的完整槽位顺序一致；relationships描述结构意图，不能充当因果证据或自动证明听众理解。首版不开放容器皮肤覆盖，内容角色与全稿tokens/palette沿既有机制。
+
+bindings按slot ID映射到现有grid block：唯一id、element或layout二选一，可带aspect_ratio和真实引用；正常文字用测量高度，其他类型沿原尺寸合同。缺必填槽、未知槽或错误类型拒绝；可选槽只能从column中省略，不能静默改变row/grid位置，空容器须显式调整。结构容器ID由page ID确定，真实内容节点保留binding ID；QM的主张/限定引用指这些真实节点，不指抽象slot。
+
+author保存`wireframe_source`的采用definition、canonical JSON SHA和绑定，同时保存派生layout；这沿既有grid_source模式，不是两个可独立维护的状态。production-lock重建并核对真实树。builtin原型变化须重compose；task-local定义随作者稿冻结。结构、绑定或依赖变化使旧锁失效；facts值变化沿真实引用重新测量，不能改成缓存frame。无registration的正常custom computed页保持可用，但不获得已注册生产证明。
+
+输出报告包含slot→实际节点映射、实际读序、结构关系及测量报告。字节/几何通过不证明消息、关系或视觉审美正确；原型预览也不能替代目标PowerPoint验证。

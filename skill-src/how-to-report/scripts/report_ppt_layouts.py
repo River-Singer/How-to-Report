@@ -503,6 +503,9 @@ def _chart_readout_role(c, fallback="caption"):
 def chart(c, *, frame=None, content=None, config=None, field_prefix="", include_conclusions=True):
     from pptx_to_svg.normalized_chart_svg import _nice_scale
     from presentation_typography import resolve_text_style
+    from presentation_palette import classic_style
+    from presentation_chart_chrome import chart_chrome
+    policy = classic_style("chart")
 
     x, y, width, height = c.body
     content = c.page["content"] if content is None else content
@@ -524,6 +527,7 @@ def chart(c, *, frame=None, content=None, config=None, field_prefix="", include_
                    (("base", "body"), ("axis", axis_role), ("legend", readout_role), ("data_label", readout_role))}
     for style in text_styles.values():
         style["color"] = c.color(style["color"])
+    text_styles["legend"]["font_size"] = max(policy["minimum_font_px"], text_styles["legend"]["font_size"])
     identifier = "chart-data" + ("-" + field_prefix.replace(".", "-") if field_prefix else "")
 
     def text(field, *arguments, **keywords):
@@ -531,12 +535,6 @@ def chart(c, *, frame=None, content=None, config=None, field_prefix="", include_
     categories, series = content["categories"], content["series"]
     values = [value for item in series for value in item["values"] if value is not None]
     scale_values = values if any(values) else [0.0, 1.0]
-    if compact and config["show_data_labels"]:
-        plot_height = chart_height - (42 if config["show_legend"] else 24) - 24
-        label_clearance = text_styles["axis"]["font_size"] * 1.8
-        span = max(scale_values) - min(scale_values) or 1
-        padding = span * label_clearance / max(plot_height - 2 * label_clearance, plot_height * .2)
-        scale_values = [min(0, min(scale_values)) - padding, max(0, max(scale_values)) + padding]
     minimum, maximum, ticks = _nice_scale(scale_values, include_zero=True)
     if compact:
         ticks = [minimum, maximum]
@@ -552,7 +550,7 @@ def chart(c, *, frame=None, content=None, config=None, field_prefix="", include_
         "series": series,
         "show_legend": config["show_legend"],
         "text_styles": text_styles,
-        "axes": {"value": {"minimum": minimum, "maximum": maximum, "major_unit": major_unit}},
+        "axes": {"value": {"minimum": minimum, "maximum": maximum, "major_unit": major_unit, "major_gridlines": False}, "category": {"major_gridlines": False}},
         "style": {
             "colors": [c.color(role) for role in c.tokens["chart"]["series_roles"]],
             "font_family": text_styles["axis"]["font_family"],
@@ -561,8 +559,8 @@ def chart(c, *, frame=None, content=None, config=None, field_prefix="", include_
             "text_color": c.color("text"),
             "axis_color": c.color("border"),
             "grid_color": c.color(c.tokens["chart"]["grid_role"]),
-            "chart_area_fill": "#FFFFFF",
-            "plot_area_fill": "#FFFFFF",
+            "chart_area_fill": policy["chart_area_fill"],
+            "plot_area_fill": policy["plot_area_fill"],
         },
     }
     if config["show_data_labels"]:
@@ -574,24 +572,41 @@ def chart(c, *, frame=None, content=None, config=None, field_prefix="", include_
             "color": text_styles["data_label"]["color"] if readout_role == "dataCaption" else c.color("text"),
         }
     dynamic_start, slot_start = len(c.dynamic), len(c.slots)
+    chrome = chart_chrome(frame, content.get("title") if compact else None,
+        [entry["name"] for entry in series] if config["show_legend"] else [], text_styles["legend"])
     if compact and content.get("title"):
-        native["title"] = {"text": content["title"], "font_size": text_styles["axis"]["font_size"], "font_family": text_styles["axis"]["font_family"]}
-        text("title", content["title"], [x, y, chart_width * .55, 20], axis_role, 1, 24, True)
+        native["title"] = {"text": content["title"], "font_size": chrome["style"]["font_size"], "font_family": chrome["style"]["font_family"], "color": chrome["style"]["color"], "align": "center"}
     axis_caption = content.get("axis_title", "")
     if content.get("unit"):
         axis_caption += f"（{content['unit']}）"
     if axis_caption:
         native["axis_titles"] = {"value": axis_caption}
-    text("axis_caption", axis_caption, [x + chart_width - 180, y + (0 if compact else 8), 180, 20 if compact else 32], axis_role, 0, 28, derived="content.axis_title + content.unit")
-    compact_top = 42 if config["show_legend"] else 24
+    # An embedded title owns its own row; the unit caption must not occupy it.
+    caption_offset = chrome["top"] if compact else 8
+    caption_height = max(20 if compact else 32, text_styles["axis"]["font_size"] * text_styles["axis"]["line_height"])
+    text("axis_caption", axis_caption, [x + chart_width - 180, y + caption_offset, 180, caption_height], axis_role, 0, 28, derived="content.axis_title + content.unit")
+    compact_top = max(24, chrome["top"], caption_offset + caption_height + 4 if axis_caption else 0)
     left, top, plot_width, plot_height = (x + 42, y + compact_top, chart_width - 56, chart_height - compact_top - 24) if compact else (x + 80, y + 72, chart_width - 112, chart_height - 138)
     if compact:
         native["plot_area"] = {"x": left, "y": top, "width": plot_width, "height": plot_height}
         native["axes"]["category"] = {"label_position": "low"}
+    plot_height -= chrome["bottom"]
+    if plot_height <= 0:
+        raise ValueError("chart title and legend exceed measured container")
+    native["plot_area"] = {"x": left, "y": top, "width": plot_width, "height": plot_height}
+    if compact and config["show_data_labels"]:
+        # Recalculate label clearance from the final title/caption/legend-reserved plot.
+        label_clearance = text_styles["data_label"]["font_size"] * 1.8
+        span = max(values) - min(values) or 1
+        padding = span * label_clearance / max(plot_height - 2 * label_clearance, plot_height * .2)
+        minimum, maximum, ticks = _nice_scale([min(0, min(values)) - padding, max(0, max(values)) + padding], include_zero=True)
+        ticks = [minimum, maximum]
+        native["axes"]["value"].update(minimum=minimum, maximum=maximum, major_unit=maximum - minimum)
     baseline = top + plot_height * maximum / (maximum - minimum)
+    c.line(left, top, left, top + plot_height, color="border", layer=None)
+    c.line(left, top + plot_height, left + plot_width, top + plot_height, color="border", layer=None)
     for index, value in enumerate(ticks):
         tick_y = top + plot_height * (maximum - value) / (maximum - minimum)
-        c.line(left, tick_y, left + plot_width, tick_y, layer=None, color=c.tokens["chart"]["grid_role"])
         text(f"chart_ticks.{index}", f"{value:g}", [x, tick_y - 8 if compact else tick_y - 10, 36 if compact else 70, 20 if compact else 28], axis_role, 1, 16, derived="data domain and shared nice linear scale")
     step = plot_width / len(categories)
     for index, label in enumerate(categories):
@@ -625,8 +640,19 @@ def chart(c, *, frame=None, content=None, config=None, field_prefix="", include_
             segments.append(points)
         for segment in segments:
             c.element("polyline", {"points": " ".join(segment), "fill": "none", "stroke": c.color(c.tokens["chart"]["series_roles"][series_index]), "stroke-width": c.tokens["line"]["connector"]})
-        label = item["name"] if config["show_legend"] else ""
-        text(f"series.{series_index}.name", label, [left + series_index * (plot_width - 180) / 2, y + (20 if compact else 8), (plot_width - 180) / 2, 20 if compact else 32], svg_readout_role, 0, 16)
+    # Reuse measured chrome geometry, retaining the template's editable binding contract.
+    chrome_size = chrome["style"]["font_size"]
+    if chrome["title"]:
+        text("title", chrome["title"]["text"], [x, y, chart_width, chrome["top"]], readout_role,
+             style={"font_size": chrome_size, "color": chrome["style"]["color"], "align": "center"})
+    for index, entry in enumerate(chrome["legend"]):
+        swatch = c.rect([entry["x"], entry["y"] - chrome_size * .7,
+                         chrome_size * .65, chrome_size * .65], layer=None)
+        swatch.set("fill", native["style"]["colors"][index % len(native["style"]["colors"])] )
+        text(f"series.{index}.name", entry["text"],
+             [entry["x"] + chrome_size, entry["y"] - chrome_size,
+              entry["text_width"] + .5, chrome_size * 1.5], readout_role, 1, 24,
+             style={"font_size": chrome_size, "color": chrome["style"]["color"]})
     group = ET.Element("{http://www.w3.org/2000/svg}g", {"id": identifier, "data-pptx-replace-with": "chart", "data-pptx-native-authority": "json", "data-pptx-bounds": " ".join(str(value) for value in frame)})
     ET.SubElement(group, "{http://www.w3.org/2000/svg}metadata", {"type": "application/json"}).text = json.dumps(native, ensure_ascii=False)
     for slot in c.slots[slot_start:]:
@@ -649,6 +675,8 @@ def _composition_chart(c, content, config, frame, field_prefix, include_conclusi
     import sys
     from report_ppt import SKILL_ROOT
     from presentation_svg import chart_fragment, runtime_helpers
+    from presentation_palette import classic_style
+    policy = classic_style("chart")
 
     shared = SKILL_ROOT.parent / "shared" / "scripts"
     if shared.is_dir() and str(shared) not in sys.path:
@@ -674,11 +702,14 @@ def _composition_chart(c, content, config, frame, field_prefix, include_conclusi
             "chart_type": config["chart_type"], "categories": content["categories"], "series": content["series"],
             "show_legend": False, "data_labels": False,
             "style": {"colors": colors, "font_family": c.tokens["font"]["families"]["body"],
-                      "text_color": c.color("text"), "chart_area_fill": c.color("surface"),
-                      "plot_area_fill": c.color("surface")}}
+                      "text_color": c.color("text"), "chart_area_fill": policy["chart_area_fill"],
+                      "plot_area_fill": policy["plot_area_fill"]}}
     c.dynamic.append(chart_fragment(renderer, item))
     if config["show_legend"]:
         readout_role = _chart_readout_role(c)
+        from presentation_typography import resolve_text_style
+        legend_style = resolve_text_style(c.tokens, readout_role)
+        legend_style["font_size"] = max(policy["minimum_font_px"], legend_style["font_size"])
         total = sum(content["series"][0]["values"])
         row_height = chart_height / len(content["categories"])
         label_x = x + chart_width + c.tokens["spacing"]["xl"]
@@ -688,7 +719,8 @@ def _composition_chart(c, content, config, frame, field_prefix, include_conclusi
             swatch = c.rect([label_x, top + 4, 12, 12], layer="layout")
             swatch.set("fill", colors[index])
             c.text(f"{field_prefix}categories.{index}", category,
-                   [label_x + 24, top, label_width - 24, min(row_height - 4, 52)], readout_role, 1, 24, True)
+                   [label_x + 24, top, label_width - 24, min(row_height - 4, 52)], readout_role, 1, 24, True,
+                   style=legend_style)
             if config["show_data_labels"]:
                 value = content["series"][0]["values"][index]
                 display = f"{value:g}{content.get('unit', '')} · {100 * value / total:.1f}%"

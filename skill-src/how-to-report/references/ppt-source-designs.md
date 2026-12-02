@@ -2,7 +2,7 @@
 
 `designs` 提供当前可用的 95 个源结构派生设计。用户撤下的 33 项定义、独占几何、预览及逐页说明已从安装包物理移除；`assets/design-system/source-designs.json` 只保留撤下 ID 和原因，新的 `design-compose` / `design-block` 调用会拒绝它们。原 128 页完整样式和原始 PPTX 保存在项目外的已校验历史备份。与 42 个参数设计合计 137 项，不表示 137 项都能装进任意小区域。
 
-源设计沿原形状路径、连接和字段锚点计算，使用 `report-14pt` 与 `report-default`，无渐变。派生过程不覆盖保留项的源文件和变体；整页派生生成独立模板副本和普通作者 JSON，再沿 `report_engine.py --template <副本> build --input <作者> --geometry-policy computed` 构建。字段内容变化后重新调用设计入口，再构建；直接重建已保存副本只会重新检查既有固定锚点，不会重新选择拓扑。
+源设计沿原形状路径、连接和字段锚点计算，使用 `report-14pt` 与 `classic`，无渐变。派生过程不覆盖保留项的源文件和变体；整页派生生成独立模板副本和普通作者 JSON，再沿 `report_engine.py --template <副本> build --input <作者> --geometry-policy computed` 构建。字段内容变化后重新调用设计入口，再构建；直接重建已保存副本只会重新检查既有固定锚点，不会重新选择拓扑。
 
 `design-block` 请求使用 `design_block_version: "0.1"`、稳定 `id`、`design` 和可选的原字段 `content`。例如 `design.source-circular/page-13`。返回的正常 grid block 可放入 `grid-compose` 请求；`include_heading` 默认开启。外层 layout 决定区域，`source-region` 在这个区域内重新计算源锚点与文字包络。几何可缩放，文字按声明角色测量，正文 14pt、最小标签 9pt；文字越界或相互覆盖时拒绝构建，不缩字或删除说明。
 

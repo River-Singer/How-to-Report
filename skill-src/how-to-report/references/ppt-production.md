@@ -8,6 +8,8 @@
 
 内容确认后按[交接方法](ppt-handoff.md)继续。先读[模板索引](../assets/templates/README.md)及所选模板的AI说明，再依据本次沟通选择family和variant。制作流程提炼自PPT-Master的规划、结构SVG、原生转换和检查方法，实际来源见[技术来源](../runtime/ppt-engine/provenance.json)及[MIT许可](../runtime/ppt-engine/LICENSE)。
 
+局部插画/icon的受控SVG入口见[SVG资产](svg-asset-pipeline.md)；原生单元格及日期区间见[表格组件](ppt-tables.md)。制作者先作素材判断，再由computed容器计算它们的位置和容量。
+
 ## 沟通与页面关系
 
 沿用真实汇报者、听众知识、目的、时间和阅读方式。现场版由已交付口播补足解释，独立阅读版在页面保留必要关系。正文和口播直接向听众发言，按[听众表达](audience-copy.md)处理具体表达和真实归属。

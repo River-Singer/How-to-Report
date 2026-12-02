@@ -1,0 +1,5 @@
+# Optional local SVG preview/fallback path; add to the base requirements.txt.
+# Versions of the actually tested straight-alpha svglib/rlPyCairo backend.
+svglib[bitmaps]==2.0.2
+reportlab==5.0.0
+rlPyCairo==0.4.0

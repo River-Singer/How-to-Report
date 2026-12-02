@@ -6,7 +6,7 @@
     "audience": "接口演示",
     "design_profile": {
       "id": "report-14pt",
-      "sha256": "0c7ca4e4f2797b6a61473bffbf8b5a5cd7727da116c5a98f7d7cafe6fe079bba",
+      "sha256": "886b0d9fdd20f8ee023099e348c91285f93c59a4751fc108cfdcdff01b71f020",
       "hash_method": "sha256-file-bytes"
     },
     "design_choice": "任务：交清四事件先后，定量分析不适用。已查template.timeline/horizontal-4（整页）、vertical-3（仅三点）与component.topology。采用layered右向链作为112px局部顺序带，日期与事件同body角色、等距只表达顺序。失败先扩充高度或改完整模板，不能删点、缩字或变成四列散字。最终核节点对应/顺序/连接线及实际PowerPoint可读性。"

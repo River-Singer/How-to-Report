@@ -1,5 +1,7 @@
 # 咨询结构样例：10种
 
+2026-11-26：当前author、profile身份与instantiate默认已迁移为唯一色卡`classic`。现有previews和历史验证摘要未重新成图；catalog区分当前author SHA与历史preview输入SHA。新样式请用当前入口重新构建。
+
 打开[离线索引](index.html)按预览选结构；[catalog.json](catalog.json)逐项列出栅格、关系、读序、场景、容量、限制和来源。每种结构都有authors、slots、docs和previews。
 
 这是**独立样例目录**，未注册为`library query`资产。所有文字、数值为原创合成；私有源PDF、真实业务材料、截图、品牌和原题不发布。公开作者移除私有来源metadata后重新计算SHA，catalog保留预览与原作者可见内容的关系；旧本地build receipt没有复制过来。

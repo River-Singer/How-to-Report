@@ -12,6 +12,6 @@
 
 主示例在 `assets/design-system/examples/presentation-ui.json`。从 CLI 的 `library recipe.stage-ribbon` 可取得其完整 schema、真实 SVG/PowerPoint PNG 预览和 request；再用 `compose --input REQUEST --output NEW_AUTHOR` 与 `build --input NEW_AUTHOR --output NEW_PROJECT --pptx NEW_PPTX --geometry-policy computed`。具体子命令参数以 `report_engine.py --help` 为准。
 
-颜色通过 `brief.palette_id` 全局选择，默认 `report-default`；`consulting-spectrum` 为可选六色色卡。分类色只分组，不表达数值大小；语义状态同时用标签。色块内前景经过对比度选择，普通正文14pt/80%黑、注释最低9pt/35%黑不因换色卡改变。
+现行全局色卡为 `classic`，通过 `brief.palette_id` 明确选择；旧色卡已删除。分类色只分组，不表达数值大小；语义状态同时用标签。色块内前景经过对比度选择，正文黑色、次要文字深灰，字体和几何不因换色而静默改变。详见[Classic色彩规范](ppt-color-standard.md)。
 
 这三类共享设计能力在0.11.6加入；当时未改动170个历史原型。0.11.7另提供[当前137个派生设计及局部组合](ppt-template-designs.md)，33项撤下资产已删除，不能据此宣称全部业务图样通过审美审阅。31个公开咨询样例和23个参数代表的盘点用于选择优先问题；查阅表、甘特、对比图及文字分栏的低装饰可能正是其功能需要。真实业务仍需论证、来源、密度与全稿减页检查，技术样例的留白不能作为业务成稿通过依据。

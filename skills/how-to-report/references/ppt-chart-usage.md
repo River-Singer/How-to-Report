@@ -2,13 +2,19 @@
 
 先明确要让听众读出的关系，再选择图表。材料、统计口径与必要派生按[业务数据分析](business-data-analysis.md)处理，实际成图按[模板与数据表达审核](ppt-visual-review.md)复验。统一发现、推荐组合及profile调用见[组件系统手册](ppt-component-system.md)。
 
+## 报表结构与样式分别选定
+
+承担解释任务的报表同时组织主图、有据解释、口径和必要条件。从既有模板与组合中选择能承载这些关系的结构，再应用Classic tokens。四张规范图约束颜色、字体、线条、填充和间距，不规定新的页面版式。`design.chart/side`为主图与侧栏解释，`wide`为通栏主图与下方解释，`pie`／`doughnut`保留构成图与外部读数；已有图表recipe也可按其真实合同采用，不强制所有报表套同一版式。
+
+通过`library design.chart/side`等读取合同和示例，填入实际数据及解释，再用`design-compose`生成持久layout、正常computed build；局部设计沿[design-block与同页组合](ppt-template-designs.md)。07设计目前接受1–6类别、1–2系列的原生`categories/series`，饼环限单系列，尚不支持把任意`chart.*`资产直接塞入其图槽。专用图种在自己的数据合同下与模板块组合，容量和标签在真实容器中重测。底层chart能力与整页模板适配分别检查，单独图表成图不能代替报表版式验收。
+
 ## 当前注册资产入口（2026-11-16）
 
 FT九类的68个图样现有独立数据合同和算法入口，详见[注册图表手册与逐项限制](../assets/design-system/chart-assets/README.md)。统一入口`report_engine.py library --kind chart --executable true`与`chart-assets`消费同一实时目录；`library chart.column`或`chart-assets chart.column`返回数据schema、示例、使用边界及`grid_block`。默认library按可执行优先、再按ID稳定分页；这只是可调用性排序，不是语义推荐。旧`chart-vocabulary.*`保留为不可执行的历史词汇映射，其`executable_asset_id`指向真实`chart.*`，不能把旧ID填作绘制asset。
 
 混合页面直接将描述中的`grid_block`加入`pages[].groups[].blocks`，然后执行`grid-compose`和正常`build --geometry-policy computed`。块内为`element: {type: "chart", asset: "chart.column", data: {...}, options: {...}}`，块上显式给`aspect_ratio`；没有frame或固定height。若直接使用持久layout树，为该块加`type: "leaf"`。图表目前没有通用内在尺寸协商，示例比例只是起始约束，须按标签、数据量和实际容器复算并检查；不能推定68种图在任何窄栏都容得下。
 
-独立整页示例继续支持`chart-build --request <request.json> --output <new-project> --pptx <new.pptx>`，请求为asset/data/options；其整页story高度不应复制到子块。浏览、复制和下载见[PPT Storybook](ppt-storybook.md)。
+独立图表预览继续支持`chart-build --request <request.json> --output <new-project> --pptx <new.pptx>`，请求为asset/data/options；这不是报表模板选型入口，其整页story高度不应复制到子块。浏览、复制和下载见[PPT Storybook](ppt-storybook.md)。
 
 这68项输出为可编辑形状和文字，修改数据需引擎重建；它们不等同于下述5种Excel链接原生Chart入口，也不能仅凭注册状态宣布所有Office环境和业务输入都已验收。新算法包含明确限定的分箱、KDE、ECDF、网络与区域地理绘制；回归、预测和缺失业务事实不因此自动产生。
 
@@ -205,9 +211,9 @@ facts目前直接支持sum、product、difference、ratio。注册图表的分�
 
 官网CSV有72个分类行，归并后62种，与上述海报并集为68种。这是版本清点，当前实现状态按每条记录核对。目录名称和分类参考FT Visual Vocabulary，按其[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)要求保留Financial Times署名与来源，项目自己的编译器及其他资产来源分别登记。[交互版](https://ft-interactive.github.io/visual-vocabulary/)、[官网数据表](https://ft-interactive.github.io/visual-vocabulary/chartTypes.csv)
 
-## 当前图表的可复制作者示例
+## 保留的原生Chart兼容示例
 
-以下全部为合成数据，与用户业务材料无关。保存为chart-example.json，使用当前安装Skill的正常入口。示例只引用语义文字角色，具体字体、字号和文字颜色沿所选profile。scene及组件示例将图例、关键读数和分母映射为正文角色，来源说明采用caption或项目具名的注释角色。模板示例沿其family规定的文字角色。
+以下全部为合成数据，与用户业务材料无关。scene及组件示例保留历史frame，明确使用legacy-replay重现原语能力；新制作沿上文模板或持久计算布局声明内容，不复制这些坐标。示例只引用语义文字角色，具体字体、字号和文字颜色沿所选profile。图例、关键读数和分母映射为正文角色，来源说明采用caption或项目具名的注释角色。末尾参数模板示例沿其family规定的文字角色，可使用computed入口。
 
 ```json
 {
@@ -256,7 +262,7 @@ python <Skill>/scripts/report_engine.py capabilities
 python <Skill>/scripts/report_engine.py typography --tokens <profile.json>
 python <Skill>/scripts/report_engine.py validate --input <chart-example.json>
 python <Skill>/scripts/report_engine.py facts --input <chart-example.json>
-python <Skill>/scripts/report_engine.py build --input <chart-example.json> --tokens <profile.json> --output <new-project> --pptx <new.pptx>
+python <Skill>/scripts/report_engine.py build --input <chart-example.json> --tokens <profile.json> --output <new-project> --pptx <new.pptx> --geometry-policy legacy-replay
 python <Skill>/scripts/report_engine.py query --variants --task "数据比较与结论" --limit 5
 python <Skill>/scripts/report_engine.py describe chart --variant wide
 python <Skill>/scripts/report_engine.py components progress-ring --tokens <profile.json>
@@ -352,13 +358,13 @@ python <Skill>/scripts/report_engine.py components progress-ring --tokens <profi
 
 主图应直接交代读者需要的标签、单位、分母/基准和约值。axis、legend及data_label通过text_roles消费全局规范，避免逐图写散字号和颜色。数值强调可用有语义的主题色；分类色由主题调色板及明确分组决定，相同类别跨图保持对应。
 
-chart模板在profile定义dataCaption时，将重要图例、数据标签及饼环外部类别/读数映射到该角色。report-14pt的dataCaption继承caption字号并采用正文色，source等来源说明继续采用caption注释色。未定义dataCaption的profile沿原caption角色，具体显示仍按当前profile及实际成图核对。
+chart模板在profile定义dataCaption时，将数据标签及饼环外部读数映射到该角色；图例及类别说明使用同角色并应用Classic至少12pt黑色约束。report-14pt的dataCaption继承caption字号并采用正文色，source等来源说明继续采用caption注释色。未定义dataCaption的profile沿原caption角色，具体显示仍按当前profile及实际成图核对。
 
 pie/doughnut scene的原生data_labels省略或设false，axes省略。chart/pie和chart/doughnut模板使用独立的外部类别、数值与占比文字，show_data_labels=true要求show_legend=true，两个同时false可隐藏全部外部说明。progress-ring自动提供value/total及百分比，0和100%有对应边界处理。
 
 普通Chart保留原生对象与嵌入Excel；partition和comparison为程序生成的原生形状及文字。progress-ring是原生doughnut与独立文字的组合。Office仅改工作簿后，独立中心百分比、分母、图例及差额文字需要同步，且数据缓存可能需要显式刷新。通过作者facts重建可保持同源联动。更长的Office文字修改需要重新检查容量，等长编辑探针不能证明任意长文都能容纳。
 
-普通scene Chart默认白底，放在非白区域需要style.chart_area_fill及plot_area_fill设none或transparent。progress-ring默认透明，环孔沿所在区域底色。真实PowerPoint图表内部排版与SVG fallback的标签几何各有实现，字体属性同源及原生完整段落格式分别核对，最终显示按目标成图检查。
+Classic普通scene Chart及模板chart/plot默认无填充（none），显示所在区域底色；显式style.chart_area_fill及plot_area_fill仍可覆盖。新稿标题可用title文本声明，居中置于图上方；legend_position仅bottom或right，分别底部居中、右侧居中。标题和图例黑色且至少12pt（16 SVG px），程序测量并为绘图区留位，容纳不了则报错，不缩字。默认不显示横纵网格，scatter类资产保留网格；原生scene显式axes可覆盖网格开关。默认系列使用Classic六强调色顺序，不从灰度示例推导全图强制灰色。progress-ring默认透明，环孔沿所在区域底色。真实PowerPoint图表内部排版与SVG fallback的标签几何各有实现，字体属性同源及原生完整段落格式分别核对，最终显示按目标成图检查。
 
 常见失败包括把+20%相对增长当成整体占比画环、把重叠用户相加画饼、对不同分母的比例用扇区大小表达总人数、为两组小图分别自动缩轴后比较条长、把长时间缺测连成连续趋势，以及为塞进页面而缩小到全局最低字号以下。应回到关系、数据条件、受支持版式与容量解决。
 

@@ -5043,6 +5043,15 @@ def convert_image(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
 
     img_format = source.img_format
     img_data = source.img_data
+    svg_profile = elem.get('data-pptx-svg-profile')
+    observed = None
+    if svg_profile is not None:
+        # Geometry and both media must consume the same normalized viewport.
+        # Original width/height may differ slightly from the accepted viewBox.
+        from ..svg_asset_profile import validate_svg_bytes
+        if img_format not in {'svg', 'svg+xml'}:
+            raise ValueError('SVG profile requires actual SVG image media')
+        img_data, observed = validate_svg_bytes(img_data, svg_profile)
 
     transform = elem.get('transform')
     rendered_w, rendered_h = _picture_rendered_frame_size(
@@ -5087,7 +5096,15 @@ def convert_image(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
         visible_source_fraction=visible_source_fraction,
     )
 
-    r_id = _register_image_media(ctx, img_format, img_data)
+    svg_rid = None
+    if svg_profile is not None:
+        # The marker requested validation above; it is never a pass flag.
+        from ..pptx_package.media import render_svg_bytes
+        fallback, _preview = render_svg_bytes(img_data, *observed['preview_size'])
+        svg_rid = _register_image_media(ctx, 'svg', img_data)
+        r_id = _register_image_media(ctx, 'png', fallback)
+    else:
+        r_id = _register_image_media(ctx, img_format, img_data)
 
     # Resolve clip-path → DrawingML geometry
     clip_geom = _resolve_clip_geometry(elem, ctx, raw_x, raw_y, raw_w, raw_h)
@@ -5097,7 +5114,12 @@ def convert_image(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     # Image optimization only downscales the full source image; it never crops
     # pixels out of the embedded media.
     src_rect_xml = _src_rect_xml(src_rect)
-    blip_xml = _build_image_blip_xml(r_id, get_element_opacity(elem, ctx))
+    opacity = get_element_opacity(elem, ctx)
+    if svg_rid is not None:
+        from ..svg_picture import svg_picture_blip
+        blip_xml = svg_picture_blip(r_id, svg_rid, quantize_ooxml_alpha(opacity) if opacity is not None else None)
+    else:
+        blip_xml = _build_image_blip_xml(r_id, opacity)
 
     # Resolve preserveAspectRatio="<align> meet" by shrinking the picture
     # frame to match the image's aspect ratio. Skipped when a real clip-path

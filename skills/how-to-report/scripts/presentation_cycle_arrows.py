@@ -142,7 +142,7 @@ def lower_arrow_ring(topology):
     sweep = step-gap
     body = sweep-head
     colors = topology.tokens.get("color", {}).get("palette", {}).get("categorical")
-    colors = colors or describe_palette("report-default")["categorical"]
+    colors = colors or describe_palette("classic")["categorical"]
     stages, labels, segments = [], [], []
     for index, node in enumerate(topology.nodes):
         angle = -math.pi/2 + index*step

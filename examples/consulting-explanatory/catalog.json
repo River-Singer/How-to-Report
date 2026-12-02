@@ -2,10 +2,10 @@
   "version": "0.1",
   "design_profile": {
     "id": "report-14pt",
-    "sha256": "0c7ca4e4f2797b6a61473bffbf8b5a5cd7727da116c5a98f7d7cafe6fe079bba",
+    "sha256": "886b0d9fdd20f8ee023099e348c91285f93c59a4751fc108cfdcdff01b71f020",
     "hash_method": "sha256-file-bytes"
   },
-  "palette_id": "report-default",
+  "palette_id": "classic",
   "registration": "standalone_examples_not_library_assets",
   "templates": [
     {
@@ -30,13 +30,14 @@
           "page": 2
         }
       ],
-      "author_sha256": "b2508f1b5d62cded7b59f60b39790589f9631e215ddc9423c277a73361d8d286",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "d297bf35dd33435e665e049559a882dfbc5341c163b40e95645204232587f960",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "4c9292cc8578fb5cf4181be8061010b584345c13dd025b9053826de25c9f7560",
         "public_author_sha256": "b2508f1b5d62cded7b59f60b39790589f9631e215ddc9423c277a73361d8d286",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -66,10 +67,10 @@
           "page": 5
         }
       ],
-      "author_sha256": "90522f66882a3502e3a744216aa01723ab709d770c56dea2b40e175a0c3595cc",
-      "status": "representation-corrected-computed-author",
+      "author_sha256": "d55fb64303e6ac05ab98e79579c104ab3b76fda51ab868c2c5ee2abd4ec81e76",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
-        "relationship": "new computed build after representation correction; not a same-content styling-only comparison",
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
         "viewing_status": "viewed full-size by palette_template_ui; native editable index, no chart bars",
         "source_pptx_sha256": "ecebb6f2dcd8dfef5855a8ffda74f000a4267824f17182eb201260c9c0c101c7",
         "png_sha256": "e0494deea037bcc32b1d838e7f5e7b2874b32609b4b9d1945eedbbfb32c1ad5d",
@@ -78,7 +79,8 @@
         "resolution": [
           1600,
           900
-        ]
+        ],
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -103,13 +105,14 @@
           "page": 6
         }
       ],
-      "author_sha256": "d5af4e50d6ec5d918b2ecb436d1765d774277c36e6bfd779be6d0ff9b7d42428",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "87c1c51e76b25bcf63e9ed3280e34c3975e0b3abdf40e5c53bf8f6bbcb4240c3",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "f4790961cba50858dfb639cbdf58c3da6ac4132ea4cd896ba1f105ed28f53a43",
         "public_author_sha256": "d5af4e50d6ec5d918b2ecb436d1765d774277c36e6bfd779be6d0ff9b7d42428",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -139,13 +142,14 @@
           "page": 8
         }
       ],
-      "author_sha256": "a773cacbd31ff9b62448d66302b59b0123d6525fb002202ac120daef87a39434",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "5bb12ffa316db7d5fbde611229f92c65a65286fcbed8b95556d4baa9317e35c3",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "7d976770aaac342b36d6dd378bb0ed0517341dc40c445b6be4fb50c03c6446d6",
         "public_author_sha256": "a773cacbd31ff9b62448d66302b59b0123d6525fb002202ac120daef87a39434",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -175,13 +179,14 @@
           "page": 10
         }
       ],
-      "author_sha256": "6b115a905e52c328500160449cc60c37b8e537bc7c8985d2e45572e4a340196f",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "16c65669a37f3eb49eaf62f28f149c278d6784dedcb107e96c18ef0250f9c842",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "840fafcc4395c7d1f1dcc655d190408811db6b1fe309aa278b085db25b40af9f",
         "public_author_sha256": "6b115a905e52c328500160449cc60c37b8e537bc7c8985d2e45572e4a340196f",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -211,13 +216,14 @@
           "page": 12
         }
       ],
-      "author_sha256": "277cc915f000d59af1a7003c9dbf2da1e0d8cffd67e2932c97695b0603048584",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "219113ccd5712092e0f99021041b87badf40abe84a83d4bcadff9f89f87e67b0",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "69ab12f3a1019d3bd633a7d14418e118df708c8892b2a811e828a108b04e0c33",
         "public_author_sha256": "277cc915f000d59af1a7003c9dbf2da1e0d8cffd67e2932c97695b0603048584",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -242,13 +248,14 @@
           "page": 13
         }
       ],
-      "author_sha256": "ed8e007888de76740ce678fe172929aa4deb4c85edd277268e758c7c6645ff52",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "19bea4844fe58f849dbd6fbad08501fe2122c5ab96a7c82988cb6a8dea7c342b",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "e975db4fdffbae69558f83d27bfec4ffe40a83f2ee9f2971bf0e5b0a1d102705",
         "public_author_sha256": "ed8e007888de76740ce678fe172929aa4deb4c85edd277268e758c7c6645ff52",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -278,13 +285,14 @@
           "page": 16
         }
       ],
-      "author_sha256": "625ba330fedb3a6909d4e49beb52fad66926b725203ffe3d09d5c81bae91c2dd",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "c9e1510564253f3b86e2f448d51178a46a1370a0185ac88ed38bb35c4041a25a",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "bae3d3c5cab3ba62743a9987abdc9bf2fbc96fbb310dfe256f17b4e2523a86b2",
         "public_author_sha256": "625ba330fedb3a6909d4e49beb52fad66926b725203ffe3d09d5c81bae91c2dd",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -314,13 +322,14 @@
           "page": 18
         }
       ],
-      "author_sha256": "e1cddd637f6ddfe2dca07a5d63366061d009f1561e72c85891a250ddfd3080db",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "404eb58d1cf03a8d54648157fc9ef1e9113f1d367bf85a243c319bd2cb4574e2",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "5d491930d13344896269727eebfd10ac8130d1d7f2d93ee5b019a67a29ea73cc",
         "public_author_sha256": "e1cddd637f6ddfe2dca07a5d63366061d009f1561e72c85891a250ddfd3080db",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -350,13 +359,14 @@
           "page": 20
         }
       ],
-      "author_sha256": "76037a093177567c70441fb8d4da8575ff32903e43786fe3c78641aeb4565173",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "198a71dd7d9f7ce344aeb7ae225e6978ffd7f4848e0354310da34b8be6c9b6a2",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "87851f675cfaeef52802a92dc25de0d69a2c7ecb90bdb50af42d34639992c536",
         "public_author_sha256": "76037a093177567c70441fb8d4da8575ff32903e43786fe3c78641aeb4565173",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -386,13 +396,14 @@
           "page": 22
         }
       ],
-      "author_sha256": "e6bc51ed63b8b0f49887e710bedb25ab2d98b99a817f30886db3e9eadaa4a8d5",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "b7e4aa416a2bf928e046b45d58500bef1256a94f414c59f3b4723e904f698322",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "02636701872428ece2ea80d0968a3e371fa283a59dbc8ef7b4e511dcc73cd09c",
         "public_author_sha256": "e6bc51ed63b8b0f49887e710bedb25ab2d98b99a817f30886db3e9eadaa4a8d5",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -422,13 +433,14 @@
           "page": 25
         }
       ],
-      "author_sha256": "48dc053a734eef7a4ffa3a164ed27c14b6c5c272eac8afaa789ec180ea0326bc",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "944994418d2f52b7216f983d02c7a7826882c97d60336038a7ca8a4f86278dc1",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "8db17531d594eb9ad39a1acab954673b334def39452eb3c53d25d3defa7b5b2f",
         "public_author_sha256": "48dc053a734eef7a4ffa3a164ed27c14b6c5c272eac8afaa789ec180ea0326bc",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -458,13 +470,14 @@
           "page": 27
         }
       ],
-      "author_sha256": "0148ae2025a800ae20d5ef499d7c46a8ed29cc5d7c0891dde29e21fb0d373329",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "70125620def2d44438c5b921d628e95480b1d296ca0b54b32fc55558b42b038a",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "d5b138f202304681299769af1fbc8aaec8980ea1c49a1159f24256abd1762916",
         "public_author_sha256": "0148ae2025a800ae20d5ef499d7c46a8ed29cc5d7c0891dde29e21fb0d373329",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -494,13 +507,14 @@
           "page": 30
         }
       ],
-      "author_sha256": "de9424631ad87169de10b2dc36e03e09d3b75cccaee7f53d11347d23be7a70f1",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "21c9394b10c5e1e44f4a45170ac7c330ccc23348741a0be77c4d76ba267e6da2",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "bc0eeb0915b047cba49d522e6c69b2f6cbd7f6898780894ed0e94eb8aeef6223",
         "public_author_sha256": "de9424631ad87169de10b2dc36e03e09d3b75cccaee7f53d11347d23be7a70f1",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -530,13 +544,14 @@
           "page": 32
         }
       ],
-      "author_sha256": "fa60ee89ccb9221d308266ffc3f5f755eaf017bb75af887e9870101f6477d775",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "d34cbe1dd71a529c180d587357fde630da2d44293cd162dd152315b255f7b116",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "ab448c05c88399faf298d0e8b6b71ddf13a2da68d9ce031d88b92baf9569da9a",
         "public_author_sha256": "fa60ee89ccb9221d308266ffc3f5f755eaf017bb75af887e9870101f6477d775",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -566,13 +581,14 @@
           "page": 34
         }
       ],
-      "author_sha256": "05804640934dba0ed9fa05c3848325f9df7cf335d54ecf30438f5e7ba2ae5e99",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "e9631155dff2a46e0ed10cf1589f5a3cd4d2d59a0fe857a1ee403f2024c155ae",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "40f295168d5c42376a530301b5269110fd1a540ef22292abeaa64ec190b6aa3b",
         "public_author_sha256": "05804640934dba0ed9fa05c3848325f9df7cf335d54ecf30438f5e7ba2ae5e99",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -602,13 +618,14 @@
           "page": 8
         }
       ],
-      "author_sha256": "cd4813e1cfd38accd049972d4babbe02614367d13862d404b291e446b7b19634",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "65eedda0d6f1cc2ff83b15cc950667a71429723fae4f9a1815ee5ab0746547a6",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "5674882a47c0749898a559520aa80e060a598d0187b5744e777c9acb08661303",
         "public_author_sha256": "cd4813e1cfd38accd049972d4babbe02614367d13862d404b291e446b7b19634",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -638,13 +655,14 @@
           "page": 9
         }
       ],
-      "author_sha256": "2f946eeecddfeedb90bc7cd6f8e9f3b24072efc24375979e6b68381f1609f0c9",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "d4979411b726ff86fe6342c564b0f36df0ddb44ad3eae5eb88f1a516a9f5b689",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "28c4011b32b824f03ebc3ec35b48f065bed2386a4dd05ab261abab34257ae29a",
         "public_author_sha256": "2f946eeecddfeedb90bc7cd6f8e9f3b24072efc24375979e6b68381f1609f0c9",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -674,13 +692,14 @@
           "page": 10
         }
       ],
-      "author_sha256": "a6232c21fdedcda729ddf6ce93b1212c626d7bdae73cc524e03f62afa8c0c1c5",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "8c34b0d272dfb3119dee60bcb5e0b43b046a7d10526728b9d5412ea1f8d2898c",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "8786c610cc227e21b4eb125800a71a011617de50f06c9845d3369f10ba5d9fe4",
         "public_author_sha256": "a6232c21fdedcda729ddf6ce93b1212c626d7bdae73cc524e03f62afa8c0c1c5",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -711,14 +730,15 @@
         }
       ],
       "preview_status": "public-author-computed-and-office-rendered",
-      "author_sha256": "3ef477bbe93baf521bfe662d5dabc16893b3e67383fa23861cc7620c964318a2",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "ed19541cc1321b2c5ea14bac175089bb85f1ca2173ea316d9a6f36ca61712adf",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "public_author_sha256": "3ef477bbe93baf521bfe662d5dabc16893b3e67383fa23861cc7620c964318a2",
         "preview_sha256": "65cadc0c49615f3b3c9cce996b1d5e00231dfa3d7d65e06784110c8deec413b2",
-        "relationship": "fresh PowerPoint16.0 render of public author with unit and scale statement",
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
         "build_policy": "computed",
-        "package_version": "0.11.4"
+        "package_version": "0.11.4",
+        "current_author_requires_rebuild": true
       }
     },
     {
@@ -748,13 +768,14 @@
           "page": 12
         }
       ],
-      "author_sha256": "d8e5dd16ef7a67532249e61c16c2c41ae8b9c239043d32ed011856430c5ba843",
-      "status": "public-author-metadata-sanitized",
+      "author_sha256": "fdbf2433a077d5364440d294603b63088528d385361e24a6ffe554be640c2e3c",
+      "status": "classic-current-author-historical-preview",
       "preview_provenance": {
         "source_author_sha256": "7137beb5e3f76d87b25a96a671c23a397e406c70c3e8c4a6c1ccbd7efcc23bbe",
         "public_author_sha256": "d8e5dd16ef7a67532249e61c16c2c41ae8b9c239043d32ed011856430c5ba843",
-        "relationship": "same visible layout/content; private source metadata removed and new input hash recorded",
-        "not_a_public_input_build_receipt": true
+        "relationship": "historical pre-classic preview; source/public author hashes identify the original rendered input, not current classic author",
+        "not_a_public_input_build_receipt": true,
+        "current_author_requires_rebuild": true
       }
     }
   ]

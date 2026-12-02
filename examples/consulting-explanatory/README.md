@@ -4,6 +4,8 @@
 
 这是**独立样例目录**，未注册为`library query`资产。所有文字、数值为原创合成；私有源PDF、真实业务材料、截图、品牌和原题不发布。公开作者移除私有来源metadata后重新计算SHA，catalog保留预览与原作者可见内容的关系；旧本地build receipt没有复制过来。
 
+2026-11-26：当前author、profile身份与instantiate默认已迁移为唯一色卡`classic`。现有previews和verification-summary保留原有验证历史，未声称已为新色卡成图；catalog逐项区分当前author SHA与历史preview所依据的SHA。请用当前入口重建查看Classic样式。
+
 ## 正常重放
 
 从本目录运行：

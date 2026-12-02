@@ -579,8 +579,8 @@ def derive_source_designs(request, *, output_template, template_root=DEFAULT_TEM
         raise TemplateInputError("source_design_version must be '0.1'")
     root, catalog, old_tokens = load_template(template_root)
     _, _, tokens = load_template(root, profile_path("report-14pt"))
-    tokens = apply_palette(tokens, request.get("palette_id", "report-default"))
-    palette = describe_palette(request.get("palette_id", "report-default"))
+    tokens = apply_palette(tokens, request.get("palette_id", "classic"))
+    palette = describe_palette(request.get("palette_id", "classic"))
     pages = request.get("pages") or [{"family": r["family"], "variant": r["variant"]} for r in source_design_catalog(template_root=root)]
     replacements = {**_default_replacements(), **request.get("raster_replacements", {})}
     output = Path(output_template).resolve()

@@ -71,7 +71,7 @@
   ],
   "brief": {
     "synthetic": true,
-    "palette_id": "report-default"
+    "palette_id": "classic"
   },
   "budget": {
     "max_interval_pattern_evaluations": 32,

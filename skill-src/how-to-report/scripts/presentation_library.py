@@ -10,7 +10,19 @@ from report_ppt import DEFAULT_TEMPLATE, SKILL_ROOT, fingerprint, load_template,
 
 
 SYSTEM = SKILL_ROOT / "assets/design-system"
-KINDS = {"primitive", "component", "template", "template-design", "profile", "chart", "chart-vocabulary", "recipe", "icon", "grid-pattern"}
+KINDS = {"primitive", "component", "template", "template-design", "profile", "chart", "chart-vocabulary", "recipe", "icon", "grid-pattern", "wireframe", "palette", "native-page"}
+LAYERS = {"wireframe", "component", "visual-reference", "design-token"}
+
+
+def asset_layer(kind):
+    if kind in {"wireframe", "grid-pattern"}:
+        return "wireframe"
+    if kind in {"profile", "palette"}:
+        return "design-token"
+    if kind in {"template", "template-design"} or kind.startswith("native-"):
+        return "visual-reference"
+    return "component"
+
 STATUSES = {"high_level", "backend_only", "planned", "executable"}
 COMPONENT_RELATIONS = {
     "exploded-layers": ["spatial-layering", "categorical", "轴测", "爆炸分层", "扇环", "侧壁"],
@@ -68,14 +80,24 @@ def _records(template, *, include_icons=True):
     from presentation_composition import COMPONENTS
     from presentation_assets import variant_summary
     records = []
+    records.extend(_native_pages())
     from presentation_source_designs import withdrawn_source_designs
     withdrawn = {item["id"].replace("design.", "template.", 1) for item in withdrawn_source_designs()}
     from presentation_grid_planner import grid_pattern_catalog
     records.extend(grid_pattern_catalog())
+    from presentation_wireframes import wireframe_catalog
+    records.extend(wireframe_catalog())
+    from presentation_palette import palette_catalog
+    for palette in palette_catalog():
+        key = palette["id"]
+        records.append({**_record("palette." + key, "palette", palette["label"]), **palette,
+                        "id": "palette." + key, "palette_id": key})
     from presentation_designs import design_catalog
     records.extend({key: copy.deepcopy(value) for key, value in record.items() if key not in {"example", "content_schema", "fields_contract"}}
                    for record in design_catalog(template_root=template))
-    for name in scene_contracts():
+    for name, definition in scene_contracts().items():
+        if definition.get("internal_only"):
+            continue
         records.append(_record("primitive." + name, "primitive", "Editable scene " + name,
                                compiler_ref="scripts/presentation_svg.py"))
     for name, definition in COMPONENTS.items():
@@ -132,7 +154,7 @@ def _records(template, *, include_icons=True):
         records.append(_record(record["id"], "recipe", record["purpose"], **{
             key: copy.deepcopy(value) for key, value in record.items() if key not in {"id", "kind", "purpose"}}))
     identity = profile_identity()
-    records.append(_record("profile.report-14pt", "profile", "14pt正文、最低9pt、正文80%黑与注释35%黑",
+    records.append(_record("profile.report-14pt", "profile", "14pt正文、最低9pt；Classic黑/深灰文字",
         tokens_ref="assets/design-profiles/report-14pt.json", identity=identity,
         status_scope="available theme parameter profile; not a drawing child",
         compiler_ref="scripts/presentation_typography.py"))
@@ -153,14 +175,48 @@ def _records(template, *, include_icons=True):
             editable_output=entry["editable_output"], limitations=entry["notes"],
             provenance={"license": vocabulary["license"], "sources": entry["source"]}))
     from presentation_selection import selection_metadata
-    return [{**record, **selection_metadata(record)} for record in records]
+    return [{**record, "asset_layer": asset_layer(record["kind"]), **selection_metadata(record)} for record in records]
+
+
+def _native_pages():
+    """Adapt shipped source pages, retaining their native-only execution boundary."""
+    from presentation_native_catalog import load_native_assets
+    for root, source, asset in load_native_assets():
+        if asset["kind"] != "page":
+            continue
+        preview = asset.get("preview") or {}
+        refs = []
+        if preview.get("image"):
+            image = root / preview["image"]
+            refs = [{"ref": image.relative_to(SKILL_ROOT).as_posix(), "scope": "package",
+                     "format": image.suffix.lstrip(".")}]
+        capabilities = copy.deepcopy(asset.get("capabilities", {}))
+        slots = capabilities.pop("text_slots", [])
+        capabilities["text_slot_count"] = len(slots)
+        yield _record(asset["id"], "native-page", asset.get("text_excerpt") or asset["name"],
+            label=asset["name"], status="executable", executable=asset["executable"],
+            source_id=source["id"], source_page_id=asset["id"], source_sha256=source["source_sha256"],
+            source=copy.deepcopy(source.get("source")), slide_number=asset["slide_number"],
+            structure_fingerprint=asset["structure_fingerprint"],
+            capabilities=capabilities, automatic_reflow=capabilities.get("automatic_reflow", False),
+            geometry_method=asset["geometry_method"], presentation_role="source-native",
+            mode="source-native", preview_refs=refs, compiler_ref="scripts/presentation_native_catalog.py",
+            compile_contract="catalog-build --request REQUEST --pptx OUTPUT; source-native preservation",
+            status_scope="native source extraction and declared text slots; not computed author layout",
+            style_scope="保留此源页字体、颜色和形状；全局Classic不覆盖原生源样式",
+            selection_guidance="查看原页与文字槽合同；源页不自动重排，不替代computed新稿所需的计算设计。",
+            limitations=copy.deepcopy(asset.get("limitations", [])) + [
+                "文字替换受原槽字符数限制，未测字形适配；任务数、日期轴、节点与几何不自动重排，须另行检查目标PPTX。"],
+            invocation={"mode": "native", "request": {"asset_ids": [asset["id"]], "texts": {}}})
 
 
 def library(template=DEFAULT_TEMPLATE, *, identifier=None, kind=None, relationship=None,
-            status=None, executable=None, query="", offset=0, limit=20, scenario="daily-report"):
+            status=None, executable=None, layer=None, query="", offset=0, limit=20, scenario="daily-report"):
     from presentation_selection import priority_rank, SCENARIOS
     if scenario not in SCENARIOS:
         raise ValueError("unknown selection scenario")
+    if layer is not None and layer not in LAYERS:
+        raise ValueError("unknown asset layer")
     if kind is not None and kind not in KINDS:
         raise ValueError("unknown library kind")
     if status is not None and status not in STATUSES:
@@ -189,6 +245,7 @@ def library(template=DEFAULT_TEMPLATE, *, identifier=None, kind=None, relationsh
     exact_role = role_query in known_roles
     matches = [record for record in records
                if (kind is None or record["kind"] == kind)
+               and (layer is None or record["asset_layer"] == layer)
                and (status is None or record["status"] == status)
                and (executable is None or record["executable"] == executable)
                and (relationship is None or relationship in record["relations"])
@@ -205,8 +262,19 @@ def library(template=DEFAULT_TEMPLATE, *, identifier=None, kind=None, relationsh
 
 def _describe(record, template):
     result = copy.deepcopy(record)
+    if record["kind"] == "native-page":
+        from presentation_native_catalog import describe_native_asset
+        result["contract"] = describe_native_asset(None, record["id"])
+        return result
     kind, identifier = record["kind"], record["id"].split(".", 1)[1]
-    if kind == "primitive":
+    if kind == "wireframe":
+        from presentation_wireframes import wireframe_catalog
+        result.update(wireframe_catalog(record["id"]))
+    elif kind == "palette":
+        from presentation_palette import describe_palette
+        result.update(describe_palette(identifier))
+        result.update(id=record["id"], palette_id=identifier)
+    elif kind == "primitive":
         from presentation_svg import scene_contracts
         result["contract"] = scene_contracts()[identifier]
     elif kind == "chart":

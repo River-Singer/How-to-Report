@@ -201,14 +201,13 @@ Layout为`source-house-03`，原型为`templates/prototypes/source-house-03.svg`
 | section_name | 0 | 24 | caption | [48, 684, 307.84000000000003, 24] |
 | source | 0 | 64 | caption | [379.52000000000004, 684, 734.08, 24] |
 | page_number | 0 | 12 | caption | [1137.28, 684, 94.72, 24] |
-| charts.chart_130.title | 1 | 24 | diagramMicro | [206.5577, 533.6392, 284.621755, 20] |
-| charts.chart_130.axis_caption | 0 | 28 | diagramMicro | [544.0518, 533.6392, 180, 20] |
+| charts.chart_130.axis_caption | 0 | 28 | diagramMicro | [544.0518, 565.6392, 180, 20] |
 | charts.chart_130.chart_ticks.0 | 1 | 16 | diagramMicro | [206.5577, 616.0, 36, 20] |
-| charts.chart_130.chart_ticks.1 | 1 | 16 | diagramMicro | [206.5577, 549.6392, 36, 20] |
+| charts.chart_130.chart_ticks.1 | 1 | 16 | diagramMicro | [206.5577, 581.6392, 36, 20] |
 | charts.chart_130.categories.0 | 1 | 24 | diagramMicro | [252.5577, 628.0, 145.83136666666667, 20] |
 | charts.chart_130.categories.1 | 1 | 24 | diagramMicro | [406.3890666666667, 628.0, 145.83136666666667, 20] |
 | charts.chart_130.categories.2 | 1 | 24 | diagramMicro | [560.2204333333334, 628.0, 145.83136666666667, 20] |
-| charts.chart_130.series.0.name | 0 | 16 | diagramMicro | [248.5577, 553.6392, 140.74705, 20] |
+| charts.chart_130.title | 0 | 100 | caption | [206.5577, 533.6392, 517.4941, 32] |
 | nodes.shape_7 | 1 | 608 | diagramCompact | [201.2214, 122.6033, 961.9843, 71.3363] |
 | nodes.shape_11 | 1 | 66 | compactBody | [388.2986, 206.4837, 595.4267, 32.9259] |
 | nodes.shape_16 | 1 | 96 | compactBody | [115.6826, 205.0477, 79.5724, 334.6508] |
@@ -1309,6 +1308,7 @@ Layout为`source-house-29`，原型为`templates/prototypes/source-house-29.svg`
 | nodes.shape_593 | 1 | 22 | diagramCompact | [1000.763, 194.9802, 74.7783, 42.2624] |
 | nodes.shape_594 | 1 | 22 | diagramCompact | [1090.8126, 194.9802, 74.7783, 42.2624] |
 | nodes.shape_128 | 1 | 34 | compactBody | [477.9207, 138.1806, 307.1159, 32.6168] |
+
 ## 使用步骤
 
 1. 先确认材料确有本页型所表达的关系，选择`family=source-house`及兼容variant。
@@ -1361,4 +1361,4 @@ Layout为`source-house-29`，原型为`templates/prototypes/source-house-29.svg`
 
 来源为房子图战略图.pptx，逐页结构见variants与来源索引。原始文件指纹及资产处理见asset-provenance.json。当前原型完成结构生成与文本测量，实际渲染和原生编辑范围以交付检查记录为准。
 
-catalog指纹为`cc7198ecfbb752c51c3c29c3383856c9425ecea2d5c13b64fbdf3781b300818d`，tokens指纹为`2bb967b3a61bf7a4072665f712f39ac49458d22ebe9407f269236c21adc366f3`，参数schema指纹为`6981096e740f47c827294403dd132d6609fd537f46b15e8164c4b630b9822a61`。
+catalog指纹为`cc7198ecfbb752c51c3c29c3383856c9425ecea2d5c13b64fbdf3781b300818d`，tokens指纹为`c1ae82b9fe1c07cfd7cf7186f2339d2ec7fbcd2099281011f5c70350274b967b`，参数schema指纹为`6981096e740f47c827294403dd132d6609fd537f46b15e8164c4b630b9822a61`。

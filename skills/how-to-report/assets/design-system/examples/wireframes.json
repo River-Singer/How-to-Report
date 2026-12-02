@@ -1,0 +1,80 @@
+{
+  "wireframe_request_version": "0.1",
+  "project_id": "wireframe-example",
+  "revision": 1,
+  "brief": {
+    "synthetic": true
+  },
+  "sources": [],
+  "facts": {},
+  "pages": [
+    {
+      "id": "page-1",
+      "wireframe": "wireframe.parallel-band",
+      "bindings": {
+        "heading": {
+          "id": "page-1-heading",
+          "element": {
+            "type": "text",
+            "role": "title",
+            "text": "并列分组与共同限定"
+          }
+        },
+        "left": {
+          "id": "page-1-left",
+          "element": {
+            "type": "text",
+            "role": "body",
+            "text": "合成结构示例：请替换为有依据的内容与适用条件。"
+          }
+        },
+        "right": {
+          "id": "page-1-right",
+          "element": {
+            "type": "text",
+            "role": "body",
+            "text": "合成结构示例：请替换为有依据的内容与适用条件。"
+          }
+        },
+        "scope": {
+          "id": "page-1-scope",
+          "element": {
+            "type": "text",
+            "role": "body",
+            "text": "合成结构示例：请替换为有依据的内容与适用条件。"
+          }
+        }
+      }
+    },
+    {
+      "id": "page-2",
+      "wireframe": "wireframe.main-context",
+      "bindings": {
+        "heading": {
+          "id": "page-2-heading",
+          "element": {
+            "type": "text",
+            "role": "title",
+            "text": "主体与上下文"
+          }
+        },
+        "main": {
+          "id": "page-2-main",
+          "element": {
+            "type": "text",
+            "role": "body",
+            "text": "合成结构示例：请替换为有依据的内容与适用条件。"
+          }
+        },
+        "context": {
+          "id": "page-2-context",
+          "element": {
+            "type": "text",
+            "role": "body",
+            "text": "合成结构示例：请替换为有依据的内容与适用条件。"
+          }
+        }
+      }
+    }
+  ]
+}

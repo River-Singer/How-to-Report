@@ -7,7 +7,6 @@ after source content changes; every result records the complete source input.
 from __future__ import annotations
 
 import copy
-from datetime import date
 import hashlib
 import json
 from pathlib import Path
@@ -85,6 +84,11 @@ def template_design_catalog(identifier=None, *, template_root=DEFAULT_TEMPLATE):
             if fid == "gantt":
                 record["content_schema"]["properties"]["tasks"]["minItems"] = 0
                 record["empty_state"] = "Empty tasks render only the supplied date axis; original template schema still requires one task."
+                record["time_scale"] = "actual inclusive calendar dates; automatic day/ISO-week/month/quarter labels measured at final parent width"
+                record["geometry"] = "three template columns with shared plot frame, measured task rows and solid duration bars; no source PPT pixel replay"
+                record["intrinsic"] = "template-gantt body measured at actual allocated width; font/content changes remeasure rows and axis"
+                record["date_format_scope"] = "legacy parameter template only; derived design always uses complete calendar labels"
+                record["owner_column"] = "retained when show_owner=false; text hidden without changing template topology"
             records.append(record)
     if identifier is None:
         return records
@@ -423,39 +427,26 @@ class _Page:
 
     def gantt(self):
         c, cfg = self.content, self.config
-        start, end = date.fromisoformat(c["start"]).toordinal(), date.fromisoformat(c["end"]).toordinal() + 1
-        total, periods = end - start, self.variant["periods"]
-        # Period markers and task bars share precisely the same day-weighted tracks.
-        boundaries = [start + total * i // periods for i in range(periods)] + [end]
-        labels, last = [], None
-        fmt = cfg["date_format"] if cfg["date_format"] != "%m" else "%m/%d"
-        for i, day in enumerate(boundaries[:-1]):
-            label = date.fromordinal(day).strftime(fmt)
-            display = "" if label == last else label
-            labels.append(self.text(f"period_labels.{i}", display))
-            last = label
-        axis = _grid(self.ident("date-axis"), labels, [b-a for a,b in zip(boundaries,boundaries[1:])], gap=0)
-        period = self.text("period_range", c["start"] + "\n" + c["end"])
-        rows = [_grid(self.ident("gantt-header"), [period, axis, self.text("owner-header", "")], [3, 10, 2], gap=16)]
+        identifier = self.ident("gantt")
+        for key in ("start", "end"):
+            self.mappings.append({"source_field": key, "value": c[key], "after_id": identifier + "--period-range"})
         for i, task in enumerate(c["tasks"]):
-            path = f"tasks.{i}"
-            a, b = date.fromisoformat(task["start"]).toordinal(), date.fromisoformat(task["end"]).toordinal()+1
-            segments, weights = [], []
-            for suffix, length, fill in (("before", a-start, "none"), ("duration", b-a, self.color(i)), ("after", end-b, "none")):
-                if length:
-                    segments.append({"id": self.ident(path + "-" + suffix), "type": "leaf", "height": 24,
-                        "element": {"type": "shape", "shape": "rect", "fill": fill, "stroke": "none", "role": "decoration"}})
-                    weights.append(length)
-            bar = _grid(self.ident(path + "-bar"), segments, weights, gap=0)
-            progress = "" if task.get("progress") is None or not cfg["show_progress"] else f"{task['progress']:g}%"
-            lane = _column(self.ident(path + "-lane"), [bar, self.text(path + ".progress", progress)], gap=8)
-            owner = task.get("owner", "") if cfg["show_owner"] else ""
-            rows.append(self.rail(path + "-row", [_grid(self.ident(path + "-task"), [self.text(path + ".name", task["name"]), lane,
-                self.text(path + ".owner", owner)], [3, 10, 2], gap=16)], i, "rule"))
-        return _column(self.ident("gantt"), rows, gap=16)
+            for key in ("name", "owner", "progress"):
+                visible = key == "name" or (key == "owner" and cfg["show_owner"]) or (key == "progress" and cfg["show_progress"] and task.get(key) is not None)
+                if visible and key in task:
+                    self.mappings.append({"source_field": f"tasks.{i}.{key}", "value": copy.deepcopy(task[key]),
+                                          "after_id": identifier + f"--tasks-{i}-{key}"})
+            self.relationships.append({"from": f"tasks.{i}.start", "to": f"tasks.{i}.end",
+                                       "relation": "inclusive-date-duration", "encoding": "shared calendar plot and solid duration bar"})
+        self.dormant.append("date_format (legacy fixed-period template only; derived design uses complete calendar labels)")
+        leaf = {"id": identifier, "type": "leaf", "sizing": "intrinsic", "element": {
+            "type": "component", "component": "template-gantt", "variant": "annual-12" if self.variant["periods"] == 12 else "halfyear-6",
+            "start": c["start"], "end": c["end"], "tasks": copy.deepcopy(c["tasks"]),
+            "show_owner": cfg["show_owner"], "show_progress": cfg["show_progress"], "role": cfg["body_role"]}}
+        return _column(self.ident("gantt-body"), [leaf], gap=0)
 
 
-def instantiate_template_design(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, profile="report-14pt", asset_root=None):
+def instantiate_template_design(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, profile="report-14pt", asset_root=None, source_root=None):
     """Validate original contracts, derive persistent layouts and preflight them.
 
     Nonempty package icons are staged byte-for-byte under asset_root, without
@@ -474,7 +465,12 @@ def instantiate_template_design(request, *, template_root=DEFAULT_TEMPLATE, toke
             "brief": copy.deepcopy(request.get("brief", {})), "facts": copy.deepcopy(request.get("facts", {})),
             "sources": copy.deepcopy(request.get("sources", [])), "pages": []}
         author["brief"]["design_profile"] = profile_identity(profile)
-        author["brief"].setdefault("palette_id", "report-default")
+        author["brief"].setdefault("palette_id", "classic")
+        # Verify adopted evidence before staging any icon or other derived asset.
+        # The source root is independent of the output assets directory.
+        validate_document(author)
+        from presentation_sources import SourceSnapshot
+        source_snapshot = SourceSnapshot(author, source_root)
         palette = describe_palette(author["brief"]["palette_id"])
         facts = evaluate_facts(author)
         usage = []
@@ -528,7 +524,9 @@ def instantiate_template_design(request, *, template_root=DEFAULT_TEMPLATE, toke
         author["brief"]["template_design_usage"] = usage
         validate_document(author)
         from presentation_preflight import preflight_document
-        report["preflight"] = preflight_document(author, template_root=template_root, tokens=tokens, asset_root=asset_root)
+        report["preflight"] = preflight_document(author, template_root=template_root, tokens=tokens,
+                                                 asset_root=asset_root, source_root=source_root)
+        source_snapshot.stable()
         report["valid"] = report["preflight"]["valid"]
         if not report["valid"]:
             raise TemplateDesignError("derived design exceeds a measured geometry or rendering constraint", report)
@@ -567,7 +565,7 @@ def instantiate_template_design_block(request, *, template_root=DEFAULT_TEMPLATE
             catalog = copy.deepcopy(catalog)
             catalog["families"][fid]["content_schema"]["properties"]["tasks"]["minItems"] = 0
         normalized = validate_template(parameters, catalog, root)["pages"][0]
-        palette_id = request.get("brief", {}).get("palette_id", "report-default")
+        palette_id = request.get("brief", {}).get("palette_id", "classic")
         builder = _Page({"id": identifier}, normalized["content"] if fid == "gantt" else content,
             normalized["config"], catalog["families"][fid]["variants"][vid], describe_palette(palette_id)["categorical"], asset_root, root)
         body = builder.body(fid, vid)

@@ -36,10 +36,10 @@ def _tree_identity(root):
 def _compiler_identity():
     names=("presentation_compiler.py","presentation_composition.py","presentation_spatial.py","presentation_svg.py","presentation_document.py","presentation_typography.py",
            "report_ppt.py","report_ppt_layouts.py","report_ppt_source.py",
-           "presentation_library.py","presentation_recipes.py","presentation_visual_recipes.py","presentation_layout.py","presentation_topology.py","presentation_cycle_arrows.py","presentation_chart_assets.py","presentation_palette.py",
-           "presentation_content_diagnostics.py","presentation_text_profile.py","presentation_preflight.py","presentation_grid_planner.py",
+           "presentation_library.py","presentation_assets.py","presentation_icons.py","ppt_runtime.py","presentation_recipes.py","presentation_visual_recipes.py","presentation_layout.py","presentation_topology.py","presentation_cycle_arrows.py","presentation_chart_assets.py","presentation_palette.py",
+           "presentation_content_diagnostics.py","presentation_text_profile.py","presentation_preflight.py","presentation_grid_planner.py","presentation_wireframes.py",
            "presentation_designs.py","presentation_template_designs.py","presentation_source_designs.py",
-           "presentation_sources.py","presentation_registration.py","report_versions.py","report_run.py","presentation_pagination.py","presentation_measurement.py","presentation_selection.py","presentation_layout_quality.py")
+           "presentation_sources.py","presentation_message_contract.py","presentation_visual_assets.py","svg_asset_validator.py","presentation_chart_chrome.py","presentation_tables.py","presentation_table_axis.py","presentation_template_gantt.py","presentation_registration.py","report_versions.py","report_run.py","presentation_pagination.py","presentation_measurement.py","presentation_selection.py","presentation_layout_quality.py")
     directory=Path(__file__).resolve().parent
     result = {name:hashlib.sha256((directory/name).read_bytes()).hexdigest() for name in names}
     for name in ("run_store.py", "validate_run.py", "discovery_graph.py", "write_boundary.py"):
@@ -130,6 +130,8 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         raise TemplateInputError("geometry_policy must be computed or legacy-replay")
     validate_document(data)
     source_snapshot = SourceSnapshot(data, source_root or (source.parent if source else None), source)
+    from presentation_wireframes import validate_source_refs, observe_wireframe_page
+    validate_source_refs(data, snapshot=source_snapshot)
     from presentation_library import resolve_profile_tokens
     tokens = resolve_profile_tokens(data, tokens)
     profile_snapshot = None
@@ -148,9 +150,15 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
     if profile_snapshot is not None and fingerprint(values) != fingerprint(json.loads(profile_snapshot.decode("utf-8"))):
         raise TemplateInputError("loaded tokens differ from declared profile snapshot")
     facts = evaluate_facts(data)
+    from presentation_message_contract import resolve_message_contract, observe_message_page, project_message_architecture
+    message_contract = resolve_message_contract(data, source_snapshot, facts)
+    message_receipts = {}
+    wireframe_receipts = {}
     if not data["pages"]:
         raise TemplateInputError("pages: provide at least one page")
     assets_root = asset_root or (source.parent if source else None)
+    from presentation_visual_assets import VisualAssetSnapshot
+    visual_snapshot = VisualAssetSnapshot(data, assets_root)
     rendered=[]
     content_diagnostics = []
     layout_results = {}
@@ -241,14 +249,19 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             if kind == "layout":
                 from presentation_layout import lower_layout_page
                 scene, report = lower_layout_page(page, facts, canvas, values)
+                if "wireframe_source" in page:
+                    report["wireframe"] = observe_wireframe_page(page, report)
+                    wireframe_receipts[page["id"]] = report["wireframe"]
                 layout_results[page["id"]] = (scene, report)
             expanded=expand_page(scene,facts,canvas, values)
             if kind == "layout":
                 layout_results[page["id"]] = (expanded, report)
             elif page["id"] in layout_results:
                 layout_results[page["id"]] = (expanded, layout_results[page["id"]][1])
-            renderer=SceneRenderer(expanded,values,assets_root,resolve_text,resolve_value,facts)
+            renderer=SceneRenderer(expanded,values,assets_root,resolve_text,resolve_value,facts, visual_assets=visual_snapshot)
             svg,mapping,assets=renderer.render()
+            if kind == "layout" and any("table" in m for m in mapping):
+                report["tables"] = [copy.deepcopy(m["table"]) for m in mapping if "table" in m]
             counts = Counter()
             pending = list(scene.get("elements", []))
             while pending:
@@ -302,7 +315,13 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         layout_report = layout_results.get(page["id"], (None, None))[1]
         content_diagnostics.append(analyze_page(page, expanded, values, facts,
                                                layout_report=layout_report, rendered_svg=svg))
+        content_diagnostics[-1]["visual_assets"] = [u for u in visual_snapshot.uses if u["page_id"] == page["id"]]
+        content_diagnostics[-1]["tables"] = [copy.deepcopy(m["table"]) for m in mapping if "table" in m]
+        observed_messages = observe_message_page(page, message_contract, expanded, mapping, svg, content_diagnostics[-1])
+        if observed_messages is not None:
+            message_receipts[page["id"]] = observed_messages
         rendered.append((page,svg,mapping,assets))
+    message_architecture = project_message_architecture(message_contract, content_diagnostics)
     asset_usage = {"scene_pages": kind_counts["scene"], "template_pages": kind_counts["template"],
                    "families": dict(sorted(family_counts.items())), "variants": dict(sorted(variant_counts.items())),
                    "components": dict(sorted(component_counts.items())),
@@ -332,6 +351,10 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                 target.write_bytes(payload)
             page_receipt = {"id":page["id"],**page_usage[page["id"]],"svg":f"svg_output/{stem}.svg",
                 "svg_sha256":hashlib.sha256(svg.encode()).hexdigest(),"objects":mapping}
+            if page["id"] in wireframe_receipts:
+                page_receipt["wireframe"] = wireframe_receipts[page["id"]]
+            if page["id"] in message_receipts:
+                page_receipt["message_objects"] = message_receipts[page["id"]]
             if page["id"] in layout_results:
                 scene, report = layout_results[page["id"]]
                 (temporary / "layout").mkdir(exist_ok=True)
@@ -364,6 +387,9 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             "input_sha256": fingerprint(data), "tokens_sha256": fingerprint(values), "geometry_policy": geometry_policy,
             "semantic_quality": "not_assessed", "audience": "author and reviewer only; never slide content",
             "review_required": any(p["review_required"] for p in content_diagnostics), "pages": content_diagnostics}
+        if message_architecture is not None:
+            diagnostics_payload["message_architecture"] = message_architecture
+            diagnostics_payload["review_required"] = True
         _write_json(temporary/"content-diagnostics.json", diagnostics_payload)
         runtime_identity=read_json(ENGINE/"provenance.json")
         receipt={"schema_version":"0.1","project_id":data["project_id"],"revision":data["revision"],
@@ -372,6 +398,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             "template_tree_sha256":template_hash,"measurement":"runtime DrawingML estimator",
             "compiler_files":compiler_identity,
             "source_bindings":source_snapshot.receipt, "production_inputs":registrations,
+            "visual_assets":visual_snapshot.receipt(),
             "geometry_policy": geometry_policy,
             "palette_id": palette_id,
             "content_diagnostics": {"ref": "content-diagnostics.json", "sha256": hashlib.sha256((temporary/"content-diagnostics.json").read_bytes()).hexdigest(),
@@ -390,12 +417,60 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         if current_runtime != runtime_hash or current_template != template_hash or current_compiler != compiler_identity:
             raise TemplateInputError("compiler, runtime or template dependencies changed during compilation")
         source_snapshot.stable()
+        visual_snapshot.stable()
         final_registration_scope = (_IdentityScope(root, compiler_files=current_compiler, template_hash=current_template)
                                     if has_registered_pages else None)
         stable_registrations(registrations, root, _scope=final_registration_scope)
         # rename refuses a target created by a concurrent writer.
         temporary.rename(output)
         return receipt
+    finally:
+        if temporary.exists():
+            shutil.rmtree(temporary)
+
+
+def preview_visual_assets(document, output, asset_root=None, asset_ids=None):
+    """Validate/preview explicit local assets and publish one new directory."""
+    from presentation_document import validate_document
+    from presentation_visual_assets import VisualAssetSnapshot
+    from ppt_runtime import _runtime_fingerprint
+    source = Path(document).absolute()
+    from presentation_sources import _path
+    source = _path(str(source), None)
+    raw = source.read_bytes()
+    data = json.loads(raw.decode("utf-8"))
+    validate_document(data)
+    output = external_target(output)
+    if output.exists():
+        raise TemplateInputError(f"output already exists: {output}")
+    compiler_before, runtime_before = _compiler_identity(), _runtime_fingerprint()
+    snapshot = VisualAssetSnapshot(data, asset_root or source.parent)
+    selected = list(snapshot.items) if asset_ids is None else asset_ids
+    if not isinstance(selected, (list, tuple)) or not selected or any(not isinstance(v, str) or not v for v in selected) or len(selected) != len(set(selected)):
+        raise ValueError("visual-validate needs nonempty distinct asset IDs")
+    files = {}
+    for identifier in selected:
+        prepared = snapshot.prepare(identifier)
+        for name, payload in prepared["files"].items():
+            if name in files and files[name] != payload:
+                raise ValueError("visual preview resource collision")
+            files[name] = payload
+    report = {"version":"0.1", "operation":"visual-validate", "author_sha256":hashlib.sha256(raw).hexdigest(),
+              "assets":snapshot.receipt(), "compiler_files":compiler_before, "runtime_sha256":runtime_before,
+              "bound_to_pages":False, "target_powerpoint":"not_run"}
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temporary = Path(tempfile.mkdtemp(prefix=".visual-preview-", dir=output.parent))
+    try:
+        for name, payload in files.items():
+            target = temporary / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(payload)
+        _write_json(temporary / "visual-assets.json", report)
+        snapshot.stable()
+        if source.read_bytes() != raw or _compiler_identity() != compiler_before or _runtime_fingerprint() != runtime_before:
+            raise ValueError("visual preview dependencies changed before publication")
+        temporary.rename(output)
+        return report
     finally:
         if temporary.exists():
             shutil.rmtree(temporary)

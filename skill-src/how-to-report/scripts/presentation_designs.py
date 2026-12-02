@@ -22,7 +22,7 @@ def design_catalog(identifier=None, *, template_root=DEFAULT_TEMPLATE):
             "derivation_method": "measured-layout", "presentation_role": "derived-template-design",
             "compiler_ref": "scripts/presentation_template_designs.py",
             "schema_scope": "inline-on-describe", "preview_refs": [],
-            "style_scope": "report-default + report-14pt; solid fills only",
+            "style_scope": "classic + report-14pt; solid fills only",
             "status_scope": "callable derived layout; per-page visual acceptance is separate",
             "source_relation": "derived version of source_id; original remains separately callable",
             "limitations": copy.deepcopy(item["unsupported"]),
@@ -38,13 +38,13 @@ def design_catalog(identifier=None, *, template_root=DEFAULT_TEMPLATE):
             "compiler_ref": "scripts/presentation_source_designs.py", "schema_scope": "inline-on-describe",
             "preview_refs": [], "content_schema": copy.deepcopy(family["content_schema"]),
             "fields_contract": copy.deepcopy(variant["fields"]),
-            "style_scope": "report-default + report-14pt; solid fills only; reviewed vector replacement policy",
+            "style_scope": "classic + report-14pt; solid fills only; reviewed vector replacement policy",
             "status_scope": "callable source-anchor derivation; fixed topology, not semantic reflow or visual acceptance",
             "source_relation": "derived version of source_id; original remains separately callable",
             "compile_contract": "design-compose --output-template NEW_TEMPLATE -> ordinary author; build with global --template NEW_TEMPLATE",
             "limitations": [item["limits"], "Content changes require re-derivation; existing template copies do not remeasure their source fields.",
                             "Long labels may fail source capacity; no automatic text rewriting or font shrinking."],
-            "example": {"design_request_version": "0.1", "project_id": "source-design-example", "brief": {"synthetic": True, "palette_id": "report-default"},
+            "example": {"design_request_version": "0.1", "project_id": "source-design-example", "brief": {"synthetic": True, "palette_id": "classic"},
                         "pages": [{"id": "source-example", "design": item["id"], "content": copy.deepcopy(variant["prototype_content"])}]},
             "recompose": "Rerun design-compose into a new template copy after content changes, then build with that copy."})
     for record in records:
@@ -88,7 +88,7 @@ def compose_design_block(request, *, template_root=DEFAULT_TEMPLATE, tokens=None
 
 
 def compose_design_document(request, *, template_root=DEFAULT_TEMPLATE, output_template=None,
-                            tokens=None, profile="report-14pt", asset_root=None):
+                            tokens=None, profile="report-14pt", asset_root=None, source_root=None):
     """Return a normal persistent author and the real derivation/preflight report."""
     from presentation_template_designs import instantiate_template_design
     from presentation_document import evaluate_facts, resolve_value, validate_document
@@ -132,14 +132,19 @@ def compose_design_document(request, *, template_root=DEFAULT_TEMPLATE, output_t
               "brief": copy.deepcopy(request.get("brief", {})), "sources": copy.deepcopy(request.get("sources", [])),
               "facts": copy.deepcopy(request.get("facts", {})), "pages": []}
     author["brief"]["design_profile"] = profile_identity(profile)
-    author["brief"].setdefault("palette_id", "report-default")
+    author["brief"].setdefault("palette_id", "classic")
+    # Source-anchor derivation writes a separate template. Invalid evidence must
+    # be rejected before that write, not only by the final geometry preflight.
+    validate_document(author)
+    from presentation_sources import SourceSnapshot
+    source_snapshot = SourceSnapshot(author, source_root)
     facts = evaluate_facts(author)
     report = {"design_version": "0.1", "valid": False, "pages": [], "methods": {}, "visual_acceptance": "not_assessed"}
     pages_by_id = {}
     if measured:
         adapted = {**request, "pages": [page for page, _ in measured]}
         derived, detail = instantiate_template_design(adapted, template_root=template_root, tokens=tokens,
-                                                      profile=profile, asset_root=asset_root)
+                                                      profile=profile, asset_root=asset_root, source_root=source_root)
         pages_by_id.update((page["id"], page) for page in derived["pages"])
         report["methods"]["measured-layout"] = detail
         report["pages"].extend(detail["pages"])
@@ -176,7 +181,9 @@ def compose_design_document(request, *, template_root=DEFAULT_TEMPLATE, output_t
         "source_id": "template." + page["design"].split(".", 1)[1]} for page in request["pages"]]
     validate_document(author)
     from presentation_preflight import preflight_document
-    report["preflight"] = preflight_document(author, template_root=build_template, tokens=tokens, asset_root=asset_root)
+    report["preflight"] = preflight_document(author, template_root=build_template, tokens=tokens,
+                                             asset_root=asset_root, source_root=source_root)
+    source_snapshot.stable()
     report["valid"] = report["preflight"]["valid"]
     if not report["valid"]:
         from presentation_template_designs import TemplateDesignError

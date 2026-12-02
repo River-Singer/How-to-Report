@@ -27,7 +27,7 @@ description: 从真实处境和材料澄清目标、形成有依据的判断并�
 
 ## 难点出现时再读专题
 
-PPT在内容路线明确后先完成[制作前设计评估](references/ppt-design-preflight.md)，以页任务、关系、素材和必要数据分析决定表达，通过[组件库与Storybook](references/ppt-storybook.md)查询真实规格与预览，确定栅格读序、文字角色与容量预算。所有新增绘图与布局由engine负责；先测排，再成图并读取实际内容占用诊断。按[数据表示选择](references/ppt-data-display.md)先判听众任务：解释变化、差异、分布或状态用适配图表；名单和明细供查阅核对时用表格，不要求先穷尽图库。混合任务用主图解释加必要明细，不重复堆数，也不为孤立数字强造单值柱。AI不临时生成自由SVG、手填形状坐标或编写PPT绘制脚本补缺。按[制作方法](references/ppt-production.md)可将实际查看的源图放入computed容器，或在授权下为缺图设置明显矩形占位并说明建议图片；确需新原生能力时才扩展engine并验证后调用。
+PPT在内容路线明确后先完成[制作前设计评估](references/ppt-design-preflight.md)，以页任务、关系、素材和必要数据分析决定表达，通过[组件库与Storybook](references/ppt-storybook.md)查询真实规格与预览，确定栅格读序、文字角色与容量预算。页面布局、真实图表与可审计关系图由engine计算；局部icon/illustration沿[受控SVG资产](references/svg-asset-pipeline.md)校验并放入computed图片容器。先测排，再成图并读取实际内容占用诊断。按[数据表示选择](references/ppt-data-display.md)先判听众任务：解释变化、差异、分布或状态用适配图表；名单和明细供查阅核对时用表格，不要求先穷尽图库。混合任务用主图解释加必要明细，不重复堆数，也不为孤立数字强造单值柱。AI不以整页自由SVG、手填最终形状坐标或临时PPT绘制脚本绕过engine。按[制作方法](references/ppt-production.md)可将实际查看的源图放入computed容器，或在授权下为缺图设置明显矩形占位并说明建议图片；确需新原生能力时才扩展engine并验证后调用。
 
 | 当前难点 | 资源 |
 |---|---|
@@ -45,7 +45,7 @@ PPT在内容路线明确后先完成[制作前设计评估](references/ppt-desig
 | 材料交接、续接或版本追溯 | [最小证据](references/evidence-handoff.md)、[生成Run](references/report-run.md)、[版本操作](references/version-lifecycle.md) |
 | 请求制作 PPT、确认内容后继续制作，或制作中需要回改内容 | [PPT 交接](references/ppt-handoff.md)，承接当前稿、来源、属性级确认及实际制作状态 |
 | PPT需要模板、组件及推荐组合发现、跨页数字联动或持续局部修改 | [组件系统](references/ppt-component-system.md)通过library发现、compose调用3个受约束组合，查看slot、profile及样例。自由编排与版本化修改沿[作者工程](references/ppt-engine.md) |
-| PPT需要判断图表或明细表、比较图种或查数据表达条件 | 先读[听众任务与表示选择](references/ppt-data-display.md)，再读[图表使用场景手册](references/ppt-chart-usage.md)及[68种注册图表](assets/design-system/chart-assets/README.md)：先用chart-assets读取当前数据合同、算法限制及可编辑等级，再由chart-build计算；既有5种原生Chart入口按兼容合同使用 |
+| PPT需要判断图表或明细表、比较图种或查数据表达条件 | 先读[听众任务与表示选择](references/ppt-data-display.md)，再读[图表使用场景手册](references/ppt-chart-usage.md)：从已有图表设计与组合选择主图、解释和口径的位置；专用图种查[68种注册图表](assets/design-system/chart-assets/README.md)的真实合同，再进入计算布局。chart-build是独立图预览入口，不能代替报表模板选型 |
 | PPT需要选择主次比例、双栏/三栏、重复小图或统一对齐线 | [栅格设计选择](references/ppt-grid-design.md)及[16种模式详解](references/ppt-grid-patterns.md)：优先查library的grid-pattern/recipe，读取合同后用JSON grid-compose声明完整内容、语义分组与合法候选；7种已注册模式由引擎测量选择，其余是指导。无需手拼尺寸或写Python；不强制所有页套同一模式，实例化不代表审美通过 |
 | 同一页需要多个模板模块与图表组合 | [计算派生设计与同页组合](references/ppt-template-designs.md)：查询template-design，使用design-block产出普通内容子树，再送入grid-compose与注册图表/图标/组件混排；不把整页模板缩成缩略图，实际父宽下测量后再build |
 | 需要在完整内容不变时尝试全稿合页/分页 | [有序计算分页](references/ppt-pagination.md)：声明合法merge_regions与保留约束后调用paginate，保留预算及最优范围；合页后重新审阅整篇叙事 |
@@ -62,7 +62,9 @@ PPT在内容路线明确后先完成[制作前设计评估](references/ppt-desig
 
 选型默认使用`--scenario daily-report`的公开偏好，复杂大拓扑在日常汇报中低优先；明确架构或营销任务才选择相应场景。该优先级已进入library/designs/query与Storybook，不是学习得到的审美分或自动语义判断。撤下模板按当前policy从可选资产中删除，不能因历史图册仍有旧图而继续调用。
 
-新稿和美化派生模板统一使用本项目tokens覆盖设计样式，禁止渐变填充；文字、图形、图表及背景沿同一主题角色生成，不保留源模板的配色作为美化稿默认值。具体范围见[色彩标准](references/ppt-color-standard.md#颜色角色与优先级)。
+计算生成的新稿和美化派生模板统一使用本项目tokens覆盖设计样式，禁止渐变填充；文字、图形、图表及背景沿同一主题角色生成，不保留源模板的配色作为美化稿默认值。用户提供的四张规范图定义Classic颜色、字体、线条和间距等视觉规则，报表与甘特的结构继续复用合适的既有模板或计算派生设计；tokens不另造一套版式。引擎在实际父容器中测量内容并计算几何，底层chart/table原语与模板成页分别验证。具体范围见[色彩标准](references/ppt-color-standard.md#颜色角色与优先级)和[计算派生设计](references/ppt-template-designs.md)。
+
+用户已指定原商务蓝第250页年度甘特为优先查看的源模板：`native:business-blue:p0250:page`。该精确ID随包可用，优先级来自明确偏好，尽量保留原蓝色、表格和形状样式；不把09a/09b参数设计称为这张原图。按[原生取用合同](references/ppt-storybook.md#浏览与取用)核实原页、槽位和调用方式。此页`automatic_reflow=false`，支持原样提取及受限文本替换；任务、日期或进度变化需要计算重排时，仍用具备该能力的design和正常computed入口，偏好不赋予未实现的能力。
 
 原样重建沿原生配置路径保留源坐标、样式及继承关系，源渐变也保留。该路径的可编辑配置与重建验收按其实际证据说明，不代表已经从任意原稿推导出可增删节点的动态布局规则。
 
