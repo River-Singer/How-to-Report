@@ -190,7 +190,7 @@ python scripts/report_engine.py build --input author.json --output project --geo
 
 ## 执行与能力边界
 
-所有位置与尺寸由现有布局树、参数模板或可重放recipe计算。正常先查library中的grid-pattern/recipe和组件合同，再用JSON请求实例化、computed build、读当前布局/内容诊断并看目标PowerPoint成图。只有上方列明的7个 `grid.Gxx` 是可执行ID，不能把其余编号直接传CLI。文字量、连线和素材变化都要重测；没有新增接口的选型建议不能写成已实现字段。
+所有位置与尺寸由现有布局树、参数模板或可重放recipe计算。确定页内要表达的关系和所用设计后，查父级grid-pattern合同，带完整设计块或原创内容提交JSON请求，再computed build、读布局/内容诊断并看目标PowerPoint成图。只有上方列明的7个 `grid.Gxx` 是可执行ID，不能把其余编号直接传CLI。文字量、连线和素材变化都要重测；没有新增接口的选型建议不能写成已实现字段。
 
 当前没有通用跨栏自动续排、keep-with-next/孤行控制、row_span/subgrid或任意连接线避障。显式列Grid的column_span、比例轨道、分组及显式段落可通过现有容器声明；column_span不与auto_fit混用，图内不可测部分保留未知。容量通过不证明叙事或审美；合页/拆页/改序后按最终读序复验理解关系。
 

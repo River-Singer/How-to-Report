@@ -6,7 +6,7 @@
 
 当前可用目录按[撤下与替换策略](../assets/design-system/source-designs.json)实时过滤；2026-11-18用户累计删除33项后为42项参数设计与95项源锚点设计，共137个来源。被删除项的样式和配置只留在项目外备份；包内不保留可选旧原型或预览，原ID作为tombstone明确报撤下。历史128页图册不能作为当前可选目录。保留原结构档案与其派生版本不能重复计为独立设计。
 
-`library`、`designs`及`query`支持`--scenario daily-report|architecture|marketing`，默认daily-report。日常汇报降低复杂大拓扑的优先级；明确架构/营销场景提升匹配关系。字段数至少8或拓扑族声明容量至少4是公开的复杂度代理，不推测连接数或学习审美分。目录按可执行性、公开场景偏好与稳定ID排列，旧query的词法证据仍单列；显式active ID始终可调用。Storybook提供相同场景选择，原结构档案默认不混入新稿推荐，仍可追溯。场景偏好与实际布局测量是不同判断。
+`library`、`designs`及`query`支持`--scenario daily-report|architecture|marketing`，默认daily-report。日常汇报降低复杂大拓扑的优先级；明确架构/营销场景提升匹配关系。字段数至少8或拓扑族声明容量至少4是公开的复杂度代理，不推测连接数或学习审美分。library 按可执行性、公开场景偏好排序，同级的不同类型轮流展示，各类型内按 ID 稳定排列，旧query的词法证据仍单列；显式active ID始终可调用。Storybook提供相同场景选择，原结构档案默认不混入新稿推荐，仍可追溯。场景偏好与实际布局测量是不同判断。
 
 先用 `library --kind template-design` 或 `designs` 查询，describe 读取该 ID 的 `content_schema`、`capacity`、`example`、`block_example` 和限制。完整内容仍使用原模板的字段；超容量、实际宽度放不下、缺少图片或事实引用无效都会报错，不删内容或缩字。原始 prototype 保留占位符只是接口示例，不是设计质量或实际业务密度已验收。
 
@@ -40,4 +40,4 @@
 
 普通作者中的文字叶子变化会在 computed build 时重新测量。若修改原字段的条数、日期、关系或设计选型，重新运行 design-compose/design-block，再运行 grid-compose；`template_design_source` 是来源快照，不是 build 时自动重写布局树的编辑入口。事实引用必须同时保留在父作者或 grid 请求的 `facts` 中。多块组合只在声明的合法分组和有限布局候选内寻找可读容量，不声称全局最少页数或自动审美通过。
 
-成功构建的`template_design_sources`保留页/模块来源，逐页及总`template_designs`分别计数，不按源区域内每个文字重复计数。`paginate --input REQUEST --output AUTHOR --report REPORT`只在明确merge_regions和预算内求分页；`measure-layout --input AUTHOR --report REPORT`复用正常preflight，报告sum/max流、可用与所需空间、真实SVG文字包络/形状范围及有界层序遮挡，未知不是零。二者都不能代替真实PPTX和人类审美验收。
+正常 build 的 `template_design_sources` 按页或模块记录派生来源，`template_designs` 按使用次数汇总。测量派生沿相同参数和模板函数重建整页或当前块，与此次绘制的布局比较。`field_targets[].observed` 记录相应对象是否出现。旧作者缺字段映射时从重建结果恢复，`field_target_source` 标为 `replay`。局部已改写或声明无法复现的页仍可合法构建，声明列入 `uncounted_design_sources`。固定源页核实际派生 variant，嵌入源区域核渲染对象。外层 `grid`、图表和 recipe 各有自己的记录。`paginate --input REQUEST --output AUTHOR --report REPORT`只在明确merge_regions和预算内求分页；`measure-layout --input AUTHOR --report REPORT`复用正常preflight，报告sum/max流、可用与所需空间、真实SVG文字包络/形状范围及有界层序遮挡，未知不是零。二者都不能代替真实PPTX和人类审美验收。

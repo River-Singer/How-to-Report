@@ -178,6 +178,8 @@ class SceneRenderer:
         result.set("data-pptx-shape-name", item["id"])
         self.mapping.append({"author_id": item["id"], "page_id": self.page["id"], "svg_id": item["id"],
             "kind": kind, "frame": item.get("frame"), "source_shape_id": self.source_ids[item["id"]]})
+        if kind == "source-region":
+            self.mapping[-1]["source_design"] = item["design"]
         if kind == "chart":
             # Only successful rendering creates usage evidence. Asset chart labels
             # do not identify an Excel-linked chart, even when their names match.

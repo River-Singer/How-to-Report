@@ -4,6 +4,8 @@
 
 ## 设计栅格与计算grid
 
+先在整页设计、局部模板与自主排版之间作内容选择。模板提供读者可见的结构，如共用日期轴的任务条或同基准的对比图；局部设计可以嵌在栅格中。纯文字通告可只依靠段落与读序。
+
 设计栅格确定主次、阅读顺序、对齐线、组间距离及重复节奏；求解器`grid`只是按轨道计算位置和大小。整齐等分不自动好看，也不代表内容完整。12列便于二/三/四等分，24列可描述更细比例；它们是设计参照，不要求在PPT里画12或24个框。
 
 Ant Design采用24份划分，Bootstrap采用12列容器/行列结构；Carbon 2x Grid强调倍数、分割与一致间距。以下PPT选型是本项目对这些原则的应用，不是它们发布的PPT模板。固定16:9画布不套网页手机/平板断点，不按屏幕截图像素重新换列。[Ant Design](https://ant.design/components/grid/)、[Bootstrap](https://getbootstrap.com/docs/5.3/layout/grid/)、[Carbon](https://www.carbondesignsystem.com/building-blocks/foundations/2x-grid/overview)

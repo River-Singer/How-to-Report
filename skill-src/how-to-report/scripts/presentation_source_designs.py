@@ -561,7 +561,7 @@ def render_source_region(renderer, item):
             node.set(key,value)
     for binding in canvas.bindings[slot_start:]:
         renderer.mapping.append({"author_id":item["id"],"page_id":renderer.page["id"],"svg_id":id_map.get(binding["selector"],binding["selector"]),
-                                 "kind":"source-region-text","frame":binding["frame"],"source_ref":binding.get("source_ref"),
+                                 "kind":"source-region-text","frame":binding["frame"],"field":binding["field"],"source_ref":binding.get("source_ref"),
                                  "font_role":binding["font_role"],"source_design":identifier})
     group.set("data-pptx-bounds"," ".join(f"{value:g}" for value in target))
     renderer.assets.update(canvas.assets)

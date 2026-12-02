@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+from itertools import zip_longest
 from pathlib import Path
 
 from report_ppt import DEFAULT_TEMPLATE, SKILL_ROOT, fingerprint, load_template, read_json
@@ -251,12 +252,22 @@ def library(template=DEFAULT_TEMPLATE, *, identifier=None, kind=None, relationsh
                and (relationship is None or relationship in record["relations"])
                and (record.get("presentation_role", "").casefold() == role_query if exact_role
                     else all(term in json.dumps(record, ensure_ascii=False).casefold() for term in terms))]
-    matches.sort(key=lambda record: (not record["executable"], priority_rank(record, scenario), record["id"]))
+    # Give each kind a turn at the same priority, across the full filtered
+    # catalog. Pagination then remains independent of the requested page size.
+    priorities = {}
+    for record in sorted(matches, key=lambda record: record["id"]):
+        priority = (not record["executable"], priority_rank(record, scenario))
+        kinds = priorities.setdefault(priority, {})
+        kinds.setdefault(record["kind"], []).append(record)
+    matches = []
+    for priority in sorted(priorities):
+        for turn in zip_longest(*priorities[priority].values()):
+            matches.extend(record for record in turn if record is not None)
     return {"library_version": "0.1", "total": len(matches), "offset": offset, "limit": limit,
             "next_offset": offset + limit if offset + limit < len(matches) else None,
             "items": matches[offset:offset + limit],
             "scenario": scenario,
-            "sort_scope": "executable first, explicit task-context priority, then stable ID; public user preference rules, not semantic inference or an aesthetic score",
+            "sort_scope": "executable first, explicit task-context priority; equal-priority kinds take turns in stable ID order before pagination; not semantic inference or an aesthetic score",
             "status_scope": "read status per kind; executable indicates an author entry, and evidence/quality maturity is separate"}
 
 

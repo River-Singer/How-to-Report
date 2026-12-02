@@ -46,7 +46,7 @@ PPT在内容路线明确后先完成[制作前设计评估](references/ppt-desig
 | 请求制作 PPT、确认内容后继续制作，或制作中需要回改内容 | [PPT 交接](references/ppt-handoff.md)，承接当前稿、来源、属性级确认及实际制作状态 |
 | PPT需要模板、组件及推荐组合发现、跨页数字联动或持续局部修改 | [组件系统](references/ppt-component-system.md)通过library发现、compose调用3个受约束组合，查看slot、profile及样例。自由编排与版本化修改沿[作者工程](references/ppt-engine.md) |
 | PPT需要判断图表或明细表、比较图种或查数据表达条件 | 先读[听众任务与表示选择](references/ppt-data-display.md)，再读[图表使用场景手册](references/ppt-chart-usage.md)：从已有图表设计与组合选择主图、解释和口径的位置；专用图种查[68种注册图表](assets/design-system/chart-assets/README.md)的真实合同，再进入计算布局。chart-build是独立图预览入口，不能代替报表模板选型 |
-| PPT需要选择主次比例、双栏/三栏、重复小图或统一对齐线 | [栅格设计选择](references/ppt-grid-design.md)及[16种模式详解](references/ppt-grid-patterns.md)：优先查library的grid-pattern/recipe，读取合同后用JSON grid-compose声明完整内容、语义分组与合法候选；7种已注册模式由引擎测量选择，其余是指导。无需手拼尺寸或写Python；不强制所有页套同一模式，实例化不代表审美通过 |
+| PPT需要选择主次比例、双栏/三栏、重复小图或统一对齐线 | [栅格设计选择](references/ppt-grid-design.md)及[16种模式详解](references/ppt-grid-patterns.md)：按已选内容的读序、比例与对齐选择父容器；grid-compose按实际文字和图形测量7种已注册栅格中的合法候选 |
 | 同一页需要多个模板模块与图表组合 | [计算派生设计与同页组合](references/ppt-template-designs.md)：查询template-design，使用design-block产出普通内容子树，再送入grid-compose与注册图表/图标/组件混排；不把整页模板缩成缩略图，实际父宽下测量后再build |
 | 需要在完整内容不变时尝试全稿合页/分页 | [有序计算分页](references/ppt-pagination.md)：声明合法merge_regions与保留约束后调用paginate，保留预算及最优范围；合页后重新审阅整篇叙事 |
 | 需要实际尺寸、留白/遮挡或比较同内容布局 | [布局计算器](references/ppt-layout-measurement.md)的measure-layout计算所需/可用空间与SVG包络；[布局候选比较](references/ppt-layout-quality.md)用layout-quality比较硬约束合格候选，未知不算零缺陷，测排或排序通过不等于审美通过 |
@@ -59,6 +59,8 @@ PPT在内容路线明确后先完成[制作前设计评估](references/ppt-desig
 | 专业关系需要领域知识 | [知识目录元信息](knowledge/index.md)，正文按已有授权范围读取 |
 
 新制作的一切排版和布局依靠算法和数学。正常build默认computed，只接受计算树、参数模板或可重放recipe_source；手写scene仅以显式legacy-replay身份复现历史产物。实际字段与限制沿[计算排版合同](references/ppt-layout.md)。
+
+制作每页先写清听众要看懂的关系，再用 `library --kind template-design` 或 `library --kind recipe` 找到能表达它的设计。读实际预览和字段合同，核对原材料能填哪些槽，在已有 `brief.design_choice` 记下页ID、所选ID和取舍。整页设计走 `design-compose`，局部设计走 `design-block` 后交给父栅格。纯文字、自主组合页可以直接排版，说明文字顺序或自定结构怎样承载本页任务。按页区分所用设计、组件及栅格，用成图核实读者实际能看见的关系。[制作前设计评估](references/ppt-design-preflight.md)
 
 选型默认使用`--scenario daily-report`的公开偏好，复杂大拓扑在日常汇报中低优先；明确架构或营销任务才选择相应场景。该优先级已进入library/designs/query与Storybook，不是学习得到的审美分或自动语义判断。撤下模板按当前policy从可选资产中删除，不能因历史图册仍有旧图而继续调用。
 

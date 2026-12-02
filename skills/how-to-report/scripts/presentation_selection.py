@@ -27,11 +27,13 @@ def selection_metadata(record):
         if record.get("id") == PREFERRED_NATIVE_PAGE:
             rank, reason = -2, "用户明确偏好此原生年度甘特源页；保留源样式，不代表支持自动重排或满足computed新稿条件"
         elif kind in {"wireframe", "grid-pattern"}:
-            rank, reason = -1, "结构原型优先发现；按实际内容选择，非自动主题路由"
+            rank, reason = 1, "结构候选负责父容器的读序、对齐与尺寸；可按结构层筛选"
         elif kind == "template":
             rank, reason = 3, "原结构档案用于追溯；新稿优先查看对应可用设计"
         elif scenario == "daily-report" and large:
             rank, reason = 2, "用户偏好：复杂大拓扑在日常汇报中低优先；复杂度代理为字段数/节点容量，非审美评分"
+        elif scenario == "daily-report" and kind in {"template-design", "recipe", "chart"}:
+            rank, reason = -1, "优先查看可实例化的设计、组合与图表；依据本页关系、字段含义及容量决定取用"
         elif scenario in {"architecture", "marketing"}:
             preferred = ARCHITECTURE if scenario == "architecture" else MARKETING
             rank = 0 if family in preferred or record.get("id") == "component.topology" else 1

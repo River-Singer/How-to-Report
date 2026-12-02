@@ -38,7 +38,7 @@ python <Skill>/scripts/report_engine.py library profile.report-14pt
 python <Skill>/scripts/report_engine.py library --kind chart-vocabulary --status backend_only --executable false --limit 20
 ```
 
-library不带ID时按offset、limit分页，沿next_offset读取到null；按executable优先、再按ID稳定排序，不是语义推荐。kind可为primitive、component、template、profile、chart、chart-vocabulary、recipe、icon或grid-pattern。relationship按登记的关系名过滤，query按文本词项过滤，status可为high_level、backend_only、planned或executable。带完整ID取得输入合同、限制、schema、样例及已有预览，ID以返回结果为准。
+library不带ID时按offset、limit分页，沿next_offset读取到null；先按可执行性和公开场景优先级排序，同级的不同类型轮流展示，各类型内按 ID 稳定排列。用 `--kind template-design` 看整页及可嵌入的设计，`--kind recipe` 看内容组合，`--layer wireframe` 看栅格和结构原型。relationship按登记的关系名过滤，query按文本词项过滤，status可为high_level、backend_only、planned或executable。带完整ID取得输入合同、限制、schema、样例及已有预览，ID以返回结果为准。
 
 先读kind、executable和compile_contract，再读status_scope与validation。primitive、component、template及recipe分别声明自己的正常入口。profile提供主题参数。chart与chart-assets/Storybook共用实时注册合同，当前68项可执行，输出为可编辑形状；describe中的grid_block带data/options与显式aspect_ratio，无frame/固定height。chart-vocabulary仍为不可执行的历史词汇映射，其executable_asset_id指向真实chart资产；旧high_level/backend_only状态不可用于判断新资产是否可用。另有5种原生chart_type输出带工作簿的Chart，两种编辑能力分别记录，具体条件见图表手册。
 

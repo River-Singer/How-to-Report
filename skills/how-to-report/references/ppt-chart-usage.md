@@ -10,7 +10,7 @@
 
 ## 当前注册资产入口（2026-11-16）
 
-FT九类的68个图样现有独立数据合同和算法入口，详见[注册图表手册与逐项限制](../assets/design-system/chart-assets/README.md)。统一入口`report_engine.py library --kind chart --executable true`与`chart-assets`消费同一实时目录；`library chart.column`或`chart-assets chart.column`返回数据schema、示例、使用边界及`grid_block`。默认library按可执行优先、再按ID稳定分页；这只是可调用性排序，不是语义推荐。旧`chart-vocabulary.*`保留为不可执行的历史词汇映射，其`executable_asset_id`指向真实`chart.*`，不能把旧ID填作绘制asset。
+FT九类的68个图样现有独立数据合同和算法入口，详见[注册图表手册与逐项限制](../assets/design-system/chart-assets/README.md)。统一入口`report_engine.py library --kind chart --executable true`与`chart-assets`消费同一实时目录；`library chart.column`或`chart-assets chart.column`返回数据schema、示例、使用边界及`grid_block`。可用 `library --relationship <关系>` 缩小候选范围。结果先按可执行性和场景优先级排序，同级设计、组合与图表等不同类型轮流展示，各类型内按 ID 排列，再分页。作者依据页任务、数据合同和实际容量选型。旧`chart-vocabulary.*`保留为不可执行的历史词汇映射，其`executable_asset_id`指向真实`chart.*`，不能把旧ID填作绘制asset。
 
 混合页面直接将描述中的`grid_block`加入`pages[].groups[].blocks`，然后执行`grid-compose`和正常`build --geometry-policy computed`。块内为`element: {type: "chart", asset: "chart.column", data: {...}, options: {...}}`，块上显式给`aspect_ratio`；没有frame或固定height。若直接使用持久layout树，为该块加`type: "leaf"`。图表目前没有通用内在尺寸协商，示例比例只是起始约束，须按标签、数据量和实际容器复算并检查；不能推定68种图在任何窄栏都容得下。
 

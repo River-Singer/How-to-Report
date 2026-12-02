@@ -10,8 +10,8 @@
   const selection = new Set(), loaded = new Map(), requests = new Map();
   const lookup = new Map(data.items.map(x=>[x.id,x]));
   const presentationRoles = new Set(data.items.map(x=>x.presentation_role?.toLocaleLowerCase()).filter(Boolean));
-  const displayOrder = new Map(["wireframe", "grid-pattern", "template-design", "component", "recipe", "chart", "palette", "profile", "template", "icon", "native-page", "native-group", "native-atom", "primitive"].map((kind, index)=>[kind,index]));
-  const browseItems = data.items.map((record,index)=>({record,index}));
+  const displayOrder = new Map(["template-design", "recipe", "component", "chart", "wireframe", "grid-pattern", "palette", "profile", "template", "icon", "native-page", "native-group", "native-atom", "primitive"].map((kind, index)=>[kind,index]));
+  const browseItems = [...data.items].sort((a,b)=>a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const native = r=>r.kind.startsWith("native-");
   const append = (parent, tag, text, className) => {const e=document.createElement(tag); if(text!=null)e.textContent=text;if(className)e.className=className;parent.append(e);return e;};
   const badge = (parent,text,warn=false)=>append(parent,"span",text,"badge"+(warn?" warning":""));
@@ -118,8 +118,22 @@
     return (!layerSelect.value||r.asset_layer===layerSelect.value) && (!kind||r.kind===kind) && (kind||query||r.kind!=="template") && (!$("source").value||r.source_id===$("source").value) && (!$("category").value||(r.categories||r.relations||[]).includes($("category").value)) && (!$("executable").checked||r.executable===true) && ($("hidden").checked||(!r.hidden&&!r.conditional&&r.visible_default!==false)) && queryMatch;
   }
   function updateSelection(){ $("selection-count").textContent=`已选 ${selection.size} 个原生资产`;$("download-selection").disabled=!selection.size;$("clear-selection").disabled=!selection.size; }
+  function browseResults(){
+    const turns = new Map();
+    const results = browseItems.filter(matches).map(record=>{
+      const executable = record.executable === true ? 0 : 1;
+      const rank = record.selection_priority?.[scenarioSelect.value]?.rank ?? 0;
+      const key = `${executable}/${rank}/${record.kind}`;
+      const turn = turns.get(key) ?? 0;
+      turns.set(key,turn+1);
+      return {record,executable,rank,turn};
+    });
+    results.sort((a,b)=>a.executable-b.executable || a.rank-b.rank || a.turn-b.turn
+      || (displayOrder.get(a.record.kind)??100)-(displayOrder.get(b.record.kind)??100));
+    return results.map(item=>item.record);
+  }
   function render(){
-    const filtered=browseItems.slice().sort((a,b)=>(a.record.selection_priority?.[scenarioSelect.value]?.rank??0)-(b.record.selection_priority?.[scenarioSelect.value]?.rank??0)||(displayOrder.get(a.record.kind)??100)-(displayOrder.get(b.record.kind)??100)||a.index-b.index).map(item=>item.record).filter(matches),pages=Math.max(1,Math.ceil(filtered.length/data.page_size));page=Math.min(page,pages-1);
+    const filtered=browseResults(),pages=Math.max(1,Math.ceil(filtered.length/data.page_size));page=Math.min(page,pages-1);
     $("heading").textContent=kind?(labels[kind]||kind):"所有组件";$("results").textContent=`找到 ${filtered.length.toLocaleString()} 项 · 每页 ${data.page_size} 项 · 预览与实际可变范围分别说明`;
     $("cards").replaceChildren();
     for(const r of filtered.slice(page*data.page_size,(page+1)*data.page_size)){

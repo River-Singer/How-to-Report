@@ -10,7 +10,7 @@
 
 ## 浏览与取用
 
-派生设计的整页调用与多模块同页组合见[模板派生设计](ppt-template-designs.md)。目录默认优先展示可计算的结构原型和栅格；当前137个派生设计保留显式调用入口；同源的137个原结构档案单独筛选，不重复计为独立设计。33个撤下设计及对应原结构资产已从安装包删除，历史备份不参与发现。日常汇报采用daily-report公开偏好，复杂大拓扑低优先；架构或营销任务可显式切换场景。
+派生设计的整页调用与多模块同页组合见[模板派生设计](ppt-template-designs.md)。默认目录先展示用户指定的原生甘特页，日常汇报随后可浏览可执行设计与组合方案。父级排布可按结构层单独筛选。当前137个派生设计保留显式调用入口；同源的137个原结构档案单独筛选，不重复计为独立设计。33个撤下设计及对应原结构资产已从安装包删除，历史备份不参与发现。日常汇报采用daily-report公开偏好，复杂大拓扑低优先；架构或营销任务可显式切换场景。
 
 ```text
 python <Skill>/scripts/report_engine.py storybook-export --output <new-site>
@@ -102,7 +102,7 @@ python <Skill>/scripts/report_engine.py typography --profile report-14pt --examp
 
 ## 结构原型与任务内候选
 
-`library --layer wireframe` 查询纯结构原型与已有计算栅格；四层是同一目录的发现投影，palette与profile统一归入design-token。原视觉模板/原生参考仍保留真实能力与来源，显式选择继续可调用。结构优先不根据行业词自动替用户决定布局。
+`library --layer wireframe` 查询纯结构原型与已有计算栅格；四层是同一目录的发现投影，palette与profile统一归入design-token。原视觉模板/原生参考仍保留真实能力与来源，显式选择继续可调用。作者据页面关系选设计，再核父容器与字段。
 
 ```text
 python <Skill>/scripts/report_engine.py library wireframe.parallel-band

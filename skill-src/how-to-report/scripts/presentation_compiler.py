@@ -92,6 +92,73 @@ def _resolve_template_text(value, schema, facts, path):
     return value
 
 
+def _design_sources(page, rendered_objects, page_usage, catalog, withdrawn, *, page_number, facts, root, palette_id):
+    """Project composer lineage and real renderer outputs without treating a layout as a design."""
+    from presentation_template_designs import FAMILIES, match_measured_design
+    from presentation_source_designs import SOURCE_FAMILIES
+
+    sources, uncounted = [], []
+    object_ids = {item.get("svg_id") for item in rendered_objects}
+    for item in rendered_objects:
+        if item.get("kind") == "source-region" and item.get("source_design"):
+            scope = "layout-block" if page_usage["kind"] == "layout" else "scene-object"
+            sources.append({"id": item["source_design"], "scope": scope, "node_id": item["author_id"],
+                            "evidence": "rendered-source-region"})
+
+    declarations = [(page["id"], "page", page.get("template_design_source"), page.get("layout"))]
+    pending = [page["layout"]] if isinstance(page.get("layout"), dict) else []
+    while pending:
+        node = pending.pop()
+        for carrier in (node, node.get("element", {})):
+            metadata = carrier.get("metadata") if isinstance(carrier, dict) else None
+            if isinstance(metadata, dict) and "template_design_source" in metadata:
+                declarations.append((node.get("id"), "layout-block", metadata["template_design_source"], node))
+                break
+        pending.extend(reversed(node.get("children", [])))
+    for node_id, scope, declaration, layout in declarations:
+        if not isinstance(declaration, dict):
+            continue
+        # Source-region blocks were observed directly in the renderer, including
+        # the optional heading wrapper emitted by design-block.
+        if declaration.get("method") == "source-anchor" and scope == "layout-block":
+            continue
+        identifier = declaration.get("id", declaration.get("design_id"))
+        if not isinstance(identifier, str):
+            continue
+        family, _, variant = identifier.removeprefix("design.").partition("/")
+        source_id = f"template.{family}/{variant}"
+        variants = catalog["families"].get(family, {}).get("variants", {})
+        record = {"node_id": node_id, "scope": scope, "id": identifier}
+        if (not identifier.startswith("design.") or identifier in withdrawn or variant not in variants
+                or declaration.get("source_id") != source_id or not isinstance(declaration.get("content"), dict)):
+            uncounted.append({**record, "reason": "no matching catalog design and composition source"})
+            continue
+        detail = {**copy.deepcopy(declaration), **record}
+        if scope == "page" and page_usage["kind"] == "template":
+            actual = page_usage["template"]
+            derivation = variants.get(actual["variant"], {}).get("derived_source_design", {})
+            if (family not in SOURCE_FAMILIES or actual["family"] != family or derivation.get("source_variant") != variant
+                    or page["template"].get("content") != declaration["content"]
+                    or page["template"].get("config", {}) != declaration.get("config", {})):
+                uncounted.append({**record, "reason": "rendered template differs from declared source design"})
+                continue
+            detail["evidence"] = "rendered-derived-template"
+        elif family in FAMILIES and variants[variant].get("renderer") != "source-diagram" and page_usage["kind"] == "layout":
+            targets = match_measured_design(node_id, detail, layout, page_number=page_number if scope == "page" else None,
+                                            facts=facts, catalog=catalog, root=root, palette_id=palette_id)
+            if targets is None or ("field_targets" in declaration and declaration["field_targets"] != targets):
+                uncounted.append({**record, "reason": "declared source does not replay to this layout and its field targets"})
+                continue
+            detail["evidence"] = "replayed-measured-layout"
+            detail["field_target_source"] = "composer-and-replay" if "field_targets" in declaration else "replay"
+            detail["field_targets"] = [{**target, "observed": target["object_id"] in object_ids} for target in targets]
+        else:
+            uncounted.append({**record, "reason": "no matching rendered design method"})
+            continue
+        sources.append(detail)
+    return sources, uncounted
+
+
 def _template_parameters(template, catalog, facts, path):
     """Bind template content using its declared text types before normal validation."""
     from presentation_document import resolve_value
@@ -170,7 +237,9 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
     from presentation_source_designs import POLICY as SOURCE_DESIGN_POLICY
     policy_bytes = SOURCE_DESIGN_POLICY.read_bytes()
     data_snapshots[SOURCE_DESIGN_POLICY] = policy_bytes
-    for replacement in json.loads(policy_bytes)["raster_replacements"].values():
+    source_policy = json.loads(policy_bytes)
+    withdrawn = {item["id"] for item in source_policy["withdrawn"]}
+    for replacement in source_policy["raster_replacements"].values():
         if replacement.get("action") == "reviewed-vector":
             resource = Path(__file__).resolve().parent.parent / replacement["path"]
             data_snapshots[resource] = resource.read_bytes()
@@ -275,6 +344,13 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                     if isinstance(item.get(field), dict):
                         pending.append(item[field])
             page_usage[page["id"]] = {"kind": kind, "components": dict(sorted(counts.items()))}
+            if kind == "layout" and isinstance(page.get("grid_source"), dict):
+                grid = page["grid_source"]
+                page_usage[page["id"]]["grid"] = {"pattern": grid.get("pattern"), "variant": grid.get("variant"),
+                    "evidence": "registered-replay" if page.get("registration") else "declared-layout-source"}
+            if kind == "scene" and geometry_policy == "computed":
+                page_usage[page["id"]]["recipe"] = {"id": "recipe." + page["recipe_source"]["recipe"],
+                                                      "evidence": "computed-replay"}
             component_counts.update(counts)
         else:
             raise TemplateInputError(f"{page['id']}: unsupported page kind")
@@ -287,23 +363,11 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                 native_charts[chart_source["chart_type"]] += 1
         page_usage[page["id"]].update(chart_assets=dict(sorted(chart_assets.items())),
                                      native_charts=dict(sorted(native_charts.items())))
-        designs, design_sources = Counter(), []
-        declared = page.get("template_design_source")
-        if isinstance(declared, dict) and isinstance(declared.get("id"), str):
-            designs[declared["id"]] += 1
-            design_sources.append({"node_id": page["id"], "scope": "page", **copy.deepcopy(declared)})
-        pending_layout = [page.get("layout", {})]
-        while pending_layout:
-            node = pending_layout.pop()
-            declared = node.get("metadata", {}).get("template_design_source") if isinstance(node.get("metadata", {}), dict) else None
-            if declared is None and isinstance(node.get("element"), dict):
-                metadata = node["element"].get("metadata", {})
-                declared = metadata.get("template_design_source") if isinstance(metadata, dict) else None
-            design_id = declared.get("id", declared.get("design_id")) if isinstance(declared, dict) else None
-            if isinstance(design_id, str):
-                designs[design_id] += 1
-                design_sources.append({"node_id": node.get("id"), "scope": "layout-block", **copy.deepcopy(declared)})
-            pending_layout.extend(node.get("children", []))
+        design_sources, uncounted = _design_sources(page, mapping, page_usage[page["id"]], catalog, withdrawn,
+                page_number=number_index, facts=facts, root=root, palette_id=palette_id or "classic")
+        designs = Counter(source["id"] for source in design_sources)
+        if uncounted:
+            page_usage[page["id"]]["uncounted_design_sources"] = uncounted
         page_usage[page["id"]].update(template_designs=dict(sorted(designs.items())), template_design_sources=design_sources)
         design_counts.update(designs)
         chart_asset_counts.update(chart_assets)
@@ -328,7 +392,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                    "chart_assets": dict(sorted(chart_asset_counts.items())),
                    "native_charts": dict(sorted(native_chart_counts.items())),
                    "template_designs": dict(sorted(design_counts.items())),
-                   "template_design_usage_scope": "declared derivation source of successfully rendered persistent pages/blocks; source content changes require design-compose or design-block again",
+                   "template_design_usage_scope": "replayed measured layouts or rendered source designs, per entry evidence; field target existence does not assess business meaning",
                    "chart_usage_scope": "successfully rendered chart objects with chart_source mappings"}
     if kind_counts["layout"]:
         asset_usage["layout_pages"] = kind_counts["layout"]

@@ -108,14 +108,21 @@ def _grid(identifier, children, weights, **extra):
 
 
 class _Page:
-    def __init__(self, page, content, config, variant, colors, asset_root, template_root):
+    def __init__(self, page, content, config, variant, colors, asset_root, template_root, *, read_only=False):
         self.page, self.content, self.config, self.variant = page, content, config, variant
         self.pid, self.colors = page["id"], colors
         self.assets, self.template_root = asset_root, template_root
+        self.read_only = read_only
         self.mappings, self.dependencies, self.dormant, self.relationships = [], [], [], []
 
     def ident(self, path):
         return self.pid + "--" + path.replace(".", "-")
+
+    def provenance(self, record, content, config):
+        return {"id": record["id"], "source_id": record["source_id"], "version": VERSION,
+                "content": content, "config": copy.deepcopy(config),
+                "field_targets": [{"field": binding["source_field"], "object_id": binding["after_id"]}
+                                  for binding in self.mappings]}
 
     def text(self, path, value, role="body", **style):
         identifier = self.ident(path)
@@ -135,7 +142,7 @@ class _Page:
             if key:
                 self.dormant.append(path)
             return None
-        if self.assets is None:
+        if self.assets is None and not self.read_only:
             raise TemplateInputError(f"{path}: nonempty icon_key requires asset_root for portable asset staging")
         from presentation_icons import icon_catalog
         record = icon_catalog(key)
@@ -155,12 +162,13 @@ class _Page:
         if shared.is_dir() and str(shared) not in sys.path:
             sys.path.insert(0, str(shared))
         from write_boundary import require_external_write
-        destination = require_external_write(Path(self.assets) / relative)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        if destination.exists() and destination.read_bytes() != staged:
-            raise TemplateInputError(f"icon asset collision: {destination}")
-        if not destination.exists():
-            destination.write_bytes(staged)
+        if not self.read_only:
+            destination = require_external_write(Path(self.assets) / relative)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if destination.exists() and destination.read_bytes() != staged:
+                raise TemplateInputError(f"icon asset collision: {destination}")
+            if not destination.exists():
+                destination.write_bytes(staged)
         self.dependencies.append({"source_field": path, "icon_key": key, "path": relative.as_posix(), "sha256": digest,
             "source_sha256": hashlib.sha256(source_bytes).hexdigest(), "style_change": "same vector geometry, registered primary solid fill/stroke"})
         return {"id": self.ident(path), "type": "leaf", "aspect_ratio": 1,
@@ -446,6 +454,68 @@ class _Page:
         return _column(self.ident("gantt-body"), [leaf], gap=0)
 
 
+def _normalized_design(pid, fid, vid, content, config, facts, catalog, root):
+    parameters = {"schema_version": 1, "template_id": catalog["template_id"], "pages": [
+        {"id": pid, "family": fid, "variant": vid, "content": resolve_value(content, facts), "config": config}]}
+    if fid == "gantt" and content.get("tasks") == []:
+        catalog = copy.deepcopy(catalog)
+        catalog["families"][fid]["content_schema"]["properties"]["tasks"]["minItems"] = 0
+    return validate_template(parameters, catalog, root)["pages"][0]
+
+
+def _design_layout(builder, fid, vid, content, *, page_number=None, include_heading=True):
+    body = builder.body(fid, vid)
+    if page_number is not None:
+        body.update(grow=1, justify="center")
+        children = [builder.text("title", content["title"], "title"), body]
+    else:
+        children = [builder.text("title", content["title"], "heading")] if include_heading else []
+        if not include_heading:
+            builder.dormant.append("title (caller explicitly disabled local heading)")
+        children.append(body)
+    footer = [builder.text(field, content[field]) for field in ("section_name", "source")
+              if content.get(field) and (field != "source" or builder.config.get("show_source", True))]
+    if page_number is None:
+        return _column(builder.pid, [*children, *footer], gap=20), body["id"]
+    if builder.config.get("show_page_number", True):
+        footer.append(builder.text("page_number", str(page_number)))
+    if footer:
+        children.append(_grid(builder.ident("footer"), footer, [1] * len(footer)))
+    return _column(builder.ident("root"), children, gap=36, padding=[48, 28, 48, 28]), body["id"]
+
+
+def match_measured_design(pid, declaration, layout, *, page_number, facts, catalog, root, palette_id):
+    """Check the design against its own rendered container using the same pure layout lowering."""
+    fid, vid = declaration["id"].removeprefix("design.").split("/", 1)
+    content = declaration["content"]
+    try:
+        normalized = _normalized_design(pid, fid, vid, content, declaration.get("config", {}), facts, catalog, root)
+        builder = _Page({"id": pid}, normalized["content"] if fid == "gantt" else content, normalized["config"],
+                        catalog["families"][fid]["variants"][vid], describe_palette(palette_id)["categorical"],
+                        None, root, read_only=True)
+        has_heading = any(child["id"] == builder.ident("title") for child in layout.get("children", []))
+        expected, _ = _design_layout(builder, fid, vid, content, page_number=page_number, include_heading=has_heading)
+        if page_number is None:
+            from presentation_grid_planner import _block_tree
+            expected.pop("id")
+            expected = _block_tree({"id": pid, "layout": expected})
+    except (KeyError, IndexError, TypeError, ValueError, ArithmeticError):
+        return None
+    # Evidence annotations may be attached after composition to any bound node.
+    def without_annotations(node):
+        result = {key: value for key, value in node.items()
+                  if key not in {"metadata", "source_ref", "content_ref", "relation_ref"}}
+        if "children" in node:
+            result["children"] = [without_annotations(child) for child in node["children"]]
+        if isinstance(node.get("element"), dict):
+            result["element"] = without_annotations(node["element"])
+        return result
+
+    if expected != without_annotations(layout):
+        return None
+    return [{"field": binding["source_field"], "object_id": binding["after_id"]} for binding in builder.mappings]
+
+
 def instantiate_template_design(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, profile="report-14pt", asset_root=None, source_root=None):
     """Validate original contracts, derive persistent layouts and preflight them.
 
@@ -478,37 +548,16 @@ def instantiate_template_design(request, *, template_root=DEFAULT_TEMPLATE, toke
             record = template_design_catalog(raw["design"], template_root=template_root)
             fid, vid = record["family"], record["variant"]
             content = copy.deepcopy(raw["content"])
-            validation = {"schema_version": 1, "template_id": catalog["template_id"], "pages": [{"id": raw["id"],
-                "family": fid, "variant": vid, "content": resolve_value(content, facts), "config": copy.deepcopy(raw.get("config", {}))}]}
-            validation_catalog = catalog
-            if fid == "gantt" and content.get("tasks") == []:
-                validation_catalog = copy.deepcopy(catalog)
-                validation_catalog["families"][fid]["content_schema"]["properties"]["tasks"]["minItems"] = 0
-            normalized = validate_template(validation, validation_catalog, root)["pages"][0]
+            normalized = _normalized_design(raw["id"], fid, vid, content, raw.get("config", {}), facts, catalog, root)
             config = normalized["config"]
             # Gantt dates/progress are geometry inputs. Keep original refs in provenance;
             # re-instantiation is required when these values change.
             adapter_content = normalized["content"] if fid == "gantt" else content
             builder = _Page(raw, adapter_content, config, catalog["families"][fid]["variants"][vid], palette["categorical"], asset_root, root)
-            body = builder.body(fid, vid)
-            body["grow"] = 1
-            body["justify"] = "center"
-            title = builder.text("title", content["title"], "title")
-            children = [title, body]
-            footer = []
-            if content.get("section_name"):
-                footer.append(builder.text("section_name", content["section_name"]))
-            if config.get("show_source", True) and content.get("source"):
-                footer.append(builder.text("source", content["source"]))
-            if config.get("show_page_number", True):
-                footer.append(builder.text("page_number", str(page_index)))
-            if footer:
-                children.append(_grid(builder.ident("footer"), footer, [1] * len(footer)))
+            layout, body_id = _design_layout(builder, fid, vid, content, page_number=page_index)
             page = {"id": raw["id"], "kind": "layout", "layout_version": "0.1", "job": raw.get("job", record["purpose"]),
-                "layout": _column(builder.ident("root"), children, gap=36, padding=[48, 28, 48, 28]),
-                "content_diagnostics": {"region_node_id": body["id"]},
-                "template_design_source": {"id": raw["design"], "source_id": record["source_id"], "version": VERSION,
-                    "content": content, "config": copy.deepcopy(raw.get("config", {}))}}
+                "layout": layout, "content_diagnostics": {"region_node_id": body_id},
+                "template_design_source": builder.provenance(record, content, raw.get("config", {}))}
             if "notes" in raw:
                 page["notes"] = copy.deepcopy(raw["notes"])
             author["pages"].append(page)
@@ -558,29 +607,12 @@ def instantiate_template_design_block(request, *, template_root=DEFAULT_TEMPLATE
         fid, vid = record["family"], record["variant"]
         content = copy.deepcopy(request["content"])
         facts = evaluate_facts({"facts": copy.deepcopy(request.get("facts", {}))})
-        parameters = {"schema_version": 1, "template_id": catalog["template_id"], "pages": [
-            {"id": identifier, "family": fid, "variant": vid, "content": resolve_value(content, facts),
-             "config": copy.deepcopy(request.get("config", {}))}]}
-        if fid == "gantt" and content.get("tasks") == []:
-            catalog = copy.deepcopy(catalog)
-            catalog["families"][fid]["content_schema"]["properties"]["tasks"]["minItems"] = 0
-        normalized = validate_template(parameters, catalog, root)["pages"][0]
+        normalized = _normalized_design(identifier, fid, vid, content, request.get("config", {}), facts, catalog, root)
         palette_id = request.get("brief", {}).get("palette_id", "classic")
         builder = _Page({"id": identifier}, normalized["content"] if fid == "gantt" else content,
             normalized["config"], catalog["families"][fid]["variants"][vid], describe_palette(palette_id)["categorical"], asset_root, root)
-        body = builder.body(fid, vid)
-        children = []
-        if request.get("include_heading", True):
-            children.append(builder.text("title", content["title"], "heading"))
-        else:
-            builder.dormant.append("title (caller explicitly disabled local heading)")
-        children.append(body)
-        for field in ("section_name", "source"):
-            if content.get(field) and (field != "source" or normalized["config"].get("show_source", True)):
-                children.append(builder.text(field, content[field]))
-        subtree = _column(identifier, children, gap=20)
-        provenance = {"id": record["id"], "source_id": record["source_id"], "version": VERSION,
-                      "content": content, "config": copy.deepcopy(request.get("config", {}))}
+        subtree, _ = _design_layout(builder, fid, vid, content, include_heading=request.get("include_heading", True))
+        provenance = builder.provenance(record, content, request.get("config", {}))
         subtree["metadata"] = {"template_design_source": provenance}
         subtree.pop("id")
         block = {"id": identifier, "layout": subtree}
