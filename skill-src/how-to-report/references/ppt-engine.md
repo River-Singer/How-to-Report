@@ -4,7 +4,7 @@
 
 模板设计使用`designs`发现、`design-compose`生成正常作者工程；可执行模块使用`design-block`生成可混合进父栅格的layout子树。源锚点派生的`--output-template`及后续全局`--template`、内容变更重算和来源计数见[模板派生设计](ppt-template-designs.md)。
 
-有序内容的有限全稿分页使用`paginate`，尺寸与层序测量使用[布局计算器](ppt-layout-measurement.md)的`measure-layout`。同内容候选可选用`layout-quality --input REQUEST --output REPORT`比较真实测量指标，规则及unknown边界见[布局候选比较](ppt-layout-quality.md)。现有grid的compact默认策略不变；场景偏好先用于设计发现，测量比较不声称自动审美评分。
+有序内容的实测分页可将分页请求直接交给 `build --geometry-policy computed`；`paginate` 可先保存作者工程与候选。普通固定页的 `pagination-review.json` 记录本次检验范围和待审页界。[减页、重排与语义复审](ppt-pagination.md)。页面复杂度沿本次 `content-diagnostics.json` 逐维度读取，尺寸与层序测量使用[布局计算器](ppt-layout-measurement.md)的`measure-layout`。同内容候选可选用`layout-quality --input REQUEST --output REPORT`比较真实测量指标，规则及unknown边界见[布局候选比较](ppt-layout-quality.md)。现有grid的compact默认策略不变；场景偏好先用于设计发现，测量比较不声称自动审美评分。
 
 需要跨页数据绑定、自由组合页面或持续局部修改时，使用`scripts/report_engine.py`。既有整页参数模板继续沿`scripts/report_ppt.py`使用。作者工程由内容、页面任务、对象、关系和版本组成，布局与PPTX从工程编译。
 

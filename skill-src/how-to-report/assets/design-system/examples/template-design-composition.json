@@ -101,7 +101,7 @@
                           "fill": "none",
                           "accent": {
                             "kind": "rule",
-                            "color": "#153653",
+                            "color": "#333F48",
                             "thickness": 4,
                             "gap": 12
                           }
@@ -150,7 +150,7 @@
                           "fill": "none",
                           "accent": {
                             "kind": "rule",
-                            "color": "#0756B8",
+                            "color": "#0077C8",
                             "thickness": 4,
                             "gap": 12
                           }
@@ -179,7 +179,29 @@
                     },
                     "config": {
                       "show_page_number": false
-                    }
+                    },
+                    "field_targets": [
+                      {
+                        "field": "items.0.title",
+                        "object_id": "registration-block--items-0-title"
+                      },
+                      {
+                        "field": "items.0.body",
+                        "object_id": "registration-block--items-0-body"
+                      },
+                      {
+                        "field": "items.1.title",
+                        "object_id": "registration-block--items-1-title"
+                      },
+                      {
+                        "field": "items.1.body",
+                        "object_id": "registration-block--items-1-body"
+                      },
+                      {
+                        "field": "title",
+                        "object_id": "registration-block--title"
+                      }
+                    ]
                   }
                 }
               }
@@ -316,7 +338,7 @@
                           "fill": "none",
                           "accent": {
                             "kind": "rule",
-                            "color": "#153653",
+                            "color": "#333F48",
                             "thickness": 4,
                             "gap": 12
                           }
@@ -344,7 +366,33 @@
                     },
                     "config": {
                       "show_page_number": false
-                    }
+                    },
+                    "field_targets": [
+                      {
+                        "field": "left_heading",
+                        "object_id": "boundary-block--left_heading"
+                      },
+                      {
+                        "field": "right_heading",
+                        "object_id": "boundary-block--right_heading"
+                      },
+                      {
+                        "field": "pairs.0.solution",
+                        "object_id": "boundary-block--pairs-0-solution"
+                      },
+                      {
+                        "field": "pairs.0.action",
+                        "object_id": "boundary-block--pairs-0-action"
+                      },
+                      {
+                        "field": "pairs.0.problem",
+                        "object_id": "boundary-block--pairs-0-problem"
+                      },
+                      {
+                        "field": "title",
+                        "object_id": "boundary-block--title"
+                      }
+                    ]
                   }
                 }
               }

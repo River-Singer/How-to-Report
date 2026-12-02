@@ -30,3 +30,28 @@
 - [两个设计块与真实图表](../assets/design-system/examples/pagination-composition.json)：同一页保留 parallel、comparison 和 `chart.lollipop`，由真实候选测量决定。
 
 普通调用为 `paginate --input request.json --output author.json --report pagination-report.json [--assets assets]`，随后 `build --geometry-policy computed --input author.json --output project --pptx result.pptx`。来源、事实引用和所需资产沿正常作者合同保留；完整工作流不依赖仓库中的临时 Python 组装脚本。
+
+## 通过正式 build 复核分页与重排
+
+```text
+python <Skill>/scripts/report_engine.py build --input pagination-request.json --output new-project --geometry-policy computed --pptx new.pptx
+```
+
+该命令接受普通作者工程或 `pagination_request_version=0.1` 请求。请求按原序保留所有组与正文，测量各合法候选，再编译选定的实际作者稿。新 `paginate` 生成的作者保存原请求和 profile；之后正常 build 重跑同一搜索，核对当前内容、结构和选中页。修改评审意见、预算、选中页或源请求后，重新 build 当前的分页请求。已绑定的来源丢失、摘要过期、搜索无法完成，或重放结果与保存页不符时，构建会在输出成品前终止。历史版本仅带分页摘要而从未绑定源请求的旧稿仍可按保存页制作，收据标记 historical_selection_without_replay。
+
+普通多页作者的 `pagination-review.json` 列出所有相邻页 ID、实测内容区、待审状态和各页 SVG/布局哈希。作者先判断两页是否服务同一论点、保留哪些条件、何处可换页，再把确认过的组和 `merge_regions` 交给正式 build。事先确有原页界时提供 `baseline_pages`，例如 `[["evidence"],["condition"]]`。引擎检查它是否逐组覆盖输入，并标明各原区间有无测量。省略时前版页数记为未知。
+
+`constraints.compact_widths` 可为指定的图表、图片、组件块声明另一个宽度上限，也可同时指定最低可读宽、高。每个区间实测原尺寸策略和该区间全部获准组件的紧凑策略。图文内容与显式字体、段落、比例约束随原块保留。带比例的图依据新宽度重算高度，文本和其余布局在新位置重新测排。在[可直接 build 的样例](../assets/design-system/examples/pagination-resize.json)中，40 件和 10 件的原生条图由 1184×473.6 变为 470×188，两组原页内容可以放进一页。各候选节点 frame 和失败所需高度在搜索记录中。
+
+审阅记录可采用以下结构。驳回与待审作用于包含这些精确组的候选，包括涵盖它们的更长区间。接受意见仅对应所列确切组集。相同区间有多个意见时优先采用驳回，其次是待审。物理可行性继续保留。算法只从获准的区域及未被驳回或搁置的候选选择路径。历史稿沿显式区域许可选页，另记缺少专门的复核记录。提交意见者的声明与独立复审的证据分别登记。
+
+```json
+{"merge_reviews": [{"group_ids": ["evidence", "condition"], "decision": "reject",
+  "basis": "claim", "reason": "前页请求受理决定，后页请求制度修订，两次表决分别进行。"}]}
+```
+
+`basis` 可取 `topic`、`claim`、`narrative`，`decision` 可取 `reject`、`pending`、`accept`。内容已能排入的页仍可能在主题、论点或叙事上被否决。尚待确认的意见会影响“最少页数”的证明。非相邻组可在 `constraints.nonadjacent_reviews` 按原序登记相同结构的审阅记录。对非相邻组的驳回或待审意见同样约束包含全部所指组的连续合页候选。许可只针对所审组合；跨页调序需作者据此另提有序请求并再次实测。所有路径的 `independent_review` 均保留为 `not_verified`；成稿交付需另行审阅。
+
+`engine-receipt.json.pagination_review` 指向实测报告并保存其 SHA-256。报告中的 `search` 记录预算、逐区间候选、实际失败、否决原因和所选页界。页面的 `visual_complexity_ref` 指向同次构建的七维观察。PPTX 导出后的 final-binding 记录实际制品及经检查的工程指纹。
+
+分页作者另存到其他目录时，已绑定来源记录原文件的绝对路径及预期摘要。图像等本地资产仍由独立的 `--assets` 指定，使用 `paginate` 返回的 `next_command` 可沿用素材根目录。

@@ -1,0 +1,95 @@
+{
+  "pagination_request_version": "0.1",
+  "project_id": "synthetic-review-batch",
+  "brief": {
+    "synthetic": true,
+    "palette_id": "classic"
+  },
+  "facts": {
+    "direct": {
+      "value": 40
+    },
+    "missing": {
+      "value": 10
+    }
+  },
+  "sources": [],
+  "title": "本批 50 件申请中有 10 件需要补交材料",
+  "groups": [
+    {
+      "id": "evidence",
+      "role": "flow",
+      "blocks": [
+        {
+          "id": "quantities",
+          "aspect_ratio": 2.5,
+          "element": {
+            "type": "chart",
+            "chart_type": "bar",
+            "categories": [
+              "直接确认",
+              "补交材料"
+            ],
+            "series": [
+              {
+                "name": "申请数量",
+                "values": [
+                  {
+                    "ref": "direct"
+                  },
+                  {
+                    "ref": "missing"
+                  }
+                ]
+              }
+            ],
+            "show_legend": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "condition",
+      "role": "flow",
+      "blocks": [
+        {
+          "id": "batch-scope",
+          "element": {
+            "type": "text",
+            "role": "body",
+            "text": "本批 50 件申请按首次核验结果分类。\n直接确认的申请进入办理。\n补件申请保留原申请日期。\n缺少的证明交齐后复核。\n同一件申请在本批只统计一次。",
+            "style": {
+              "font_size": 20
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "constraints": {
+    "merge_regions": [
+      [
+        "evidence",
+        "condition"
+      ]
+    ],
+    "compact_widths": {
+      "quantities": {
+        "min_width": 260,
+        "max_width": 470,
+        "min_height": 110
+      }
+    }
+  },
+  "patterns": [
+    "grid.G01"
+  ],
+  "baseline_pages": [
+    [
+      "evidence"
+    ],
+    [
+      "condition"
+    ]
+  ]
+}

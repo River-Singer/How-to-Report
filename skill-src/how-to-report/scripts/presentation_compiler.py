@@ -195,8 +195,16 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
     data = read_json(source) if source else copy.deepcopy(document)
     if geometry_policy not in {"computed", "legacy-replay"}:
         raise TemplateInputError("geometry_policy must be computed or legacy-replay")
+    direct_pagination = isinstance(data, dict) and "pagination_request_version" in data
+    request_bytes = source.read_bytes() if source is not None and direct_pagination else None
+    if request_bytes is not None and json.loads(request_bytes.decode("utf-8-sig")) != data:
+        raise TemplateInputError("pagination request changed while loading")
+    from presentation_pagination import prepare_build_input, review_built_pages
+    data, pagination, pagination_mode = prepare_build_input(data, template_root=template_root, tokens=tokens,
+        asset_root=asset_root or (source.parent if source else None), source_root=source_root or (source.parent if source else None),
+        geometry_policy=geometry_policy)
     validate_document(data)
-    source_snapshot = SourceSnapshot(data, source_root or (source.parent if source else None), source)
+    source_snapshot = SourceSnapshot(data, source_root or (source.parent if source else None), None if direct_pagination else source)
     from presentation_wireframes import validate_source_refs, observe_wireframe_page
     validate_source_refs(data, snapshot=source_snapshot)
     from presentation_library import resolve_profile_tokens
@@ -471,6 +479,12 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             "data_dependencies": {path.relative_to(Path(__file__).resolve().parent.parent).as_posix(): hashlib.sha256(raw).hexdigest()
                                   for path, raw in data_snapshots.items()},
             "pages":page_receipts,"page_count":len(rendered),"asset_usage":asset_usage}
+        review = review_built_pages(data, pagination, pagination_mode, page_receipts, content_diagnostics)
+        review_path = temporary / "pagination-review.json"
+        _write_json(review_path, review)
+        receipt["pagination_review"] = {key: review[key] for key in ("input_mode", "status", "search_performed",
+                                        "before_page_count", "actual_page_count", "independent_review")}
+        receipt["pagination_review"].update(ref=review_path.name, sha256=hashlib.sha256(review_path.read_bytes()).hexdigest())
         _write_json(temporary/"engine-receipt.json",receipt)
         if profile_snapshot is not None and Path(tokens).read_bytes() != profile_snapshot:
             raise TemplateInputError("profile bytes changed during compilation")
@@ -481,6 +495,8 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         current_compiler = _compiler_identity()
         if current_runtime != runtime_hash or current_template != template_hash or current_compiler != compiler_identity:
             raise TemplateInputError("compiler, runtime or template dependencies changed during compilation")
+        if request_bytes is not None and _path(str(source), None).read_bytes() != request_bytes:
+            raise TemplateInputError("pagination request changed during compilation")
         source_snapshot.stable()
         visual_snapshot.stable()
         final_registration_scope = (_IdentityScope(root, compiler_files=current_compiler, template_hash=current_template)

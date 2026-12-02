@@ -127,10 +127,13 @@ def _size_leaf(node, *, nested=False):
 
 def _block_tree(block):
     """Use the existing layout vocabulary for bounded local mixed-content groups."""
-    _keys(block, {"id", "element", "layout", "aspect_ratio"} | REFERENCES, "block")
+    _keys(block, {"id", "element", "layout", "aspect_ratio", "max_width", "min_width", "min_height"} | REFERENCES, "block")
     bid = _id(block.get("id"), "block.id")
     if ("element" in block) == ("layout" in block):
         raise TemplateInputError(f"{bid}: block requires exactly one of element or layout")
+    if {"max_width", "min_width", "min_height"} & block.keys() and ("element" not in block or not isinstance(block["element"], dict)
+                                 or block["element"].get("type") not in ("chart", "component", "image")):
+        raise TemplateInputError(f"{bid}: width/height limits on blocks require an image, chart or component")
     if "element" in block:
         node = {**block, "type": "leaf"}
     else:

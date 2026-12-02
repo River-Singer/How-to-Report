@@ -23,7 +23,7 @@ MAX_GROUPS = 64
 MAX_PAGE_GROUPS = 12
 DEFAULT_BUDGET = {"max_interval_pattern_evaluations": 256, "max_layout_candidates": 512}
 REQUEST_FIELDS = {"pagination_request_version", "project_id", "revision", "brief", "facts", "sources",
-                  "title", "source", "job", "notes", "groups", "patterns", "bands", "constraints", "budget", "profile"}
+                  "title", "source", "job", "notes", "groups", "patterns", "bands", "constraints", "budget", "profile", "baseline_pages"}
 
 
 class PaginationError(TemplateInputError):
@@ -39,13 +39,17 @@ def pagination_contract():
         "merge_regions": "ordered arrays of consecutive group IDs, covering every group once; caller explicitly permits same-page sharing inside each region only",
         "keep_together": "optional arrays of consecutive IDs; no selected page boundary may split them",
         "break_before": "optional group IDs that require a page break before that group",
+        "baseline_pages": "optional ordered group-ID arrays from the prior page boundaries; omitted baseline page count is unknown",
+        "merge_reviews": "constraints.merge_reviews records contiguous group_ids, decision accept/pending/reject, basis topic/claim/narrative and a concrete reason; supersets inherit pending/rejection",
+        "nonadjacent_reviews": "constraints.nonadjacent_reviews records review of nonconsecutive ordered groups; reordering requires a revised request",
+        "compact_widths": "constraints.compact_widths may cap declared chart, image or component block widths (px) together as an alternate measured candidate; all content and typography remain",
         "must_keep": "optional declared ID subset; all input groups are retained regardless",
         "bands": "required for G10: explicit ordered band arrays covering all groups; page intervals use their intersections in the same order",
         "budget": copy.deepcopy(DEFAULT_BUDGET), "budget_unit": "interval-pattern calls and actual finite layout variants; final selected-author verification is separate",
         "objective": ["page count", "sum of required page heights", "sum of measured text lines", "stable interval/pattern/variant identity"],
         "search": "all legal continuous i..j intervals and declared grid patterns; O(n^2 K) interval-pattern choices plus real layout/render measurements",
         "scope": "optimum only within declared semantic regions, protected boundaries, supported patterns, typography and complete finite search; no global semantic or aesthetic claim",
-        "examples": ["assets/design-system/examples/pagination-ordered.json", "assets/design-system/examples/pagination-composition.json"]}
+        "examples": ["assets/design-system/examples/pagination-ordered.json", "assets/design-system/examples/pagination-composition.json", "assets/design-system/examples/pagination-resize.json"]}
 
 
 def _keys(value, allowed, where):
@@ -67,6 +71,40 @@ def _id_list(value, positions, where, *, consecutive=False, nonempty=False):
     if consecutive and indices != list(range(indices[0], indices[0] + len(indices))):
         raise TemplateInputError(f"{where}: IDs must be consecutive in the original order")
     return indices
+
+
+def _validate_reviews(constraints, positions):
+    for field in ("merge_reviews", "nonadjacent_reviews"):
+        reviews = constraints.get(field, [])
+        if not isinstance(reviews, list) or len(reviews) > 256:
+            raise TemplateInputError(f"{field} must contain at most 256 review records")
+        for review in reviews:
+            _keys(review, {"group_ids", "decision", "basis", "reason"}, field)
+            indices = _id_list(review.get("group_ids"), positions, field, nonempty=True)
+            contiguous = indices == list(range(indices[0], indices[-1] + 1))
+            if len(indices) < 2 or indices != sorted(indices) or contiguous != (field == "merge_reviews"):
+                raise TemplateInputError(f"{field}: supply at least two exact ordered IDs with the correct adjacency")
+            if review.get("decision") not in ("accept", "pending", "reject") or review.get("basis") not in ("topic", "claim", "narrative"):
+                raise TemplateInputError(f"{field}: invalid decision or basis")
+            if not isinstance(review.get("reason"), str) or not review["reason"].strip():
+                raise TemplateInputError(f"{field}: give the concrete review reason")
+
+
+def _size_candidates(groups, caps):
+    yield "original", groups
+    if any(b["id"] in caps for g in groups for b in g["blocks"]):
+        compact = copy.deepcopy(groups)
+        for group in compact:
+            for block in group["blocks"]:
+                if block["id"] in caps:
+                    cap = caps[block["id"]]
+                    limits = cap if isinstance(cap, dict) else {"max_width": cap}
+                    for key, value in limits.items():
+                        combine = min if key == "max_width" else max
+                        block[key] = combine(value, block.get(key, value))
+                    if "aspect_ratio" in block and "min_height" in block:
+                        block["min_width"] = max(block.get("min_width", 0), block["min_height"] * block["aspect_ratio"])
+        yield "compact", compact
 
 
 def _prepare(request):
@@ -100,7 +138,26 @@ def _prepare(request):
     ids = [group["id"] for group in groups]
     positions = {identifier: index for index, identifier in enumerate(ids)}
     constraints = request.get("constraints")
-    _keys(constraints, {"merge_regions", "keep_together", "break_before", "must_keep"}, "constraints")
+    _keys(constraints, {"merge_regions", "keep_together", "break_before", "must_keep", "merge_reviews", "nonadjacent_reviews", "compact_widths"}, "constraints")
+    if "baseline_pages" in request:
+        baseline = request["baseline_pages"]
+        if not isinstance(baseline, list) or not baseline:
+            raise TemplateInputError("baseline_pages must list the ordered source page group arrays")
+        for part in baseline:
+            _id_list(part, positions, "baseline_pages", consecutive=True, nonempty=True)
+        if [gid for part in baseline for gid in part] != ids:
+            raise TemplateInputError("baseline_pages must cover all groups in order")
+    _validate_reviews(constraints, positions)
+    caps = constraints.get("compact_widths", {})
+    eligible = {b["id"] for g in groups for b in g["blocks"] if b.get("element", {}).get("type") in ("chart", "image", "component")}
+    if not isinstance(caps, dict) or set(caps) - eligible:
+        raise TemplateInputError("compact_widths requires valid chart/image/component block IDs")
+    for bid, cap in caps.items():
+        values = cap if isinstance(cap, dict) else {"max_width": cap}
+        _keys(values, {"min_width", "max_width", "min_height"}, f"compact_widths.{bid}")
+        if ("max_width" not in values or any(type(v) not in (float, int) or not 0 < v <= 100000 for v in values.values())
+                or values.get("min_width", 0) > values["max_width"]):
+            raise TemplateInputError(f"compact_widths.{bid}: require positive finite max_width and consistent optional minima")
     regions = constraints.get("merge_regions")
     if not isinstance(regions, list) or not regions:
         raise TemplateInputError("constraints.merge_regions must explicitly declare the ordered semantic merge regions")
@@ -186,7 +243,7 @@ def _best_path(count, edges):
     return states[-1]
 
 
-def paginate_document(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, profile=None, asset_root=None):
+def paginate_document(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, profile=None, asset_root=None, source_root=None):
     """Return a normal author and auditable search report, or PaginationError.
 
     ``optimal_within_declared_constraints`` is false on any skipped budget
@@ -210,7 +267,7 @@ def paginate_document(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, p
                 "unit": "actual grid calls and their finite candidate layouts; final selected-author verification excluded"})
         patterns = sorted(request["patterns"])
         report["search_bounds"] = {"input_groups": len(groups), "continuous_intervals": len(groups)*(len(groups)+1)//2,
-            "declared_patterns": len(patterns), "interval_pattern_upper_bound": len(groups)*(len(groups)+1)//2*len(patterns),
+            "declared_patterns": len(patterns), "interval_pattern_upper_bound": len(groups)*(len(groups)+1)//2*len(patterns)*(2 if request["constraints"].get("compact_widths") else 1),
             "registered_page_group_limit": MAX_PAGE_GROUPS, "final_preflight_pages": 0}
         intervals, edges, candidate_authors, candidate_requests = {}, [], {}, {}
         # Short intervals first produce an auditable fallback before longer
@@ -226,12 +283,21 @@ def paginate_document(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, p
                 if reasons:
                     item["diagnostics"] = reasons
                     continue
-                item["status"] = "fail"
+                reviews = [r for field in ("merge_reviews", "nonadjacent_reviews")
+                           for r in request["constraints"].get(field, [])
+                           if (r["group_ids"] == ids[start:end] if r["decision"] == "accept"
+                               else all(start <= positions[gid] < end for gid in r["group_ids"]))]
+                decisions = [r["decision"] for r in reviews]
+                review_state = ("rejected" if "reject" in decisions else "pending" if "pending" in decisions
+                                else "accepted_as_declared" if decisions else "no_review_record")
+                item.update(status="fail", review_state=review_state, merge_reviews=copy.deepcopy(reviews))
                 page_id = "page-" + fingerprint([ids[start], ids[end-1]])[:16]
-                for pattern in patterns:
-                    candidate = {"id": item["id"]+"/"+pattern, "pattern": pattern, "status": "ineligible"}
+                sizes = list(_size_candidates(groups[start:end], request["constraints"].get("compact_widths", {})))
+                for pattern, size, interval_groups in ((p, k, gs) for p in patterns for k, gs in sizes):
+                    suffix = "" if size == "original" else "/" + size
+                    candidate = {"id": item["id"]+"/"+pattern+suffix, "pattern": pattern, "size_policy": size, "status": "ineligible"}
                     item["candidates"].append(candidate)
-                    page = {"id": page_id, "title": copy.deepcopy(request["title"]), "patterns": [pattern], "groups": groups[start:end]}
+                    page = {"id": page_id, "title": copy.deepcopy(request["title"]), "patterns": [pattern], "groups": interval_groups}
                     for key in ("source", "job", "notes"):
                         if key in request:
                             page[key] = copy.deepcopy(request[key])
@@ -270,18 +336,38 @@ def paginate_document(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, p
                     item["status"] = "pass"
                     edge = {"candidate_id": candidate["id"], "interval_id": item["id"], "start": start, "end": end,
                             "group_ids": ids[start:end], "selected": selected}
+                    edge["size_policy"] = size
+                    if review_state in ("rejected", "pending"):
+                        candidate["selection_eligibility"] = review_state
+                        continue
                     edges.append(edge)
                     candidate_authors[candidate["id"]] = author
                     candidate_requests[candidate["id"]] = copy.deepcopy(page)
                 if item["status"] != "pass" and any(c["status"] == "not_evaluated_budget" for c in item["candidates"]):
                     item["status"] = "unknown_budget"
+                item["physical_status"] = item["status"]
+                if item["status"] == "pass" and review_state in ("rejected", "pending"):
+                    item["status"] = "semantic_" + review_state
+        pending = any(item["status"] == "semantic_pending" for item in report["intervals"])
+        report["independent_review"] = "not_verified"
+        report["nonadjacent_reviews"] = copy.deepcopy(request["constraints"].get("nonadjacent_reviews", []))
+        report["baseline_pages"] = copy.deepcopy(request.get("baseline_pages"))
+        report["before_page_count"] = len(request["baseline_pages"]) if "baseline_pages" in request else None
         complete_search = report["budget"]["skipped_interval_patterns"] == 0
         report["search_complete"] = complete_search
+        report["baseline_scope"] = "page grouping supplied by caller; physical status records only actually tested intervals"
+        report["baseline_measurements"] = [
+            {"group_ids": part, "interval_id": item["id"], "physical_status": item.get("physical_status", "not_measured")}
+            for part in request.get("baseline_pages", [])
+            for item in [intervals[positions[part[0]], positions[part[-1]]+1]]]
+        optimal = complete_search and not pending
         report["feasible_edges"] = copy.deepcopy(edges)
         result = _best_path(len(groups), edges)
         if result is None:
             report["status"] = "infeasible" if complete_search else "budget_exhausted_no_complete_path"
-            report["infeasibility_proven_within_declared_constraints"] = complete_search
+            if pending and complete_search:
+                report["status"] = "awaiting_semantic_review"
+            report["infeasibility_proven_within_declared_constraints"] = optimal
             raise PaginationError("No complete pagination path within the declared constraints" if complete_search else "Budget exhausted before a complete feasible path was found", report)
         cost, path = result
         author = copy.deepcopy(candidate_authors[path[0]["candidate_id"]])
@@ -294,32 +380,37 @@ def paginate_document(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, p
         author["brief"]["grid_usage"]["request_sha256"] = fingerprint(selected_grid_request)
         report["selected_grid_request"] = selected_grid_request
         author["brief"]["pagination_usage"] = {"contract": VERSION, "algorithm": ALGORITHM, "request_sha256": report["request_sha256"],
-            "planner_sha256": report["planner_sha256"], "search_complete": complete_search,
-            "optimal_within_declared_constraints": complete_search,
+            "planner_sha256": report["planner_sha256"], "search_complete": complete_search, "replay_required": True,
+            "optimal_within_declared_constraints": optimal,
             "pages": [{"page_id": page["id"], "group_ids": edge["group_ids"], "pattern": edge["selected"]["pattern"],
                        "variant": edge["selected"]["variant"]} for page, edge in zip(author["pages"], path)]}
+        author["pagination_source"] = {"request": copy.deepcopy(request), "profile": author["brief"]["design_profile"]["id"]}
         validate_document(author)
         from presentation_preflight import preflight_document
-        verified = preflight_document(author, template_root=template_root, tokens=tokens, asset_root=asset_root)
+        verified = preflight_document(author, template_root=template_root, tokens=tokens, asset_root=asset_root, source_root=source_root)
         report["final_preflight"] = {"valid": verified["valid"], "pages": [{key: copy.deepcopy(page[key]) for key in
             ("page_id", "valid", "error", "diagnostic") if key in page} for page in verified["pages"]]}
         if not verified["valid"]:
             report["status"] = "selected_author_failed_preflight"
             raise PaginationError("Selected author failed the ordinary full-document preflight", report)
-        report.update(valid=True, status="optimal_within_declared_constraints" if complete_search else "budget_exhausted_feasible",
-            optimal_within_declared_constraints=complete_search, selected_path=copy.deepcopy(path),
+        report.update(valid=True, status="optimal_within_declared_constraints" if optimal else
+                      "feasible_pending_review" if complete_search else "budget_exhausted_feasible",
+            optimal_within_declared_constraints=optimal, selected_path=copy.deepcopy(path),
             page_count=cost[0], objective_cost={"page_count": cost[0], "total_required_height": cost[1]/1_000_000,
                 "measured_text_lines": cost[2], "stable_tie_break": [list(item) for item in cost[3]]},
             content_preservation={"input_group_order": ids, "output_group_order": [identifier for edge in path for identifier in edge["group_ids"]],
-                "all_groups_retained_once": True, "blocks_split": False, "fonts_reduced": False,
+                "all_groups_retained_once": True, "blocks_split": False, "fonts_reduced": False, "paragraph_settings_modified": False,
+                "size_policy_by_page": [{"group_ids": edge["group_ids"], "policy": edge["size_policy"]} for edge in path],
                 "facts_exact": author["facts"] == request.get("facts", {}), "sources_exact": author["sources"] == request.get("sources", [])})
         report["search_bounds"] = {"input_groups": len(groups), "continuous_intervals": len(report["intervals"]),
-            "declared_patterns": len(patterns), "interval_pattern_upper_bound": len(groups)*(len(groups)+1)//2*len(patterns),
+            "declared_patterns": len(patterns), "interval_pattern_upper_bound": len(groups)*(len(groups)+1)//2*len(patterns)*(2 if request["constraints"].get("compact_widths") else 1),
             "registered_page_group_limit": MAX_PAGE_GROUPS, "final_preflight_pages": len(author["pages"])}
         for left, right in zip(path, path[1:]):
             union = intervals[left["start"], right["end"]]
             if union["status"] == "pass":
                 reason = "feasible_merge_exists_in_evaluated_graph"
+            elif union["status"] in ("semantic_rejected", "semantic_pending"):
+                reason = "physically_feasible_but_" + union["status"]
             elif union["status"] == "ineligible":
                 reason = "declared_boundary_or_capacity"
             elif union["status"] == "unknown_budget":
@@ -328,6 +419,7 @@ def paginate_document(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, p
                 reason = "all_declared_patterns_failed_or_were_semantically_ineligible"
             report["adjacent_merge_evidence"].append({"left_interval": left["interval_id"], "right_interval": right["interval_id"],
                 "combined_interval": union["id"], "status": union["status"], "reason": reason,
+                "merge_reviews": copy.deepcopy(union.get("merge_reviews", [])),
                 "diagnostics": copy.deepcopy(union.get("diagnostics", [])), "candidate_ids": [c["id"] for c in union["candidates"]],
                 "cannot_merge_proven": union["status"] in {"ineligible", "fail"}})
         return author, report
@@ -336,3 +428,68 @@ def paginate_document(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, p
     except (ValueError, TypeError, KeyError, OSError) as exc:
         report["error"] = str(exc)
         raise PaginationError(str(exc), report) from exc
+
+
+def prepare_build_input(data, *, template_root, tokens, asset_root, source_root, geometry_policy):
+    """Recompute under the build's own template, sources, assets and font profile."""
+    direct = isinstance(data, dict) and "pagination_request_version" in data
+    if direct:
+        if geometry_policy != "computed":
+            raise TemplateInputError("pagination request build requires geometry_policy=computed")
+        author, report = paginate_document(data, template_root=template_root, tokens=tokens, asset_root=asset_root,
+                                           source_root=source_root)
+        return author, report, "request_planned_at_build"
+    if not isinstance(data, dict):
+        return data, None, "fixed_pages"
+    source = data.get("pagination_source")
+    usage = data.get("brief", {}).get("pagination_usage") if isinstance(data.get("brief"), dict) else None
+    if "pagination_source" not in data:
+        if isinstance(usage, dict) and "replay_required" in usage:
+            raise TemplateInputError("saved pagination source is missing; build the current pagination request")
+        return data, None, "historical_selection_without_replay" if usage is not None else "fixed_pages"
+    validate_document(data)
+    if (geometry_policy != "computed" or not isinstance(source, dict) or set(source) != {"request", "profile"}
+            or not isinstance(source["request"], dict) or not isinstance(usage, dict)
+            or fingerprint(source["request"]) != usage.get("request_sha256")):
+        raise TemplateInputError("saved pagination request or build policy no longer matches its selection; "
+                                 "build the current pagination request with computed geometry")
+    author, report = paginate_document(source["request"], template_root=template_root, tokens=tokens,
+                                       profile=source["profile"], asset_root=asset_root, source_root=source_root)
+    comparison = copy.deepcopy(data)
+    for page in comparison["pages"]:
+        page.pop("registration", None)  # verified separately by the ordinary build
+    if comparison != author:
+        raise TemplateInputError("replayed pagination selection differs from saved author; "
+                                 "apply edits to the current pagination request and build it again")
+    return data, report, "saved_selection_replayed_at_build"
+
+
+def review_built_pages(author, planning, mode, page_receipts, diagnostics):
+    """Describe only geometries the current compiler actually rendered."""
+    pages = []
+    for receipt, diagnostic in zip(page_receipts, diagnostics):
+        occupancy = diagnostic.get("occupancy", {})
+        pages.append({"id": receipt["id"], "svg_sha256": receipt["svg_sha256"],
+                      "layout_report_sha256": receipt.get("layout", {}).get("report_sha256"),
+                      "object_count": len(receipt["objects"]), "job": diagnostic.get("job"),
+                      "body_region": occupancy.get("region"), "region_source": occupancy.get("region_source"),
+                      "estimated_blank_fraction": occupancy.get("estimated_blank_fraction"),
+                      "warning_codes": [w.get("code") for w in diagnostic["warnings"]],
+                      "visual_complexity_ref": (f"content-diagnostics.json#/pages/{len(pages)}/visual_complexity_profile"
+                                                if "visual_complexity_profile" in diagnostic else None)})
+    result = {"review_version": VERSION, "input_mode": mode, "author_sha256": fingerprint(author),
+              "actual_page_count": len(pages), "pages": pages, "independent_review": "not_verified",
+              "nonadjacent_search": "not_performed; revise ordered groups and their merge regions to measure a regrouping",
+              "scope": "reported page regions are rendered observations; geometry cannot establish that two claims belong together"}
+    if planning is None:
+        status = "historical_selection_without_replay" if mode == "historical_selection_without_replay" else (
+            "declared_boundaries_needed" if len(pages) > 1 else "one_page")
+        result.update(status=status, before_page_count=len(pages),
+                      search_performed=False, semantic_review="not_performed",
+                      adjacent_pairs=[{"left": a["id"], "right": b["id"], "status": "awaiting_group_and_semantic_boundaries"}
+                                      for a, b in zip(pages, pages[1:])])
+        return result
+    result.update(status=planning["status"], search_performed=True, before_page_count=planning["before_page_count"],
+                  selected_page_count=planning["page_count"], semantic_review="caller_declarations_only",
+                  adjacent_pairs=planning["adjacent_merge_evidence"], search=planning)
+    return result

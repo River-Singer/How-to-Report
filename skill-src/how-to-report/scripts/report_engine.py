@@ -298,6 +298,8 @@ def build_author(source, args, *, asset_root=None):
               "input_sha256": receipt["input_sha256"], "runtime_sha256": receipt["runtime_sha256"],
               "tokens_sha256": receipt["tokens_sha256"], "geometry_policy": receipt["geometry_policy"],
               "receipt_ref": str(project / "engine-receipt.json"), "object_map_ref": str(project / "object-map.json")}
+    if "pagination_review" in receipt:
+        result["pagination_review"] = receipt["pagination_review"]
     if "asset_usage" in receipt:
         result["asset_usage"] = receipt["asset_usage"]
     if args.pptx:
@@ -308,6 +310,22 @@ def build_author(source, args, *, asset_root=None):
                       inspection={"status": inspection["status"], "counts": inspection["counts"],
                                   "detail_ref": str(project / "validation" / "ppt-export.json")})
     return result
+
+
+def request_for_saved_author(input_path, output_path):
+    """Preserve bound local sources when the saved author has a new base directory."""
+    request = read_json(input_path)
+    if (output_path.parent.resolve() != input_path.parent.resolve()
+            and isinstance(request, dict) and isinstance(request.get("sources", []), list)):
+        from presentation_sources import _path, validate_binding
+        for source in request.get("sources", []):
+            if not isinstance(source, dict):
+                continue  # The shared author validator reports malformed sources.
+            validate_binding(source)
+            binding = source.get("binding")
+            if binding is not None:
+                binding["ref"] = str(_path(binding["ref"], input_path.parent))
+    return request
 
 
 def execute(args):
@@ -341,8 +359,9 @@ def execute(args):
         if targets[0] == targets[1] or any(path.exists() for path in targets):
             raise ValueError("pagination author and report must be distinct new paths")
         try:
-            author, report = paginate_document(read_json(args.input), template_root=args.template,
-                tokens=args.tokens, profile=args.profile, asset_root=args.assets or args.input.parent)
+            request = request_for_saved_author(args.input, args.output)
+            author, report = paginate_document(request, template_root=args.template,
+                tokens=args.tokens, profile=args.profile, asset_root=args.assets or args.input.parent, source_root=args.input.parent)
         except PaginationError as exc:
             write_new_json(args.report, exc.report)
             raise
@@ -350,6 +369,10 @@ def execute(args):
         write_new_json(args.output, author)
         return {"valid": True, "status": report.get("status"), "optimal": report.get("optimal_within_declared_constraints", False),
                 "output": str(args.output.resolve()), "report": str(args.report.resolve()),
+                "asset_root": str((args.assets or args.input.parent).resolve()),
+                "next_command": ["python", str(Path(__file__).resolve()), "--template", str(args.template),
+                                 "build", "--input", str(args.output.resolve()), "--output", "NEW_BUILD_DIRECTORY",
+                                 "--geometry-policy", "computed", "--assets", str((args.assets or args.input.parent).resolve())],
                 "page_count": len(author["pages"]), "geometry_policy": "computed",
                 "scope": "optimality only within declared merge regions, candidates and evaluated budget; no semantic or aesthetic verdict"}
     if args.command == "measure-layout":
@@ -408,20 +431,7 @@ def execute(args):
         if any(path.exists() for path in resolved):
             raise ValueError("design output destinations must not already exist")
         assets = args.assets or args.output.parent
-        request = read_json(args.input)
-        if (args.output.parent.resolve() != args.input.parent.resolve()
-                and isinstance(request, dict) and isinstance(request.get("sources", []), list)):
-            # The saved author is read relative to its own directory on build.
-            # Resolve adopted bindings using the input root before moving it;
-            # keep unbound declarations, exact refs and expected hashes intact.
-            from presentation_sources import _path, validate_binding
-            for source in request.get("sources", []):
-                if not isinstance(source, dict):
-                    continue  # The shared author validator reports malformed sources.
-                validate_binding(source)
-                binding = source.get("binding")
-                if binding is not None:
-                    binding["ref"] = str(_path(binding["ref"], args.input.parent))
+        request = request_for_saved_author(args.input, args.output)
         try:
             author, report = compose_design_document(request, template_root=args.template,
                 output_template=args.output_template, tokens=args.tokens, profile=args.profile,
@@ -615,7 +625,7 @@ def execute(args):
                                      "compose": "design-compose --input REQUEST --output AUTHOR --report REPORT [--output-template NEW_TEMPLATE] [--assets ASSETS]",
                                      "block": "design-block --input REQUEST --output BLOCK --report REPORT; insert BLOCK into grid-compose groups[].blocks",
                                      "scope": "derived versions of preserved prototypes; source content changes require recompose; block_capability declares actual embedding support; generated author uses normal computed build"},
-                "pagination": {"command": "paginate --input REQUEST --output AUTHOR --report REPORT [--assets DIR] [--tokens TOKENS | --profile ID]",
+                "pagination": {"build_command": "build --input PAGINATION_REQUEST --output NEW_PROJECT --geometry-policy computed [--pptx NEW_PPTX]", "command": "paginate --input REQUEST --output AUTHOR --report REPORT [--assets DIR] [--tokens TOKENS | --profile ID]",
                                "scope": "explicit merge regions, bounded interval evaluation and minimum page count within declared constraints; budget exhaustion is reported"},
                 "measurement": "measure-layout --input AUTHOR --report REPORT [--page ID] [--tokens TOKENS | --profile ID] [--assets DIR]",
                 "layout_quality": "layout-quality --input REQUEST --output REPORT [--tokens TOKENS] [--assets DIR]; optional measured candidate comparison, existing compact grid default unchanged",
@@ -677,6 +687,8 @@ def execute(args):
         return result
 
     import presentation_document as document
+    if args.command == "build":
+        return build_author(args.input, args, asset_root=args.assets or args.input.parent)
     source = read_json(args.input)
     document.validate_document(source)
     if args.command == "validate":
@@ -702,8 +714,6 @@ def execute(args):
                                              required_checks=args.required_check or None, validation_policy=args.validation_policy)
         output = write_new_json(args.output, state)
         return {"state": str(output), "sha256": hashlib.sha256(output.read_bytes()).hexdigest()}
-    if args.command == "build":
-        return build_author(args.input, args, asset_root=args.assets or args.input.parent)
     raise ValueError("unknown engine command")
 
 
@@ -718,6 +728,8 @@ def main(argv=None):
         return 1 if isinstance(result, dict) and result.get("valid") is False else 0
     except (ValueError, KeyError, TypeError, OSError) as exc:
         result = {"valid": False, "error": str(exc)}
+        if isinstance(getattr(exc, "report", None), dict) and "pagination_request_version" in exc.report:
+            result["pagination"] = {k: exc.report[k] for k in ("status", "budget", "search_complete", "constraints", "error") if k in exc.report}
         if isinstance(getattr(exc, "diagnostic", None), dict):
             result["diagnostic"] = exc.diagnostic
         print(json.dumps(result, ensure_ascii=False), file=sys.stderr)
