@@ -1,6 +1,6 @@
 {
   "files": {
-    "SKILL.md": "caa891631e78f0b39d945e05f8bf5357c0c1b1d68372f643acb65e0189b5f977",
+    "SKILL.md": "04825aada1d0eeab69a71c72b771dd9368ac1a5e1780917005bca0ca573a1689",
     "THIRD_PARTY_NOTICES.md": "d01c84ffbb6efbf6f4364a3d948079b7b31ca8e6ddc0e2e9a177dfb1c972e9b5",
     "assets/design-profiles/report-14pt.json": "886b0d9fdd20f8ee023099e348c91285f93c59a4751fc108cfdcdff01b71f020",
     "assets/design-system/chart-assets/README.md": "15a42d6b86c0d6600f87209edd8f7f266d256307398be0d233331b27a353e365",
@@ -1618,7 +1618,7 @@
     "references/reporting-method.md": "c5b109d2cd94cc2b8b37acbe6ba62b346958d0e608ae3aed04242fb874913f9e",
     "references/semantic-structuring.md": "2277c38d27aacabce182844e1c50003ebabd2e8f6e44e6916a7ec8b719009b92",
     "references/stakeholder-roles.md": "3efd61803965731327b474cac02f7c81e09bb5670b35cebc380885643f1a1d58",
-    "references/svg-asset-pipeline.md": "8def0f6470cd5efdbdfc9ce96530ff468f3894a5240962e7cb7926b3c7440f82",
+    "references/svg-asset-pipeline.md": "71436e95bc5120924d285242389005ff6df03dcfd318901598dc0a844005d050",
     "references/version-lifecycle.md": "0591133aeb750a02d9941c455a8ab1685532bd9583b570f9fe3b7bcc0e204fb9",
     "references/workspace-contract.md": "764d0b3227c28db420edaa4d1cb6e34137731741bb32ee68f22f63fd0614cb21",
     "runtime/ppt-engine/LICENSE": "80cefc234c1ec12a8cece4344f16300c634fa03df7891686fcf979e3828f0921",
@@ -1846,7 +1846,7 @@
     "scripts/write_boundary.py": "b3a900dd463e1463a39e4a6069514196b179d52991979f7afa5029916fbe8224"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "0.18.1",
+  "package_version": "0.18.2",
   "skill_name": "how-to-report",
   "supported_contract_version": "0.1"
 }

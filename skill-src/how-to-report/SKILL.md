@@ -11,6 +11,8 @@ description: 从真实处境和材料澄清目标、形成有依据的判断并�
 
 模板、组合或由作者设计的局部图形均可按任务选择。用[制作前设计评估](references/ppt-design-preflight.md)确定每页要讲清的关系，在包外工作目录将本次内容写入 `author.json`。可参考[一页时间线的完整作者工程](assets/design-system/examples/design-preflight-timeline.json)了解输入格式。
 
+需要手画图标或局部插图时，由当前制作 AI 直接编写 SVG 源码，在 `viewBox` 内决定形状和绘制先后。把源文件作为图片放进布局树，声明比例和容器约束，引擎随父槽计算它在页面上的位置与宽高。[手画 SVG 与计算布局](references/svg-asset-pipeline.md)
+
 在该工作目录运行[包内引擎](scripts/report_engine.py)，将 `<HTR包绝对路径>` 换成本文件所在目录。输入、构建目录和成品路径相对于工作目录。构建目录和成品路径均须是新路径，修订可改用 `--output built-v2 --pptx report-v2.pptx`。
 
 ```text

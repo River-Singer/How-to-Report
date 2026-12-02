@@ -2,7 +2,7 @@
 
 本合同管理单独的 icon / illustration。页面正文、真实数据图表和可审计的流程、关系仍由对应内容与引擎能力承担；局部 SVG 不承载整页制作，不用它规避计算布局。SVG 的 viewBox 是资产自身坐标；页面位置和尺寸由持久 layout 树求解。
 
-先说明这项图形要帮助听众理解什么、不得暗示什么，再制作项目内 SVG。图形可以省略，不为装饰强加图片。查验实际 PNG 预览，按需要修订原件；通过结构与像素检查仍须判断语义、风格、透明区及主体是否完整。预览不是 Office 验收。
+手画 SVG 时，当前制作 AI 用自己的原生能力直接编写项目内的 `.svg` 文件。在 `viewBox` 局部坐标中安排轮廓、图形和留白，按从后到前的顺序写入可见元素。例如先画圆底，再画覆盖其上的勾线。按本页用途核对透明预览里的主体、遮挡和可能引起的误读，调整源文件后重新构建。原稿提供的插图可以作为已有素材直接使用。
 
 ## 作者声明
 
@@ -21,7 +21,7 @@
     "profile": "htr-svg-static-0.1",
     "editability_target": "vector_picture",
     "alt_text": "图形的面向受众描述",
-    "source": {"kind": "supplied", "ref": "本地提供者或来源说明"},
+    "source": {"kind": "ai_generated", "ref": "本次手绘请求的记录位置或标识"},
     "request": {
       "purpose": "本图帮助理解的具体内容",
       "subject": "图中对象",
@@ -29,7 +29,7 @@
       "must_not_imply": ["不得暗示的业务关系"],
       "composition": "构图与留白意图",
       "background": "transparent",
-      "aspect_ratio": 1,
+      "aspect_ratio": 1.5,
       "palette": ["#0077C8", "#FFFFFF"],
       "style": "当前任务选择的图形风格说明"
     }
@@ -72,7 +72,20 @@ python <Skill>/scripts/report_engine.py build --input AUTHOR.json --output NEW_P
 
 预览默认校验全部声明，也可重复`--asset ID`明确选择。输出目录必须不存在；失败不发布新目录或改源文件。预览有实际SVG/PNG、版本与hash，但`bound_to_pages=false`，不冒称资产已经进入正文。
 
-作者layout的图片叶示例：`{"id":"illustration-node","type":"leaf","width":240,"height":240,"element":{"type":"image","asset_ref":"overview-icon","fit":"contain"}}`。width/height是容器约束，最终frame由solver计算。asset_ref仅用于实际layout image leaf（含支持的layout interior）；scene/template/recipe内部引用尚不支持。声明未被实际使用时，build不读取其文件；未知ref、同时给path和asset_ref均拒绝。
+下例把 `viewBox="0 0 180 120"` 的局部插图放入纵向 `column` 容器，随父槽宽度缩放。
+
+```json
+{
+  "id": "illustration-node",
+  "type": "leaf",
+  "aspect_ratio": 1.5,
+  "element": {"type": "image", "asset_ref": "local-illustration", "fit": "contain"}
+}
+```
+
+资产的 `request.aspect_ratio` 用于核对 SVG 的 `viewBox`。图片叶上的 `aspect_ratio` 用于计算自然高度。父容器横向拉伸、纵向留足空间时，分给叶的净宽从 282 px 调到 564 px，引擎将这张插图从 282×188 排到 564×376。在已有定宽定高的槽内，`fit: "contain"` 让完整图形等比放入，空余部分留白。
+
+`asset_ref` 用于实际 layout image leaf（含支持的 layout interior）；scene/template/recipe 内部引用尚不支持。声明未被实际使用时，build 不读取其文件；未知 ref、同时给 path 和 asset_ref 均拒绝。
 
 `visual_items`校验声明，`VisualAssetSnapshot.image`在同次构建读取并验证实际采用的源字节；renderer直接物化其规范SVG、PNG和保留原件，不再读path。正常build收据的visual_assets记录每项实际page/node uses、source/request/规范SVG/PNG身份、未使用声明和not_assessed质量。对象映射记录visual_asset_ref，内容诊断给出本页实际使用投影。声明修订的affected_pages按真实使用页提示；正常build仍全稿重算，不冒称局部编译。
 
