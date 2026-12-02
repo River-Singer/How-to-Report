@@ -4,6 +4,8 @@
 
 ## 体系怎样相互支撑
 
+[认知架构](architecture/cognitive-architecture-and-node-design.md)讨论问题发现、表征与重构之间的关系。[产品发现](contracts/product-discovery-contract.md)、[主张与依据](contracts/claim-evidence-reasoning.md)和[领域推理](methods/domain-reasoning.md)分别处理价值、推导与专业方法。面向某场汇报，用[情境发现](reporting/context-discovery.md)和[受众视角走查](operators/stakeholder-viewpoint-review.md)还原决策责任，已确认的共同背景可按[背景记录](templates/reporting-context-pack.md)定位。[企业汇报场景目录](scenarios/enterprise-reporting-map.md)供检索实际场合，[走查验收](evaluation/stakeholder-viewpoint-benchmark.md)列出可观察的行为。[BD 与 HTR 交接](contracts/bd-htr-context-handoff.md)和[只读复审](tools/discovery-review.md)说明如何交回答案、回查证据。
+
 现实中的人有目的地共同活动，受到物质与社会关系制约，也通过实践改变条件。研究从材料中的现象进入，分析对象的规定、联系与矛盾，综合其整体和历史形成，再用新的调查与实践修订认识。政治经济学使生产、占有、控制与分配进入这一理解；专业学科则对具体业务规则、计量与适用性负责。四者相互联系，不能把哲学当作引文装饰，也不能让哲学替代专业证据。
 
 “马哲”不是只含几条辩证法口号，“毛概”也不是一本单一原著的名称。本库以具体作者、著作和段落负责原文出处，区分原义、本项目推导与企业应用。当前是有研究范围的工作知识体系，不宣称已经覆盖全部经典和课程体系；[来源与研究边界](sources.md)记录已核内容及仍待深入的部分。

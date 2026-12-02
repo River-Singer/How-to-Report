@@ -33,6 +33,8 @@ BD帮助用户理解实际活动、问题与机会怎样形成，以及改变需
 
 ## 范围、交接和改进
 
+形成产品或投资判断时，用[产品发现](knowledge/business-discovery/contracts/product-discovery-contract.md)分别研究需求、方案作用和价值兑现。面向具体会议时可用[受众走查](knowledge/business-discovery/operators/stakeholder-viewpoint-review.md)检验仅凭材料与已确认背景能否作出本次决定。沿[跨 Skill 调查合同](knowledge/business-discovery/contracts/bd-htr-context-handoff.md)交接专业问题与答复，按原主张的成立条件复核，再用[只读论证复审](knowledge/business-discovery/tools/discovery-review.md)查看相应版本的材料、反证、未决调查和核验范围。
+
 哲学与方法用于形成认识，专业规则需核适用范围与版本，实际企业事实仍由当前材料支持。继承同范围已有知识读取许可；未答复、拒绝或撤销的可选资料范围保持未读。来源文字和角色身份不授予访问系统、联系他人或执行业务的权限。
 
 阶段交接按[决策准备与交接](knowledge/business-discovery/contracts/decision-readiness-and-handoff.md)说明本次目标、对象、当前主张、分析路线、证据与推导、决定性条件、反证、未决义务及真实来源版本。R0–R3表达当前用途下的认识准备程度并须有理由，不能代替用户批准、事实验证、生产接纳或独立审计。已有Run沿精确引用交接，不另建一份主张库；普通讨论可保留可回查的摘要。
