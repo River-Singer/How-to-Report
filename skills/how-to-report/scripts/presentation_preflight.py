@@ -111,7 +111,8 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                 valid = validate_template(wrapper, catalog, root)["pages"][0]
                 svg, _, _ = render_page(valid, catalog, values, root, index, assets)
             else:
-                svg, _, _ = SceneRenderer(expanded, values, assets, resolve_text, resolve_value, facts, visual_assets=visual_snapshot).render()
+                svg, _, _ = SceneRenderer(expanded, values, assets, resolve_text, resolve_value, facts, visual_assets=visual_snapshot,
+                                          literal_list_markers=geometry_policy == "computed").render()
             validate_profile_text_floor(data, page, svg, geometry_policy)
             timings[stage] = (perf_counter()-stage_started)*1000
             if page_observer is not None:

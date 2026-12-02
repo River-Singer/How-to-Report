@@ -1,6 +1,6 @@
 # 可持续改稿的PPT作者工程
 
-新稿先沿[PPT Storybook](ppt-storybook.md)发现适配的模板、设计与组件，再通过`design-compose`或`design-block`／`grid-compose`声明结构，使用`build --geometry-policy computed`。`chart-build`提供独立图预览，`catalog-build`提供目录样例，不能代替报表模板选型。下文含frame的scene示例保留作既有工程兼容与引擎接口说明，不是AI新稿手算坐标的入口。当前注册图表通过`library --kind chart --executable true`或`chart-assets`查询同一实时合同；describe中的grid_block可直接加入混合页面的grid-compose请求。
+新稿可直接声明承载数据、文字与说明的计算布局，也可从[PPT Storybook](ppt-storybook.md)选择合适的整页模板或局部组件。整页设计使用 `design-compose`，局部设计可用 `design-block` 生成，再放入父容器。两条路径都经 `build --geometry-policy computed` 按实际内容测排。`chart-build` 提供独立图预览，`catalog-build` 提供目录样例。下文带 frame 的 scene 示例用于历史工程重放。注册图表的字段可用 `library --kind chart --executable true` 或 `chart-assets` 查询，详情中的 `grid_block` 可加入混合页面的 `grid-compose` 请求。
 
 模板设计使用`designs`发现、`design-compose`生成正常作者工程；可执行模块使用`design-block`生成可混合进父栅格的layout子树。源锚点派生的`--output-template`及后续全局`--template`、内容变更重算和来源计数见[模板派生设计](ppt-template-designs.md)。
 
@@ -17,7 +17,7 @@
 
 纯结构原型使用`library --layer wireframe`发现，再经`wireframe-compose --input REQUEST --output AUTHOR --report REPORT`实例化；有限task-local候选可随本次作者稿冻结，不要求先入全局库。`production-lock`核真实来源与layout一致后正常computed build，源与现状不一致的custom稿不会获旧原型映射。完整请求沿[Storybook结构原型](ppt-storybook.md#结构原型与任务内候选)，字节与映射边界沿[生产输入](ppt-production-inputs.md#wireframe结构来源与实际映射)。
 
-局部SVG图片先用`visual-validate --input AUTHOR --output NEW_DIRECTORY [--assets ROOT]`取得真实透明预览，再正常computed build；`assets.visual`与`image.asset_ref`的唯一合同见[SVG资产](svg-asset-pipeline.md)。报表与甘特沿[计算派生设计](ppt-template-designs.md)复用合适的模板结构，Classic tokens提供样式；明细查阅及明确采用的表内日期区间沿[table组件](ppt-tables.md)。实虚线和圆/箭头端点沿[顺序连接](ppt-layout.md#实际计算范围)。
+局部SVG图片先用`visual-validate --input AUTHOR --output NEW_DIRECTORY [--assets ROOT]`取得真实透明预览，再正常computed build；`assets.visual`与`image.asset_ref`的唯一合同见[SVG资产](svg-asset-pipeline.md)。报表与甘特可复用[计算派生设计](ppt-template-designs.md)，也可用支持的图表或日期组件配上必要说明，按当前数据和画布组织页面。Classic tokens 提供样式。明细查阅及明确采用的表内日期区间沿[table组件](ppt-tables.md)。实虚线和圆/箭头端点沿[顺序连接](ppt-layout.md#实际计算范围)。
 
 ## 制作顺序
 
@@ -156,9 +156,9 @@ style支持`font_family/font_size/value_size/color/muted/accent/background/line/
 
 ## 逐页选型与适配
 
-制作时先按页面问题完成[数据加工审核](ppt-visual-review.md#数据加工先于版式判断)，核口径与必要派生，确定比较基准、业务含义及主次。再用inventory了解当前结构集合，按页面任务、主要关系和真实内容检索具体variant。查看候选的用途、槽位、数量域、预览与几何边界后，将加工后的指标、文字、图表或图片映射到区域。主题决定默认身份和字阶，逐页结构沿内容需要选择。
+制作时先按页面问题完成[数据加工审核](ppt-visual-review.md#数据加工先于版式判断)，核口径与必要派生，确定比较基准、业务含义及主次。作者可直接围绕这些关系组织区域。取用模板时，用 inventory 检索候选 variant，核对槽位、容量、预览与几何边界，再绑定指标、文字、图表或图片。主题提供默认样式和字阶。
 
-在作者工程的`brief.layout_plan`中可以保留逐页候选、选中family/variant、原型身份、采用原因、内容映射和适配动作。该字段保存制作计划，编译器按实际page.kind和元素执行。选择自由scene时说明构图来源及采用原因，编译后的asset_usage用于核对实际模板与组件使用。
+在作者工程的`brief.layout_plan`中可以保留逐页候选、选中family/variant、原型身份、采用原因、内容映射和适配动作。该字段保存制作计划，编译器按实际page.kind和元素执行。自主编排的页面可记录读序和分组依据，编译后的 asset_usage 用于核对实际模板与组件使用。
 
 固定结构源页在已声明槽位和容量内替换内容。数量或连接关系超出其合同后，选择其他合适原型，或在案例中建立具有新身份的结构并重新测量。局部组件承担其声明范围内的自动布局。逐页原型的选择、复用范围和结构变化需要AI规划，当前发现入口给出候选及证据，完整的模板适配规划器仍需继续实现。
 

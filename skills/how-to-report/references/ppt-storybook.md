@@ -1,6 +1,6 @@
 # PPT组件库与Storybook
 
-新稿先沿How-to-Report确定内容路线，并完成[制作前设计评估](ppt-design-preflight.md)，把每页任务、数据分析和素材用途映射到真实查询的组件及容量约束后，再提交参数。AI不手填最终对象坐标或临时编写整页SVG/PPT绘图脚本。局部icon/illustration可沿[受控SVG资产](svg-asset-pipeline.md)进入computed图片容器；真实图表、关系图、布局与PPTX沿engine入口。缺少合适原生组件时，已有可读原图可经image容器直接使用；必要且缺失的图按授权设明确占位。确需新绘图能力时才扩展engine并取得测试证据后调用。
+新稿沿 How-to-Report 确定内容路线和[本页表达](ppt-design-preflight.md)。需要取用库中组件时，在这里查看预览，根据实际字段、数据和容量提交参数。作者也可以直接声明计算布局，由引擎测量文字和分配位置。局部 icon / illustration 可沿[受控 SVG 资产](svg-asset-pipeline.md)进入 computed 图片容器。数据图表、关系图和 PPTX 沿引擎支持的合同制作。已有可读原图可放入 image 容器，必要且缺失的图按授权设明确占位。确需新增绘图能力时，扩展引擎并验证后再调用。
 
 取组件前先沿[PPT交接](ppt-handoff.md#页面视觉语法与篇幅预算)定本页视觉语法和篇幅预算。同类数据成组选型，统一图种、可比尺度/尺寸、色义与标签位置，再填入各自真实口径；不要为了多用图种而混搭，也不把无分母绝对量伪装为环形比例。主内容与侧栏、等权比较及重复小图的排布先用[栅格设计选择](ppt-grid-design.md)判断，再以现有嵌套row/column/fr-grid表达；这些设计建议不是新增注册asset，不能编造asset ID。跨列仅使用当前明确支持的column_span，不编造row_span/subgrid字段。先尝试在授权内合页，不能让单个组件预览的巨大尺寸决定页面数量。
 

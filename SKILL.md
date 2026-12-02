@@ -1,11 +1,11 @@
 ---
 name: how-to-report-suite
-description: How-to-Report 总入口：独立调查业务问题、梳理汇报思路、生成或多轮修改逐页内容、审查已有汇报；用户要求制作 PPT 时，确认内容后连续接续自有参数模板与包内 PPT 制作技术。
+description: How-to-Report 总入口：独立调查业务问题、梳理汇报思路、生成或多轮修改逐页内容、审查已有汇报；用户要求制作 PPT 时，沿用当前内容与有效授权，通过包内引擎生成并核验 PPTX。
 ---
 
 # How-to-Report
 
-帮助用户明确这次沟通要取得的结果，从真实材料中形成有依据的判断，再把事情讲给相应听众。完整内容稿交付具体页数、页序及每页可直接使用的内容。PPT 请求由本入口保持任务连续性，将用户确认的内容按自有模板参数继续制成 PPT。
+帮助用户明确这次沟通要取得的结果，从真实材料中形成有依据的判断，再把事情讲给相应听众。完整内容稿交付具体页数、页序及每页可直接使用的内容。用户要求 PPT 时，沿用本次内容、来源和制作授权，由 HTR 引擎生成 PPTX。
 
 ## 按当前任务进入
 
@@ -16,7 +16,7 @@ description: How-to-Report 总入口：独立调查业务问题、梳理汇报�
 | 先弄清真实业务、问题成因、适用条件或下一步调查，暂不准备汇报 | [HTR内的BD流程](skills/how-to-report/knowledge/business-discovery/workflow.md)；形成并检验业务认识，以底稿支撑本次分析路线与认识依赖图 |
 | 先讨论目标、价值、解释或叙事，暂不成稿 | [how-to-report](skills/how-to-report/SKILL.md) 的 `analyze-first` |
 | 从材料生成完整汇报方案 | [how-to-report](skills/how-to-report/SKILL.md) 的 `create` |
-| 从材料制作 PPT，或将当前方案继续制成 PPT | 先沿 [how-to-report](skills/how-to-report/SKILL.md) 创建或修订当前内容，再按 [PPT 交接](skills/how-to-report/references/ppt-handoff.md) 取得实际内容确认并连续进入包内制作流程 |
+| 从材料制作 PPT，或将当前方案继续制成 PPT | 沿 [HTR 的「制作 PPTX」](skills/how-to-report/SKILL.md#制作-pptx) 将当前内容写成作者工程，在包外工作目录调用 [report_engine.py](skills/how-to-report/scripts/report_engine.py) 生成成品与回执 |
 | 继续改已有稿件，或只调整一句话、一个标题 | [how-to-report](skills/how-to-report/SKILL.md) 的 `revise`；继承当前稿与仍有效的约定，按请求范围修改 |
 | 审查稿件、核查疑点或复核旧审查意见 | [report-audit](skills/report-audit/SKILL.md)；可以直接审查外来稿件，审计请求本身不授权改稿 |
 
@@ -24,7 +24,7 @@ description: How-to-Report 总入口：独立调查业务问题、梳理汇报�
 
 业务调查不以最终做汇报为前提。BD 入口先建立哲学认识论与分析方法的共同基础，由 AI 依据对象和知识困难选择方法。对外 graph 呈现本次认识环节及其前提、并行、汇合和回返；暗线底稿保存各环节的依据、所得、未知和修订。它不是固定流程或 Agent 调度。用户随后需要汇报时，将路线及所得、实际可访问的来源与限制交给生成入口，不把调查结论当作业务批准。简短澄清不强造空图，只改已有稿件的局部措辞仍沿修订入口。
 
-PPT 请求保留当前稿、来源和已确认属性。当前内容确认后继续完成制作所需的真实确认、工具执行和导出，用户无需重新提出制作请求。已有内容确认适用于当前版本时直接沿用。要求保留原 PPT 设计进行更新，或明确沉淀可复用模板时，按 [PPT 交接](skills/how-to-report/references/ppt-handoff.md) 带入原文件与保留意图，先核实相应编辑或模板创建能力，再按实际支持范围操作和验证。
+用户已要求制作 PPT，且当前内容和授权足以成稿时，直接制作并导出。用户约定先看内容或明确保留待定事项时，沿用该约定。要求保留原 PPT 设计进行更新，或明确沉淀可复用模板时，按 [PPT 交接](skills/how-to-report/references/ppt-handoff.md) 带入原文件与保留意图，先核实相应编辑或模板创建能力，再按实际支持范围操作和验证。
 
 审计请求由主会话协调真实子Agent；已获宿主真实指派的审计执行者直接执行，不递归派同角色。干净上下文先只读正文，取得初读后才给目标、角色、来源和必要作者说明。若同时要求修改，主Agent核对返回后统一修稿。读取另一个入口、主Agent串行换角色或继承创作历史，不构成独立审计；无能力明确该环节未完成，继续有据内容工作。集中规则见[真实委派](skills/how-to-report/references/agent-delegation.md)。
 

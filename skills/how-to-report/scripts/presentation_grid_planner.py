@@ -395,7 +395,7 @@ def plan_grid_document(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, 
                     stage = "component_expansion"
                     expanded = expand_page(scene, facts, canvas, values)
                     stage = "render_validation"
-                    svg, _, _ = SceneRenderer(expanded, values, asset_root, resolve_text, resolve_value, facts).render()
+                    svg, _, _ = SceneRenderer(expanded, values, asset_root, resolve_text, resolve_value, facts, literal_list_markers=True).render()
                     validate_profile_text_floor(author, layout, svg, "computed")
                 except (ValueError, TypeError, KeyError, OSError) as exc:
                     diagnostic = copy.deepcopy(exc.diagnostic) if isinstance(getattr(exc, "diagnostic", None), dict) else {

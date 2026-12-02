@@ -92,9 +92,10 @@ def connector_style(options):
 class SceneRenderer:
     """A page-local renderer with source mappings and measured editable text units."""
 
-    def __init__(self, page, tokens, asset_root, resolve_text, resolve_value, facts, *, visual_assets=None):
+    def __init__(self, page, tokens, asset_root, resolve_text, resolve_value, facts, *, visual_assets=None, literal_list_markers=False):
         self.page, self.tokens = page, tokens
         self.visual_assets = visual_assets
+        self.literal_list_markers = literal_list_markers
         self.asset_root_raw = Path(asset_root).absolute() if asset_root else None
         self.asset_root = self.asset_root_raw.resolve() if self.asset_root_raw else None
         self.resolve_text, self.resolve_value, self.facts = resolve_text, resolve_value, facts
@@ -262,6 +263,8 @@ class SceneRenderer:
             "data-htr-semantic-role": semantic_role,
             "data-htr-style-overrides": json.dumps(item.get("style", {}), ensure_ascii=False),
             "data-htr-resolved-style": json.dumps(style, ensure_ascii=False)}
+        if self.literal_list_markers:
+            attrs["data-htr-list-markers"] = "literal"
         attrs["{http://www.w3.org/XML/1998/namespace}space"] = "preserve"
         result = svg_node("text", attrs)
         for index, (line,(start,end)) in enumerate(zip(lines,line_ranges)):

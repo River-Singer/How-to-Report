@@ -327,7 +327,8 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                 layout_results[page["id"]] = (expanded, report)
             elif page["id"] in layout_results:
                 layout_results[page["id"]] = (expanded, layout_results[page["id"]][1])
-            renderer=SceneRenderer(expanded,values,assets_root,resolve_text,resolve_value,facts, visual_assets=visual_snapshot)
+            renderer=SceneRenderer(expanded,values,assets_root,resolve_text,resolve_value,facts, visual_assets=visual_snapshot,
+                                   literal_list_markers=geometry_policy == "computed")
             svg,mapping,assets=renderer.render()
             if kind == "layout" and any("table" in m for m in mapping):
                 report["tables"] = [copy.deepcopy(m["table"]) for m in mapping if "table" in m]

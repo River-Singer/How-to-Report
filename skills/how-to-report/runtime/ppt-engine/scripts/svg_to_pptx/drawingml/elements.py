@@ -2526,9 +2526,9 @@ def _extract_text_bullet(
     runs: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     """Convert a leading text bullet marker into paragraph metadata."""
-    if any('_inline_dx' in run for run in runs):
-        # Keep positioned markers literal so bullet normalization cannot
-        # discard or relocate an authored displacement.
+    if any(run.get('_literal_list_markers') or '_inline_dx' in run for run in runs):
+        # Computed HTR text owns its literal characters. Positioned SVG
+        # markers likewise retain the authored displacement.
         return runs, None
     first_nonspace = _first_nonspace_run(runs)
     if first_nonspace and (
@@ -3268,6 +3268,8 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
         'stroke_width': stroke_width,
         'stroke_opacity': stroke_opacity,
     }
+    if elem.get('data-htr-list-markers') == 'literal':
+        parent_attrs['_literal_list_markers'] = True
 
     is_placeholder_carrier = (
         (elem.get('data-pptx-carrier') or '').strip().lower() == 'true'

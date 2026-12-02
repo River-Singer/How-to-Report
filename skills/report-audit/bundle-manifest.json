@@ -214,9 +214,9 @@
     "references/method-sources/sources/toulmin.txt": "d6d36731d0a42e749b49447fc48f382b1ec592e5f87de72b7346d5a62ae1eb7b",
     "references/method-sources/sources/yu-zenker-2020-fulltext.txt": "2772f7eb548e6ce63a47255e4a8e80b62d4f0e615bb1861c39bb60c0d69821d3",
     "references/numeric-evidence.md": "52c91ba2435894a6e271d91d01ed5f664be4d3723d1cedb160924ffeadf31ee0",
-    "references/ppt-data-display.md": "1d8dee06af26e51844e3abf8d19d8485ed96552ae98a25d2c79b417c729f7fa5",
+    "references/ppt-data-display.md": "7c08500de4c9638219c31e7ba63ef4d01fb2acb2a91ee310e384b5a4ccc210ba",
     "references/ppt-visual-design.md": "c4d87fd37e6dae55646787e62d8f929a6b750ce1665da1c21d55dba82ca5ac56",
-    "references/ppt-visual-review.md": "fa81e6d5488c3c4f711dff8d0c7ffce33e80e0c83d13a7587b087a4988eae1c4",
+    "references/ppt-visual-review.md": "791fd05f89f526f98b1b77ed0e3fc9c79f03cb8c38d8df95f45f6be7a8286d00",
     "references/reasoning-methods.md": "f35b02f95a32cdf34570ae3c387ae2797aa0c32a40c14fe13fb70501930c99cf",
     "references/report-experience.md": "ae2cf4ae6350037b8fb070ea47cf0b053485434ed5f7efcb9ec668f159325f4d",
     "references/semantic-structuring.md": "2277c38d27aacabce182844e1c50003ebabd2e8f6e44e6916a7ec8b719009b92",
@@ -232,7 +232,7 @@
     "scripts/write_boundary.py": "b3a900dd463e1463a39e4a6069514196b179d52991979f7afa5029916fbe8224"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "0.18.0",
+  "package_version": "0.18.1",
   "skill_name": "report-audit",
   "supported_contract_version": "0.1"
 }
