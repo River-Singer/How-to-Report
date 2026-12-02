@@ -1,0 +1,101 @@
+{
+  "recipe_version": "0.1",
+  "project_id": "service-requests",
+  "profile": "report-14pt",
+  "brief": {
+    "synthetic": true
+  },
+  "facts": {
+    "missing-proof": {
+      "value": 18
+    }
+  },
+  "pages": [
+    {
+      "id": "returns",
+      "recipe": "report-with-actions",
+      "intent": "analysis",
+      "title": "缺少交付凭证的补件增加 12 件，其他两类持平",
+      "slots": {
+        "table": {
+          "columns": [
+            "退回原因",
+            "本期件数",
+            "本期占比",
+            "首次受理时缺少什么"
+          ],
+          "rows": [
+            [
+              "缺少交付凭证",
+              {
+                "ref": "missing-proof"
+              },
+              "60%",
+              "可核验的交付记录"
+            ],
+            [
+              "签字不完整",
+              "8",
+              "27%",
+              "接收方签字"
+            ],
+            [
+              "单号不匹配",
+              "4",
+              "13%",
+              "与申请一致的单据编号"
+            ]
+          ],
+          "column_alignments": [
+            "left",
+            "right",
+            "right",
+            "left"
+          ]
+        },
+        "aside_title": "先处理凭证缺项",
+        "items": [
+          {
+            "title": "在提交前展示样例",
+            "body": "在上传入口附一份合格的交付记录。"
+          },
+          {
+            "title": "跟踪同口径变化",
+            "body": "下期继续记录各类补件量，复核首要原因是否改变。"
+          }
+        ],
+        "chart": {
+          "id": "period-comparison",
+          "use": "primitive.chart",
+          "chart_type": "column",
+          "categories": [
+            "缺少交付凭证",
+            "签字不完整",
+            "单号不匹配"
+          ],
+          "series": [
+            {
+              "name": "上期（件）",
+              "values": [
+                6,
+                8,
+                4
+              ]
+            },
+            {
+              "name": "本期（件）",
+              "values": [
+                {
+                  "ref": "missing-proof"
+                },
+                8,
+                4
+              ]
+            }
+          ]
+        }
+      },
+      "source": "合成示例 · 两期均按四周统计，每件按主要原因归类。上期 18 件，本期 30 件。本期占比四舍五入。"
+    }
+  ]
+}

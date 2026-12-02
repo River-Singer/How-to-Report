@@ -13,8 +13,9 @@ from presentation_palette import classic_style, describe_palette
 from presentation_typography import resolve_text_style, measure_text_block
 
 COMMON = {"id", "type", "component", "frame", "metadata", "source_ref", "content_ref", "relation_ref", "computed_layout_metrics"}
-FIELDS = {"title", "columns", "rows", "column_weights", "column_constraints", "font_size", "font_family",
+FIELDS = {"title", "columns", "rows", "column_weights", "column_constraints", "column_alignments", "font_size", "font_family",
           "line_height", "paragraph_gap", "padding", "row_min_height", "title_variant", "banded", "gantt", "compact"}
+PARAGRAPH_ALIGNMENTS = {"left": "l", "center": "ctr", "right": "r"}
 
 
 def _error(message):
@@ -86,6 +87,11 @@ def _resolved(item, facts):
     columns, rows = item.get("columns"), item.get("rows")
     if not isinstance(columns, list) or not 1 <= len(columns) <= 8:
         _error("columns must contain 1..8 labels")
+    alignments = item.get("column_alignments", ["center"] * len(columns))
+    if not isinstance(alignments, list) or len(alignments) != len(columns):
+        _error("column_alignments must match the column count")
+    if any(not isinstance(value, str) or value not in PARAGRAPH_ALIGNMENTS for value in alignments):
+        _error("column_alignments accepts only left, center and right")
     if not isinstance(rows, list) or not 1 <= len(rows) <= 24:
         _error("rows must contain 1..24 rows")
     columns = [_text(v, facts, "column", False) for v in columns]
@@ -188,7 +194,7 @@ def _resolved(item, facts):
         if len(set(ids)) != len(ids):
             _error("interval and milestone ids must be unique")
         gantt = {**gantt, "ordinal_start": start, "ordinal_end_exclusive": end, "intervals": intervals, "milestones": milestones}
-    return columns, clean_rows, weights, gantt
+    return columns, clean_rows, [PARAGRAPH_ALIGNMENTS[value] for value in alignments], gantt
 
 
 def _column_geometry(item, rows, size, header_size, family, padding, width):
@@ -246,9 +252,9 @@ def _column_geometry(item, rows, size, header_size, family, padding, width):
                                   "unused_width": max(0, available-sum(sizes))}
 
 
-def _paragraphs(measured, line_height, gap):
+def _paragraphs(measured, line_height, gap, align="ctr"):
     starts = set(measured["paragraph_starts"])
-    return [{"text": text, "align": "ctr", "line_spacing_percent": line_height * 100,
+    return [{"text": text, "align": align, "line_spacing_percent": line_height * 100,
              "space_before_px": 0, "space_after_px": gap if i+1 in starts else 0}
             for i, text in enumerate(measured["lines"])]
 
@@ -265,7 +271,7 @@ def _native_height(paragraphs, font_size):
 
 def measure_table(item, facts, tokens, width=None):
     from presentation_svg import runtime_helpers
-    columns, body, weights, gantt = _resolved(item, facts)
+    columns, body, alignments, gantt = _resolved(item, facts)
     values = classic_style("table")
     minimum = values["dense_gantt_font_px"] if item.get("compact") else values["minimum_font_px"]
     size = _number(item.get("font_size", minimum), "font_size", minimum)
@@ -327,12 +333,15 @@ def measure_table(item, facts, tokens, width=None):
                 measured = measure_text_block(text, cell_width - 2 * pad, style, helpers)
             except ValueError as exc:
                 _error(str(exc))
-            paragraphs = _paragraphs(measured, line_height, gap)
+            align = "ctr" if title_row else alignments[c]
+            paragraphs = _paragraphs(measured, line_height, gap, align)
             native_height = _native_height(paragraphs, font_size)
             height = max(height, measured["height"] + 2 * pad, native_height + 2 * pad + native_rounding_room)
             row_cells.append({"row": r, "column": c, "text": text, "width": cell_width, "font_size": font_size,
                               "bold": title_row or header, "measurement": measured, "paragraphs": paragraphs,
                               "native_minimum_text_height": native_height})
+            if align != "ctr":
+                row_cells[-1]["align"] = align
         if header and axis:
             height += axis["height"]
             row_cells[gantt["column"]]["vertical_anchor"] = "top"
@@ -379,7 +388,7 @@ def lower_table(item, facts, canvas, tokens):
         if not is_title:
             borders["bottom"] = {"style": "solid", "color": style["rule_color"], "width": style["rule_width_px"]}
         raw = {"paragraphs": copy.deepcopy(cell["paragraphs"]),
-               "font_size": cell["font_size"], "bold": cell["bold"], "align": "ctr", "valign": cell.get("vertical_anchor", "middle"),
+               "font_size": cell["font_size"], "bold": cell["bold"], "align": cell.get("align", "ctr"), "valign": cell.get("vertical_anchor", "middle"),
                "fill": fill, "color": ink, "padding": metrics["padding"], "borders": borders}
         if is_title:
             raw["col_span"] = len(rows[0])
@@ -454,11 +463,14 @@ def render_table(renderer, item):
             svg_node("line", {"x1": x, "x2": x+width, "y1": y+height, "y2": y+height,
                               "stroke": bottom["color"], "stroke-width": bottom["width"]}, marker)
         measurement = cell["measurement"]
+        anchor, text_x = {"l": ("start", x + report["padding"]),
+                          "ctr": ("middle", x + width / 2),
+                          "r": ("end", x + width - report["padding"])}[cell.get("align", "ctr")]
         for line, baseline in zip(measurement["lines"], measurement["baselines"]):
             if line:
-                svg_node("text", {"x": x+width/2, "y": y+(report["padding"] if cell.get("vertical_anchor")=="top" else (height-measurement["height"])/2)+baseline,
+                svg_node("text", {"x": text_x, "y": y+(report["padding"] if cell.get("vertical_anchor")=="top" else (height-measurement["height"])/2)+baseline,
                                    "font-family": family, "font-size": cell["font_size"], "font-weight": 700 if cell["bold"] else 400,
-                                   "fill": cell["color"], "text-anchor": "middle"}, marker).text = line
+                                   "fill": cell["color"], "text-anchor": anchor}, marker).text = line
     from svg_to_pptx.native_objects.fallback_hash import stamp_native_fallback_baseline
     stamp_native_fallback_baseline(marker, document_root=root)
     diagram = classic_style("diagram")

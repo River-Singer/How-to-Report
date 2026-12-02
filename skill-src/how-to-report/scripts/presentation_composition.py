@@ -9,6 +9,7 @@ import re
 from presentation_document import resolve_text, resolve_value
 from presentation_svg import frame, number, runtime_helpers
 from report_ppt import TemplateInputError, load_template
+from presentation_tables import FIELDS as TABLE_FIELDS
 from presentation_typography import STYLE_FIELDS, measure_text_block, resolve_text_style
 
 
@@ -21,7 +22,7 @@ COMPONENTS = {
                        "source": "design.gantt/annual-12 or design.gantt/halfyear-6; not original PPT pixel replay"},
     "table": {"purpose": "Measured Classic native table with explicit optional date intervals",
               "required": ["columns", "rows"],
-              "optional": ["title", "column_weights", "font_size", "title_variant", "banded", "gantt", "compact"],
+              "optional": sorted(TABLE_FIELDS - {"columns", "rows"}),
               "contract_command": "components table"},
     "exploded-layers": {
         "purpose": "Compute categorical exploded annular layers with true holes, side walls and protected screen labels.",

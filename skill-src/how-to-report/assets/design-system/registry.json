@@ -268,6 +268,52 @@
         "禁止 caller frame/font overrides；正文14pt/最低9pt，溢出报错而不自动缩字",
         "纯色、原生形状；保留 recipe_source 后每次构建重新测排，不是任意内容自由布局"
       ]
+    },
+    {
+      "id": "recipe.report-with-actions",
+      "kind": "recipe",
+      "version": "0.1",
+      "status": "high_level",
+      "purpose": "解释性报表与行动列表。主栏可用原生图比较两期变化，再用原生表查精确记录。侧栏分条解释重点或交代行动。",
+      "relations": [
+        "comparison",
+        "action",
+        "table",
+        "list",
+        "报表",
+        "行动列表"
+      ],
+      "capacity": "可选 1 张原生数据图，可变行列原生表格，1–5 个具名解读或行动项，物理容量由文字与画布测量",
+      "presentation_role": "designed-composition",
+      "selection_guidance": "语义及容量匹配时作为成稿设计候选；实际查看预览并与结构模板比较，不代表自动审美通过。",
+      "schema_ref": "assets/design-system/recipe-request.schema.json",
+      "compiler_ref": "scripts/presentation_recipes.py",
+      "example_ref": "assets/design-system/examples/report-with-actions.json",
+      "preview_refs": [
+        {
+          "ref": "assets/design-system/previews/report-with-actions.svg",
+          "scope": "package",
+          "format": "svg",
+          "source": "normal computed recipe replay",
+          "target_native_equivalence": "not_asserted"
+        },
+        {
+          "ref": "assets/design-system/previews/report-with-actions.png",
+          "scope": "package",
+          "format": "png",
+          "source": "Microsoft PowerPoint 16.0 1600x900",
+          "source_pptx_sha256": "ea5b6ee5325cb9c5e74bb25c00bcd737944c313bf5dbef40f91dc76aa070a5f2",
+          "viewed_by": "direct full-slide inspection",
+          "evidence_scope": "synthetic comparison with readable period legend, native chart with embedded worksheet, native 14pt table and numbered actions"
+        }
+      ],
+      "validation": {
+        "scope": "finite semantic recipe; same normal computed build and typography measurement as author layouts",
+        "user_quality_acceptance": "not_established"
+      },
+      "limitations": [
+        "表体与侧栏按实际文字测排，容量不足时调整证据范围或另行分页。"
+      ]
     }
   ],
   "template_source": "current catalog adapter",

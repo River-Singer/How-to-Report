@@ -18,7 +18,7 @@
 | Primitive | text、shape、image、chart、connector、group等绘图对象 | scene的elements，用library primitive.ID查询实际合同 |
 | Component | 具有数据语义和局部布局算法的块 | scene的type=component，含partition、comparison、progress-ring、paragraph-flow、evidence-map |
 | Chart asset | 68种有独立数据合同的计算图样，输出可编辑形状 | library chart.ID；将describe的grid_block插入grid-compose，或作为计算layout的leaf |
-| Pattern与recipe | 主值加主图、双图对照、证据到行动、并列解释、阶段带、共享平台 | 当前6种recipe有compose入口；后三种为可重放的成稿设计候选，schema规定输入和数量 |
+| Pattern 与 recipe | 主值加主图、双图对照、证据到行动、并列解释、阶段带、共享平台、报表配行动清单 | 从 library 读取实际输入和容量，用 compose 生成可重放的作者工程 |
 | Page template | 已有完整页面结构、Master/Layout及槽位 | kind=template页，按family/variant绑定，library读取现有catalog |
 | Page与deck | 当前页的业务问题、整稿叙事与页面推进 | How-to-Report形成任务与内容，作者工程保存实际页序和采用理由 |
 
@@ -46,7 +46,7 @@ high_level、backend_only和planned描述各自kind的实现状态。validation�
 
 ## 新增成稿设计组合
 
-`recipe.editorial-pillars`、`recipe.stage-ribbon`、`recipe.capability-platform` 已接入 compose；前两种分别用于同级解释和有序过程，第三种用于输入—共享平台—输出。语义和容量、结构原型与设计组合的选型、纯色与可重放约束见[成稿设计组合](ppt-visual-recipes.md)。正常 library 返回三者的实际示例和 SVG/PowerPoint PNG 预览。
+同级解释可从 `recipe.editorial-pillars` 起步，有序过程可取 `recipe.stage-ribbon`，输入、共享平台和输出可取 `recipe.capability-platform`。`recipe.report-with-actions` 将可比较的记录和后续动作放入同页。通过 library 查看实际合同，再按[成稿设计组合](ppt-visual-recipes.md)的命令改填并构建。
 
 ## 三种数据与行动recipe
 

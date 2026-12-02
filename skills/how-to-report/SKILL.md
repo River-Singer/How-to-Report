@@ -9,11 +9,13 @@ description: 从真实处境和材料澄清目标、形成有依据的判断并�
 
 ## 制作 PPTX
 
-模板、组合或由作者设计的局部图形均可按任务选择。用[制作前设计评估](references/ppt-design-preflight.md)确定每页要讲清的关系，在包外工作目录将本次内容写入 `author.json`。可参考[一页时间线的完整作者工程](assets/design-system/examples/design-preflight-timeline.json)了解输入格式。
+从逐页内容稿中找出听众看完本页最该带走的判断或行动。让最能支持它的证据占据主要阅读位置，把需要逐项查找的条件、记录或动作排在证据旁。页内可以有多层信息，标题、图、列表和说明各自承担其中一部分。[制作前设计评估](references/ppt-design-preflight.md)
 
-需要手画图标或局部插图时，由当前制作 AI 直接编写 SVG 源码，在 `viewBox` 内决定形状和绘制先后。把源文件作为图片放进布局树，声明比例和容器约束，引擎随父槽计算它在页面上的位置与宽高。[手画 SVG 与计算布局](references/svg-asset-pipeline.md)
+在 Storybook 预览适合这项阅读任务的设计。在包外工作目录直接编写布局树，或修改组合请求后用 `compose` 生成 `author.json`。例如[报表与行动清单](assets/design-system/examples/report-with-actions.json)在主栏用图比较两期变化，用表保留可核查的记录，读者沿此证据读到侧栏的动作。也可以仅用表格呈现逐项交付。[组合的实际调用](references/ppt-visual-recipes.md) · [直接编写的时间线作者工程](assets/design-system/examples/design-preflight-timeline.json)
 
-页面排版先确定读者应先看什么，再为每块内容选 Storybook 中实际能表达其关系的设计或组件。父栅格负责分配空间。图表与标注要共用空间时，将两个子树放进计算容器 `overlay`，用父节点的 `paint_order` 按从底到顶列出直属子节点。保留原读序，预览导出的 PPTX，检查前景标注和正文是否仍可见。[计算排版与图层](references/ppt-layout.md)
+制作原创局部图形时，先说清读者要从图中看见的关系，选出需要区分的对象、方向或边界，再由当前制作 AI 在 SVG 的 `viewBox` 内画出它们。按父槽的可用宽度和最小须辨认的细节决定画到哪一层、需要多大，交给引擎测排后在成图上复看。[手画 SVG 与计算布局](references/svg-asset-pipeline.md)
+
+父栅格负责分配空间，局部组件继续控制内部对齐、间距和换行。图表与标注共用空间时，把两个子树放进计算容器 `overlay`，用父节点的 `paint_order` 按从底到顶列出直属子节点。保留原读序，预览导出的 PPTX，检查前景标注和正文是否仍可见。[计算排版与图层](references/ppt-layout.md)
 
 在该工作目录运行[包内引擎](scripts/report_engine.py)，将 `<HTR包绝对路径>` 换成本文件所在目录。输入、构建目录和成品路径相对于工作目录。构建目录和成品路径均须是新路径，修订可改用 `--output built-v2 --pptx report-v2.pptx`。
 
@@ -25,7 +27,7 @@ python -B "<HTR包绝对路径>/scripts/report_engine.py" build --input author.j
 
 需要试排时，按[分页请求样例](assets/design-system/examples/pagination-resize.json)写出原页界、允许共页的组、可缩组件和复审意见，将上面命令的 `--input` 换为该请求，用新输出路径构建候选。查看 `built/pagination-review.json` 的实测与保留理由。固定页作者显示 `declared_boundaries_needed` 表示这次只导出了既定页；接续实际候选试排，或为必须保留的页记录具体理由。
 
-交付实际生成的 `report.pptx`。从 `built/engine-receipt.json` 核对成品页数、布局和减页审阅范围；在 `built/content-diagnostics.json` 查看页面复杂度、占用和不可测项。结合实际成图解释是否需要缩小组件、换布局或维持分页。最后从 `built/validation/ppt-export.json` 核对导出状态和成品哈希。
+打开实际生成的 `report.pptx`。先看整页，指出第一眼看到什么、它揭示哪项判断；再按实际使用尺寸，沿一行报表读到对应结论，或循一项动作找到适用条件。焦点落错或局部关系难找，就调整占幅、对齐或文字层次，重建并再读。用 `built/engine-receipt.json` 核页数、布局和减页审阅范围，用 `built/content-diagnostics.json` 定位密度、重叠与测量边界，最后核对 `built/validation/ppt-export.json` 中的导出状态和成品哈希。
 
 ## 业务发现作为内部能力
 
@@ -68,7 +70,7 @@ PPT在内容路线明确后先完成[制作前设计评估](references/ppt-desig
 | 数字、看板或调研结果仍停留在罗列，需要解释差异与业务含义 | [业务数据分析](references/business-data-analysis.md)，实际展开问题、比较、拆解和计算，形成有据解释及适用建议，缺数按影响收窄相关判断 |
 | 材料交接、续接或版本追溯 | [最小证据](references/evidence-handoff.md)、[生成Run](references/report-run.md)、[版本操作](references/version-lifecycle.md) |
 | 请求制作 PPT、确认内容后继续制作，或制作中需要回改内容 | [PPT 交接](references/ppt-handoff.md)，承接当前稿、来源、属性级确认及实际制作状态 |
-| PPT需要模板、组件及推荐组合发现、跨页数字联动或持续局部修改 | [组件系统](references/ppt-component-system.md)通过library发现、compose调用3个受约束组合，查看slot、profile及样例。自由编排与版本化修改沿[作者工程](references/ppt-engine.md) |
+| PPT需要模板、组件及推荐组合发现、跨页数字联动或持续局部修改 | [组件系统](references/ppt-component-system.md)通过 `library --kind recipe` 查询当前组合、槽位和样例，用 `compose` 绑定本页内容。自由编排与版本化修改沿[作者工程](references/ppt-engine.md) |
 | PPT需要判断图表或明细表、比较图种或查数据表达条件 | 先读[听众任务与表示选择](references/ppt-data-display.md)，再读[图表使用场景手册](references/ppt-chart-usage.md)：可复用图表设计，也可依数据关系自行安排主图、解释和口径。专用图种查[68种注册图表](assets/design-system/chart-assets/README.md)的真实合同，再进入计算布局。chart-build可预览单图，报表成页须核图与解释的实际读序 |
 | PPT需要选择主次比例、双栏/三栏、重复小图或统一对齐线 | [栅格设计选择](references/ppt-grid-design.md)及[16种模式详解](references/ppt-grid-patterns.md)：按已选内容的读序、比例与对齐选择父容器；grid-compose按实际文字和图形测量7种已注册栅格中的合法候选 |
 | 同一页需要多个模板模块与图表组合 | [计算派生设计与同页组合](references/ppt-template-designs.md)：查询template-design，使用design-block产出普通内容子树，再送入grid-compose与注册图表/图标/组件混排；不把整页模板缩成缩略图，实际父宽下测量后再build |

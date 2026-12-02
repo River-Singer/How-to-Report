@@ -240,7 +240,7 @@
     "references/method-sources/sources/yu-zenker-2020-fulltext.txt": "2772f7eb548e6ce63a47255e4a8e80b62d4f0e615bb1861c39bb60c0d69821d3",
     "references/numeric-evidence.md": "52c91ba2435894a6e271d91d01ed5f664be4d3723d1cedb160924ffeadf31ee0",
     "references/ppt-data-display.md": "7c08500de4c9638219c31e7ba63ef4d01fb2acb2a91ee310e384b5a4ccc210ba",
-    "references/ppt-visual-design.md": "c4d87fd37e6dae55646787e62d8f929a6b750ce1665da1c21d55dba82ca5ac56",
+    "references/ppt-visual-design.md": "bd7af76fac73a452a04c13a378eae377f9762703f833a20bf217fa27b023b26a",
     "references/ppt-visual-review.md": "e4411940e7e4ed32ca2068d93091d482b692f925f14a9f0cf88d52c42824a920",
     "references/reasoning-methods.md": "f35b02f95a32cdf34570ae3c387ae2797aa0c32a40c14fe13fb70501930c99cf",
     "references/report-experience.md": "ae2cf4ae6350037b8fb070ea47cf0b053485434ed5f7efcb9ec668f159325f4d",
@@ -257,7 +257,7 @@
     "scripts/write_boundary.py": "b3a900dd463e1463a39e4a6069514196b179d52991979f7afa5029916fbe8224"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "0.20.0",
+  "package_version": "0.20.1",
   "skill_name": "report-audit",
   "supported_contract_version": "0.1"
 }

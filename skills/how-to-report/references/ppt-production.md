@@ -4,7 +4,7 @@
 
 需要查看全库、按页面任务寻找原型，或需要跨页数据绑定、自由组合与持续修改时，按[作者工程入口](ppt-engine.md)使用inventory、variant查询及版本化文档。既有参数模板与原生制作继续适用本页合同。
 
-对象、局部组件和推荐组合通过library发现，3个有限recipe可用compose生成带profile身份的作者工程。具体slot、可选child及正常调用见[组件系统手册](ppt-component-system.md)。
+用 `library --kind recipe` 发现已登记的推荐组合，查看各自接受的数据和槽位，再用 `compose` 生成带 profile 身份的作者工程。对象与局部组件沿同一目录查询。[组件系统手册](ppt-component-system.md)
 
 依本次授权和[交接方法](ppt-handoff.md)继续。采用参数模板时，查[模板索引](../assets/templates/README.md)和相应说明，选择适合沟通任务的 family 和 variant。制作流程提炼自PPT-Master的规划、结构SVG、原生转换和检查方法，实际来源见[技术来源](../runtime/ppt-engine/provenance.json)及[MIT许可](../runtime/ppt-engine/LICENSE)。
 

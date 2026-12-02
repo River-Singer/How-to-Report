@@ -8,7 +8,7 @@
 
 需要跨页数据绑定、自由组合页面或持续局部修改时，使用`scripts/report_engine.py`。既有整页参数模板继续沿`scripts/report_ppt.py`使用。作者工程由内容、页面任务、对象、关系和版本组成，布局与PPTX从工程编译。
 
-需要让AI发现对象、局部组件、完整模板及推荐组合，并在约束内拼装时，使用library和compose。三个recipe、可用child、全局profile及样例见[组件系统调用手册](ppt-component-system.md)。
+AI 通过 `library` 查询对象、局部组件、完整模板及推荐组合；找到与本页任务相符的 recipe 后，用 `compose` 绑定内容。各组合可接受的子对象、全局 profile 及样例见[组件系统调用手册](ppt-component-system.md)。
 
 需要程序计算Grid、Flex、文档流或可变节点拓扑时，使用[计算排版与拓扑](ppt-layout.md)。layout作者保留树和稳定ID，每次正常build重新测量；layouts与components topology公开实际字段和算法范围。
 

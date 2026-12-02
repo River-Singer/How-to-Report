@@ -30,6 +30,8 @@
 
 ### 列宽、字体与间距约束
 
+用 `column_alignments` 为每列指定 `left`、`center` 或 `right`，数组项数与列数相同。例如，`["left", "right", "left"]` 可让事项和处置说明沿左侧读，同单位金额沿右侧比。该列的表头、单元格及换行段落共用同一对齐方向和内边距。默认各列居中，跨列总标题独立居中。
+
 `column_constraints` 与 `column_weights` 二选一。前者按列给对象，支持 `width`（固定）、`min_width`、`max_width`，例如 `[{"width":120},{"min_width":240,"max_width":600}]`。边界仍须容纳测得的保护文字单元；固定宽度小于最小需求、上下界矛盾或全部最小宽度超过画布会明确失败。剩余空间分配给可伸展列；全部列已到上限时保留右侧空白，实际表宽缩至列宽之和，不偷偷扩大固定列。报告分别记录 allocated_frame 和实际 frame。
 
 可选的 `font_family`、`font_size`（SVG px）、`line_height`（字号倍数，1–4）、`paragraph_gap`（原段落之间 0–96 px）、`padding`（四边统一 0–128 px）和 `row_min_height`（0–1024 px）都参与测量及实际原生输出。缺省分别沿 body 字体、普通16/甘特compact12 px、1.2、0、Classic8 px、Classic28 px。每行高度取所有单元格需求的最大值；不能通过较小 row_min_height 截掉文字。列宽、内容、字体或字号变化都会重新计算。真实字体显示仍依赖宿主可用字体；不把格式名称当作跨机器 fallback 证明。

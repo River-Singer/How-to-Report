@@ -1,4 +1,4 @@
-"""Three finite page recipes lowered to ordinary presentation 0.1 scenes."""
+"""Finite page recipes lowered to ordinary presentation scenes."""
 from __future__ import annotations
 
 import copy
@@ -10,6 +10,7 @@ import tempfile
 from report_ppt import DEFAULT_TEMPLATE, TemplateInputError, external_target, load_template, read_json, validate_schema, fingerprint
 from presentation_document import evaluate_facts, resolve_text, resolve_value, validate_document
 from presentation_library import SYSTEM, library, profile_identity, profile_path
+from presentation_layout import lower_layout_page
 from presentation_typography import STYLE_FIELDS, measure_text_block, resolve_text_style
 from presentation_svg import runtime_helpers
 from presentation_visual_recipes import NAMES as VISUAL_RECIPES, visual_recipe
@@ -87,7 +88,7 @@ def _forbid_chart_text_colors(child, where):
                     _forbid_label_colors(labels, where + "." + key)
 
 
-def _child(child, bounds, where, allowed=CHILDREN):
+def _child_payload(child, where, allowed=CHILDREN):
     if not isinstance(child, dict):
         raise TemplateInputError(f"{where}: expected a registered child")
     _forbid_layout(child, where)
@@ -121,6 +122,11 @@ def _child(child, bounds, where, allowed=CHILDREN):
         if use != "primitive.chart" and {"muted", "color"} & set(style):
             raise TemplateInputError(f"{where}.style: important readout colors come from dataCaption")
         result["text_roles"] = {**roles, **important_roles}
+    return result
+
+
+def _child(child, bounds, where, allowed=CHILDREN):
+    result = _child_payload(child, where, allowed)
     result["frame"] = bounds
     if bounds[2] < 120 or bounds[3] < 72:
         raise TemplateInputError(f"{where}: slot is below its minimum width/height")
@@ -305,7 +311,46 @@ def _evidence(page, tokens, facts):
     return result
 
 
-BUILDERS = {"kpi-chart-explanation": _kpi, "paired-charts-conclusion": _paired, "evidence-action": _evidence}
+def _report_with_actions(page, tokens, facts):
+    """Measure a native evidence table beside its interpretation and optional comparison chart."""
+    slots = page["slots"]
+    prefix = page["id"] + "--report-"
+
+    def text(name, value, role="body", **style):
+        return {"id": prefix + name, "type": "leaf", "element": {
+            "type": "text", "text": value, "role": role, "style": style}}
+
+    evidence = []
+    if "chart" in slots:
+        chart = _child_payload(slots["chart"], "slots.chart", {"primitive.chart"})
+        chart_id = chart.pop("id")
+        chart.setdefault("show_legend", len(chart["series"]) > 1 or chart.get("chart_type") in {"pie", "doughnut"})
+        evidence.append({"id": chart_id, "type": "leaf", "aspect_ratio": 3.15,
+                         "min_width": 120, "min_height": 72, "element": chart})
+    body_size = resolve_text_style(tokens, "body")["font_size"]
+    evidence.append({"id": prefix + "records", "type": "leaf", "sizing": "intrinsic",
+                     "element": {"type": "component", "component": "table", "font_size": body_size,
+                                 "padding": tokens["spacing"]["xs"], **slots["table"]}})
+    items = [text("aside-heading", slots["aside_title"], "heading")]
+    for i, item in enumerate(slots["items"], 1):
+        marker = text(f"mark-{i}", str(i), "bodyStrong", color="muted")
+        items.append({"id": prefix + f"entry-{i}", "type": "row", "gap": 10, "children": [
+            {**marker, "width": 24},
+            {"id": prefix + f"item-{i}", "type": "column", "basis": 0, "grow": 1, "gap": 4,
+             "children": [text(f"label-{i}", item["title"], "bodyStrong"), text(f"detail-{i}", item["body"])]}]})
+    layout = {"id": prefix + "body", "type": "grid", "columns": [{"fr": 2}, {"fr": 1}],
+              "column_gap": 32, "children": [
+                  {"id": prefix + "evidence", "type": "column", "gap": 16, "children": evidence},
+                  {"id": prefix + "interpretation", "type": "column", "gap": 18, "padding": [16, 0, 0, 0],
+                   "surface": {"fill": "none", "accent": {"kind": "rail", "color": "border"}}, "children": items}]}
+    scene, _ = lower_layout_page({"id": page["id"], "kind": "layout", "layout_version": "0.1", "layout": layout},
+                                 facts, (tokens["canvas"]["width"], tokens["canvas"]["height"]), tokens,
+                                 bounds=tokens["body"]["frame"])
+    return scene["elements"]
+
+
+BUILDERS = {"kpi-chart-explanation": _kpi, "paired-charts-conclusion": _paired, "evidence-action": _evidence,
+            "report-with-actions": _report_with_actions}
 BUILDERS.update({name: visual_recipe for name in VISUAL_RECIPES})
 
 

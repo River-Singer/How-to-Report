@@ -12,6 +12,8 @@ AI 梳理内容与叙事 · Storybook 提供组件 · Engine 计算布局 · Aud
 
 How-to-Report 把汇报思考、PPT 制作和独立审查接成同一条工作流。输入 Word、已有数据或零散材料，先明确听众要理解什么，再安排叙事、选择图表和结构，调用引擎生成 **可编辑 PPTX**。后续修改内容时，保留来源和约束，重新计算页面并复核。
 
+**0.20.1** 增加报表与行动清单组合。公开样例用原生柱图指出补件增加集中在哪一类，表格供逐项核对，侧栏写明接下来的动作。另一个样例用两幅 AI 原创平面图表现通道改造前后的路线。制作入口讲解如何根据页面主张选图、构图，并从最小可辨细节反算用图空间。[报表 PPTX](examples/presentation-ui/report-with-actions.pptx) · [空间对照 PPTX](examples/presentation-ui/spatial-comparison.pptx) · [局部 SVG 制作方法](skills/how-to-report/references/svg-asset-pipeline.md)
+
 **0.20.0** 支持在同一 Run 上复审具体业务判断，并登记 BD 与 HTR 之间的调查和答复。受众不同的页面可以沿用同一主张版本，把各自需要看的证据、限定和未决事项绑定到实际文本对象。制作端可把来自 Storybook 的设计块、原生图表和标注组装到同一页，分别声明读序和前后遮挡。[BD 交接操作](skills/how-to-report/references/bd-htr-handoff.md) · [受众与页面](skills/how-to-report/references/audience-handoff.md) · [计算布局](skills/how-to-report/references/ppt-layout.md)
 
 0.18.1 把可直接运行的 PPTX 制作入口放进 HTR Skill。可以先定框线再填图表和文本，也可以围绕关键图设计自己的组合。栅格按约束计算位置，实际数据、标注和读序决定页面怎样讲清问题。[从材料制作 PPTX](skills/how-to-report/SKILL.md#制作-pptx)
@@ -66,7 +68,7 @@ Storybook 是引擎资产的离线浏览与取用界面。可以按类型、来�
 
 - **数据表达**：68种注册图表，覆盖偏差、相关、排名、分布、时间、规模、部分与整体、空间和流向。图种有各自的数据条件和编辑等级，见[图表使用手册](skills/how-to-report/references/ppt-chart-usage.md)。
 - **组件与组合**：137个当前可用的派生设计（42个参数设计、95个源结构设计）、语义组件、组合样式、独立图标，以及原生页/组合/对象。`design-block`把设计实例化为局部布局子树，多个设计可与真实图表、图标和文字合在一页。实际目录与调用方式见[组件系统](skills/how-to-report/references/ppt-component-system.md)。
-- **成稿设计组合**：`recipe.editorial-pillars`（并列解释）、`recipe.stage-ribbon`（阶段过程）、`recipe.capability-platform`（共享平台），可通过`library`及Storybook的`designed-composition`关键词检索；按实际关系与容量选择。
+- **成稿设计组合**有 `recipe.report-with-actions`（报表与行动清单）、`recipe.editorial-pillars`（并列解释）、`recipe.stage-ribbon`（阶段过程）及 `recipe.capability-platform`（共享平台）。可在 `library` 或 Storybook 中检索 `designed-composition`，按本页任务与内容容量选择。
 - **全局控制**：唯一内置色卡 `classic`，依次使用深灰蓝 `333F48`、蓝 `0077C8`、灰蓝 `A6BBC8`、黄 `FFC72C`、红 `CB333B`、绿 `84BD00`；文字与背景另有白、黑和灰色角色。普通表格文字至少 12pt，明确启用紧凑甘特时至少 9pt；正文沿既有 14pt 规范。按角色和系列使用，不要求每页用齐全部颜色。
 - **可重放请求**：选中参数不等于生成完成。浏览器展示已生成预览，修改内容或配色后由引擎重新校验、计算和导出。
 

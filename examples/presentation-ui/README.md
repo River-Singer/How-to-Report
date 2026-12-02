@@ -1,6 +1,10 @@
 # 可重放的 PPT 设计组合
 
-三种共享设计 recipe 已接入正常 `library → compose → build computed → PowerPoint` 链路。示例是原创合成内容，主展示沿用户最新选择使用 `report-default`。`consulting-spectrum` 保留为第六套可选色卡，草绿、青蓝、深蓝、灰、橘、红按角色使用。
+0.20.1 的两页合成示例使用 Classic。补件页以原生图表、明细表和清单说明同一组数据，阅览区改造页以两幅原创 SVG 说明路线为何改变。[补件比较 PPTX](report-with-actions.pptx) · [补件比较预览](../../skills/how-to-report/assets/design-system/previews/report-with-actions.png) · [阅览区改造 PPTX](spatial-comparison.pptx) · [阅览区改造预览](previews/spatial-comparison.png)
+
+从安装包取用[报表组合请求](../../skills/how-to-report/assets/design-system/examples/report-with-actions.json)，可替换各期数据和行动。空间页附[可直接构建的作者工程及同目录 SVG](../../skills/how-to-report/assets/design-system/examples/spatial-comparison/author.json)，其中图片尺寸由父槽、宽高比和最小可读宽度共同决定。
+
+以下三种较早的共享设计各有独立预览。它们的首版预览保留当时的色卡。
 
 | Recipe | 适用情况 | 真实预览 |
 | --- | --- | --- |

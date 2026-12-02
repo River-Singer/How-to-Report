@@ -1,0 +1,270 @@
+{
+  "schema_version": "0.1",
+  "project_id": "reading-room-layout",
+  "revision": 1,
+  "brief": {
+    "audience": "阅览区运营团队",
+    "palette_id": "classic",
+    "design_profile": {
+      "id": "report-14pt",
+      "sha256": "886b0d9fdd20f8ee023099e348c91285f93c59a4751fc108cfdcdff01b71f020",
+      "hash_method": "sha256-file-bytes"
+    }
+  },
+  "sources": [],
+  "facts": {},
+  "assets": {
+    "visual": {
+      "version": "0.1",
+      "items": [
+        {
+          "id": "current",
+          "type": "illustration",
+          "version": 1,
+          "path": "current.svg",
+          "sha256": "a255604850a7edd9b27b7a56e9ec3e492a650e67e8f70c4e85f79fe0605ebb4d",
+          "media_type": "image/svg+xml",
+          "profile": "htr-svg-static-0.1",
+          "editability_target": "vector_picture",
+          "alt_text": "读者沿现状动线找到必须绕过的隔断端部",
+          "source": {
+            "kind": "ai_generated",
+            "ref": "本页原创合成平面示意"
+          },
+          "request": {
+            "purpose": "读者沿现状动线找到必须绕过的隔断端部",
+            "subject": "阅览区起点、隔断、还书台与通行路径",
+            "must_communicate": [
+              "连续隔断迫使路径绕行",
+              "两幅图中的参照物位置相同"
+            ],
+            "must_not_imply": [
+              "建筑实际比例、测得的步行时间或合规结论"
+            ],
+            "composition": "俯视同一房间，粗线表示隔断，空心圆为起点，带箭头的折线或直线连接还书台。两个方案按相同比例并排。",
+            "background": "transparent",
+            "aspect_ratio": 2.156862745098039,
+            "style": "Classic 单色结构线；现状路径深灰，拟议路径蓝色。"
+          }
+        },
+        {
+          "id": "proposed",
+          "type": "illustration",
+          "version": 1,
+          "path": "proposed.svg",
+          "sha256": "d657009eab7e177e65853b6f2dd0600b51342f15c5e7706e93004831eb664ae5",
+          "media_type": "image/svg+xml",
+          "profile": "htr-svg-static-0.1",
+          "editability_target": "vector_picture",
+          "alt_text": "读者看到新开口如何让动线穿过隔断",
+          "source": {
+            "kind": "ai_generated",
+            "ref": "本页原创合成平面示意"
+          },
+          "request": {
+            "purpose": "读者看到新开口如何让动线穿过隔断",
+            "subject": "阅览区起点、隔断、还书台与通行路径",
+            "must_communicate": [
+              "拟议通道与起点和还书台对齐",
+              "两幅图中的参照物位置相同"
+            ],
+            "must_not_imply": [
+              "建筑实际比例、测得的步行时间或合规结论"
+            ],
+            "composition": "俯视同一房间，粗线表示隔断，空心圆为起点，带箭头的折线或直线连接还书台。两个方案按相同比例并排。",
+            "background": "transparent",
+            "aspect_ratio": 2.156862745098039,
+            "style": "Classic 单色结构线；现状路径深灰，拟议路径蓝色。"
+          }
+        }
+      ]
+    }
+  },
+  "pages": [
+    {
+      "id": "access",
+      "kind": "layout",
+      "layout_version": "0.1",
+      "notes": "两幅俯视图采用相同底图和比例，只改变隔断开口和对应归还路线。此处讨论空间连通性，尚未测量现场尺寸或通行效率。",
+      "layout": {
+        "id": "page",
+        "type": "column",
+        "gap": 32,
+        "children": [
+          {
+            "id": "intro",
+            "type": "column",
+            "gap": 12,
+            "children": [
+              {
+                "id": "context",
+                "type": "leaf",
+                "element": {
+                  "type": "text",
+                  "role": "bodyStrong",
+                  "text": "阅览区改造　 /　 动线比较",
+                  "style": {
+                    "color": "secondary"
+                  }
+                }
+              },
+              {
+                "id": "headline",
+                "type": "leaf",
+                "element": {
+                  "type": "text",
+                  "role": "title",
+                  "text": "隔断中段增设开口，读者可直接走到还书台"
+                }
+              },
+              {
+                "id": "header-rule",
+                "type": "leaf",
+                "height": 2,
+                "element": {
+                  "type": "shape",
+                  "shape": "rect",
+                  "fill": "border"
+                }
+              }
+            ]
+          },
+          {
+            "id": "plans",
+            "type": "grid",
+            "columns": [
+              {
+                "fr": 1
+              },
+              {
+                "fr": 1
+              }
+            ],
+            "column_gap": 36,
+            "children": [
+              {
+                "id": "current-panel",
+                "type": "column",
+                "gap": 12,
+                "children": [
+                  {
+                    "id": "current-label",
+                    "type": "leaf",
+                    "element": {
+                      "type": "text",
+                      "role": "heading",
+                      "text": "现状　端部绕行",
+                      "style": {
+                        "color": "primary"
+                      }
+                    }
+                  },
+                  {
+                    "id": "current-figure",
+                    "type": "leaf",
+                    "aspect_ratio": 2.156862745098039,
+                    "min_width": 320,
+                    "element": {
+                      "type": "image",
+                      "asset_ref": "current",
+                      "fit": "contain"
+                    }
+                  },
+                  {
+                    "id": "current-caption",
+                    "type": "leaf",
+                    "element": {
+                      "type": "text",
+                      "role": "body",
+                      "text": "起点与还书台分处隔断两侧，现有通道在隔断末端。"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "proposed-panel",
+                "type": "column",
+                "gap": 12,
+                "children": [
+                  {
+                    "id": "proposed-label",
+                    "type": "leaf",
+                    "element": {
+                      "type": "text",
+                      "role": "heading",
+                      "text": "提案　中段直达",
+                      "style": {
+                        "color": "secondary"
+                      }
+                    }
+                  },
+                  {
+                    "id": "proposed-figure",
+                    "type": "leaf",
+                    "aspect_ratio": 2.156862745098039,
+                    "min_width": 320,
+                    "element": {
+                      "type": "image",
+                      "asset_ref": "proposed",
+                      "fit": "contain"
+                    }
+                  },
+                  {
+                    "id": "proposed-caption",
+                    "type": "leaf",
+                    "element": {
+                      "type": "text",
+                      "role": "body",
+                      "text": "保留端部通道，在两区相对处增加开口。"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "caveat",
+            "type": "column",
+            "gap": 8,
+            "children": [
+              {
+                "id": "footer-rule",
+                "type": "leaf",
+                "height": 2,
+                "element": {
+                  "type": "shape",
+                  "shape": "rect",
+                  "fill": "border"
+                }
+              },
+              {
+                "id": "reading",
+                "type": "leaf",
+                "element": {
+                  "type": "text",
+                  "role": "body",
+                  "text": "空心圆标出同一起点，箭头指向还书台。两图的书架和柜台位置相同。"
+                }
+              },
+              {
+                "id": "scope",
+                "type": "leaf",
+                "element": {
+                  "type": "text",
+                  "role": "caption",
+                  "text": "合成方案示意。实际步行距离与耗时需现场测量。"
+                }
+              }
+            ]
+          }
+        ],
+        "padding": [
+          48,
+          38,
+          48,
+          26
+        ]
+      }
+    }
+  ]
+}
