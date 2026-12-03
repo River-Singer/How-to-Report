@@ -10,6 +10,7 @@ import sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from discovery_state import Snapshot, exact, local_input, owned_locator, read_json
+from discovery_graph import public_question
 from report_versions import mutate
 from run_store import sha
 
@@ -62,7 +63,7 @@ def example(kind):
     obligation = {"id": "obligation-benefit", "revision": 1}
     source = {"id": "ledger", "revision": 1, "locator": "试点A，工作量表第3行"}
     payloads = {
-        "challenge": {"question": "节约的工时如何形成实际收益？", "decision_impact": "决定是否扩大试点",
+        "challenge": {"question": "A组试点前后的总工时怎样变化，哪些变化能追溯到实际支出？", "decision_impact": "决定是否扩大试点",
                       "success_condition": "核对工作量和成本兑现机制", "acceptable_evidence": ["工时原始记录及资源调整记录"],
                       "disconfirming_evidence": ["复核工作抵消节约"], "resolved_parts": [], "reopen_reason": None},
         "work_order": {"objective": "核算试点A实际释放的工时", "domain": ["management-accounting"],
@@ -215,10 +216,20 @@ class Message:
         expected = example(self.kind)["payload"]
         shape(payload, " ".join(expected), "payload")
         getattr(self, "validate_" + self.kind)(payload)
+        outward = self.outward_questions()
         self.snapshot.validator.stable()
+        return outward
+
+    def outward_questions(self):
+        if self.kind == "challenge":
+            return {"questions": [public_question(self.value["payload"]["question"])]}
+        if self.kind == "review":
+            questions = array(self.value["payload"]["new_questions"], "new_questions")
+            return {"questions": [public_question(question) for question in questions]}
+        return {}
 
     def validate_challenge(self, p):
-        for f in ("question", "decision_impact", "success_condition"):
+        for f in ("decision_impact", "success_condition"):
             string(p[f], f)
         for f in ("acceptable_evidence", "disconfirming_evidence", "resolved_parts"):
             texts(p[f], f)
@@ -287,7 +298,6 @@ class Message:
             choice(row["status"], DISPOSITIONS, "disposition")
             string(row["reason"], "review reason")
         texts(p["overclaims"], "overclaims")
-        texts(p["new_questions"], "new_questions")
         choice(p["next_action"], ACTIONS, "next_action")
 
     def validate_audit(self, p):
@@ -325,8 +335,13 @@ def registered(message, target, raw):
                 "message_id collision with different content or object")
         message.artifact_bytes(target, "replay")
         snapshot.validator.stable()
-        return True
-    return False
+        try:
+            outward = message.outward_questions()
+        except ValueError:
+            outward = {"questions": [], "question_status": "author_question_needed"}
+        return {"valid": True, "state": "already_registered", "artifact_ref": target,
+                "scope": "historical_registration_only", **outward}
+    return None
 
 
 def process(directory, path, record):
@@ -335,13 +350,12 @@ def process(directory, path, record):
     value = read_json(raw)
     message = Message(Snapshot(directory), value)
     target = {"id": message.id, "revision": 1}
-    replay = {"valid": True, "state": "already_registered", "artifact_ref": target,
-              "scope": "historical_registration_only"}
-    if registered(message, target, raw):
+    replay = registered(message, target, raw)
+    if replay is not None:
         return replay
-    message.validate()
+    outward = message.validate()
     if not record:
-        return {"valid": True, "state": "checked", "artifact_ref": target}
+        return {"valid": True, "state": "checked", "artifact_ref": target, **outward}
 
     def unchanged(view):
         current = Snapshot(directory)
@@ -353,10 +367,11 @@ def process(directory, path, record):
         mutate(directory, message.value["baseline"]["run_record_sha256"], "register", identity=message.id, revision=1,
                kind="artifact", file=path, uses=sorted(message.uses), reason=MARK, precondition=unchanged)
     except (ValueError, OSError):
-        if registered(Message(Snapshot(directory), value), target, raw):
+        replay = registered(Message(Snapshot(directory), value), target, raw)
+        if replay is not None:
             return replay
         raise
-    return {"valid": True, "state": "registered", "artifact_ref": target}
+    return {"valid": True, "state": "registered", "artifact_ref": target, **outward}
 
 
 def main(argv=None):
