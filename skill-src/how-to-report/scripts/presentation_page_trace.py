@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from presentation_checkpoint import bound_diagnostics, bound_report, verified_build
 from presentation_acceptance import EvidenceFiles
-from presentation_host_evidence import _shape_text
+from presentation_host_evidence import _shape_text_lines
 from presentation_sources import run_identity
 from report_ppt import fingerprint
 from report_versions import key
@@ -67,11 +67,20 @@ def _native_wording(raw, final, events, page, message):
     if not address or address.get("name") not in names:
         return {"status": "native_address_unverified"}
     try:
-        actual = _shape_text(raw, page["part"], native_id)
+        paragraphs = _shape_text_lines(raw, page["part"], native_id)
     except ValueError:
         return {"status": "native_text_unverified", "native_id": native_id}
-    return {"status": "exact_text" if actual == message["text"] else "different_text",
+    actual = "\n".join(line for paragraph in paragraphs for line in paragraph)
+    result = {"status": "exact_text" if actual == message["text"] else "different_text",
             "native_id": native_id, "text": actual, "text_sha256": sha(actual.encode("utf-8"))}
+    if "rendered_line_lengths" in message:
+        # A hard author newline is a paragraph boundary. The measured group
+        # exporter also inserts explicit line breaks at soft wrap points.
+        # Compare their exact positions as well as the native character stream.
+        lengths = [[len(line) for line in lines] for lines in paragraphs]
+        wording = "\n".join("".join(lines) for lines in paragraphs)
+        result["layout_match"] = lengths == message["rendered_line_lengths"] and wording == message["text"]
+    return result
 
 
 def _message_uses(authored, message, page_id, objects):

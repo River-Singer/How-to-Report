@@ -60,11 +60,36 @@ def _page_ref(value, where):
 
 
 def _leaves(page):
+    from presentation_topology import topology_label_id
     pending, result = [page.get("layout", {})], {}
+
+    def add(node):
+        if node["id"] in result:
+            raise ValueError(f"duplicate message target ID on {page['id']}: {node['id']}")
+        result[node["id"]] = node
+
     while pending:
         node = pending.pop()
-        if node.get("type") == "leaf" and node.get("element", {}).get("type") == "text":
-            result[node["id"]] = node
+        element = node.get("element", {})
+        if node.get("type") == "leaf":
+            if element.get("type") == "text":
+                add(node)
+            elif (element.get("type") == "component" and element.get("component") == "topology"
+                  and element.get("layout") in ("tree", "layered", "cycle")
+                  and element.get("variant", "default") == "default"):
+                nodes = element.get("nodes")
+                if not isinstance(nodes, list):
+                    continue
+                for entry in nodes:
+                    if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or "label" not in entry:
+                        # Fact-derived node IDs can still lower normally. Only
+                        # literal author identities are persistent message targets.
+                        continue
+                    # Only project the label input. The graph's own annotations
+                    # are not claims about each child. Actual rendered identity
+                    # and text are independently checked by observe_message_page.
+                    add({"id": topology_label_id(node["id"], entry["id"]), "type": "topology_label",
+                         "element": {"type": "text", "text": entry["label"]}})
         pending.extend(node.get("children", []))
     return result
 
@@ -96,7 +121,7 @@ def validate_message_contract(document):
         if "design_brief" not in page:
             continue
         if page.get("kind") != "layout":
-            raise ValueError("design_brief supports persistent layout text leaves only")
+            raise ValueError("design_brief requires a persistent layout page")
         db = page["design_brief"]
         _object(db, {"version", "audience_move", "messages"},
                 {"relationship_ids", "previous_dependency", "next_transition", "audience_handoff"}, "design_brief")
@@ -109,7 +134,7 @@ def validate_message_contract(document):
             node_id = message["node_id"]
             _text(node_id, "message.node_id")
             if node_id not in leaves or (page["id"], node_id) in messages:
-                raise ValueError("message.node_id: expected unique text leaf on this page")
+                raise ValueError("message.node_id: expected unique text leaf or supported topology label on this page")
             _enum(message["claim_kind"], KINDS, "message.claim_kind")
             if "role" in message:
                 _enum(message["role"], {"primary", "supporting"}, "message.role")
@@ -122,7 +147,7 @@ def validate_message_contract(document):
                 evidence(use)
             preserve = _ids(message.get("preserve_node_ids", []), "message.preserve_node_ids")
             if any(p not in leaves or p == node_id for p in preserve):
-                raise ValueError("message.preserve_node_ids requires another text leaf on this page")
+                raise ValueError("message.preserve_node_ids requires another text leaf or supported topology label on this page")
             covered.update([node_id, *preserve])
             messages[page["id"], node_id] = message
             leaf = leaves[node_id]
@@ -396,11 +421,12 @@ def observe_message_page(page, contract, scene, mapping, svg, diagnostics, page_
             raise ValueError(f"message {identifier}: empty rendered text")
         # Hard paragraphs and wrapped lines are distinguished by the renderer's
         # actual paragraph metadata; soft wraps do not invent source newlines.
-        emitted = ""
+        paragraphs = [[]]
         for index, line in enumerate(nodes[0]):
             if index and "data-paragraph-space-before" in line.attrib:
-                emitted += "\n"
-            emitted += "".join(line.itertext())
+                paragraphs.append([])
+            paragraphs[-1].append("".join(line.itertext()))
+        emitted = "\n".join("".join(lines) for lines in paragraphs)
         if emitted != text:
             raise ValueError(f"message {identifier}: emitted SVG text differs from the consumed character stream")
         mapped = matches[0]
@@ -408,7 +434,8 @@ def observe_message_page(page, contract, scene, mapping, svg, diagnostics, page_
                 or str(mapped.get("source_shape_id")) != nodes[0].get("data-pptx-shape-id")):
             raise ValueError(f"message {identifier}: rendered object identity mismatch")
         observation = {"node_id": identifier, "text": emitted, "text_sha256": hashlib.sha256(emitted.encode("utf-8")).hexdigest(),
-                       "object": deepcopy(mapped)}
+                       "object": deepcopy(mapped),
+                       "rendered_line_lengths": [[len(line) for line in lines] for lines in paragraphs]}
         observations[identifier] = observation
         return observation
 

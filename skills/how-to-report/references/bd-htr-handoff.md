@@ -106,3 +106,7 @@ python scripts/report_handoff.py trace RUN --message handoff-review-01@1 --repor
 核对旧判断时，先看目标版本属于原判断、可追到答复的后续修订，还是同一对象的其他版本，再看该节点把它当作正文主张还是证据。直接引用答复、复审或它们所据来源的节点也可定位。`handoff_evidence` 保留答复和复审使用的来源位置。一页引用了同版台账，仍须比较双方的行号、期间及具体措辞。没有消息绑定的页面要打开原稿阅读，空结果无法排除未绑定的转述。听众如何理解及其业务效果须另行取证。
 
 在同一来源版本上，`handoff_location` 标出页上的定位文本与交接记录相同、写法不同或页面未给定位。文本相同时，`matching_evidence_indices` 指向 `handoff_evidence` 中相应条目的下标（从 0 起）。`answer_source` 和 `review_source` 是整封消息列举的来源；具体哪条义务的答复采用了该处材料，要看带 `obligation_ref` 的 `answer_evidence`。即使定位写法相同，作者仍须核对页面是否忠实转述了原材料。
+
+## 从登记的业务模型成页
+
+流程、选择与论证模型可按同一来源的不同阅读深度进入普通计算版式。参见[业务逻辑模型成页](bd-logic-pages.md)，其中给出作者编排、源版本核对和可编辑产物的重放入口。

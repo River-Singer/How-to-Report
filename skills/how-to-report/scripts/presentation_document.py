@@ -375,6 +375,13 @@ def validate_document(document):
             raise ValueError("relations: expected relation objects")
         register(relation.get("id"), "relation ID")
         _text(relation.get("type"), "relation.type")
+    from presentation_message_contract import validate_message_contract
+    bound_pages, _, _ = validate_message_contract(document)
+    for page_id, (_, brief, targets) in bound_pages.items():
+        covered = {node for m in brief["messages"] for node in [m["node_id"], *m.get("preserve_node_ids", [])]}
+        for identifier in covered:
+            if targets[identifier]["type"] == "topology_label":
+                register(identifier, f"topology label on {page_id}")
     for relation in relations:
         if ("from" in relation) != ("to" in relation):
             raise ValueError(f"relation {relation['id']}: require both from and to")
@@ -387,8 +394,6 @@ def validate_document(document):
         if not isinstance(reference, str) or reference not in facts:
             raise ValueError(f"pages: unknown fact reference {reference!r}")
     resolve_value(document["pages"], facts)
-    from presentation_message_contract import validate_message_contract
-    validate_message_contract(document)
     from presentation_wireframes import validate_source_refs
     validate_source_refs(document)
     _validate_visual_uses(document)

@@ -12,6 +12,8 @@ AI 梳理内容并编排组件 · Engine 计算布局 · Audit 复核成稿
 
 How-to-Report 把汇报思考、PPT 制作和独立审查接成同一条工作流。输入 Word、已有数据或零散材料，先明确听众要理解什么，再安排叙事、选择图表和结构，调用引擎生成 **可编辑 PPTX**。后续修改内容时，保留来源和约束，重新计算页面并复核。
 
+**0.20.8** 的 HTR 能把 BD 登记的过程、决策和论证直接接入可编辑 PPT。汇报人选出听众此次需要的主张、条件和依据，引擎计算图形布局，并保留每条连线与节点文字对应的记录。预算示例用两页说明申请金额、追加采购条件和待核授权，同一份材料也可逐项展开备查。[制作方法](skills/how-to-report/references/bd-logic-pages.md) · [预算简报与阅读深度示例](examples/bd-logic-views/README.md)
+
 **0.20.7** 的独立 BD 与 HTR 可以从同一份调查记录选出过程、决策或论证模型，按读者任务展示主干、推导或证据。合成的运维预算样例把“原服务覆盖什么”和“哪些支出仍有条件”放回同一个判断，各层都能找到依据和未决项。[调查交接](business-discovery/knowledge/business-discovery/tools/logic-views.md) · [可重放的预算示例](examples/bd-logic-views/README.md)
 
 **0.20.6** 支持复盘一次 BD 调查。作者可以把原委托、图上的问句和实际问答对读，写明哪份材料改变了判断，还有什么解释待检验。HTR 收到答复或反证后，可以在指定版本的 PPTX 中逐页查找绑定过该判断的文字，区分仍沿用原判断和已经采用修订的地方。[单次调查复盘](business-discovery/knowledge/business-discovery/evaluation/feedback-and-evolution.md) · [从答复追到具体页面](skills/how-to-report/references/bd-htr-handoff.md)

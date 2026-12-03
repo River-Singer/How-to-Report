@@ -1,0 +1,76 @@
+{
+  "schema": "htr-logic-edition/1",
+  "project_id": "service-budget-brief",
+  "audience": "年度运维预算评审组",
+  "source_names": {
+    "service-sheet@1": "运维预算演示用材料"
+  },
+  "pages": [
+    {
+      "model_id": "service-process",
+      "model_revision": 1,
+      "depth": "executive",
+      "title": "新主体接入先核合同与授权",
+      "notes": "本例中的服务清单、受理记录和金额均为虚构，用于演示。服务台先核对新收款主体是否落在现有合同和授权范围内。",
+      "claim_ref": "check-scope@1"
+    },
+    {
+      "model_id": "service-process",
+      "model_revision": 1,
+      "depth": "analytical",
+      "title": "合同外变更须先询价再授权",
+      "claim_ref": "authorize@1"
+    },
+    {
+      "model_id": "service-process",
+      "model_revision": 1,
+      "depth": "evidence",
+      "title": "受理记录明确了四个办理环节",
+      "claim_ref": "check-scope@1"
+    },
+    {
+      "model_id": "service-decision",
+      "model_revision": 1,
+      "depth": "executive",
+      "title": "接入有两种安排，取决于现有授权",
+      "claim_ref": "within@1"
+    },
+    {
+      "model_id": "service-decision",
+      "model_revision": 1,
+      "depth": "analytical",
+      "title": "合同外采购还需取得变更授权",
+      "claim_ref": "extra@1"
+    },
+    {
+      "model_id": "service-decision",
+      "model_revision": 1,
+      "depth": "evidence",
+      "title": "现有条款尚不能确定新主体的适用范围",
+      "notes": "现行服务清单写明的是已有收款主体。新主体能否沿用授权，经办人与供应方尚未确认。若能沿用且属于合同内，无须追加这笔费用。若需要合同外改造，须另行询价并在实施前取得授权。",
+      "claim_ref": "extra@1"
+    },
+    {
+      "model_id": "service-argument",
+      "model_revision": 1,
+      "depth": "executive",
+      "title": "申请基础运维72万元，另2万元待核",
+      "claim_ref": "proposal@1"
+    },
+    {
+      "model_id": "service-argument",
+      "model_revision": 1,
+      "depth": "analytical",
+      "title": "年度服务清单和单项改造估算分别核算",
+      "notes": "本次申请覆盖年度基础运维清单，合计72万元。供应方另估的2万元仅在新主体需要合同外改造时适用，目前尚未下单。",
+      "claim_ref": "budget-argument@1"
+    },
+    {
+      "model_id": "service-argument",
+      "model_revision": 1,
+      "depth": "evidence",
+      "title": "72万元有清单依据，2万元仍是条件估算",
+      "claim_ref": "proposal@1"
+    }
+  ]
+}

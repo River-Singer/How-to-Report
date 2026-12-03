@@ -27,7 +27,8 @@ def _pages(value, where):
     return set(value)
 
 
-def _shape_text(raw, part, native_id):
+def _shape_text_lines(raw, part, native_id):
+    """Read native paragraphs and their explicit line breaks from one text shape."""
     _text(part, "object part")
     _text(native_id, "native_id")
     try:
@@ -45,16 +46,22 @@ def _shape_text(raw, part, native_id):
             raise ValueError("edit target has no editable native text body")
         paragraphs = []
         for paragraph in body.findall(f"{{{A}}}p"):
-            chunks = []
+            lines, chunks = [], []
             for item in paragraph.iter():
                 if item.tag == f"{{{A}}}t":
                     chunks.append(item.text or "")
                 elif item.tag == f"{{{A}}}br":
-                    chunks.append("\n")
-            paragraphs.append("".join(chunks))
-        return "\n".join(paragraphs)
+                    lines.append("".join(chunks))
+                    chunks = []
+            lines.append("".join(chunks))
+            paragraphs.append(lines)
+        return paragraphs
     except (BadZipFile, KeyError, ET.ParseError) as exc:
         raise ValueError(f"cannot inspect saved native edit: {exc}") from exc
+
+
+def _shape_text(raw, part, native_id):
+    return "\n".join(line for paragraph in _shape_text_lines(raw, part, native_id) for line in paragraph)
 
 
 def _normalized(value):

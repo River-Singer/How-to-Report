@@ -37,6 +37,11 @@ class TopologyError(TemplateInputError):
         self.diagnostic = diagnostic
 
 
+def topology_label_id(component_id, node_id):
+    """Stable author/SVG identity of a native topology node's label."""
+    return f"{component_id}--node--{node_id}--label"
+
+
 def topology_catalog(name=None, tokens=None):
     """Return the actual supported schema, algorithms, examples and limitations."""
     if name is not None and name not in LAYOUTS:
@@ -82,6 +87,7 @@ def topology_catalog(name=None, tokens=None):
                      "layer_gap": 36, "padding": 12, "marker_size": 40, "label_gap": 10, "band": True, "arrow": False},
         "style_fields": sorted(STYLE_FIELDS | PAINT_FIELDS), "text_style": resolve_text_style(tokens, "body"),
         "node_semantics": "width/height are positive explicit sizes; label supports normal fact text bindings; marker is optional short editable text, arch only",
+        "message_targets": "On persistent layout pages, tree, layered and default cycle node labels bind as <leaf-id>--node--<node-id>--label.",
         "direction": ["down", "right"], "padding": "nonnegative number, applied to all four sides",
         "band_fields": ["thickness", "fill", "stroke", "stroke_width"],
         "band_semantics": "arch only; boolean or object; 14px thickness by default; solid theme fill/stroke; no gradient or shadow",
@@ -321,7 +327,7 @@ class _Topology:
         self.children.append({"id": self.shape_id(identifier), "type": "shape", "shape": node.get("shape", "roundRect"), "frame": list(bounds),
             "fill": node.get("fill", self.paint["fill"]), "stroke": node.get("stroke", self.paint["stroke"]), "stroke_width": self.paint["stroke_width"]})
         x, y, width, height = bounds
-        self.children.append({"id": self.cid("node--" + identifier + "--label"), "type": "text", "text": node["label"],
+        self.children.append({"id": topology_label_id(self.identifier, identifier), "type": "text", "text": node["label"],
             "frame": [x+self.node_pad, y+self.node_pad, width-2*self.node_pad, height-2*self.node_pad],
             "role": node.get("role", self.item.get("role", "body")), "style": self.node_style(node)})
 

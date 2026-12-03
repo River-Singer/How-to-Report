@@ -1,0 +1,24 @@
+{
+  "schema": "htr-logic-edition/1",
+  "project_id": "service-budget-request",
+  "audience": "年度运维预算评审组",
+  "source_names": {"service-sheet@1": "运维预算演示用材料"},
+  "pages": [
+    {
+      "model_id": "service-argument",
+      "model_revision": 1,
+      "depth": "analytical",
+      "title": "本次申请基础运维72万元，合同外改造2万元另行核定",
+      "claim_ref": "proposal@1",
+      "notes": "本例中的项目和金额均为虚构。本次提请审议的是全年基础运维清单，合计72万元。另有一笔供应方给出的2万元估算，尚未下单。新收款主体能否复用现有授权，决定是否需要把合同外改造单独提请审议。"
+    },
+    {
+      "model_id": "service-decision",
+      "model_revision": 1,
+      "depth": "evidence",
+      "title": "先核定合同与授权范围，再决定是否追加采购",
+      "claim_ref": "extra@1",
+      "notes": "服务台先核对现行合同与授权。若新主体可复用授权且只需合同内配置，沿用现有服务单即可。若确需合同外改造，实施前还须询价并取得变更授权。现有材料尚不能确定走哪条路径。"
+    }
+  ]
+}

@@ -89,6 +89,11 @@ def parser():
     result.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE)
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("capabilities")
+    logic = commands.add_parser("logic-author", help="Compose selected BD model depths as editable computed pages")
+    logic.add_argument("--run", required=True, type=Path)
+    logic.add_argument("--model", required=True, action="append", type=Path, help="Pinned bd-logic-selection/1, repeatable")
+    logic.add_argument("--edition", required=True, type=Path, help="Reading tasks, order and authored headlines")
+    logic.add_argument("--output", required=True, type=Path, help="New author document outside the Run")
     checkpoint = commands.add_parser("checkpoint", help="Read the current page, version-bound evidence and declared work")
     checkpoint.add_argument("--pptx", required=True, type=Path)
     checkpoint.add_argument("--build-dir", type=Path, help="Computed project directory that exported this PPTX")
@@ -345,6 +350,11 @@ def request_for_saved_author(input_path, output_path):
 
 
 def execute(args):
+    if args.command == "logic-author":
+        from presentation_logic_author import compose_logic_author
+        author = compose_logic_author(args.run, args.model, args.edition, args.output, template_root=args.template)
+        path = write_new_json(args.output, author)
+        return {"valid": True, "output": str(path), "page_count": len(author["pages"]), "geometry_policy": "computed"}
     if args.command == "checkpoint":
         from presentation_checkpoint import checkpoint
         return checkpoint(args.pptx, args.build_dir, author_path=args.author, run=args.run,
@@ -608,6 +618,7 @@ def execute(args):
         from presentation_composition import COMPONENTS
         return {"schema_version": "0.1", "author_document": "0.1",
                 "page_kinds": ["scene", "template", "layout"],
+                "logic_author": "logic-author --run DIR --model SELECTOR [--model SELECTOR ...] --edition EDITION --output NEW_AUTHOR",
                 "checkpoint": "checkpoint --pptx FILE [--build-dir DIR] [--author FILE] [--run DIR] [--controller FILE] [--audit-return FILE] [--page ID] [--node ID] [--review pagination|content]",
                 "new_author": {"start": "atoms", "node": "atoms ID", "layout_contract": "layouts [name]",
                                "compile": "build --input author.json --geometry-policy computed --output built --pptx report.pptx"},
