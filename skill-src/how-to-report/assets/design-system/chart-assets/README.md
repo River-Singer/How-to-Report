@@ -2321,33 +2321,70 @@ build_project(author, output_dir, geometry_policy="computed")
 
 - Status: executable; editable native vectors.
 - Categories: part-to-whole, flow
-- Required data: `series`, `categories`
+- Required data: ordered `steps` (2–30) with optional `comparison`, or legacy `categories` and `series`.
 - Options: `note`, `title`
 - Use: 展示同一整体内互斥且完整的组成。 表达有定义的连接或守恒的数量流。
 - Avoid: Do not invent missing data or replace unknown values with zero. Keep units, populations, periods and denominators comparable.
-- Limits: PPT output is editable shapes; change the data and rebuild to recalculate. It is not an Excel-linked native chart. Examples are synthetic. This contract does not establish business comparability or causality. Category positions are equally spaced; irregular time intervals require connected-scatterplot with numeric time coordinates. Input values are signed increments; running totals and connectors are computed from zero. Subtotal/total rows are not supported.
+- Limits: PPT output is editable shapes; change the data and rebuild to recalculate. It is not an Excel-linked native chart. Grid blocks require an explicit aspect_ratio, not intrinsic chart sizing. The example ratio is a starting constraint; capacity still depends on chart, labels and data. Rebuild and inspect the actual output after changes. Examples are synthetic. This contract does not establish business comparability or causality. Category positions are equally spaced; irregular time intervals require connected-scatterplot with numeric time coordinates. Use ordered steps with unique IDs: start and delta take signed values; subtotal and final total are cumulative. Optional comparison.from/to bind ending levels by ID. Signed change is divided by a strictly positive source level for the percent label. Legacy categories/series still draws increments from zero. Single bridge, unstacked totals, one comparison. Rebuild from the request to refresh editable PowerPoint shapes.
 
 ```json
 {
   "asset": "chart.waterfall",
   "data": {
-    "categories": [
-      "A",
-      "B",
-      "C",
-      "D"
-    ],
-    "series": [
+    "unit": "万元",
+    "scope": "示例数据",
+    "steps": [
       {
-        "name": "Observed",
-        "values": [
-          25,
-          -10,
-          30,
-          -15
-        ]
+        "id": "opening",
+        "label": "期初费用",
+        "kind": "start",
+        "value": 5000
+      },
+      {
+        "id": "management",
+        "label": "管理层调整",
+        "kind": "delta",
+        "value": 0
+      },
+      {
+        "id": "frontline",
+        "label": "基层调整",
+        "kind": "delta",
+        "value": -1000
+      },
+      {
+        "id": "existing",
+        "label": "调整后小计",
+        "kind": "subtotal"
+      },
+      {
+        "id": "fee1",
+        "label": "新增费用一",
+        "kind": "delta",
+        "value": 200
+      },
+      {
+        "id": "fee2",
+        "label": "新增费用二",
+        "kind": "delta",
+        "value": 150
+      },
+      {
+        "id": "fee3",
+        "label": "新增费用三",
+        "kind": "delta",
+        "value": 150
+      },
+      {
+        "id": "closing",
+        "label": "期末费用",
+        "kind": "total"
       }
-    ]
+    ],
+    "comparison": {
+      "from": "opening",
+      "to": "closing"
+    }
   },
   "options": {}
 }

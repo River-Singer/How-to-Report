@@ -4,7 +4,7 @@
 
 ## 报表结构与样式分别选定
 
-承担解释任务的报表同时组织主图、有据解释、口径和必要条件。可用既有模板，也可将数据图表与解释按本页关系排在一起，再应用 Classic tokens。四张规范图约束颜色、字体、线条、填充和间距，不规定新的页面版式。`design.chart/side`为主图与侧栏解释，`wide`为通栏主图与下方解释，`pie`／`doughnut`保留构成图与外部读数；已有图表recipe也可按其真实合同采用，不强制所有报表套同一版式。
+先让主图回答业务问题，再把有依据的解释、口径和条件放到对应读数旁。作者可用普通布局树自由安排主图宽度、解释位置与单位，视觉样式沿全稿 Classic tokens。需要复用已有报表结构时，`design.chart/side` 提供侧栏，`wide` 提供通栏主图，`pie`／`doughnut` 提供外部读数。
 
 通过`library design.chart/side`等读取合同和示例，填入实际数据及解释，再用`design-compose`生成持久layout、正常computed build；局部设计沿[design-block与同页组合](ppt-template-designs.md)。07设计目前接受1–6类别、1–2系列的原生`categories/series`，饼环限单系列，尚不支持把任意`chart.*`资产直接塞入其图槽。专用图种在自己的数据合同下与模板块组合，容量和标签在真实容器中重测。底层chart能力与整页模板适配分别检查，单独图表成图不能代替报表版式验收。
 
@@ -16,11 +16,23 @@ FT九类的68个图样现有独立数据合同和算法入口，详见[注册图
 
 独立图表预览继续支持`chart-build --request <request.json> --output <new-project> --pptx <new.pptx>`，请求为asset/data/options；这不是报表模板选型入口，其整页story高度不应复制到子块。浏览、复制和下载见[PPT Storybook](ppt-storybook.md)。
 
-这68项输出为可编辑形状和文字，修改数据需引擎重建；它们不等同于下述5种Excel链接原生Chart入口，也不能仅凭注册状态宣布所有Office环境和业务输入都已验收。新算法包含明确限定的分箱、KDE、ECDF、网络与区域地理绘制；回归、预测和缺失业务事实不因此自动产生。
+这 68 项输出为可编辑形状和文字，修改源数据后由引擎重建；下述 5 种原生 Chart 带嵌入工作簿。编辑和成图能力按实际图种、业务输入和目标 Office 环境验收。分箱、KDE、ECDF、网络与区域地理绘制分别按图种合同处理。
 
 成功构建后，`object-map.json`和`engine-receipt.json`的图表对象记录`chart_source`：`mode=asset`带`asset_id`和`engine-calculated-native-shapes`，`mode=native`带`chart_type`和`native-chart-with-workbook`。逐页及总`asset_usage`分别统计`chart_assets`与`native_charts`；例如`chart.column`不会与原生`column`合并计数。该记录证明编译器成功输出相应对象，PPTX导出和实际Office复核仍按各自结果判断，失败构建不发布成功收据。
 
-下面保留的是原有Chart/模板入口的兼容手册和扩展前能力快照。其FT表格中的“底层/规划”描述旧接口，不是新`chart-assets`入口状态；新制作优先查实时注册合同，不能据旧表退回手画SVG。
+## 从起点到终点的增减桥
+
+要解释“期初到期末差了多少，哪些项目贡献了差额”，在普通布局树中放 `chart.waterfall`。按顺序给 `data.steps` 传 2–30 项，每项含唯一 `id`、显示用的 `label` 和 `kind`。首项 `start` 提供起点，`delta` 提供带符号的变化，两者都填 `value`。中途可插入 `subtotal`，最后一项为 `total`；这两种从零线画到当前累计值，由程序计算，省略 `value`。旧 `categories/series` 输入继续从零逐项累计。可直接将示例请求中的 `asset`、`data`、`options` 放入 `type: "chart"` 的叶元素，给它实际绘图区所需的高度或宽高比。[可运行的瀑布图请求](../assets/design-system/chart-assets/examples/waterfall.json)
+
+可选 `data.comparison` 只接受一对端点，`from`、`to` 分别引用两个不同步骤的 ID。图上的对比标注取目标步骤结束水平减去来源步骤结束水平；来源水平大于零时，同时显示以该值为分母的相对变化。标签改名后仍沿 ID 找端点。每根柱上方直标其值，增减项带符号，类别在柱下方。两步之间的横线指示前一步结束水平。区分同一序列的起点、增减和小计即可读懂时，无须额外放一排重复类别的图例。
+
+think-cell 的瀑布图也用累计关系解释起点、增减、阶段小计和终点；其数据表支持自动计算总计和小计。HTR 以显式步骤身份表达这条关系，目前支持单条累计序列。[Waterfall charts](https://www.think-cell.com/en/resources/manual/waterfall)
+
+think-cell 的差额箭头可比较选中的水平或柱总额，标注随所连接的数据变化。HTR 将一条对比括线和差额文字关联到步骤的结束水平，在重新构建时更新。think-cell 还可调整图例框大小和项目顺序；HTR 成稿根据本图系列数、数据标签和可用宽度选择直标或图例，具体位置按所用图种合同安排。[Chart decorations（Chart annotations）](https://www.think-cell.com/en/resources/manual/chartdecorations) · [Legends](https://www.think-cell.com/en/resources/manual/legends)
+
+**改源数据验收**。用示例的 5000 万元期初、−1000 万元基层调整和三项合计 500 万元的新增费用，核对小计 4000、期末 4500、期初到期末 −500 万元（−10%）。将步骤 `frontline.value` 从 −1000 改为 −900，用新输出路径重建；小计应为 4100，期末为 4600，差额为 −400 万元（−8%）。在最终页面核对变动柱的起止位置、横线、直标、对比端点和留白。在 PowerPoint 中按需要选择柱形或文字、修改并保存重开，以验证对象编辑。此图输出原生形状和文字，数据更新入口是作者源与重新构建，当前无外部 Excel 实时联动。
+
+以下原生 Chart 与历史模板保留各自兼容合同。旧 FT 表格中的“底层/规划”描述扩展前状态，当前专用图种沿实时注册入口查询。
 
 ## 既有原生Chart入口的数量与兼容边界
 
@@ -357,6 +369,8 @@ python <Skill>/scripts/report_engine.py components progress-ring --tokens <profi
 ## 标签、颜色、编辑及常见误用
 
 主图应直接交代读者需要的标签、单位、分母/基准和约值。axis、legend及data_label通过text_roles消费全局规范，避免逐图写散字号和颜色。数值强调可用有语义的主题色；分类色由主题调色板及明确分组决定，相同类别跨图保持对应。
+
+一条曲线或少量序列能直接辨认时，把名称贴近末端、关键点或对应柱。类别多、直标会压线时，把同组系列集中在一处图例，顺序与图中系列一致。宽图可在底部排一行；右侧空间足够时可沿右侧排列。普通原生 Chart 的 `legend_position` 支持 `bottom`、`right`；注册图形资产的图例与直标位置由各自算法决定。改了源数据或系列名后，重建并检查标签对应、换行、色义及对绘图区的遮挡。
 
 chart模板在profile定义dataCaption时，将数据标签及饼环外部读数映射到该角色；图例及类别说明使用同角色并应用Classic至少12pt黑色约束。report-14pt的dataCaption继承caption字号并采用正文色，source等来源说明继续采用caption注释色。未定义dataCaption的profile沿原caption角色，具体显示仍按当前profile及实际成图核对。
 

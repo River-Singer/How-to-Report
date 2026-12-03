@@ -1,23 +1,60 @@
 {
   "asset": "chart.waterfall",
   "data": {
-    "categories": [
-      "A",
-      "B",
-      "C",
-      "D"
-    ],
-    "series": [
+    "unit": "万元",
+    "scope": "示例数据",
+    "steps": [
       {
-        "name": "Observed",
-        "values": [
-          25,
-          -10,
-          30,
-          -15
-        ]
+        "id": "opening",
+        "label": "期初费用",
+        "kind": "start",
+        "value": 5000
+      },
+      {
+        "id": "management",
+        "label": "管理层调整",
+        "kind": "delta",
+        "value": 0
+      },
+      {
+        "id": "frontline",
+        "label": "基层调整",
+        "kind": "delta",
+        "value": -1000
+      },
+      {
+        "id": "existing",
+        "label": "调整后小计",
+        "kind": "subtotal"
+      },
+      {
+        "id": "fee1",
+        "label": "新增费用一",
+        "kind": "delta",
+        "value": 200
+      },
+      {
+        "id": "fee2",
+        "label": "新增费用二",
+        "kind": "delta",
+        "value": 150
+      },
+      {
+        "id": "fee3",
+        "label": "新增费用三",
+        "kind": "delta",
+        "value": 150
+      },
+      {
+        "id": "closing",
+        "label": "期末费用",
+        "kind": "total"
       }
-    ]
+    ],
+    "comparison": {
+      "from": "opening",
+      "to": "closing"
+    }
   },
   "options": {}
 }
