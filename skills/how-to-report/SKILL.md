@@ -13,7 +13,7 @@ description: 从真实处境和材料澄清目标、形成有依据的判断并�
 
 跨轮接手一份在做的稿，先恢复本场听众要作的判断、上轮留下的证据位置和仍影响交付的问题。已有 PPTX 与构建目录时，运行 `report_engine.py checkpoint --build-dir built --pptx report.pptx` 对回该版记录。只取解决当前问题所需的方法和原资料。材料改动后，用本版工件复查受影响的结论。[从成品恢复工作](references/ppt-engine.md#从成品恢复工作)
 
-沿用内容稿已确认的发言人、听众、会议时点与目的。把原通知、教程或操作表放进汇报时，说明它对本场工作意味着什么、谁负责、当前进展如何。只有确需在场人决定的事才提请决定。再选最能支持本页判断的证据组织版面。[制作前设计评估](references/ppt-design-preflight.md)
+沿用内容稿已确认的发言人、听众、会议时点和目的。先写出汇报人站在会场能够直接讲出的那句话，再挑出让听众相信它、限定它或据以行动的材料。把调查所得改写成业务名词和动词。比如同一份预算材料里的“本次申请”和“供应方估算”，评审人需要分别看见金额、范围和生效条件。按听众的阅读顺序安排这些内容。[制作前设计评估](references/ppt-design-preflight.md)
 
 新稿由制作 AI 直接编排原子组件。用包内引擎的 `atoms` 取可用节点，在每一页的 `kind: layout` 树中安排可编辑文字与段落、线条、表格、数据图和图片。容器可以按行、列、栅格或叠层嵌套。先决定这页要让人看见的关系，再给相应对象分配空间。Storybook 中的成页供参考；需要原样沿用既有模板时再走其专用入口。[计算布局](references/ppt-layout.md) · [可直接构建的作者工程](assets/design-system/examples/spatial-comparison/author.json)
 
@@ -23,10 +23,12 @@ description: 从真实处境和材料澄清目标、形成有依据的判断并�
 
 父栅格负责分配空间，局部组件继续控制内部对齐、间距和换行。图表与标注共用空间时，把两个子树放进计算容器 `overlay`，用父节点的 `paint_order` 按从底到顶列出直属子节点。保留原读序，预览导出的 PPTX，检查前景标注和正文是否仍可见。[计算排版与图层](references/ppt-layout.md)
 
-在安装包外建立本次汇报的工作目录。用[包内引擎](scripts/report_engine.py)运行 `atoms`，将返回的 `author` 对象保存为该目录下的 `author.json`，填入本场逐页正文、数据和备注。在此目录运行下方命令，将 `<HTR包绝对路径>` 换成本文件所在目录。输入、构建目录和成品路径相对于工作目录。构建目录和成品路径均须是新路径，修订可改用 `--output built-v2 --pptx report-v2.pptx`。
+在安装包外建立本次汇报的工作目录。用[包内引擎](scripts/report_engine.py)运行 `atoms`，取返回的 `author` 对象，写入逐页正文、数据、组件与备注。有已选定版本的 BD 模型时，将自由编排的作者稿保存为 `draft.author.json`，用 `report-author` 把页面上的具体文字接到本次 Run，生成 `author.json`。直接使用其他材料时按普通作者合同保存 `author.json`。[BD 来源绑定与制作命令](references/bd-logic-pages.md)
+
+在工作目录运行下方命令，将 `<HTR包绝对路径>` 换成本文件所在目录。输入、构建目录和成品路径相对于工作目录。构建目录和成品路径均须是新路径，修订可改用 `--output built-v2 --pptx report-v2.pptx`。
 
 ```text
-python -B "<HTR包绝对路径>/scripts/report_engine.py" build --input author.json --output built --geometry-policy computed --pptx report.pptx
+python -B "<HTR包绝对路径>/scripts/report_engine.py" build --for-audience --input author.json --output built --geometry-policy computed --pptx report.pptx
 ```
 
 多页成稿交付前，从头连读全稿，找重复解释和可以共用的证据，连同非相邻候选一起审。先写明合页后读者还能否分清主题、论点和叙事承接。保留分开讲的理由，驳回会混淆这些关系的合页。对有意义的候选，把原文字、数据、来源和限定放入可重排的组件，按实际容器测排，复看新页和前后的转场。[全稿减页挑战](references/ppt-visual-review.md#全稿减页挑战) · [计算分页与复审](references/ppt-pagination.md)
@@ -49,7 +51,7 @@ BD 面向用户与 HTR 的业务输出一律用完整的专业疑问句。首次
 
 ## 从业务认识接入生成与修订
 
-需将同一版流程、方案选择或判断依据交给不同深度的读者时，按本场听众选择模型、版本和主张。用 `report_engine.py logic-author` 从 Run 写出持久作者工程，经正常 computed 构建得到可编辑节点、箭头和引文位置。[业务逻辑模型成页](references/bd-logic-pages.md)
+交接时沿本场委托回读已核实的答复、反证和未知。正式稿按上方「制作 PPTX」编排；分析人员专门核对步骤、选项或前提之间的连线时，可以另取带引文的业务逻辑图。[正式稿与逻辑图的交接操作](references/bd-logic-pages.md)
 
 新的完整任务先核对已有业务认识是否足以支持本次要形成的判断：对象与边界、解释、关键论据、适用条件及未决是否清楚；已有可靠成果及其来源直接沿用，只研究影响本次用途的缺口。业务认识由内嵌BD工作过程承担，面向听众的论证组织与表达由[生成与修订方法](references/reporting-method.md)承接：明确沟通结果，让候选判断、证据和遗漏区别相互校正；沿用用户确定的话题与页面约束，形成回答、理由与论据的支持关系，先组织与页数无关的理解顺序及关键承接，再映射每页必讲内容；多议题不硬造单一总论点，不按每条发现拆页。在叙事成立、可读且信息完整的约束下，授权内尝试合并相关内容，用最少篇幅呈现最多有用内容。合页、改序或压缩解释后重新连读当前全稿，不能因数字未丢继承旧叙事结论。概要先让人抓住意思，解释补足必要关系；深浅由任务和听众已有理解决定。已有目录、事实标题或问题树不替代论证；已经解决的部分沿用，不要求局部修改重走全流程或读取全部专题。
 

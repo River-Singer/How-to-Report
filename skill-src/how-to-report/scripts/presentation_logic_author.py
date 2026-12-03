@@ -330,35 +330,76 @@ def page_content(number, choice, model, snapshot, source_names, canvas):
     return page, record
 
 
-def compose_logic_author(run, selectors, edition_path, output, *, template_root=DEFAULT_TEMPLATE):
-    """Consume a live, validated Run. The caller publishes only after all views fit."""
-    from discovery_logic import project_logic
-    out = external_target(output)
-    run_path = local_input(Path(run) / "run.json").resolve(strict=True)
-    if out.is_relative_to(run_path.parent):
-        raise ValueError("logic-author output must be outside the Run")
-    if out.exists():
-        raise ValueError("logic-author requires a new output file")
-    snapshot = Snapshot(run_path.parent)
-    models, inputs, refs = {}, {}, set()
-    def capture(path):
+class LogicInputs:
+    """Read and pin the inputs shared by analysis drawings and the author's own slides."""
+
+    def __init__(self, run, selectors, output):
+        from discovery_logic import project_logic
+        self.output = external_target(output)
+        self.run_path = local_input(Path(run) / "run.json").resolve(strict=True)
+        if self.output.is_relative_to(self.run_path.parent):
+            raise ValueError("author output must be outside the Run")
+        if self.output.exists():
+            raise ValueError("author output requires a new file")
+        self.snapshot = Snapshot(self.run_path.parent)
+        self.inputs, self.models, self.roots = {}, {}, set()
+        for path in selectors:
+            spec = self.capture(path)
+            model = project_logic(self.snapshot, spec)
+            key = model["model_id"], model["model_revision"]
+            if key in self.models:
+                raise ValueError(f"duplicate model version: {key}")
+            self.models[key] = model
+            self.roots.add(model["scope_ref"])
+            self.roots.update(n["ref"] for n in spec["nodes"])
+            for name in ("relation_refs", "argument_refs", "material_refs"):
+                self.roots.update(spec[name])
+        if not self.models:
+            raise ValueError("expected at least one selected model")
+
+    def capture(self, path):
         path = local_input(path).resolve(strict=True)
         raw = path.read_bytes()
-        inputs[path] = raw
+        self.inputs[path] = raw
         return json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
 
-    for path in selectors:
-        spec = capture(path)
-        model = project_logic(snapshot, spec)
-        key = model["model_id"], model["model_revision"]
-        if key in models:
-            raise ValueError(f"duplicate model version: {key}")
-        models[key] = model
-        refs.add(model["scope_ref"])
-        refs.update(n["ref"] for n in spec["nodes"])
-        for key in ("relation_refs", "argument_refs", "material_refs"):
-            refs.update(spec.get(key, []))
-    edition = capture(edition_path)
+    def location(self, path):
+        base = self.output.parent
+        return path.relative_to(base).as_posix() if path.is_relative_to(base) else str(path)
+
+    def bind(self, author, refs, template_root, asset_root=None, tokens=None):
+        adopted = [exact(r) for r in sorted(refs)]
+        identity, frozen = run_identity(self.run_path, adopted, "frozen")
+        sources = author.setdefault("sources", [])
+        if not isinstance(sources, list):
+            raise ValueError("author sources must be an array")
+        sources.append({**RUN_SOURCE, "binding": {"kind": "run", "selection": "frozen",
+                        "sha256": identity["sha256"], "run_id": self.snapshot.run["run_id"],
+                        "refs": adopted, "ref": self.location(self.run_path)}})
+        self.inputs[self.run_path] = self.snapshot.raw
+        sources.extend({"id": f"logic-input-{i}", "revision": 1, "binding": {
+            "kind": "local", "sha256": sha(raw), "ref": self.location(path)}}
+            for i, (path, raw) in enumerate(self.inputs.items(), 1))
+        report = preflight_document(author, template_root=template_root, source_root=self.output.parent,
+                                    asset_root=asset_root, tokens=tokens)
+        for page in report["pages"]:
+            if not page["valid"]:
+                error = ValueError(f"{page['page_id']}: {page['error']}; revise the content or layout")
+                error.diagnostic = page["diagnostic"]
+                raise error
+        self.snapshot.validator.stable()
+        frozen.validator.stable()
+        if any(local_input(path).read_bytes() != raw for path, raw in self.inputs.items()):
+            raise ValueError("input changed during author composition")
+        return author
+
+
+def compose_logic_author(run, selectors, edition_path, output, *, template_root=DEFAULT_TEMPLATE):
+    """Generate diagrams for an explicit request to inspect the business logic."""
+    inputs = LogicInputs(run, selectors, output)
+    models, snapshot = inputs.models, inputs.snapshot
+    refs = set(inputs.roots)
+    edition = inputs.capture(edition_path)
     fields(edition, {"schema", "project_id", "audience", "pages"}, {"source_names"}, "edition")
     if edition["schema"] != "htr-logic-edition/1" or not isinstance(edition["pages"], list) or not edition["pages"]:
         raise ValueError("expected htr-logic-edition/1 and nonempty pages")
@@ -386,27 +427,33 @@ def compose_logic_author(run, selectors, edition_path, output, *, template_root=
                 obj = use["target_ref"]
                 refs.add(f"{obj['id']}@{obj['revision']}")
 
-    adopted = [exact(r) for r in sorted(refs)]
-    identity, frozen = run_identity(run_path, adopted, "frozen")
-    def relative(path):
-        return path.relative_to(out.parent).as_posix() if path.is_relative_to(out.parent) else str(path)
-    source = {**RUN_SOURCE, "binding": {"kind": "run", "selection": "frozen", "sha256": identity["sha256"],
-              "run_id": snapshot.run["run_id"], "refs": adopted, "ref": relative(run_path)}}
-    inputs[run_path] = snapshot.raw
-    sources = [source, *({"id": f"logic-input-{i}", "revision": 1, "binding": {
-        "kind": "local", "sha256": sha(raw), "ref": relative(path)}} for i, (path, raw) in enumerate(inputs.items(), 1))]
     author = {"schema_version": "0.1", "project_id": nonempty(edition["project_id"], "project_id"), "revision": 1,
-              "brief": {**brief, "logic_edition": {"schema": "htr-logic-lineage/1",
+              "brief": {**brief, "artifact_purpose": "logic_review", "logic_edition": {"schema": "htr-logic-lineage/1",
                         "baseline": next(iter(models.values()))["baseline"], "pages": lineage}},
-              "sources": sources, "facts": {}, "pages": pages}
-    report = preflight_document(author, template_root=template_root, source_root=out.parent)
-    for result in report["pages"]:
-        if not result["valid"]:
-            error = ValueError(f"{result['page_id']}: {result['error']}; revise the model or layout for this reading task")
-            error.diagnostic = result["diagnostic"]
-            raise error
-    snapshot.validator.stable()
-    frozen.validator.stable()
-    if any(local_input(path).read_bytes() != raw for path, raw in inputs.items()):
-        raise ValueError("logic-author input changed during composition")
-    return author
+              "facts": {}, "pages": pages}
+    return inputs.bind(author, refs, template_root)
+
+
+def compose_report_author(run, selectors, draft, output, *, template_root=DEFAULT_TEMPLATE, asset_root=None, tokens=None):
+    """Bind chosen BD inputs to the reporting author's own editable pages."""
+    from presentation_sources import rebase_source_bindings
+    from presentation_document import artifact_purpose
+
+    inputs = LogicInputs(run, selectors, output)
+    draft = local_input(draft).resolve(strict=True)
+    author = inputs.capture(draft)
+    if not isinstance(author, dict) or not isinstance(author.get("brief"), dict):
+        raise ValueError("report-author requires an ordinary HTR author document with a brief and pages")
+    if artifact_purpose(author["brief"]) == "logic_review":
+        raise ValueError("analysis diagrams require a separately authored audience report")
+    rebase_source_bindings(author, draft.parent, inputs.output.parent)
+    lineage = []
+    refs = set(inputs.roots)
+    for i, model in enumerate(inputs.models.values(), 1):
+        evidence = model["views"]["evidence"]
+        refs.update(entry["ref"] for entry in evidence["evidence_ledger"])
+        identity = {key: model[key] for key in ("model_id", "model_revision", "model_type", "spec_sha256")}
+        lineage.append({**identity, "selector_ref": {"id": f"logic-input-{i}", "revision": 1}})
+    author["brief"].update(artifact_purpose="audience_report", discovery_handoff={
+        "baseline": next(iter(inputs.models.values()))["baseline"], "models": lineage, "source_ref": RUN_SOURCE})
+    return inputs.bind(author, refs, template_root, asset_root or draft.parent, tokens)

@@ -12,7 +12,9 @@ AI 梳理内容并编排组件 · Engine 计算布局 · Audit 复核成稿
 
 How-to-Report 把汇报思考、PPT 制作和独立审查接成同一条工作流。输入 Word、已有数据或零散材料，先明确听众要理解什么，再安排叙事、选择图表和结构，调用引擎生成 **可编辑 PPTX**。后续修改内容时，保留来源和约束，重新计算页面并复核。
 
-**0.20.8** 的 HTR 能把 BD 登记的过程、决策和论证直接接入可编辑 PPT。汇报人选出听众此次需要的主张、条件和依据，引擎计算图形布局，并保留每条连线与节点文字对应的记录。预算示例用两页说明申请金额、追加采购条件和待核授权，同一份材料也可逐项展开备查。[制作方法](skills/how-to-report/references/bd-logic-pages.md) · [预算简报与阅读深度示例](examples/bd-logic-views/README.md)
+**0.20.9** 将 BD 底稿接入正式汇报。汇报人先写清会上要审议的事项，再用文字、表格、图表或局部示意图安排证据和行动。`report-author` 将这些页面的业务表述绑定到所选调查记录，`build` 计算布局并导出。运维预算样例可直接查看申请范围、条件估算和合同外工作的办理方式。[预算汇报成品](examples/bd-logic-views/brief.pptx) · [重放方法](examples/bd-logic-views/README.md)
+
+**0.20.8** 提供可编辑的业务逻辑图。明确要核对过程、比较选择或检查推导时，可以把同一份 BD 记录按三种阅读深度展开，沿图回读原始依据。[业务逻辑图](skills/how-to-report/references/bd-logic-pages.md)
 
 **0.20.7** 的独立 BD 与 HTR 可以从同一份调查记录选出过程、决策或论证模型，按读者任务展示主干、推导或证据。合成的运维预算样例把“原服务覆盖什么”和“哪些支出仍有条件”放回同一个判断，各层都能找到依据和未决项。[调查交接](business-discovery/knowledge/business-discovery/tools/logic-views.md) · [可重放的预算示例](examples/bd-logic-views/README.md)
 

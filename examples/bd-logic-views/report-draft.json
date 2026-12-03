@@ -1,0 +1,668 @@
+{
+  "schema_version": "0.1",
+  "project_id": "annual-operations-budget",
+  "revision": 1,
+  "brief": {
+    "audience": "年度运维预算评审组",
+    "palette_id": "classic",
+    "design_profile": {
+      "id": "report-14pt",
+      "sha256": "886b0d9fdd20f8ee023099e348c91285f93c59a4751fc108cfdcdff01b71f020",
+      "hash_method": "sha256-file-bytes"
+    }
+  },
+  "sources": [],
+  "facts": {},
+  "pages": [
+    {
+      "id": "annual-budget",
+      "intent": "decision",
+      "kind": "layout",
+      "layout_version": "0.1",
+      "job": "评审组审议年度基础运维预算，明确哪项支出还要单独核定。",
+      "notes": "本次提请审议的是整份年度基础运维清单，合计72万元，含已有收款主体的日常配置支持。新主体提交了接入请求。供应方给出的2万元针对合同外改造，目前尚未下单。服务台先核现有合同，经办人与供应方还要确认收款授权能否复用。如果在合同内就能完成配置并沿用授权，我们按既有服务单办理。只有确需合同外改造，才另行询价，并在取得授权后实施。",
+      "layout": {
+        "id": "budget-assessment",
+        "type": "column",
+        "gap": 26,
+        "children": [
+          {
+            "id": "masthead",
+            "type": "column",
+            "gap": 12,
+            "children": [
+              {
+                "id": "section",
+                "type": "leaf",
+                "element": {
+                  "type": "text",
+                  "role": "bodyStrong",
+                  "text": "年度运维预算评审   /   新收款主体接入",
+                  "style": {
+                    "color": "secondary"
+                  }
+                }
+              },
+              {
+                "id": "request",
+                "type": "leaf",
+                "element": {
+                  "type": "text",
+                  "role": "title",
+                  "runs": [
+                    {
+                      "text": "本次申请基础运维预算 "
+                    },
+                    {
+                      "text": "72 万元",
+                      "color": "secondary"
+                    },
+                    {
+                      "text": "，合同外改造另行核定"
+                    }
+                  ],
+                  "style": {
+                    "font_size": 37,
+                    "weight": 700
+                  }
+                }
+              },
+              {
+                "id": "title-rule",
+                "type": "leaf",
+                "height": 2,
+                "element": {
+                  "type": "shape",
+                  "shape": "rect",
+                  "fill": "primary",
+                  "stroke": "none"
+                }
+              }
+            ]
+          },
+          {
+            "id": "proposal-and-scope",
+            "type": "grid",
+            "columns": [
+              {
+                "fr": 1.68
+              },
+              {
+                "fr": 1
+              }
+            ],
+            "column_gap": 30,
+            "children": [
+              {
+                "id": "budget-scope",
+                "type": "column",
+                "gap": 14,
+                "children": [
+                  {
+                    "id": "scope-heading",
+                    "type": "leaf",
+                    "element": {
+                      "type": "text",
+                      "role": "heading",
+                      "text": "本次申请与单项估算"
+                    }
+                  },
+                  {
+                    "id": "budget-table",
+                    "type": "leaf",
+                    "sizing": "intrinsic",
+                    "element": {
+                      "type": "component",
+                      "component": "table",
+                      "columns": [
+                        "事项",
+                        "金额",
+                        "费用口径"
+                      ],
+                      "rows": [
+                        [
+                          "年度基础运维",
+                          "72 万元",
+                          "按整份年度清单申请"
+                        ],
+                        [
+                          "新主体合同外改造",
+                          "2 万元",
+                          "供应方单项估算，尚未下单"
+                        ]
+                      ],
+                      "column_weights": [
+                        1.5,
+                        0.86,
+                        2.35
+                      ],
+                      "column_alignments": [
+                        "left",
+                        "right",
+                        "left"
+                      ],
+                      "banded": false,
+                      "font_size": 19,
+                      "padding": 10
+                    }
+                  },
+                  {
+                    "id": "covered-service",
+                    "type": "leaf",
+                    "element": {
+                      "type": "text",
+                      "role": "body",
+                      "runs": [
+                        {
+                          "text": "清单范围　",
+                          "color": "primary",
+                          "weight": 700
+                        },
+                        {
+                          "text": "已含现有收款主体的日常配置支持。"
+                        }
+                      ],
+                      "style": {
+                        "color": "textMuted"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "pending",
+                "type": "column",
+                "gap": 15,
+                "children": [
+                  {
+                    "id": "pending-heading",
+                    "type": "leaf",
+                    "element": {
+                      "type": "text",
+                      "role": "heading",
+                      "text": "2 万元估算仅适用于合同外改造"
+                    }
+                  },
+                  {
+                    "id": "contract-question",
+                    "type": "column",
+                    "gap": 4,
+                    "children": [
+                      {
+                        "id": "contract-label",
+                        "type": "leaf",
+                        "element": {
+                          "type": "text",
+                          "role": "bodyStrong",
+                          "text": "合同范围",
+                          "style": {
+                            "color": "secondary"
+                          }
+                        }
+                      },
+                      {
+                        "id": "contract-copy",
+                        "type": "leaf",
+                        "element": {
+                          "type": "text",
+                          "role": "body",
+                          "text": "服务台核对合同是否涵盖新主体配置。"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "permission-question",
+                    "type": "column",
+                    "gap": 4,
+                    "children": [
+                      {
+                        "id": "permission-label",
+                        "type": "leaf",
+                        "element": {
+                          "type": "text",
+                          "role": "bodyStrong",
+                          "text": "收款授权",
+                          "style": {
+                            "color": "secondary"
+                          }
+                        }
+                      },
+                      {
+                        "id": "permission-copy",
+                        "type": "leaf",
+                        "element": {
+                          "type": "text",
+                          "role": "body",
+                          "text": "经办人与供应方尚未确认授权能否复用。"
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "padding": [
+                  20,
+                  16,
+                  20,
+                  18
+                ],
+                "surface": {
+                  "fill": "diagram_band"
+                }
+              }
+            ]
+          },
+          {
+            "id": "service-routes",
+            "type": "column",
+            "gap": 14,
+            "children": [
+              {
+                "id": "next-heading",
+                "type": "leaf",
+                "element": {
+                  "type": "text",
+                  "role": "heading",
+                  "text": "接入申请核实后如何办理"
+                }
+              },
+              {
+                "id": "routing",
+                "type": "grid",
+                "columns": [
+                  {
+                    "fr": 1
+                  },
+                  {
+                    "fr": 1
+                  }
+                ],
+                "column_gap": 30,
+                "children": [
+                  {
+                    "id": "contract-service-route",
+                    "type": "column",
+                    "gap": 8,
+                    "children": [
+                      {
+                        "id": "existing-heading",
+                        "type": "leaf",
+                        "element": {
+                          "type": "text",
+                          "role": "bodyStrong",
+                          "runs": [
+                            {
+                              "text": "可复用授权且属于合同内配置",
+                              "weight": 700
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "id": "existing-action",
+                        "type": "leaf",
+                        "element": {
+                          "type": "text",
+                          "role": "body",
+                          "runs": [
+                            {
+                              "text": "沿用既有服务单",
+                              "weight": 700,
+                              "color": "secondary"
+                            },
+                            {
+                              "text": "，不产生这笔追加费用。"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "id": "contract-change-route",
+                    "type": "column",
+                    "gap": 8,
+                    "children": [
+                      {
+                        "id": "change-heading",
+                        "type": "leaf",
+                        "element": {
+                          "type": "text",
+                          "role": "bodyStrong",
+                          "text": "确需合同外改造"
+                        }
+                      },
+                      {
+                        "id": "change-action",
+                        "type": "leaf",
+                        "element": {
+                          "type": "text",
+                          "role": "body",
+                          "runs": [
+                            {
+                              "text": "另行询价并取得变更授权",
+                              "weight": 700,
+                              "color": "secondary"
+                            },
+                            {
+                              "text": "，随后实施。"
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "surface": {
+              "fill": "surface",
+              "accent": {
+                "kind": "rule",
+                "color": "border",
+                "thickness": 1,
+                "gap": 14
+              }
+            }
+          },
+          {
+            "id": "source",
+            "type": "leaf",
+            "element": {
+              "type": "text",
+              "role": "caption",
+              "text": "来源：《运维预算演示用材料》中的现行服务、受理记录、供应方估算和待核条款。本例项目与金额均为虚构。"
+            }
+          }
+        ],
+        "padding": [
+          50,
+          34,
+          50,
+          28
+        ]
+      },
+      "design_brief": {
+        "version": "0.1",
+        "audience_move": "分清本次申请和待核采购，按合同和授权确定办理方式。",
+        "messages": [
+          {
+            "node_id": "request",
+            "role": "primary",
+            "claim_kind": "recommendation",
+            "wording": "adapted",
+            "semantic_ref": {
+              "source_ref": {
+                "id": "logic-run",
+                "revision": 1
+              },
+              "target_ref": {
+                "id": "proposal",
+                "revision": 1
+              }
+            },
+            "evidence_refs": [
+              {
+                "source_ref": {
+                  "id": "logic-run",
+                  "revision": 1
+                },
+                "target_ref": {
+                  "id": "service-sheet",
+                  "revision": 1
+                },
+                "locator": "现行服务"
+              },
+              {
+                "source_ref": {
+                  "id": "logic-run",
+                  "revision": 1
+                },
+                "target_ref": {
+                  "id": "service-sheet",
+                  "revision": 1
+                },
+                "locator": "供应方估算"
+              }
+            ]
+          },
+          {
+            "node_id": "covered-service",
+            "role": "supporting",
+            "claim_kind": "fact",
+            "wording": "adapted",
+            "semantic_ref": {
+              "source_ref": {
+                "id": "logic-run",
+                "revision": 1
+              },
+              "target_ref": {
+                "id": "base",
+                "revision": 1
+              }
+            },
+            "evidence_refs": [
+              {
+                "source_ref": {
+                  "id": "logic-run",
+                  "revision": 1
+                },
+                "target_ref": {
+                  "id": "service-sheet",
+                  "revision": 1
+                },
+                "locator": "现行服务"
+              }
+            ]
+          },
+          {
+            "node_id": "pending-heading",
+            "role": "supporting",
+            "claim_kind": "fact",
+            "wording": "adapted",
+            "semantic_ref": {
+              "source_ref": {
+                "id": "logic-run",
+                "revision": 1
+              },
+              "target_ref": {
+                "id": "estimate",
+                "revision": 1
+              }
+            },
+            "evidence_refs": [
+              {
+                "source_ref": {
+                  "id": "logic-run",
+                  "revision": 1
+                },
+                "target_ref": {
+                  "id": "service-sheet",
+                  "revision": 1
+                },
+                "locator": "供应方估算"
+              }
+            ]
+          },
+          {
+            "node_id": "contract-copy",
+            "role": "supporting",
+            "claim_kind": "synthesis",
+            "wording": "adapted",
+            "semantic_ref": {
+              "source_ref": {
+                "id": "logic-run",
+                "revision": 1
+              },
+              "target_ref": {
+                "id": "check-scope",
+                "revision": 1
+              }
+            },
+            "evidence_refs": [
+              {
+                "source_ref": {
+                  "id": "logic-run",
+                  "revision": 1
+                },
+                "target_ref": {
+                  "id": "service-sheet",
+                  "revision": 1
+                },
+                "locator": "受理记录"
+              }
+            ]
+          },
+          {
+            "node_id": "permission-copy",
+            "role": "supporting",
+            "claim_kind": "unknown",
+            "wording": "adapted",
+            "semantic_ref": {
+              "source_ref": {
+                "id": "logic-run",
+                "revision": 1
+              },
+              "target_ref": {
+                "id": "scope-open",
+                "revision": 1
+              }
+            },
+            "evidence_refs": [
+              {
+                "source_ref": {
+                  "id": "logic-run",
+                  "revision": 1
+                },
+                "target_ref": {
+                  "id": "service-sheet",
+                  "revision": 1
+                },
+                "locator": "待核条款"
+              }
+            ]
+          },
+          {
+            "node_id": "existing-action",
+            "role": "supporting",
+            "claim_kind": "synthesis",
+            "wording": "adapted",
+            "semantic_ref": {
+              "source_ref": {
+                "id": "logic-run",
+                "revision": 1
+              },
+              "target_ref": {
+                "id": "within",
+                "revision": 1
+              }
+            },
+            "evidence_refs": [
+              {
+                "source_ref": {
+                  "id": "logic-run",
+                  "revision": 1
+                },
+                "target_ref": {
+                  "id": "service-sheet",
+                  "revision": 1
+                },
+                "locator": "受理记录"
+              },
+              {
+                "source_ref": {
+                  "id": "logic-run",
+                  "revision": 1
+                },
+                "target_ref": {
+                  "id": "service-sheet",
+                  "revision": 1
+                },
+                "locator": "待核条款"
+              }
+            ]
+          },
+          {
+            "node_id": "change-action",
+            "role": "supporting",
+            "claim_kind": "synthesis",
+            "wording": "adapted",
+            "semantic_ref": {
+              "source_ref": {
+                "id": "logic-run",
+                "revision": 1
+              },
+              "target_ref": {
+                "id": "extra",
+                "revision": 1
+              }
+            },
+            "evidence_refs": [
+              {
+                "source_ref": {
+                  "id": "logic-run",
+                  "revision": 1
+                },
+                "target_ref": {
+                  "id": "service-sheet",
+                  "revision": 1
+                },
+                "locator": "受理记录"
+              }
+            ]
+          },
+          {
+            "node_id": "source",
+            "claim_kind": "synthesis",
+            "evidence_refs": [
+              {
+                "source_ref": {
+                  "id": "logic-run",
+                  "revision": 1
+                },
+                "target_ref": {
+                  "id": "service-sheet",
+                  "revision": 1
+                },
+                "locator": "现行服务"
+              },
+              {
+                "source_ref": {
+                  "id": "logic-run",
+                  "revision": 1
+                },
+                "target_ref": {
+                  "id": "service-sheet",
+                  "revision": 1
+                },
+                "locator": "受理记录"
+              },
+              {
+                "source_ref": {
+                  "id": "logic-run",
+                  "revision": 1
+                },
+                "target_ref": {
+                  "id": "service-sheet",
+                  "revision": 1
+                },
+                "locator": "供应方估算"
+              },
+              {
+                "source_ref": {
+                  "id": "logic-run",
+                  "revision": 1
+                },
+                "target_ref": {
+                  "id": "service-sheet",
+                  "revision": 1
+                },
+                "locator": "待核条款"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -42,7 +42,7 @@ def _compiler_identity():
            "presentation_sources.py","presentation_message_contract.py","presentation_visual_assets.py","svg_asset_validator.py","presentation_chart_chrome.py","presentation_tables.py","presentation_table_axis.py","presentation_template_gantt.py","presentation_registration.py","report_versions.py","report_run.py","presentation_pagination.py","presentation_measurement.py","presentation_selection.py","presentation_layout_quality.py")
     directory=Path(__file__).resolve().parent
     result = {name:hashlib.sha256((directory/name).read_bytes()).hexdigest() for name in names}
-    for name in ("run_store.py", "validate_run.py", "discovery_graph.py", "write_boundary.py"):
+    for name in ("run_store.py", "validate_run.py", "discovery_graph.py", "discovery_logic.py", "write_boundary.py"):
         path = directory / name
         if not path.is_file():
             path = directory.parents[1] / "shared/scripts" / name
@@ -187,9 +187,9 @@ def _template_parameters(template, catalog, facts, path):
     return parameters
 
 
-def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None, asset_root=None, *, geometry_policy="legacy-replay", source_root=None):
+def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None, asset_root=None, *, geometry_policy="legacy-replay", source_root=None, for_audience=False):
     """Validate and render every page before publishing a new project."""
-    from presentation_document import validate_document, evaluate_facts, resolve_text, resolve_value
+    from presentation_document import artifact_purpose, validate_document, evaluate_facts, resolve_text, resolve_value
     from presentation_sources import SourceSnapshot, _path
     source = _path(str(Path(document).absolute()), None) if isinstance(document, (str, Path)) else None
     data = read_json(source) if source else copy.deepcopy(document)
@@ -204,6 +204,9 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         asset_root=asset_root or (source.parent if source else None), source_root=source_root or (source.parent if source else None),
         geometry_policy=geometry_policy)
     validate_document(data)
+    purpose = artifact_purpose(data["brief"])
+    if for_audience and purpose == "logic_review":
+        raise TemplateInputError("this author describes a logic review; compose audience pages from atoms or use report-author with a report draft")
     source_snapshot = SourceSnapshot(data, source_root or (source.parent if source else None), None if direct_pagination else source)
     from presentation_wireframes import validate_source_refs, observe_wireframe_page
     validate_source_refs(data, snapshot=source_snapshot)
@@ -479,6 +482,8 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             "data_dependencies": {path.relative_to(Path(__file__).resolve().parent.parent).as_posix(): hashlib.sha256(raw).hexdigest()
                                   for path, raw in data_snapshots.items()},
             "pages":page_receipts,"page_count":len(rendered),"asset_usage":asset_usage}
+        if purpose or for_audience:
+            receipt["artifact_purpose"] = purpose or "audience_report"
         review = review_built_pages(data, pagination, pagination_mode, page_receipts, content_diagnostics)
         review_path = temporary / "pagination-review.json"
         _write_json(review_path, review)

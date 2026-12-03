@@ -107,6 +107,6 @@ python scripts/report_handoff.py trace RUN --message handoff-review-01@1 --repor
 
 在同一来源版本上，`handoff_location` 标出页上的定位文本与交接记录相同、写法不同或页面未给定位。文本相同时，`matching_evidence_indices` 指向 `handoff_evidence` 中相应条目的下标（从 0 起）。`answer_source` 和 `review_source` 是整封消息列举的来源；具体哪条义务的答复采用了该处材料，要看带 `obligation_ref` 的 `answer_evidence`。即使定位写法相同，作者仍须核对页面是否忠实转述了原材料。
 
-## 从登记的业务模型成页
+## 用登记的业务材料准备汇报
 
-流程、选择与论证模型可按同一来源的不同阅读深度进入普通计算版式。参见[业务逻辑模型成页](bd-logic-pages.md)，其中给出作者编排、源版本核对和可编辑产物的重放入口。
+正式汇报从登记材料里取出听众要知道的事实、判断和条件。作者安排它们在页上的位置和读序，再把采用的确切版本绑定到相应文字。分析复核需要逐条检查模型关系时，可另生成展示节点、连线和引文的查证图。[正式稿与复核图的制作方法](bd-logic-pages.md)

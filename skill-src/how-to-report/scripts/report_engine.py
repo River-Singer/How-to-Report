@@ -89,11 +89,18 @@ def parser():
     result.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE)
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("capabilities")
-    logic = commands.add_parser("logic-author", help="Compose selected BD model depths as editable computed pages")
+    logic = commands.add_parser("logic-author", help="Draw selected BD models for a logic review")
     logic.add_argument("--run", required=True, type=Path)
     logic.add_argument("--model", required=True, action="append", type=Path, help="Pinned bd-logic-selection/1, repeatable")
     logic.add_argument("--edition", required=True, type=Path, help="Reading tasks, order and authored headlines")
     logic.add_argument("--output", required=True, type=Path, help="New author document outside the Run")
+    audience = commands.add_parser("report-author", help="Bind BD sources to freely authored audience slides")
+    audience.add_argument("--run", required=True, type=Path)
+    audience.add_argument("--model", required=True, action="append", type=Path, help="Pinned BD selection, repeatable")
+    audience.add_argument("--input", required=True, type=Path, help="Computed author draft with bound page messages")
+    audience.add_argument("--output", required=True, type=Path, help="New author document outside the Run")
+    audience.add_argument("--assets", type=Path, help="Asset root; defaults to the draft's directory")
+    audience.add_argument("--tokens", type=Path)
     checkpoint = commands.add_parser("checkpoint", help="Read the current page, version-bound evidence and declared work")
     checkpoint.add_argument("--pptx", required=True, type=Path)
     checkpoint.add_argument("--build-dir", type=Path, help="Computed project directory that exported this PPTX")
@@ -277,6 +284,7 @@ def parser():
     build.add_argument("--assets", type=Path)
     build.add_argument("--tokens", type=Path)
     build.add_argument("--pptx", type=Path)
+    build.add_argument("--for-audience", action="store_true", help="Build a business report; reject analysis-only editions")
     build.add_argument("--geometry-policy", choices=("computed", "legacy-replay"), default="computed")
     patch = commands.choices["patch"]
     patch.add_argument("--patch", required=True, type=Path)
@@ -309,13 +317,15 @@ def build_author(source, args, *, asset_root=None):
     import ppt_runtime
     receipt = compiler.build_project(source, args.output, template_root=args.template,
                                      tokens=args.tokens, asset_root=asset_root,
-                                     geometry_policy=args.geometry_policy)
+                                     geometry_policy=args.geometry_policy, for_audience=getattr(args, "for_audience", False))
     project = args.output.resolve()
     result = {"project": str(project), "project_id": receipt["project_id"],
               "revision": receipt["revision"], "page_count": receipt["page_count"],
               "input_sha256": receipt["input_sha256"], "runtime_sha256": receipt["runtime_sha256"],
               "tokens_sha256": receipt["tokens_sha256"], "geometry_policy": receipt["geometry_policy"],
               "receipt_ref": str(project / "engine-receipt.json"), "object_map_ref": str(project / "object-map.json")}
+    if "artifact_purpose" in receipt:
+        result["artifact_purpose"] = receipt["artifact_purpose"]
     if "pagination_review" in receipt:
         result["pagination_review"] = receipt["pagination_review"]
     if "asset_usage" in receipt:
@@ -336,25 +346,32 @@ def build_author(source, args, *, asset_root=None):
 def request_for_saved_author(input_path, output_path):
     """Preserve bound local sources when the saved author has a new base directory."""
     request = read_json(input_path)
-    if (output_path.parent.resolve() != input_path.parent.resolve()
-            and isinstance(request, dict) and isinstance(request.get("sources", []), list)):
-        from presentation_sources import _path, validate_binding
-        for source in request.get("sources", []):
-            if not isinstance(source, dict):
-                continue  # The shared author validator reports malformed sources.
-            validate_binding(source)
-            binding = source.get("binding")
-            if binding is not None:
-                binding["ref"] = str(_path(binding["ref"], input_path.parent))
+    from presentation_sources import rebase_source_bindings
+    rebase_source_bindings(request, input_path.parent, output_path.parent)
     return request
 
 
 def execute(args):
+    if args.command == "report-author":
+        from presentation_logic_author import compose_report_author
+        assets = (args.assets or args.input.parent).resolve()
+        author = compose_report_author(args.run, args.model, args.input, args.output, template_root=args.template,
+                                      asset_root=assets, tokens=args.tokens)
+        path = write_new_json(args.output, author)
+        command = [sys.executable, "-B", str(Path(__file__).resolve()), "--template", str(args.template.resolve()),
+                   "build", "--for-audience", "--input", str(path), "--geometry-policy", "computed",
+                   "--assets", str(assets), "--output", str(path.with_suffix(".build")),
+                   "--pptx", str(path.with_suffix(".pptx"))]
+        if args.tokens:
+            command.extend(["--tokens", str(args.tokens.resolve())])
+        return {"valid": True, "artifact_purpose": "audience_report", "output": str(path),
+                "page_count": len(author["pages"]), "geometry_policy": "computed", "build_command": command}
     if args.command == "logic-author":
         from presentation_logic_author import compose_logic_author
         author = compose_logic_author(args.run, args.model, args.edition, args.output, template_root=args.template)
         path = write_new_json(args.output, author)
-        return {"valid": True, "output": str(path), "page_count": len(author["pages"]), "geometry_policy": "computed"}
+        return {"valid": True, "artifact_purpose": "logic_review", "output": str(path),
+                "page_count": len(author["pages"]), "geometry_policy": "computed"}
     if args.command == "checkpoint":
         from presentation_checkpoint import checkpoint
         return checkpoint(args.pptx, args.build_dir, author_path=args.author, run=args.run,
@@ -619,9 +636,11 @@ def execute(args):
         return {"schema_version": "0.1", "author_document": "0.1",
                 "page_kinds": ["scene", "template", "layout"],
                 "logic_author": "logic-author --run DIR --model SELECTOR [--model SELECTOR ...] --edition EDITION --output NEW_AUTHOR",
+                "report_author": "report-author --run DIR --model SELECTOR [--model SELECTOR ...] --input AUDIENCE_DRAFT --output NEW_AUTHOR",
                 "checkpoint": "checkpoint --pptx FILE [--build-dir DIR] [--author FILE] [--run DIR] [--controller FILE] [--audit-return FILE] [--page ID] [--node ID] [--review pagination|content]",
                 "new_author": {"start": "atoms", "node": "atoms ID", "layout_contract": "layouts [name]",
-                               "compile": "build --input author.json --geometry-policy computed --output built --pptx report.pptx"},
+                               "bd_handoff": "Use report-author to bind selected models to your own audience draft. Use logic-author when the requested artifact is a diagram of the analysis.",
+                               "compile": "build --for-audience --input author.json --geometry-policy computed --output built --pptx report.pptx"},
                 "storybook": {"export": "storybook-export --catalog CATALOG --output NEW_SITE",
                     "native_discovery": "catalog [ID] [--catalog ADDITIONAL_CATALOG] [--kind page|group|atom]",
                     "native_import": "catalog-import --sources SOURCES_JSON --output NEW_CATALOG",

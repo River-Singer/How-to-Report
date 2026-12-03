@@ -36,6 +36,40 @@ def ref_name(ref):
     return name(key(ref))
 
 
+def selection_digest(spec):
+    return sha(json.dumps(spec, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+
+
+def selection_roots(spec):
+    return list(dict.fromkeys([*(node["ref"] for node in spec["nodes"]), *spec["relation_refs"],
+                               *spec["argument_refs"], *spec["material_refs"]]))
+
+
+def walk_inputs(roots, objects, domains):
+    """Traverse exactly the registered inputs, shared by projection and frozen report replay."""
+    queue, seen = deque(roots), set()
+    while queue:
+        ref = queue.popleft()
+        if ref in seen:
+            continue
+        seen.add(ref)
+        if ref not in objects:
+            raise ValueError(f"{ref}: model input absent from the frozen evidence")
+        node, domain = objects[ref], domains[ref]
+        groups = {}
+        if domain != "task":
+            record = node.get("record", {}) if domain.startswith("semantic:") else {}
+            groups["uses"] = node.get("uses", [])
+            for field in ("input_refs", "condition_refs", "counter_refs"):
+                groups[field] = record.get(field, [])
+            groups["premises"] = record.get("premises", {}).get("refs", [])
+            groups["backing_refs"] = record.get("argumentation", {}).get("backing_refs", [])
+            groups["response_refs"] = record.get("inquiry", {}).get("response_refs", [])
+        yield ref, groups
+        for links in groups.values():
+            queue.extend(ref_name(link) for link in links)
+
+
 class LogicModel:
     def __init__(self, snapshot, spec):
         fields(spec, FIELDS, "selection")
@@ -84,8 +118,7 @@ class LogicModel:
                 raise ValueError(f"{field}: duplicate exact reference")
         self.scope_gaps = []
         self.edges = self.domain_edges()
-        self.roots = list(dict.fromkeys([*self.nodes, *spec["relation_refs"], *spec["argument_refs"],
-                                         *spec["material_refs"]]))
+        self.roots = selection_roots(spec)
         self.evidence, self.source_rows, self.grounded = self.provenance()
         self.inquiry_gaps = self.unselected_inquiries()
 
@@ -157,24 +190,14 @@ class LogicModel:
 
     def provenance(self):
         """Collect declared inputs and their locators. They are never business edges."""
-        queue = deque([*self.roots, self.spec["scope_ref"]])
         evidence, bindings, consumers = {}, defaultdict(list), defaultdict(set)
-        while queue:
-            ref = queue.popleft()
-            if ref in evidence:
-                continue
+        for ref, groups in walk_inputs([*self.roots, self.spec["scope_ref"]], self.objects, self.domains):
             node, domain = self.objects[ref], self.domains[ref]
             row = {"ref": ref, "kind": domain, "label": self.label(ref)}
             evidence[ref] = row
             if domain == "task":
                 continue
             record = self.record(ref)
-            groups = {"uses": node.get("uses", [])}
-            for field in ("input_refs", "condition_refs", "counter_refs"):
-                groups[field] = record.get(field, [])
-            groups["premises"] = record.get("premises", {}).get("refs", [])
-            groups["backing_refs"] = record.get("argumentation", {}).get("backing_refs", [])
-            groups["response_refs"] = record.get("inquiry", {}).get("response_refs", [])
             row["inputs"] = []
             for field, links in groups.items():
                 for link in links:
@@ -186,7 +209,6 @@ class LogicModel:
                     row["inputs"].append({"field": field, "ref": target,
                                           **({"locator": link["locator"]} if "locator" in link else {})})
                     consumers[target].add(ref)
-                    queue.append(target)
             if domain.startswith("semantic:"):
                 for field in ("text", "text_ref", "status", "verification_scope", "verification_dispositions",
                               "verification_refs"):
@@ -328,7 +350,7 @@ def project_logic(snapshot, spec, depth=None):
     if depth is not None and depth not in DEPTHS:
         raise ValueError("unknown reading depth")
     model = LogicModel(snapshot, spec)
-    digest = sha(json.dumps(spec, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+    digest = selection_digest(spec)
     result = {k: spec[k] for k in ("model_id", "model_revision", "model_type", "baseline", "scope_ref")}
     result.update(schema="bd-logic-views/1", scope_label=model.label(spec["scope_ref"]), spec_sha256=digest,
                   semantic_ref=snapshot.run.get("semantic_ref"),

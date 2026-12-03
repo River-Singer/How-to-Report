@@ -78,7 +78,7 @@
     "scripts/discovery_context.py": "10c46bae18fb6bbab72cda1169363b320f031fb5bf76c6c8f38fcf8c41ad07ab",
     "scripts/discovery_feedback.py": "b9ad155a0f8c246f0cd33daed64d17aecb24027aef4a09061e26e1a5ba76dfa0",
     "scripts/discovery_graph.py": "71709c39019a9993d7abf9a025b70a8a555e379ca2910a7666b8d0d087c4f621",
-    "scripts/discovery_logic.py": "ae6f85584d9bc26b03a620fa11c03289453a7a328947e891166fd9bf651b8096",
+    "scripts/discovery_logic.py": "5df43008f70526279aaafaebf08aa92935dda79c1866c7063362e350a684098a",
     "scripts/discovery_review.py": "7ee7e1fd63e944f1df4de551f087bde4adb47f8208527bb5165e7c02c40636c1",
     "scripts/discovery_state.py": "e14a87fe027d095570453783c53fe4cb2a14e0b2ca4bca9cc5b12a0fc3d7bb42",
     "scripts/run_store.py": "2322e772378619564456690f6b3d06da11e55b0f1fd6e2cc68ad71527146455f",
@@ -86,7 +86,7 @@
     "scripts/write_boundary.py": "b3a900dd463e1463a39e4a6069514196b179d52991979f7afa5029916fbe8224"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "0.20.8",
+  "package_version": "0.20.9",
   "skill_name": "business-discovery",
   "supported_contract_version": "0.1"
 }

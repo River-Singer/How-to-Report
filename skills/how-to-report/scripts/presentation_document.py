@@ -277,6 +277,18 @@ def _validate_visual_uses(document):
                 raise ValueError(f"{page}: unknown visual asset_ref {ref!r}")
 
 
+def artifact_purpose(brief):
+    """Recognise a logic review from older author files as well as explicit intent."""
+    purpose = brief.get("artifact_purpose")
+    if purpose not in (None, "logic_review", "audience_report"):
+        raise ValueError("unsupported artifact_purpose")
+    if "logic_edition" in brief:
+        if purpose == "audience_report":
+            raise ValueError("logic_edition identifies analysis diagrams; use an authored audience report")
+        return "logic_review"
+    return purpose
+
+
 def validate_document(document):
     """Validate common authoring invariants. Scene details belong to the compiler."""
     if not isinstance(document, dict) or document.get("schema_version") != SCHEMA_VERSION:
@@ -286,6 +298,7 @@ def validate_document(document):
         raise ValueError("revision must be a positive integer")
     if not isinstance(document.get("brief"), dict):
         raise ValueError("brief must be an object")
+    artifact_purpose(document["brief"])
     if "palette_id" in document["brief"]:
         from presentation_palette import describe_palette
         describe_palette(document["brief"]["palette_id"])

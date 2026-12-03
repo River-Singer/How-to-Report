@@ -62,6 +62,20 @@ def _path(ref, root):
     return no_links(path).resolve(strict=True)
 
 
+def rebase_source_bindings(document, input_root, output_root):
+    """Preserve the files named by source bindings when moving a draft to a new base."""
+    if input_root.resolve() == output_root.resolve() or not isinstance(document, dict):
+        return
+    sources = document.get("sources", [])
+    if isinstance(sources, list):
+        for source in sources:
+            if isinstance(source, dict):
+                validate_binding(source)
+                binding = source.get("binding")
+                if binding is not None:
+                    binding["ref"] = str(_path(binding["ref"], input_root))
+
+
 class SourceValidator(ObservedValidator):
     def file_ref(self, value, where, owned=True):
         if isinstance(value, str):
@@ -227,11 +241,72 @@ class SourceSnapshot:
                 self.payloads[relative] = payload
                 entries.append({"origin": str(file), "ref": relative, "sha256": sha(payload), "bytes": len(payload)})
             item.update(status="bytes_verified", kind=binding["kind"], expected_sha256=binding["sha256"], files=entries)
+        if "discovery_handoff" in document.get("brief", {}):
+            self._validate_report_citations(document)
         self.manifest = {"version": "0.1", "scope": "source bytes and declared references; semantic quality not assessed", "bindings": self.bindings}
         self.raw = (json.dumps(self.manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
         self.receipt = {"ref": "inputs/sources/manifest.json", "sha256": sha(self.raw),
                         "verified": sum(b["status"] == "bytes_verified" for b in self.bindings),
                         "unverified": sum(b["status"] == "unverified_declaration" for b in self.bindings)}
+
+    def _validate_report_citations(self, document):
+        """Check the current page references against the selected models' frozen source bytes."""
+        from discovery_logic import ref_name, selection_digest, selection_roots, walk_inputs
+        from presentation_message_contract import _exact
+        handoff = document["brief"]["discovery_handoff"]
+        if not isinstance(handoff, dict) or not isinstance(handoff.get("models"), list) or not handoff["models"]:
+            raise ValueError("discovery_handoff requires selected models")
+        run_key = _exact(handoff.get("source_ref"), "discovery Run")
+        bindings = {(b["id"], b.get("revision")): b for b in self.bindings
+                    if type(b.get("revision")) is int}
+        run = bindings.get(run_key, {})
+        if run.get("selection") != "frozen":
+            raise ValueError("discovery_handoff requires a frozen Run")
+        objects, domains = {}, {}
+        for entry in run["closure"]["dependencies"]:
+            ref = ref_name(entry["target"])
+            objects[ref] = entry["object"]
+            domains[ref] = self.domains[(run_key, _exact(entry["target"], "Run object"))]
+        roots = []
+        for model in handoff["models"]:
+            if not isinstance(model, dict):
+                raise ValueError("invalid model in discovery_handoff")
+            selector = bindings.get(_exact(model.get("selector_ref"), "model selector"), {})
+            if selector.get("kind") != "local":
+                raise ValueError("discovery model requires a frozen selector file")
+            raw = self.payloads[selector["files"][0]["ref"]]
+            spec = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=unique_keys)
+            if (not isinstance(spec, dict) or spec.get("schema") != "bd-logic-selection/1"
+                    or selection_digest(spec) != model.get("spec_sha256")
+                    or any(spec.get(k) != model.get(k) for k in ("model_id", "model_revision", "model_type"))
+                    or spec.get("baseline") != handoff.get("baseline")
+                    or spec["baseline"]["run_id"] != run["run_id"]
+                    or spec["baseline"]["run_record_sha256"] != run["run_record_sha256"]):
+                raise ValueError("model selector does not match the frozen handoff")
+            roots.extend([spec["scope_ref"], *selection_roots(spec)])
+        allowed, citations = set(), set()
+        for owner, groups in walk_inputs(roots, objects, domains):
+            allowed.add(owner)
+            for links in groups.values():
+                for link in links:
+                    ref = ref_name(link)
+                    if domains.get(ref) == "source" and "locator" in link:
+                        citations.add((ref, link["locator"]))
+        cited = False
+        for page in document["pages"]:
+            for message in page.get("design_brief", {}).get("messages", []):
+                uses = ([message["semantic_ref"]] if "semantic_ref" in message else []) + message.get("evidence_refs", [])
+                for use in uses:
+                    if use["source_ref"] != handoff["source_ref"]:
+                        continue
+                    ref = ref_name(use["target_ref"])
+                    if ref not in allowed:
+                        raise ValueError(f"{page['id']}: {ref} is outside the selected business models")
+                    if "locator" in use and (ref, use["locator"]) not in citations:
+                        raise ValueError(f"{page['id']}: unregistered locator for {ref}: {use['locator']}")
+                    cited = True
+        if not cited:
+            raise ValueError("report-author requires a page message citing the selected business models")
 
     def _capture(self, path):
         no_links(path)
