@@ -48,6 +48,35 @@ def profile_identity(identifier="report-14pt"):
             "hash_method": "sha256-file-bytes"}
 
 
+def author_atoms(identifier=None):
+    """Describe insertable, geometry-free nodes for the existing computed author format."""
+    atoms = read_json(SYSTEM / "atoms.json")
+    if identifier is None:
+        return {"items": [{"id": key, "kind": item["kind"], "purpose": item["purpose"]}
+                          for key, item in atoms.items()],
+                "author": {"schema_version": "0.1", "project_id": "my-report", "revision": 1,
+                           "brief": {"palette_id": "classic", "design_profile": profile_identity()},
+                           "sources": [], "facts": {}, "pages": [{"id": "page-1", "kind": "layout",
+                               "layout_version": "0.1", "layout": {"id": "page", "type": "column",
+                                   "padding": [48, 36, 48, 30], "gap": 16,
+                                   "children": [atoms["text"]["node"]]}}]},
+                "usage": "将 author 保存为 author.json。从 atoms ID 取 node 替换或加入 children。示例事实均为虚构；换成本场汇报者向实际听众陈述的事实。为全稿中的页、节点与子项指定唯一 id，复制分层节点时同步更新 paint_order。按本页信息关系选择容器和嵌套顺序。",
+                "build": "build --input author.json --geometry-policy computed --output built --pptx report.pptx"}
+    if identifier not in atoms:
+        raise ValueError(f"unknown author atom {identifier!r}; run atoms to list IDs")
+    result = {"id": identifier, **atoms[identifier]}
+    source = result.pop("asset_example", None)
+    if source is not None:
+        source_path = Path(source)
+        image_ref = result["node"]["element"]["asset_ref"]
+        visual = read_json(SKILL_ROOT / source_path)["assets"]["visual"]
+        entry = next(item for item in visual["items"] if item["id"] == image_ref)
+        result["assets"] = {"visual": {"version": visual["version"], "items": [entry]}}
+        result["copy_file"] = {"from_skill": (source_path.parent / entry["path"]).as_posix(), "to_author": entry["path"]}
+        result["usage"] = "将 assets.visual.items 合入作者工程，按 copy_file 复制局部 SVG 至作者工程目录。原创图替换路径、哈希、图意和所需净尺寸。"
+    return result
+
+
 def resolve_profile_tokens(document, tokens=None):
     """Pin declared built-in profiles across compose, CLI builds and Python builds."""
     declared = document.get("brief", {}).get("design_profile")

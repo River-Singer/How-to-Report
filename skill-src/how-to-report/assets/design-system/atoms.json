@@ -1,0 +1,68 @@
+{
+  "text": {
+    "kind": "content", "purpose": "可独立修改的标题、说明或标注，按所在容器宽度换行。", "contract": "typography --profile report-14pt",
+    "node": {"id": "statement", "type": "leaf", "element": {"type": "text", "role": "body", "text": "本期登记 24 份交接记录，已核 18 份，还有 6 份待核。"}}
+  },
+  "rich-text": {
+    "kind": "content", "purpose": "同一段文字内用颜色与字重标出影响读者判断的短语。", "contract": "typography --profile report-14pt",
+    "node": {"id": "claim", "type": "leaf", "element": {"type": "text", "role": "title", "runs": [
+      {"text": "交接记录已核 18 份，"}, {"text": "还有 6 份待核", "weight": 700, "color": "secondary"}
+    ]}}
+  },
+  "paragraphs": {
+    "kind": "content", "purpose": "在一个槽中排列不同层次的可编辑段落，按文字和段距测高。", "contract": "components paragraph-flow",
+    "node": {"id": "explanation", "type": "leaf", "sizing": "intrinsic", "element": {"type": "component", "component": "paragraph-flow",
+      "paragraphs": [{"id": "finding", "role": "bodyStrong", "text": "6 份待核记录缺少交接凭证"}, {"id": "detail", "role": "body", "text": "复核组收到凭证后，将按编号逐份核对。"}]}}
+  },
+  "shape": {
+    "kind": "content", "purpose": "局部形状，例如图例标记；由父容器决定位置。", "contract": "library primitive.shape",
+    "node": {"id": "mark", "type": "leaf", "width": 16, "height": 16, "element": {"type": "shape", "shape": "ellipse", "fill": "secondary", "stroke": "none"}}
+  },
+  "rule": {
+    "kind": "content", "purpose": "横向分隔线，长度跟随父槽。", "contract": "library primitive.shape",
+    "node": {"id": "divider", "type": "leaf", "height": 1, "element": {"type": "shape", "shape": "rect", "fill": "border", "stroke": "none"}}
+  },
+  "table": {
+    "kind": "content", "purpose": "按行列查询精确记录，按内容测量行高与列宽，导出原生表格。", "contract": "components table",
+    "node": {"id": "records", "type": "leaf", "sizing": "intrinsic", "element": {"type": "component", "component": "table",
+      "columns": ["复核状态", "记录数"], "rows": [["已核", "18"], ["待核", "6"]], "column_alignments": ["left", "right"]}}
+  },
+  "chart": {
+    "kind": "content", "purpose": "由数据绘制的可编辑图表，按槽位与宽高比安排绘图区。", "contract": "library primitive.chart",
+    "node": {"id": "comparison", "type": "leaf", "aspect_ratio": 2.4, "element": {"type": "chart", "chart_type": "column",
+      "categories": ["已核", "待核"], "series": [{"name": "记录数", "values": [18, 6]}]}}
+  },
+  "image": {
+    "kind": "content", "purpose": "局部插图或图标等比缩放，原创 SVG 随作者工程登记。", "contract": "library primitive.image",
+    "asset_example": "assets/design-system/examples/spatial-comparison/author.json",
+    "node": {"id": "figure", "type": "leaf", "max_width": 440, "min_width": 320, "aspect_ratio": 2.156862745098039, "element": {"type": "image", "asset_ref": "proposed", "fit": "contain"}}
+  },
+  "row": {
+    "kind": "container", "purpose": "横向安排子节点；每个子项可有不同的内容与宽度约束。", "contract": "layouts row",
+    "node": {"id": "across", "type": "row", "gap": 16, "children": [
+      {"id": "identifier", "type": "leaf", "element": {"type": "text", "role": "bodyStrong", "text": "编号"}},
+      {"id": "description", "type": "leaf", "basis": 0, "grow": 1, "element": {"type": "text", "role": "body", "text": "具体说明"}}
+    ]}
+  },
+  "column": {
+    "kind": "container", "purpose": "沿阅读顺序排放子节点，前项增高时后项跟随下移。", "contract": "layouts column",
+    "node": {"id": "down", "type": "column", "gap": 12, "children": [
+      {"id": "subject", "type": "leaf", "element": {"type": "text", "role": "heading", "text": "主题"}},
+      {"id": "evidence", "type": "leaf", "element": {"type": "text", "role": "body", "text": "支持这一判断的证据"}}
+    ]}
+  },
+  "grid": {
+    "kind": "container", "purpose": "在共用对齐线的列轨与行轨中分配空间。", "contract": "layouts grid",
+    "node": {"id": "tracks", "type": "grid", "columns": [{"fr": 1}, {"fr": 1}], "column_gap": 20, "children": [
+      {"id": "first", "type": "leaf", "element": {"type": "text", "text": "第一项"}},
+      {"id": "second", "type": "leaf", "element": {"type": "text", "text": "第二项"}}
+    ]}
+  },
+  "overlay": {
+    "kind": "container", "purpose": "子节点共享同一片计算区域，读取顺序与前后层次可以独立声明。", "contract": "layouts overlay",
+    "node": {"id": "layers", "type": "overlay", "paint_order": ["back", "label"], "children": [
+      {"id": "label", "type": "leaf", "element": {"type": "text", "role": "body", "text": "前景标注"}},
+      {"id": "back", "type": "leaf", "height": 40, "element": {"type": "shape", "shape": "rect", "fill": "surfaceMuted", "stroke": "none"}}
+    ]}
+  }
+}

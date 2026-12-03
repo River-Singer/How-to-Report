@@ -189,6 +189,18 @@ def _ring_rectangles(plot, hole):
     return rectangles
 
 
+def _rendered_line_box(node, measurements):
+    text = "".join(node.itertext())
+    if not text.strip():
+        return None
+    size = float(node.get("font-size", 12))
+    width = measurements.measure_text(text, size=size, family=node.get("font-family", "Arial"),
+                                      weight=node.get("font-weight", "400"))
+    x, y = float(node.get("x", 0)), float(node.get("y", 0))
+    x -= {"middle": width/2, "end": width}.get(node.get("text-anchor"), 0)
+    return [x, y-size*.8, width, size*1.05]
+
+
 def _chart_content(item, svg_index, measurements=None):
     """Read this build's actual classic Chart fallback, not a second chart layout."""
     node = svg_index.get(item["id"])
@@ -212,7 +224,6 @@ def _chart_content(item, svg_index, measurements=None):
     if kind in {"pie", "doughnut"}:
         rectangles.extend(_ring_rectangles(plot, payload.get("hole_size", 0)))
     measurements = measurements if measurements is not None else _MeasurementSession()
-    measure_text = measurements.measure_text
     for child in node:
         tag = child.tag.rsplit("}", 1)[-1]
         if tag == "rect":
@@ -226,16 +237,28 @@ def _chart_content(item, svg_index, measurements=None):
             if child.get("fill", "none") != "none":
                 rectangles.append(rect)
         elif tag == "text":
-            text = "".join(child.itertext())
-            if not text.strip():
-                continue
-            size = float(child.get("font-size", 12))
-            width = measure_text(text, size=size, family=child.get("font-family", "Arial"),
-                                 weight=child.get("font-weight", "400"))
-            x, y = float(child.get("x", 0)), float(child.get("y", 0))
-            x -= {"middle": width/2, "end": width}.get(child.get("text-anchor"), 0)
-            rectangles.append([x, y-size*.8, width, size*1.05])
+            box = _rendered_line_box(child, measurements)
+            if box is not None:
+                rectangles.append(box)
     return rectangles
+
+
+def _table_content(item, svg_index, measurements):
+    # render_table positions the lines used by the native cells. The parent
+    # also contains any separate calendar labels and interval/milestone marks.
+    root = svg_index.get(item["id"])
+    if root is None or root.find("./{*}g[@data-pptx-replace-with='table']") is None:
+        return [], "rendered native table cells unavailable"
+    rectangles = []
+    for line in root.iterfind(".//{*}text"):
+        box = _rendered_line_box(line, measurements)
+        if box is not None:
+            rectangles.append(box)
+    if not rectangles:
+        return [], "rendered native table text unavailable"
+    if item.get("metadata", {}).get("table_report", {}).get("gantt_domain"):
+        return rectangles, "Gantt interval and milestone geometry is not measured"
+    return rectangles, None
 
 
 def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurements=None):
@@ -244,7 +267,7 @@ def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurem
     thresholds = {**OCCUPANCY_THRESHOLDS, **page.get("content_diagnostics", {}).get("thresholds", {})}
     result = {"region": region, "region_source": source, "region_area": area,
               "thresholds": thresholds, "semantic_quality": "not_assessed",
-              "method": "union of estimated text-line rectangles, rendered classic-chart marks and topology node envelopes; circle marks use 128 midpoint strips",
+              "method": "union of estimated text-line rectangles, native table cell lines, rendered classic-chart marks and topology node envelopes; circle marks use 128 midpoint strips",
               "limits": "Not pixel ink or information value. Text uses shared font estimates; rotated text and topology use enclosing rectangles. Backgrounds, decoration, chart grids and unclassified shape paths are excluded."}
     if scene is None:
         return {**result, "status": "not_assessable", "allocated_fraction": None,
@@ -255,6 +278,7 @@ def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurem
     svg_index = {node.get("id"): node for node in svg_root.iter() if node.get("id")} if svg_root is not None else {}
     allocated, content, unknown, chart_observations = [], [], [], []
     allocations, text_rectangles, chart_rectangles, topology_rectangles = [], [], [], []
+    table_rectangles = []
     text_index = {text["id"]: text for text in texts}
 
     def allocate(identifier, kind, rectangle):
@@ -290,6 +314,11 @@ def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurem
                 topology_rectangles.extend(r for boxes in topology.get("occupied_frames", {}).values() for r in boxes)
             if kind == "text" and item["id"] in text_index:
                 text_rectangles.extend(text_index[item["id"]]["line_rectangles"])
+            elif kind == "table":
+                lines, reason = _table_content(item, svg_index, measurements)
+                table_rectangles.extend(lines)
+                if reason:
+                    unknown.append({"id": item["id"], "frame": visible_box, "reason": reason})
             elif kind == "chart":
                 marks = _chart_content(item, svg_index, measurements)
                 if marks is None:
@@ -308,7 +337,7 @@ def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurem
                 visit(item.get("children", []), current_component)
 
     visit(scene.get("elements", []))
-    content = text_rectangles + chart_rectangles + topology_rectangles
+    content = text_rectangles + table_rectangles + chart_rectangles + topology_rectangles
     def fraction(rectangles):
         return min(1., rectangle_union_area([_intersection(r, region) for r in rectangles])/area)
     known = fraction(content)
@@ -321,6 +350,7 @@ def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurem
                   known_content_fraction=round(known, 6), content_fraction_bounds=[round(known, 6), round(upper, 6)],
                   unknown_visual_ids=[record["id"] for record in unknown], unknown_visuals=unknown,
                   allocation_regions=allocations, estimated_text_line_fraction=round(fraction(text_rectangles), 6),
+                  known_table_text_fraction=round(fraction(table_rectangles), 6),
                   known_chart_footprint_fraction=round(fraction(chart_rectangles), 6),
                   topology_node_envelope_fraction=round(fraction(topology_rectangles), 6),
                   charts=chart_observations)
@@ -591,7 +621,7 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
     result["visual_complexity_profile"] = _complexity_profile(page, scene, svg_root, layout_report, result["observations"], occupancy, canvas)
     if occupancy["status"] == "partial":
         warn("measurement_incomplete", occupancy["unknown_visual_ids"],
-             "Some visible data-visualization or image interiors are not supported by the footprint estimator; total content/blank fractions remain unknown.",
+             "Some visible chart, table or image content is not supported by the footprint estimator; total content/blank fractions remain unknown.",
              "Inspect these objects in the rendered page. Do not read the known-only footprint or its estimated bounds as a complete blank-area measurement.")
     if intent not in LOW_CONTENT_EXEMPT:
         if occupancy["estimated_content_fraction"] is not None and occupancy["estimated_content_fraction"] < occupancy["thresholds"]["low_content_fraction"]:
