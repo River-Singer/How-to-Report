@@ -1,0 +1,12 @@
+{
+  "revision": 1,
+  "scope": "A组",
+  "meeting": "6月8日",
+  "received": "6月5日",
+  "overdue": "处理超过两个自然日",
+  "qualification": "5月的轮班安排和客群也有变化，且没有对照组，无法判断试点本身对超时率的影响。",
+  "months": [
+    {"month": "4月", "accepted": 100, "late": 20},
+    {"month": "5月", "accepted": 50, "late": 15}
+  ]
+}
