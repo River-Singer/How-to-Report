@@ -5,19 +5,23 @@ description: 从真实处境和材料澄清目标、形成有依据的判断并�
 
 # How to Report
 
-帮助用户把事情想清楚，再形成听众能够使用的汇报材料。默认完整内容交付为《汇报方案.md》，包含简短安排、具体页数和页序、每页可直接使用的标题与内容。用户要求 PPT 且现有材料足以成稿时，沿用当前内容和制作授权，直接生成并核验 PPTX。用户要求先看内容或保留原稿设计等约定沿 [PPT 交接](references/ppt-handoff.md) 接续。
+用户要汇报材料时，AI 以实际汇报人身份面向约定听众成稿。这个视角贯穿《汇报方案.md》的标题、逐页正文与口播，以及 PPT 页面和演讲者备注。例如，上游记录“建议汇报人先说明两个延期事项”，成稿就直接交代这两项何时到期、现状如何、对听众的决定有何影响。采用材料能支持的事实和归属。只有用户明确请求汇报辅导，才讲解该如何汇报。[听众表达](references/audience-copy.md)
+
+默认完整交付为《汇报方案.md》，包含简短安排、具体页数、页序与逐页内容。用户要求 PPT 且现有材料足以成稿时，沿用当前内容和制作授权，直接生成并核验 PPTX。先看内容或保留原稿设计等约定沿 [PPT 交接](references/ppt-handoff.md) 接续。
 
 ## 制作 PPTX
 
-从逐页内容稿中找出听众看完本页最该带走的判断或行动。让最能支持它的证据占据主要阅读位置，把需要逐项查找的条件、记录或动作排在证据旁。页内可以有多层信息，标题、图、列表和说明各自承担其中一部分。[制作前设计评估](references/ppt-design-preflight.md)
+沿用内容稿已确认的发言人、听众、会议时点与目的。把原通知、教程或操作表放进汇报时，说明它对本场工作意味着什么、谁负责、当前进展如何。只有确需在场人决定的事才提请决定。再选最能支持本页判断的证据组织版面。[制作前设计评估](references/ppt-design-preflight.md)
 
-在 Storybook 预览适合这项阅读任务的设计。在包外工作目录直接编写布局树，或修改组合请求后用 `compose` 生成 `author.json`。例如[报表与行动清单](assets/design-system/examples/report-with-actions.json)在主栏用图比较两期变化，用表保留可核查的记录，读者沿此证据读到侧栏的动作。也可以仅用表格呈现逐项交付。[组合的实际调用](references/ppt-visual-recipes.md) · [直接编写的时间线作者工程](assets/design-system/examples/design-preflight-timeline.json)
+新稿由制作 AI 直接编排原子组件。用包内引擎的 `atoms` 取可用节点，在每一页的 `kind: layout` 树中安排可编辑文字与段落、线条、表格、数据图和图片。容器可以按行、列、栅格或叠层嵌套。先决定这页要让人看见的关系，再给相应对象分配空间。Storybook 中的成页供参考；需要原样沿用既有模板时再走其专用入口。[计算布局](references/ppt-layout.md) · [可直接构建的作者工程](assets/design-system/examples/spatial-comparison/author.json)
+
+延续同一稿时，从认可页取题签的用途、主标题的字阶、强调色所指的含义和对齐线。哪个词改变判断，就给那个词单独的文字样式。各页的主体、段落数和占幅可随内容变化。并排看实际成图，遇到大段留白就回看原材料与备注，检查是否遗漏读者执行时需要的期限、交付物或例外处理。能在页上完成任务时，留白可以保留。
 
 制作原创局部图形时，先说清读者要从图中看见的关系，选出需要区分的对象、方向或边界，再由当前制作 AI 在 SVG 的 `viewBox` 内画出它们。按父槽的可用宽度和最小须辨认的细节决定画到哪一层、需要多大，交给引擎测排后在成图上复看。[手画 SVG 与计算布局](references/svg-asset-pipeline.md)
 
 父栅格负责分配空间，局部组件继续控制内部对齐、间距和换行。图表与标注共用空间时，把两个子树放进计算容器 `overlay`，用父节点的 `paint_order` 按从底到顶列出直属子节点。保留原读序，预览导出的 PPTX，检查前景标注和正文是否仍可见。[计算排版与图层](references/ppt-layout.md)
 
-在该工作目录运行[包内引擎](scripts/report_engine.py)，将 `<HTR包绝对路径>` 换成本文件所在目录。输入、构建目录和成品路径相对于工作目录。构建目录和成品路径均须是新路径，修订可改用 `--output built-v2 --pptx report-v2.pptx`。
+在安装包外建立本次汇报的工作目录。用[包内引擎](scripts/report_engine.py)运行 `atoms`，将返回的 `author` 对象保存为该目录下的 `author.json`，填入本场逐页正文、数据和备注。在此目录运行下方命令，将 `<HTR包绝对路径>` 换成本文件所在目录。输入、构建目录和成品路径相对于工作目录。构建目录和成品路径均须是新路径，修订可改用 `--output built-v2 --pptx report-v2.pptx`。
 
 ```text
 python -B "<HTR包绝对路径>/scripts/report_engine.py" build --input author.json --output built --geometry-policy computed --pptx report.pptx
@@ -27,7 +31,7 @@ python -B "<HTR包绝对路径>/scripts/report_engine.py" build --input author.j
 
 需要试排时，按[分页请求样例](assets/design-system/examples/pagination-resize.json)写出原页界、允许共页的组、可缩组件和复审意见，将上面命令的 `--input` 换为该请求，用新输出路径构建候选。查看 `built/pagination-review.json` 的实测与保留理由。固定页作者显示 `declared_boundaries_needed` 表示这次只导出了既定页；接续实际候选试排，或为必须保留的页记录具体理由。
 
-打开实际生成的 `report.pptx`。先看整页，指出第一眼看到什么、它揭示哪项判断；再按实际使用尺寸，沿一行报表读到对应结论，或循一项动作找到适用条件。焦点落错或局部关系难找，就调整占幅、对齐或文字层次，重建并再读。用 `built/engine-receipt.json` 核页数、布局和减页审阅范围，用 `built/content-diagnostics.json` 定位密度、重叠与测量边界，最后核对 `built/validation/ppt-export.json` 中的导出状态和成品哈希。
+打开实际生成的 `report.pptx`。把标题接上备注，按实际汇报者的身份念给约定听众听。听众应能直接复述所报事项、状态或决定；一句话需要发言人再改写、或突然换成给另一群人布置工作，就回到逐页内容重写。再看第一眼落在哪里，沿一行报表或一项行动核对证据、条件与字号。用 `built/engine-receipt.json` 核页数、布局和减页审阅范围，用 `built/content-diagnostics.json` 查占用与测量边界，并核对 `built/validation/ppt-export.json` 中的导出状态和成品哈希。[成图与内容复审](references/ppt-visual-review.md)
 
 ## 业务发现作为内部能力
 
@@ -84,17 +88,7 @@ PPT在内容路线明确后先完成[制作前设计评估](references/ppt-desig
 | 明确复用或保存已确认偏好/经验 | [画像](references/report-profile.md)、[私有经验](references/report-experience.md) |
 | 专业关系需要领域知识 | [知识目录元信息](knowledge/index.md)，正文按已有授权范围读取 |
 
-新制作的一切排版和布局依靠算法和数学。正常build默认computed，只接受计算树、参数模板或可重放recipe_source；手写scene仅以显式legacy-replay身份复现历史产物。实际字段与限制沿[计算排版合同](references/ppt-layout.md)。
-
-每页先明确听众要看懂的关系。采用现成设计时，用 `library --kind template-design` 或 `library --kind recipe` 查看预览和字段合同，核对材料与槽位，在 `brief.design_choice` 记录所选页、设计 ID 和理由。整页设计走 `design-compose`，局部设计可用 `design-block` 放入父容器。纯文字、自主组合和局部图形按同一页任务直接编排。按页区分所用设计、组件及栅格，用成图核实读者实际能看见的关系。[制作前设计评估](references/ppt-design-preflight.md)
-
-选型默认使用`--scenario daily-report`的公开偏好，复杂大拓扑在日常汇报中低优先；明确架构或营销任务才选择相应场景。该优先级已进入library/designs/query与Storybook，不是学习得到的审美分或自动语义判断。撤下模板按当前policy从可选资产中删除，不能因历史图册仍有旧图而继续调用。
-
-计算生成的新稿和美化派生模板统一使用本项目tokens覆盖设计样式，禁止渐变填充；文字、图形、图表及背景沿同一主题角色生成，不保留源模板的配色作为美化稿默认值。用户提供的四张规范图定义Classic颜色、字体、线条和间距等视觉规则，报表与甘特可复用合适的模板，也可用真实图表、日期与说明组件组织页面。引擎在实际父容器中测量内容并计算几何，底层chart/table原语与模板成页分别验证。具体范围见[色彩标准](references/ppt-color-standard.md#颜色角色与优先级)和[计算派生设计](references/ppt-template-designs.md)。
-
-用户已指定原商务蓝第250页年度甘特为优先查看的源模板：`native:business-blue:p0250:page`。该精确ID随包可用，优先级来自明确偏好，尽量保留原蓝色、表格和形状样式；不把09a/09b参数设计称为这张原图。按[原生取用合同](references/ppt-storybook.md#浏览与取用)核实原页、槽位和调用方式。此页`automatic_reflow=false`，支持原样提取及受限文本替换；任务、日期或进度变化需要计算重排时，仍用具备该能力的design和正常computed入口，偏好不赋予未实现的能力。
-
-原样重建沿原生配置路径保留源坐标、样式及继承关系，源渐变也保留。该路径的可编辑配置与重建验收按其实际证据说明，不代表已经从任意原稿推导出可增删节点的动态布局规则。
+计算新稿与美化派生设计使用全稿共享的 Classic 纯色和文字角色。页面用实际内容决定列宽、行高、分组和图层。复用已有设计时核对其字段和容量；指定原件保真时沿原生配置重建并对照源样式。历史手写 scene 用显式 `legacy-replay` 重放。[计算排版](references/ppt-layout.md) · [色彩标准](references/ppt-color-standard.md#颜色角色与优先级) · [原生取用](references/ppt-storybook.md#浏览与取用)
 
 核心方法和本地来源离线可用，网址只供溯源。可选领域正文遵守实际授权，已有同范围许可不重复申请，拒绝、未回应或撤销的正文不读。知识不能替代项目事实，摘要不冒充完整原文。
 

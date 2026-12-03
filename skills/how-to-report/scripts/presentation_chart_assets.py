@@ -11,6 +11,8 @@ import copy
 import json
 import math
 import statistics
+from dataclasses import dataclass
+from decimal import Context, Decimal
 
 from report_ppt import SKILL_ROOT, TemplateInputError
 
@@ -90,18 +92,82 @@ def _object(value, allowed, where, required=()):
         raise TemplateInputError(f"{where}: expected fields {sorted(allowed)}; required {sorted(required)}")
 
 
+@dataclass(frozen=True)
+class _BridgeColumn:
+    id: str
+    label: str
+    kind: str
+    base: Decimal
+    level: Decimal
+
+    @property
+    def amount(self):
+        return _BRIDGE_DECIMALS.subtract(self.level, self.base)
+
+
+# Up to 30 finite binary64-range inputs, including subnormal values expressed in decimal.
+_BRIDGE_DECIMALS = Context(prec=650)
+
+
+def _bridge_columns(data):
+    """Resolve the ordered changes once, retaining each identity for comparison endpoints."""
+    steps = _list(data["steps"], "waterfall steps", 2, 30)
+    columns = {}
+    level = Decimal(0)
+    for index, step in enumerate(steps):
+        where = f"waterfall steps[{index}]"
+        fields = {"id", "label", "kind"}
+        _object(step, fields | {"value"}, where, fields)
+        key = _label(step["id"], where + ".id")
+        label = _label(step["label"], where + ".label")
+        kind = step["kind"]
+        if key in columns:
+            raise TemplateInputError(f"{where}: duplicate waterfall step ID {key!r}")
+        if kind not in ("start", "delta", "subtotal", "total"):
+            raise TemplateInputError(f"{where}: unknown waterfall step kind")
+        if (index == 0) != (kind == "start") or (index == len(steps) - 1) != (kind == "total"):
+            raise TemplateInputError(f"{where}: start must be first and total must be last")
+        base = level if kind == "delta" else Decimal(0)
+        if kind in ("start", "delta"):
+            value = step.get("value")
+            try:
+                _num(value, where + ".value")
+            except OverflowError as exc:
+                raise TemplateInputError(f"{where}.value: finite numeric value required") from exc
+            level = _BRIDGE_DECIMALS.add(base, Decimal(str(value)))
+        elif "value" in step:
+            raise TemplateInputError(f"{where}: {kind} is computed from prior steps and cannot have a value")
+        if not math.isfinite(float(level)):
+            raise TemplateInputError(f"{where}: waterfall level exceeds the supported numeric range")
+        columns[key] = _BridgeColumn(key, label, kind, base, level)
+    if "comparison" in data:
+        comparison = data["comparison"]
+        _object(comparison, {"from", "to"}, "waterfall comparison", {"from", "to"})
+        endpoints = [_label(comparison[k], "waterfall comparison." + k) for k in ("from", "to")]
+        if endpoints[0] == endpoints[1] or any(key not in columns for key in endpoints):
+            raise TemplateInputError("waterfall comparison requires two distinct existing step IDs")
+    return columns
+
+
 def _validate(identifier, data, options):
     family = _family(identifier)
     if family == "unavailable":
         raise TemplateInputError(f"chart.{identifier}: algorithm is not implemented; no placeholder output is generated")
     extras = {"points", "links", "metric_type"} if family == "geography" else ({"series_units"} if identifier == "column-line" else set())
-    _object(data, FAMILY_FIELDS[family] | COMMON_DATA | extras, "chart data", FAMILY_FIELDS[family])
+    bridge = identifier == "waterfall" and isinstance(data, dict) and "steps" in data
+    required = {"steps"} if bridge else FAMILY_FIELDS[family]
+    if bridge:
+        extras = {"comparison"}
+    _object(data, required | COMMON_DATA | extras, "chart data", required)
     _object(options, _option_fields(identifier), "chart options")
     for key in COMMON_DATA & data.keys():
         _label(data[key], key)
     for key in ("title", "note"):
         if key in options:
             _label(options[key], key)
+    if bridge:
+        _bridge_columns(data)
+        return copy.deepcopy(data), copy.deepcopy(options)
     for key in ("bins", "symbol_unit", "bandwidth"):
         if key in options and _num(options[key], key) <= 0:
             raise TemplateInputError(f"{key} must be positive")
@@ -312,7 +378,18 @@ def _validate_polygon(points):
 
 def _example(identifier):
     family = _family(identifier)
-    if family == "category":
+    if identifier == "waterfall":
+        data = {"unit": "万元", "scope": "示例数据", "steps": [
+            {"id": "opening", "label": "期初费用", "kind": "start", "value": 5000},
+            {"id": "management", "label": "管理层调整", "kind": "delta", "value": 0},
+            {"id": "frontline", "label": "基层调整", "kind": "delta", "value": -1000},
+            {"id": "existing", "label": "调整后小计", "kind": "subtotal"},
+            {"id": "fee1", "label": "新增费用一", "kind": "delta", "value": 200},
+            {"id": "fee2", "label": "新增费用二", "kind": "delta", "value": 150},
+            {"id": "fee3", "label": "新增费用三", "kind": "delta", "value": 150},
+            {"id": "closing", "label": "期末费用", "kind": "total"},
+        ], "comparison": {"from": "opening", "to": "closing"}}
+    elif family == "category":
         data = {"categories": ["A", "B", "C", "D"], "series": [{"name": "Observed", "values": [25, 40, 30, 55]}]}
         if identifier in {"paired-bar", "paired-column", "spine", "population-pyramid", "stacked-column-bar", "diverging-stacked-bar", "proportional-stacked-bar", "marimekko", "bump", "streamgraph"}:
             data["series"].append({"name": "Reference", "values": [35, 28, 45, 42]})
@@ -321,7 +398,7 @@ def _example(identifier):
             data["series_units"] = ["units", "ratio"]
         if identifier == "slope":
             data = {"categories": ["Before", "After"], "series": [{"name": "A", "values": [25, 40]}, {"name": "B", "values": [45, 30]}]}
-        if identifier in {"diverging-bar", "diverging-stacked-bar", "surplus-deficit-filled-line", "waterfall", "seismogram"}:
+        if identifier in {"diverging-bar", "diverging-stacked-bar", "surplus-deficit-filled-line", "seismogram"}:
             data["series"][0]["values"] = [25, -10, 30, -15]
     elif family == "xy":
         data = {"series": [{"name": "A", "points": [[1, 2], [2, 4], [3, 3], [4, 6], [5, 5]]}]}
@@ -406,8 +483,18 @@ def _schema(identifier):
     elif family=="voronoi":
         properties={"sites":arr(obj({"label":label,"point":pair}),2,30),"bounds":arr(number,4,4)}
     else:properties={}
+    common = {k: label for k in sorted(COMMON_DATA)}
+    contract = obj({**properties, **common}, properties)
+    if identifier == "waterfall":
+        identity = {"id": label, "label": label}
+        step = {"oneOf": [
+            obj({**identity, "kind": {"enum": ["start", "delta"]}, "value": number}),
+            obj({**identity, "kind": {"enum": ["subtotal", "total"]}}),
+        ]}
+        bridge = obj({**common, "steps": arr(step, 2, 30), "comparison": obj({"from": label, "to": label})}, ["steps"])
+        contract = {"oneOf": [contract, bridge]}
     return {"$schema":"https://json-schema.org/draft/2020-12/schema","title":"Data for chart."+identifier,
-            **obj({**properties,**{k:label for k in COMMON_DATA}},properties),"x-engine-family":family,
+            **contract,"x-engine-family":family,
             "description":"Structural JSON Schema. Engine additionally validates finite values, aligned arrays, semantic counts, graph conservation and measured chart capacity."}
 
 
@@ -446,7 +533,7 @@ def _limits(identifier):
         "frequency-polygons":"Equal-width bins from pooled real samples; lines connect bin-centre counts. Same bin edges for every series.",
         "cumulative-curve":"Empirical cumulative distribution (ECDF), not a cumulative monetary or percentage sum.",
         "fan-chart":"One externally supplied interval band and central estimate. Engine does not produce forecasts or infer statistical confidence.",
-        "waterfall":"Input values are signed increments; running totals and connectors are computed from zero. Subtotal/total rows are not supported.",
+        "waterfall":"Use ordered steps with unique IDs: start and delta take signed values; subtotal and final total are cumulative. Optional comparison.from/to bind ending levels by ID. Signed change is divided by a strictly positive source level for the percent label. Legacy categories/series still draws increments from zero. Single bridge, unstacked totals, one comparison. Rebuild from the request to refresh editable PowerPoint shapes.",
         "chord":"Incident arc allocation and ribbon widths represent supplied link values. Aggregated directional endpoints are recorded, but ribbons have no directional arrowheads.",
         "network":"Deterministic circular node layout; line width encodes link weight. No automatic community discovery or force-directed optimization.",
         "sankey":"Acyclic balanced flow network. Node levels use longest predecessor rank; port offsets and ribbon thickness are computed from conserved quantities.",
@@ -616,22 +703,22 @@ class _Canvas:
         chrome = chart_chrome((self.x, self.y, self.w, self.h), None, labels, self.style)
         render_chrome(self.node, chrome, self.colors)
 
-    def axes(self, lo, hi, horizontal=False, descending=False, integer=False):
+    def axes(self, lo, hi, horizontal=False, descending=False, integer=False, tick_format=".3g"):
         self.line(self.left, self.bottom, self.right, self.bottom)
         self.line(self.left, self.top, self.left, self.bottom)
-        ticks=list(range(math.ceil(lo),math.floor(hi)+1,max(1,math.ceil((hi-lo)/4)))) if integer else [lo+(hi-lo)*i/4 for i in range(5)]
+        ticks=list(range(math.ceil(lo),math.floor(hi)+1,max(1,math.ceil((hi-lo)/4)))) if integer else [lo+(hi-lo)*(i/4) for i in range(5)]
         for value in ticks:
             fraction=(value-lo)/(hi-lo)
             if horizontal:
                 x = self.left + self.width * fraction
                 if self.gridlines:
                     self.line(x, self.top, x, self.bottom, self.policy["grid_color"])
-                self.text(f"{value:.3g}", x, self.bottom + self.size * 1.3, "middle")
+                self.text(format(value, tick_format), x, self.bottom + self.size * 1.3, "middle")
             else:
                 y = self.top + self.height * fraction if descending else self.bottom - self.height * fraction
                 if self.gridlines:
                     self.line(self.left, y, self.right, y, self.policy["grid_color"])
-                self.text(f"{value:.3g}", self.left - self.size * .5, y + self.size * .3, "end")
+                self.text(format(value, tick_format), self.left - self.size * .5, y + self.size * .3, "end")
 
 
 def _extent(values, zero=True):
@@ -652,7 +739,92 @@ def _sector(c, cx, cy, outer, inner, start, end, color):
     c.path(pts, "#FFFFFF", True, color, 1)
 
 
+def _bridge_number(value, signed=False):
+    number = format(value.copy_abs(), "f")
+    if "." in number:
+        number = number.rstrip("0").rstrip(".")
+    sign = "-" if value < 0 else "+" if value > 0 and signed else ""
+    return sign + number
+
+
+def _draw_bridge(c, data):
+    from text_measure import measure_text, wrap_text
+
+    columns = _bridge_columns(data)
+    pitch = c.width / len(columns)
+    positions = {key: c.left + (i + .5) * pitch for i, key in enumerate(columns)}
+    style = dict(size=c.size, family=c.style["font_family"], weight=str(c.style["weight"]))
+    labels = {}
+    for column in columns.values():
+        lines, _, oversized = wrap_text(column.label, max_width=pitch * .92, **style)
+        amount = _bridge_number(column.amount, signed=column.kind == "delta")
+        if oversized or len(lines) > 2 or measure_text(amount, **style) > pitch * .92:
+            raise TemplateInputError(f"waterfall label {column.label!r} exceeds its column; widen the chart or shorten the label")
+        labels[column.id] = (lines, amount)
+
+    # Allocate separate bands above the bars for the comparison and the tallest value label.
+    if "comparison" in data:
+        source = columns[data["comparison"]["from"]]
+        target = columns[data["comparison"]["to"]]
+        change = _BRIDGE_DECIMALS.subtract(target.level, source.level)
+        label = f"{source.label} → {target.label}   {_bridge_number(change, signed=True)}"
+        if "unit" in data:
+            label += " " + data["unit"]
+        if source.level > 0:
+            percent = change * 100 / source.level
+            rate = f"{percent:+.2g}" if 0 < abs(percent) < Decimal("0.01") else _bridge_number(Decimal(format(percent, ".2f")), signed=True)
+            label += f" ({rate}%)"
+        width = measure_text(label, **style)
+        if width > c.width:
+            raise TemplateInputError("waterfall comparison label exceeds the plot width; widen the chart or shorten the endpoints")
+        source_x, target_x = positions[source.id], positions[target.id]
+        midpoint = min(c.right - width / 2, max(c.left + width / 2, (source_x + target_x) / 2))
+        c.text(label, midpoint, c.top + c.size, "middle")
+        line_y = c.top + 1.35 * c.size
+        c.path([(source_x, line_y + .4 * c.size), (source_x, line_y),
+                (target_x, line_y), (target_x, line_y + .4 * c.size)], c.policy["axis_color"])
+        c.top += 2.2 * c.size
+
+    c.top += c.size * 1.5
+    c.height = c.bottom - c.top
+    if c.height < c.size * 3:
+        raise TemplateInputError("waterfall plot is too short after allocating labels; increase chart height")
+    low, high = _extent([float(column.level) for column in columns.values()])
+    if not math.isfinite(high - low):
+        raise TemplateInputError("waterfall axis exceeds the supported numeric range")
+    c.axes(low, high, tick_format="g")
+
+    def ordinate(value):
+        return c.bottom - (float(value) - low) / (high - low) * c.height
+
+    if low < 0 < high:
+        c.line(c.left, ordinate(0), c.right, ordinate(0))
+    half_bar = .33 * pitch
+    previous = None
+    for column in columns.values():
+        center = positions[column.id]
+        base_y, end_y = ordinate(column.base), ordinate(column.level)
+        if previous:
+            previous_y = ordinate(previous.level)
+            c.line(positions[previous.id] + half_bar, previous_y, center - half_bar, previous_y)
+        color = c.colors[0]
+        if column.kind == "delta":
+            color = c.positive if column.amount >= 0 else c.negative
+        if base_y == end_y:
+            c.line(center - half_bar, end_y, center + half_bar, end_y, color, 3)
+        else:
+            c.rect(center - half_bar, min(base_y, end_y), 2 * half_bar, abs(base_y - end_y), color)
+        lines, amount = labels[column.id]
+        c.text(amount, center, min(base_y, end_y) - c.size * .35, "middle")
+        for row, line in enumerate(lines):
+            c.text(line, center, c.bottom + c.size * (1.3 + 1.22 * row), "middle")
+        previous = column
+
+
 def _category(c, key, data, options):
+    if key == "waterfall" and "steps" in data:
+        _draw_bridge(c, data)
+        return
     cats, series = data["categories"], data["series"]
     values = [s["values"][:] for s in series]
     if key.startswith("ordered-"):

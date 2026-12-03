@@ -6,7 +6,11 @@
 
 ## 从正常入口发现和调用
 
+在包外工作目录运行 `atoms`，可取得一个能直接构建的最小作者工程。`atoms rich-text`、`atoms table`、`atoms image` 等返回可嵌入的 `node`。把需要的节点放进作者工程的 `pages[].layout.children`，为本稿实例设置唯一 ID、真实内容与样式角色。行、列、栅格和叠层在自己的父槽中组合这些节点。换行、对齐、对象宽高和最终位置交给同一正常构建入口计算。数据图保留数据系列，原生表保留单元格，制作 AI 手画的 SVG 作为局部图片放入树中。下方指令中的 `<Skill>` 是安装目录。
+
 ```text
+python <Skill>/scripts/report_engine.py atoms
+python <Skill>/scripts/report_engine.py atoms rich-text
 python <Skill>/scripts/report_engine.py layouts
 python <Skill>/scripts/report_engine.py layouts grid
 python <Skill>/scripts/report_engine.py components topology
@@ -35,7 +39,13 @@ python <Skill>/scripts/report_engine.py build --input <author.json> --output <ne
 }
 ```
 
-事实引用使用现有同源facts。`evidence-copy`必须在作者facts中声明。使用report-14pt profile可获得14pt正文、最低9pt、正文#333333及注释#A6A6A6；样例已声明该profile的原始字节身份，更新profile后按现有版本方法更新作者身份。新稿与美化派生模板统一使用本项目tokens和纯色，禁止渐变；当前布局surface不接受渐变。原始保真重放另按源样式合同处理；此制作约束不表示存在通用设计评分搜索器。
+事实引用使用同源 facts，例中的 `evidence-copy` 须在作者 facts 中声明。新稿与美化派生设计使用本项目 tokens 和纯色。已声明 profile 字节身份的作者工程，在更换 profile 后同步更新其身份。
+
+### 全稿的字阶、颜色与间距
+
+绑定 `report-14pt` 时，微软雅黑的主标题 `title` 为 22.4 pt、小标题 `heading` 为 16.8 pt、正文 `body` 为 14 pt、来源 `caption` 为 9 pt。正文颜色 `text` 为黑色 `#000000`，次要文字 `textMuted` 为深灰 `#505050`。Classic 的 `primary` 为深蓝灰 `#333F48`，`secondary` 为蓝色 `#0077C8`。相同业务含义跨页沿用其颜色，关键文字可用字重强调。[文字 profile](../assets/design-profiles/report-14pt.json) · [Classic 色卡](../assets/design-system/palettes.json)
+
+该 profile 的 `spacing.xs/sm/md/lg/xl` 依次是 8、12、16、24、32 SVG px。给容器的 `gap` 或 `padding` 填对应数值，例如同组条目留 8 px，相邻两组留 24 px。沿实际阅读任务选择层次，用当前容器宽度测量换行和所需高度。表格与图表另沿各自组件的可读字号及内边距。[表格测排](ppt-tables.md) · [图表使用](ppt-chart-usage.md)
 
 ## 实际计算范围
 
@@ -137,6 +147,6 @@ CLI容量或语法失败返回`valid: false`、`error`及实际可用的diagnost
 
 `overlay` 把多个直接子项放进同一格。一格可容纳主图、标注和说明面板。引擎测量每个子项，按两轴上最大的外框和父级 padding 计算容器。父 `align` 和子 `align_self` 控制水平对齐，父 `justify` 和子 `justify_self` 控制垂直对齐。可用 `start`、`center`、`end`，水平另支持 `stretch`。固定高度或内容测得的高度须能容纳每个子项；空间不足时求解器报告节点及所需尺寸。需要留边时使用正 margin。
 
-在 row、column、grid、overlay 的 `paint_order` 中把全部直接子项 ID 从底至顶列出一次。省略此项沿用 `children` 顺序。父容器先画自己的底板、强调线和顺序连线，再按声明绘制完整子树。组件内的图元、文字和分组保持组件自身的次序。跨组覆盖需在这些组的共同父容器编排。作者树的遍历、网格选位、文字测量和 wireframe 的逻辑读序独立于绘制顺序。PPTX 对象前后次序跟随实际绘制；报告中的逻辑读序只描述作者声明。
+先看哪些对象必须同时可见。例如底板衬在图后，差额标注放在图前并避开柱端读数。在 row、column、grid、overlay 的 `paint_order` 中把全部直接子项 ID 从底至顶列出一次。省略此项沿用 `children` 顺序。父容器先画自己的底板、强调线和顺序连线，再按声明绘制完整子树。组件内的图元、文字和分组保持组件自身的次序。跨组覆盖需在这些组的共同父容器编排。作者树的遍历、网格选位、文字测量和 wireframe 的逻辑读序独立于绘制顺序。PPTX 对象前后次序跟随实际绘制；报告中的逻辑读序只描述作者声明。
 
 `layouts overlay` 可查约束；Storybook 中 `wireframe.annotated-figure` 有一页可下载的实例。构建目录的 `layout/*.report.json` 中查节点的 `child_order`、`paint_order` 和 frame，再以 `measure-layout` 的 SVG 遮挡记录和最终 PPTX 预览核对标注可见性。

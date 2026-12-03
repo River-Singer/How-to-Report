@@ -21,7 +21,7 @@
 | 先判听众任务：解释数据用适配图表；名单/明细查阅核对用表格；混合任务避免重复 | [表示选择](ppt-data-display.md)、[注册图表合同](../assets/design-system/chart-assets/catalog.json) | 由AI根据用途及实际图面判断；无需查遍图库才允许明细表，不以有图对象代证解释成立 |
 | 用一致的单位、色义、尺度表达同类比较。作者按实际内容安排图面、文字和标注 | [视觉语法与篇幅预算](#页面视觉语法与篇幅预算) | 对照成图确认读者能辨认共同基准、主次及必要限定 |
 | 每次PPT定稿审核挑战能否少一页且内容和理解关系不变；结构改变重审叙事 | [全稿减页挑战](ppt-visual-review.md#全稿减页挑战)、[叙事复验](meeting-expression.md#结构改变后的叙事复验) | 先核语义再试排；全稿候选及必要试排由真实审阅/制作承担，不是自动求得全局最优页数 |
-| 新稿沿 computed 计算容器和对象几何。作者可取整页模板、填框线中的不同组件，或设计任务内组合与局部插图 | [Storybook 调用](ppt-storybook.md#图表参数)、[编译器](../scripts/presentation_compiler.py)、[布局算法](../scripts/presentation_layout.py) | 构建收据标明实际采用的结构与对象；原样重放、字段绑定、内容变化后的重排分别核验 |
+| 新稿由 AI 自行编排原子组件，在 computed 布局树中建立分组、读序与图层，继承本稿视觉规范 | [组件与容器](ppt-layout.md)、[编译器](../scripts/presentation_compiler.py) | 构建收据可核实际页型与计算对象。用户指定的源页保真与历史工程另沿重放入口 |
 | 正文14 pt、最小9 pt，字体/富文本/行距/段距按全局角色 | [文字标准](ppt-text-standard.md)、[report-14pt profile](../assets/design-profiles/report-14pt.json) | profile解析是程序行为；绑定report-14pt的computed生成文字有9 pt发布闸门。源原生保真对象、图片内部文字及未绑定profile的兼容路径不获同等保证 |
 | 新稿采用Classic；正文黑、次要文字深灰，图形与标题沿统一语义角色 | [色彩标准](ppt-color-standard.md#颜色角色与优先级)、[色卡资源](../assets/design-system/palettes.json) | 程序解析注册palette与语义角色；显式固定色、图片及原生资产按实际能力保留，审阅实际成图，不宣称所有内部对象全局改色 |
 | 新稿与全部美化派生模板使用本项目tokens覆盖样式，禁止渐变；原件保真不擅改 | [色彩实现](ppt-color-standard.md#颜色角色与优先级)、[原生取用边界](ppt-storybook.md#浏览与取用) | 这是新稿和美化派生设计的硬约束；原样保真重放保留源样式，不代表任意旧导入资产已自动转为实色 |

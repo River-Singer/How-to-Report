@@ -1,6 +1,6 @@
 {
   "files": {
-    "SKILL.md": "effa6cacb840459c869feff1c049b1a639fda360ea8b838e2eb0fa5eb746bb52",
+    "SKILL.md": "0ff3785ce2738c1769264004e733ab06a913433fd7bb2d9b9e01da9b54420dec",
     "THIRD_PARTY_NOTICES.md": "d01c84ffbb6efbf6f4364a3d948079b7b31ca8e6ddc0e2e9a177dfb1c972e9b5",
     "assets/audit-run/audit.md": "47c7a46b6cc45ac8f3d4ff5d37cb948cfd80791090ff5f2e260e06c92e895206",
     "assets/audit-run/run.json": "e9c794a10c2e1b885a1c40626b39df5639ad6ebd38f4c5eb215851cdddf4fbe1",
@@ -177,7 +177,7 @@
     "knowledge/swe-02-capability-reliability.md": "aae2769d106bc3609a180cb600c139ab9103dafdc957abfe54ef12ef1cda82d2",
     "knowledge/swe-03-system-boundary.md": "c3e1de2f7d4b2b17ca6e10966bf7a51bb5dfd2324135e00b3fd163b525cbe698",
     "references/agent-delegation.md": "bd72e2695afe2259bf457ba0699e33737cab20114eac4affbd1a42f5c9d52895",
-    "references/audience-copy.md": "475c7a95b3e8bc083b1d78750de0b05ad83705c01e99836c38596c5fc882cddb",
+    "references/audience-copy.md": "d543963d05c49cbdde49dcfdea1a25a34fca6f2db4c7ef5b9880843be6e14d19",
     "references/audit-judgment.md": "d0a5e7bf9d7398d9ab2b6fb89c0967defa91d6d9910e2964b62a2e8603344b34",
     "references/audit-method.md": "98a6e5bec6a0142b0f747c705228df6fc2d5f0f889b02572a043a176a25ee7db",
     "references/audit-run.md": "3cf4de52d5179999ce0f9fe2e846aba149e28e55405f40abd79be36cb3ec3ddf",
@@ -241,7 +241,7 @@
     "references/numeric-evidence.md": "52c91ba2435894a6e271d91d01ed5f664be4d3723d1cedb160924ffeadf31ee0",
     "references/ppt-data-display.md": "7c08500de4c9638219c31e7ba63ef4d01fb2acb2a91ee310e384b5a4ccc210ba",
     "references/ppt-visual-design.md": "bd7af76fac73a452a04c13a378eae377f9762703f833a20bf217fa27b023b26a",
-    "references/ppt-visual-review.md": "e4411940e7e4ed32ca2068d93091d482b692f925f14a9f0cf88d52c42824a920",
+    "references/ppt-visual-review.md": "df312caf53c9d3e6cc9367ad71eefd5397b96ea56eaf83042ed7ffeffbeab8cb",
     "references/reasoning-methods.md": "f35b02f95a32cdf34570ae3c387ae2797aa0c32a40c14fe13fb70501930c99cf",
     "references/report-experience.md": "ae2cf4ae6350037b8fb070ea47cf0b053485434ed5f7efcb9ec668f159325f4d",
     "references/semantic-structuring.md": "2277c38d27aacabce182844e1c50003ebabd2e8f6e44e6916a7ec8b719009b92",
@@ -257,7 +257,7 @@
     "scripts/write_boundary.py": "b3a900dd463e1463a39e4a6069514196b179d52991979f7afa5029916fbe8224"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "0.20.1",
+  "package_version": "0.20.2",
   "skill_name": "report-audit",
   "supported_contract_version": "0.1"
 }

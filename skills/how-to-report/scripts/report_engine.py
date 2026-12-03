@@ -136,6 +136,8 @@ def parser():
     native_build = commands.add_parser("native-build", help="Reconstruct a PPTX from native configuration")
     native_build.add_argument("--project", required=True, type=Path)
     native_build.add_argument("--pptx", required=True, type=Path)
+    atoms = commands.add_parser("atoms", help="Start a computed author document or inspect one insertable layout node")
+    atoms.add_argument("identifier", nargs="?")
     components = commands.add_parser("components")
     components.add_argument("name", nargs="?")
     components.add_argument("--tokens", type=Path)
@@ -561,6 +563,9 @@ def execute(args):
     if args.command == "native-build":
         from presentation_native import rebuild_native_project
         return rebuild_native_project(args.project, args.pptx)
+    if args.command == "atoms":
+        from presentation_library import author_atoms
+        return author_atoms(args.identifier)
     if args.command == "library":
         from presentation_library import library
         return library(args.template, identifier=args.identifier, kind=args.kind, scenario=args.scenario, layer=args.layer,
@@ -584,6 +589,8 @@ def execute(args):
         from presentation_composition import COMPONENTS
         return {"schema_version": "0.1", "author_document": "0.1",
                 "page_kinds": ["scene", "template", "layout"],
+                "new_author": {"start": "atoms", "node": "atoms ID", "layout_contract": "layouts [name]",
+                               "compile": "build --input author.json --geometry-policy computed --output built --pptx report.pptx"},
                 "storybook": {"export": "storybook-export --catalog CATALOG --output NEW_SITE",
                     "native_discovery": "catalog [ID] [--catalog ADDITIONAL_CATALOG] [--kind page|group|atom]",
                     "native_import": "catalog-import --sources SOURCES_JSON --output NEW_CATALOG",
@@ -591,7 +598,7 @@ def execute(args):
                     "chart_discovery": "chart-assets [ID] [--category TYPE] [--executable true]",
                     "palette_discovery": "palettes [ID]; author brief.palette_id or chart request palette_id",
                     "chart_build": "chart-build --request REQUEST_JSON --output NEW_PROJECT [--pptx NEW_PPTX]",
-                    "new_author_rule": "select registered assets and provide content/data/constraints; all drawing is computed by engine",
+                    "new_author_rule": "For new pages, use atoms [ID] and layouts [name]. The author chooses content, visual relationships and grouping; build computes their page geometry.",
                     "offline_browser": "search, source-region/engine previews, parameter requests; generation via normal CLI"},
                 "native_roundtrip": {
                     "import": "native-import --input SOURCE_PPTX --output NEW_PROJECT [--slides 4]",

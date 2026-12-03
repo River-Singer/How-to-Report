@@ -8838,73 +8838,197 @@
       "data_schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "Data for chart.waterfall",
-        "type": "object",
-        "properties": {
-          "series": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "name": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "series": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60,
+                      "pattern": "\\S"
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 1,
+                      "maxItems": 200
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "values"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "maxItems": 1
+              },
+              "categories": {
+                "type": "array",
+                "items": {
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 60,
                   "pattern": "\\S"
                 },
-                "values": {
-                  "type": "array",
-                  "items": {
-                    "type": "number"
-                  },
-                  "minItems": 1,
-                  "maxItems": 200
-                }
+                "minItems": 1,
+                "maxItems": 30,
+                "uniqueItems": true
               },
-              "required": [
-                "name",
-                "values"
-              ],
-              "additionalProperties": false
+              "scope": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "\\S"
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "\\S"
+              },
+              "period": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "\\S"
+              }
             },
-            "minItems": 1,
-            "maxItems": 1
+            "required": [
+              "series",
+              "categories"
+            ],
+            "additionalProperties": false
           },
-          "categories": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 60,
-              "pattern": "\\S"
+          {
+            "type": "object",
+            "properties": {
+              "scope": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "\\S"
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "\\S"
+              },
+              "period": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "\\S"
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60,
+                          "pattern": "\\S"
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60,
+                          "pattern": "\\S"
+                        },
+                        "kind": {
+                          "enum": [
+                            "start",
+                            "delta"
+                          ]
+                        },
+                        "value": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "kind",
+                        "value"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60,
+                          "pattern": "\\S"
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60,
+                          "pattern": "\\S"
+                        },
+                        "kind": {
+                          "enum": [
+                            "subtotal",
+                            "total"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label",
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "minItems": 2,
+                "maxItems": 30
+              },
+              "comparison": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "pattern": "\\S"
+                  },
+                  "to": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "pattern": "\\S"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "additionalProperties": false
+              }
             },
-            "minItems": 1,
-            "maxItems": 30,
-            "uniqueItems": true
-          },
-          "scope": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 60,
-            "pattern": "\\S"
-          },
-          "unit": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 60,
-            "pattern": "\\S"
-          },
-          "period": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 60,
-            "pattern": "\\S"
+            "required": [
+              "steps"
+            ],
+            "additionalProperties": false
           }
-        },
-        "required": [
-          "series",
-          "categories"
         ],
-        "additionalProperties": false,
         "x-engine-family": "category",
         "description": "Structural JSON Schema. Engine additionally validates finite values, aligned arrays, semantic counts, graph conservation and measured chart capacity."
       },
@@ -8939,31 +9063,69 @@
       "example": {
         "asset": "chart.waterfall",
         "data": {
-          "categories": [
-            "A",
-            "B",
-            "C",
-            "D"
-          ],
-          "series": [
+          "unit": "万元",
+          "scope": "示例数据",
+          "steps": [
             {
-              "name": "Observed",
-              "values": [
-                25,
-                -10,
-                30,
-                -15
-              ]
+              "id": "opening",
+              "label": "期初费用",
+              "kind": "start",
+              "value": 5000
+            },
+            {
+              "id": "management",
+              "label": "管理层调整",
+              "kind": "delta",
+              "value": 0
+            },
+            {
+              "id": "frontline",
+              "label": "基层调整",
+              "kind": "delta",
+              "value": -1000
+            },
+            {
+              "id": "existing",
+              "label": "调整后小计",
+              "kind": "subtotal"
+            },
+            {
+              "id": "fee1",
+              "label": "新增费用一",
+              "kind": "delta",
+              "value": 200
+            },
+            {
+              "id": "fee2",
+              "label": "新增费用二",
+              "kind": "delta",
+              "value": 150
+            },
+            {
+              "id": "fee3",
+              "label": "新增费用三",
+              "kind": "delta",
+              "value": 150
+            },
+            {
+              "id": "closing",
+              "label": "期末费用",
+              "kind": "total"
             }
-          ]
+          ],
+          "comparison": {
+            "from": "opening",
+            "to": "closing"
+          }
         },
         "options": {}
       },
       "limitations": [
         "PPT output is editable shapes; change the data and rebuild to recalculate. It is not an Excel-linked native chart.",
+        "Grid blocks require an explicit aspect_ratio, not intrinsic chart sizing. The example ratio is a starting constraint; capacity still depends on chart, labels and data. Rebuild and inspect the actual output after changes.",
         "Examples are synthetic. This contract does not establish business comparability or causality.",
         "Category positions are equally spaced; irregular time intervals require connected-scatterplot with numeric time coordinates.",
-        "Input values are signed increments; running totals and connectors are computed from zero. Subtotal/total rows are not supported."
+        "Use ordered steps with unique IDs: start and delta take signed values; subtotal and final total are cumulative. Optional comparison.from/to bind ending levels by ID. Signed change is divided by a strictly positive source level for the percent label. Legacy categories/series still draws increments from zero. Single bridge, unstacked totals, one comparison. Rebuild from the request to refresh editable PowerPoint shapes."
       ],
       "geometry_policy": "computed",
       "typography_profile": "report-14pt"
