@@ -76,7 +76,7 @@ def snapshot(directory, revision, statements):
     write(directory / "run.json", {"contract_version": "0.1", "run_id": run_id, "mode": "create",
           "work_status": "in_progress", "semantic_ref": "semantic.json", "artifacts": artifacts, "checks": [],
           "sources": [{**ref("service-log"), "ref": "source.json",
-                       "sha256": hashlib.sha256((directory / "source.json").read_bytes()).hexdigest()}]})
+                       "content_hash": hashlib.sha256((directory / "source.json").read_bytes()).hexdigest()}]})
     adopted = [ref(key) for key in statements]
     identity, _ = run_identity(directory / "run.json", adopted, "frozen")
     return {**ref("pilot"), "binding": {"kind": "run", "ref": "run.json", "run_id": run_id,
@@ -175,8 +175,9 @@ def record_delivery(directory):
     revision = result["revision"]
     author_ref = {"id": "audience-author", "revision": revision}
     deck_ref = {"id": "audience-deck", "revision": revision}
-    run["artifacts"] += [{**author_ref, "ref": "author.json", "uses": author["sources"][0]["binding"]["refs"]},
-                         {**deck_ref, "ref": "pilot.pptx", "sha256": result["pptx_sha256"], "uses": [author_ref]}]
+    run["artifacts"] += [{**author_ref, "ref": "author.json", "uses": author["sources"][0]["binding"]["refs"],
+                          "content_hash": hashlib.sha256((directory / "author.json").read_bytes()).hexdigest()},
+                         {**deck_ref, "ref": "pilot.pptx", "content_hash": result["pptx_sha256"], "uses": [author_ref]}]
     run["checks"].append({"id": "exported-values", "target": deck_ref, "status": "pass",
                           "method": "Recalculate monthly rates and read OOXML, embedded workbook and messages",
                           "scope": result["scope"], "detail_ref": "value-check.json"})

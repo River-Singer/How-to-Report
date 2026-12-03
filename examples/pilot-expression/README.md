@@ -31,6 +31,6 @@ python -B skills/how-to-report/scripts/validate_run.py "$pilot/v1" --changed ser
 
 每个输出目录都有自己的冻结来源、两次 `ratio_of_sums` 算术结果和计算凭证。作者稿中的图表与表格引用同组事实，标题、决策限定及备注由该版来源生成。`build.py` 调用正常的 `report_engine.py build --geometry-policy computed`，按作者布局树重新测排，随后以独立的分数运算对照最终 PPTX 内的文字、注释、图表缓存、内嵌工作簿和表格单元格。[构建脚本](build.py) · [成品核对](verify.py)
 
-从 `build/content-diagnostics.json` 的 `pages[].message_contract.messages[]` 可用实际页面的 `node_id` 查其精确语义版本。例如 `ops-title` 对应 `comparison`，沿同版 `semantic.json` 的 `uses` 可找到两个月的算术结果和 `service-log`；`build/inputs/sources/manifest.json` 保存所用来源字节的指纹。`run.json` 登记作者、成品与 `value-check.json` 的检查范围。每个目录固定一个版本，改原始资料后另建目录。
+从 `build/content-diagnostics.json` 的 `pages[].message_contract.messages[]` 可用实际页面的 `node_id` 查其精确语义版本。例如 `ops-title` 对应 `comparison`，沿同版 `semantic.json` 的 `uses` 可找到两个月的算术结果和 `service-log`。`verify.py` 会将 PPTX、内容诊断和来源清单的实际字节与本次导出回执核对，再检查页内读数。重建的 `run.json` 通过 `content_hash` 绑定原始数据、作者稿和成品，并记录 `value-check.json` 的检查范围。每个目录固定一个版本，改原始资料后另建目录。
 
 两份公开 PPTX 均已在 Microsoft PowerPoint 16.0.19127.20936 打开并逐页成图。原数版还在副本上改过 5 月条形的填充色和 5 月受理数单元格，保存重开后两处编辑仍可读取。该验证覆盖本例的实际文件、计算和对象；听众能否独立据此作出决定还需真实回读。

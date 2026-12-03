@@ -22,7 +22,8 @@ def excerpt(text):
 
 
 def fields(record, names):
-    return {name: excerpt(record[name]) for name in names if name in record}
+    prose = {"text", "review_question", "question", "completion", "objective", "observation", "action", "reason"}
+    return {name: excerpt(record[name]) if name in prose else record[name] for name in names if name in record}
 
 
 def select_index(values, field, requested):
@@ -70,6 +71,7 @@ def attach_audit(result, files, audit_return):
     result["external_reviews"] = "supplied_audit_return_only"
     result["audit_return"] = {"ref": receipt, "audit_run_id": returned["run_id"],
                              "audit_target": fields(returned["target"], ("id", "revision", "sha256")),
+                             "target_scope": "artifact_bytes", "page_node_mapping": "free_text_locators_not_resolved",
                              "scope": returned["scope"], "exposure": returned["exposure"],
                              "independence": returned["independence"], "item_count": len(returned["items"]),
                              "unresolved": preview(unresolved),
@@ -159,7 +161,8 @@ def source_work(bindings, run, files):
             "verified_at_build": sum(b["status"] == "bytes_verified" for b in bindings),
             "unverified_declarations": sum(b["status"] == "unverified_declaration" for b in bindings),
             "run_bindings": preview(sources), "declared_work": preview(work),
-            "scope": "Adopted dependencies and supplied Run tasks consuming them. See each recorded status."}
+            "scope": "document_source_closures", "page_node_mapping": "not_established",
+            "work_scope": "All adopted dependencies and supplied Run tasks consuming them across this document."}
 
 
 def contract_view(diagnostic, declaration, node, ref):
@@ -210,13 +213,30 @@ def controller_view(files, controller, author, proof):
         except (ValueError, OSError):
             matches = False
         content = {"status": "recorded" if matches and release["status"] != "failed" else "unconfirmed",
-                   "recorded_result": review["status"], **fields(review, ("detail_ref", "method", "scope"))}
+                   "recorded_result": review["status"], "detail_path": review["detail_path"],
+                   "detail_bytes_match": matches, **fields(review, ("detail_ref", "method", "scope"))}
     return {"ref": str(path), "status": "evaluated" if artifact else "no_bound_artifact",
             "release_status": release["status"], "reasons": preview(release["reasons"]),
             "open_blockers": preview(release["open_blockers"]),
             "checks": preview([fields(c, ("id", "status", "method", "scope", "detail_ref")) for c in checks]),
             "content_review": content,
             "scope": "registered controller jobs; check status is the recorded result"}
+
+
+def content_review_evidence(result):
+    evidence = {}
+    if "ref" in result.get("content", {}):
+        evidence["selected_page_diagnostics"] = result["content"]["ref"]
+    controller = result.get("controller")
+    if isinstance(controller, dict):
+        check = controller.get("content_review", {})
+        if "detail_path" in check:
+            evidence["controller"] = {"state": controller["ref"], **fields(check, ("detail_path", "detail_bytes_match", "scope"))}
+    if "audit_return" in result:
+        returned = result["audit_return"]
+        evidence["artifact_audit"] = {"return": returned["ref"], "findings": returned["findings"],
+                                      "page_node_mapping": returned["page_node_mapping"]}
+    return evidence
 
 
 def checkpoint(pptx, build_dir=None, *, author_path=None, run=None, controller=None, audit_return=None,
@@ -230,6 +250,8 @@ def checkpoint(pptx, build_dir=None, *, author_path=None, run=None, controller=N
         result["requested_reviews"] = {
             r: {"basis": "explicit_request", "observation": "scoped_audit_return_available"
                 if audit_return and r == "content" else "no_build_receipts_supplied"} for r in reviews}
+        if "content" in reviews:
+            result["requested_reviews"]["content"]["evidence"] = content_review_evidence(result)
         files.finish()
         return result
 
@@ -303,7 +325,7 @@ def checkpoint(pptx, build_dir=None, *, author_path=None, run=None, controller=N
                 state = "scoped_audit_return_available"
         result["requested_reviews"][review] = {
             "observation": state,
-            "basis": "explicit_request", "evidence": result[review].get("ref"),
+            "basis": "explicit_request", "evidence": (content_review_evidence(result) if review == "content" else result[review].get("ref")),
             "consult": "references/ppt-pagination.md" if review == "pagination" else "references/reporting-method.md",
             "next": ("Inspect declared boundaries, retained-page reasons and candidate measurements for this version."
                      if review == "pagination" else "Compare the visible claim and its qualifications with the exact sources and current review detail.")}

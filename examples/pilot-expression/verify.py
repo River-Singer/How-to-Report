@@ -20,14 +20,23 @@ def words(element):
 
 
 def verify(directory):
-    def load(name):
-        return json.loads((directory / name).read_bytes())
+    build = directory / "build"
+    exported = json.loads((build / "validation/ppt-export.json").read_bytes())
+    artifact = (directory / "pilot.pptx").read_bytes()
+    artifact_hash = hashlib.sha256(artifact).hexdigest()
+    require(exported["status"] == "pass" and exported["sha256"] == artifact_hash, "exported PPTX bytes")
 
-    source = load("source.json")
-    diagnostics = load("build/content-diagnostics.json")
+    def checked_json(name):
+        raw = (build / name).read_bytes()
+        require(hashlib.sha256(raw).hexdigest() == exported["checked_inputs"]["sources"][name], name)
+        return json.loads(raw)
+
+    source_bytes = (directory / "source.json").read_bytes()
+    source = json.loads(source_bytes)
+    diagnostics = checked_json("content-diagnostics.json")
     rev, scope, months = source["revision"], source["scope"], source["months"]
-    source_hash = hashlib.sha256((directory / "source.json").read_bytes()).hexdigest()
-    dependencies = load("build/inputs/sources/manifest.json")["bindings"][0]["closure"]["dependencies"]
+    source_hash = hashlib.sha256(source_bytes).hexdigest()
+    dependencies = checked_json("inputs/sources/manifest.json")["bindings"][0]["closure"]["dependencies"]
     require(any(entry["target"] == {"id": "service-log", "revision": rev} and
                 entry["bytes_sha256"] == source_hash for entry in dependencies), "frozen source hash")
     require(diagnostics["revision"] == rev and diagnostics["geometry_policy"] == "computed", "build revision")
@@ -43,7 +52,6 @@ def verify(directory):
     table_rows = [[row["month"], str(row["accepted"]), str(row["late"]), f"{float(rate):.1f}%"]
                   for row, rate in zip(months, rates)]
     notes = []
-    artifact = (directory / "pilot.pptx").read_bytes()
     with ZipFile(BytesIO(artifact)) as deck:
         def xml(name):
             return ET.fromstring(deck.read(name))
@@ -82,7 +90,7 @@ def verify(directory):
         require(len(tables) == 1, "finance native table")
         rows = [[words(c) for c in row.findall("./{*}tc")] for row in tables[0].findall("./{*}tr")]
         require(rows[1:] == table_rows, "finance monthly cells")
-    return {"revision": rev, "pptx_sha256": hashlib.sha256(artifact).hexdigest(),
+    return {"revision": rev, "pptx_sha256": artifact_hash,
             "source_sha256": source_hash,
             "headlines": headlines, "chart_rates_percent": [float(v) for v in values],
             "table_rows": rows[1:], "notes": notes,
