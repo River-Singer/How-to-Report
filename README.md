@@ -12,6 +12,8 @@ AI 梳理内容并编排组件 · Engine 计算布局 · Audit 复核成稿
 
 How-to-Report 把汇报思考、PPT 制作和独立审查接成同一条工作流。输入 Word、已有数据或零散材料，先明确听众要理解什么，再安排叙事、选择图表和结构，调用引擎生成 **可编辑 PPTX**。后续修改内容时，保留来源和约束，重新计算页面并复核。
 
+**0.20.4** 的 BD 对用户与 HTR 均以专业疑问句交付。问题图可以并列多条调查线索，只在实际依赖处连线。已查清的事实、反证与未知保存在同版底稿中；HTR 从这些依据形成给听众的判断。独立 BD 和内嵌 BD 共用同一套方法。[工作过程与问题图示例](skills/how-to-report/knowledge/business-discovery/workflow.md#从工作过程形成当前分析路线)
+
 **0.20.3** 支持从当前 PPTX 核对作者稿、构建版本及尚待复审的事项，公开试点样例可重放同一分母改动如何影响运营图、财务表和两页备注。[从成品恢复工作](skills/how-to-report/references/ppt-engine.md#从成品恢复工作) · [可重放的两页样例](examples/pilot-expression/README.md)
 
 **0.20.2** 默认以本场汇报人的身份写成稿。Markdown、投影片和演讲者备注都直接对约定听众说话。制作 AI 从 `atoms` 取可编辑组件，按每页的证据自由编排，跨页沿用同一套颜色、文字层级与对齐规范。在项目目录运行 `python skills/how-to-report/scripts/report_engine.py atoms` 即可取得最小作者工程。已有模板支持按 ID 显式重放。[制作入口](skills/how-to-report/SKILL.md#制作-pptx) · [组件取用方法](skills/how-to-report/references/ppt-layout.md)
@@ -23,8 +25,6 @@ How-to-Report 把汇报思考、PPT 制作和独立审查接成同一条工作�
 0.18.1 把可直接运行的 PPTX 制作入口放进 HTR Skill。可以先定框线再填图表和文本，也可以围绕关键图设计自己的组合。栅格按约束计算位置，实际数据、标注和读序决定页面怎样讲清问题。[从材料制作 PPTX](skills/how-to-report/SKILL.md#制作-pptx)
 
 0.18.0 将消息架构、语义线框和受控局部 SVG 接入正常 computed 制作链。全稿默认色卡为用户提供的 **Classic**；四张规范图提供样式 tokens，报表与甘特继续复用既有模板结构。表格按内容、字体和约束自动分配列宽与行高，标题与正文共用基础行高；日期轴按跨度、实际容器与标签测量选择季／月／周／日刻度。作者声明内容、引用和结构，程序计算几何；局部 SVG 在 PPTX 中保留同一图片对象的 SVG 与 PNG 回退资源。具体合同见[引擎入口](skills/how-to-report/references/ppt-engine.md)。
-
-也可以先独立研究业务。[HTR内的Business Discovery](skills/how-to-report/knowledge/business-discovery/workflow.md) 以实践认识论、具体关系与历史条件理解业务，由 AI 自主选择调查和分析方法。默认向用户呈现本次分析路线：要形成哪些认识，它们如何前后依赖、并行、汇合，以及何处需要因新材料返回重研。暗线底稿保存每个环节的依据、所得、未知和修订，供需要时深入查看。路线由本次对象生成，不是固定流水线或事实—证据网络。哲学原理、分析方法、专业知识和本次背景各有责任；不按预写场景选择答案，也不启动后台 Agent。
 
 BD以认知质量、证明义务、实际提问和交接责任组织调查，结合可组合认识操作与专业知识，并以可选record 0.2沿既有Run保存调查和论证记录。HTR内BD与[独立BD](business-discovery/SKILL.md)消费同一份知识；上下文按必要前提完整加载，相关专业资料由任务明确选择。工程验证与模型行为分开，真实行为案例仍由用户运行。
 

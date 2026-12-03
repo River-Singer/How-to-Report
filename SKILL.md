@@ -15,7 +15,7 @@ description: How-to-Report 总入口：独立调查业务问题、梳理汇报�
 
 | 用户当前需要 | 读取入口与处理方式 |
 |---|---|
-| 先弄清真实业务、问题成因、适用条件或下一步调查，暂不准备汇报 | [HTR内的BD流程](skills/how-to-report/knowledge/business-discovery/workflow.md)；形成并检验业务认识，以底稿支撑本次分析路线与认识依赖图 |
+| 先弄清真实业务、问题成因、适用条件或下一步调查，暂不准备汇报 | [HTR内的BD流程](skills/how-to-report/knowledge/business-discovery/workflow.md)；用专业疑问句向用户交付本次问题及其认识依赖图 |
 | 先讨论目标、价值、解释或叙事，暂不成稿 | [how-to-report](skills/how-to-report/SKILL.md) 的 `analyze-first` |
 | 从材料生成完整汇报方案 | [how-to-report](skills/how-to-report/SKILL.md) 的 `create` |
 | 从材料制作 PPT，或将当前方案继续制成 PPT | 沿 [HTR 的「制作 PPTX」](skills/how-to-report/SKILL.md#制作-pptx) 将当前内容写成作者工程，在包外工作目录调用 [report_engine.py](skills/how-to-report/scripts/report_engine.py) 生成成品与回执 |
@@ -24,7 +24,7 @@ description: How-to-Report 总入口：独立调查业务问题、梳理汇报�
 
 新完整汇报先确认目的、场合和真实参与职责、受托利益、决定/评价、否决范围及影响关系；沿用已有确认，局部改句不重新全量盘问。相关角色的定向挑战按生成主线真实委派，问题只关联本场职责、目的与事实。
 
-业务调查不以最终做汇报为前提。BD 入口先建立哲学认识论与分析方法的共同基础，由 AI 依据对象和知识困难选择方法。对外 graph 呈现本次认识环节及其前提、并行、汇合和回返；暗线底稿保存各环节的依据、所得、未知和修订。它不是固定流程或 Agent 调度。用户随后需要汇报时，将路线及所得、实际可访问的来源与限制交给生成入口，不把调查结论当作业务批准。简短澄清不强造空图，只改已有稿件的局部措辞仍沿修订入口。
+业务调查可单独开展。BD 根据对象和认识困难选择哲学、调查及专业方法。向用户或 HTR 展示的问题图中，业务内容一律用完整疑问句表述。事实、已得答案、证据与未决留在底稿。进入汇报环节后，HTR 沿问题找到已有依据，以本场汇报人的身份讲清听众需要的判断。
 
 重要业务主张要经专业调查、答复和复审时，可在原 Run 登记交接。汇报接续已核对的主张版本，并把听众需要的证据与限定带进页面。[调查与复审](skills/how-to-report/references/bd-htr-handoff.md) · [受众与页面](skills/how-to-report/references/audience-handoff.md)
 
