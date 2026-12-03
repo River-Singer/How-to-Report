@@ -1,6 +1,6 @@
 {
   "files": {
-    "SKILL.md": "0ff3785ce2738c1769264004e733ab06a913433fd7bb2d9b9e01da9b54420dec",
+    "SKILL.md": "e5352708d7972455a6d8388ca58a0c6f1d551756656e33557254131ac9046fd1",
     "THIRD_PARTY_NOTICES.md": "d01c84ffbb6efbf6f4364a3d948079b7b31ca8e6ddc0e2e9a177dfb1c972e9b5",
     "assets/audit-run/audit.md": "47c7a46b6cc45ac8f3d4ff5d37cb948cfd80791090ff5f2e260e06c92e895206",
     "assets/audit-run/run.json": "e9c794a10c2e1b885a1c40626b39df5639ad6ebd38f4c5eb215851cdddf4fbe1",
@@ -178,9 +178,10 @@
     "knowledge/swe-03-system-boundary.md": "c3e1de2f7d4b2b17ca6e10966bf7a51bb5dfd2324135e00b3fd163b525cbe698",
     "references/agent-delegation.md": "bd72e2695afe2259bf457ba0699e33737cab20114eac4affbd1a42f5c9d52895",
     "references/audience-copy.md": "d543963d05c49cbdde49dcfdea1a25a34fca6f2db4c7ef5b9880843be6e14d19",
+    "references/audit-handoff.md": "a101574636ce4c5388a0aa43defe09867aa0bc7ef7a94989a4277260ecacbd17",
     "references/audit-judgment.md": "d0a5e7bf9d7398d9ab2b6fb89c0967defa91d6d9910e2964b62a2e8603344b34",
     "references/audit-method.md": "98a6e5bec6a0142b0f747c705228df6fc2d5f0f889b02572a043a176a25ee7db",
-    "references/audit-run.md": "3cf4de52d5179999ce0f9fe2e846aba149e28e55405f40abd79be36cb3ec3ddf",
+    "references/audit-run.md": "0e7ea9b7305804532fe35babeb94693ca87f09869b42c2d93976b42260264321",
     "references/business-data-analysis.md": "101d70bf18ef98f830b63313f7998e8cba81a5dd5986eb91edf6f023b6c50809",
     "references/business-discovery-graph.md": "7a90e03bebecb0a8c32b072aed23b2692aa6d9c54296745fc1cb576abb67bad5",
     "references/business-discovery-state.md": "120cb5081556d3174e3c421ec0fb56aa7176743ea0bc2354b57ea939b15101f0",
@@ -243,10 +244,11 @@
     "references/ppt-visual-design.md": "bd7af76fac73a452a04c13a378eae377f9762703f833a20bf217fa27b023b26a",
     "references/ppt-visual-review.md": "df312caf53c9d3e6cc9367ad71eefd5397b96ea56eaf83042ed7ffeffbeab8cb",
     "references/reasoning-methods.md": "f35b02f95a32cdf34570ae3c387ae2797aa0c32a40c14fe13fb70501930c99cf",
-    "references/report-experience.md": "ae2cf4ae6350037b8fb070ea47cf0b053485434ed5f7efcb9ec668f159325f4d",
+    "references/report-experience.md": "a81776895f7692087a7098b91036913ca3159ed2f701cd55f65bcab8f37350ce",
     "references/semantic-structuring.md": "2277c38d27aacabce182844e1c50003ebabd2e8f6e44e6916a7ec8b719009b92",
     "references/stakeholder-roles.md": "3efd61803965731327b474cac02f7c81e09bb5670b35cebc380885643f1a1d58",
     "references/workspace-contract.md": "764d0b3227c28db420edaa4d1cb6e34137731741bb32ee68f22f63fd0614cb21",
+    "scripts/audit_handoff.py": "601af6bee40707ea358b8724b022c708eae672e2ed7f918239ea0760c93446ff",
     "scripts/audit_run.py": "f9ee80383370caf996f554687ebfe761966fe4d9ab81e3cb0cc367912dff3b36",
     "scripts/discovery_context.py": "10c46bae18fb6bbab72cda1169363b320f031fb5bf76c6c8f38fcf8c41ad07ab",
     "scripts/discovery_graph.py": "4f4a13cf70797ab0f5142ee4e9390cd333e651bb9bb1fff0ba62fa33b5f8ec21",
@@ -257,7 +259,7 @@
     "scripts/write_boundary.py": "b3a900dd463e1463a39e4a6069514196b179d52991979f7afa5029916fbe8224"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "0.20.2",
+  "package_version": "0.20.3",
   "skill_name": "report-audit",
   "supported_contract_version": "0.1"
 }

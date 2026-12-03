@@ -11,6 +11,8 @@ description: 从真实处境和材料澄清目标、形成有依据的判断并�
 
 ## 制作 PPTX
 
+跨轮接手一份在做的稿，先恢复本场听众要作的判断、上轮留下的证据位置和仍影响交付的问题。已有 PPTX 与构建目录时，运行 `report_engine.py checkpoint --build-dir built --pptx report.pptx` 对回该版记录。只取解决当前问题所需的方法和原资料。材料改动后，用本版工件复查受影响的结论。[从成品恢复工作](references/ppt-engine.md#从成品恢复工作)
+
 沿用内容稿已确认的发言人、听众、会议时点与目的。把原通知、教程或操作表放进汇报时，说明它对本场工作意味着什么、谁负责、当前进展如何。只有确需在场人决定的事才提请决定。再选最能支持本页判断的证据组织版面。[制作前设计评估](references/ppt-design-preflight.md)
 
 新稿由制作 AI 直接编排原子组件。用包内引擎的 `atoms` 取可用节点，在每一页的 `kind: layout` 树中安排可编辑文字与段落、线条、表格、数据图和图片。容器可以按行、列、栅格或叠层嵌套。先决定这页要让人看见的关系，再给相应对象分配空间。Storybook 中的成页供参考；需要原样沿用既有模板时再走其专用入口。[计算布局](references/ppt-layout.md) · [可直接构建的作者工程](assets/design-system/examples/spatial-comparison/author.json)
@@ -32,6 +34,8 @@ python -B "<HTR包绝对路径>/scripts/report_engine.py" build --input author.j
 需要试排时，按[分页请求样例](assets/design-system/examples/pagination-resize.json)写出原页界、允许共页的组、可缩组件和复审意见，将上面命令的 `--input` 换为该请求，用新输出路径构建候选。查看 `built/pagination-review.json` 的实测与保留理由。固定页作者显示 `declared_boundaries_needed` 表示这次只导出了既定页；接续实际候选试排，或为必须保留的页记录具体理由。
 
 打开实际生成的 `report.pptx`。把标题接上备注，按实际汇报者的身份念给约定听众听。听众应能直接复述所报事项、状态或决定；一句话需要发言人再改写、或突然换成给另一群人布置工作，就回到逐页内容重写。再看第一眼落在哪里，沿一行报表或一项行动核对证据、条件与字号。用 `built/engine-receipt.json` 核页数、布局和减页审阅范围，用 `built/content-diagnostics.json` 查占用与测量边界，并核对 `built/validation/ppt-export.json` 中的导出状态和成品哈希。[成图与内容复审](references/ppt-visual-review.md)
+
+完成本版复审后，运行这次 computed 构建返回的 `checkpoint_command`，按原委托核对成品。若委托中有减页或内容复核，分别追加 `--review pagination` 或 `--review content`，带上已有的对应回执，说明本版已经检查的范围和尚待回答的问题。[从成品恢复工作](references/ppt-engine.md#从成品恢复工作)
 
 ## 业务发现作为内部能力
 

@@ -24,7 +24,7 @@ from urllib.parse import unquote, urlsplit
 
 SKILLS = ("how-to-report", "report-audit")
 BD_SKILL = "business-discovery"
-PACKAGE_VERSION = "0.20.2"
+PACKAGE_VERSION = "0.20.3"
 CONTRACT_VERSION = "0.1"
 MANIFEST = "bundle-manifest.json"
 GENERATOR = "tools/package_skills.py"

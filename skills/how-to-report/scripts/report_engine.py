@@ -89,6 +89,17 @@ def parser():
     result.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE)
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("capabilities")
+    checkpoint = commands.add_parser("checkpoint", help="Read the current page, version-bound evidence and declared work")
+    checkpoint.add_argument("--pptx", required=True, type=Path)
+    checkpoint.add_argument("--build-dir", type=Path, help="Computed project directory that exported this PPTX")
+    checkpoint.add_argument("--author", type=Path, help="Compare a current author document with the compiled snapshot")
+    checkpoint.add_argument("--run", type=Path, help="Reconcile an adopted Run with the frozen source closure")
+    checkpoint.add_argument("--controller", type=Path, help="Inspect checks registered for this author and artifact")
+    checkpoint.add_argument("--audit-return", type=Path, help="Verify an audit return for the exact PPTX bytes")
+    checkpoint.add_argument("--page", help="Author page ID, or OOXML slide part for an artifact-only view")
+    checkpoint.add_argument("--node", help="Focus on one observed message node of the selected author page")
+    checkpoint.add_argument("--review", action="append", choices=("pagination", "content"), default=[],
+                            help="Inspect a review question explicitly requested for this handoff")
     source_identity = commands.add_parser("source-identity", help="Inspect exact Run source closure identity without mutating it")
     source_identity.add_argument("--run", required=True, type=Path)
     source_identity.add_argument("--ref", required=True, action="append", dest="refs")
@@ -311,6 +322,9 @@ def build_author(source, args, *, asset_root=None):
                       check_ref=str(project / "validation" / "ppt-check.json"),
                       inspection={"status": inspection["status"], "counts": inspection["counts"],
                                   "detail_ref": str(project / "validation" / "ppt-export.json")})
+        if receipt["geometry_policy"] == "computed":
+            result["checkpoint_command"] = [sys.executable, "-B", str(Path(__file__).resolve()), "checkpoint",
+                                            "--build-dir", str(project), "--pptx", str(args.pptx.resolve())]
     return result
 
 
@@ -331,6 +345,11 @@ def request_for_saved_author(input_path, output_path):
 
 
 def execute(args):
+    if args.command == "checkpoint":
+        from presentation_checkpoint import checkpoint
+        return checkpoint(args.pptx, args.build_dir, author_path=args.author, run=args.run,
+                          controller=args.controller, audit_return=args.audit_return, page=args.page,
+                          node=args.node, reviews=args.review)
     if args.command == "source-identity":
         from presentation_sources import run_identity, _path
         from validate_run import parse_changed
@@ -589,6 +608,7 @@ def execute(args):
         from presentation_composition import COMPONENTS
         return {"schema_version": "0.1", "author_document": "0.1",
                 "page_kinds": ["scene", "template", "layout"],
+                "checkpoint": "checkpoint --pptx FILE [--build-dir DIR] [--author FILE] [--run DIR] [--controller FILE] [--audit-return FILE] [--page ID] [--node ID] [--review pagination|content]",
                 "new_author": {"start": "atoms", "node": "atoms ID", "layout_contract": "layouts [name]",
                                "compile": "build --input author.json --geometry-policy computed --output built --pptx report.pptx"},
                 "storybook": {"export": "storybook-export --catalog CATALOG --output NEW_SITE",

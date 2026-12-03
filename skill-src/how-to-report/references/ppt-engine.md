@@ -1,5 +1,15 @@
 # 可持续改稿的PPT作者工程
 
+## 从成品恢复工作
+
+在实际作者工作目录，以 `python -B "<HTR包绝对路径>/scripts/report_engine.py" checkpoint --build-dir built --pptx report.pptx` 查看当前成稿。回执标识的是实际版本。可追加 `--author author.json` 对照正在编辑的作者稿，或用 `--page PAGE_ID` 查看具体页。已有 Run 或制作控制记录时，分别传 `--run RUN目录` 和 `--controller 控制记录.json`，按其本次实际关联范围解释结果。
+
+对照当初委托来读结果。例如用户要求复核能否少一页，追加 `--review pagination`。固定页构建可能已经成功，同时保留“候选未搜索”这一记录。先查对本版是否已有基于主题、论点、责任边界或转场的保留理由；有可行候选时再计算和复读。对本场决定确有影响的未决，才带入下一轮。阅读量、工具调用次数和版面容纳程度各有独立含义。[全稿减页审阅](ppt-visual-review.md#全稿减页挑战)
+
+若已收到审查回执，在上述命令追加 `--audit-return return-1.json --review content`。命令复核回执及其依赖，核对目标 PPTX 的 SHA-256。按每项的 `locator`、结果和依据回看实际位置。即使指定 `--page` 或 `--node`，审查列表仍可能涉及其他页，来源待办也可能来自全稿。只有定位与本次问题相符的检查才能用来回答这一页的委托。
+
+需要独立复核时，将要查的业务问题和对应位置随生成侧计划冻结。协调者先收回只看交付正文的初读，再把计划和原资料交给审查方；修订后保留上一版未决及审查者补项，逐项复看。独立读者能否得到正确判断，由实际审查和使用证据回答。[审查交接与新版复验](audit-handoff.md)
+
 新稿用 `atoms` 发现独立的文字、表格、图表、形状、图片和布局容器。制作 AI 为每页自由组织 `kind: layout` 树，沿 `build --geometry-policy computed` 构建。需要专用图表时查 `chart-assets`。需要沿用原有整页或重放既有工程时，另有下述模板、组合和 scene 的接口。[原子组件及计算排版](ppt-layout.md) · [既有资产与预览](ppt-storybook.md)
 
 模板设计使用`designs`发现、`design-compose`生成正常作者工程；可执行模块使用`design-block`生成可混合进父栅格的layout子树。源锚点派生的`--output-template`及后续全局`--template`、内容变更重算和来源计数见[模板派生设计](ppt-template-designs.md)。

@@ -12,6 +12,8 @@ AI 梳理内容并编排组件 · Engine 计算布局 · Audit 复核成稿
 
 How-to-Report 把汇报思考、PPT 制作和独立审查接成同一条工作流。输入 Word、已有数据或零散材料，先明确听众要理解什么，再安排叙事、选择图表和结构，调用引擎生成 **可编辑 PPTX**。后续修改内容时，保留来源和约束，重新计算页面并复核。
 
+**0.20.3** 支持从当前 PPTX 核对作者稿、构建版本及尚待复审的事项，公开试点样例可重放同一分母改动如何影响运营图、财务表和两页备注。[从成品恢复工作](skills/how-to-report/references/ppt-engine.md#从成品恢复工作) · [可重放的两页样例](examples/pilot-expression/README.md)
+
 **0.20.2** 默认以本场汇报人的身份写成稿。Markdown、投影片和演讲者备注都直接对约定听众说话。制作 AI 从 `atoms` 取可编辑组件，按每页的证据自由编排，跨页沿用同一套颜色、文字层级与对齐规范。在项目目录运行 `python skills/how-to-report/scripts/report_engine.py atoms` 即可取得最小作者工程。已有模板支持按 ID 显式重放。[制作入口](skills/how-to-report/SKILL.md#制作-pptx) · [组件取用方法](skills/how-to-report/references/ppt-layout.md)
 
 **0.20.1** 增加报表与行动清单组合。公开样例用原生柱图指出补件增加集中在哪一类，表格供逐项核对，侧栏写明接下来的动作。另一个样例用两幅 AI 原创平面图表现通道改造前后的路线。制作入口讲解如何根据页面主张选图、构图，并从最小可辨细节反算用图空间。[报表 PPTX](examples/presentation-ui/report-with-actions.pptx) · [空间对照 PPTX](examples/presentation-ui/spatial-comparison.pptx) · [局部 SVG 制作方法](skills/how-to-report/references/svg-asset-pipeline.md)

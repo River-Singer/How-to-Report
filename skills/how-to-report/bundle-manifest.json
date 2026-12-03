@@ -1,6 +1,6 @@
 {
   "files": {
-    "SKILL.md": "fa02eaf185de4b8c907c902b514c95c1826472c2f04d33bbaae3374dd8cf1837",
+    "SKILL.md": "fa15869c10c4b3b865f44d5212ca7e66ab3b40207022c2956a6b7ffb4dd22d0f",
     "THIRD_PARTY_NOTICES.md": "d01c84ffbb6efbf6f4364a3d948079b7b31ca8e6ddc0e2e9a177dfb1c972e9b5",
     "assets/design-profiles/report-14pt.json": "886b0d9fdd20f8ee023099e348c91285f93c59a4751fc108cfdcdff01b71f020",
     "assets/design-system/atoms.json": "a61c4aefbf741f2e8e4a0dda4c0d6fa7487660a3f62f4c878080210392e5e2b7",
@@ -1556,6 +1556,7 @@
     "references/agent-delegation.md": "bd72e2695afe2259bf457ba0699e33737cab20114eac4affbd1a42f5c9d52895",
     "references/audience-copy.md": "d543963d05c49cbdde49dcfdea1a25a34fca6f2db4c7ef5b9880843be6e14d19",
     "references/audience-handoff.md": "6b4e59bcddf941279be3ef3958ba9932966faee03b6b4a964f041eb1d512e96d",
+    "references/audit-handoff.md": "a101574636ce4c5388a0aa43defe09867aa0bc7ef7a94989a4277260ecacbd17",
     "references/bd-htr-handoff.md": "4722df795a7648efe88c1f34518e529121605c2a21c29bef849d6d5065f37674",
     "references/business-data-analysis.md": "101d70bf18ef98f830b63313f7998e8cba81a5dd5986eb91edf6f023b6c50809",
     "references/business-discovery-graph.md": "7a90e03bebecb0a8c32b072aed23b2692aa6d9c54296745fc1cb576abb67bad5",
@@ -1623,7 +1624,7 @@
     "references/ppt-data-display.md": "7c08500de4c9638219c31e7ba63ef4d01fb2acb2a91ee310e384b5a4ccc210ba",
     "references/ppt-delivery.md": "eee99969b05ef2a25337a619ec1c1b089f2d65872b6e34c01efd404cff5329b0",
     "references/ppt-design-preflight.md": "ed0bdd2958a507fd2b1616b9b7ba35c9e53dedc23cf9350de07cee9dbde77b25",
-    "references/ppt-engine.md": "2b7a880a6667114cc8a08e1507fe41101b7c16e8eb7391b5e384d3306d7642c6",
+    "references/ppt-engine.md": "b32c92f353b9bfdc799cccdac5ba62b9ac6030f216d1cb62f6ba30cd59d8d53d",
     "references/ppt-explanatory-content.md": "372127058667cd8841b75c1f805872ae09d4cce47e3b604558eb9b61c134c0d9",
     "references/ppt-grid-design.md": "84ad286010ce3e9cb1b3c313e699198017b18f0684fe066ef212cd3c83a49ff0",
     "references/ppt-grid-patterns.md": "e2e3139670f6093dd430feaa8fa2b3b9a77da0729c5e72fe7beacd3fdede9ed6",
@@ -1648,7 +1649,7 @@
     "references/project-progress.md": "47558d2fb2580c6cf7c747904940922a4444a07f65942c760c2c6efbb61a0fd4",
     "references/reasoning-methods.md": "f35b02f95a32cdf34570ae3c387ae2797aa0c32a40c14fe13fb70501930c99cf",
     "references/report-calculation.md": "eb49c7d4dde12c56d72a161fc430e4d2ff3e8ebc585a879bd09aad1b4a797893",
-    "references/report-experience.md": "ae2cf4ae6350037b8fb070ea47cf0b053485434ed5f7efcb9ec668f159325f4d",
+    "references/report-experience.md": "a81776895f7692087a7098b91036913ca3159ed2f701cd55f65bcab8f37350ce",
     "references/report-profile.md": "47499221705dc813718ccf0d0780fbe792a8e269fb5186fb3f0563fc61c451e9",
     "references/report-run.md": "023fb2d40b9ba375e234436ca2aa0894b985d34b3476bc509aa1d6cd16ce373a",
     "references/reporting-method.md": "ebc9b87775dd08b5b1346076ce107e9768e314925784325be3384491624fd6e9",
@@ -1816,6 +1817,7 @@
     "runtime/ppt-engine/scripts/update_spec.py": "d9be670cdbcd69049b8050fa55a6326065f10beb963dd386972a911446fdbfac",
     "runtime/ppt-engine/scripts/visualization_catalog.py": "89881379ea3dae329ddff4c27a9cd1d0408abc3bcdea8772d58733c4d6da9ba8",
     "scripts/audience_readback.py": "fb7dfaa070ea7a94f0d19e0270407eb255b7e9233eaeaa09e29cc8f6fa11f601",
+    "scripts/audit_handoff.py": "601af6bee40707ea358b8724b022c708eae672e2ed7f918239ea0760c93446ff",
     "scripts/discovery_context.py": "10c46bae18fb6bbab72cda1169363b320f031fb5bf76c6c8f38fcf8c41ad07ab",
     "scripts/discovery_graph.py": "4f4a13cf70797ab0f5142ee4e9390cd333e651bb9bb1fff0ba62fa33b5f8ec21",
     "scripts/discovery_review.py": "f30a60c964a8b0cb8d8e49dd9b943887cc4691b210595c4c9cdcb6dc74e5c8eb",
@@ -1825,6 +1827,7 @@
     "scripts/presentation_assets.py": "a44210795f878b68dcc1f2eb4c62e3bea1b9875cac1d186c67585bc4e5cf7fd3",
     "scripts/presentation_chart_assets.py": "433ac6691228e62ae85651a9edd469a5cadf617d58d8ccd298dd5070d7c261ec",
     "scripts/presentation_chart_chrome.py": "c60c98419ec5d12ad02660f780acc535259ade37ece425b1b3275bee01366b24",
+    "scripts/presentation_checkpoint.py": "a729b482084540bc73e6c797bccd141c5b52f0354c4f98020f3d41d9a21985c2",
     "scripts/presentation_compiler.py": "c77a7c909412fed98e795a879d600086939d99a60985cac5630d722279dd3a56",
     "scripts/presentation_composition.py": "40e75a7f78e8934b01c7130550f3e57c6e317ecf72b11ec16f20926791f7c5a4",
     "scripts/presentation_content_diagnostics.py": "e2c62f43278167fdf7470f25d0dfdd79b6113feb67e52d8c087f0449126d8671",
@@ -1868,7 +1871,7 @@
     "scripts/presentation_visual_recipes.py": "5b7c88b1cc6fd467a8bdaf3f03edd6d4c8adae8af24ec6fc416cab3dfc793851",
     "scripts/presentation_wireframes.py": "a114f295efbd6536ff6802ef651b26139cd342c8f39729ebdfed89e53098847d",
     "scripts/report_calculate.py": "0380d024304084534d24d27afd1b0cde442927c365009c84f8f6dbcfc36ec82e",
-    "scripts/report_engine.py": "799ff93c06ab52bdb52e69f5012a71d796969e145cafffb2da81f8728352730e",
+    "scripts/report_engine.py": "84dda5ab28b69d6f0941327bc478ca43eb7161ff4f63e654d256f53c93b27acf",
     "scripts/report_experience.py": "4a7dc4e7b869525cf0911812f66d81780e84658a7dc1f3e068562b1d92ac67a0",
     "scripts/report_handoff.py": "154ae2525ef256e95a5963f19fbd8ca011267b335dead03d375aa2abe1231dea",
     "scripts/report_ppt.py": "738936267cad654591edb456620535f14a1df3c7fced1c6eb339b76ad1deec31",
@@ -1885,7 +1888,7 @@
     "scripts/write_boundary.py": "b3a900dd463e1463a39e4a6069514196b179d52991979f7afa5029916fbe8224"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "0.20.2",
+  "package_version": "0.20.3",
   "skill_name": "how-to-report",
   "supported_contract_version": "0.1"
 }
