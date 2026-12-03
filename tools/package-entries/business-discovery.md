@@ -39,6 +39,6 @@ description: 从委托和实际工作出发，运用哲学与专业知识调查�
 
 阶段交接以专业疑问句呈现本场需理解的关系。把问题与原始资料、已得答复、反证、未决义务及版本关联，供 HTR 取用。[决策准备与交接](knowledge/business-discovery/contracts/decision-readiness-and-handoff.md)规定底稿怎样记载当前用途下的准备程度（R0–R3）及理由。
 
-HTR据此组织面向受众的论证与表达，不能提高原结论强度；发现新缺口则回到受影响的BD认识。用户允许的探索稿可先行，未决只限制依赖它的主张。实际独立审计按其自身入口开展，BD自评不替代独立结果。没有相邻Skill或独立能力时如实说明，不虚构已完成接入。
+HTR据此组织面向受众的论证与表达，不能提高原结论强度；发现新缺口则回到受影响的BD认识。需要逐层复核同一判断时，可[从业务逻辑生成不同深度的交接数据](knowledge/business-discovery/tools/logic-views.md)。用户允许的探索稿可先行，未决只限制依赖它的主张。实际独立审计按其自身入口开展，BD自评不替代独立结果。没有相邻Skill或独立能力时如实说明，不虚构已完成接入。
 
 需要回看本次调查时，按[单次调查复盘](knowledge/business-discovery/evaluation/feedback-and-evolution.md)从委托、问答、纠正和改判撰写私有 Feedback MD。当前业务修订留在本次 Run，跨案例的改进候选按[知识责任与维护](knowledge/business-discovery/methods/knowledge-maintenance.md)另行审核。

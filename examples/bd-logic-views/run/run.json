@@ -1,0 +1,16 @@
+{
+  "contract_version": "0.1",
+  "run_id": "service-budget-demo",
+  "mode": "create",
+  "work_status": "in_progress",
+  "semantic_ref": "semantic.json",
+  "sources": [
+    {
+      "id": "service-sheet",
+      "revision": 1,
+      "ref": "service.md"
+    }
+  ],
+  "artifacts": [],
+  "checks": []
+}

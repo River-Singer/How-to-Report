@@ -1,0 +1,46 @@
+{
+  "schema": "bd-logic-selection/1",
+  "model_id": "service-process",
+  "model_revision": 1,
+  "model_type": "process",
+  "scope_ref": "mandate@1",
+  "baseline": {
+    "run_id": "service-budget-demo",
+    "run_record_sha256": "27c6ad3e66a522b3b0baa8ce20ea6f717d84bc761697f502650489cae09a2ec1",
+    "inputs_sha256": "e32bba0ad951ce93ab37fb38001f0ff3ea1333e580a7cbbf50c25f635b9849da"
+  },
+  "audience_tasks": {
+    "executive": "明确新主体接入由谁受理、先核什么。",
+    "analytical": "查清合同外工作在什么阶段才可获得授权。",
+    "evidence": "核对每项办理动作在受理记录中的出处。"
+  },
+  "nodes": [
+    {
+      "ref": "intake@1",
+      "role": "activity",
+      "depth": "executive"
+    },
+    {
+      "ref": "check-scope@1",
+      "role": "activity",
+      "depth": "executive"
+    },
+    {
+      "ref": "estimate-work@1",
+      "role": "activity",
+      "depth": "analytical"
+    },
+    {
+      "ref": "authorize@1",
+      "role": "activity",
+      "depth": "analytical"
+    }
+  ],
+  "relation_refs": [
+    "intake-to-check@1",
+    "check-to-estimate@1",
+    "estimate-to-authorize@1"
+  ],
+  "argument_refs": [],
+  "material_refs": []
+}

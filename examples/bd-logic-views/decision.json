@@ -1,0 +1,42 @@
+{
+  "schema": "bd-logic-selection/1",
+  "model_id": "service-decision",
+  "model_revision": 1,
+  "model_type": "decision",
+  "scope_ref": "mandate@1",
+  "baseline": {
+    "run_id": "service-budget-demo",
+    "run_record_sha256": "27c6ad3e66a522b3b0baa8ce20ea6f717d84bc761697f502650489cae09a2ec1",
+    "inputs_sha256": "e32bba0ad951ce93ab37fb38001f0ff3ea1333e580a7cbbf50c25f635b9849da"
+  },
+  "audience_tasks": {
+    "executive": "区分合同内配置与合同外采购两种选择。",
+    "analytical": "确认附加采购还要取得哪项授权。",
+    "evidence": "核对两种选择的条款依据及仍欠的确认。"
+  },
+  "nodes": [
+    {
+      "ref": "within@1",
+      "role": "option",
+      "depth": "executive"
+    },
+    {
+      "ref": "extra@1",
+      "role": "option",
+      "depth": "executive"
+    },
+    {
+      "ref": "authorize@1",
+      "role": "condition",
+      "depth": "analytical"
+    }
+  ],
+  "relation_refs": [
+    "same-decision@1",
+    "extra-needs-authority@1"
+  ],
+  "argument_refs": [],
+  "material_refs": [
+    "scope-open@1"
+  ]
+}

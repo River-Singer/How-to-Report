@@ -1471,8 +1471,9 @@
     "knowledge/business-discovery/templates/investigation-feedback.md": "21249d450780dc11532fa0bc1a719611f3829f082a776f1e34a02ac7b4a3f70b",
     "knowledge/business-discovery/templates/reporting-context-pack.md": "97e1e2382fa4cc60da3252459571d451dc14adba18de064d7c2456e4ea579e3e",
     "knowledge/business-discovery/tools/discovery-review.md": "129b8c942038868758c16adc90d0d5a23eae735197cfa4f1f9f7f62027cc4bba",
+    "knowledge/business-discovery/tools/logic-views.md": "bfde93bcfe0537e344691cd0553c8fee438f58d0a9b3a1d9d0777a57181a0fe9",
     "knowledge/business-discovery/workflow.json": "5a91f5e846db81287cb2348e0a1e8d298e3746dc430ed4be95dcb1bab6ab32a4",
-    "knowledge/business-discovery/workflow.md": "3fa363b2b67c87e1a7e0b770945eaeda8c23890f93ea9d7ee280208807ec7207",
+    "knowledge/business-discovery/workflow.md": "66ef3bf4024b4df93b6ef6ca7b7002b2d1b605280b42c2f1f157404f0a04b640",
     "knowledge/com-01-message-risk.md": "ff2bc9bd975dfcf86a26c9cdc252fda250c33af4d6dd73f17307f86648228d6f",
     "knowledge/com-02-communication-effects.md": "91c5eaa4bf5e62294f79942a80bba3d2b852f6f38ce3dd28484ae0df52b79df7",
     "knowledge/data-01-comparability.md": "865fbba46d115f81325d97124c0c5e2df61a2837caa7b3c30ef9032ad58e85b2",
@@ -1822,7 +1823,8 @@
     "scripts/discovery_context.py": "10c46bae18fb6bbab72cda1169363b320f031fb5bf76c6c8f38fcf8c41ad07ab",
     "scripts/discovery_feedback.py": "b9ad155a0f8c246f0cd33daed64d17aecb24027aef4a09061e26e1a5ba76dfa0",
     "scripts/discovery_graph.py": "71709c39019a9993d7abf9a025b70a8a555e379ca2910a7666b8d0d087c4f621",
-    "scripts/discovery_review.py": "e79348ce140a3aa0d4724158cfa4fada6eedfd876ae2c446983ad0c6b9b29e22",
+    "scripts/discovery_logic.py": "ae6f85584d9bc26b03a620fa11c03289453a7a328947e891166fd9bf651b8096",
+    "scripts/discovery_review.py": "7ee7e1fd63e944f1df4de551f087bde4adb47f8208527bb5165e7c02c40636c1",
     "scripts/discovery_state.py": "e14a87fe027d095570453783c53fe4cb2a14e0b2ca4bca9cc5b12a0fc3d7bb42",
     "scripts/ppt_runtime.py": "39acd792ba150c2b2ca852b1f9cbe0370c33c9b9f11ea1aa23437e359a7b5145",
     "scripts/presentation_acceptance.py": "260fee5c2ca6352993136355ecd0486aca3487c83be187117d453772d2cfd23c",
@@ -1891,7 +1893,7 @@
     "scripts/write_boundary.py": "b3a900dd463e1463a39e4a6069514196b179d52991979f7afa5029916fbe8224"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "0.20.6",
+  "package_version": "0.20.7",
   "skill_name": "how-to-report",
   "supported_contract_version": "0.1"
 }

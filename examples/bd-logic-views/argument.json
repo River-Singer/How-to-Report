@@ -1,0 +1,46 @@
+{
+  "schema": "bd-logic-selection/1",
+  "model_id": "service-argument",
+  "model_revision": 1,
+  "model_type": "argument",
+  "scope_ref": "mandate@1",
+  "baseline": {
+    "run_id": "service-budget-demo",
+    "run_record_sha256": "27c6ad3e66a522b3b0baa8ce20ea6f717d84bc761697f502650489cae09a2ec1",
+    "inputs_sha256": "e32bba0ad951ce93ab37fb38001f0ff3ea1333e580a7cbbf50c25f635b9849da"
+  },
+  "audience_tasks": {
+    "executive": "理解本次建议确认的基础预算以及附加费用的条件。",
+    "analytical": "复核年度清单和单项估算怎样共同支持申请。",
+    "evidence": "对照服务清单与估算的出处，辨别哪些金额仍待核。"
+  },
+  "nodes": [
+    {
+      "ref": "budget-argument@1",
+      "role": "argument",
+      "depth": "executive"
+    },
+    {
+      "ref": "proposal@1",
+      "role": "conclusion",
+      "depth": "executive"
+    },
+    {
+      "ref": "base@1",
+      "role": "premise",
+      "depth": "analytical"
+    },
+    {
+      "ref": "estimate@1",
+      "role": "premise",
+      "depth": "analytical"
+    }
+  ],
+  "relation_refs": [],
+  "argument_refs": [
+    "budget-argument@1"
+  ],
+  "material_refs": [
+    "scope-open@1"
+  ]
+}

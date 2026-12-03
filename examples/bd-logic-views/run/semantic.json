@@ -1,0 +1,420 @@
+{
+  "contract_version": "0.1",
+  "run_id": "service-budget-demo",
+  "nodes": [
+    {
+      "id": "mandate",
+      "revision": 1,
+      "kind": "context",
+      "text": "年度运维预算需要覆盖哪些既有责任，主体接入会带来多少新增支出？"
+    },
+    {
+      "id": "intake",
+      "revision": 1,
+      "kind": "activity",
+      "text": "新主体提出接入申请",
+      "uses": [
+        {
+          "id": "service-sheet",
+          "revision": 1,
+          "locator": "受理记录"
+        }
+      ]
+    },
+    {
+      "id": "check-scope",
+      "revision": 1,
+      "kind": "activity",
+      "text": "服务台核对合同与授权",
+      "uses": [
+        {
+          "id": "service-sheet",
+          "revision": 1,
+          "locator": "受理记录"
+        }
+      ]
+    },
+    {
+      "id": "estimate-work",
+      "revision": 1,
+      "kind": "activity",
+      "text": "合同外工作另行询价",
+      "uses": [
+        {
+          "id": "service-sheet",
+          "revision": 1,
+          "locator": "受理记录"
+        }
+      ]
+    },
+    {
+      "id": "authorize",
+      "revision": 1,
+      "kind": "activity",
+      "text": "实施前取得变更授权",
+      "uses": [
+        {
+          "id": "service-sheet",
+          "revision": 1,
+          "locator": "受理记录"
+        }
+      ]
+    },
+    {
+      "id": "within",
+      "revision": 1,
+      "kind": "option",
+      "text": "沿用合同内配置服务",
+      "uses": [
+        {
+          "id": "mandate",
+          "revision": 1
+        },
+        {
+          "id": "service-sheet",
+          "revision": 1,
+          "locator": "现行服务"
+        }
+      ]
+    },
+    {
+      "id": "extra",
+      "revision": 1,
+      "kind": "option",
+      "text": "单独采购合同外改造",
+      "uses": [
+        {
+          "id": "mandate",
+          "revision": 1
+        },
+        {
+          "id": "service-sheet",
+          "revision": 1,
+          "locator": "供应方估算"
+        }
+      ]
+    },
+    {
+      "id": "scope-open",
+      "revision": 1,
+      "kind": "unknown",
+      "text": "新主体能否复用既有授权仍待核",
+      "status": "needs_evidence",
+      "uses": [
+        {
+          "id": "service-sheet",
+          "revision": 1,
+          "locator": "待核条款"
+        }
+      ]
+    },
+    {
+      "id": "base",
+      "revision": 1,
+      "kind": "fact",
+      "text": "年度基础运维清单为72万元",
+      "uses": [
+        {
+          "id": "service-sheet",
+          "revision": 1,
+          "locator": "现行服务"
+        }
+      ]
+    },
+    {
+      "id": "estimate",
+      "revision": 1,
+      "kind": "fact",
+      "text": "合同外变更初估2万元",
+      "uses": [
+        {
+          "id": "service-sheet",
+          "revision": 1,
+          "locator": "供应方估算"
+        }
+      ]
+    },
+    {
+      "id": "budget-argument",
+      "revision": 1,
+      "kind": "argument",
+      "text": "分别测算基础服务和条件增量",
+      "uses": [
+        {
+          "id": "base",
+          "revision": 1
+        },
+        {
+          "id": "estimate",
+          "revision": 1
+        },
+        {
+          "id": "scope-open",
+          "revision": 1
+        }
+      ],
+      "record": {
+        "version": "0.2",
+        "premises": {
+          "mode": "all",
+          "refs": [
+            {
+              "id": "base",
+              "revision": 1
+            },
+            {
+              "id": "estimate",
+              "revision": 1
+            }
+          ]
+        },
+        "warrant": "基础运维已列入年度清单；合同外估算只适用于不能复用的情形。",
+        "condition_refs": [
+          {
+            "id": "scope-open",
+            "revision": 1
+          }
+        ],
+        "conclusion_ref": {
+          "id": "proposal",
+          "revision": 1
+        },
+        "argumentation": {
+          "scheme_id": "practical-reasoning",
+          "critical_questions": [
+            "取得授权后能否在既有服务内完成？"
+          ],
+          "qualifier": "新增金额取决于合同范围。"
+        }
+      }
+    },
+    {
+      "id": "proposal",
+      "revision": 1,
+      "kind": "recommendation",
+      "text": "申请基础运维72万元，另2万元待核",
+      "uses": [
+        {
+          "id": "budget-argument",
+          "revision": 1
+        }
+      ]
+    },
+    {
+      "id": "intake-to-check",
+      "revision": 1,
+      "kind": "relation",
+      "text": "工作办理顺序",
+      "uses": [
+        {
+          "id": "intake",
+          "revision": 1
+        },
+        {
+          "id": "check-scope",
+          "revision": 1
+        },
+        {
+          "id": "service-sheet",
+          "revision": 1,
+          "locator": "受理记录"
+        }
+      ],
+      "record": {
+        "version": "0.1",
+        "relation": {
+          "from_ref": {
+            "id": "intake",
+            "revision": 1
+          },
+          "to_ref": {
+            "id": "check-scope",
+            "revision": 1
+          },
+          "type": "precedes"
+        },
+        "input_refs": [
+          {
+            "id": "service-sheet",
+            "revision": 1,
+            "locator": "受理记录"
+          }
+        ]
+      }
+    },
+    {
+      "id": "check-to-estimate",
+      "revision": 1,
+      "kind": "relation",
+      "text": "工作办理顺序",
+      "uses": [
+        {
+          "id": "check-scope",
+          "revision": 1
+        },
+        {
+          "id": "estimate-work",
+          "revision": 1
+        },
+        {
+          "id": "service-sheet",
+          "revision": 1,
+          "locator": "受理记录"
+        }
+      ],
+      "record": {
+        "version": "0.1",
+        "relation": {
+          "from_ref": {
+            "id": "check-scope",
+            "revision": 1
+          },
+          "to_ref": {
+            "id": "estimate-work",
+            "revision": 1
+          },
+          "type": "precedes"
+        },
+        "input_refs": [
+          {
+            "id": "service-sheet",
+            "revision": 1,
+            "locator": "受理记录"
+          }
+        ]
+      }
+    },
+    {
+      "id": "estimate-to-authorize",
+      "revision": 1,
+      "kind": "relation",
+      "text": "工作办理顺序",
+      "uses": [
+        {
+          "id": "estimate-work",
+          "revision": 1
+        },
+        {
+          "id": "authorize",
+          "revision": 1
+        },
+        {
+          "id": "service-sheet",
+          "revision": 1,
+          "locator": "受理记录"
+        }
+      ],
+      "record": {
+        "version": "0.1",
+        "relation": {
+          "from_ref": {
+            "id": "estimate-work",
+            "revision": 1
+          },
+          "to_ref": {
+            "id": "authorize",
+            "revision": 1
+          },
+          "type": "precedes"
+        },
+        "input_refs": [
+          {
+            "id": "service-sheet",
+            "revision": 1,
+            "locator": "受理记录"
+          }
+        ]
+      }
+    },
+    {
+      "id": "same-decision",
+      "revision": 1,
+      "kind": "relation",
+      "text": "同一接入决策下的两种安排",
+      "uses": [
+        {
+          "id": "within",
+          "revision": 1
+        },
+        {
+          "id": "extra",
+          "revision": 1
+        },
+        {
+          "id": "service-sheet",
+          "revision": 1,
+          "locator": "待核条款"
+        }
+      ],
+      "record": {
+        "version": "0.1",
+        "relation": {
+          "from_ref": {
+            "id": "within",
+            "revision": 1
+          },
+          "to_ref": {
+            "id": "extra",
+            "revision": 1
+          },
+          "type": "alternative_to"
+        },
+        "input_refs": [
+          {
+            "id": "service-sheet",
+            "revision": 1,
+            "locator": "待核条款"
+          }
+        ]
+      }
+    },
+    {
+      "id": "extra-needs-authority",
+      "revision": 1,
+      "kind": "relation",
+      "text": "实施所需条件",
+      "uses": [
+        {
+          "id": "extra",
+          "revision": 1
+        },
+        {
+          "id": "authorize",
+          "revision": 1
+        },
+        {
+          "id": "service-sheet",
+          "revision": 1,
+          "locator": "受理记录"
+        }
+      ],
+      "record": {
+        "version": "0.1",
+        "relation": {
+          "from_ref": {
+            "id": "extra",
+            "revision": 1
+          },
+          "to_ref": {
+            "id": "authorize",
+            "revision": 1
+          },
+          "type": "depends_on"
+        },
+        "input_refs": [
+          {
+            "id": "service-sheet",
+            "revision": 1,
+            "locator": "受理记录"
+          }
+        ],
+        "condition_refs": [
+          {
+            "id": "authorize",
+            "revision": 1
+          }
+        ]
+      }
+    }
+  ]
+}

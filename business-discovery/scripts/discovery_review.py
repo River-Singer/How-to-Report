@@ -21,6 +21,7 @@ sys.path.insert(0, str(SCRIPT))
 from discovery_state import Snapshot
 from discovery_graph import key, name, project
 from discovery_feedback import feedback
+from discovery_logic import DEPTHS, project_logic, read_selection
 
 
 def parse_exact(value: str) -> tuple[str, int]:
@@ -209,10 +210,22 @@ def main(argv=None):
     output.add_argument("--format", choices=("json", "markdown"), default="markdown")
     output.add_argument("--feedback", type=Path, metavar="NEW_PRIVATE.md",
                         help="另存单次调查复盘草稿到 Run 及 Skill 之外的新文件，终端仅输出创建回执")
+    output.add_argument("--logic-view", type=Path, metavar="SELECTION.json",
+                        help="读取指定业务模型的私有同源投影并输出 JSON")
+    parser.add_argument("--depth", choices=DEPTHS, help="仅输出所选模型的一种阅读深度")
     args = parser.parse_args(argv)
+    if args.depth and args.logic_view is None:
+        parser.error("--depth requires --logic-view")
+    if args.logic_view is not None and args.ref:
+        parser.error("--logic-view takes all exact references from its selection")
     try:
         snapshot = Snapshot(args.run)
-        if args.feedback is not None:
+        if args.logic_view is not None:
+            packet = project_logic(snapshot, read_selection(args.logic_view), args.depth)
+            rendered = json.dumps(packet, ensure_ascii=False, indent=2).translate({
+                ord("<"): "\\u003c", ord(">"): "\\u003e", ord("&"): "\\u0026",
+                0x2028: "\\u2028", 0x2029: "\\u2029"}) + "\n"
+        elif args.feedback is not None:
             receipt = feedback(snapshot, args.ref, args.feedback)
             rendered = json.dumps(receipt, indent=2) + "\n"
         else:
