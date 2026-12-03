@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Check or register one scoped BD–HTR message in an existing reporting Run."""
+"""Check, register or trace a scoped BD–HTR message in an existing reporting Run."""
 from __future__ import annotations
 
 import argparse
+from collections import deque
 import json
 from pathlib import Path
 import sys
@@ -11,8 +12,9 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from discovery_state import Snapshot, exact, local_input, owned_locator, read_json
 from discovery_graph import public_question
-from report_versions import mutate
+from report_versions import mutate, ref
 from run_store import sha
+from validate_run import parse_changed
 
 PROTOCOL = "bd-htr-handoff/1"
 TYPES = ("challenge", "work_order", "answer", "review", "audit")
@@ -201,9 +203,10 @@ class Message:
                 data = self.snapshot.validator.observed.get(path)
                 require(data and entry.get("content_hash") == sha(data), "isolation control requires pinned local evidence bytes")
 
-    def validate(self):
+    def validate(self, *, registration=True):
         v = self.value
-        require(v["baseline"] == baseline(self.snapshot), "stale or invalid baseline; inspect current Run and reconcile")
+        if registration:
+            require(v["baseline"] == baseline(self.snapshot), "stale or invalid baseline; inspect current Run and reconcile")
         self.subjects = self.refs(v["subject_refs"], "subject_refs", {"semantic"}, True)
         self.proofs = self.refs(v["proof_refs"], "proof_refs", {"semantic:obligation"}, True)
         for identity in self.proofs:
@@ -216,9 +219,11 @@ class Message:
         expected = example(self.kind)["payload"]
         shape(payload, " ".join(expected), "payload")
         getattr(self, "validate_" + self.kind)(payload)
-        outward = self.outward_questions()
-        self.snapshot.validator.stable()
-        return outward
+        if registration:
+            outward = self.outward_questions()
+            self.snapshot.validator.stable()
+            return outward
+        return {}
 
     def outward_questions(self):
         if self.kind == "challenge":
@@ -374,11 +379,119 @@ def process(directory, path, record):
     return {"valid": True, "state": "registered", "artifact_ref": target, **outward}
 
 
+def recorded_message(snapshot, identity):
+    entry, _ = snapshot.validator.objects.get(identity, ({}, None))
+    require(snapshot.validator.kinds.get(identity[0]) == "artifact" and entry.get("version_note") == MARK,
+            "expected an exact registered handoff artifact")
+    raw = snapshot.validator.observed.get(owned_locator(snapshot.directory, entry["ref"]))
+    require(raw and entry.get("content_hash") == sha(raw), "handoff has no pinned local message")
+    message = Message(snapshot, read_json(raw))
+    require(identity == (message.id, 1), "handoff bytes belong to a different message")
+    return message
+
+
+def judgment_record(snapshot, identity):
+    node = snapshot.validator.objects[identity][0]
+    record = node.get("record", {})
+    return {"ref": ref(identity), **{k: node[k] for k in ("kind", "text", "text_ref", "status") if k in node},
+            **{k: record[k] for k in ("outcome", "revision_reason", "scope", "counter_refs") if k in record}}
+
+
+def semantic_followups(message):
+    """Find exact same-subject revisions reached through declared semantic uses only."""
+    validator = message.snapshot.validator
+    original = message.subjects | message.proofs
+    start = (message.id, 1)
+    parent = {start: None}
+    pending = deque([start])
+    while pending:
+        item = pending.popleft()
+        for consumer in sorted(validator.dependencies.get(item, ())):
+            if consumer in parent or not validator.kinds[consumer[0]].startswith("semantic:"):
+                continue
+            parent[consumer] = item
+            pending.append(consumer)
+            earlier = [k for k in sorted(original) if k[0] == consumer[0] and k[1] < consumer[1]]
+            if not earlier:
+                continue
+            path = [consumer]
+            while path[-1] != start:
+                path.append(parent[path[-1]])
+            yield consumer, {"earlier_subject_refs": [ref(k) for k in earlier], "uses_path": [ref(k) for k in path]}
+
+
+def trace(directory, selected_message, selected_report):
+    snapshot = Snapshot(directory)
+    validator = snapshot.validator
+    message = recorded_message(snapshot, selected_message)
+    require(message.kind in ("answer", "review"), "expected registered answer or review")
+    # Its baseline belonged to the moment of registration.
+    message.validate(registration=False)
+    messages = [message]
+    if message.kind == "answer":
+        # Only registered reviews replying to this answer can carry its disposition.
+        for consumer in sorted(validator.dependencies.get(selected_message, ())):
+            entry = validator.objects[consumer][0]
+            if validator.kinds[consumer[0]] == "artifact" and entry.get("version_note") == MARK:
+                review = recorded_message(snapshot, consumer)
+                if review.kind == "review" and exact(review.value["reply_to"]) == selected_message:
+                    review.validate(registration=False)
+                    messages.append(review)
+    answer = message
+    if message.kind == "review":
+        answer = recorded_message(snapshot, exact(message.value["reply_to"]))
+        answer.validate(registration=False)
+    answer_payload = answer.value["payload"]
+    result = {"run_id": snapshot.run["run_id"], "baseline": baseline(snapshot),
+              "selected_message": ref(selected_message), "original_subject_refs": message.value["subject_refs"],
+              "original_proof_refs": message.value["proof_refs"], "scope": message.value["scope"],
+              "original_records": [judgment_record(snapshot, key) for key in sorted(message.subjects | message.proofs)],
+              "answer_ref": ref((answer.id, 1)),
+              "answers": [row for row in answer_payload["answers"] if exact(row["obligation_ref"]) in message.proofs],
+              "answer_context": {k: v for k, v in answer_payload.items() if k not in ("answers", "disconfirming_refs")},
+              "answer_disconfirming_refs": answer_payload["disconfirming_refs"],
+              "reviews": [], "report": None}
+    followups = {}
+    for item in messages:
+        if item.kind == "review":
+            result["reviews"].append({"ref": ref((item.id, 1)), **item.value["payload"]})
+        for identity, adoption in semantic_followups(item):
+            if identity not in followups:
+                followups[identity] = {**judgment_record(snapshot, identity), "adoptions": []}
+            followups[identity]["adoptions"].append(adoption)
+    result["followups"] = list(followups.values())
+    if selected_report is not None:
+        entry, _ = validator.objects.get(selected_report, ({}, None))
+        require(validator.kinds.get(selected_report[0]) == "artifact" and entry and entry.get("version_note") != MARK,
+                "expected an exact report artifact distinct from a handoff message")
+        original = message.subjects | message.proofs
+        ids = {key[0] for key in original}
+        matches = []
+        for use in entry.get("uses", []):
+            version = exact_subject(use)
+            if version[0] in ids:
+                match = "other_revision"
+                if version in followups:
+                    match = "traced_revision"
+                elif version in original:
+                    match = "original"
+                matches.append({"target": use, "relation": match})
+        result["report"] = {"ref": ref(selected_report), "artifact_locator": entry["ref"],
+                            "direct_subject_uses": matches}
+    result["coverage"] = "registered replies, explicit semantic uses and direct report dependencies; wording and business outcomes unassessed"
+    validator.stable()
+    return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     contract = commands.add_parser("contract")
     contract.add_argument("type", nargs="?", choices=TYPES)
+    trace_cmd = commands.add_parser("trace", help="follow a registered reply through declared revisions and report uses")
+    trace_cmd.add_argument("run", type=Path)
+    trace_cmd.add_argument("--message", type=parse_changed, required=True, metavar="ID@REV")
+    trace_cmd.add_argument("--report", type=parse_changed, metavar="ID@REV")
     for name in ("baseline", "check", "record"):
         sub = commands.add_parser(name)
         sub.add_argument("run", type=Path)
@@ -388,6 +501,8 @@ def main(argv=None):
     try:
         if args.command == "contract":
             result = example(args.type) if args.type else {"protocol": PROTOCOL, "types": TYPES}
+        elif args.command == "trace":
+            result = trace(args.run, args.message, args.report)
         elif args.command == "baseline":
             snapshot = Snapshot(args.run)
             result = {"run_id": snapshot.run["run_id"], "baseline": baseline(snapshot)}

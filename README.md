@@ -12,7 +12,7 @@ AI 梳理内容并编排组件 · Engine 计算布局 · Audit 复核成稿
 
 How-to-Report 把汇报思考、PPT 制作和独立审查接成同一条工作流。输入 Word、已有数据或零散材料，先明确听众要理解什么，再安排叙事、选择图表和结构，调用引擎生成 **可编辑 PPTX**。后续修改内容时，保留来源和约束，重新计算页面并复核。
 
-**0.20.4** 的 BD 对用户与 HTR 均以专业疑问句交付。问题图可以并列多条调查线索，只在实际依赖处连线。已查清的事实、反证与未知保存在同版底稿中；HTR 从这些依据形成给听众的判断。独立 BD 和内嵌 BD 共用同一套方法。[工作过程与问题图示例](skills/how-to-report/knowledge/business-discovery/workflow.md#从工作过程形成当前分析路线)
+**0.20.5** 的 BD 从汇报人的委托和经办人的实际工作形成问题，以疑问句和问题图交付。接续调查时，分析底稿可对照本场委托与各问句实际引用的版本。收到答复或反证后，HTR 可从登记消息追到相关判断的版本，再核对指定汇报采用了哪一版。独立 BD 与内嵌 BD 共用同一套调查方法。[BD 工作过程](skills/how-to-report/knowledge/business-discovery/workflow.md) · [核对调查与汇报](skills/how-to-report/references/bd-htr-handoff.md)
 
 **0.20.3** 支持从当前 PPTX 核对作者稿、构建版本及尚待复审的事项，公开试点样例可重放同一分母改动如何影响运营图、财务表和两页备注。[从成品恢复工作](skills/how-to-report/references/ppt-engine.md#从成品恢复工作) · [可重放的两页样例](examples/pilot-expression/README.md)
 

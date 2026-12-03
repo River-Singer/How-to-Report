@@ -6,6 +6,8 @@ BD 交给 HTR 的可见正文逐项使用疑问句。对同一份试点材料，
 
 ## 发出第一项调查
 
+收到答复或反证后，按[追查它改变了哪句话](#追查它改变了哪句话)复核认识与实际稿件。
+
 在已安装的 HTR 目录下执行。将 RUN 换成实际 Run 路径，message.json 放在工作目录中。先用 baseline 取得 run_id 及基线的三个值，用 contract challenge 取得可编辑的完整样例，替换示例 ID、引用、范围和问题。
 
 ~~~text
@@ -80,3 +82,18 @@ audit 的 pass 和 pass_with_conditions 还须在相同 scope 有覆盖每个 su
 对 BD 发出的 challenge 和 review，`check`、`record` 的返回值 `questions` 是可直接交给 HTR 的提问正文。无新增问题的复审返回空数组。源位置、已有解答、处置和未决状态按同一信封及精确引用取用。HTR 给 BD 的专业答复仍按 answer 的事实性质、范围和依据保存。
 
 重试得到 already_registered 与 historical_registration_only 时，问题属于已登记的历史版本。旧信封含陈述式问题时返回空问题数组和 `question_status: author_question_needed`。保留旧字节，作者重拟本场问题后用新基线和新消息 ID 交接。程序核对书写形式和引用，专业维度是否充分、问题是否预设答案，由作者结合来源与实际决定审视。
+
+## 追查它改变了哪句话
+
+从答案指出的材料位置回到原主张。结果可能支持原判断、缩小它的范围、揭示另一个解释，或只解决取证问题。当这次核对影响汇报时，在原主张或义务的新修订中写清所得及理由，`uses` 引用本次登记的答复或复审，也可以引用已采用该答复的义务。维持原结论也可记录新查到的根据。论据不足就把仍待回答的关系交还 BD。登记成稿时，用既有 [versions register](version-lifecycle.md) 的 `--uses ID@REV` 指明该稿实际采用的判断版本。
+
+~~~text
+python scripts/report_handoff.py trace RUN --message handoff-answer-01@1
+python scripts/report_handoff.py trace RUN --message handoff-review-01@1 --report report@2
+~~~
+
+替换成该 Run 实际登记的 ID 和版本。对照 `original_records` 的原文或定位、`answers` 各条结论及来源。结合 `answer_context` 阅读整封答复的方法前提、假设、异议、限制与未知，再核对 `answer_disconfirming_refs` 的反面材料。`reviews` 保留复审对各项义务的处置、指出的过度主张、追问和下一步。按答复查时纳入直接回复它的已登记复审；按复审查时，返回该复审涵盖的答复条目，整封答复共用的限定及反面材料仍按原范围呈现。
+
+`followups` 列出同一主张或义务的后续版本。每一版只列一次；其 `adoptions` 按消息保留通往所选答复或复审的 `uses_path` 和对应的原判断版本。阅读作者记录的原文、适用范围和修订理由，判断证据是否支持保留、收窄或撤回。`followups` 为空只说明登记资料中没有查到这样的依赖链。独立成立的新主张、没有明确引用的处理和历史上漏记的采用，需要按材料另行核实。
+
+指定汇报版本后，`report.artifact_locator` 定位该文件。`direct_subject_uses` 区分其直接引用的是原版本、可追到答复的修订，还是同一对象的其他版本。它为空时可核该稿引用的中间产物，再查看实际稿件。打开文件核对对应段落或页面中的措辞、期间和限定。文件级采用、某页实际讲了什么、听众怎样使用这项认识，各有不同的证据。

@@ -511,6 +511,68 @@ def svg(graph, prefix="overview", route=False):
     return "\n".join(parts)
 
 
+def mandate_review(graph, overview):
+    """Compare direct version inputs of published questions to the selected context."""
+    current = graph["context"]
+    context_ref = {"id": current[0], "revision": current[1]} if current else None
+    questions = []
+    for identity, step in overview["objects"].items():
+        inputs = []
+        for ref in step.get("uses", []):
+            target = key(ref)
+            if graph["domains"][target] != "semantic" or graph["objects"][target].get("kind") != "context":
+                continue
+            relation = "other_context"
+            if target == current:
+                relation = "current"
+            elif current and target[0] == current[0]:
+                relation = "earlier_revision" if target[1] < current[1] else "later_revision"
+            inputs.append({"ref": {"id": target[0], "revision": target[1]}, "relation": relation})
+        questions.append({"question_ref": {"id": identity[0], "revision": identity[1]}, "context_inputs": inputs})
+    return {"context_ref": context_ref, "questions": questions}
+
+
+def mandate_section(graph, review, detail_ids):
+    """One author-side reading of the same review in both working papers."""
+    def plain(value):
+        # Keep private text in a single raw HTML block even in Markdown.
+        return escape(value).replace("\r", "&#13;").replace("\n", "&#10;")
+
+    def record_link(identity):
+        return '<a href="#' + detail_ids[identity] + '"><code>' + plain(name(identity)) + '</code></a>'
+
+    context = graph["context"]
+    parts = ["<section><h2>委托与公开问题对照</h2>"]
+    if context is None:
+        return parts[0] + "<p>当前 Run 未指定 BD 委托。</p></section>"
+    mandate = graph["objects"][context]
+    parts.append("<p>当前记录的委托 " + record_link(context) + "</p><pre>" +
+                 plain(body(mandate)) + "</pre>")
+    if mandate.get("uses"):
+        parts.append("<p>委托记录直接采用的输入</p><ul>")
+        for ref in mandate["uses"]:
+            identity = key(ref)
+            target = graph["objects"][identity]
+            location = target.get("ref") if graph["domains"][identity] == "asset" else None
+            locators = [plain(value) for value in (location, ref.get("locator")) if value]
+            parts.append("<li>" + record_link(identity) + " " + " · ".join(locators) + "</li>")
+        parts.append("</ul>")
+    if not review["questions"]:
+        return "".join(parts) + "<p>本版没有已发布的问句。</p></section>"
+    labels = {"current": "当前委托", "earlier_revision": "同一委托的较早版本",
+              "later_revision": "同一委托的较晚版本", "other_context": "其他委托标识"}
+    parts.append("<p>逐问对照直接采用的委托版本。问题对本次委托的作用须结合实际材料判断。</p>"
+                 "<table><thead><tr><th>本版公开问句</th><th>直接采用的委托版本</th></tr></thead><tbody>")
+    for question in review["questions"]:
+        identity = key(question["question_ref"])
+        inputs = [labels[item["relation"]] + " " + record_link(key(item["ref"]))
+                  for item in question["context_inputs"]]
+        parts.append("<tr><td>" + record_link(identity) + " " +
+                     plain(graph["objects"][identity]["text"].strip()) + "</td><td>" +
+                     ("<br>".join(inputs) or "未直接记录") + "</td></tr>")
+    return "".join(parts) + "</tbody></table></section>"
+
+
 def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None):
     graph = project(run, semantic, objects)
     overview = route_projection(graph)
@@ -550,7 +612,9 @@ def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None
                    '<label for="native-size">原尺寸查看（可滚动）</label><div class="graph">' + drawing +
                    '</div></section>' + listing + provenance + '</html>')
     full_mmd, full_drawing = mermaid(graph), svg(graph, "full")
-    lines = ["# BD 分析底稿", "", provenance, "", "```mermaid", full_mmd.rstrip(), "```", ""]
+    review = mandate_review(graph, overview)
+    comparison = mandate_section(graph, review, detail_ids)
+    lines = ["# BD 分析底稿", "", comparison, "", provenance, "", "```mermaid", full_mmd.rstrip(), "```", ""]
     details = []
 
     def referenced(title, refs):
@@ -567,7 +631,8 @@ def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None
         title = label(identity, node, domain)
         # Escaping also makes Markdown raw HTML and embedded fences inert.
         raw = json.dumps(node, ensure_ascii=False, indent=2)
-        lines += ["### " + escape(title).replace("`", "&#96;"), "", "<pre>" + escape(raw) + "</pre>", ""]
+        lines += ['<a id="' + detail_ids[identity] + '"></a>', "",
+                  "### " + escape(title).replace("`", "&#96;"), "", "<pre>" + escape(raw) + "</pre>", ""]
         locator = ""
         if domain == "semantic" and "text_ref" in node:
             href = escape(quote(node["text_ref"], safe="/%#"), quote=True)
@@ -615,10 +680,10 @@ def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None
     lines += ["## 认识修订记录", "", "<pre>" + escape(history_text) + "</pre>", ""]
     if not graph["objects"]:
         lines += ["未声明BD调查前沿；未按最大版本或目录猜测当前认识。", ""]
-    ledger_html = (html_head.replace("BD 问题图", "BD 分析底稿") + '<h1>BD 分析底稿</h1>' + provenance +
+    ledger_html = (html_head.replace("BD 问题图", "BD 分析底稿") + '<h1>BD 分析底稿</h1>' + comparison + provenance +
                    '<details><summary>完整关系与版本依赖图</summary><div class="graph">' + full_drawing + '</div></details>' +
                    '<h2>精确对象与依据</h2>' + ''.join(details) +
                    '<h2>认识修订记录</h2><pre>' + escape(history_text) + '</pre></html>')
     documents = {"discovery.md": markdown, "discovery.mmd": mmd, "discovery.svg": drawing, "discovery.html": public_html,
                  "discovery-ledger.md": "\n".join(lines), "discovery-ledger.html": ledger_html}
-    return {name: value.encode("utf-8") for name, value in documents.items()}, status
+    return {name: value.encode("utf-8") for name, value in documents.items()}, status, review

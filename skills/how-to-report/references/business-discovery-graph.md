@@ -60,9 +60,13 @@ BD 给用户与 HTR 的默认图称为分析路线。每个业务节点都是作
 
 共享 [discovery_graph.py](../scripts/discovery_graph.py) 是无模型、无网络的结构校验与投影模块，由已安装 BD 的状态 CLI 调用。普通汇报和审计可读取共享合同，不要求另一个包安装在相邻目录。
 
-正常运行 `discovery_state.py view RUN` 可生成面向用户的 `discovery.md`、`discovery.mmd`、`discovery.svg`、`discovery.html`。交付前检查 `question_output.status`。就绪时公开业务内容只有原样问句和连接；另外生成的 `discovery-ledger.md`、`discovery-ledger.html` 是供核源使用的工作底稿，含完整关系、观察、证据、状态和修订。只把当前问题视图作为 BD 输出发给读者。
+正常运行 `discovery_state.py view RUN` 可生成面向用户的 `discovery.md`、`discovery.mmd`、`discovery.svg`、`discovery.html`。交付前检查 `question_output.status`。就绪时公开业务内容只有原样问句和连接。另生成的 `discovery-ledger.md`、`discovery-ledger.html` 是供核源使用的工作底稿。开头将当前委托的记录或正文定位与本版实际发表的问句并列。作者可从原委托反读到问题的终点，辨明哪些答案能改变本场判断，以及哪些问题仍可沿用。若起点就记错了，回到用户原话或原始资料核对。
+
+作者在某问的 `uses` 中直接采用 `kind=context` 的精确版本，便能从底稿和回执的 `mandate_review` 找回这个选择。`context_ref` 是当前指针，`questions[].question_ref` 是发表的问题，`context_inputs` 逐条标出当前委托（`current`）、同一标识的较早或较晚版本（`earlier_revision`、`later_revision`）或其他委托标识（`other_context`）。空数组表示该问未直接记录这类输入。跨委托沿用的事实与前提仍可保留，连线、间接依据及版本新旧均不能证明这次提问是否恰当。委托的工作记录留在底稿，交给读者的公开图仍只展示问题及其依赖。
 
 SVG 用有向关系的强连通分量分层：前置关系自上而下，分支可并列，汇合指向同一环节，认识返回保留为有向回边。图层位置没有证明或调度先后的额外含义。它支持循环，复杂图仍可能交叉和滚动，不是完整图形编辑器或因果计算器。
+
+在底稿对照中点开委托、问句或其输入版本，可以回到该对象的记录。委托直接采用了来源快照时，底稿列出快照位置及已声明的引用定位，便于核对委托人原话和作者对委托的记录。
 
 底稿从当前关注集合沿精确 uses、links 和 record 引用闭合，含条件、反证和未决。旧陈述式路线可按原版本查看底稿。当前路线缺可发布的问句时，按回执中的版本标识定位，在原真实业务语境下重新提问，以新修订和更新后的入口/连线另存。补齐前保留资料缺口。
 

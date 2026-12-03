@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import uuid
 from urllib.parse import unquote, urlsplit
 
@@ -53,6 +54,11 @@ def local_input(path):
     if not path.is_file():
         raise ValueError("source must be an existing regular file")
     return path
+
+
+def source_record(identity, revision, origin, raw, relative_path, uses):
+    return {"id": identity, "revision": revision, "ref": relative_path, "content_hash": sha(raw),
+            "uses": uses, "origin": {"path": str(origin), "filename": origin.name}}
 
 
 def owned_locator(directory, value):
@@ -209,7 +215,7 @@ def render(snapshot):
 def write_view(directory):
     directory = destination(directory)
     snapshot = Snapshot(directory)
-    outputs, status = rendered_snapshot(snapshot)  # Layout outside the short writer lock.
+    outputs, status, review = rendered_snapshot(snapshot)  # Layout outside the short writer lock.
     paths = {name: destination(directory / name) for name in outputs}
     for name, path in paths.items():
         if snapshot.run.get("notes_ref") == name or path.resolve() in snapshot.validator.observed:
@@ -228,7 +234,7 @@ def write_view(directory):
         snapshot.validator.stable()
         for source, target in temporary:
             os.replace(source, target)
-        return {"view": str(paths["discovery.md"]), "question_output": status,
+        return {"view": str(paths["discovery.md"]), "question_output": status, "mandate_review": review,
                 "views": {n: str(p) for n, p in paths.items() if n.startswith("discovery.")},
                 "working_papers": {n: str(p) for n, p in paths.items() if n.startswith("discovery-ledger.")},
                 "semantic_ref": snapshot.run.get("semantic_ref")}
@@ -239,7 +245,20 @@ def write_view(directory):
         lock.unlink()
 
 
-def init(directory, run_id, context):
+def init(directory, run_id, context=None, *, context_file=None):
+    if (context is None) == (context_file is None):
+        raise ValueError("supply exactly one of context or context_file")
+    sources, files, uses = [], {}, []
+    if context_file is not None:
+        origin = local_input(context_file)
+        raw = origin.read_bytes()
+        context = raw.decode("utf-8-sig")
+        if "\x00" in context:
+            raise ValueError("context file must contain UTF-8 text")
+        location = "checkpoints/0001/context-source.txt"
+        files[location] = raw
+        uses.append({"id": "bd-context-source", "revision": 1})
+        sources.append(source_record("bd-context-source", 1, origin, raw, location, []))
     if not isinstance(run_id, str) or not run_id.strip() or not isinstance(context, str) or not context.strip():
         raise ValueError("nonempty run ID and actual context are required")
     directory = destination(directory)
@@ -248,20 +267,24 @@ def init(directory, run_id, context):
     semantic_ref = "checkpoints/0001/semantic.json"
     ref = {"id": "bd-context", "revision": 1}
     semantic = {"contract_version": "0.1", "run_id": run_id,
-        "nodes": [{**ref, "kind": "context", "text": context, "status": "proposed", "uses": []}],
+        "nodes": [{**ref, "kind": "context", "text": context, "status": "proposed", "uses": uses}],
         "bd": {"version": "0.1", "checkpoint": 1, "owned_ids": ["bd-context"],
                "context_ref": ref, "focus_refs": [ref], "next_refs": [],
                "change": {"reason": "Explicit initialization; context supplied by caller, not verified", "changed_refs": [ref]}}}
     run = {"contract_version": "0.1", "run_id": run_id, "mode": "analyze-first", "work_status": "in_progress",
-           "sources": [], "artifacts": [], "checks": [], "semantic_ref": semantic_ref}
-    files = {semantic_ref: encoded(semantic), "run.json": encoded(run)}
+           "sources": sources, "artifacts": [], "checks": [], "semantic_ref": semantic_ref}
+    files.update({semantic_ref: encoded(semantic), "run.json": encoded(run)})
     validate_candidate(directory, files)
-    directory.mkdir()
-    checkpoint = directory / "checkpoints/0001"
-    checkpoint.mkdir(parents=True)
-    exclusive(checkpoint / "semantic.json", files[semantic_ref])
-    exclusive(checkpoint / "manifest.json", files["run.json"])
-    exclusive(directory / "run.json", files["run.json"])
+    files["checkpoints/0001/manifest.json"] = files["run.json"]
+    with tempfile.TemporaryDirectory(prefix=".bd-init-", dir=directory.parent) as stage:
+        staged_run = Path(stage) / "run"
+        for name, raw in files.items():
+            path = staged_run / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            exclusive(path, raw)
+        if directory.exists():
+            raise ValueError("new Run destination already exists")
+        staged_run.rename(directory)
     result = Snapshot(directory).summary()
     try:
         result.update(write_view(directory))
@@ -317,9 +340,7 @@ def make_candidate(snapshot, proposal, folder):
         raw = snapshot.validator.capture(origin)
         name = folder + f"/sources/{index:04}.bin"
         files[name] = raw
-        run["sources"].append({"id": key[0], "revision": key[1], "ref": name,
-                               "content_hash": sha(raw), "uses": entry.get("uses", []),
-                               "origin": {"path": str(origin), "filename": origin.name}})
+        run["sources"].append(source_record(*key, origin, raw, name, entry.get("uses", [])))
     bd = deepcopy(proposal["bd"])
     if not isinstance(bd, dict) or set(bd) != {"context_ref", "focus_refs", "next_refs", "change"}:
         raise ValueError("bd proposal requires context_ref/focus_refs/next_refs/change")
@@ -459,7 +480,9 @@ def main(argv=None):
         sub.add_argument("directory", type=Path)
         if name == "init":
             sub.add_argument("--run-id", required=True)
-            sub.add_argument("--context", required=True)
+            commission = sub.add_mutually_exclusive_group(required=True)
+            commission.add_argument("--context")
+            commission.add_argument("--context-file", type=Path, help="保存原委托 UTF-8 文本及其原始字节")
         elif name == "commit":
             sub.add_argument("--proposal", type=Path, required=True)
             sub.add_argument("--expect-run-sha256", required=True)
@@ -469,7 +492,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "init":
-            result = init(args.directory, args.run_id, args.context)
+            result = init(args.directory, args.run_id, args.context, context_file=args.context_file)
         elif args.command == "inspect":
             result = Snapshot(args.directory).summary()
         elif args.command == "commit":

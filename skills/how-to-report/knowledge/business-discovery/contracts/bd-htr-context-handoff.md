@@ -202,6 +202,10 @@ payload: {}
 
 HTR 的 `answer_status`、Worker 的 `supported`、Audit 的 `pass` 都不能直接改写 semantic evidence status。`verified` 仍按现有精确 Check 合同处理；风险接受不等于事实已验证。
 
+回到这次委托，比较原主张与新证据能够解释的范围。若判断要保留、收窄或撤回，让有权更新该主张的人在同一 Run 中记录理由，并在相应修订的 `uses` 连接实际答复、复审或已采用该答复的义务版本。接手的汇报人应能从具体稿件找到这项认识对听众措辞的影响。只有调查材料的阶段，把尚需检验的判断交接清楚即可。
+
+配套的 HTR 安装包可用 `python scripts/report_handoff.py trace RUN --message 消息ID@版本` 查原记录、所据答复、复审和依赖它们的后续同对象版本。已有登记稿时，加 `--report 稿件ID@版本` 核对文件和直接引用；实际段落另以该稿为据。单独使用 BD 时，仍可按这些精确引用与材料位置逐项复核。
+
 ## 8. 合并、版本与唯一权威
 
 继续复用当前 Run、State、Source、semantic、Graph、Task、Artifact 和 Check。BD 的权威认识留在既有 Run/semantic；HTR 的 Communication Context、Audience Model、Message Architecture 和 PLE 资产留在 HTR 原有权威对象中。

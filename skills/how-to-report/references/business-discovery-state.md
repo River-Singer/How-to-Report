@@ -8,13 +8,16 @@ Python 3.10+，标准库，以下路径是已安装包内脚本；RUN、PROPOSAL
 
 ```text
 python <skill>/scripts/discovery_state.py init RUN --run-id ID --context "本次实际目标、范围和约束"
+python <skill>/scripts/discovery_state.py init RUN --run-id ID --context-file 委托原文.txt
 python <skill>/scripts/discovery_state.py inspect RUN
 python <skill>/scripts/discovery_state.py commit RUN --proposal PROPOSAL --expect-run-sha256 HASH --expect-inputs-sha256 HASH
 python <skill>/scripts/discovery_state.py view RUN
 python <skill>/scripts/discovery_state.py export RUN --output OUT
 ```
 
-`init`只建立来源/产物/Check为空的analyze-first Run及一个proposed上下文，不推测实际来源。`inspect`只读返回run_record_sha256、inputs_sha256、semantic_ref和BD接续字段；按实际目标再读取关联原材料。摘要绑定当前Run及validator实际读取的语义、Source、text_ref、Check详情等字节；remote地址仍只是声明，未自动联网。
+两种 `init` 启动方式任选其一。口头或对话中的委托可用 `--context` 直接录入。已有一份专门记录本场委托的 UTF-8 本地文本时，`--context-file` 将全文作为初始上下文，并按原始字节登记为来源 `bd-context-source@1`，供复核转述是否偏离原话。两种方式均建立 proposed 上下文；文件记录的是收到的任务，业务事实仍需查证。
+
+`inspect` 只读返回 run_record_sha256、inputs_sha256、semantic_ref 和 BD 接续字段。摘要绑定当前 Run 及 validator 实际读取的语义、Source、text_ref、Check 详情等字节。remote 地址仍只是声明。
 
 `commit`必须用本次inspect的两个摘要。新来源必须是明确指定的本地普通文件，按原字节快照并保留origin；原件后改不影响快照，不代表origin仍最新。proposal本身是操作者/Skill整理的公开认识变更，不是程序自动生成的判断。读取它不执行其中任何代码。
 
