@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Read-only, proof-carrying review projection for an existing BD Run.
+"""Read-only review of a BD Run, including an optional private feedback draft.
 
 This command displays declared claims, arguments, exact references, method notes,
-verification scopes/dispositions and open obligations. It does not call a model,
-read source bodies into the report, modify a Run, or judge truth/argument quality.
+verification scopes/dispositions and open obligations. A private feedback draft
+can include explicitly selected local text. Neither mode modifies the Run.
 """
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ SCRIPT = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT))
 from discovery_state import Snapshot
 from discovery_graph import key, name, project
+from discovery_feedback import feedback
 
 
 def parse_exact(value: str) -> tuple[str, int]:
@@ -203,13 +204,20 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path, help="现有 BD Run 目录；不会修改")
     parser.add_argument("--ref", action="append", default=[], type=parse_exact,
-                        help="限制到一个或多个精确对象版本，例如 claim-001@2；包含指向该主张的显式调查以及已声明的相关对象")
-    parser.add_argument("--format", choices=("json", "markdown"), default="markdown")
+                        help="论证查看时限制到精确对象；复盘时额外选择纳入底稿的材料版本，例如 finding-001@2")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--format", choices=("json", "markdown"), default="markdown")
+    output.add_argument("--feedback", type=Path, metavar="NEW_PRIVATE.md",
+                        help="另存单次调查复盘草稿到 Run 及 Skill 之外的新文件，终端仅输出创建回执")
     args = parser.parse_args(argv)
     try:
         snapshot = Snapshot(args.run)
-        report = build_report(snapshot, args.ref)
-        rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n" if args.format == "json" else markdown(report)
+        if args.feedback is not None:
+            receipt = feedback(snapshot, args.ref, args.feedback)
+            rendered = json.dumps(receipt, indent=2) + "\n"
+        else:
+            report = build_report(snapshot, args.ref)
+            rendered = json.dumps(report, ensure_ascii=False, indent=2) + "\n" if args.format == "json" else markdown(report)
         sys.stdout.buffer.write(rendered.encode("utf-8"))
         return 0
     except (OSError, ValueError, KeyError, TypeError, UnicodeError) as exc:
