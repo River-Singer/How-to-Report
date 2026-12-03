@@ -312,14 +312,14 @@ def public_question(text):
             or any(unicodedata.category(c) in {"Cc", "Zl", "Zp"} for c in question)
             or re.search(r"[。！？?!](?![”’」』])", question[:-1])):
         raise ValueError(message)
-    # A sentence-ending period separates prose from a following question.
-    # Keep decimals, initials and ordinary abbreviations usable inside questions.
-    for stop in re.finditer(r"(?P<word>[A-Za-z.]*[A-Za-z])?\.\s+(?=\w)", question):
-        word = (stop["word"] or "").lower()
-        if len(word) != 1 and "." not in word and word not in {
-            "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "no", "vs", "etc", "inc", "ltd", "fig", "dept"
-        }:
-            raise ValueError(message)
+    # A period can end a sentence even without a space between writing systems.
+    # Mask ordinary abbreviations before checking likely boundaries; keep text intact.
+    boundary_text = re.sub(
+        r"(?<![a-z])(?:(?:[a-z]\.)+|(?:mr|mrs|ms|dr|prof|sr|jr|no|vs|etc|inc|ltd|fig|dept|sec)\.)",
+        " ", question, flags=re.IGNORECASE | re.ASCII)
+    if re.search(r"\.(?=\s|[\u3400-\u9fff]|(?:who|what|when|where|which|why|how)\b)",
+                 boundary_text, flags=re.IGNORECASE):
+        raise ValueError(message)
     return question
 
 
