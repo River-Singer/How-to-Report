@@ -97,13 +97,19 @@ def run_asset(directory, record):
     return result
 
 
-def plan(brief_path, target_path, target_id, target_revision, previous=None, visited=()):
+def plan(brief_path, target_path, target_id, target_revision, previous=None, visited=(), version_bytes=None):
     brief, brief_ref = read(brief_path, "brief")
     target = asset({"id": target_id, "revision": target_revision}, target_path)
     sources = [asset(row, local(string(row, "path"), Path(brief_ref["path"]).parent))
                for row in rows(brief, "sources")]
     keys = [exact(row) for row in [target, *sources]]
     required(len(keys) == len(set(keys)), "duplicate target/source revision")
+    if version_bytes is None:
+        version_bytes = {}
+    for row in [target, *sources]:
+        identity = exact(row)
+        required(version_bytes.setdefault(identity, row["sha256"]) == row["sha256"],
+                 f"conflicting bytes for the same target/source revision in the plan history: {identity}")
     items = {}
     for row in rows(brief, "items"):
         identity = string(row, "id")
@@ -111,7 +117,7 @@ def plan(brief_path, target_path, target_id, target_revision, previous=None, vis
         items[identity] = {key: string(row, key) for key in ("id", "question", "locator")}
     previous_ref = None
     if previous:
-        prior, previous_ref = verify(previous, visited)
+        prior, previous_ref = verify(previous, visited, version_bytes)
         old = prior["target"]
         required(old["id"] == target_id and old["revision"] <= target_revision,
                  "recheck must use the same target identity and a current revision")
@@ -184,7 +190,7 @@ def findings_rows(run, directory, target, planned, findings, detail_path, source
     return list(results.values())
 
 
-def check(directory, plan_path, first_path, findings_path, visited=()):
+def check(directory, plan_path, first_path, findings_path, visited=(), version_bytes=None):
     directory = local(directory)
     validation = validate_run(directory, changed=())
     required(validation["valid"], "; ".join(validation["errors"]))
@@ -198,7 +204,7 @@ def check(directory, plan_path, first_path, findings_path, visited=()):
              "findings do not match this plan or first-read receipt")
     previous = bound.get("previous")
     renewed = plan(bound["brief"]["path"], target["path"], *exact(target),
-                   previous["path"] if previous else None, visited)
+                   previous["path"] if previous else None, visited, version_bytes)
     required(bound == renewed, "stale plan: target, brief, sources or prior return changed")
     required(first == first_read(directory, first["note"]["path"], first["exposure"]),
              "first-read no longer matches the Run, target, or note")
@@ -211,12 +217,12 @@ def check(directory, plan_path, first_path, findings_path, visited=()):
                     scope="recorded_checks_and_local_file_bytes")
 
 
-def verify(path, visited=()):
+def verify(path, visited=(), version_bytes=None):
     path = local(path)
     required(path not in visited, "cycle in audit return history")
     prior, receipt_ref = read(path, "return")
     rebuilt = check(prior["audit_directory"], prior["plan"]["path"],
-                    prior["first_read"]["path"], prior["findings"]["path"], (*visited, path))
+                    prior["first_read"]["path"], prior["findings"]["path"], (*visited, path), version_bytes)
     required(prior == rebuilt, "stored return differs from current Run or evidence")
     return prior, receipt_ref
 
