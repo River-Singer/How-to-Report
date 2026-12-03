@@ -1,6 +1,8 @@
-# 将 BD 的问题、答复和复审交接给 HTR
+# 从 BD 的问题到 HTR 的汇报判断
 
 用 [report_handoff.py](../scripts/report_handoff.py) 把一项具体调查交给专业分析，再把答复送回原问题。业务判断、义务和修订保存在同一个 Run 的 semantic 中。消息登记为该 Run 的 Artifact。可按 [BD 工作合同](../knowledge/business-discovery/contracts/bd-htr-context-handoff.md)理解角色，按[只读论证复审](../knowledge/business-discovery/tools/discovery-review.md)回看业务判断的证据与变化。
+
+BD 交给 HTR 的可见正文逐项使用疑问句。对同一份试点材料，成本核算可能要问“岗位或合同的哪一笔支出随工时变化了？”，劳动组织可能要问“原经办人的工作里有哪些转到了复核岗？”。HTR 沿两问各自的证据位置核对答案，再判断这些事实合起来支持什么决定。用汇报人的口吻向听众说明有据的判断、限定和未决事项。
 
 ## 发出第一项调查
 
@@ -32,7 +34,7 @@ python scripts/report_handoff.py record RUN --input message.json
   "scope": "A组，本季度，以实际支出计",
   "reply_to": null,
   "payload": {
-    "question": "工时下降后，哪项实际支出发生了变化？",
+    "question": "A组试点前后的总工时怎样变化，哪些变化能追溯到实际支出？",
     "decision_impact": "决定是否将试点收益用于支持全面投资",
     "success_condition": "同一期间和主体的工作量可以追到相应支出",
     "acceptable_evidence": ["试点前后的支出明细、岗位或合同安排"],
@@ -75,4 +77,6 @@ audit 的 pass 和 pass_with_conditions 还须在相同 scope 有覆盖每个 su
 
 同一 Run 中已成功登记的同一 message_id 和相同字节可安全重试。相同 ID 换内容会被拒绝。已有新证据或输入指纹改变时，先重新读取当前 Run，对照前后变化，再生成新消息。跨 Run 交接需要使用实际目标 Run 中已登记的对象和新的调查关系。
 
-重试得到 already_registered 与 historical_registration_only，只证明原消息字节已登记。要对当前输入形成新判断，应使用新基线和新消息 ID。
+对 BD 发出的 challenge 和 review，`check`、`record` 的返回值 `questions` 是可直接交给 HTR 的提问正文。无新增问题的复审返回空数组。源位置、已有解答、处置和未决状态按同一信封及精确引用取用。HTR 给 BD 的专业答复仍按 answer 的事实性质、范围和依据保存。
+
+重试得到 already_registered 与 historical_registration_only 时，问题属于已登记的历史版本。旧信封含陈述式问题时返回空问题数组和 `question_status: author_question_needed`。保留旧字节，作者重拟本场问题后用新基线和新消息 ID 交接。程序核对书写形式和引用，专业维度是否充分、问题是否预设答案，由作者结合来源与实际决定审视。

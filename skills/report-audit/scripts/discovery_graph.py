@@ -7,6 +7,7 @@ from __future__ import annotations
 from collections import deque
 from html import escape
 import json
+import re
 import unicodedata
 from urllib.parse import quote
 
@@ -301,6 +302,27 @@ def body(node, domain="semantic"):
     return node.get("text", "正文定位：" + node.get("text_ref", ""))
 
 
+def public_question(text):
+    """Check one explicitly authored question's form. Its premises need a reader."""
+    message = "expected one written question ending in ? or ？"
+    if not isinstance(text, str):
+        raise ValueError(message)
+    question = text.strip()
+    if (not question.endswith(("?", "？")) or not any(c.isalpha() for c in question)
+            or any(unicodedata.category(c) in {"Cc", "Zl", "Zp"} for c in question)
+            or re.search(r"[。！？?!](?![”’」』])", question[:-1])):
+        raise ValueError(message)
+    # A period can end a sentence even without a space between writing systems.
+    # Mask ordinary abbreviations before checking likely boundaries; keep text intact.
+    boundary_text = re.sub(
+        r"(?<![a-z])(?:(?:[a-z]\.)+|(?:mr|mrs|ms|dr|prof|sr|jr|no|vs|etc|inc|ltd|fig|dept|sec)\.)",
+        " ", question, flags=re.IGNORECASE | re.ASCII)
+    if re.search(r"\.(?=\s|[\u3400-\u9fff]|(?:who|what|when|where|which|why|how)\b)",
+                 boundary_text, flags=re.IGNORECASE):
+        raise ValueError(message)
+    return question
+
+
 def route_projection(graph):
     """Project an explicitly authored inquiry route; never infer one from facts.
 
@@ -344,11 +366,12 @@ def mermaid(graph, route=False):
         text = body(node, domain)
         if route:
             lines.append(f'  %% {ids[identity]}: {mermaid_text(name(identity))}')
-        caption = text[:140] if route else text[:140] + chr(10) + meaning(node, domain) + chr(10) + name(identity)
+        caption = text.strip() if route else text[:140] + chr(10) + meaning(node, domain) + chr(10) + name(identity)
         lines.append(f'  {ids[identity]}["{mermaid_text(caption)}"]')
     for source, target, relation, kind in graph["edges"]:
         arrow = "-.->" if kind == "dependency" else "-->"
-        lines.append(f'  {ids[source]} {arrow}|"{mermaid_text(relation)}"| {ids[target]}')
+        edge_label = "" if route else f'|"{mermaid_text(relation)}"|'
+        lines.append(f'  {ids[source]} {arrow}{edge_label} {ids[target]}')
     return "\n".join(lines) + "\n"
 
 
@@ -412,59 +435,67 @@ def layout(graph, node_height=170):
         row_y[row] = y
         offset = (columns - len(rows[row])) * 180
         for index, k in enumerate(rows[row]): positions[k] = (30 + offset + index * 360, y)
-        y += node_height + max(80, crossings[row] * 30 + 30)
+        row_height = max(node_height[k] for k in rows[row]) if isinstance(node_height, dict) else node_height
+        y += row_height + max(80, crossings[row] * 30 + 30)
     long_edges = [e for e in edges if levels[e[1]] != levels[e[0]] + 1]
     width = columns * 360 + 20 + len(long_edges) * 90
     return positions, levels, max(400, width), max(100, y), row_y
 
 
-def svg(graph, prefix="overview", route=False, detail_ids=None):
+def svg(graph, prefix="overview", route=False):
     nodes, edges = graph["objects"], graph["edges"]
-    node_height = 110 if route else 170
-    positions, levels, width, height, _ = layout(graph, node_height)
+    route_rows = {k: wrap_label(n["text"].strip(), 36) for k, n in nodes.items()} if route else {}
+    heights = {k: max(76, 32 + 20 * len(route_rows[k])) if route else 170 for k in nodes}
+    positions, levels, width, height, _ = layout(graph, heights)
+    row_heights = {}
+    for identity, level in levels.items():
+        row_heights[level] = max(heights[identity], row_heights.get(level, 0))
     if not nodes:
         width = 720
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img">',
-             '<title>' + ('BD 分析路线；箭头为已声明的认识依赖，不自动执行或证明结论' if route else
+             '<title>' + ('BD 问题关系图' if route else
                          'BD 完整关系图；实线为声明关系，虚线为版本输入，不表示证明通过') + '</title>',
              f'<defs><marker id="{prefix}-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#65758b"/></marker></defs>',
              '<rect width="100%" height="100%" fill="#f8fafc"/>',
              '<g font-family="system-ui,Segoe UI,Microsoft YaHei,sans-serif" font-size="12">']
     if not nodes:
-        parts.append('<text x="24" y="48" fill="#475569">尚未声明分析路线；请在底稿中明确分析活动及其认识依赖。</text>' if route else
+        parts.append('<text x="24" y="48" fill="#475569">问题图待补写</text>' if route else
                      '<text x="24" y="48" fill="#475569">未声明 BD 调查前沿。</text>')
     tracks, outer = {}, 0
     right = max((x + 330 for x, _ in positions.values()), default=350) + 25
     for index, (a, b, relation, kind) in enumerate(edges):
         x1, y1 = positions[a]; x2, y2 = positions[b]
+        node_height = heights[a]
+        row_bottom = y1 + row_heights[levels[a]]
         if levels[b] == levels[a] + 1:
             row = levels[a]; track = tracks.get(row, 0); tracks[row] = track + 1
-            middle = y1 + node_height + 22 + track * 30
+            middle = row_bottom + 22 + track * 30
             d = f'M{x1+160},{y1+node_height} V{middle} H{x2+160} V{y2}'
             tx, ty = (x1+x2)/2+160, middle-6
         else:
             side = right + outer * 90; outer += 1
             # Route long/cyclic edges via row gaps, outside all intervening nodes.
-            d = f'M{x1+160},{y1+node_height} V{y1+node_height+12} H{side} V{y2-12} H{x2+160} V{y2}'
+            d = f'M{x1+160},{y1+node_height} V{row_bottom+12} H{side} V{y2-12} H{x2+160} V{y2}'
             tx, ty = side, (y1+y2)/2+node_height/2
         dash = ' stroke-dasharray="4 4"' if kind == "dependency" else ""
         parts += [f'<path d="{d}" fill="none" stroke="#65758b"{dash} marker-end="url(#{prefix}-arrow)"/>']
+        if route:
+            continue
         caption = wrap_label(relation, 22)[:2]
         parts.append(f'<rect x="{tx-70}" y="{ty-13}" width="140" height="{len(caption)*15+2}" fill="#f8fafc"/>')
         for line, content in enumerate(caption):
             parts.append(f'<text x="{tx}" y="{ty+line*15}" text-anchor="middle" fill="#334155">{xml_text(content)}</text>')
     for index, (identity, node) in enumerate(nodes.items()):
         x, y = positions[identity]
+        node_height = heights[identity]
         domain = graph["domains"][identity]
         title = label(identity, node, domain)
         content = body(node, domain)
-        rows = wrap_label(content, 36 if route else 42)
-        tooltip = xml_text(title + "\n" + content)
-        if detail_ids and identity in detail_ids:
-            parts.append(f'<a href="discovery.html#{detail_ids[identity]}">')
+        rows = route_rows[identity] if route else wrap_label(content, 42)
+        tooltip = xml_text(name(identity) + "\n" + content if route else title + "\n" + content)
         parts += [f'<g id="{prefix}-n{index}"><title>{tooltip}</title>',
                   f'<rect x="{x}" y="{y}" width="320" height="{node_height}" rx="8" fill="#fff" stroke="#64748b"/>']
-        limit = 3 if route else 5
+        limit = len(rows) if route else 5
         for row, text in enumerate(rows[:limit]):
             if row == limit - 1 and len(rows) > limit: text = text[:17 if route else 19] + "…"
             anchor = f'x="{x+160}" text-anchor="middle"' if route else f'x="{x+12}"'
@@ -476,8 +507,6 @@ def svg(graph, prefix="overview", route=False, detail_ids=None):
             if len(short_id) > 44: short_id = short_id[:41] + "…"
             parts.append(f'<text x="{x+12}" y="{y+156}" fill="#64748b" font-size="10">{xml_text(short_id)}</text>')
         parts.append('</g>')
-        if detail_ids and identity in detail_ids:
-            parts.append('</a>')
     parts += ['</g></svg>']
     return "\n".join(parts)
 
@@ -486,22 +515,42 @@ def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None
     graph = project(run, semantic, objects)
     overview = route_projection(graph)
     detail_ids = {identity: f"record-{index}" for index, identity in enumerate(graph["objects"])}
-    mmd, drawing = mermaid(overview, route=True), svg(overview, route=True, detail_ids=detail_ids)
-    full_mmd, full_drawing = mermaid(graph), svg(graph, "full")
+    missing = []
+    for identity, step in overview["objects"].items():
+        try:
+            public_question(step.get("text"))
+        except ValueError:
+            missing.append({"id": identity[0], "revision": identity[1]})
+    if missing:
+        # Publishing the surviving labels alone would silently change the inquiry.
+        overview = {"objects": {}, "roots": [], "domains": {}, "edges": []}
+    count = len(overview["objects"])
+    status = {"status": "ready" if count else "needs_questions", "missing": missing, "count": count}
     metadata = {"run_id": run["run_id"], "run_sha256": run_hash, "semantic_sha256": semantic_hash,
                 "semantic_ref": run.get("semantic_ref"), "checkpoint": semantic.get("bd", {}).get("checkpoint")}
-    mmd = f"%% Run SHA-256: {run_hash}; semantic SHA-256: {semantic_hash}; checkpoint: {metadata['checkpoint']}\n" + mmd
+    mmd = mermaid(overview, route=True)
+    drawing = svg(overview, route=True)
     drawing = drawing.replace('>', '><metadata>' + xml_text(json.dumps(metadata, ensure_ascii=False)) + '</metadata>', 1)
-    intro = "分析路线展示当前要形成哪些认识，以及前置、并行、汇合和返回关系；由分析者明确记录，不自动执行。"
-    projection_note = "各环节的目的、方法、所得及依据在同一份底稿中。事实、条件、反证、未知与论证完整保留，可展开查阅；路线不等于结论已经成立。"
-    route_note = "" if overview["objects"] else "尚未声明分析路线；事实与论证记录不会被自动改画成分析步骤。"
-    if route_note:
-        mmd = "%% " + route_note + "\n" + mmd
-    lines = ["# BD 分析路线与底稿", "", intro, "", projection_note, "", route_note, "",
-             "```mermaid", mmd.rstrip(), "```", "", "离线图见 discovery.svg / discovery.html。", "",
-             "<details><summary>版本与来源</summary>", "", "```json", json.dumps(metadata, ensure_ascii=False, indent=2),
-             "```", "", "</details>", "", "<details><summary>完整关系与版本依赖图</summary>", "",
-             "```mermaid", full_mmd.rstrip(), "```", "", "</details>", "", "## 分析底稿", ""]
+    stamp = f"%% Run SHA-256: {run_hash}; semantic SHA-256: {semantic_hash}; checkpoint: {metadata['checkpoint']}\n"
+    if not count:
+        stamp += "%% 问题图待补写\n"
+    mmd = stamp + mmd
+    questions = [escape(n["text"].strip()) for n in overview["objects"].values()]
+    listing = "<ul>" + "".join("<li>" + q + "</li>" for q in questions) + "</ul>" if count else "<p>问题图待补写</p>"
+    source = escape(json.dumps(metadata, ensure_ascii=False, indent=2))
+    provenance = "<details><summary>版本与来源</summary><pre>" + source + "</pre></details>"
+    markdown = "\n".join(["# BD 问题图", "", "```mermaid", mmd.rstrip(), "```", "", listing, "", provenance, ""])
+    html_head = ('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>BD 问题图</title>'
+                 '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                 '<style>body{font:15px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;margin:24px;color:#17243b}'
+                 '.graph{overflow:auto}.graph svg{display:block;width:auto;max-width:100%;height:auto}'
+                 '.scale-switch:checked~.graph svg{max-width:none}pre{white-space:pre-wrap;overflow-wrap:anywhere}'
+                 'summary{cursor:pointer}</style>')
+    public_html = (html_head + '<h1>BD 问题图</h1><section><input class="scale-switch" type="checkbox" id="native-size">'
+                   '<label for="native-size">原尺寸查看（可滚动）</label><div class="graph">' + drawing +
+                   '</div></section>' + listing + provenance + '</html>')
+    full_mmd, full_drawing = mermaid(graph), svg(graph, "full")
+    lines = ["# BD 分析底稿", "", provenance, "", "```mermaid", full_mmd.rstrip(), "```", ""]
     details = []
 
     def referenced(title, refs):
@@ -566,17 +615,10 @@ def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None
     lines += ["## 认识修订记录", "", "<pre>" + escape(history_text) + "</pre>", ""]
     if not graph["objects"]:
         lines += ["未声明BD调查前沿；未按最大版本或目录猜测当前认识。", ""]
-    html = ('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>BD 分析路线与底稿</title>'
-            '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<style>body{font:15px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;margin:24px;color:#17243b} .graph{overflow:auto;border:1px solid #ccd4df} '
-            '.graph svg{display:block;width:auto;max-width:100%;height:auto}.scale-switch:checked~.graph svg{max-width:none}'
-            'pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f6f8;padding:12px}summary{font-weight:600;cursor:pointer}details{margin:16px 0}</style>'
-            '<h1>BD 分析路线</h1><p>' + intro + '</p><p>' + projection_note + '</p><p>' + route_note + '</p>'
-            '<section><input class="scale-switch" type="checkbox" id="native-size"><label for="native-size">原尺寸查看（可滚动）</label>'
-            '<div class="graph">' + drawing + '</div></section>'
-            '<details><summary>版本与来源</summary><pre>' + escape(json.dumps(metadata, ensure_ascii=False, indent=2)) + '</pre></details>'
-            '<details><summary>完整关系与版本依赖图</summary><div class="graph">' + full_drawing + '</div></details>'
-            '<h2>精确对象与依据</h2>' + ''.join(details) +
-            '<h2>认识修订记录</h2><pre>' + escape(history_text) + '</pre></html>')
-    return {"discovery.md": "\n".join(lines).encode("utf-8"), "discovery.mmd": mmd.encode("utf-8"),
-            "discovery.svg": drawing.encode("utf-8"), "discovery.html": html.encode("utf-8")}
+    ledger_html = (html_head.replace("BD 问题图", "BD 分析底稿") + '<h1>BD 分析底稿</h1>' + provenance +
+                   '<details><summary>完整关系与版本依赖图</summary><div class="graph">' + full_drawing + '</div></details>' +
+                   '<h2>精确对象与依据</h2>' + ''.join(details) +
+                   '<h2>认识修订记录</h2><pre>' + escape(history_text) + '</pre></html>')
+    documents = {"discovery.md": markdown, "discovery.mmd": mmd, "discovery.svg": drawing, "discovery.html": public_html,
+                 "discovery-ledger.md": "\n".join(lines), "discovery-ledger.html": ledger_html}
+    return {name: value.encode("utf-8") for name, value in documents.items()}, status

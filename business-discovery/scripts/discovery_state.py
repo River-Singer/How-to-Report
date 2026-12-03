@@ -17,7 +17,7 @@ sys.path.insert(0, str(SCRIPT))
 from validate_run import REMOTE_SCHEMES, unique_keys
 from write_boundary import require_external_write
 from run_store import LOCK, ObservedValidator, encoded, exclusive, no_links, sha
-from discovery_graph import render_outputs
+from discovery_graph import public_question, render_outputs
 
 PACKAGE = SCRIPT.parent
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -192,10 +192,14 @@ def history(snapshot):
     return result
 
 
-def views(snapshot):
+def rendered_snapshot(snapshot):
     digest = sha(snapshot.validator.observed[snapshot.semantic_path]) if snapshot.semantic_path else None
     objects = {identity: record for identity, (record, _) in snapshot.validator.objects.items()}
     return render_outputs(snapshot.run, snapshot.semantic, sha(snapshot.raw), digest, history(snapshot), objects)
+
+
+def views(snapshot):
+    return rendered_snapshot(snapshot)[0]
 
 
 def render(snapshot):
@@ -205,7 +209,7 @@ def render(snapshot):
 def write_view(directory):
     directory = destination(directory)
     snapshot = Snapshot(directory)
-    outputs = views(snapshot)  # Layout outside the short writer lock.
+    outputs, status = rendered_snapshot(snapshot)  # Layout outside the short writer lock.
     paths = {name: destination(directory / name) for name in outputs}
     for name, path in paths.items():
         if snapshot.run.get("notes_ref") == name or path.resolve() in snapshot.validator.observed:
@@ -224,7 +228,9 @@ def write_view(directory):
         snapshot.validator.stable()
         for source, target in temporary:
             os.replace(source, target)
-        return {"view": str(paths["discovery.md"]), "views": {n: str(p) for n, p in paths.items()},
+        return {"view": str(paths["discovery.md"]), "question_output": status,
+                "views": {n: str(p) for n, p in paths.items() if n.startswith("discovery.")},
+                "working_papers": {n: str(p) for n, p in paths.items() if n.startswith("discovery-ledger.")},
                 "semantic_ref": snapshot.run.get("semantic_ref")}
     finally:
         for path, _ in temporary:
@@ -290,6 +296,11 @@ def make_candidate(snapshot, proposal, folder):
         revisions = [n["revision"] for n in sem["nodes"] if n["id"] == key[0]]
         if key[1] != (max(revisions) + 1 if revisions else 1):
             raise ValueError("node revision must append the next immutable version")
+        if node.get("kind") == "analysis_step":
+            try:
+                public_question(node.get("text"))
+            except ValueError as exc:
+                raise ValueError(f"analysis_step {key[0]}@{key[1]}: {exc}") from exc
         sem["nodes"].append(deepcopy(node))
         added.append({"id": key[0], "revision": key[1]})
     files = {}

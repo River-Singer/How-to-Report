@@ -55,7 +55,7 @@ python <skill>/scripts/discovery_state.py export RUN --output OUT
 
 - 发布前失败：旧指针有效；保留孤立目录供检查，后续重试使用新unique-id，不能把孤立目录当当前。
 - 发布后阅读视图失败：新认识不回退，结果含view_pending；再次`inspect`确认，再`view`重建。
-- `view`派生`discovery.md`、`discovery.mmd`、`discovery.svg`、`discovery.html`，图与底稿同源。任一输出被notes_ref/Source/Artifact/text_ref等注册读取后均拒绝覆盖，并在任何视图替换前整体检查；应保留明确产物版本。手改视图不反写语义。
+- `view` 派生公开问题视图 `discovery.md/.mmd/.svg/.html` 和工作底稿 `discovery-ledger.md/.html`。发布前读取 `question_output.status`；`ready` 表示所选问题图能够按声明投影，`needs_questions` 时回查 `missing` 及当前入口，再追加问题和引用版本。已注册的派生输出受写保护，手改视图不会更新 Run。
 - 冲突/过期：重新inspect、比较实际变更并重整proposal，不强行刷新摘要让旧proposal覆盖新事实。
 
 这是合作写入约定，不是防任意外部进程改文件或断电全持久性的数据库事务；也没有跨作者/Controller的全局事务。
