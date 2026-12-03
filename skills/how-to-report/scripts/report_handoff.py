@@ -420,7 +420,53 @@ def semantic_followups(message):
             yield consumer, {"earlier_subject_refs": [ref(k) for k in earlier], "uses_path": [ref(k) for k in path]}
 
 
-def trace(directory, selected_message, selected_report):
+def trace_report_pages(snapshot, entry, build_dir, original, followups, answer, answers, reviews):
+    from presentation_page_trace import trace_page_sources
+
+    path = owned_locator(snapshot.directory, entry["ref"])
+    raw = snapshot.validator.observed.get(path)
+    require(raw and entry.get("content_hash") == sha(raw), "report has no pinned local artifact bytes")
+    # The same source file can supply several distinct observations. Keep the
+    # handoff's locators so an exact file version never implies the same passage.
+    evidence = []
+    for item in [answer, *reviews]:
+        message_ref = ref((item.id, 1))
+        evidence.append({"role": item.kind, "target_ref": message_ref})
+        # The envelope lists sources for the whole message. Even when the
+        # selected review covers fewer obligations, preserve that scope.
+        evidence.extend({"role": item.kind + "_source", "message_ref": message_ref, "target_ref": use}
+                        for use in item.value["source_refs"])
+    for row in answers:
+        evidence.extend({"role": "answer_evidence", "obligation_ref": row["obligation_ref"], "target_ref": use}
+                        for use in row["evidence_refs"])
+    payload = answer.value["payload"]
+    for role, uses in (("method_input", payload["method_execution"]["input_refs"]),
+                       ("counterevidence", payload["disconfirming_refs"])):
+        evidence.extend({"role": role, "target_ref": use} for use in uses)
+    refs = {exact_subject(row["target_ref"]) for row in evidence}
+    try:
+        observed = trace_page_sources(path, build_dir, snapshot.directory, [ref(k) for k in sorted(original)],
+                                      [ref(k) for k in sorted(followups)], evidence_refs=[ref(k) for k in sorted(refs)])
+    except (KeyError, TypeError, IndexError) as exc:
+        raise ValueError(f"invalid presentation build evidence: {exc}") from exc
+    require(observed["artifact_sha256"] == entry["content_hash"], "build differs from the registered report bytes")
+    locations = {}
+    for index, row in enumerate(evidence):
+        target = row["target_ref"]
+        if "locator" in target:
+            locations.setdefault(exact_subject(target), []).append((index, target["locator"]))
+    for use in observed["usages"]:
+        candidates = locations.get(exact_subject(use["target_ref"]), [])
+        if candidates:
+            matches = [index for index, locator in candidates if locator == use.get("locator")]
+            status = "same_locator_text" if matches else "different_locator_text"
+            use["handoff_location"] = {"status": status if "locator" in use else "page_locator_unreported",
+                                       "matching_evidence_indices": matches}
+    return {**observed, "handoff_evidence": evidence}
+
+
+def trace(directory, selected_message, selected_report, build_dir=None):
+    require(build_dir is None or selected_report is not None, "--build-dir requires an exact --report ID@REV")
     snapshot = Snapshot(directory)
     validator = snapshot.validator
     message = recorded_message(snapshot, selected_message)
@@ -478,7 +524,17 @@ def trace(directory, selected_message, selected_report):
                 matches.append({"target": use, "relation": match})
         result["report"] = {"ref": ref(selected_report), "artifact_locator": entry["ref"],
                             "direct_subject_uses": matches}
+        if build_dir is not None:
+            result["report"]["page_trace"] = trace_report_pages(
+                snapshot, entry, build_dir, original, followups, answer, result["answers"],
+                [item for item in messages if item.kind == "review"])
+            result["report"]["content_hash"] = entry["content_hash"]
+            result["report"]["registered_origin"] = entry.get("origin")
     result["coverage"] = "registered replies, explicit semantic uses and direct report dependencies; wording and business outcomes unassessed"
+    if build_dir is not None:
+        result["coverage"] = ("registered replies, explicit semantic uses, direct report dependencies and "
+                              "message bindings observed in the selected build; unbound wording, interpretation "
+                              "and business outcomes unassessed")
     validator.stable()
     return result
 
@@ -492,6 +548,7 @@ def main(argv=None):
     trace_cmd.add_argument("run", type=Path)
     trace_cmd.add_argument("--message", type=parse_changed, required=True, metavar="ID@REV")
     trace_cmd.add_argument("--report", type=parse_changed, metavar="ID@REV")
+    trace_cmd.add_argument("--build-dir", type=Path, help="verify page bindings against the selected registered PPTX")
     for name in ("baseline", "check", "record"):
         sub = commands.add_parser(name)
         sub.add_argument("run", type=Path)
@@ -502,7 +559,7 @@ def main(argv=None):
         if args.command == "contract":
             result = example(args.type) if args.type else {"protocol": PROTOCOL, "types": TYPES}
         elif args.command == "trace":
-            result = trace(args.run, args.message, args.report)
+            result = trace(args.run, args.message, args.report, args.build_dir)
         elif args.command == "baseline":
             snapshot = Snapshot(args.run)
             result = {"run_id": snapshot.run["run_id"], "baseline": baseline(snapshot)}

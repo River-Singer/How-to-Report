@@ -573,10 +573,8 @@ def mandate_section(graph, review, detail_ids):
     return "".join(parts) + "</tbody></table></section>"
 
 
-def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None):
-    graph = project(run, semantic, objects)
+def publishable_route(graph):
     overview = route_projection(graph)
-    detail_ids = {identity: f"record-{index}" for index, identity in enumerate(graph["objects"])}
     missing = []
     for identity, step in overview["objects"].items():
         try:
@@ -587,7 +585,14 @@ def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None
         # Publishing the surviving labels alone would silently change the inquiry.
         overview = {"objects": {}, "roots": [], "domains": {}, "edges": []}
     count = len(overview["objects"])
-    status = {"status": "ready" if count else "needs_questions", "missing": missing, "count": count}
+    return overview, {"status": "ready" if count else "needs_questions", "missing": missing, "count": count}
+
+
+def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None):
+    graph = project(run, semantic, objects)
+    overview, status = publishable_route(graph)
+    count = status["count"]
+    detail_ids = {identity: f"record-{index}" for index, identity in enumerate(graph["objects"])}
     metadata = {"run_id": run["run_id"], "run_sha256": run_hash, "semantic_sha256": semantic_hash,
                 "semantic_ref": run.get("semantic_ref"), "checkpoint": semantic.get("bd", {}).get("checkpoint")}
     mmd = mermaid(overview, route=True)

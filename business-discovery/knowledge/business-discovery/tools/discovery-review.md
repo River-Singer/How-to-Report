@@ -2,11 +2,11 @@
 
 该工具把现有 Run 中已记录的 Claim、Argument、Proof Obligation、Finding/Hypothesis/Unknown、Source/Artifact、精确 Check、核验范围和冲突处置投影成可读报告，便于检查结论究竟依据什么、哪些条件/范围被记录、还有哪些问题未解决。
 
-它不调用模型、不生成新推理、不读取并内联来源正文、不修改 Run、不评定事实真伪或业务准备度。报告中的 `review_prompts` 只是记录完整性提示，不是审计结论。
+论证查看仅列来源定位。工具不调用模型、不生成新推理、不修改 Run、不评定事实真伪或业务准备度。报告中的 `review_prompts` 只是记录完整性提示，不是审计结论。
 
 ## 命令
 
-在已安装 Skill 的实际目录执行，`RUN` 必须替换为当前有效 Run：
+在独立 Business Discovery 或 How-to-Report 安装目录执行。将 `<SKILL>` 换为该目录，`<RUN>` 换为本次调查的 Run 目录。
 
 ```bash
 python <SKILL>/scripts/discovery_review.py <RUN>
@@ -30,3 +30,16 @@ python <SKILL>/scripts/discovery_review.py <RUN> --ref claim-001@2 --ref obligat
 - 每项核验都绑定被查版本，历史修订保留自己的状态和依据。报告并列历史修订时，读者可以依据检查点与精确引用辨认实际采用的版本。
 
 Run 和输入文件在读取期间若发生变化，现有 Snapshot 稳定性检查会报错；重新 inspect 后再执行。该工具只读，不改变任何 State、Source、Checkpoint 或选择状态。
+
+## 为一轮调查生成私有复盘底稿
+
+在调用者已有权限的本地目录另存一个新 Markdown 文件。终端成功回执给出 Run、登记输入与初始草稿指纹。生成后直接在底稿内署名、补写观察和解释，并保留不足之处。新输出须在 Run 和安装包之外，已有文件会被保留。
+
+```bash
+python <SKILL>/scripts/discovery_review.py <RUN> --feedback <PRIVATE>/feedback.md
+python <SKILL>/scripts/discovery_review.py <RUN> --feedback <PRIVATE>/feedback-with-reply.md --ref reply@1
+```
+
+该模式以本次校验过的当前 Run 和 semantic 登记版本为范围，含委托各版、调查义务的问句和答复引用、判断的前后文本及理由、本版问题图的连线、焦点和待办。历史以当前索引实际保留的版本为限。对来源或产物默认只列精确版本和登记位置。可明选源、产物或语义对象作为补充材料；明选的 Run 内完整本地 UTF-8 纯文本在 128 KiB 内可全文写入底稿。带片段定位的文件、二进制、大文件、外部或远程正文及 `text_ref` 只保留定位。登记答复也可能来自工作人员，发言人、实际展示、用户态度及改判原因须据原始资料逐项辨认。
+
+作者按[单次调查复盘与演进](../evaluation/feedback-and-evolution.md)从观察写到诊断、改进与回归候选、置信及限制。初始草稿指纹仅对应生成时字节；后续作者补写可另存版本。

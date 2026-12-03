@@ -45,7 +45,7 @@ python -B "<HTR包绝对路径>/scripts/report_engine.py" build --input author.j
 
 BD 面向用户与 HTR 的业务输出一律用完整的专业疑问句。首次形成局部路线、重要依赖变化及阶段交付时展示问题图，各专业分支按实际认识依赖汇合。明确要求 `question_only` 时只给本轮需对方回答的疑问句。HTR 从本次委托回读问题图的终点，按底稿取得已核答案、异议和适用条件，以汇报人身份向听众作答。委托改变时重看旧问题的用途，反证动摇前提时追到汇报中受影响的那句话，依新依据改写或撤回。
 
-复审具体判断时，用 `scripts/discovery_review.py RUN --ref 主张ID@版本` 读取论据、质疑与未决事项。同一 Run 可登记挑战、工单、答复、复审和审计记录。核对一份已登记的答复被哪版判断采用，运行 `python scripts/report_handoff.py trace RUN --message handoff-<id>@1`，将参数替换为实际答复的精确引用；检查指定稿件时追加 `--report report@2` 并换成其实际版本。按引用回读受影响的原句。[BD 与 HTR 交接操作](references/bd-htr-handoff.md)
+复审具体判断时，用 `scripts/discovery_review.py RUN --ref 主张ID@版本` 读取论据、质疑与未决事项。同一 Run 可登记挑战、工单、答复、复审和审计记录。核对一份已登记的答复被哪版判断采用，运行 `python scripts/report_handoff.py trace RUN --message handoff-<id>@1`，将参数替换为实际答复的精确引用。检查指定稿件时追加 `--report report@2` 并换成其实际版本。已登记的 PPTX 有对应的计算构建目录时，再加 `--build-dir built`，逐页定位仍使用原判断或已采用修订的文字，回读措辞和限定。[BD 与 HTR 交接操作](references/bd-htr-handoff.md)
 
 ## 从业务认识接入生成与修订
 

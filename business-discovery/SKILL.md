@@ -41,4 +41,4 @@ description: 从委托和实际工作出发，运用哲学与专业知识调查�
 
 HTR据此组织面向受众的论证与表达，不能提高原结论强度；发现新缺口则回到受影响的BD认识。用户允许的探索稿可先行，未决只限制依赖它的主张。实际独立审计按其自身入口开展，BD自评不替代独立结果。没有相邻Skill或独立能力时如实说明，不虚构已完成接入。
 
-反馈按[知识责任与维护](knowledge/business-discovery/methods/knowledge-maintenance.md)与[反馈演进](knowledge/business-discovery/evaluation/feedback-and-evolution.md)定位失效处。当前业务修订留在本次Run，通用知识由明确维护工作版本化更新，不自动收编私有材料或积累场景处方。
+需要回看本次调查时，按[单次调查复盘](knowledge/business-discovery/evaluation/feedback-and-evolution.md)从委托、问答、纠正和改判撰写私有 Feedback MD。当前业务修订留在本次 Run，跨案例的改进候选按[知识责任与维护](knowledge/business-discovery/methods/knowledge-maintenance.md)另行审核。
