@@ -90,6 +90,7 @@ audit 的 pass 和 pass_with_conditions 还须在相同 scope 有覆盖每个 su
 ~~~text
 python scripts/report_handoff.py trace RUN --message handoff-answer-01@1
 python scripts/report_handoff.py trace RUN --message handoff-review-01@1 --report report@2
+python scripts/report_handoff.py trace RUN --message handoff-review-01@1 --report report@2 --build-dir built
 ~~~
 
 替换成该 Run 实际登记的 ID 和版本。对照 `original_records` 的原文或定位、`answers` 各条结论及来源。结合 `answer_context` 阅读整封答复的方法前提、假设、异议、限制与未知，再核对 `answer_disconfirming_refs` 的反面材料。`reviews` 保留复审对各项义务的处置、指出的过度主张、追问和下一步。按答复查时纳入直接回复它的已登记复审；按复审查时，返回该复审涵盖的答复条目，整封答复共用的限定及反面材料仍按原范围呈现。
@@ -97,3 +98,11 @@ python scripts/report_handoff.py trace RUN --message handoff-review-01@1 --repor
 `followups` 列出同一主张或义务的后续版本。每一版只列一次；其 `adoptions` 按消息保留通往所选答复或复审的 `uses_path` 和对应的原判断版本。阅读作者记录的原文、适用范围和修订理由，判断证据是否支持保留、收窄或撤回。`followups` 为空只说明登记资料中没有查到这样的依赖链。独立成立的新主张、没有明确引用的处理和历史上漏记的采用，需要按材料另行核实。
 
 指定汇报版本后，`report.artifact_locator` 定位该文件。`direct_subject_uses` 区分其直接引用的是原版本、可追到答复的修订，还是同一对象的其他版本。它为空时可核该稿引用的中间产物，再查看实际稿件。打开文件核对对应段落或页面中的措辞、期间和限定。文件级采用、某页实际讲了什么、听众怎样使用这项认识，各有不同的证据。
+
+对由包内引擎计算构建并登记的 PPTX，将 `built` 换成该版的构建目录。另需保留导出时生成的 `.final-binding.json` 对象绑定文件。命令按 Run 中该修订保存的 PPTX 字节核验导出回执、对象绑定和内容诊断。即使原交付位置后来换了文件，查询仍以 Run 的快照为据。回执错版或字节变化时，命令报错。
+
+`report.page_trace.pages` 列出本稿各页及其绑定覆盖情况。`usages` 按页和节点给出编译器记录的全文、来源角色和精确引用。能定位到 PPTX 的原生文字对象时，`pptx_wording` 同时给出从成品取出的原文和比对结果。对象地址或原生文字无法确认时，该项保留相应状态。
+
+核对旧判断时，先看目标版本属于原判断、可追到答复的后续修订，还是同一对象的其他版本，再看该节点把它当作正文主张还是证据。直接引用答复、复审或它们所据来源的节点也可定位。`handoff_evidence` 保留答复和复审使用的来源位置。一页引用了同版台账，仍须比较双方的行号、期间及具体措辞。没有消息绑定的页面要打开原稿阅读，空结果无法排除未绑定的转述。听众如何理解及其业务效果须另行取证。
+
+在同一来源版本上，`handoff_location` 标出页上的定位文本与交接记录相同、写法不同或页面未给定位。文本相同时，`matching_evidence_indices` 指向 `handoff_evidence` 中相应条目的下标（从 0 起）。`answer_source` 和 `review_source` 是整封消息列举的来源；具体哪条义务的答复采用了该处材料，要看带 `obligation_ref` 的 `answer_evidence`。即使定位写法相同，作者仍须核对页面是否忠实转述了原材料。

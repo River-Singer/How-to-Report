@@ -92,6 +92,29 @@ def bound_report(files, root, receipt, field, name, hashes):
     return data
 
 
+def verified_build(files, root, pptx, *, author_path=None, final_binding=None):
+    _, author = files.json(root / "inputs/presentation.project.json")
+    identity = {"project_id": author["project_id"], "document_revision": author["revision"],
+                "document_hash": document_hash(author)}
+    if author_path and document_hash(files.json(author_path)[1]) != identity["document_hash"]:
+        raise ValueError("current author differs from the frozen author document; rebuild with the current version")
+    proof = validate_provenance(identity, pptx, root, final_binding=final_binding)
+    hashes = {f["path"]: f["sha256"] for f in proof["files"]}
+    receipt_path, receipt = files.json(root / "engine-receipt.json")
+    if sha(files.reader.observed[receipt_path]) != hashes[str(receipt_path)]:
+        raise ValueError("compiler receipt changed during inspection")
+    return author, identity, proof, receipt, hashes
+
+
+def bound_diagnostics(files, root, receipt, author, hashes):
+    diag = bound_report(files, root, receipt, "content_diagnostics", "content-diagnostics.json", hashes)
+    if diag is not None and (diag.get("input_sha256") != receipt["input_sha256"]
+            or diag.get("revision") != author["revision"] or diag.get("project_id") != author["project_id"]
+            or [p["page_id"] for p in diag["pages"]] != [p["id"] for p in author["pages"]]):
+        raise ValueError("content diagnostic author or page identity mismatch")
+    return diag
+
+
 def source_work(bindings, run, files):
     """Keep frozen author evidence distinct from any supplied live Run."""
     snapshots = [(i, b) for i, b in enumerate(bindings) if b.get("kind") == "run"]
@@ -256,16 +279,7 @@ def checkpoint(pptx, build_dir=None, *, author_path=None, run=None, controller=N
         return result
 
     root = files.path(build_dir)
-    _, author = files.json(root / "inputs/presentation.project.json")
-    identity = {"project_id": author["project_id"], "document_revision": author["revision"],
-                "document_hash": document_hash(author)}
-    if author_path and document_hash(files.json(author_path)[1]) != identity["document_hash"]:
-        raise ValueError("current author differs from the frozen author document; rebuild with the current version")
-    proof = validate_provenance(identity, pptx, root)
-    hashes = {f["path"]: f["sha256"] for f in proof["files"]}
-    receipt_path, receipt = files.json(root / "engine-receipt.json")
-    if sha(files.reader.observed[receipt_path]) != hashes[str(receipt_path)]:
-        raise ValueError("compiler receipt changed during inspection")
+    author, identity, proof, receipt, hashes = verified_build(files, root, pptx, author_path=author_path)
     index = select_index(author["pages"], "id", page)
     selected = author["pages"][index]
     page_ids = [p["id"] for p in author["pages"]]
@@ -281,15 +295,12 @@ def checkpoint(pptx, build_dir=None, *, author_path=None, run=None, controller=N
     result["sources"] = source_work((manifest or {}).get("bindings", []), run, files)
     if manifest is None:
         result["sources"] = {"status": "no_bound_manifest"}
-    diag = bound_report(files, root, receipt, "content_diagnostics", "content-diagnostics.json", hashes)
+    diag = bound_diagnostics(files, root, receipt, author, hashes)
     diag_ref = f"content-diagnostics.json#/pages/{index}"
     if diag is None:
         result.update(content={"status": "no_bound_receipt"},
                       message_contract=contract_view({}, selected.get("design_brief"), node, diag_ref))
     else:
-        if (diag.get("input_sha256") != identity["document_hash"] or diag.get("revision") != author["revision"]
-                or diag.get("project_id") != author["project_id"] or [p["page_id"] for p in diag["pages"]] != page_ids):
-            raise ValueError("content diagnostic author or page identity mismatch")
         d = diag["pages"][index]
         result["content"] = {"ref": diag_ref, **fields(d, ("semantic_quality", "review_required")),
                              "warnings": preview([fields(w, ("code", "review_question")) for w in d["warnings"]])}
