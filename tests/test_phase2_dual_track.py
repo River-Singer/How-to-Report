@@ -374,12 +374,12 @@ class Phase2DualTrackTests(unittest.TestCase):
         self.assertEqual(ppt_runtime.export_project(out, self.root / "fb.pptx", out / "tokens.json")["status"], "pass")
 
     # ------------------------------------------------------------------
-    # 3. Track A: 19 Curated UI Blocks, Contact Sheets, <=60-line Rewrite
+    # 3. Track A: 23 Curated UI Blocks (incl. 4 argument diagrams), Contact Sheets, <=60-line Rewrite
     # ------------------------------------------------------------------
     def test_all_19_ui_blocks_compile_and_export_cleanly(self):
         catalog = ui_block_catalog()
-        self.assertEqual(len(catalog), 19)
-        self.assertEqual(len(UI_BLOCKS), 19)
+        self.assertEqual(len(catalog), 23)
+        self.assertEqual(len(UI_BLOCKS), 23)
         pages = []
         for idx, rec in enumerate(catalog, 1):
             pages.append({
@@ -387,14 +387,14 @@ class Phase2DualTrackTests(unittest.TestCase):
                 "kind": "layout",
                 "blocks": [rec["example"]],
             })
-        doc = self._base_doc("all-19-blocks", pages)
-        out = self.root / "blocks_19_built"
+        doc = self._base_doc("all-23-blocks", pages)
+        out = self.root / "blocks_23_built"
         receipt = build_project(doc, out, geometry_policy="computed")
-        self.assertEqual(len(receipt["asset_usage"]["ui_blocks"]), 19)
+        self.assertEqual(len(receipt["asset_usage"]["ui_blocks"]), 23)
         self.assertEqual(ppt_runtime.check_project(out, out / "tokens.json")["status"], "pass")
-        exp = ppt_runtime.export_project(out, self.root / "blocks_19.pptx", out / "tokens.json")
+        exp = ppt_runtime.export_project(out, self.root / "blocks_23.pptx", out / "tokens.json")
         self.assertEqual(exp["status"], "pass")
-        self.assertEqual(exp["counts"]["slides"], 19)
+        self.assertEqual(exp["counts"]["slides"], 23)
 
     def test_approved_page_2_rewritten_under_60_lines_with_editable_native_svg(self):
         three_lenses_svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 120">
@@ -451,8 +451,8 @@ class Phase2DualTrackTests(unittest.TestCase):
     def test_contact_sheets_bundled_and_match_index_hashes(self):
         sheets_dir = SKILL_SRC / "assets/design-system/contact-sheets"
         index = json.loads((sheets_dir / "index.json").read_text(encoding="utf-8"))
-        self.assertEqual(len(index["sheets"]), 4)
-        self.assertEqual(len(CONTACT_SHEETS), 4)
+        self.assertEqual(len(index["sheets"]), 5)
+        self.assertEqual(len(CONTACT_SHEETS), 5)
         for entry in index["sheets"]:
             png = SKILL_SRC / entry["path"]
             self.assertTrue(png.is_file(), f"missing contact sheet {png}")

@@ -5,9 +5,9 @@ description: How-to-Report 总入口：独立调查业务问题、梳理汇报�
 
 # How-to-Report
 
-用户要准备汇报时，AI 站在实际汇报人的位置，把有依据的判断直接讲给本场听众。《汇报方案.md》的逐页标题、正文、口播与 PPT 页面、演讲者备注都按这个视角写，交到汇报人手里就能展示或讲述。只有用户明确要汇报辅导时，才面向委托人讲解如何组织或讲这场汇报。[听众表达](skills/how-to-report/references/audience-copy.md)
+交付给听众的一切材料（《汇报方案.md》、PPT 页面、演讲备注、书面小结）都遵守[汇报材料通用规范](skills/how-to-report/references/report-standard.md)：书面议论体（论点—论据—论证—下一步安排），隐性第一人称且不写“我/我们”，不对听众说话（不写“请您/您看”，请求写成“需确定事项/建议”），客观简洁；PPT 一页一论点、一主视觉、少字。AI 以汇报方立场成文，交到汇报人手里就能展示或讲述。只有用户明确要汇报辅导时，才面向委托人讲解如何组织或讲这场汇报。[书面议论体](skills/how-to-report/references/audience-copy.md)
 
-完整内容稿交付具体页数、页序及每页内容。用户要求 PPT 时，汇报人从本场听众需要理解或决定的事出发，写出逐页的业务结论、依据和必要条件。制作 AI 为这些内容选择文字、表格、数据图或局部示意图，交给引擎测排，并打开成品复读。已有 BD 调查记录时，从中取材并绑定确切版本。[从 BD 材料制作正式汇报](skills/how-to-report/references/bd-logic-pages.md)
+完整内容稿交付具体页数、页序及每页内容。用户要求 PPT 时，从本场听众需要理解或决定的事出发，写出逐页的论点、依据和必要条件。制作 AI 优先用论证主图示积木承担论证，交给引擎测排，并打开成品复读。已有 BD 调查记录时，从中取材并绑定确切版本。[从 BD 材料制作正式汇报](skills/how-to-report/references/bd-logic-pages.md)
 
 ## 按当前任务进入
 
@@ -18,13 +18,13 @@ description: How-to-Report 总入口：独立调查业务问题、梳理汇报�
 | 先弄清真实业务、问题成因、适用条件或下一步调查，暂不准备汇报 | [HTR内的BD流程](skills/how-to-report/knowledge/business-discovery/workflow.md)；用专业疑问句向用户交付本次问题及其认识依赖图 |
 | 先讨论目标、价值、解释或叙事，暂不成稿 | [how-to-report](skills/how-to-report/SKILL.md) 的 `analyze-first` |
 | 从材料生成完整汇报方案 | [how-to-report](skills/how-to-report/SKILL.md) 的 `create` |
-| 从材料制作 PPT，或将当前方案继续制成 PPT | 沿 [HTR 的「制作 PPTX」](skills/how-to-report/SKILL.md#制作-pptx) 将当前内容写成作者工程，在包外工作目录调用 [report_engine.py](skills/how-to-report/scripts/report_engine.py) 生成成品与回执 |
+| 从材料制作 PPT，或将当前方案继续制成 PPT | 沿 [HTR 的「制作 PPTX」](skills/how-to-report/SKILL.md#3-制作-pptx) 将当前内容写成作者工程，在包外工作目录调用 [report_engine.py](skills/how-to-report/scripts/report_engine.py) 生成成品与回执 |
 | 继续改已有稿件，或只调整一句话、一个标题 | [how-to-report](skills/how-to-report/SKILL.md) 的 `revise`；继承当前稿与仍有效的约定，按请求范围修改 |
 | 审查稿件、核查疑点或复核旧审查意见 | [report-audit](skills/report-audit/SKILL.md)；可以直接审查外来稿件，审计请求本身不授权改稿 |
 
 新完整汇报先确认目的、场合和真实参与职责、受托利益、决定/评价、否决范围及影响关系；沿用已有确认，局部改句不重新全量盘问。相关角色的定向挑战按生成主线真实委派，问题只关联本场职责、目的与事实。
 
-业务调查可单独开展。BD 根据对象和认识困难选择哲学、调查及专业方法。向用户或 HTR 展示的问题图中，业务内容一律用完整疑问句表述。事实、已得答案、证据与未决留在底稿。进入汇报环节后，HTR 沿问题找到已有依据，以本场汇报人的身份讲清听众需要的判断。
+业务调查可单独开展。BD 根据对象和认识困难选择哲学、调查及专业方法。向用户或 HTR 展示的问题图中，业务内容一律用完整疑问句表述。事实、已得答案、证据与未决留在底稿。进入汇报环节后，HTR 沿问题找到已有依据，以汇报方立场按书面议论体写清听众需要的判断。
 
 重要业务主张要经专业调查、答复和复审时，可在原 Run 登记交接。汇报接续已核对的主张版本，并把听众需要的证据与限定带进页面。[调查与复审](skills/how-to-report/references/bd-htr-handoff.md) · [受众与页面](skills/how-to-report/references/audience-handoff.md)
 

@@ -1,0 +1,630 @@
+"""Parameterized argument diagrams compiled to native-editable canvas_svg.
+
+Four reusable diagram blocks carry the argument of a page so authors do not hand-write SVG
+or stack text cards:
+
+- status_track: ordered items with done / active / risk states, grouped counts, optional
+  risk callout and summary figure.
+- fork_paths: situation -> cause -> 2-3 alternative paths -> outcomes.
+- interval_timeline: events placed by real date or day-offset intervals.
+- composition_bar: parts of one whole with values and shares (sum must match total).
+
+Each generator returns (svg_markup, width, height). Text is laid out with conservative width
+estimates; a label that cannot fit its slot raises TemplateInputError instead of shrinking
+below the readable size or silently truncating facts. The engine then converts the SVG to
+native PowerPoint shapes and re-checks >=9pt and slot bounds.
+"""
+from __future__ import annotations
+
+from datetime import date
+import re
+from xml.sax.saxutils import escape
+
+from report_ppt import TemplateInputError
+
+FONT = "Microsoft YaHei"
+DEFAULT_WIDTH = 1180
+_HEX = re.compile(r"#[0-9A-Fa-f]{6}")
+_LEADING_PUNCT = "，。、；：！？）》」』%"
+
+
+# ---------------------------------------------------------------------------
+# Text measurement and wrapping
+# ---------------------------------------------------------------------------
+
+def text_width(text, size, bold=False):
+    total = 0.0
+    for ch in str(text):
+        if ord(ch) < 128:
+            total += 0.3 if ch in " .,:;|!'()" else (0.6 if (ch.isupper() or ch.isdigit()) else 0.55)
+        else:
+            total += 1.0
+    return total * size * (1.05 if bold else 1.0)
+
+
+def _greedy(tokens, size, max_w, bold):
+    lines, cur = [], ""
+    for tok in tokens:
+        if not cur.strip() or text_width(cur + tok, size, bold) <= max_w:
+            cur += tok
+        else:
+            lines.append(cur.rstrip())
+            cur = tok.lstrip()
+    if cur.strip():
+        lines.append(cur.rstrip())
+    for i in range(1, len(lines)):
+        while lines[i] and lines[i][0] in _LEADING_PUNCT:
+            lines[i - 1] += lines[i][0]
+            lines[i] = lines[i][1:]
+    return [line for line in lines if line]
+
+
+def wrap(text, size, max_w, max_lines, where, bold=False):
+    """Wrap into at most max_lines balanced lines; never truncate facts."""
+    text = str(text).strip()
+    if not text:
+        return []
+    tokens = re.findall(r"[A-Za-z0-9.,:%+\-/#]+|\s+|.", text)
+    lines = _greedy(tokens, size, max_w, bold)
+    if len(lines) > 1:
+        # Balance line lengths so the last line is not a one-character orphan.
+        target = text_width(text, size, bold) / len(lines)
+        trial = target
+        while trial < max_w:
+            balanced = _greedy(tokens, size, trial, bold)
+            if len(balanced) == len(lines):
+                lines = balanced
+                break
+            trial += size / 2
+    if len(lines) > max_lines or any(text_width(l, size, bold) > max_w + size for l in lines):
+        raise TemplateInputError(
+            f"{where}: {text!r} needs more than {max_lines} line(s) at {size}px within {int(max_w)}px; "
+            "diagram labels must be short phrases - shorten the text or move detail into speaker notes")
+    return lines
+
+
+# ---------------------------------------------------------------------------
+# Colors and SVG writer
+# ---------------------------------------------------------------------------
+
+def _tint(hex_color, ratio):
+    r, g, b = (int(hex_color[i:i + 2], 16) for i in (1, 3, 5))
+    mix = lambda c: round(c + (255 - c) * ratio)
+    return f"#{mix(r):02X}{mix(g):02X}{mix(b):02X}"
+
+
+def _ink(hex_color):
+    r, g, b = (int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    lum = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    y = 0.2126 * lum(r) + 0.7152 * lum(g) + 0.0722 * lum(b)
+    return "#FFFFFF" if (1.05 / (y + 0.05)) >= ((y + 0.05) / 0.05) else "#000000"
+
+
+def diagram_colors(dark=None, accent=None, risk=None):
+    ok = lambda v, d: v if isinstance(v, str) and _HEX.fullmatch(v) else d
+    dark = ok(dark, "#333F48")
+    risk = ok(risk, "#CB333B")
+    return {
+        "ink": "#000000", "dark": dark, "muted": "#505050", "soft": "#7F7F7F",
+        "line": "#BFBFBF", "rule": "#D9D9D9", "surface": "#F2F2F2", "white": "#FFFFFF",
+        "risk": risk, "risk_soft": _tint(risk, 0.88), "accent": ok(accent, "#0077C8"),
+        "ramp": [dark, "#6B7780", "#A3ABB1", "#D0D4D7", "#E8EAEC", "#F4F5F6"],
+    }
+
+
+class _Svg:
+    def __init__(self, width, prefix):
+        self.w = width
+        self.prefix = prefix
+        self.parts = []
+        self.n = 0
+        self.h = 0.0
+
+    def _id(self, tag):
+        self.n += 1
+        return f"{self.prefix}-{tag}{self.n}"
+
+    def _grow(self, y):
+        self.h = max(self.h, y)
+
+    def rect(self, x, y, w, h, fill, *, stroke=None, sw=1.5, rx=6, dash=None, tag="box"):
+        attrs = f'x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}" fill="{fill}"'
+        if stroke:
+            attrs += f' stroke="{stroke}" stroke-width="{sw}"'
+        if dash:
+            attrs += f' stroke-dasharray="{dash}"'
+        self.parts.append(f'<rect id="{self._id(tag)}" {attrs}/>')
+        self._grow(y + h)
+
+    def line(self, x1, y1, x2, y2, stroke, *, sw=2, dash=None, tag="ln"):
+        extra = f' stroke-dasharray="{dash}"' if dash else ""
+        self.parts.append(f'<line id="{self._id(tag)}" x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" '
+                          f'stroke="{stroke}" stroke-width="{sw}"{extra}/>')
+        self._grow(max(y1, y2))
+
+    def path(self, d, stroke, *, sw=2.5, tag="pa"):
+        self.parts.append(f'<path id="{self._id(tag)}" d="{d}" fill="none" stroke="{stroke}" stroke-width="{sw}"/>')
+
+    def arrow_head(self, x, y, color, *, tag="ah"):
+        self.parts.append(f'<polygon id="{self._id(tag)}" points="{x - 13:.1f},{y - 7:.1f} {x:.1f},{y:.1f} '
+                          f'{x - 13:.1f},{y + 7:.1f}" fill="{color}"/>')
+
+    def circle(self, cx, cy, r, fill, *, stroke=None, sw=3, tag="c"):
+        extra = f' stroke="{stroke}" stroke-width="{sw}"' if stroke else ""
+        self.parts.append(f'<circle id="{self._id(tag)}" cx="{cx:.1f}" cy="{cy:.1f}" r="{r}" fill="{fill}"{extra}/>')
+        self._grow(cy + r)
+
+    def text(self, x, y, value, size, fill, *, bold=False, anchor="start", tag="t"):
+        weight = ' font-weight="700"' if bold else ""
+        self.parts.append(f'<text id="{self._id(tag)}" x="{x:.1f}" y="{y:.1f}" font-family="{FONT}" font-size="{size}"'
+                          f'{weight} fill="{fill}" text-anchor="{anchor}" dominant-baseline="middle">'
+                          f'{escape(str(value))}</text>')
+        self._grow(y + size * 0.7)
+
+    def markup(self, bottom_pad=6):
+        height = int(round(self.h + bottom_pad))
+        body = "\n  ".join(self.parts)
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {height}">\n  {body}\n</svg>',
+                self.w, height)
+
+
+def _width(spec):
+    w = spec.get("canvas_width", DEFAULT_WIDTH)
+    if not isinstance(w, (int, float)) or not 480 <= w <= 1600:
+        raise TemplateInputError("canvas_width must be a number between 480 and 1600 (slot width in px)")
+    return int(w)
+
+
+def _items(spec, key, lo, hi, where):
+    value = spec.get(key)
+    if not isinstance(value, list) or not lo <= len(value) <= hi:
+        raise TemplateInputError(f"{where}: {key} requires {lo}..{hi} items")
+    for i, item in enumerate(value):
+        if not isinstance(item, dict):
+            raise TemplateInputError(f"{where}: {key}[{i}] must be an object")
+    return value
+
+
+def _fmt(value):
+    if isinstance(value, (int, float)) and float(value).is_integer():
+        return f"{int(value):,}"
+    return f"{value:,.2f}".rstrip("0").rstrip(".") if isinstance(value, float) else str(value)
+
+
+# ---------------------------------------------------------------------------
+# status_track
+# ---------------------------------------------------------------------------
+
+_STATUS = {"done": "done", "completed": "done", "active": "active", "in_progress": "active",
+           "on_track": "active", "risk": "risk", "delayed": "risk", "blocked": "risk", "lagging": "risk"}
+
+
+def status_track_svg(spec, colors, where="status_track"):
+    items = _items(spec, "items", 3, 10, where)
+    W = _width(spec)
+    unit = spec.get("unit", "项")
+    names = {"done": "已完成", "active": "推进中", "risk": "滞后", **(spec.get("group_labels") or {})}
+    statuses = []
+    for i, it in enumerate(items):
+        st = _STATUS.get(str(it.get("status", "")).lower())
+        if st is None:
+            raise TemplateInputError(f"{where}: items[{i}].status must be done / active / risk")
+        if not isinstance(it.get("label"), str) or not it["label"].strip():
+            raise TemplateInputError(f"{where}: items[{i}].label is required")
+        statuses.append(st)
+    n = len(items)
+    tone = {"done": colors["dark"], "active": colors["muted"], "risk": colors["risk"]}
+
+    def layout(margin):
+        step = (W - 2 * margin) / (n - 1)
+        max_w = max(80.0, step - 14)
+        blocks = []
+        for i, it in enumerate(items):
+            lines = wrap(it["label"], 18, max_w, 2, f"{where}.items[{i}].label", bold=statuses[i] == "risk")
+            note = wrap(it["note"], 18, max_w, 1, f"{where}.items[{i}].note", bold=True) if it.get("note") else []
+            blocks.append((lines, note))
+        return step, blocks
+
+    step, blocks = layout(60)
+    edge = max(max(text_width(l, 18, True) for l in blocks[k][0] + blocks[k][1]) / 2 for k in (0, n - 1))
+    margin = max(40.0, edge + 6)
+    step, blocks = layout(margin)
+    xs = [margin + i * step for i in range(n)]
+    svg = _Svg(W, spec.get("_prefix", "st"))
+
+    runs, start = [], 0
+    for i in range(1, n + 1):
+        if i == n or statuses[i] != statuses[start]:
+            runs.append((statuses[start], start, i - 1))
+            start = i
+    for st, a, b in runs:
+        half = min(34.0, step / 2 - 8)
+        x0, x1 = xs[a] - half, xs[b] + half
+        label = f"{names[st]} {b - a + 1} {unit}"
+        cx = min(max((x0 + x1) / 2, text_width(label, 18, True) / 2), W - text_width(label, 18, True) / 2)
+        svg.text(cx, 34, label, 18, tone[st], bold=True, anchor="middle", tag="grp")
+        svg.line(x0, 64, x1, 64, tone[st], sw=1.5, tag="br")
+        svg.line(x0, 64, x0, 76, tone[st], sw=1.5, tag="br")
+        svg.line(x1, 64, x1, 76, tone[st], sw=1.5, tag="br")
+
+    ty = 130
+    for i in range(1, n):
+        st = statuses[i]
+        if st == "risk":
+            svg.line(xs[i - 1], ty, xs[i], ty, colors["risk"], sw=4, dash="8 6", tag="trk")
+        else:
+            svg.line(xs[i - 1], ty, xs[i], ty, colors["dark"] if st == "done" else "#A6A6A6", sw=6, tag="trk")
+    for i, x in enumerate(xs):
+        st = statuses[i]
+        if st == "done":
+            svg.circle(x, ty, 20, colors["dark"], tag="nd")
+            svg.path(f"M{x - 9:.1f} {ty} L{x - 3:.1f} {ty + 7} L{x + 10:.1f} {ty - 7}", colors["white"], sw=3, tag="ck")
+        elif st == "active":
+            svg.circle(x, ty, 20, colors["white"], stroke=colors["muted"], tag="nd")
+            svg.circle(x, ty, 7, colors["muted"], tag="dot")
+        else:
+            svg.circle(x, ty, 22, colors["risk"], tag="nd")
+            svg.text(x, ty + 1, "!", 24, colors["white"], bold=True, anchor="middle", tag="mk")
+
+    label_bottom = 0.0
+    for i, (lines, note) in enumerate(blocks):
+        y = 182
+        risk = statuses[i] == "risk"
+        for line in lines:
+            svg.text(xs[i], y, line, 18, colors["risk"] if risk else colors["dark"], bold=risk, anchor="middle", tag="lb")
+            y += 26
+        for line in note:
+            svg.text(xs[i], y, line, 18, colors["ink"], bold=True, anchor="middle", tag="nt")
+            y += 26
+        label_bottom = max(label_bottom, y - 13)
+
+    top = label_bottom + 40
+    callout = spec.get("callout")
+    summary = spec.get("summary")
+    box_x = W
+    if callout:
+        if not isinstance(callout, dict) or not callout.get("title"):
+            raise TemplateInputError(f"{where}: callout requires title")
+        target = callout.get("target")
+        if target is None:
+            target = next((i for i, s in enumerate(statuses) if s == "risk"), n - 1)
+        if not isinstance(target, int) or not 0 <= target < n:
+            raise TemplateInputError(f"{where}: callout.target must be an item index")
+        box_w = min(460.0, W * 0.42)
+        title = wrap(callout["title"], 20, box_w - 48, 2, f"{where}.callout.title", bold=True)
+        body = []
+        for k, line in enumerate(callout.get("lines", [])):
+            body.extend(wrap(line, 17, box_w - 48, 2, f"{where}.callout.lines[{k}]"))
+        box_h = 26 + len(title) * 28 + (10 if body else 0) + len(body) * 30 + 14
+        box_x = min(max(0.0, xs[target] - box_w + 60), W - box_w)
+        link_x = xs[target] if box_x + 20 <= xs[target] <= box_x + box_w - 20 else box_x + box_w / 2
+        svg.line(link_x, label_bottom + 8, link_x, top, colors["risk"], sw=1.5, dash="4 4", tag="lk")
+        svg.rect(box_x, top, box_w, box_h, colors["white"], stroke=colors["risk"], tag="cb")
+        svg.rect(box_x, top, 6, box_h, colors["risk"], rx=0, tag="cbar")
+        y = top + 30
+        for line in title:
+            svg.text(box_x + 28, y, line, 20, colors["risk"], bold=True, tag="ct")
+            y += 28
+        y += 10 if body else 0
+        for line in body:
+            svg.text(box_x + 28, y, line, 17, colors["dark"], tag="cl")
+            y += 30
+    if summary:
+        if not isinstance(summary, dict) or "value" not in summary:
+            raise TemplateInputError(f"{where}: summary requires value")
+        value = str(summary["value"])
+        label = summary.get("label", "")
+        sw_ = max(text_width(value, 60, True), text_width(label, 18))
+        sx = max(0.0, xs[0] - 20)
+        if sx + sw_ + 40 > box_x:
+            raise TemplateInputError(f"{where}: summary overlaps the callout; drop one or shorten them")
+        svg.text(sx, top + 44, value, 60, colors["ink"], bold=True, tag="sv")
+        if label:
+            svg.text(sx, top + 100, label, 18, colors["muted"], tag="sl")
+    return svg.markup()
+
+
+# ---------------------------------------------------------------------------
+# fork_paths
+# ---------------------------------------------------------------------------
+
+_TONES = {"risk", "recommend", "neutral"}
+
+
+def fork_paths_svg(spec, colors, where="fork_paths"):
+    W = _width(spec)
+    src = spec.get("source")
+    if not isinstance(src, dict) or not src.get("label"):
+        raise TemplateInputError(f"{where}: source requires label")
+    cause = spec.get("cause")
+    paths = _items(spec, "paths", 2, 3, where)
+    headers = spec.get("headers")
+    src_w = 240.0
+    if cause:
+        if not isinstance(cause, dict) or not cause.get("title"):
+            raise TemplateInputError(f"{where}: cause requires title")
+        cause_x, cause_w = src_w + 54, 186.0
+        fork_x = cause_x + cause_w
+    else:
+        fork_x = src_w
+    branch_x = fork_x + 80
+    path_w = 300.0 if cause else 340.0
+    out_x = branch_x + path_w + 54
+    out_w = W - out_x
+    if out_w < 180:
+        raise TemplateInputError(f"{where}: canvas too narrow for fork_paths; use full slide width")
+    svg = _Svg(W, spec.get("_prefix", "fk"))
+    top = 10.0
+    if headers:
+        cols = [src_w / 2] + ([cause_x + cause_w / 2] if cause else []) + [branch_x + path_w / 2, out_x + out_w / 2]
+        if not isinstance(headers, list) or len(headers) != len(cols):
+            raise TemplateInputError(f"{where}: headers needs {len(cols)} entries")
+        for k, (cx, h) in enumerate(zip(cols, headers)):
+            wrap(h, 16, 220, 1, f"{where}.headers[{k}]")
+            svg.text(cx, 16, h, 16, colors["soft"], anchor="middle", tag="hd")
+        svg.line(0, 34, W, 34, colors["rule"], sw=1, tag="hr")
+        top = 54.0
+
+    plans = []
+    for i, p in enumerate(paths):
+        tone = p.get("tone", "neutral")
+        if tone not in _TONES:
+            raise TemplateInputError(f"{where}: paths[{i}].tone must be risk / recommend / neutral")
+        tag = p.get("tag")
+        tag_w = text_width(tag, 14, True) + 20 if tag else 0
+        title = wrap(p.get("title", ""), 18, path_w - 40 - tag_w, 1, f"{where}.paths[{i}].title", bold=True)
+        points = [wrap(pt, 16, path_w - 50, 2, f"{where}.paths[{i}].points[{k}]") for k, pt in enumerate(p.get("points", []))]
+        outcome = wrap(p.get("outcome", ""), 19, out_w - 32, 3, f"{where}.paths[{i}].outcome", bold=True)
+        h = 44 + 18 + sum(len(pl) * 24 + 12 for pl in points) + 6
+        h = max(h, 120.0)
+        out_h = max(100.0, len(outcome) * 32 + 40)
+        plans.append((tone, tag, tag_w, title, points, outcome, h, out_h))
+
+    gap = 40.0
+    cursor = top
+    centers = []
+    for plan in plans:
+        h, out_h = plan[6], plan[7]
+        block = max(h, out_h)
+        centers.append(cursor + block / 2)
+        cursor += block + gap
+    mid = (top + cursor - gap) / 2
+
+    s_label = wrap(src["label"], 17, src_w - 24, 2, f"{where}.source.label")
+    details = src.get("detail") or []
+    details = [details] if isinstance(details, str) else details
+    s_detail = [l for k, d in enumerate(details) for l in wrap(d, 15, src_w - 24, 2, f"{where}.source.detail[{k}]")]
+    has_value = "value" in src
+    value_size = 52
+    if has_value:
+        vw = text_width(_fmt(src["value"]), value_size, True) + (text_width(src.get("unit", ""), 20) + 8 if src.get("unit") else 0)
+        if vw > src_w - 24:
+            value_size = 40
+    src_h = max(160.0, 34 + len(s_label) * 24 + (72 if has_value else 0) + len(s_detail) * 26 + 18)
+    src_y = max(top, mid - src_h / 2)
+    svg.rect(0, src_y, src_w, src_h, colors["surface"], tag="src")
+    y = src_y + 34
+    for line in s_label:
+        svg.text(src_w / 2, y, line, 17, colors["muted"], anchor="middle", tag="sl")
+        y += 24
+    if has_value:
+        y += 30
+        value = _fmt(src["value"])
+        unit = src.get("unit", "")
+        vw = text_width(value, value_size, True)
+        uw = text_width(unit, 20) + 8 if unit else 0
+        vx = (src_w - vw - uw) / 2 + vw
+        svg.text(vx, y, value, value_size, colors["ink"], bold=True, anchor="end", tag="sv")
+        if unit:
+            svg.text(vx + 8, y + 8, unit, 20, colors["dark"], tag="su")
+        y += 42
+    for line in s_detail:
+        svg.text(src_w / 2, y, line, 15, colors["muted"], anchor="middle", tag="sd")
+        y += 26
+
+    if cause:
+        svg.line(src_w, mid, cause_x - 12, mid, colors["dark"], sw=2.5, tag="a0")
+        svg.arrow_head(cause_x, mid, colors["dark"])
+        c_title = wrap(cause["title"], 19, cause_w - 24, 3, f"{where}.cause.title", bold=True)
+        c_note = wrap(cause["note"], 16, cause_w - 24, 2, f"{where}.cause.note") if cause.get("note") else []
+        c_h = 30 + len(c_title) * 28 + len(c_note) * 26 + 16
+        c_y = mid - c_h / 2
+        svg.rect(cause_x, c_y, cause_w, c_h, colors["white"], stroke=colors["muted"], dash="6 4", tag="cz")
+        y = c_y + 32
+        for line in c_title:
+            svg.text(cause_x + cause_w / 2, y, line, 19, colors["ink"], bold=True, anchor="middle", tag="ct")
+            y += 28
+        for line in c_note:
+            svg.text(cause_x + cause_w / 2, y + 4, line, 16, colors["risk"], anchor="middle", tag="cn")
+            y += 26
+
+    elbow = fork_x + 36
+    for i, (tone, tag, tag_w, title, points, outcome, h, out_h) in enumerate(plans):
+        cy = centers[i]
+        stroke = colors["risk"] if tone == "risk" else colors["dark"]
+        svg.path(f"M{fork_x:.1f} {mid:.1f} H{elbow:.1f} V{cy:.1f} H{branch_x - 12:.1f}", stroke, tag="fk")
+        svg.arrow_head(branch_x, cy, stroke)
+        py = cy - h / 2
+        if tone == "recommend":
+            svg.rect(branch_x, py, path_w, h, colors["white"], stroke=colors["dark"], tag="pb")
+            svg.rect(branch_x, py, path_w, 44, colors["dark"], tag="ph")
+            svg.rect(branch_x, py + 32, path_w, 12, colors["dark"], rx=0, tag="phs")
+            title_color = colors["white"]
+        else:
+            svg.rect(branch_x, py, path_w, h, colors["white"], stroke=stroke, tag="pb")
+            title_color = colors["risk"] if tone == "risk" else colors["dark"]
+        for line in title:
+            svg.text(branch_x + 20, py + 23, line, 18, title_color, bold=True, tag="pt")
+        if tag:
+            tx = branch_x + path_w - 14 - tag_w
+            svg.rect(tx, py + 10, tag_w, 24, colors["accent"], rx=4, tag="tg")
+            svg.text(tx + tag_w / 2, py + 22, tag, 14, _ink(colors["accent"]), bold=True, anchor="middle", tag="tgt")
+        y = py + 44 + 30
+        for pl in points:
+            svg.rect(branch_x + 20, y - 4, 7, 7, colors["dark"], rx=0, tag="bu")
+            for line in pl:
+                svg.text(branch_x + 38, y, line, 16, colors["dark"], tag="pp")
+                y += 24
+            y += 12
+        svg.line(branch_x + path_w, cy, out_x - 12, cy, stroke, sw=2.5, tag="ao")
+        svg.arrow_head(out_x, cy, stroke)
+        oy = cy - out_h / 2
+        if tone == "risk":
+            fill, ink = colors["risk_soft"], colors["risk"]
+        elif tone == "recommend":
+            fill, ink = colors["dark"], colors["white"]
+        else:
+            fill, ink = colors["surface"], colors["dark"]
+        svg.rect(out_x, oy, out_w, out_h, fill, tag="ob")
+        y = cy - (len(outcome) - 1) * 16
+        for line in outcome:
+            svg.text(out_x + out_w / 2, y, line, 19, ink, bold=True, anchor="middle", tag="ot")
+            y += 32
+    return svg.markup()
+
+
+# ---------------------------------------------------------------------------
+# interval_timeline
+# ---------------------------------------------------------------------------
+
+def interval_timeline_svg(spec, colors, where="interval_timeline"):
+    events = _items(spec, "events", 2, 8, where)
+    W = _width(spec)
+    kinds = {("date" in e, "offset" in e) for e in events}
+    if kinds == {(True, False)}:
+        try:
+            ts = [date.fromisoformat(str(e["date"])).toordinal() for e in events]
+        except ValueError as exc:
+            raise TemplateInputError(f"{where}: event date must be YYYY-MM-DD") from exc
+    elif kinds == {(False, True)}:
+        if not all(isinstance(e["offset"], (int, float)) for e in events):
+            raise TemplateInputError(f"{where}: event offset must be a number of days")
+        ts = [float(e["offset"]) for e in events]
+    else:
+        raise TemplateInputError(f"{where}: every event needs either date (YYYY-MM-DD) or offset (days), not a mix")
+    if any(b < a for a, b in zip(ts, ts[1:])) or ts[-1] == ts[0]:
+        raise TemplateInputError(f"{where}: events must be in time order and span a nonzero interval")
+    x0, x1 = 60.0, W - 90.0
+    xs = [x0 + (t - ts[0]) / (ts[-1] - ts[0]) * (x1 - x0) for t in ts]
+    blocks = []
+    for i, e in enumerate(events):
+        if not e.get("label"):
+            raise TemplateInputError(f"{where}: events[{i}].label (display time) is required")
+        lines = [("label", l) for l in wrap(e["label"], 18, 300, 1, f"{where}.events[{i}].label", bold=True)]
+        lines += [("action", l) for l in wrap(e.get("action", ""), 16, 300, 2, f"{where}.events[{i}].action")]
+        lines += [("owner", l) for l in wrap(e.get("owner", ""), 15, 300, 1, f"{where}.events[{i}].owner")]
+        width = max(text_width(t, 18 if k == "label" else 16, k == "label") for k, t in lines)
+        if xs[i] - 12 + width <= W - 4:
+            left, anchor = xs[i] - 12, "start"
+        else:
+            left, anchor = xs[i] + 12 - width, "end"
+        blocks.append({"lines": lines, "left": left, "right": left + width, "anchor": anchor})
+    last = {"above": -1e9, "below": -1e9}
+    for i, b in enumerate(blocks):
+        for side in ("above", "below"):
+            if b["left"] >= last[side] + 16:
+                b["side"] = side
+                last[side] = b["right"]
+                break
+        else:
+            raise TemplateInputError(f"{where}: events[{i}] label collides with neighbours; shorten labels or merge close events")
+    line_h = 26
+    above_h = max([len(b["lines"]) * line_h for b in blocks if b["side"] == "above"] or [0])
+    axis_y = 20 + above_h + 30
+    svg = _Svg(W, spec.get("_prefix", "tl"))
+    svg.line(30, axis_y, W - 40, axis_y, colors["line"], sw=3, tag="ax")
+    svg.parts.append(f'<polygon id="{svg._id("axh")}" points="{W - 42:.1f},{axis_y - 7:.1f} {W - 28:.1f},{axis_y:.1f} '
+                     f'{W - 42:.1f},{axis_y + 7:.1f}" fill="{colors["line"]}"/>')
+    for i, (e, b) in enumerate(zip(events, blocks)):
+        x = xs[i]
+        emph = bool(e.get("emphasis"))
+        node = colors["accent"] if emph else colors["dark"]
+        svg.circle(x, axis_y, 12, node, tag="nd")
+        tx = b["left"] if b["anchor"] == "start" else b["right"]
+        if b["side"] == "above":
+            y = axis_y - 30 - (len(b["lines"]) - 1) * line_h - 8
+            svg.line(x, y + (len(b["lines"]) - 1) * line_h + 14, x, axis_y - 12, node, sw=1.5, tag="stem")
+        else:
+            y = axis_y + 44
+            svg.line(x, axis_y + 12, x, y - 14, node, sw=1.5, tag="stem")
+        for kind, text in b["lines"]:
+            if kind == "label":
+                svg.text(tx, y, text, 18, colors["accent"] if emph else colors["ink"], bold=True, anchor=b["anchor"], tag="tl")
+            elif kind == "action":
+                svg.text(tx, y, text, 16, colors["dark"], anchor=b["anchor"], tag="ta")
+            else:
+                svg.text(tx, y, text, 15, colors["muted"], anchor=b["anchor"], tag="to")
+            y += line_h
+    return svg.markup()
+
+
+# ---------------------------------------------------------------------------
+# composition_bar
+# ---------------------------------------------------------------------------
+
+def composition_bar_svg(spec, colors, where="composition_bar"):
+    parts = _items(spec, "parts", 2, 6, where)
+    W = _width(spec)
+    unit = spec.get("unit", "")
+    values = []
+    for i, p in enumerate(parts):
+        v = p.get("value")
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
+            raise TemplateInputError(f"{where}: parts[{i}].value must be a nonnegative number")
+        if not p.get("label"):
+            raise TemplateInputError(f"{where}: parts[{i}].label is required")
+        values.append(float(v))
+    total = spec.get("total")
+    s = sum(values)
+    if total is not None:
+        if not isinstance(total, (int, float)) or abs(s - float(total)) > 1e-6 * max(1.0, abs(float(total))):
+            raise TemplateInputError(f"{where}: parts sum to {_fmt(s)} but total is {total}; add an explicit remainder part instead of inventing a share")
+    total = float(total) if total is not None else s
+    if total <= 0:
+        raise TemplateInputError(f"{where}: total must be positive")
+    svg = _Svg(W, spec.get("_prefix", "cp"))
+    bar_y, bar_h = 54.0, 64.0
+    if spec.get("show_total", True):
+        svg.text(0, 20, f"{spec.get('total_label', '合计')} {_fmt(total if not total.is_integer() else int(total))}{unit}",
+                 18, colors["dark"], bold=True, tag="tot")
+    ramp = iter(colors["ramp"])
+    x = 0.0
+    segs = []
+    for i, (p, v) in enumerate(zip(parts, values)):
+        w = W * v / total
+        tone = p.get("tone", "neutral")
+        fill = colors["accent"] if tone == "focus" else colors["risk"] if tone == "risk" else next(ramp, colors["surface"])
+        svg.rect(x, bar_y, max(w, 2.0), bar_h, fill, rx=0, tag="seg")
+        value_txt = f"{_fmt(int(v) if v.is_integer() else v)}{unit}"
+        if w >= text_width(value_txt, 18, True) + 16:
+            svg.text(x + w / 2, bar_y + bar_h / 2, value_txt, 18, _ink(fill), bold=True, anchor="middle", tag="sv")
+        pct = round(v / total * 100, 1)
+        pct_txt = f"{pct:g}%"
+        segs.append((x + w / 2, p["label"], f"{value_txt} · {pct_txt}"))
+        x += w
+    rows_last = [-1e9, -1e9]
+    row_used = 1
+    for i, (cx, label, sub) in enumerate(segs):
+        wrap(label, 17, 260, 1, f"{where}.parts[{i}].label")
+        width = max(text_width(label, 17, True), text_width(sub, 16))
+        left = min(max(0.0, cx - width / 2), W - width)
+        for row in (0, 1):
+            if left >= rows_last[row] + 18:
+                rows_last[row] = left + width
+                row_used = max(row_used, row + 1)
+                break
+        else:
+            raise TemplateInputError(f"{where}: part labels collide; merge small parts or shorten labels")
+        ly = bar_y + bar_h + 34 + row * 60
+        svg.line(cx, bar_y + bar_h, cx, ly - 16, colors["line"], sw=1, tag="ld")
+        svg.text(left + width / 2, ly, label, 17, colors["dark"], bold=True, anchor="middle", tag="pl")
+        svg.text(left + width / 2, ly + 26, sub, 16, colors["muted"], anchor="middle", tag="ps")
+    return svg.markup()
+
+
+GENERATORS = {
+    "status_track": status_track_svg,
+    "fork_paths": fork_paths_svg,
+    "interval_timeline": interval_timeline_svg,
+    "composition_bar": composition_bar_svg,
+}

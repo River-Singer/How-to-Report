@@ -304,9 +304,9 @@ def parser():
     status = commands.add_parser("status")
     status.add_argument("--state", required=True, type=Path)
     status.add_argument("--input", type=Path)
-    ui_blocks = commands.add_parser("ui-blocks", help="List or describe the 19 curated mid-level Storybook UI blocks and visual Contact Sheets")
+    ui_blocks = commands.add_parser("ui-blocks", help="List or describe the curated mid-level Storybook UI blocks (incl. argument diagrams) and visual Contact Sheets")
     ui_blocks.add_argument("identifier", nargs="?")
-    ui_blocks.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture"))
+    ui_blocks.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram"))
     ui_blocks.add_argument("--sheets", action="store_true")
     theme_extract = commands.add_parser("theme-extract", help="Extract a portable Corporate Master Theme Pack from a company PPTX template")
     theme_extract.add_argument("--pptx", required=True, type=Path)
@@ -317,7 +317,7 @@ def parser():
     # --- Phase 3: 5 Primary Front-Door CLI Verbs (discover / draft / measure / build / audit) ---
     discover = commands.add_parser("discover", help="[Primary] Discover curated UI blocks, Contact Sheet PNGs, charts, or inspect a Theme Pack")
     discover.add_argument("identifier", nargs="?")
-    discover.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture"))
+    discover.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram"))
     discover.add_argument("--sheets", action="store_true")
     discover.add_argument("--query", default="")
     discover.add_argument("--theme-pack", type=Path)
@@ -426,11 +426,25 @@ def build_author(source, args, *, asset_root=None):
         if preview_info["status"] == "ok":
             preview_dir = Path(preview_info["dir"])
     # Auto-emit lightweight author-unfilled audit-checklist.json under validation/ (outside runtime fingerprint).
+    copy_review = None
+    try:
+        from presentation_copy_budget import copy_budget
+        authored = read_json(source) if isinstance(source, (str, Path)) else source
+        if isinstance(authored, dict) and isinstance(authored.get("pages"), list):
+            base = Path(asset_root).resolve() if asset_root else (Path(source).resolve().parent if isinstance(source, (str, Path)) else None)
+            copy_review = copy_budget(authored, base)
+            result["copy_budget"] = {"standard": copy_review["standard"],
+                                     "over_limit_pages": copy_review["over_limit_pages"],
+                                     "voice_flagged_pages": copy_review["voice_flagged_pages"],
+                                     "advice": copy_review["advice"]}
+    except (OSError, ValueError, TypeError):
+        copy_review = None
     audit_mod = _import_audit_checklist()
     checklist = audit_mod.build_audit_checklist(
         project,
         pptx_path=args.pptx.resolve() if args.pptx else None,
         preview_dir=preview_dir,
+        copy_review=copy_review,
     )
     checklist_path = project / "validation" / "audit-checklist.json"
     checklist_path.parent.mkdir(parents=True, exist_ok=True)

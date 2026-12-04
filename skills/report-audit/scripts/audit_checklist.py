@@ -94,7 +94,20 @@ def validate_audit_checklist(checklist) -> dict:
     return checklist
 
 
-def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None) -> dict:
+def _copy_entry(review_pages, pid):
+    page = review_pages.get(pid)
+    if not page:
+        return None
+    strip = lambda flags: [{"category": f["category"], "term": f["term"], "count": f["count"]} for f in flags]
+    return {
+        "visible_chars": page["visible_chars"],
+        "copy_level": page["status"],
+        "voice_flags": strip(page.get("voice_flags", [])),
+        "notes_voice_flags": strip(page.get("notes_voice_flags", [])),
+    }
+
+
+def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_review=None) -> dict:
     """Build an author-unfilled lightweight 2-file Audit checklist from a built project directory."""
     root = Path(build_dir).resolve()
     receipt_path = root / "engine-receipt.json"
@@ -109,6 +122,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None) -> dic
     author_pages = {p.get("id"): p for p in author.get("pages", []) if isinstance(p, dict)}
 
     prev_root = Path(preview_dir).resolve() if preview_dir else (root / "previews")
+    review_pages = {p.get("page_id"): p for p in (copy_review or {}).get("pages", []) if isinstance(p, dict)}
     pages_out = []
     a8_pages = []
     for idx, p_rec in enumerate(receipt.get("pages", []), 1):
@@ -128,7 +142,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None) -> dic
         if has_translation:
             a8_pages.append(pid)
 
-        pages_out.append({
+        page_entry = {
             "page_index": idx,
             "page_id": pid,
             "job": a_page.get("job") or a_page.get("title") or "",
@@ -138,7 +152,11 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None) -> dic
             "chart_assets": sorted(p_rec.get("chart_assets", {}).keys()),
             "canvas_svg_count": len(d_rec.get("canvas_svgs", [])),
             "requires_a8_translation_check": has_translation,
-        })
+        }
+        copy_entry = _copy_entry(review_pages, pid)
+        if copy_entry:
+            page_entry["copy_review"] = copy_entry
+        pages_out.append(page_entry)
 
     objectives = [{"id": oid, "focus": desc, "required": True} for oid, desc in CORE_OBJECTIVES]
     objectives.append({
@@ -161,8 +179,12 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None) -> dic
         "pages": pages_out,
         "objectives": objectives,
         "a8_triggered_pages": a8_pages,
+        "writing_standard": "references/report-standard.md",
         "author_policy": "generator emits scope and bindings only; independent clean-context auditor writes audit-results.json after blind first-read and PNG visual review",
     }
+    if copy_review:
+        checklist["copy_over_limit_pages"] = list(copy_review.get("over_limit_pages", []))
+        checklist["voice_flagged_pages"] = list(copy_review.get("voice_flagged_pages", []))
     return validate_audit_checklist(checklist)
 
 

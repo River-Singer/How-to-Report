@@ -8,9 +8,18 @@
 
 全局配色的注册色卡、来源、语义角色、对比度与调用方式见[色彩标准](ppt-color-standard.md)。AI通过`palettes [ID]`查询并选择工程级`palette_id`，由engine统一解析；需要套用用户企业 PPTX 母版时使用下方 `Theme Pack`；原生源保真取用保留源色。
 
-## 双轨创作：19 个中层积木、原生 `canvas_svg` 与企业母版 Theme Pack
+## 双轨创作：23 个中层积木（含 4 个论证主图示）、原生 `canvas_svg` 与企业母版 Theme Pack
 
-**分工：主图示用 `canvas_svg`，积木只做骨架。** 每页的论证关系（状态分布、因果分岔、流程、规则与时间节点）由一张 `canvas_svg` 主图示承担，占版面一半以上；`ui.*` 积木负责页眉、页脚、指标条与明细表等骨架和查阅功能。用 `compare_columns`、`risk_mitigation_rows`、`numbered_list` 堆叠文字卡片替代论证图示，页面会退化为“灰色方框加段落”，信息需要听众自己拼接，应避免。样例：同一份双周进度材料的积木文字版与图示版对照，见交付目录 `case-handoff/phase3-e2e-verification-20261204/runs/e3-progress-sync-v2/`。
+**分工：主图示承担论证，积木骨架承担版面。** 总规则见[汇报材料通用规范](report-standard.md)第 6–10 条。每页的论证关系由一张主图示承担，占版面一半以上，优先用论证主图示积木：
+
+| 积木 | 适用论点 | 关键参数与校验 |
+|---|---|---|
+| `ui.status_track` | 总体受控、风险在哪（状态分布） | `items[{label,status:done/active/risk,note}]`，自动分组计数；可选 `callout`（风险标注）与 `summary`（汇总数字） |
+| `ui.fork_paths` | 不处理会怎样、建议怎么办（成因—路径—结果） | `source`、可选 `cause`、`paths[2–3]{title,tone:risk/recommend/neutral,points,outcome,tag}`、可选 `headers` |
+| `ui.interval_timeline` | 下一步安排（事项—责任方—时点） | `events[{date 或 offset,label,action,owner,emphasis}]`，按真实间隔排布，标签相撞直接报错 |
+| `ui.composition_bar` | 整体由哪些部分构成 | `parts[{label,value,tone}]`、`total`、`unit`；部分之和不等于合计即报错，不编造占比 |
+
+四个图示积木生成原生可编辑 `canvas_svg`：标签按槽宽自动折行（最多 1–2 行），放不下直接报错要求缩短，不缩小字号、不截断事实；含图示积木的页面自动把页脚压到页底。积木覆盖不到的关系（机制、架构、业务隐喻）再手写 `canvas_svg`。`ui.slide_header`、`ui.source_footer`、`ui.kpi_strip`、`ui.evidence_table` 等负责页眉、页脚、指标与明细查阅；用 `compare_columns`、`risk_mitigation_rows`、`numbered_list` 堆叠文字卡片替代论证图示，页面会退化为“灰色方框加段落”，应避免。同一份双周进度材料的三版对照见交付目录 `case-handoff/phase3-e2e-verification-20261204/runs/`：`e3-progress-sync`（积木文字版）、`e3-progress-sync-v2`（手写 SVG）、`e3-progress-sync-v3-blocks`（图示积木）。
 
 ### 1. Track A：19 个精选 Storybook 中层积木 + 4 张视觉 Contact Sheets
 
@@ -22,6 +31,7 @@
 | 预算与立项（5） | [02-budget-proposal-blocks.png](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) | `ui.budget_bridge`, `ui.evidence_table`, `ui.compare_columns`, `ui.decision_matrix`, `ui.risk_mitigation_rows` |
 | 活动与项目推进（5） | [03-activity-project-blocks.png](../assets/design-system/contact-sheets/03-activity-project-blocks.png) | `ui.stage_table_with_rules`, `ui.numbered_list`, `ui.icon_step_flow`, `ui.calendar_gantt`, `ui.milestone_band` |
 | 架构与复盘（4） | [04-architecture-review-blocks.png](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) | `ui.layer_stack`, `ui.hub_spoke`, `ui.input_platform_output`, `ui.annotated_figure` |
+| 论证主图示（4） | [05-argument-diagram-blocks.png](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) | `ui.status_track`, `ui.fork_paths`, `ui.interval_timeline`, `ui.composition_bar` |
 
 ```text
 python <Skill>/scripts/report_engine.py ui-blocks --sheets

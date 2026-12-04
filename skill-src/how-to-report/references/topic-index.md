@@ -1,12 +1,12 @@
 # 专题与兼容命令按需索引（Topic Index）
 
-本文件收纳 `how-to-report` 全部按需专题与内部/兼容 CLI 子命令，避免主入口 `SKILL.md` 过载。仅在当前任务遇到对应具体难点时按需读取，不平铺全文。
+本文件收纳 `how-to-report` 全部按需专题与内部/兼容 CLI 子命令，避免主入口 `SKILL.md` 过载。仅在当前任务遇到对应具体难点时按需读取，不平铺全文。所有专题都服从[汇报材料通用规范](report-standard.md)：书面议论体、隐性第一人称、一页一论点一主视觉、少字。
 
 ## 规则四级分层
 
 | 层级 | 含义 | 执行方式 |
 |---|---|---|
-| **Hard** | 事实口径归属保真、引擎原生可编辑输出、可读字阶（正文 14pt / 底线 ≥9pt / 无溢出 / 黑灰白主色+克制点缀）、真看成图与独立双文件审计 | 任何场景不可违背 |
+| **Hard** | 事实口径归属保真、引擎原生可编辑输出、可读字阶（正文 14pt / 底线 ≥9pt / 无溢出 / 黑灰白主色+克制点缀）、真看成图与独立双文件审计；[汇报材料通用规范](report-standard.md)十条 | 任何场景不可违背 |
 | **Locked** | 本轮用户明确锁定或前序已确认的委托尺度、页数上限、口径、企业母版或已认可单页 | 未经用户许可不得擅改 |
 | **Preference** | 默认表达倾向（如数据选图还是选表按阅读三问定、减页挑战、布局推荐） | 随页面任务和材料密度自主取舍，不搞“每页必须……”一刀切 |
 | **Reference** | 下表全部专题方法、示例、资产目录与兼容命令 | 遇对应难点时按需点读 |
@@ -33,7 +33,7 @@
 | 当前难点 | 对应资料 |
 |---|---|
 | 承接现有内容稿制作 PPT、局部回改或核对制作授权 | [PPT 交接](ppt-handoff.md) · [制作前设计评估](ppt-design-preflight.md) |
-| 查阅 19 个中层 `ui.*` 积木、4 张 Contact Sheet 与双轨用法 | [组件库与双轨积木](ppt-storybook.md) · [浏览与取用](ppt-storybook.md#浏览与取用) · [骨架积木](../assets/design-system/contact-sheets/01-skeleton-blocks.png) · [预算与立项](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [活动与项目](../assets/design-system/contact-sheets/03-activity-project-blocks.png) · [架构与复盘](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) |
+| 查阅 23 个 `ui.*` 积木（含 4 个论证主图示）、5 张 Contact Sheet 与用法 | [组件库与积木](ppt-storybook.md) · [浏览与取用](ppt-storybook.md#浏览与取用) · [骨架积木](../assets/design-system/contact-sheets/01-skeleton-blocks.png) · [预算与立项](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [活动与项目](../assets/design-system/contact-sheets/03-activity-project-blocks.png) · [架构与复盘](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [论证主图示](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) |
 | 复用配方组合、跨页 `facts` 数字联动、自由作者工程或从成品恢复 | [组件系统](ppt-component-system.md) · [作者工程与引擎](ppt-engine.md) · [从成品恢复工作](ppt-engine.md#从成品恢复工作) · [可直接构建的作者工程](../assets/design-system/examples/spatial-comparison/author.json) |
 | 判断用图表还是表格、选图种或查阅 68 种注册图表合同 | [听众任务与表示选择](ppt-data-display.md) · [图表使用场景手册](ppt-chart-usage.md) · [68种注册图表](../assets/design-system/chart-assets/README.md) |
 | 选择主次比例、双栏/三栏对齐线，或同页混排模板模块与图表 | [栅格设计选择](ppt-grid-design.md) · [16种模式详解](ppt-grid-patterns.md) · [计算派生设计与同页组合](ppt-template-designs.md) |

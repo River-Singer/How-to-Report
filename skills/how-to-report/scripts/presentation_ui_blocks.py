@@ -5,6 +5,8 @@ Covers the 3 highest-frequency enterprise reporting scenarios plus universal sli
 - Budget & Proposal (5): budget_bridge, evidence_table, compare_columns, decision_matrix, risk_mitigation_rows
 - Activity & Project Progress (5): stage_table_with_rules, numbered_list, icon_step_flow, calendar_gantt, milestone_band
 - Architecture & Design Review (4): layer_stack, hub_spoke, input_platform_output, annotated_figure
+- Argument Diagrams (4): status_track, fork_paths, interval_timeline, composition_bar
+  (parameterized main visuals generated as native-editable canvas_svg; see presentation_ui_diagrams.py)
 
 Every block compiles deterministically to pure geometry-free presentation_layout.py
 nodes, preserving full text measurement, automatic reflow, live fact references, and
@@ -46,6 +48,12 @@ CONTACT_SHEETS = {
         "title": "04 · 方案 / 架构评审（4 项）",
         "path": "assets/design-system/contact-sheets/04-architecture-review-blocks.png",
         "blocks": ["layer_stack", "hub_spoke", "input_platform_output", "annotated_figure"],
+    },
+    "diagram": {
+        "id": "sheet-05-argument-diagrams",
+        "title": "05 · 论证主图示（4 项）",
+        "path": "assets/design-system/contact-sheets/05-argument-diagram-blocks.png",
+        "blocks": ["status_track", "fork_paths", "interval_timeline", "composition_bar"],
     },
 }
 
@@ -800,6 +808,39 @@ def _b_annotated_figure(bid, spec, tokens):
 
 
 # ============================================================================
+# Argument diagram blocks (parameterized canvas_svg main visuals)
+# ============================================================================
+
+def _diagram_colors_for(tokens):
+    from presentation_ui_diagrams import diagram_colors
+    risk = None
+    if isinstance(tokens, dict):
+        from presentation_palette import palette_color
+        risk = palette_color(tokens, "danger")
+    return diagram_colors(dark=_resolve_hex("primary", tokens),
+                          accent=_resolve_hex("secondary", tokens), risk=risk)
+
+
+def _diagram_block(kind):
+    def compile_block(bid, spec, tokens):
+        from presentation_ui_diagrams import GENERATORS
+        gen_spec = dict(spec)
+        gen_spec["_prefix"] = bid.replace(".", "-").replace(":", "-")
+        markup, width, height = GENERATORS[kind](gen_spec, _diagram_colors_for(tokens), where=f"{bid} ({kind})")
+        leaf = {
+            "id": f"{bid}--art", "type": "leaf", "aspect_ratio": round(width / height, 4),
+            "element": {"type": "canvas_svg", "svg": markup, "fallback": "reject", "min_text_pt": 9.0,
+                        "strict_shape_bounds": True, "alt": spec.get("alt") or spec.get("heading") or kind},
+        }
+        if spec.get("heading"):
+            return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), leaf], gap=12)
+        leaf["id"] = bid
+        return leaf
+    compile_block.__name__ = f"_b_{kind}"
+    return compile_block
+
+
+# ============================================================================
 # Registry & Discovery Catalog
 # ============================================================================
 
@@ -956,11 +997,45 @@ UI_BLOCKS = {
         "compiler": _b_annotated_figure,
         "example": {"id": "afig", "block": "annotated_figure", "heading": "核心流程与瓶颈定位", "figure": {"type": "canvas_svg", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 220'><rect x='16' y='60' width='120' height='80' rx='10' fill='#333F48'/><text x='76' y='100' font-size='18' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>夜班处置</text><path d='M 144 100 H 192 M 184 93 L 192 100 L 184 107' fill='none' stroke='#A6BBC8' stroke-width='3'/><rect x='200' y='60' width='120' height='80' rx='10' fill='#CB333B'/><text x='260' y='100' font-size='18' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>记录断层</text><path d='M 328 100 H 376 M 368 93 L 376 100 L 368 107' fill='none' stroke='#A6BBC8' stroke-width='3'/><rect x='384' y='60' width='80' height='80' rx='10' fill='#0077C8'/><text x='424' y='100' font-size='18' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>重录</text></svg>"}, "annotations_heading": "关键洞察", "annotations": [{"label": "断点", "text": "夜班临时恢复下班前补录，白班接手不可见"}, {"label": "动作", "text": "先零成本打通跨班记录，再核真实复发"}]},
     },
+    "status_track": {
+        "group": "diagram", "label": "状态轨道（论证主图示）",
+        "purpose": "按顺序排布 3–10 个事项的完成/推进/滞后状态，自动分组计数，可挂风险标注与汇总数字，用于“总体受控、风险在哪”的论点",
+        "relations": ["status-distribution", "progress", "diagram"],
+        "required": ["items"], "optional": ["heading", "unit", "group_labels", "callout", "summary", "canvas_width", "alt"],
+        "compiler": _diagram_block("status_track"),
+        "example": {"id": "track", "block": "status_track", "items": [{"label": "编码规范冻结", "status": "done"}, {"label": "主库建模", "status": "done"}, {"label": "华北清洗", "status": "done"}, {"label": "华中数据核对", "status": "active", "note": "80%"}, {"label": "接口联调准备", "status": "active"}, {"label": "华东客户去重", "status": "risk"}], "callout": {"title": "华东客户去重滞后 9 天", "lines": ["原因：合并口径未确认", "影响：下周三 ERP 割接"]}, "summary": {"value": "5 / 6", "label": "事项处于受控状态"}},
+    },
+    "fork_paths": {
+        "group": "diagram", "label": "因果分岔图（论证主图示）",
+        "purpose": "现状 → 症结 → 2–3 条处理路径 → 各自结果，用于“若不处理会怎样、建议怎么办”的论证",
+        "relations": ["cause-effect", "alternatives", "diagram"],
+        "required": ["source", "paths"], "optional": ["heading", "cause", "headers", "canvas_width", "alt"],
+        "compiler": _diagram_block("fork_paths"),
+        "example": {"id": "fork", "block": "fork_paths", "headers": ["现状", "症结", "处理路径", "结果"], "source": {"label": "华东区重复客户记录", "value": 1840, "unit": "条", "detail": ["同一集团多开票主体", "与历史改名主体混存"]}, "cause": {"title": "合并口径未确认", "note": "已滞后 9 天"}, "paths": [{"title": "路径 A｜维持现状", "tone": "risk", "points": ["等待销售确认口径", "重复记录原样入库"], "outcome": "开票、应收账龄统计失真"}, {"title": "路径 B｜执行默认规则", "tone": "recommend", "tag": "建议", "points": ["近 12 个月开票主体并表", "休眠主体只读归档", "例外客户走白名单"], "outcome": "不阻塞下周三 ERP 割接"}]},
+    },
+    "interval_timeline": {
+        "group": "diagram", "label": "真实间隔时间轴（论证主图示）",
+        "purpose": "按真实日期或天数偏移排布 2–8 个节点，间距反映实际时间长短，标注时点、动作与责任方，用于下一步安排",
+        "relations": ["ordered-time-baseline", "timeline", "diagram"],
+        "required": ["events"], "optional": ["heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("interval_timeline"),
+        "example": {"id": "tline", "block": "interval_timeline", "events": [{"offset": 0, "label": "本周四 17:00 前", "action": "确定默认合并规则", "owner": "项目赞助人", "emphasis": True}, {"offset": 1, "label": "周五上午前", "action": "提交例外清单", "owner": "销售大区"}, {"offset": 6, "label": "下周三", "action": "执行 ERP 割接", "owner": "项目组"}]},
+    },
+    "composition_bar": {
+        "group": "diagram", "label": "构成条（论证主图示）",
+        "purpose": "一个整体的 2–6 个组成部分及数值与占比，部分之和必须等于合计，用于预算构成、来源结构等论据",
+        "relations": ["part-to-whole", "composition", "diagram"],
+        "required": ["parts"], "optional": ["heading", "total", "unit", "total_label", "show_total", "canvas_width", "alt"],
+        "compiler": _diagram_block("composition_bar"),
+        "example": {"id": "comp", "block": "composition_bar", "unit": " 万元", "total": 480, "parts": [{"label": "边缘网关", "value": 160}, {"label": "协议改造", "value": 145}, {"label": "实施联调", "value": 110}, {"label": "备用金", "value": 65, "tone": "focus"}]},
+    },
 }
+
+DIAGRAM_BLOCKS = frozenset(k for k, v in UI_BLOCKS.items() if v["group"] == "diagram")
 
 
 def ui_block_catalog(identifier=None):
-    """Return discoverable metadata and live examples for the 19 curated mid-level UI blocks."""
+    """Return discoverable metadata and live examples for the curated mid-level UI blocks."""
     records = []
     for key, spec in UI_BLOCKS.items():
         sheet = CONTACT_SHEETS[spec["group"]]
@@ -1112,10 +1187,16 @@ def expand_ui_blocks_in_page(page, tokens=None):
             _track(b)
         padding = result.pop("padding", [50, 34, 50, 28])
         gap = result.pop("gap", 24)
+        justify = result.pop("justify", None)
+        if justify is None and any(isinstance(b, dict) and str(b.get("block", "")).removeprefix("ui.") in DIAGRAM_BLOCKS
+                                   for b in blocks):
+            # Diagram pages: header at top, footer pinned to the bottom, main visual centred between.
+            justify = "space-between"
         children = [lower_ui_node(b, tokens=page_tokens) for b in blocks]
         result["kind"] = "layout"
         result["layout_version"] = "0.1"
-        result["layout"] = _col(f"{result['id']}--page", children, gap=gap, padding=padding)
+        extra = {"justify": justify} if justify else {}
+        result["layout"] = _col(f"{result['id']}--page", children, gap=gap, padding=padding, **extra)
     else:
         _track(result["layout"])
         result["layout"] = lower_ui_node(result["layout"], tokens=page_tokens)

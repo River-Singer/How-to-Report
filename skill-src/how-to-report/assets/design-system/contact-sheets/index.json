@@ -1,6 +1,6 @@
 {
   "schema": "how-to-report.contact-sheets.v1",
-  "block_count": 19,
+  "block_count": 23,
   "sheets": [
     {
       "id": "sheet-01-skeleton",
@@ -71,6 +71,23 @@
         "ui.hub_spoke",
         "ui.input_platform_output",
         "ui.annotated_figure"
+      ]
+    },
+    {
+      "id": "sheet-05-argument-diagrams",
+      "group": "diagram",
+      "title": "05 · 论证主图示（4 项）",
+      "path": "assets/design-system/contact-sheets/05-argument-diagram-blocks.png",
+      "size_px": [
+        1780,
+        1240
+      ],
+      "sha256": "cbdd31e3489f54ff20815345a2bf759c537c645c8d8786712b50902d928b02dd",
+      "blocks": [
+        "ui.status_track",
+        "ui.fork_paths",
+        "ui.interval_timeline",
+        "ui.composition_bar"
       ]
     }
   ]

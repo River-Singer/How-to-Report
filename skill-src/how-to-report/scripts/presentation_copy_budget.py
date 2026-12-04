@@ -1,8 +1,13 @@
-"""Count visible slide copy so each page keeps one claim, one main visual and little text.
+"""Review visible slide copy: length budget and written-register (voice) lint.
 
-The budget is advisory: it never blocks a build. It counts non-whitespace characters an
-audience actually reads on the slide (titles, labels, table cells, block text and canvas_svg
-<text>), excluding source footers, speaker notes and author-only fields.
+Both checks are advisory and never block a build; they make the report-writing standard
+(references/report-standard.md) visible every time an author runs `measure` or `build`.
+
+- copy budget: non-whitespace characters an audience actually reads on a slide (titles,
+  labels, table cells, block text and canvas_svg <text>), excluding source footers, speaker
+  notes and author-only fields.
+- voice lint: first-person pronouns, addressing the audience, colloquial fillers, empty
+  slogans and coaching narration, on slide copy and on speaker notes.
 """
 from __future__ import annotations
 
@@ -13,7 +18,6 @@ from xml.etree import ElementTree
 RECOMMENDED_MAX = 200
 LIMIT = 260
 
-# Author-only, structural or duplicated fields that never add new visible copy.
 SKIP_KEYS = frozenset({
     "id", "block", "type", "kind", "intent", "job", "notes", "svg_path", "svg", "alt",
     "accent", "accent_color", "highlight", "highlight_color", "fallback", "layout_version",
@@ -21,9 +25,25 @@ SKIP_KEYS = frozenset({
     "align_self", "justify_self", "surface", "fill", "stroke", "connector_style", "paint_order",
     "metadata", "icon", "variant", "style", "tone", "preset", "chart_asset", "asset", "asset_id",
     "format", "column_alignments", "design_brief", "message_contract", "audience_handoff",
+    "status", "date", "kicker_color", "rule_color", "card_fill",
 })
-PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "design_brief"})
+PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "justify",
+                            "design_brief", "background", "page_role"})
 FOOTER_BLOCKS = frozenset({"source_footer"})
+
+# (category, pattern, advice). Patterns run on visible slide copy and on speaker notes.
+VOICE_RULES = (
+    ("first_person", re.compile(r"(?<![自])我们|(?<![自])我(?![国司部厂局院所行])|本人|笔者"),
+     "隐性第一人称：删去“我/我们”，让事项或责任方作主语"),
+    ("addresses_audience", re.compile(r"请您|您|各位领导|各位|咱们|大家好"),
+     "不对听众说话：把请求写成“需确定事项/建议/下一步”"),
+    ("colloquial", re.compile(r"掰开|拍胸脯|说白了|搞定|搞失真|整明白|咋|啥|口子|虚火|行不行|好不好|[吧呢啊嘛哈](?=[，。！？,.!?\s]|$)"),
+     "用平实书面语替换口头俗语与语气词"),
+    ("empty_slogan", re.compile(r"赋能|闭环|抓手|底座|态势良好|总体向好|持续夯实|有序推进|显著提升|有效支撑|走深走实|展望未来|综上所述|具有重要意义|提质增效|凝心聚力"),
+     "空壳套话：还原成具体对象、动作、卡点和结果"),
+    ("coaching_narration", re.compile(r"建议汇报人|此处(?:建议|需要)?强调|讲法提示|本页要|汇报时可以"),
+     "作者旁白不进听众页面"),
+)
 
 
 def _count(text: str) -> int:
@@ -35,25 +55,21 @@ def _svg_markup(element: dict, base: Path | None) -> str | None:
         return element["svg"]
     rel = element.get("svg_path")
     if isinstance(rel, str) and base is not None:
-        path = (base / rel)
+        path = base / rel
         if path.is_file():
             return path.read_text(encoding="utf-8")
     return None
 
 
-def _svg_chars(element: dict, base: Path | None) -> int:
+def _svg_texts(element: dict, base: Path | None) -> list[str]:
     markup = _svg_markup(element, base)
     if not markup:
-        return 0
+        return []
     try:
         root = ElementTree.fromstring(markup)
     except ElementTree.ParseError:
-        return 0
-    total = 0
-    for node in root.iter():
-        if node.tag.rsplit("}", 1)[-1] == "text":
-            total += _count("".join(node.itertext()))
-    return total
+        return []
+    return ["".join(node.itertext()) for node in root.iter() if node.tag.rsplit("}", 1)[-1] == "text"]
 
 
 def _walk(node, base: Path | None, acc: dict) -> None:
@@ -61,47 +77,72 @@ def _walk(node, base: Path | None, acc: dict) -> None:
         if node.get("block") in FOOTER_BLOCKS:
             return
         if node.get("type") == "canvas_svg":
-            acc["svg"] += _svg_chars(node, base)
+            acc["svg"].extend(_svg_texts(node, base))
             return
         for key, value in node.items():
             if key in SKIP_KEYS:
                 continue
             if isinstance(value, str):
-                acc["text"] += _count(value)
+                acc["text"].append(value)
             else:
                 _walk(value, base, acc)
     elif isinstance(node, list):
         for item in node:
             if isinstance(item, str):
-                acc["text"] += _count(item)
+                acc["text"].append(item)
             else:
                 _walk(item, base, acc)
 
 
+def voice_flags(texts) -> list[dict]:
+    found = {}
+    for text in texts:
+        for category, pattern, advice in VOICE_RULES:
+            for match in pattern.finditer(text):
+                key = (category, match.group(0))
+                entry = found.setdefault(key, {"category": category, "term": match.group(0),
+                                               "count": 0, "advice": advice, "example": text[:60]})
+                entry["count"] += 1
+    return list(found.values())
+
+
 def page_copy(page: dict, base: Path | None = None) -> dict:
-    acc = {"text": 0, "svg": 0}
+    acc = {"text": [], "svg": []}
     for key, value in page.items():
         if key in PAGE_SKIP_KEYS:
             continue
         if isinstance(value, str):
             if key not in SKIP_KEYS:
-                acc["text"] += _count(value)
+                acc["text"].append(value)
         else:
             _walk(value, base, acc)
-    total = acc["text"] + acc["svg"]
+    svg_chars = sum(_count(t) for t in acc["svg"])
+    total = sum(_count(t) for t in acc["text"]) + svg_chars
     status = "ok" if total <= RECOMMENDED_MAX else ("dense" if total <= LIMIT else "over")
-    return {"page_id": page.get("id"), "visible_chars": total, "svg_chars": acc["svg"], "status": status}
+    notes = page.get("notes")
+    return {
+        "page_id": page.get("id"), "visible_chars": total, "svg_chars": svg_chars, "status": status,
+        "voice_flags": voice_flags(acc["text"] + acc["svg"]),
+        "notes_voice_flags": voice_flags([notes]) if isinstance(notes, str) else [],
+    }
 
 
 def copy_budget(document: dict, base: Path | None = None) -> dict:
     pages = [page_copy(p, base) for p in document.get("pages", []) if isinstance(p, dict)]
     over = [p["page_id"] for p in pages if p["status"] == "over"]
+    flagged = [p["page_id"] for p in pages if p["voice_flags"] or p["notes_voice_flags"]]
+    advice = []
+    if over:
+        advice.append("split the page or move the argument into a diagram block / canvas_svg with short labels")
+    if flagged:
+        advice.append("rewrite flagged terms in the written argumentative register (references/report-standard.md)")
     return {
+        "standard": "references/report-standard.md",
         "recommended_max": RECOMMENDED_MAX,
         "limit": LIMIT,
-        "scope": "visible slide copy excluding source footers and speaker notes; advisory, never blocks build",
+        "scope": "visible slide copy excluding source footers; voice lint also covers speaker notes; advisory, never blocks build",
         "pages": pages,
         "over_limit_pages": over,
-        "advice": ("split the page or move the argument into a canvas_svg diagram with short labels"
-                   if over else None),
+        "voice_flagged_pages": flagged,
+        "advice": advice or None,
     }

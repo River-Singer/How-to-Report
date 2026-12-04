@@ -34,3 +34,5 @@ BD 的唯一主目标不是铺开所有分析维度，而是**用最少的关键
 - **与 HTR 交接、复审与复盘**：[决策准备与交接](knowledge/business-discovery/contracts/decision-readiness-and-handoff.md) · [跨 Skill 调查合同](knowledge/business-discovery/contracts/bd-htr-context-handoff.md) · [只读论证复审](knowledge/business-discovery/tools/discovery-review.md) · [业务逻辑多深度视图](knowledge/business-discovery/tools/logic-views.md) · [单次调查复盘](knowledge/business-discovery/evaluation/feedback-and-evolution.md) · [知识责任与维护](knowledge/business-discovery/methods/knowledge-maintenance.md)
 
 领域知识遵守已有读取授权，拒绝或未授权的可选范围保持未读。阶段交接将当前 `contradiction_frame`、已核答案、反证、准备度（R0–R3）及 `open_fork` 条件清单交由 HTR；HTR 不得擅自抬高结论强度，独立审计按其自身入口执行。
+
+**对外交付的结论摘要与汇报材料**（不含向用户提出的澄清问题）遵守[汇报材料通用规范](references/report-standard.md)：书面议论体（论点—论据—论证—下一步安排），隐性第一人称不写“我/我们”，不对听众说话，客观简洁，事实与归属保真。

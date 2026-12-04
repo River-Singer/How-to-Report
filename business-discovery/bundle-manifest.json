@@ -1,6 +1,6 @@
 {
   "files": {
-    "SKILL.md": "5b5bb070d91ed7f65eaaa81bc24c7415295044a6f093b51d10291178eb3c3516",
+    "SKILL.md": "ab872624364f51651b42ff51a6d1500c02b259675afbba96081dd097e29dacd0",
     "knowledge/business-discovery/applications/economics-finance.md": "8a906e1dd9a279239d14aa925edfc0ef19ed7bb65ad48bd49a522ecef1a8ff4e",
     "knowledge/business-discovery/applications/enterprise-management.md": "a820f82762dab128fc6a203b4238e217e1a202902d2e0c4527a5c8c817b57b14",
     "knowledge/business-discovery/applications/it-service-management.md": "60fe69eaa97125994772682bdc028e0866a70c4c7b0ed9e9b63a535ee1a084c8",
@@ -75,6 +75,7 @@
     "knowledge/business-discovery/workflow.md": "c5083430c33e83fcf076a3c3d734219ef4d9873d460fe4a2bee5399ad2afdfe6",
     "references/business-discovery-graph.md": "9caac7d3f5541965d28534fdf95bc2808a4abb7b5adfc5abc4977f61f1c99a4a",
     "references/business-discovery-state.md": "722c20456c2c3da805fae1ad26e3a29a4b2c1eb4f5daecff9cf93b0f8d524071",
+    "references/report-standard.md": "e9883e29420b159d83cb5c3bef202e29fcc95bc9b7dc87441b638cc8a2d4cd01",
     "scripts/discovery_context.py": "c593adad827600a56f8340f95eecf1c001f5bb86be50dd094334f34c0bf206f3",
     "scripts/discovery_feedback.py": "ca98857111035d3a5620f4869182eb8077ffe8ab6f1cc3ce794fadd49a6b8a1f",
     "scripts/discovery_graph.py": "500e307436f1f41e816d6962480073ddf61e540aced4a230411b9b2e171f0d28",
