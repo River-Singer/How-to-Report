@@ -265,6 +265,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         values = apply_theme_pack(values, theme_pack_spec, base_dir=assets_root or (source.parent if source else None))
     from presentation_ui_blocks import expand_ui_blocks_in_document
     authored_data = data
+    authored_hash = fingerprint(authored_data)
     data, ui_block_usage = expand_ui_blocks_in_document(data, tokens=values)
     from presentation_registration import validate_registered, stable_registrations, _IdentityScope
     has_registered_pages = any(page.get("registration") is not None for page in data["pages"])
@@ -451,8 +452,8 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                 scene_ref = f"layout/{stem}.scene.json"
                 report_ref = f"layout/{stem}.report.json"
                 solved = {"project_id": data["project_id"], "revision": data["revision"],
-                          "source_page_id": page["id"], "input_sha256": fingerprint(data),
-                          "source_page_sha256": fingerprint(data["pages"][index-1]), "facts_sha256": fingerprint(facts),
+                          "source_page_id": page["id"], "input_sha256": authored_hash,
+                          "source_page_sha256": fingerprint(authored_data["pages"][index-1]), "facts_sha256": fingerprint(facts),
                           "tokens_sha256": fingerprint(values), "compiler_files": compiler_identity,
                           "source_bindings": source_snapshot.receipt,
                           "geometry_policy": geometry_policy,
@@ -474,7 +475,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                                                "asset_usage": asset_usage,"pages":page_receipts})
         _write_json(temporary/"resolved-facts.json",facts)
         diagnostics_payload = {"version": DIAGNOSTICS_VERSION, "project_id": data["project_id"], "revision": data["revision"],
-            "input_sha256": fingerprint(data), "tokens_sha256": fingerprint(values), "geometry_policy": geometry_policy,
+            "input_sha256": authored_hash, "tokens_sha256": fingerprint(values), "geometry_policy": geometry_policy,
             "semantic_quality": "not_assessed", "audience": "author and reviewer only; never slide content",
             "review_required": any(p["review_required"] for p in content_diagnostics), "pages": content_diagnostics}
         if message_architecture is not None:
@@ -483,7 +484,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         _write_json(temporary/"content-diagnostics.json", diagnostics_payload)
         runtime_identity=read_json(ENGINE/"provenance.json")
         receipt={"schema_version":"0.1","project_id":data["project_id"],"revision":data["revision"],
-            "input_sha256":fingerprint(data),"catalog_sha256":fingerprint(catalog),"tokens_sha256":fingerprint(values),
+            "input_sha256":authored_hash,"catalog_sha256":fingerprint(catalog),"tokens_sha256":fingerprint(values),
             "runtime_manifest_sha256":fingerprint(runtime_identity),"runtime_sha256":runtime_hash,
             "template_tree_sha256":template_hash,"measurement":"runtime DrawingML estimator",
             "compiler_files":compiler_identity,
@@ -506,7 +507,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                 "label": tp.get("label"),
                 "source_pptx": tp.get("source_pptx"),
             }
-        review = review_built_pages(data, pagination, pagination_mode, page_receipts, content_diagnostics)
+        review = review_built_pages(authored_data, pagination, pagination_mode, page_receipts, content_diagnostics)
         review_path = temporary / "pagination-review.json"
         _write_json(review_path, review)
         receipt["pagination_review"] = {key: review[key] for key in ("input_mode", "status", "search_performed",

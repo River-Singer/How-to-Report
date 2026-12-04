@@ -509,6 +509,14 @@ class Phase2DualTrackTests(unittest.TestCase):
                     ],
                 },
                 {
+                    "id": "p2b-body-second", "kind": "layout", "intent": "architecture",
+                    "blocks": [
+                        {"id": "b2-hdr", "block": "slide_header", "title": "第二页正文共享同一母版版式"},
+                        {"id": "b2-ban", "block": "callout_banner", "label": "结论",
+                         "text": "两页不同结构的正文共享同一 Content SlideLayout，导出 1 Master + 3 Layouts。"},
+                    ],
+                },
+                {
                     "id": "p3-closing", "kind": "layout", "page_role": "closing",
                     "blocks": [{"id": "e-hdr", "block": "slide_header", "title": "感谢聆听"}],
                 },
@@ -530,7 +538,10 @@ class Phase2DualTrackTests(unittest.TestCase):
         pptx = self.root / "acme_deck.pptx"
         exp = ppt_runtime.export_project(out, pptx, out / "tokens.json")
         self.assertEqual(exp["status"], "pass")
-        self.assertEqual(exp["counts"], {"slides": 3, "masters": 1, "layouts": 3})
+        self.assertEqual(exp["counts"], {"slides": 4, "masters": 1, "layouts": 3})
+        from presentation_checkpoint import checkpoint
+        cp = checkpoint(pptx, out)
+        self.assertEqual(cp["artifact_sha256"], exp["sha256"])
         self.assertEqual(exp["themes"][0]["colors"]["accent1"], "1D4ED8")
         self.assertEqual(exp["themes"][0]["fonts"]["major"], {"latin": "Arial", "ea": "SimHei", "cs": "Arial"})
         self.assertEqual(exp["themes"][0]["fonts"]["minor"], {"latin": "Arial", "ea": "SimSun", "cs": "Arial"})

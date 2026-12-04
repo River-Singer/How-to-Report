@@ -62,6 +62,7 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
         from presentation_theme_pack import apply_theme_pack
         values = apply_theme_pack(values, data["brief"]["theme_pack"], base_dir=asset_root or source_root or (source.parent if source else None))
     from presentation_ui_blocks import expand_ui_blocks_in_document
+    authored_hash = fingerprint(data)
     data, _ = expand_ui_blocks_in_document(data, tokens=values)
     from presentation_registration import validate_registered, stable_registrations
     registrations = validate_registered(data, template_root=root, values=values, geometry_policy=geometry_policy)
@@ -141,7 +142,7 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
     stable_registrations(registrations, root)
     return {"source_bindings": source_snapshot.receipt, "production_inputs": registrations, "preflight_version": "0.1", "valid": bool(reports) and all(page["valid"] for page in reports),
             "project_id": data["project_id"], "revision": data["revision"], "geometry_policy": geometry_policy,
-            "input_sha256": fingerprint(data), "tokens_sha256": fingerprint(values), "pages": reports,
+            "input_sha256": authored_hash, "tokens_sha256": fingerprint(values), "pages": reports,
             "timings_ms": {"read_validate": (read_finished-started)*1000,
                            "prepare_tokens_facts": (prepared-read_finished)*1000,
                            "pages": (perf_counter()-prepared)*1000, "total": (perf_counter()-started)*1000},

@@ -403,10 +403,10 @@ class SceneRenderer:
         if item.get("rotation"):
             angle = number(item["rotation"], item["id"] + ".rotation")
             result.set("transform", f"rotate({angle:g} {x + width/2:g} {y + height/2:g})")
-        if self.objects[item["id"]][1] is not None:
-            # Nested native groups use the existing controlled paragraph path.
-            # Template placeholder metadata belongs to direct SVG root children.
-            result.attrib.pop("data-pptx-carrier")
+        if self.objects[item["id"]][1] is not None or isinstance(self.tokens.get("theme_pack"), dict):
+            # Nested native groups and shared Theme Pack role layouts emit normal editable slide text shapes
+            # so multiple content slides cleanly share one PowerPoint SlideLayout (Cover/Content/Closing).
+            result.attrib.pop("data-pptx-carrier", None)
             for index, span in enumerate(result):
                 span.attrib.pop("y", None)
                 span.set("dy", "0" if index == 0 else str(layout["baselines"][index] - layout["baselines"][index-1]))
