@@ -4,7 +4,8 @@ __pycache__/
 /.runs/
 /.profiles/
 
-# Keep development documentation, tests and verification evidence local.
-/docs/
+# Keep legacy development notes and bulk verification outputs local.
+# Regression tests (/tests/) and the canonical architecture baseline are tracked in Git.
+/docs/*
+!/docs/architecture-baseline.md
 /verification/
-/tests/

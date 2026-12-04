@@ -1,0 +1,7 @@
+{
+  "schema": "htr.audit-handoff/1",
+  "kind": "brief",
+  "goal": "试点负责人阅读本页后，需要决定是否批准全量推广。成稿应说明抽查结果及审批状态。",
+  "sources": [{"id": "ledger", "revision": 1, "path": "ledger-1.md"}],
+  "items": [{"id": "sample", "locator": "第1页图注", "question": "图注的通过率使用了哪个分母？"}]
+}
