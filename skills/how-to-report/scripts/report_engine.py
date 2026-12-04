@@ -306,7 +306,7 @@ def parser():
     status.add_argument("--input", type=Path)
     ui_blocks = commands.add_parser("ui-blocks", help="List or describe the curated mid-level Storybook UI blocks (incl. argument & topology diagrams) and visual Contact Sheets")
     ui_blocks.add_argument("identifier", nargs="?")
-    ui_blocks.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram", "topology"))
+    ui_blocks.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram", "topology", "roadmap"))
     ui_blocks.add_argument("--sheets", action="store_true")
     theme_extract = commands.add_parser("theme-extract", help="Extract a portable Corporate Master Theme Pack from a company PPTX template")
     theme_extract.add_argument("--pptx", required=True, type=Path)
@@ -317,7 +317,7 @@ def parser():
     # --- Phase 3: 5 Primary Front-Door CLI Verbs (discover / draft / measure / build / audit) ---
     discover = commands.add_parser("discover", help="[Primary] Discover curated UI blocks, Contact Sheet PNGs, 42 derived template designs, charts, or inspect a Theme Pack")
     discover.add_argument("identifier", nargs="?")
-    discover.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram", "topology"))
+    discover.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram", "topology", "roadmap"))
     discover.add_argument("--sheets", action="store_true")
     discover.add_argument("--templates", action="store_true", help="List the 42 derived template designs callable via ui.template_design")
     discover.add_argument("--logic", default="", help="Filter UI blocks by logic relation, usage scenario, or pairing keyword")

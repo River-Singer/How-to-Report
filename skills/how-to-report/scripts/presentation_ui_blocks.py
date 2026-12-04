@@ -62,6 +62,12 @@ CONTACT_SHEETS = {
         "path": "assets/design-system/contact-sheets/06-topology-architecture-blocks.png",
         "blocks": ["house_pillars", "architecture_frame", "tree_diagram", "decision_tree", "cycle_loop", "quadrant_matrix"],
     },
+    "roadmap": {
+        "id": "sheet-07-roadmap-value",
+        "title": "07 · 路线图、价值链与转化交集（4 项）",
+        "path": "assets/design-system/contact-sheets/07-roadmap-value-blocks.png",
+        "blocks": ["workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap"],
+    },
 }
 
 
@@ -1156,12 +1162,45 @@ UI_BLOCKS = {
         "compiler": _diagram_block("quadrant_matrix"),
         "example": {"id": "quad", "block": "quadrant_matrix", "x_axis": {"label": "实施可行性", "low": "改造复杂", "high": "4 周可落地"}, "y_axis": {"label": "降损价值", "low": "影响较小", "high": "覆盖高发挂账"}, "quadrants": {"top_left": "二期攻关", "top_right": "一期优先落地", "bottom_left": "暂缓观察", "bottom_right": "顺手优化"}, "focus_quadrant": "top_right", "items": [{"label": "3 个直营大区校验", "x": 82, "y": 86, "tone": "focus", "size": "lg"}, {"label": "去重哈希拦截", "x": 88, "y": 64, "tone": "focus"}, {"label": "2 个代理商 ERP 改造", "x": 28, "y": 72}, {"label": "线下阴阳合同抽查", "x": 22, "y": 38, "tone": "risk"}, {"label": "历史单据归档", "x": 74, "y": 26}]},
     },
+    "workstream_roadmap": {
+        "group": "roadmap", "label": "工作流季度/阶段路线图（条线 × 周期跨列）",
+        "purpose": "以工作流条线 × 季度/阶段跨列条、当前期高亮带与阶段闸门表达中长期路线图",
+        "relations": ["schedule-gantt", "roadmap", "workstream", "diagram"],
+        "required": ["periods", "workstreams"], "optional": ["heading", "current_period", "gates", "stream_header", "gate_header", "canvas_width", "alt"],
+        "compiler": _diagram_block("workstream_roadmap"),
+        "example": {"id": "wroad", "block": "workstream_roadmap", "periods": ["2026 Q1", "2026 Q2", "2026 Q3", "2026 Q4"], "current_period": 1, "workstreams": [{"name": "主数据治理", "owner": "架构组", "items": [{"label": "编码规范冻结", "start_col": 0, "span": 1}, {"label": "华东客户去重", "start_col": 1, "span": 1, "tone": "risk"}, {"label": "全区常态稽核", "start_col": 2, "span": 2}]}, {"name": "核心引擎改造", "owner": "IT 组", "items": [{"label": "规则引擎开发", "start_col": 0.4, "span": 1.1}, {"label": "全量联调压测", "start_col": 1.5, "span": 1.0, "tone": "focus"}, {"label": "直营大区割接", "start_col": 2.5, "span": 1.5}]}, {"name": "业务推广验收", "owner": "销售大区", "items": [{"label": "例外白名单收敛", "start_col": 1, "span": 1}, {"label": "代理商分批接入", "start_col": 2.2, "span": 1.8}]}], "gates": [{"col": 1, "label": "规范冻结"}, {"col": 2, "label": "华东压测过关", "tone": "risk"}, {"col": 3, "label": "直营全量上线", "tone": "focus"}]},
+    },
+    "chevron_flow": {
+        "group": "roadmap", "label": "价值链大箭头图（3–6 阶段咬合递进）",
+        "purpose": "以首尾咬合水平大箭头呈现端到端价值链或阶段演进，下挂每阶段交付与指标",
+        "relations": ["ordered-sequence-or-cycle", "value-chain", "chevron", "diagram"],
+        "required": ["stages"], "optional": ["heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("chevron_flow"),
+        "example": {"id": "chev", "block": "chevron_flow", "stages": [{"title": "线索受理", "items": ["统一客户一码通", "历史重名自动拦截"], "metric": "准入耗时 ≤ 10m"}, {"title": "规则前置校验", "tone": "focus", "items": ["去重哈希拦重推", "双口径比对自动冻结"], "metric": "错单拦截 ≥ 98%"}, {"title": "财务异常复核", "items": ["异常单定向路由", "白名单特批全留痕"], "metric": "复核时效 ≤ 4h"}, {"title": "自动结算归档", "items": ["ERP 账套直连入账", "凭证与审计日志对齐"], "metric": "月结零挂账"}]},
+    },
+    "funnel_flow": {
+        "group": "roadmap", "label": "漏斗转化图（比例梯形 + 自动转化率）",
+        "purpose": "按数值比例绘制递减漏斗梯形，自动计算步进转化率与总转化，标出最大流失卡点",
+        "relations": ["conversion-funnel", "part-to-whole", "diagram"],
+        "required": ["stages"], "optional": ["heading", "unit", "show_rates", "overall_label", "canvas_width", "alt"],
+        "compiler": _diagram_block("funnel_flow"),
+        "example": {"id": "funl", "block": "funnel_flow", "unit": " 家", "overall_label": "端到端准入转化", "stages": [{"label": "存量客户总盘", "value": 4200, "note": "含 3 个直营与 2 个代理大区"}, {"label": "有效开票主体", "value": 2860, "note": "剥离 1,340 家休眠壳主体"}, {"label": "完成一码通核验", "value": 1680, "tone": "risk", "note": "华东重名主体卡住核验"}, {"label": "进入首批 ERP 割接", "value": 1520, "tone": "focus", "note": "其余 160 家走白名单兜底"}]},
+    },
+    "venn_overlap": {
+        "group": "roadmap", "label": "交集维恩图（2–3 集合重叠定位）",
+        "purpose": "以 2–3 个半透明叠合圆直观呈现多维约束交集、能力重合区与核心落脚点",
+        "relations": ["set-intersection", "venn", "topology"],
+        "required": ["sets", "intersection"], "optional": ["heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("venn_overlap"),
+        "example": {"id": "venn", "block": "venn_overlap", "sets": [{"label": "高发挂账区域", "items": ["华东 / 华南直营", "占错单总量 78%"]}, {"label": "系统接口已就绪", "items": ["ERP 主库直连", "4 周内可割接"]}, {"label": "业务规则已冻结", "tone": "focus", "items": ["默认并表口径确认", "白名单兜底清晰"]}], "intersection": {"label": "一期优先落地盘", "detail": "3 个直营大区率先切入", "tone": "focus"}},
+    },
 }
 
 DIAGRAM_BLOCKS = frozenset({
     "status_track", "fork_paths", "interval_timeline", "composition_bar",
     "process_flow", "swimlane_flow", "gantt_roadmap",
     "house_pillars", "architecture_frame", "tree_diagram", "decision_tree", "cycle_loop", "quadrant_matrix",
+    "workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap",
 })
 
 # Structured logic-relationship semantics and Whole-vs-Part focus guidance for all 33 curated blocks.
@@ -1397,6 +1436,34 @@ BLOCK_SEMANTICS = {
         "pair_with": ["右辅 ui.interval_timeline（高优象限的落地排期）", "ui.evidence_table"],
         "focus_cue": "只对 1 个主攻象限设 focus_quadrant，优先落地项标 focus、红线项标 risk，常规项灰黑",
     },
+    "workstream_roadmap": {
+        "logic_relation": "多条线并行季度/阶段路线图（工作流 × 周期跨列交付条 + 当前期高亮 + 阶段闸门）",
+        "when_to_use": ["年度/三年多条线战略与研发路线图（无须精确到日）", "跨季度呈现 3–5 条工作流的协同节奏与阶段门槛"],
+        "when_not_to_use": ["需要精确到日期的基线延期天数（+N天）、进度百分比与任务依赖箭头时改用 ui.gantt_roadmap"],
+        "pair_with": ["上辅 ui.kpi_strip", "左辅 ui.status_track"],
+        "focus_cue": "仅高亮 current_period 当前所处周期，并把 1–2 个阻塞交付条标 risk 或当期主攻条标 focus",
+    },
+    "chevron_flow": {
+        "logic_relation": "端到端价值链 / 阶段递进大箭头（3–6 咬合阶段 + 下挂关键动作与指标）",
+        "when_to_use": ["核心业务价值链总览（如获客→校验→复核→结算）", "产品/项目分阶段演进及各阶段核心指标"],
+        "when_not_to_use": ["含条件判断分支或异常回流时改用 ui.process_flow；跨部门交接用 ui.swimlane_flow"],
+        "pair_with": ["上辅 ui.composition_bar", "下辅 ui.callout_banner"],
+        "focus_cue": "常规阶段统一深灰递进，只把本期核心改造或瓶颈所在的 1 个大箭头标 focus/risk",
+    },
+    "funnel_flow": {
+        "logic_relation": "多阶段递减漏斗转化（比例梯形 + 自动步进转化率 + 总转化 + 流失瓶颈定位）",
+        "when_to_use": ["销售线索/用户激活/审批筛选/数据清洗的逐层转化与流失归因", "作左辅定位最大流失层，右主拆解改进方案"],
+        "when_not_to_use": ["各阶段数值非单调递减或属于并行独立构成占比时改用 ui.composition_bar 或柱图"],
+        "pair_with": ["右主 ui.fork_paths（针对最大流失层做方案对比）", "右主 ui.process_flow"],
+        "focus_cue": "常规漏斗层采用单色深浅灰阶，仅对流失最陡的 1 层标 risk、最终目标层标 focus",
+    },
+    "venn_overlap": {
+        "logic_relation": "2–3 集合重叠与核心交集定位（各自独立边界 + 交集落脚点）",
+        "when_to_use": ["明确同时满足 2–3 项约束条件的一期优先落脚点", "产品能力/组织职责的重合区定位"],
+        "when_not_to_use": ["集合间需要精确面积比例或超过 3 个维度时改用 ui.quadrant_matrix 或 ui.decision_matrix"],
+        "pair_with": ["右辅 ui.interval_timeline（核心交集区的落地时点）", "右辅 ui.evidence_table"],
+        "focus_cue": "外围圆保持柔和低饱和度灰/蓝细边，把视觉重心集中在中间实色 intersection 交集标牌",
+    },
 }
 
 
@@ -1459,7 +1526,7 @@ def _apply_focus_role(bid, spec, node, tokens):
         else:
             children.append(_text_leaf(f"{bid}--ftag", tag.strip(), role="labelStrong",
                                        style={"color": "muted", "font_size": 13, "weight": 700}))
-    children.append(inner)
+    children.append(_col(f"{bid}--body", [inner], gap=0, grow=1, justify="center"))
     if role == "context":
         return _col(
             bid, children, gap=8, padding=[14, 12, 14, 12],
@@ -1604,28 +1671,27 @@ def expand_ui_blocks_in_page(page, tokens=None):
         for b in blocks:
             _track(b)
         padding = result.pop("padding", [50, 34, 50, 28])
-        gap = result.pop("gap", 24)
+        gap = result.pop("gap", 16)
         justify = result.pop("justify", None)
         pad_l = padding[0] if isinstance(padding, list) and len(padding) >= 1 else (padding if isinstance(padding, (int, float)) else 50)
         pad_r = padding[2] if isinstance(padding, list) and len(padding) >= 3 else pad_l
         page_inner_w = max(640.0, 1280.0 - float(pad_l) - float(pad_r))
-        def _has_diagram(nodes):
-            for n in nodes:
-                if not isinstance(n, dict):
-                    continue
-                if str(n.get("block", "")).removeprefix("ui.") in DIAGRAM_BLOCKS:
-                    return True
-                if _has_diagram(n.get("items", [])) or _has_diagram(n.get("children", [])):
-                    return True
-            return False
-        if justify is None and _has_diagram(blocks):
-            # Diagram pages: header at top, footer pinned to the bottom, main visual centred between.
-            justify = "space-between"
         children = [lower_ui_node(b, tokens=page_tokens, slot_width=page_inner_w) for b in blocks]
         result["kind"] = "layout"
         result["layout_version"] = "0.1"
-        extra = {"justify": justify} if justify else {}
-        result["layout"] = _col(f"{result['id']}--page", children, gap=gap, padding=padding, **extra)
+        has_footer = (
+            len(blocks) >= 2
+            and isinstance(blocks[-1], dict)
+            and str(blocks[-1].get("block", "")).removeprefix("ui.") == "source_footer"
+        )
+        if justify is None and has_footer:
+            # Executive top-anchored rhythm: crisp ~16px (~25% of centered slack) under the header rule,
+            # while pinning source_footer cleanly to the bottom of the canvas.
+            main_col = _col(f"{result['id']}--main", children[:-1], gap=gap)
+            result["layout"] = _col(f"{result['id']}--page", [main_col, children[-1]], gap=12, padding=padding, justify="space-between")
+        else:
+            extra = {"justify": justify} if justify else {}
+            result["layout"] = _col(f"{result['id']}--page", children, gap=gap, padding=padding, **extra)
     else:
         _track(result["layout"])
         result["layout"] = lower_ui_node(result["layout"], tokens=page_tokens)

@@ -64,11 +64,11 @@ class FocusHierarchyAndSemanticsTests(unittest.TestCase):
         }
 
     # ------------------------------------------------------------------
-    # 1. All 33 UI Blocks Carry Rich Logic Semantics & Discoverable via --logic
+    # 1. All 37 UI Blocks Carry Rich Logic Semantics & Discoverable via --logic
     # ------------------------------------------------------------------
     def test_all_33_blocks_expose_logic_semantics_and_discover_logic_filter(self):
         catalog = ui_block_catalog()
-        self.assertEqual(len(catalog), 33)
+        self.assertEqual(len(catalog), 37)
         for rec in catalog:
             with self.subTest(block=rec["id"]):
                 self.assertTrue(isinstance(rec.get("logic_relation"), str) and rec["logic_relation"].strip())
@@ -216,9 +216,64 @@ class FocusHierarchyAndSemanticsTests(unittest.TestCase):
                 self.assertGreaterEqual(len(xml.findall(f".//{{{NS_P}}}grpSp")), 2, f"slide {idx} missing dual grpSp")
                 self.assertEqual(len(xml.findall(f".//{{{NS_P}}}pic")), 0, f"slide {idx} unexpectedly rasterized")
 
+        # Verify executive top-anchored rhythm (<=22px below header rule, not ~62px centered dead space!)
+        # and bottom-pinned footer (>=660px y) on Slide 4
+        svg4 = ET.fromstring((built_dir / "svg_output/04_p4-house-tl.svg").read_text(encoding="utf-8"))
+        ns_svg = "{http://www.w3.org/2000/svg}"
+        rule_y = next(float(el.get("y")) + float(el.get("height", "0"))
+                      for el in svg4.iter(f"{ns_svg}rect") if el.get("id") == "h4--rule")
+        body_y = next(float(el.get("y"))
+                      for el in svg4.iter(f"{ns_svg}rect") if el.get("id") == "f4--surface")
+        foot_y = next(float(el.get("y"))
+                      for el in svg4.iter(f"{ns_svg}text") if el.get("id") == "ft4")
+        self.assertLessEqual(body_y - rule_y, 20.0, f"excessive top gap below header rule: {body_y - rule_y:.1f}px")
+        self.assertGreaterEqual(body_y - rule_y, 12.0)
+        self.assertGreaterEqual(foot_y, 660.0, "source_footer should stay pinned near the bottom")
+
         # Negative gate: invalid focus_role rejected
         with self.assertRaisesRegex(TemplateInputError, "focus_role"):
             lower_ui_block({**UI_BLOCKS["composition_bar"]["example"], "focus_role": "side"})
+
+    def test_four_new_roadmap_value_funnel_venn_diagrams_and_negative_gates(self):
+        new_four = ["workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap"]
+        pages = []
+        for idx, bname in enumerate(new_four, 1):
+            pages.append({
+                "id": f"r{idx}-{bname.replace('_', '-')}", "kind": "layout",
+                "blocks": [
+                    {"id": f"h{idx}", "block": "slide_header", "title": f"新增图示 {idx}：论点明确可复核"},
+                    UI_BLOCKS[bname]["example"],
+                    {"id": f"f{idx}", "block": "source_footer", "text": "来源：合成演示样例。"},
+                ],
+            })
+        doc = self._base_doc("roadmap-value-4", pages)
+        budget = copy_budget(doc)
+        self.assertEqual(budget["over_limit_pages"], [])
+        self.assertEqual(budget["voice_flagged_pages"], [])
+        self.assertEqual(budget["focus_flagged_pages"], [])
+        out = self.root / "rv4_built"
+        build_project(doc, out, geometry_policy="computed")
+        self.assertEqual(ppt_runtime.check_project(out, out / "tokens.json")["status"], "pass")
+        pptx = self.root / "rv4.pptx"
+        exp = ppt_runtime.export_project(out, pptx, out / "tokens.json")
+        self.assertEqual(exp["status"], "pass")
+        with ZipFile(pptx) as zf:
+            for idx in range(1, 5):
+                xml = ET.fromstring(zf.read(f"ppt/slides/slide{idx}.xml"))
+                self.assertGreaterEqual(len(xml.findall(f".//{{{NS_P}}}grpSp")), 1)
+                self.assertEqual(len(xml.findall(f".//{{{NS_P}}}pic")), 0)
+
+        # Negative gates: non-decreasing funnel rejected, out-of-range workstream span rejected, bad venn sets rejected
+        with self.assertRaisesRegex(TemplateInputError, "non-increasing"):
+            lower_ui_block({"id": "fn_bad", "block": "funnel_flow",
+                            "stages": [{"label": "A", "value": 100}, {"label": "B", "value": 150}, {"label": "C", "value": 50}]})
+        with self.assertRaisesRegex(TemplateInputError, "exceeds"):
+            lower_ui_block({"id": "wr_bad", "block": "workstream_roadmap", "periods": ["Q1", "Q2"],
+                            "workstreams": [{"name": "A", "items": [{"label": "X", "start_col": 1, "span": 2}]},
+                                            {"name": "B", "items": [{"label": "Y", "start_col": 0, "span": 1}]}]})
+        with self.assertRaises(TemplateInputError):
+            lower_ui_block({"id": "vn_bad", "block": "venn_overlap",
+                            "sets": [{"label": "单圈"}], "intersection": {"label": "交集"}})
 
     # ------------------------------------------------------------------
     # 3. Focus Review Lint Flags Unbalanced Multi-Topology & Over-Highlighting

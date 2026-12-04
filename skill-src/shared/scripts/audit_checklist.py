@@ -41,6 +41,7 @@ VISUAL_TRANSLATION_BLOCKS = frozenset({
     "ui.process_flow", "ui.swimlane_flow", "ui.gantt_roadmap",
     "ui.house_pillars", "ui.architecture_frame", "ui.tree_diagram", "ui.decision_tree",
     "ui.cycle_loop", "ui.quadrant_matrix",
+    "ui.workstream_roadmap", "ui.chevron_flow", "ui.funnel_flow", "ui.venn_overlap",
 })
 
 

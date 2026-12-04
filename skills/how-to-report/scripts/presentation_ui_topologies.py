@@ -1312,6 +1312,418 @@ def quadrant_matrix_svg(spec, colors, where="quadrant_matrix"):
     return svg.markup(bottom_pad=12)
 
 
+# ============================================================================
+# 10. workstream_roadmap (工作流季度/阶段路线图: 条线 × 季度/阶段跨列条 + 闸门 + 当前期高亮)
+# ============================================================================
+
+def workstream_roadmap_svg(spec, colors, where="workstream_roadmap"):
+    periods = spec.get("periods")
+    if not isinstance(periods, list) or not 2 <= len(periods) <= 6:
+        raise TemplateInputError(f"{where}: periods requires 2..6 period labels")
+    workstreams = _items(spec, "workstreams", 2, 6, where)
+    W = _width(spec, min_w=640)
+    n_p = len(periods)
+    cur_p = spec.get("current_period")
+    if cur_p is not None:
+        if type(cur_p) is not int or not 0 <= cur_p < n_p:
+            raise TemplateInputError(f"{where}: current_period must be an integer 0..{n_p - 1}")
+
+    stream_w = 186.0 if W >= 960 else 152.0
+    plot_x = stream_w
+    plot_w = W - stream_w
+    col_w = plot_w / n_p
+    if col_w < 96:
+        raise TemplateInputError(f"{where}: canvas too narrow for {n_p} periods")
+
+    svg = _Svg(W, spec.get("_prefix", "wr"))
+    hdr_h = 44.0
+
+    # Parse and lane-pack items in each workstream
+    lanes_layout = []
+    bar_h = 34.0
+    bar_gap = 8.0
+    lane_pad = 12.0
+    for wi, ws in enumerate(workstreams):
+        if not ws.get("name"):
+            raise TemplateInputError(f"{where}: workstreams[{wi}].name is required")
+        w_items = ws.get("items") or []
+        if not isinstance(w_items, list) or not w_items:
+            raise TemplateInputError(f"{where}: workstreams[{wi}].items requires at least 1 deliverable")
+        tracks: list[list[tuple[float, float, dict]]] = []
+        for ii, it in enumerate(w_items):
+            if not isinstance(it, dict) or not it.get("label"):
+                raise TemplateInputError(f"{where}: workstreams[{wi}].items[{ii}].label is required")
+            sc = it.get("start_col")
+            sp = it.get("span", 1)
+            if not isinstance(sc, (int, float)) or not isinstance(sp, (int, float)) or sp <= 0:
+                raise TemplateInputError(f"{where}: workstreams[{wi}].items[{ii}] requires valid start_col and positive span")
+            sc_f, sp_f = float(sc), float(sp)
+            if sc_f < 0 or sc_f + sp_f > n_p + 1e-6:
+                raise TemplateInputError(f"{where}: workstreams[{wi}].items[{ii}] span [{sc_f}, {sc_f + sp_f}] exceeds 0..{n_p}")
+            placed = False
+            for tr in tracks:
+                if all(sc_f >= e - 1e-6 or sc_f + sp_f <= s + 1e-6 for s, e, _ in tr):
+                    tr.append((sc_f, sc_f + sp_f, it))
+                    placed = True
+                    break
+            if not placed:
+                tracks.append([(sc_f, sc_f + sp_f, it)])
+        n_lines = wrap(ws["name"], 15, stream_w - 24, 2, f"{where}.workstreams[{wi}].name", bold=True)
+        owner = str(ws.get("owner", "")).strip()
+        min_text_h = len(n_lines) * 20 + (20 if owner else 0) + 20
+        lane_h = max(min_text_h, lane_pad * 2 + len(tracks) * bar_h + max(0, len(tracks) - 1) * bar_gap)
+        lanes_layout.append((ws, n_lines, owner, tracks, lane_h))
+
+    gates = spec.get("gates") or []
+    gate_h = 54.0 if gates else 0.0
+    total_body_h = sum(l[4] for l in lanes_layout)
+
+    # Current-period subtle background wash
+    if cur_p is not None:
+        svg.rect(plot_x + cur_p * col_w, hdr_h, col_w, total_body_h + gate_h, _tint(colors["accent"], 0.91), rx=0, tag="cwash")
+
+    # Header bar
+    svg.rect(0, 0, stream_w, hdr_h, colors["dark"], rx=0, tag="hs")
+    svg.text(14, hdr_h / 2, spec.get("stream_header", "工作流 / 条线"), 15, colors["white"], bold=True, tag="hst")
+    for ci, plbl in enumerate(periods):
+        px = plot_x + ci * col_w
+        bg = colors["accent"] if ci == cur_p else colors["dark"]
+        svg.rect(px, 0, col_w, hdr_h, bg, stroke=colors["white"], sw=1, rx=0, tag="hp")
+        wrap(str(plbl), 15, col_w - 12, 1, f"{where}.periods[{ci}]", bold=True)
+        svg.text(px + col_w / 2, hdr_h / 2, str(plbl), 15, _ink(bg), bold=True, anchor="middle", tag="hpt")
+
+    # Draw workstream lanes and bars
+    y = hdr_h
+    for wi, (ws, n_lines, owner, tracks, lane_h) in enumerate(lanes_layout):
+        row_bg = colors["white"] if wi % 2 == 0 else "#F8F9FA"
+        svg.rect(0, y, stream_w, lane_h, colors["surface"], stroke=colors["rule"], sw=1, rx=0, tag="lbg")
+        svg.rect(plot_x, y, plot_w, lane_h, row_bg if cur_p is None else "none", stroke=colors["rule"], sw=1, rx=0, tag="pbg")
+        # Vertical period dividers
+        for ci in range(1, n_p):
+            svg.line(plot_x + ci * col_w, y, plot_x + ci * col_w, y + lane_h, colors["rule"], sw=1, tag="vg")
+        # Stream name & owner
+        ty = y + lane_h / 2 - ((len(n_lines) * 20 + (18 if owner else 0)) / 2) + 10
+        for ln in n_lines:
+            svg.text(14, ty, ln, 15, colors["ink"], bold=True, tag="sn")
+            ty += 20
+        if owner:
+            svg.text(14, ty + 2, owner, 14, colors["muted"], tag="so")
+
+        # Deliverable bars
+        for ti, tr in enumerate(tracks):
+            by = y + lane_pad + ti * (bar_h + bar_gap)
+            for sc_f, ec_f, it in tr:
+                bx = plot_x + sc_f * col_w + 6
+                bw = max(36.0, (ec_f - sc_f) * col_w - 12)
+                tone = it.get("tone", "neutral")
+                if tone == "focus":
+                    fill, fg, stroke = colors["accent"], _ink(colors["accent"]), colors["accent"]
+                elif tone == "risk":
+                    fill, fg, stroke = colors["risk_soft"], colors["risk"], colors["risk"]
+                elif tone == "dark":
+                    fill, fg, stroke = colors["dark"], colors["white"], colors["dark"]
+                else:
+                    fill, fg, stroke = colors["white"], colors["dark"], colors["dark"]
+                svg.rect(bx, by, bw, bar_h, fill, stroke=stroke, sw=1.5, rx=5, tag="bar")
+                if tone == "neutral":
+                    svg.rect(bx, by, 5, bar_h, colors["dark"], rx=0, tag="bcap")
+                lbl_lines = wrap(it["label"], 14, bw - 18, 1, f"{where}.{it['label']}", bold=(tone != "neutral"))
+                svg.text(bx + bw / 2 + (2 if tone == "neutral" else 0), by + bar_h / 2, lbl_lines[0], 14, fg,
+                         bold=(tone != "neutral"), anchor="middle", tag="bt")
+        y += lane_h
+
+    # Optional milestone gate row at bottom
+    if gates:
+        svg.rect(0, y, W, gate_h, colors["surface"], stroke=colors["rule"], sw=1, rx=0, tag="gbg")
+        svg.text(14, y + gate_h / 2, spec.get("gate_header", "阶段闸门"), 14, colors["dark"], bold=True, tag="gl")
+        for gi, g in enumerate(gates):
+            if not isinstance(g, dict) or not g.get("label"):
+                raise TemplateInputError(f"{where}: gates[{gi}] requires col and label")
+            gc = float(g.get("col", 0))
+            if gc < 0 or gc > n_p:
+                raise TemplateInputError(f"{where}: gates[{gi}].col must be within 0..{n_p}")
+            gx = min(max(plot_x + 48.0, plot_x + gc * col_w), W - 48.0)
+            gtone = g.get("tone", "focus")
+            gcol = colors["risk"] if gtone == "risk" else (colors["accent"] if gtone == "focus" else colors["dark"])
+            dy = y + 16.0
+            _poly(svg, [(gx, dy - 8), (gx + 8, dy), (gx, dy + 8), (gx - 8, dy)], gcol, tag="gd")
+            wrap(g["label"], 14, col_w * 0.95, 1, f"{where}.gates[{gi}].label", bold=True)
+            svg.text(gx, y + 38.0, g["label"], 14, gcol, bold=True, anchor="middle", tag="gt")
+    return svg.markup(bottom_pad=8)
+
+
+# ============================================================================
+# 11. chevron_flow (价值链 / 端到端阶段大箭头图: 咬合大箭头 + 下挂交付卡)
+# ============================================================================
+
+def chevron_flow_svg(spec, colors, where="chevron_flow"):
+    stages = _items(spec, "stages", 3, 6, where)
+    W = _width(spec, min_w=640)
+    n = len(stages)
+    gap = 8.0
+    tip = 20.0
+    seg_w = (W - gap * (n - 1)) / n
+    if seg_w < 140:
+        raise TemplateInputError(f"{where}: canvas width {W}px too narrow for {n} chevron stages")
+
+    svg = _Svg(W, spec.get("_prefix", "ch"))
+    chev_h = 74.0
+
+    # Pre-wrap card contents to align bottom card height
+    card_plans = []
+    max_card_h = 160.0
+    has_cards = any(st.get("items") or st.get("metric") for st in stages)
+    for i, st in enumerate(stages):
+        if not st.get("title"):
+            raise TemplateInputError(f"{where}: stages[{i}].title is required")
+        t_avail = seg_w - tip * 1.4 - 16
+        t_lines = wrap(st["title"], 16, max(76.0, t_avail), 2, f"{where}.stages[{i}].title", bold=True)
+        sub = wrap(st["subtitle"], 14, max(76.0, t_avail), 1, f"{where}.stages[{i}].subtitle") if st.get("subtitle") else []
+        items = [wrap(it, 14, seg_w - 28, 2, f"{where}.stages[{i}].items[{k}]") for k, it in enumerate(st.get("items") or [])]
+        if len(items) > 4:
+            raise TemplateInputError(f"{where}: stages[{i}].items supports at most 4 bullets")
+        metric = str(st.get("metric", "")).strip()
+        if metric:
+            wrap(metric, 14, seg_w - 24, 1, f"{where}.stages[{i}].metric", bold=True)
+        need_h = 16 + sum(len(il) * 20 + 14 for il in items) + (38 if metric else 0) + 8
+        max_card_h = max(max_card_h, need_h)
+        card_plans.append((st, t_lines, sub, items, metric))
+
+    for i, (st, t_lines, sub, items, metric) in enumerate(card_plans):
+        x0 = i * (seg_w + gap)
+        x1 = x0 + seg_w
+        tone = st.get("tone", "neutral")
+        if tone in {"focus", "recommend"}:
+            fill, fg, stroke = colors["accent"], _ink(colors["accent"]), colors["accent"]
+        elif tone == "risk":
+            fill, fg, stroke = colors["risk"], colors["white"], colors["risk"]
+        else:
+            fill = colors["dark"] if i % 2 == 0 else "#4A5660"
+            fg, stroke = colors["white"], colors["rule"]
+
+        # Chevron polygon: stage 0 flat left; stages 1..n-1 notched left; all pointed right
+        if i == 0:
+            pts = [(x0, 0), (x1 - tip, 0), (x1, chev_h / 2), (x1 - tip, chev_h), (x0, chev_h)]
+            cx = x0 + (seg_w - tip * 0.6) / 2
+        else:
+            pts = [(x0, 0), (x1 - tip, 0), (x1, chev_h / 2), (x1 - tip, chev_h), (x0, chev_h), (x0 + tip, chev_h / 2)]
+            cx = x0 + (seg_w + tip * 0.2) / 2
+        _poly(svg, pts, fill, tag="chv")
+
+        badge = st.get("badge") or f"0{i + 1}"
+        total_lines = len(t_lines) + len(sub)
+        ty = chev_h / 2 - (total_lines - 1) * 10
+        if badge and len(t_lines) == 1 and not sub:
+            svg.text(cx, chev_h * 0.30, str(badge), 14, "#D9E2EC" if fg == colors["white"] else colors["muted"], bold=True, anchor="middle", tag="cb")
+            svg.text(cx, chev_h * 0.65, t_lines[0], 16, fg, bold=True, anchor="middle", tag="ct")
+        else:
+            for ln in t_lines:
+                svg.text(cx, ty, ln, 16, fg, bold=True, anchor="middle", tag="ct")
+                ty += 21
+            for ln in sub:
+                svg.text(cx, ty, ln, 14, "#D9E2EC" if fg == colors["white"] else colors["muted"], anchor="middle", tag="cs")
+                ty += 18
+
+        if has_cards:
+            cy0 = chev_h + 14.0
+            card_bg = colors["white"] if tone in {"focus", "recommend", "risk"} else colors["surface"]
+            svg.rect(x0, cy0, seg_w, max_card_h, card_bg, stroke=stroke, sw=1.5 if tone != "neutral" else 1, rx=6, tag="cd")
+            iy = cy0 + 14.0
+            for il in items:
+                bh = len(il) * 20 + 10
+                svg.rect(x0 + 8, iy, seg_w - 16, bh, colors["surface"] if card_bg == colors["white"] else colors["white"],
+                         stroke=colors["rule"], sw=1, rx=4, tag="ci")
+                lty = iy + bh / 2 - (len(il) - 1) * 10
+                for ln in il:
+                    svg.text(x0 + seg_w / 2, lty, ln, 14, colors["dark"], anchor="middle", tag="cit")
+                    lty += 20
+                iy += bh + 8
+            if metric:
+                my = cy0 + max_card_h - 32.0
+                mbg = colors["accent"] if tone in {"focus", "recommend"} else (colors["risk_soft"] if tone == "risk" else colors["dark"])
+                mfg = _ink(mbg) if tone != "risk" else colors["risk"]
+                svg.rect(x0 + 8, my, seg_w - 16, 24, mbg, rx=4, tag="cm")
+                svg.text(x0 + seg_w / 2, my + 12, metric, 14, mfg, bold=True, anchor="middle", tag="cmt")
+    return svg.markup(bottom_pad=8)
+
+
+# ============================================================================
+# 12. funnel_flow (漏斗转化图: 比例梯形 + 自动步进转化率 + 最大流失标注)
+# ============================================================================
+
+def funnel_flow_svg(spec, colors, where="funnel_flow"):
+    stages = _items(spec, "stages", 3, 6, where)
+    W = _width(spec, min_w=380)
+    unit = spec.get("unit", "")
+    vals = []
+    for i, st in enumerate(stages):
+        if not st.get("label"):
+            raise TemplateInputError(f"{where}: stages[{i}].label is required")
+        v = st.get("value")
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or v <= 0:
+            raise TemplateInputError(f"{where}: stages[{i}].value must be a positive number")
+        vals.append(float(v))
+    if any(b > a for a, b in zip(vals, vals[1:])):
+        raise TemplateInputError(f"{where}: funnel stage values must be non-increasing from top to bottom")
+
+    compact = W < 620
+    svg = _Svg(W, spec.get("_prefix", "fn"))
+    show_rates = bool(spec.get("show_rates", True))
+
+    # Funnel occupies left 58% (or 64% in compact); conversion rates & notes on right
+    funnel_w = W * (0.60 if not compact else 0.62)
+    fcx = funnel_w / 2
+    right_x = funnel_w + (26.0 if not compact else 14.0)
+    right_w = W - right_x
+
+    # Top overall conversion badge
+    overall_pct = vals[-1] / vals[0] * 100.0
+    ov_txt = f"{spec.get('overall_label', '端到端总转化')}：{overall_pct:.1f}%"
+    svg.text(0, 14, ov_txt, 15, colors["dark"], bold=True, tag="ov")
+
+    top_y = 38.0
+    n = len(stages)
+    stage_h = 56.0 if n <= 5 else 48.0
+    gap_y = 8.0
+    v0 = vals[0]
+    min_ratio = 0.34 if not compact else 0.42
+    widths = [funnel_w * (min_ratio + (1.0 - min_ratio) * (v / v0)) for v in vals]
+
+    def _fmt_v(v, su):
+        s = f"{int(v):,}" if float(v).is_integer() else f"{v:,.1f}"
+        return f"{s}{su}"
+
+    for i, (st, v) in enumerate(zip(stages, vals)):
+        y0 = top_y + i * (stage_h + gap_y)
+        y1 = y0 + stage_h
+        tw = widths[i]
+        bw = widths[i + 1] if i + 1 < n else max(funnel_w * 0.28, tw * 0.84)
+        tone = st.get("tone", "neutral")
+        if tone in {"focus", "recommend"}:
+            fill = colors["accent"]
+        elif tone == "risk":
+            fill = colors["risk"]
+        else:
+            # Progressive monochrome slate ramp from dark charcoal to soft gray
+            shades = [colors["dark"], "#495661", "#64727E", "#8794A0", "#ABB5BE", "#CBD3DA"]
+            fill = shades[min(i, len(shades) - 1)]
+        fg = _ink(fill)
+        pts = [(fcx - tw / 2, y0), (fcx + tw / 2, y0), (fcx + bw / 2, y1), (fcx - bw / 2, y1)]
+        _poly(svg, pts, fill, tag="trp")
+
+        su = st.get("unit", unit)
+        val_txt = _fmt_v(v, su)
+        lbl_txt = st["label"]
+        inside_w = min(tw, bw) - 18
+        if text_width(f"{lbl_txt}  {val_txt}", 15, True) <= inside_w:
+            svg.text(fcx, (y0 + y1) / 2, f"{lbl_txt}  {val_txt}", 15, fg, bold=True, anchor="middle", tag="st")
+        else:
+            wrap(lbl_txt, 14, max(72.0, inside_w), 1, f"{where}.stages[{i}].label", bold=True)
+            svg.text(fcx, y0 + stage_h * 0.35, lbl_txt, 14, fg, bold=True, anchor="middle", tag="st")
+            svg.text(fcx, y0 + stage_h * 0.70, val_txt, 14, fg, anchor="middle", tag="sv")
+
+        # Right-hand conversion rate & optional bottleneck note
+        if show_rates and i > 0:
+            step_rate = v / vals[i - 1] * 100.0
+            ym = (y0 + y1) / 2
+            edge_x = fcx + (tw + bw) / 4
+            rcol = colors["risk"] if tone == "risk" else (colors["accent"] if tone in {"focus", "recommend"} else colors["dark"])
+            svg.line(edge_x + 4, ym, right_x - 6, ym, rcol if tone != "neutral" else colors["line"], sw=1.5, tag="rl")
+            svg.circle(right_x - 6, ym, 3, rcol, tag="rd")
+            rate_str = f"转化 {step_rate:.1f}%"
+            note_str = str(st.get("note", "")).strip()
+            if note_str and not compact:
+                svg.text(right_x + 2, ym - 9, rate_str, 15, rcol, bold=True, tag="rr")
+                n_lines = wrap(note_str, 14, max(100.0, right_w - 4), 1, f"{where}.stages[{i}].note")
+                svg.text(right_x + 2, ym + 11, n_lines[0], 14, colors["muted"], tag="rn")
+            else:
+                svg.text(right_x + 2, ym, rate_str, 15, rcol, bold=True, tag="rr")
+        elif i == 0 and st.get("note") and not compact:
+            ym = (y0 + y1) / 2
+            n_lines = wrap(st["note"], 14, max(100.0, right_w - 4), 1, f"{where}.stages[0].note")
+            svg.text(right_x + 2, ym, n_lines[0], 14, colors["muted"], tag="rn")
+    return svg.markup(bottom_pad=8)
+
+
+# ============================================================================
+# 13. venn_overlap (2-3 圈交集定位图: 半透明叠合圆 + 独立区与核心交集标注)
+# ============================================================================
+
+def venn_overlap_svg(spec, colors, where="venn_overlap"):
+    sets = _items(spec, "sets", 2, 3, where)
+    inter = spec.get("intersection")
+    if not isinstance(inter, dict) or not inter.get("label"):
+        raise TemplateInputError(f"{where}: intersection requires label")
+    W = _width(spec, min_w=560)
+    n = len(sets)
+    svg = _Svg(W, spec.get("_prefix", "vn"))
+
+    cx = W / 2
+    if n == 2:
+        r = min(155.0, W * 0.16)
+        dx = r * 0.66
+        cy = r + 18.0
+        centers = [(cx - dx, cy), (cx + dx, cy)]
+        inter_pt = (cx, cy)
+        text_pts = [(cx - dx - r * 0.30, cy), (cx + dx + r * 0.30, cy)]
+    else:
+        r = min(134.0, W * 0.14)
+        dx = r * 0.68
+        top_y = r + 16.0
+        bot_y = top_y + r * 1.02
+        centers = [(cx, top_y), (cx - dx, bot_y), (cx + dx, bot_y)]
+        inter_pt = (cx, top_y + r * 0.66)
+        text_pts = [(cx, top_y - r * 0.30), (cx - dx - r * 0.28, bot_y + r * 0.22), (cx + dx + r * 0.28, bot_y + r * 0.22)]
+
+    # Draw semi-transparent overlapping circles (native DrawingML alpha supported!)
+    default_fills = [colors["dark"], "#707E8A", colors["accent"]]
+    for i, (st, (x, y)) in enumerate(zip(sets, centers)):
+        if not st.get("label"):
+            raise TemplateInputError(f"{where}: sets[{i}].label is required")
+        tone = st.get("tone", "neutral")
+        col = colors["accent"] if tone in {"focus", "recommend"} else (colors["risk"] if tone == "risk" else default_fills[i % len(default_fills)])
+        svg.parts.append(
+            f'<circle id="{svg._id("vc")}" cx="{x:.1f}" cy="{y:.1f}" r="{r:.1f}" '
+            f'fill="{col}" fill-opacity="0.14" stroke="{col}" stroke-width="2.2"/>'
+        )
+        svg._grow(y + r + 8)
+
+    # Outer labels & optional concise bullets in each circle's non-overlapping lobe
+    lobe_w = max(110.0, r * 1.05)
+    for i, (st, (tx, ty)) in enumerate(zip(sets, text_pts)):
+        tone = st.get("tone", "neutral")
+        col = colors["accent"] if tone in {"focus", "recommend"} else (colors["risk"] if tone == "risk" else colors["ink"])
+        lbl = wrap(st["label"], 16, lobe_w, 2, f"{where}.sets[{i}].label", bold=True)
+        items = [wrap(it, 14, lobe_w, 1, f"{where}.sets[{i}].items[{k}]") for k, it in enumerate((st.get("items") or [])[:2])]
+        total_h = len(lbl) * 21 + len(items) * 19
+        cur_y = ty - total_h / 2 + 10
+        for ln in lbl:
+            svg.text(tx, cur_y, ln, 16, col, bold=True, anchor="middle", tag="vl")
+            cur_y += 21
+        for il in items:
+            svg.text(tx, cur_y, il[0], 14, colors["muted"], anchor="middle", tag="vi")
+            cur_y += 19
+
+    # Highlighted intersection center pill so overlap conclusion stands out crisply
+    ix, iy = inter_pt
+    it_tone = inter.get("tone", "focus")
+    ibg = colors["accent"] if it_tone in {"focus", "recommend"} else (colors["risk"] if it_tone == "risk" else colors["dark"])
+    ifg = _ink(ibg)
+    ilbl = wrap(inter["label"], 15, max(150.0, r * 1.24), 2, f"{where}.intersection.label", bold=True)
+    idet = wrap(inter["detail"], 14, max(150.0, r * 1.24), 2, f"{where}.intersection.detail") if inter.get("detail") else []
+    pw = max(max(text_width(l, 15, True) for l in ilbl), max((text_width(l, 14) for l in idet), default=0.0)) + 26
+    ph = len(ilbl) * 20 + len(idet) * 18 + 18
+    svg.rect(ix - pw / 2, iy - ph / 2, pw, ph, ibg, rx=8, tag="ib")
+    cur_y = iy - (len(ilbl) * 20 + len(idet) * 18) / 2 + 10
+    for ln in ilbl:
+        svg.text(ix, cur_y, ln, 15, ifg, bold=True, anchor="middle", tag="il")
+        cur_y += 20
+    for ln in idet:
+        svg.text(ix, cur_y, ln, 14, "#D9E2EC" if ifg == colors["white"] else colors["muted"], anchor="middle", tag="id")
+        cur_y += 18
+    return svg.markup(bottom_pad=12)
+
+
 TOPOLOGY_GENERATORS = {
     "process_flow": process_flow_svg,
     "swimlane_flow": swimlane_flow_svg,
@@ -1322,4 +1734,8 @@ TOPOLOGY_GENERATORS = {
     "decision_tree": decision_tree_svg,
     "cycle_loop": cycle_loop_svg,
     "quadrant_matrix": quadrant_matrix_svg,
+    "workstream_roadmap": workstream_roadmap_svg,
+    "chevron_flow": chevron_flow_svg,
+    "funnel_flow": funnel_flow_svg,
+    "venn_overlap": venn_overlap_svg,
 }

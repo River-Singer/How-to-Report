@@ -28,6 +28,7 @@ SKIP_KEYS = frozenset({
     "status", "date", "kicker_color", "rule_color", "card_fill",
     "focus_role", "orientation", "canvas_width", "direction", "focus_quadrant",
     "start", "end", "baseline_end", "status_date", "from", "to", "milestone", "series",
+    "start_col", "span", "current_period", "col", "badge",
 })
 PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "justify",
                             "design_brief", "background", "page_role"})
@@ -37,7 +38,8 @@ VISUAL_TOPOLOGY_BLOCKS = frozenset({
     "status_track", "fork_paths", "interval_timeline", "composition_bar",
     "process_flow", "swimlane_flow", "gantt_roadmap",
     "house_pillars", "architecture_frame", "tree_diagram", "decision_tree",
-    "cycle_loop", "quadrant_matrix", "budget_bridge", "calendar_gantt",
+    "cycle_loop", "quadrant_matrix", "workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap",
+    "budget_bridge", "calendar_gantt",
     "layer_stack", "hub_spoke", "input_platform_output", "template_design",
     "annotated_figure",
 })
@@ -153,11 +155,16 @@ def _count_highlighted_in_block(block: dict) -> tuple[int, int]:
                 if isinstance(cur.get(br), dict):
                     stack.append(cur[br])
         return hi, tot
+    if clean == "workstream_roadmap":
+        all_items = [it for ws in (block.get("workstreams") or []) if isinstance(ws, dict) for it in (ws.get("items") or []) if isinstance(it, dict)]
+        hi = sum(1 for it in all_items if it.get("tone") in HIGHLIGHT_TONES)
+        return hi, len(all_items)
     list_key = {
         "status_track": "items", "fork_paths": "paths", "interval_timeline": "events",
         "composition_bar": "parts", "process_flow": "nodes", "swimlane_flow": "nodes",
         "gantt_roadmap": "tasks", "house_pillars": "pillars", "architecture_frame": "layers",
         "cycle_loop": "stages", "quadrant_matrix": "items",
+        "chevron_flow": "stages", "funnel_flow": "stages", "venn_overlap": "sets",
     }.get(clean)
     if not list_key:
         return 0, 0
