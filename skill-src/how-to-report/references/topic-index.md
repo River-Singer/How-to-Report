@@ -33,6 +33,7 @@
 | 当前难点 | 对应资料 |
 |---|---|
 | 承接现有内容稿制作 PPT、局部回改或核对制作授权 | [PPT 交接](ppt-handoff.md) · [制作前设计评估](ppt-design-preflight.md) |
+| 单页多拓扑主次焦点编排（整体与局部、主要矛盾）及全图示逻辑关系与使用场景 | [主次焦点与图示逻辑](diagram-logic-and-focus.md) |
 | 查阅 33 个 `ui.*` 积木（含 13 个论证/流程/甘特/拓扑主图示 + 42 套模板资产桥）、6 张 Contact Sheet | [组件库与积木](ppt-storybook.md) · [浏览与取用](ppt-storybook.md#浏览与取用) · [骨架积木](../assets/design-system/contact-sheets/01-skeleton-blocks.png) · [预算与立项](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [活动与项目](../assets/design-system/contact-sheets/03-activity-project-blocks.png) · [架构与复盘](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [论证与流程图示](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) · [拓扑与战略结构图示](../assets/design-system/contact-sheets/06-topology-architecture-blocks.png) |
 | 复用配方组合、跨页 `facts` 数字联动、自由作者工程或从成品恢复 | [组件系统](ppt-component-system.md) · [作者工程与引擎](ppt-engine.md) · [从成品恢复工作](ppt-engine.md#从成品恢复工作) · [可直接构建的作者工程](../assets/design-system/examples/spatial-comparison/author.json) |
 | 判断用图表还是表格、选图种或查阅 68 种注册图表合同 | [听众任务与表示选择](ppt-data-display.md) · [图表使用场景手册](ppt-chart-usage.md) · [68种注册图表](../assets/design-system/chart-assets/README.md) |

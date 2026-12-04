@@ -84,7 +84,7 @@
         1780,
         1796
       ],
-      "sha256": "daea3d85d043abdf4d437e26c51e15efcc4f64b4fa2cbb1d30fea9c7e47c164b",
+      "sha256": "edc4a5fcaa93e93b779621dce8082cc32e55242086102037234477d1e71bba9c",
       "blocks": [
         "ui.status_track",
         "ui.fork_paths",
@@ -103,7 +103,7 @@
         1780,
         1796
       ],
-      "sha256": "67130ca50897a1b037471afdd6c61f74d5ca4bc78cf41c381187251e510ada09",
+      "sha256": "65fa6ebd1ff4a2b0ee1efb7b41b1428e4b4e65261248445439f5fbc978c75c99",
       "blocks": [
         "ui.house_pillars",
         "ui.architecture_frame",

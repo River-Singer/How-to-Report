@@ -67,11 +67,11 @@ def _tone_style(tone, colors):
     return colors["white"], colors["dark"], colors["dark"]
 
 
-def _badge_pill(svg: _Svg, cx, cy, label, bg, fg, *, size=13, tag="pill"):
+def _badge_pill(svg: _Svg, cx, cy, label, bg, fg, *, size=13, stroke=None, tag="pill"):
     tw = text_width(label, size, True)
     pw = tw + 16
     ph = size + 8
-    svg.rect(cx - pw / 2, cy - ph / 2, pw, ph, bg, rx=4, tag=tag)
+    svg.rect(cx - pw / 2, cy - ph / 2, pw, ph, bg, stroke=stroke, sw=1 if stroke else 0, rx=4, tag=tag)
     svg.text(cx, cy + 0.5, label, size, fg, bold=True, anchor="middle", tag=tag + "t")
 
 
@@ -425,7 +425,7 @@ def _calendar_ticks(d0: date, d1: date):
     else:
         # Top = Years, bottom = Quarters
         for y in range(d0.year, d1.year + 1):
-            ys, ye = max(date(y, 1, 1), d0), min(date(y, 14, 31), d1)
+            ys, ye = max(date(y, 1, 1), d0), min(date(y, 12, 31), d1)
             top_bands.append((ys, ye, f"{y}年"))
             for m in (1, 4, 7, 10):
                 qs = date(y, m, 1)
@@ -442,14 +442,14 @@ def gantt_roadmap_svg(spec, colors, where="gantt_roadmap"):
     if d0 >= d1:
         raise TemplateInputError(f"{where}: start must precede end")
     tasks = _items(spec, "tasks", 2, 14, where)
-    W = _width(spec)
+    W = _width(spec, min_w=640)
 
     has_owner = any(t.get("owner") for t in tasks)
-    name_w = 230.0
-    owner_w = 110.0 if has_owner else 0.0
+    name_w = 230.0 if W >= 960 else max(168.0, W * 0.24)
+    owner_w = (110.0 if W >= 960 else 86.0) if has_owner else 0.0
     plot_x = name_w
     plot_w = W - name_w - owner_w
-    if plot_w < 380:
+    if plot_w < 300:
         raise TemplateInputError(f"{where}: canvas too narrow for gantt_roadmap")
 
     total_days = (d1 - d0).days + 1
@@ -651,8 +651,8 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
     W = _width(spec)
     svg = _Svg(W, spec.get("_prefix", "hp"))
 
-    rail_w = 180.0 if rail else 0.0
-    gap_r = 18.0 if rail else 0.0
+    rail_w = (180.0 if W >= 960 else 136.0) if rail else 0.0
+    gap_r = (18.0 if W >= 960 else 12.0) if rail else 0.0
     main_w = W - rail_w - gap_r
 
     # Pitched architectural roof polygon
@@ -764,19 +764,19 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
 
 def architecture_frame_svg(spec, colors, where="architecture_frame"):
     layers = _items(spec, "layers", 2, 5, where)
-    W = _width(spec)
+    W = _width(spec, min_w=540)
     left_rail = spec.get("left_rail")
     right_rail = spec.get("right_rail")
-    l_w = 136.0 if left_rail else 0.0
-    r_w = 136.0 if right_rail else 0.0
-    gap_side = 14.0
+    l_w = (136.0 if W >= 960 else 108.0) if left_rail else 0.0
+    r_w = (136.0 if W >= 960 else 108.0) if right_rail else 0.0
+    gap_side = 14.0 if W >= 960 else 10.0
     mid_x = l_w + (gap_side if left_rail else 0.0)
     mid_w = W - l_w - r_w - (gap_side if left_rail else 0.0) - (gap_side if right_rail else 0.0)
-    if mid_w < 540:
+    if mid_w < 420:
         raise TemplateInputError(f"{where}: insufficient width for architecture_frame")
 
     svg = _Svg(W, spec.get("_prefix", "af"))
-    label_w = 148.0
+    label_w = 148.0 if mid_w >= 620 else 118.0
     flow_arrows = bool(spec.get("flow_arrows", True))
     layer_gap = 22.0 if flow_arrows else 12.0
     y = 0.0
@@ -1049,11 +1049,13 @@ def decision_tree_svg(spec, colors, where="decision_tree"):
     total_leaves, max_depth = _validate_binary(root, 1, f"{where}.root")
     if max_depth < 2 or total_leaves > 8:
         raise TemplateInputError(f"{where}: requires 2..4 levels and <=8 outcomes (got depth={max_depth}, leaves={total_leaves})")
-    W = _width(spec)
+    W = _width(spec, min_w=380)
     svg = _Svg(W, spec.get("_prefix", "dt"))
 
-    col_gap = 78.0
+    col_gap = 78.0 if W >= 660 else (54.0 if W >= 520 else 44.0)
     col_w = (W - col_gap * (max_depth - 1)) / max_depth
+    if col_w < 105:
+        raise TemplateInputError(f"{where}: canvas width {W}px too narrow for {max_depth}-level decision_tree")
     leaf_h = 66.0 if total_leaves <= 4 else (52.0 if total_leaves <= 6 else 44.0)
     leaf_gap = 18.0 if total_leaves <= 4 else 12.0
 
@@ -1098,7 +1100,7 @@ def decision_tree_svg(spec, colors, where="decision_tree"):
 
         # Branch connectors with explicit yes/no pill labels
         nx = depth * (col_w + col_gap)
-        xm = x0 + col_w + 26.0
+        xm = x0 + col_w + (26.0 if W >= 660 else (14.0 if W >= 520 else 10.0))
         yes_lbl = node.get("yes_label", "是")
         no_lbl = node.get("no_label", "否")
         # Yes (upper) branch
@@ -1108,7 +1110,7 @@ def decision_tree_svg(spec, colors, where="decision_tree"):
         # No (lower) branch
         svg.path(f"M{x0 + col_w:.1f} {cy:.1f} H{xm:.1f} V{n_cy:.1f} H{nx - 8:.1f}", colors["muted"], sw=2.0, tag="bn")
         _arrow_tip(svg, nx, n_cy, "right", colors["muted"], size=6.5)
-        _badge_pill(svg, (xm + nx - 8) / 2, n_cy, no_lbl, colors["surface"], colors["dark"], size=14)
+        _badge_pill(svg, (xm + nx - 8) / 2, n_cy, no_lbl, colors["white"], colors["dark"], size=14, stroke=colors["rule"])
         return cy, y_span + n_span
 
     draw(root, 1, 0)

@@ -2,7 +2,7 @@
 
 本规范适用于本套 Skill 交付给听众的**一切汇报材料**：《汇报方案.md》、PPT 页面、演讲备注、书面小结与述职、BD 交给决策人的结论摘要、审计给出的改写句。任何专题、示例、模板或历史约定与本规范冲突时，以本规范为准。只有两类内容不适用：用户明确委托的“汇报辅导”（讲怎么汇报），以及 BD 向用户提出的澄清问题（属于对话，不属于材料）。
 
-规范由十条组成，前五条管文体，后五条管页面。本文件自足可用（独立 BD 包也随附本文件）；装有 HTR 时，文体细节与改写示范见同目录 `audience-copy.md`，数据与图表取舍见 `ppt-data-display.md`。
+规范由十条组成，前五条管文体，后五条管页面。本文件自足可用（独立 BD 包也随附本文件）；装有 HTR 时，文体细节与改写示范见同目录 `audience-copy.md`，数据与图表取舍见 `ppt-data-display.md`，单页多拓扑主次焦点编排与全图示逻辑场景见 `diagram-logic-and-focus.md`。
 
 ## 一、文体：书面议论体
 
@@ -15,21 +15,21 @@
 ## 二、页面：一页一论点、一主视觉、少字
 
 6. **一页一个论点**：一页只回答一个问题；第二个论点另起一页或删去。
-7. **一张主视觉承担论证**：论证、流程、计划与结构关系画成图示，占版面一半以上。优先使用参数化主图示积木：论证与流程用 `ui.status_track`、`ui.fork_paths`、`ui.interval_timeline`、`ui.composition_bar`、`ui.process_flow`（流程图）、`ui.swimlane_flow`（泳道图）；计划用 `ui.gantt_roadmap`（进阶甘特路线图）；结构与拓扑用 `ui.house_pillars`（房型图）、`ui.architecture_frame`（框架图）、`ui.tree_diagram`（树状图）、`ui.decision_tree`（二叉树）、`ui.cycle_loop`（闭环飞轮）、`ui.quadrant_matrix`（2×2 象限）；需复用历史模板时用 `ui.template_design`；积木覆盖不到时再手写 `canvas_svg`。没有可比数据不是不画图的理由，只是不画定量图表的理由。
+7. **一张主视觉承担论证；多拓扑须分整体局部与主次矛盾**：论证、流程、计划与结构关系画成图示，占版面一半以上。优先使用参数化主图示积木：论证与流程用 `ui.status_track`、`ui.fork_paths`、`ui.interval_timeline`、`ui.composition_bar`、`ui.process_flow`（流程图）、`ui.swimlane_flow`（泳道图）；计划用 `ui.gantt_roadmap`（进阶甘特路线图）；结构与拓扑用 `ui.house_pillars`（房型图）、`ui.architecture_frame`（框架图）、`ui.tree_diagram`（树状图）、`ui.decision_tree`（二叉树）、`ui.cycle_loop`（循环飞轮）、`ui.quadrant_matrix`（2×2 象限）；需复用历史模板时用 `ui.template_design`；积木覆盖不到时再手写 `canvas_svg`。同一页若需兼顾整体与局部（最多 1 主 + 1 辅，≤2 个拓扑），两图必须服务同一论点、面积按 60–70% : 30–40% 非对称拉开，并以 `focus_role: "focal"` / `"context"` 区分前景重点与灰阶全局锚点，严禁 50/50 平分秋色。没有可比数据不是不画图的理由，只是不画定量图表的理由。
 8. **少字**：单页可见文字（含图中标注，不含页脚来源与备注）宜 ≤200 字，超过 260 字须拆页或改为图示；同一事实全页只出现一次。
 9. **积木分工**：页眉（`slide_header`）、页脚（`source_footer`）、指标条（`kpi_strip`）、明细表（`evidence_table`）是骨架和查阅工具；不用 `compare_columns`、`risk_mitigation_rows`、`numbered_list` 等堆文字卡片代替论证图示。
-10. **视觉克制与可读**：黑灰白（`#000000 / #333F48 / #505050 / #F2F2F2 / #FFFFFF`）为结构主色，品牌色、强调蓝和风险红只作 10–15% 点缀且语义固定（蓝=建议或焦点，红=风险）；正文 14pt、全稿底线 ≥9pt、无溢出遮挡；交付前打开渲染 PNG 逐页看图。
+10. **视觉克制、重点聚焦与可读**：黑灰白（`#000000 / #333F48 / #505050 / #F2F2F2 / #FFFFFF`）为结构主色，品牌色、强调蓝和风险红只作 10–15% 点缀且语义固定（蓝=建议或焦点，红=风险）；单张图示仅 1–2 处决定性节点标重点色，其余 80% 常规节点退居黑灰白（重点过半等于无重点）；正文 14pt、全稿底线 ≥9pt、无溢出遮挡；交付前打开渲染 PNG 逐页看图。
 
 ## 三、工具如何守住本规范
 
-- `report_engine.py measure` 与 `build` 输出 `copy_budget`：逐页字数（`visible_chars`、`over_limit_pages`）和文体检查（`voice_flags`：第一人称、对听众说话、口头俗语、空壳套话、作者旁白；`notes_voice_flags` 覆盖演讲备注）。命中项必须改写，确属原文引用时在备注中说明。
-- `build` 自动生成的 `validation/audit-checklist.json` 附带每页 `copy_review`，独立审计据此复核 `A3_narrative_voice`（文体）与 `A5_visual_craft`（页面）。
-- 论证主图示积木在生成阶段即校验：标签过长直接报错要求缩短，不缩小字号、不截断事实；构成条的部分之和必须等于合计。
+- `report_engine.py measure` 与 `build` 输出 `copy_budget`：逐页字数（`visible_chars`、`over_limit_pages`）、文体检查（`voice_flags`：第一人称、对听众说话、口头俗语、空壳套话、作者旁白；`notes_voice_flags` 覆盖演讲备注）以及焦点与主次平衡检查（`focus_flags`：单页 ≥3 拓扑、双拓扑均分无主辅角色、图内重点色过半）。命中项必须改写，确属原文引用时在备注中说明。
+- `build` 自动生成的 `validation/audit-checklist.json` 附带每页 `copy_review`（含 `visual_count` 与 `focus_flags`），独立审计据此复核 `A3_narrative_voice`（文体）与 `A5_visual_craft`（页面与主次焦点）。
+- 论证主图示积木在生成阶段即校验：标签过长直接报错要求缩短，不缩小字号、不截断事实；构成条的部分之和必须等于合计；双拓扑分栏自动向下传递真实槽宽，窄辅栏自动切换竖向紧凑排布保 ≥9pt。
 
 ## 四、出稿前五问
 
 1. 每页标题是不是一句判断？正文是否只放支撑它的论据？
 2. 有没有“我/我们/您”、对话腔、口头俗语和套话？`voice_flags` 是否清零？
-3. 论证关系是否画成了主图示，而不是一堆文字卡片？
+3. 论证关系是否画成了主图示？若含双拓扑，是否按整体与局部拉开主次且仅 1–2 处核心节点标重点色（`focus_flags` 清零）？
 4. 单页文字是否在 200 字以内？
 5. 最后是否写清了下一步：确定什么、谁负责、何时完成？

@@ -841,6 +841,8 @@ def _diagram_block(kind):
         if gen is None:
             raise TemplateInputError(f"{bid}: unknown diagram generator {kind!r}")
         gen_spec = dict(spec)
+        if "canvas_width" not in gen_spec and isinstance(spec.get("_slot_width"), (int, float)):
+            gen_spec["canvas_width"] = max(320, min(1180, int(round(spec["_slot_width"]))))
         gen_spec["_prefix"] = bid.replace(".", "-").replace(":", "-")
         markup, width, height = gen(gen_spec, _diagram_colors_for(tokens), where=f"{bid} ({kind})")
         leaf = {
@@ -1162,12 +1164,248 @@ DIAGRAM_BLOCKS = frozenset({
     "house_pillars", "architecture_frame", "tree_diagram", "decision_tree", "cycle_loop", "quadrant_matrix",
 })
 
+# Structured logic-relationship semantics and Whole-vs-Part focus guidance for all 33 curated blocks.
+BLOCK_SEMANTICS = {
+    "slide_header": {
+        "logic_relation": "论点锚定（一页唯一判断标题 + 主题定位）",
+        "when_to_use": ["每页正文顶部定调主论点", "用 highlight 标出决定性数字、时点或关键矛盾词"],
+        "when_not_to_use": ["不写‘情况汇报/风险分析’这类无判断的栏目名"],
+        "pair_with": ["所有主图示与图表"],
+        "focus_cue": "highlight 只标 1 处核心判断短语（≤8 字），其余保持纯黑标题",
+    },
+    "source_footer": {
+        "logic_relation": "来源归属与口径边界脚注",
+        "when_to_use": ["页面底部标明数据来源、统计口径、样本范围与页码"],
+        "when_not_to_use": ["不用免责脚注藏匿会翻转结论的核心限定条件（须写进正文或标题）"],
+        "pair_with": ["所有页面底部"],
+        "focus_cue": "保持弱灰小字，不抢正文视觉权重",
+    },
+    "callout_banner": {
+        "logic_relation": "单条核心结论、前提限定或行动提示",
+        "when_to_use": ["图表上方或下方补一句关键前提、触发条件或收口结论"],
+        "when_not_to_use": ["不连续堆叠多条横幅代替图示论证"],
+        "pair_with": ["ui.evidence_table", "ui.budget_bridge", "ui.gantt_roadmap"],
+        "focus_cue": "整页最多 1 条横幅，文字控制在 25–45 字",
+    },
+    "badge_row": {
+        "logic_relation": "并行要件清单或约束标签集合",
+        "when_to_use": ["底部收口 3–6 项并列填报要件、验收前提或范围标签"],
+        "when_not_to_use": ["存在因果、先后或层级隶属关系时改用流程/树状图"],
+        "pair_with": ["ui.numbered_list", "ui.icon_step_flow", "ui.architecture_frame"],
+        "focus_cue": "作背景约束条退居底部，不与主图争色",
+    },
+    "kpi_strip": {
+        "logic_relation": "独立核心指标快照（2–5 个无共同分母或跨维度关键数）",
+        "when_to_use": ["呈现 2–4 个独立关键规模/率值与同比变化", "作上总下分页面的顶部全局指标锚"],
+        "when_not_to_use": ["存在完整构成拆解或跨期增减路径时改用 ui.composition_bar 或 ui.budget_bridge"],
+        "pair_with": ["ui.gantt_roadmap", "ui.fork_paths", "ui.evidence_table"],
+        "focus_cue": "仅第 1 张或 highlight=true 的 1 张核心卡片用强调蓝，其余黑灰白",
+    },
+    "budget_bridge": {
+        "logic_relation": "增量归因与首尾构成桥（期初 → 增减变动 → 阶段小计 → 期末 + 差额/括号）",
+        "when_to_use": ["立项/年度预算变动拆解", "利润/成本从期初到期末的多项贡献归因", "需外部 Excel 刷新并联动重算总额与构成"],
+        "when_not_to_use": ["仅有单期静态构成比例无增减变动时改用 ui.composition_bar"],
+        "pair_with": ["ui.decision_tree（右辅放款闸门）", "ui.interval_timeline（右辅执行时点）", "ui.evidence_table"],
+        "focus_cue": "用 brackets 合并同类细项、用 comparisons 标出决定全局的唯一净差额，避免每两根柱都挂箭头",
+    },
+    "evidence_table": {
+        "logic_relation": "多维度精确查阅、逐项核算与对象属性对照",
+        "when_to_use": ["听众需逐行核对单价、人天、责任方、明细清单或交叉口径", "与主图互补提供可复算账目"],
+        "when_not_to_use": ["需一眼看清趋势、占比、瓶颈或因果链时，必须由主图承担解释，表只作备查或精简列"],
+        "pair_with": ["ui.budget_bridge", "ui.composition_bar", "ui.quadrant_matrix"],
+        "focus_cue": "列宽按主次分配，不逐格填重色，仅在关键汇总行或异常值做轻量强调",
+    },
+    "compare_columns": {
+        "logic_relation": "2–3 个并列选项或阶段的同维要点对照",
+        "when_to_use": ["并列呈现少量方案的结构化差异要点（已明确推荐项）"],
+        "when_not_to_use": ["涉及现状→症结→路径→结果因果链时改用 ui.fork_paths；涉及定量打分门槛时改用 ui.decision_matrix"],
+        "pair_with": ["ui.composition_bar", "ui.callout_banner"],
+        "focus_cue": "仅对唯一推荐方案列设置 highlight=true，其余列保持灰框",
+    },
+    "decision_matrix": {
+        "logic_relation": "多方案 × 多硬性准则的结构化评估与否决项对照",
+        "when_to_use": ["技术选型、供应商比选、立项方案在成本/工期/风险多准则下逐项核验"],
+        "when_not_to_use": ["方案仅有是/否两步级联条件时改用 ui.decision_tree；只需二维坐标直观分层时改用 ui.quadrant_matrix"],
+        "pair_with": ["ui.quadrant_matrix", "ui.callout_banner"],
+        "focus_cue": "只高亮胜出方案行或决定否决的那 1 列红灯，不铺满彩色徽章",
+    },
+    "risk_mitigation_rows": {
+        "logic_relation": "风险点 → 触发影响 → 兜底缓释动作的清单映射",
+        "when_to_use": ["汇报尾部集中交代 2–4 条明确风险及对应预案与责任人"],
+        "when_not_to_use": ["需要论证“不处理会怎样 vs 推荐路径怎么走”时改用 ui.fork_paths"],
+        "pair_with": ["ui.status_track", "ui.gantt_roadmap"],
+        "focus_cue": "按影响从大到小排序，仅首条主要风险用红标提示",
+    },
+    "stage_table_with_rules": {
+        "logic_relation": "分阶段推进安排 + 硬性执行规则/红线清单",
+        "when_to_use": ["活动或专项工作按 3–5 阶段展开，且每阶段附带刚性执行口径"],
+        "when_not_to_use": ["任务存在跨月并行、基线延期与前后置依赖时改用 ui.gantt_roadmap"],
+        "pair_with": ["ui.milestone_band", "ui.badge_row"],
+        "focus_cue": "表头与阶段号克制灰黑，只高亮当前所处阶段或硬红线",
+    },
+    "numbered_list": {
+        "logic_relation": "线性有序操作步骤（3–5 步短流程说明）",
+        "when_to_use": ["窄栏内简要交代 3–5 步领表/报送/审批动作（无分支无泳道）"],
+        "when_not_to_use": ["含条件分支或异常回流时改用 ui.process_flow；跨部门交接用 ui.swimlane_flow"],
+        "pair_with": ["ui.icon_step_flow", "ui.badge_row"],
+        "focus_cue": "作辅助执行栏使用时放于窄栏，每步标题 ≤4 字、说明 ≤18 字",
+    },
+    "icon_step_flow": {
+        "logic_relation": "并列切入视角或阶段步骤 + 局部原生插图组合",
+        "when_to_use": ["3–4 个方法论视角或操作环节配一块精简自定义 canvas_svg 示意图"],
+        "when_not_to_use": ["标准流程/架构/树图优先用对应参数化主图示，避免手写整图"],
+        "pair_with": ["ui.numbered_list", "ui.badge_row"],
+        "focus_cue": "插图与文字共用同一视觉重心，不堆砌无关图标",
+    },
+    "calendar_gantt": {
+        "logic_relation": "轻量单层日历排期（少量并行任务在连续月份/周内的持续跨度）",
+        "when_to_use": ["3–6 条简洁任务的时间跨度对比，无需基线延期、依赖线或分组"],
+        "when_not_to_use": ["需要基线延期红段、进度百分比、今日基准线、里程碑与依赖箭头时改用 ui.gantt_roadmap"],
+        "pair_with": ["ui.kpi_strip", "ui.callout_banner"],
+        "focus_cue": "常规任务用灰黑条，仅关键阻塞任务标蓝或红",
+    },
+    "gantt_roadmap": {
+        "logic_relation": "复杂多组进度排期、基线偏差延期、基准日快照、里程碑与前后置依赖",
+        "when_to_use": ["中大型项目/跨季度路线图汇报", "直观揭示某条任务相对基线延期 +N 天如何拖慢下游里程碑"],
+        "when_not_to_use": ["只有 2–5 个单点日期而无持续跨度时改用 ui.interval_timeline 或 ui.milestone_band"],
+        "pair_with": ["左辅 ui.status_track（全局盘面定位唯一滞后项）", "上辅 ui.kpi_strip"],
+        "focus_cue": "已完成/常规任务统一黑灰，仅延期红段（baseline_end）与当前推进关键路径（tone=focus）着色",
+    },
+    "milestone_band": {
+        "logic_relation": "3–5 个关键里程碑节点接力（等距展示，强调阶段产出门槛）",
+        "when_to_use": ["项目启动、方案冻结、压测、割接等 3–5 个无连续条长的标志性节点"],
+        "when_not_to_use": ["节点间真实天数间隔悬殊且影响紧迫感判断时改用 ui.interval_timeline；需展示任务持续条长时改用 ui.gantt_roadmap"],
+        "pair_with": ["ui.stage_table_with_rules", "ui.architecture_frame"],
+        "focus_cue": "仅高亮当前所处或下一个即将到期的唯一节点",
+    },
+    "layer_stack": {
+        "logic_relation": "自上而下简洁分层（每层为平铺名称+要点，无子域分组与侧栏）",
+        "when_to_use": ["快速交代 3–4 层基础层级划分且每层内容极简"],
+        "when_not_to_use": ["需要层内子域分组、层间调用箭头与安全/运维左右贯穿竖栏时改用 ui.architecture_frame"],
+        "pair_with": ["ui.interval_timeline", "ui.decision_tree"],
+        "focus_cue": "仅把本期重点建设的那 1 层设为强调色，其余层灰白退后",
+    },
+    "hub_spoke": {
+        "logic_relation": "单中心核心主体向四周 3–6 个外围模块辐射/协同",
+        "when_to_use": ["展示单一主数据中心/中台对多个周边业务系统的放射式支撑"],
+        "when_not_to_use": ["模块间存在严格先后顺序或循环演进时改用 ui.process_flow 或 ui.cycle_loop"],
+        "pair_with": ["ui.evidence_table", "ui.callout_banner"],
+        "focus_cue": "中心核稳重深色，外围仅对本期重点接入的 1–2 个辐射端标蓝/红",
+    },
+    "input_platform_output": {
+        "logic_relation": "左输入 → 中处理平台 → 右输出成果的端到端转换机制",
+        "when_to_use": ["解释数据采集/规则引擎/产出回执等三段式系统价值转换"],
+        "when_not_to_use": ["存在条件判断分支或跨部门往返交接时改用 ui.process_flow 或 ui.swimlane_flow"],
+        "pair_with": ["ui.kpi_strip", "ui.badge_row"],
+        "focus_cue": "中间处理平台作为核心承载深色，输入/输出退为浅灰容器",
+    },
+    "annotated_figure": {
+        "logic_relation": "主图形（图表/原图/SVG）与右侧结构化解读批注的左右主辅配合",
+        "when_to_use": ["已有单张图表或系统截图，需在右侧用 2–3 条精炼批注点破关键结论"],
+        "when_not_to_use": ["两侧皆为复杂拓扑时改用 split 搭配 focus_role=focal/context"],
+        "pair_with": ["ui.slide_header", "ui.source_footer"],
+        "focus_cue": "左图占 60% 以上，右侧批注只写图中看不出的因果解释，不复述读数",
+    },
+    "template_design": {
+        "logic_relation": "历史派生模板资产直通调用（覆盖 42 套 consulting 结构版式）",
+        "when_to_use": ["需要矩阵、时间线、多列策略、历史验证版式等 42 套既有设计时原地嵌入 page.blocks"],
+        "when_not_to_use": ["13 个参数化主图示已能更精准表达语义与校验数据时优先用参数化图示"],
+        "pair_with": ["ui.slide_header", "ui.source_footer", "ui.callout_banner"],
+        "focus_cue": "先用 discover --templates 核实容量与关系，严格按内容删减冗余槽位",
+    },
+    "status_track": {
+        "logic_relation": "总体状态分布与瓶颈定位（已完成 / 推进中 / 滞后自动分组计数）",
+        "when_to_use": ["项目例会首图交代“总体受控、风险仅集中在哪 1 项”", "作为左辅 33% 竖向全局锚点定位右侧甘特或排障焦点"],
+        "when_not_to_use": ["需要展示各任务真实起止日期与持续条长时改用 ui.gantt_roadmap"],
+        "pair_with": ["右主 ui.gantt_roadmap（局部深挖滞后路径）", "右主 ui.fork_paths（拆解唯一风险的处理路径）"],
+        "focus_cue": "受控项全部黑灰退居背景，只把 1–2 个真实阻塞项标为 risk 红并挂 callout",
+    },
+    "fork_paths": {
+        "logic_relation": "现状 → 核心症结 → 2–3 条处理路径对比 → 差异化结果的因果分岔论证",
+        "when_to_use": ["决策汇报核心页：论证“维持现状会出什么问题 vs 执行推荐方案如何化险”", "右主 65% 解剖左侧全局占比中的主要矛盾"],
+        "when_not_to_use": ["需要多级是/否级联准入判断时改用 ui.decision_tree；纯步骤流转用 ui.process_flow"],
+        "pair_with": ["左辅 ui.composition_bar（标出问题项在全局的比重）", "左辅 ui.status_track（标出问题项在全盘的位置）"],
+        "focus_cue": "仅 1 条推荐路径标 tone=recommend + tag='建议'，1 条反面路径标 tone=risk，其余中性",
+    },
+    "interval_timeline": {
+        "logic_relation": "按真实日期/天数间隔排布的关键时点、动作与责任方（间距即紧迫度）",
+        "when_to_use": ["汇报收口页交代未来 1–4 周下一步安排", "作为右辅 34% 纵向时间轴承接左侧战略/架构的落地节奏"],
+        "when_not_to_use": ["任务存在长周期并行条长与基线对比时改用 ui.gantt_roadmap"],
+        "pair_with": ["左主 ui.house_pillars", "左主 ui.architecture_frame", "左主 ui.budget_bridge"],
+        "focus_cue": "只给最紧迫的第 1 个决定性死线设置 emphasis=true（强调蓝），其余保持深灰",
+    },
+    "composition_bar": {
+        "logic_relation": "整体与局部的比例构成（严格校验各部分之和等于总额，零虚构占比）",
+        "when_to_use": ["预算/成本/收入/工时构成占比", "作为左辅 33% 竖向整体定位条，标出右侧局部解剖对象在全局的分量"],
+        "when_not_to_use": ["需要展示从期初到期末的增减变动过程时改用 ui.budget_bridge"],
+        "pair_with": ["右主 ui.fork_paths", "右主 ui.decision_tree", "右主 ui.process_flow"],
+        "focus_cue": "仅把作为主要矛盾的 1 个分项标 tone=focus 或 risk，其余构成块退居灰阶梯度",
+    },
+    "process_flow": {
+        "logic_relation": "端到端业务/审批流转（起止节点 + 处理步骤 + 菱形条件判断 + 异常分支）",
+        "when_to_use": ["解释订单审核、风控拦截、变更审批或系统主链路及异常处理分支"],
+        "when_not_to_use": ["重点在明确跨部门责任边界交接时改用 ui.swimlane_flow；仅关心二元决策结论树用 ui.decision_tree"],
+        "pair_with": ["左辅 ui.composition_bar（标明异常流占比）", "左主 ui.architecture_frame（总览后局部展开链路）"],
+        "focus_cue": "主干常规步骤保持白底黑框，仅把关键判断菱形标 focus、异常阻断分支标 risk",
+    },
+    "swimlane_flow": {
+        "logic_relation": "责任主体（泳道）× 推进阶段（列）的跨部门分工与上下游交接",
+        "when_to_use": ["多部门协同割接、跨团队审批权责切分、定位卡在哪个部门哪一阶段"],
+        "when_not_to_use": ["单一团队内部流程无跨角色交接时改用 ui.process_flow"],
+        "pair_with": ["上辅 ui.status_track", "右辅 ui.interval_timeline"],
+        "focus_cue": "常规交接节点灰白处理，仅把当前卡点责任节点标 risk、关键放行节点标 focus",
+    },
+    "house_pillars": {
+        "logic_relation": "战略屋 / 房型顶层设计（屋顶总目标 + 横梁原则 + 2–4 核心支柱 + 共享地基 + 跨层治理侧栏）",
+        "when_to_use": ["年度规划、组织治理蓝图、平台建设顶层方法论总览"],
+        "when_not_to_use": ["表达技术调用层级与子域拆分时改用 ui.architecture_frame；表达因果分岔用 ui.fork_paths"],
+        "pair_with": ["右辅 ui.interval_timeline（蓝图配落地时点）", "右辅 ui.kpi_strip"],
+        "focus_cue": "屋顶与地基沉稳深灰，只给本期最关键的 1 根支柱设 highlight=true，禁止所有支柱全亮",
+    },
+    "architecture_frame": {
+        "logic_relation": "2–5 层技术/业务系统架构（层内子域分组 + 层间调用流 + 左右贯穿安全/运维竖栏）",
+        "when_to_use": ["IT 系统架构评审、中台分层能力边界、说明本期改造切在架构哪一层"],
+        "when_not_to_use": ["纯商业战略愿景与支柱模型用 ui.house_pillars；单条业务流转用 ui.process_flow"],
+        "pair_with": ["右辅 ui.decision_tree（改造层准入条件）", "右辅 ui.process_flow（局部链路放大）"],
+        "focus_cue": "非改造层统一黑灰白，仅把本期核心改造层标 tone=focus（强调蓝）或风险层标 risk",
+    },
+    "tree_diagram": {
+        "logic_relation": "层级隶属与 MECE 拆解（top_down 组织/目标树，left_right 议题/指标因子拆解树）",
+        "when_to_use": ["利润/降本目标逐层 MECE 拆解", "项目治理组织架构与汇报线", "故障根因多叉展开"],
+        "when_not_to_use": ["分支代表严格“是/否”条件判断闸门时改用 ui.decision_tree"],
+        "pair_with": ["左辅 ui.composition_bar", "右辅 ui.interval_timeline"],
+        "focus_cue": "根节点深色定调，仅对决定主要贡献或唯一风险的 1 条枝干标 focus/risk，其余枝叶保持浅灰",
+    },
+    "decision_tree": {
+        "logic_relation": "二元条件判断闸门（问题节点 → 明确是/否分支 → 差异化放行/拦截结论）",
+        "when_to_use": ["分阶段放款闸门、故障分级排障分流、灰度发布准入标准"],
+        "when_not_to_use": ["多维并列因素拆解（非是非判断）用 ui.tree_diagram；单一症结的两方案权衡用 ui.fork_paths"],
+        "pair_with": ["左主 ui.architecture_frame", "左主 ui.budget_bridge（预算桥配放款闸门）"],
+        "focus_cue": "推荐放行叶节点标 recommend，终止/熔断叶节点标 risk，中间条件保持白底黑框",
+    },
+    "cycle_loop": {
+        "logic_relation": "3–6 阶段顺时针持续演进与正反馈循环（中心核 + 环路阶段 + 对称外挂说明）",
+        "when_to_use": ["PDCA 持续质量改进、数据治理演进机制、增长/运营复用飞轮"],
+        "when_not_to_use": ["一次性有明确起止终点的线性项目用 ui.process_flow 或 ui.gantt_roadmap"],
+        "pair_with": ["右辅 ui.kpi_strip", "下辅 ui.callout_banner"],
+        "focus_cue": "仅把当前阶段或最薄弱的 1 个环节标 tone=focus/risk，避免整个圆环五颜六色",
+    },
+    "quadrant_matrix": {
+        "logic_relation": "二维正交坐标定位与优先级四象限分层（真实 0–100 坐标 + 象限行动策略）",
+        "when_to_use": ["需求/项目按价值×可行性排优先级", "风险按概率×影响定位", "客户/区域分层经营"],
+        "when_not_to_use": ["无法给出两项清晰连续坐标维度时，不要伪造坐标，改用 ui.decision_matrix"],
+        "pair_with": ["右辅 ui.interval_timeline（高优象限的落地排期）", "ui.evidence_table"],
+        "focus_cue": "只对 1 个主攻象限设 focus_quadrant，优先落地项标 focus、红线项标 risk，常规项灰黑",
+    },
+}
+
 
 def ui_block_catalog(identifier=None):
     """Return discoverable metadata and live examples for the curated mid-level UI blocks."""
     records = []
     for key, spec in UI_BLOCKS.items():
         sheet = CONTACT_SHEETS[spec["group"]]
+        sem = BLOCK_SEMANTICS[key]
         record = {
             "id": f"ui.{key}",
             "block_id": key,
@@ -1178,6 +1416,11 @@ def ui_block_catalog(identifier=None):
             "group": spec["group"],
             "label": spec["label"],
             "purpose": spec["purpose"],
+            "logic_relation": sem["logic_relation"],
+            "when_to_use": list(sem["when_to_use"]),
+            "when_not_to_use": list(sem["when_not_to_use"]),
+            "pair_with": list(sem["pair_with"]),
+            "focus_cue": sem["focus_cue"],
             "relations": list(spec["relations"]),
             "asset_layer": "component",
             "presentation_role": "curated-ui-block",
@@ -1186,7 +1429,7 @@ def ui_block_catalog(identifier=None):
             "contact_sheet": sheet["path"],
             "preview_refs": [{"ref": sheet["path"], "scope": "package", "format": "png"}],
             "required_fields": list(spec["required"]),
-            "optional_fields": list(spec["optional"]),
+            "optional_fields": list(spec["optional"]) + ["focus_role", "focus_tag"],
             "example": copy.deepcopy(spec["example"]),
         }
         records.append(record)
@@ -1199,7 +1442,36 @@ def ui_block_catalog(identifier=None):
     raise TemplateInputError(f"unknown ui-block {identifier!r}; available: {', '.join(sorted(UI_BLOCKS))}")
 
 
-def lower_ui_block(spec, tokens=None):
+def _apply_focus_role(bid, spec, node, tokens):
+    role = spec.get("focus_role")
+    if not role:
+        return node
+    if role not in {"focal", "context"}:
+        raise TemplateInputError(f"{bid}: focus_role must be 'focal' or 'context' (got {role!r})")
+    inner = copy.deepcopy(node)
+    inner["id"] = f"{bid}--inner"
+    children = []
+    tag = spec.get("focus_tag")
+    if isinstance(tag, str) and tag.strip():
+        if role == "focal":
+            children.append(_text_leaf(f"{bid}--ftag", tag.strip(), role="labelStrong",
+                                       style={"color": "secondary", "font_size": 14, "weight": 700}))
+        else:
+            children.append(_text_leaf(f"{bid}--ftag", tag.strip(), role="labelStrong",
+                                       style={"color": "muted", "font_size": 13, "weight": 700}))
+    children.append(inner)
+    if role == "context":
+        return _col(
+            bid, children, gap=8, padding=[14, 12, 14, 12],
+            surface={"fill": "accentSurface", "stroke": "border", "stroke_width": 1},
+        )
+    return _col(
+        bid, children, gap=8, padding=[10, 10, 10, 10],
+        surface={"fill": "surface", "accent": {"kind": "rule", "color": "secondary", "thickness": 3, "gap": 8}},
+    )
+
+
+def lower_ui_block(spec, tokens=None, *, slot_width=None):
     """Lower a single ui_block or split spec into a geometry-free presentation_layout.py node."""
     if not isinstance(spec, dict):
         raise TemplateInputError("ui_block specification must be a JSON object")
@@ -1212,9 +1484,22 @@ def lower_ui_block(spec, tokens=None):
         ratios = spec.get("ratios") or [1] * len(items)
         if len(ratios) != len(items):
             raise TemplateInputError(f"{bid}: split.ratios length must match items length")
-        lowered_items = [lower_ui_node(child, tokens=tokens) for child in items]
+        col_gap = spec.get("column_gap", spec.get("gap", 28))
+        avail_w = float(slot_width) if slot_width else 1180.0
+        total_ratio = float(sum(ratios))
+        usable_w = max(320.0, avail_w - col_gap * (len(items) - 1))
+        lowered_items = []
+        for child, r in zip(items, ratios):
+            col_w = usable_w * (float(r) / total_ratio)
+            if isinstance(child, dict):
+                frole = child.get("focus_role")
+                inner_pad = 28.0 if frole == "context" else (20.0 if frole == "focal" else 0.0)
+                child_w = max(320.0, col_w - inner_pad)
+            else:
+                child_w = col_w
+            lowered_items.append(lower_ui_node(child, tokens=tokens, slot_width=child_w))
         node = _grid(bid, lowered_items, ratios,
-                     column_gap=spec.get("column_gap", spec.get("gap", 32)),
+                     column_gap=col_gap,
                      row_gap=spec.get("row_gap", 10))
         return _copy_refs(spec, node)
 
@@ -1227,19 +1512,23 @@ def lower_ui_block(spec, tokens=None):
     for req in entry["required"]:
         if req not in spec:
             raise TemplateInputError(f"{bid} ({clean}): missing required field {req!r}")
-    node = entry["compiler"](bid, spec, tokens)
+    compile_spec = dict(spec)
+    if slot_width is not None and "_slot_width" not in compile_spec:
+        compile_spec["_slot_width"] = slot_width
+    node = entry["compiler"](bid, compile_spec, tokens)
+    node = _apply_focus_role(bid, spec, node, tokens)
     return _copy_refs(spec, node)
 
 
-def lower_ui_node(node, tokens=None):
+def lower_ui_node(node, tokens=None, *, slot_width=None):
     """Recursively expand any ui_block or split nodes inside a layout tree."""
     if not isinstance(node, dict):
         return node
     if node.get("type") in {"ui_block", "split"} or ("block" in node and node.get("type") not in {"column", "row", "grid", "overlay", "leaf"}):
-        return lower_ui_block(node, tokens=tokens)
+        return lower_ui_block(node, tokens=tokens, slot_width=slot_width)
     if "children" in node and isinstance(node["children"], list):
         copied = copy.deepcopy(node)
-        copied["children"] = [lower_ui_node(child, tokens=tokens) for child in copied["children"]]
+        copied["children"] = [lower_ui_node(child, tokens=tokens, slot_width=slot_width) for child in copied["children"]]
         return copied
     return copy.deepcopy(node)
 
@@ -1317,11 +1606,22 @@ def expand_ui_blocks_in_page(page, tokens=None):
         padding = result.pop("padding", [50, 34, 50, 28])
         gap = result.pop("gap", 24)
         justify = result.pop("justify", None)
-        if justify is None and any(isinstance(b, dict) and str(b.get("block", "")).removeprefix("ui.") in DIAGRAM_BLOCKS
-                                   for b in blocks):
+        pad_l = padding[0] if isinstance(padding, list) and len(padding) >= 1 else (padding if isinstance(padding, (int, float)) else 50)
+        pad_r = padding[2] if isinstance(padding, list) and len(padding) >= 3 else pad_l
+        page_inner_w = max(640.0, 1280.0 - float(pad_l) - float(pad_r))
+        def _has_diagram(nodes):
+            for n in nodes:
+                if not isinstance(n, dict):
+                    continue
+                if str(n.get("block", "")).removeprefix("ui.") in DIAGRAM_BLOCKS:
+                    return True
+                if _has_diagram(n.get("items", [])) or _has_diagram(n.get("children", [])):
+                    return True
+            return False
+        if justify is None and _has_diagram(blocks):
             # Diagram pages: header at top, footer pinned to the bottom, main visual centred between.
             justify = "space-between"
-        children = [lower_ui_node(b, tokens=page_tokens) for b in blocks]
+        children = [lower_ui_node(b, tokens=page_tokens, slot_width=page_inner_w) for b in blocks]
         result["kind"] = "layout"
         result["layout_version"] = "0.1"
         extra = {"justify": justify} if justify else {}

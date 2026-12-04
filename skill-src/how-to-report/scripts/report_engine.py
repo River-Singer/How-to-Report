@@ -320,6 +320,7 @@ def parser():
     discover.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram", "topology"))
     discover.add_argument("--sheets", action="store_true")
     discover.add_argument("--templates", action="store_true", help="List the 42 derived template designs callable via ui.template_design")
+    discover.add_argument("--logic", default="", help="Filter UI blocks by logic relation, usage scenario, or pairing keyword")
     discover.add_argument("--query", default="")
     discover.add_argument("--theme-pack", type=Path)
     draft = commands.add_parser("draft", help="[Primary] Scaffold a page.blocks author draft, bind a BD Run, or extract a corporate Theme Pack")
@@ -441,6 +442,7 @@ def build_author(source, args, *, asset_root=None):
             result["copy_budget"] = {"standard": copy_review["standard"],
                                      "over_limit_pages": copy_review["over_limit_pages"],
                                      "voice_flagged_pages": copy_review["voice_flagged_pages"],
+                                     "focus_flagged_pages": copy_review["focus_flagged_pages"],
                                      "advice": copy_review["advice"]}
     except (OSError, ValueError, TypeError):
         copy_review = None
@@ -913,6 +915,15 @@ def execute(args):
         blocks = ui_block_catalog()
         if args.group:
             blocks = [b for b in blocks if b["group"] == args.group]
+        if getattr(args, "logic", ""):
+            lq = args.logic.lower()
+            blocks = [
+                b for b in blocks
+                if lq in json.dumps(
+                    [b["label"], b["purpose"], b["logic_relation"], b["when_to_use"], b["when_not_to_use"], b["pair_with"], b["focus_cue"], b["relations"]],
+                    ensure_ascii=False,
+                ).lower()
+            ]
         if args.query:
             q = args.query.lower()
             blocks = [b for b in blocks if q in json.dumps(b, ensure_ascii=False).lower()]
@@ -924,7 +935,8 @@ def execute(args):
             "version": UI_VERSION,
             "ui_blocks_count": len(blocks),
             "contact_sheets": CONTACT_SHEETS,
-            "ui_blocks": [{"id": b["id"], "group": b["group"], "label": b["label"], "required": b["required_fields"]} for b in blocks],
+            "ui_blocks": [{"id": b["id"], "group": b["group"], "label": b["label"],
+                           "logic_relation": b["logic_relation"], "required": b["required_fields"]} for b in blocks],
         }
         if lib_hits is not None:
             out["library_matches"] = lib_hits.get("items", [])
@@ -982,6 +994,8 @@ def execute(args):
             if args.page:
                 budget["pages"] = [p for p in budget["pages"] if p["page_id"] in set(args.page)]
                 budget["over_limit_pages"] = [p for p in budget["over_limit_pages"] if p in set(args.page)]
+                budget["voice_flagged_pages"] = [p for p in budget["voice_flagged_pages"] if p in set(args.page)]
+                budget["focus_flagged_pages"] = [p for p in budget["focus_flagged_pages"] if p in set(args.page)]
             result["copy_budget"] = budget
         return result
     if args.command == "refresh":

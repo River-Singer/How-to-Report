@@ -19,7 +19,7 @@ CORE_OBJECTIVES = (
     ("A2_audience", "听众适配：是否以在场汇报人视角面向约定听众，匹配其权责、背景与阅读/口播方式"),
     ("A3_narrative_voice", "叙事与文体：书面议论体（论点-论据-论证-下一步）、隐性第一人称无“我/您”、无对话腔与口头俗语、无套话与政论腔、单页文字精简"),
     ("A4_argument_facts", "论证与事实口径：主张有依据、数字/分母/单位/归属/未知边界 100% 忠实于原资料"),
-    ("A5_visual_craft", "视觉与版式实查：真看每页渲染 PNG，核黑灰白主色+点缀色克制、层级清晰、无遮挡/溢出/截断"),
+    ("A5_visual_craft", "视觉与版式实查：真看每页渲染 PNG，核黑灰白主色+点缀色克制、主次焦点明确（双拓扑不均分、非重点退居灰阶）、无遮挡/溢出/截断"),
 )
 A8_ID = "A8_cognitive_translation"
 A8_DESC = "认知转换保真（图表/图示/类比/简化模型）：逐页核验 preserved / simplified / omitted，存在关键失真即阻断"
@@ -36,7 +36,11 @@ VISUAL_TRANSLATION_COMPONENTS = frozenset({
 VISUAL_TRANSLATION_BLOCKS = frozenset({
     "ui.budget_bridge", "ui.input_platform_output", "ui.hub_spoke", "ui.layer_stack",
     "ui.annotated_figure", "ui.icon_step_flow", "ui.milestone_band", "ui.calendar_gantt",
-    "ui.risk_mitigation_rows",
+    "ui.risk_mitigation_rows", "ui.template_design",
+    "ui.status_track", "ui.fork_paths", "ui.interval_timeline", "ui.composition_bar",
+    "ui.process_flow", "ui.swimlane_flow", "ui.gantt_roadmap",
+    "ui.house_pillars", "ui.architecture_frame", "ui.tree_diagram", "ui.decision_tree",
+    "ui.cycle_loop", "ui.quadrant_matrix",
 })
 
 
@@ -104,6 +108,8 @@ def _copy_entry(review_pages, pid):
         "copy_level": page["status"],
         "voice_flags": strip(page.get("voice_flags", [])),
         "notes_voice_flags": strip(page.get("notes_voice_flags", [])),
+        "visual_count": page.get("visual_count", 0),
+        "focus_flags": [{"category": f["category"], "summary": f["summary"]} for f in page.get("focus_flags", [])],
     }
 
 
@@ -185,6 +191,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
     if copy_review:
         checklist["copy_over_limit_pages"] = list(copy_review.get("over_limit_pages", []))
         checklist["voice_flagged_pages"] = list(copy_review.get("voice_flagged_pages", []))
+        checklist["focus_flagged_pages"] = list(copy_review.get("focus_flagged_pages", []))
     return validate_audit_checklist(checklist)
 
 

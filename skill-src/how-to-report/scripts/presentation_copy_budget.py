@@ -26,10 +26,22 @@ SKIP_KEYS = frozenset({
     "metadata", "icon", "variant", "style", "tone", "preset", "chart_asset", "asset", "asset_id",
     "format", "column_alignments", "design_brief", "message_contract", "audience_handoff",
     "status", "date", "kicker_color", "rule_color", "card_fill",
+    "focus_role", "orientation", "canvas_width", "direction", "focus_quadrant",
+    "start", "end", "baseline_end", "status_date", "from", "to", "milestone", "series",
 })
 PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "justify",
                             "design_brief", "background", "page_role"})
 FOOTER_BLOCKS = frozenset({"source_footer"})
+
+VISUAL_TOPOLOGY_BLOCKS = frozenset({
+    "status_track", "fork_paths", "interval_timeline", "composition_bar",
+    "process_flow", "swimlane_flow", "gantt_roadmap",
+    "house_pillars", "architecture_frame", "tree_diagram", "decision_tree",
+    "cycle_loop", "quadrant_matrix", "budget_bridge", "calendar_gantt",
+    "layer_stack", "hub_spoke", "input_platform_output", "template_design",
+    "annotated_figure",
+})
+HIGHLIGHT_TONES = frozenset({"focus", "recommend", "risk", "accent"})
 
 # (category, pattern, advice). Patterns run on visible slide copy and on speaker notes.
 VOICE_RULES = (
@@ -106,6 +118,116 @@ def voice_flags(texts) -> list[dict]:
     return list(found.values())
 
 
+def _is_visual_node(node) -> str | None:
+    if not isinstance(node, dict):
+        return None
+    b = node.get("block")
+    if isinstance(b, str):
+        clean = b.removeprefix("ui.")
+        if clean in VISUAL_TOPOLOGY_BLOCKS:
+            return f"ui.{clean}"
+    el = node.get("element")
+    if isinstance(el, dict) and el.get("type") in {"canvas_svg", "chart"}:
+        return el.get("asset") or el.get("type")
+    if node.get("type") in {"canvas_svg", "chart"}:
+        return node.get("asset") or node.get("type")
+    return None
+
+
+def _count_highlighted_in_block(block: dict) -> tuple[int, int]:
+    """Return (highlighted_count, total_items) for parameterized diagrams to detect over-highlighting."""
+    clean = str(block.get("block", "")).removeprefix("ui.")
+    if clean in {"tree_diagram", "decision_tree"}:
+        tot, hi = 0, 0
+        stack = [block.get("root")]
+        while stack:
+            cur = stack.pop()
+            if not isinstance(cur, dict):
+                continue
+            tot += 1
+            if cur.get("tone") in HIGHLIGHT_TONES:
+                hi += 1
+            for ch in cur.get("children") or []:
+                stack.append(ch)
+            for br in ("yes", "no"):
+                if isinstance(cur.get(br), dict):
+                    stack.append(cur[br])
+        return hi, tot
+    list_key = {
+        "status_track": "items", "fork_paths": "paths", "interval_timeline": "events",
+        "composition_bar": "parts", "process_flow": "nodes", "swimlane_flow": "nodes",
+        "gantt_roadmap": "tasks", "house_pillars": "pillars", "architecture_frame": "layers",
+        "cycle_loop": "stages", "quadrant_matrix": "items",
+    }.get(clean)
+    if not list_key:
+        return 0, 0
+    items = block.get(list_key)
+    if not isinstance(items, list) or not items:
+        return 0, 0
+    hi = 0
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        if (it.get("tone") in HIGHLIGHT_TONES or it.get("highlight") is True
+                or it.get("emphasis") is True or it.get("status") == "risk"):
+            hi += 1
+    return hi, len(items)
+
+
+def page_focus_review(page: dict) -> dict:
+    """Inspect a page for Whole-vs-Part / principal-contradiction visual balance (advisory)."""
+    visuals: list[str] = []
+    flags: list[dict] = []
+
+    def _scan(node):
+        if isinstance(node, dict):
+            if node.get("block") == "split" or node.get("type") == "split":
+                items = node.get("items") or []
+                ratios = node.get("ratios") or [1] * len(items)
+                vis_children = [it for it in items if _is_visual_node(it)]
+                if len(vis_children) >= 2 and len(ratios) == len(items):
+                    has_role = any(isinstance(it, dict) and it.get("focus_role") in {"focal", "context"} for it in items)
+                    min_r, max_r = min(ratios), max(ratios)
+                    if not has_role and min_r > 0 and (max_r / min_r) < 1.35:
+                        flags.append({
+                            "category": "equal_weight_split",
+                            "summary": f"split({node.get('id', '?')}) 双拓扑比例接近均分 ({ratios}) 且未标注主辅角色",
+                            "advice": "按整体与局部/主要矛盾拉开面积比（如 1.85:1）并标注 focus_role='focal'/'context'",
+                        })
+                for it in items:
+                    _scan(it)
+                return
+            v = _is_visual_node(node)
+            if v:
+                visuals.append(v)
+                hi, tot = _count_highlighted_in_block(node)
+                if tot >= 4 and hi >= 3 and (hi / tot) > 0.5:
+                    flags.append({
+                        "category": "over_highlighted_nodes",
+                        "summary": f"{v} 中 {hi}/{tot} 个节点标为重点色（超过半数）",
+                        "advice": "重点过多等于没有重点：仅保留 1–2 处决定性节点标蓝/红，其余退居黑灰白",
+                    })
+                return
+            for key in ("blocks", "children", "items"):
+                if isinstance(node.get(key), list):
+                    for ch in node[key]:
+                        _scan(ch)
+            if isinstance(node.get("layout"), dict):
+                _scan(node["layout"])
+        elif isinstance(node, list):
+            for ch in node:
+                _scan(ch)
+
+    _scan(page)
+    if len(visuals) >= 3:
+        flags.append({
+            "category": "too_many_topologies",
+            "summary": f"单页堆叠 {len(visuals)} 个视觉拓扑/图表 ({', '.join(visuals)})",
+            "advice": "一页最多 1 个主拓扑 + 1 个轻量辅拓扑，多余拓扑请拆页",
+        })
+    return {"visual_blocks": visuals, "visual_count": len(visuals), "focus_flags": flags}
+
+
 def page_copy(page: dict, base: Path | None = None) -> dict:
     acc = {"text": [], "svg": []}
     for key, value in page.items():
@@ -120,10 +242,13 @@ def page_copy(page: dict, base: Path | None = None) -> dict:
     total = sum(_count(t) for t in acc["text"]) + svg_chars
     status = "ok" if total <= RECOMMENDED_MAX else ("dense" if total <= LIMIT else "over")
     notes = page.get("notes")
+    focus = page_focus_review(page)
     return {
         "page_id": page.get("id"), "visible_chars": total, "svg_chars": svg_chars, "status": status,
         "voice_flags": voice_flags(acc["text"] + acc["svg"]),
         "notes_voice_flags": voice_flags([notes]) if isinstance(notes, str) else [],
+        "visual_count": focus["visual_count"],
+        "focus_flags": focus["focus_flags"],
     }
 
 
@@ -131,18 +256,22 @@ def copy_budget(document: dict, base: Path | None = None) -> dict:
     pages = [page_copy(p, base) for p in document.get("pages", []) if isinstance(p, dict)]
     over = [p["page_id"] for p in pages if p["status"] == "over"]
     flagged = [p["page_id"] for p in pages if p["voice_flags"] or p["notes_voice_flags"]]
+    focus_flagged = [p["page_id"] for p in pages if p.get("focus_flags")]
     advice = []
     if over:
         advice.append("split the page or move the argument into a diagram block / canvas_svg with short labels")
     if flagged:
         advice.append("rewrite flagged terms in the written argumentative register (references/report-standard.md)")
+    if focus_flagged:
+        advice.append("rebalance visual focus: at most 1 focal + 1 context topology per slide, asymmetric ratios, <=2 highlighted nodes (references/diagram-logic-and-focus.md)")
     return {
         "standard": "references/report-standard.md",
         "recommended_max": RECOMMENDED_MAX,
         "limit": LIMIT,
-        "scope": "visible slide copy excluding source footers; voice lint also covers speaker notes; advisory, never blocks build",
+        "scope": "visible slide copy excluding source footers; voice lint also covers speaker notes; focus review checks topology balance; advisory, never blocks build",
         "pages": pages,
         "over_limit_pages": over,
         "voice_flagged_pages": flagged,
+        "focus_flagged_pages": focus_flagged,
         "advice": advice or None,
     }

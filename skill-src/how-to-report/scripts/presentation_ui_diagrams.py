@@ -168,10 +168,10 @@ class _Svg:
                 self.w, height)
 
 
-def _width(spec):
+def _width(spec, min_w=300):
     w = spec.get("canvas_width", DEFAULT_WIDTH)
-    if not isinstance(w, (int, float)) or not 480 <= w <= 1600:
-        raise TemplateInputError("canvas_width must be a number between 480 and 1600 (slot width in px)")
+    if not isinstance(w, (int, float)) or not min_w <= w <= 1600:
+        raise TemplateInputError(f"canvas_width must be a number between {min_w} and 1600 (slot width in px)")
     return int(w)
 
 
@@ -199,6 +199,91 @@ _STATUS = {"done": "done", "completed": "done", "active": "active", "in_progress
            "on_track": "active", "risk": "risk", "delayed": "risk", "blocked": "risk", "lagging": "risk"}
 
 
+def _status_track_vertical(spec, items, statuses, names, unit, colors, W, where):
+    svg = _Svg(W, spec.get("_prefix", "st"))
+    tone = {"done": colors["dark"], "active": colors["muted"], "risk": colors["risk"]}
+    counts = {k: sum(1 for s in statuses if s == k) for k in ("done", "active", "risk")}
+    y = 14.0
+    summary = spec.get("summary")
+    if summary and isinstance(summary, dict) and summary.get("value"):
+        val_txt = str(summary["value"])
+        lbl_txt = str(summary.get("label", ""))
+        svg.text(4, y + 10, val_txt, 24, colors["ink"], bold=True, tag="sv")
+        if lbl_txt:
+            vx = 14 + text_width(val_txt, 24, True)
+            lbl_lines = wrap(lbl_txt, 14, max(80.0, W - vx - 4), 2, f"{where}.summary.label")
+            for k, ln in enumerate(lbl_lines):
+                svg.text(vx, y + 8 + k * 18, ln, 14, colors["muted"], tag="sl")
+        y += 38.0
+    else:
+        parts = [f"{names[k]} {counts[k]}{unit}" for k in ("done", "active", "risk") if counts[k] > 0]
+        hdr = " · ".join(parts)
+        svg.text(4, y + 6, hdr, 15, colors["dark"], bold=True, tag="grp")
+        y += 28.0
+    svg.line(0, y, W, y, colors["rule"], sw=1, tag="hr")
+    y += 22.0
+
+    rx = 22.0
+    text_x = 52.0
+    max_tw = max(140.0, W - text_x - 8)
+    centers = []
+    rows = []
+    for i, it in enumerate(items):
+        risk = statuses[i] == "risk"
+        note_str = str(it["note"]).strip() if it.get("note") else ""
+        note_w = text_width(note_str, 14, True) + 14 if note_str else 0.0
+        lines = wrap(it["label"], 15, max(100.0, max_tw - note_w), 2, f"{where}.items[{i}].label", bold=risk)
+        rh = max(42.0, len(lines) * 21 + 16)
+        cy = y + rh / 2
+        centers.append(cy)
+        rows.append((i, statuses[i], lines, note_str, y, rh, cy))
+        y += rh + 6.0
+
+    for i in range(1, len(centers)):
+        st = statuses[i]
+        if st == "risk":
+            svg.line(rx, centers[i - 1], rx, centers[i], colors["risk"], sw=3, dash="6 4", tag="trk")
+        else:
+            svg.line(rx, centers[i - 1], rx, centers[i], colors["dark"] if st == "done" else "#B0B7BF", sw=4, tag="trk")
+
+    for i, st, lines, note_str, y0, rh, cy in rows:
+        if st == "risk":
+            svg.rect(42, y0, W - 42, rh, colors["risk_soft"], stroke=colors["risk"], sw=1, rx=4, tag="rbg")
+            svg.circle(rx, cy, 14, colors["risk"], tag="nd")
+            svg.text(rx, cy + 0.5, "!", 18, colors["white"], bold=True, anchor="middle", tag="mk")
+        elif st == "done":
+            svg.circle(rx, cy, 13, colors["dark"], tag="nd")
+            svg.path(f"M{rx - 6:.1f} {cy} L{rx - 2:.1f} {cy + 4.5} L{rx + 6.5:.1f} {cy - 4.5}", colors["white"], sw=2.4, tag="ck")
+        else:
+            svg.circle(rx, cy, 13, colors["white"], stroke=colors["muted"], sw=2.5, tag="nd")
+            svg.circle(rx, cy, 4.5, colors["muted"], tag="dot")
+        ty = cy - (len(lines) - 1) * 10.5
+        for ln in lines:
+            svg.text(text_x, ty, ln, 15, colors["risk"] if st == "risk" else colors["dark"], bold=(st == "risk"), tag="lb")
+            ty += 21.0
+        if note_str:
+            svg.text(W - 8, cy, note_str, 14, colors["risk"] if st == "risk" else colors["muted"], bold=True, anchor="end", tag="nt")
+
+    callout = spec.get("callout")
+    if callout and isinstance(callout, dict) and callout.get("title"):
+        y += 8.0
+        ct = wrap(callout["title"], 15, W - 28, 2, f"{where}.callout.title", bold=True)
+        cb = [l for k, line in enumerate(callout.get("lines", [])) for l in wrap(line, 14, W - 28, 2, f"{where}.callout.lines[{k}]")]
+        bh = 16 + len(ct) * 21 + (6 if cb else 0) + len(cb) * 20 + 10
+        svg.rect(0, y, W, bh, colors["white"], stroke=colors["risk"], sw=1.2, rx=4, tag="cb")
+        svg.rect(0, y, 5, bh, colors["risk"], rx=0, tag="cbar")
+        cy = y + 18
+        for ln in ct:
+            svg.text(16, cy, ln, 15, colors["risk"], bold=True, tag="ct")
+            cy += 21
+        if cb:
+            cy += 4
+            for ln in cb:
+                svg.text(16, cy, ln, 14, colors["dark"], tag="cl")
+                cy += 20
+    return svg.markup(bottom_pad=8)
+
+
 def status_track_svg(spec, colors, where="status_track"):
     items = _items(spec, "items", 3, 10, where)
     W = _width(spec)
@@ -212,6 +297,11 @@ def status_track_svg(spec, colors, where="status_track"):
         if not isinstance(it.get("label"), str) or not it["label"].strip():
             raise TemplateInputError(f"{where}: items[{i}].label is required")
         statuses.append(st)
+    orient = spec.get("orientation", "auto")
+    if orient not in {"auto", "horizontal", "vertical"}:
+        raise TemplateInputError(f"{where}: orientation must be auto / horizontal / vertical")
+    if orient == "vertical" or (orient == "auto" and W <= 560):
+        return _status_track_vertical(spec, items, statuses, names, unit, colors, W, where)
     n = len(items)
     tone = {"done": colors["dark"], "active": colors["muted"], "risk": colors["risk"]}
 
@@ -332,27 +422,52 @@ _TONES = {"risk", "recommend", "neutral"}
 
 
 def fork_paths_svg(spec, colors, where="fork_paths"):
-    W = _width(spec)
+    W = _width(spec, min_w=640)
     src = spec.get("source")
     if not isinstance(src, dict) or not src.get("label"):
         raise TemplateInputError(f"{where}: source requires label")
     cause = spec.get("cause")
     paths = _items(spec, "paths", 2, 3, where)
     headers = spec.get("headers")
-    src_w = 240.0
-    if cause:
-        if not isinstance(cause, dict) or not cause.get("title"):
-            raise TemplateInputError(f"{where}: cause requires title")
-        cause_x, cause_w = src_w + 54, 186.0
-        fork_x = cause_x + cause_w
+    compact = W < 1050
+    if not compact:
+        src_w = 240.0
+        cause_gap, branch_gap, out_gap = 54.0, 80.0, 54.0
+        if cause:
+            if not isinstance(cause, dict) or not cause.get("title"):
+                raise TemplateInputError(f"{where}: cause requires title")
+            cause_x, cause_w = src_w + cause_gap, 186.0
+            fork_x = cause_x + cause_w
+        else:
+            fork_x = src_w
+        branch_x = fork_x + branch_gap
+        path_w = 300.0 if cause else 340.0
+        out_x = branch_x + path_w + out_gap
+        out_w = W - out_x
     else:
-        fork_x = src_w
-    branch_x = fork_x + 80
-    path_w = 300.0 if cause else 340.0
-    out_x = branch_x + path_w + 54
-    out_w = W - out_x
-    if out_w < 180:
-        raise TemplateInputError(f"{where}: canvas too narrow for fork_paths; use full slide width")
+        if cause:
+            if not isinstance(cause, dict) or not cause.get("title"):
+                raise TemplateInputError(f"{where}: cause requires title")
+            cause_gap, branch_gap, out_gap = 34.0, 48.0, 34.0
+            avail = W - cause_gap - branch_gap - out_gap
+            src_w, cause_w, path_w = avail * 0.21, avail * 0.17, avail * 0.36
+            cause_x = src_w + cause_gap
+            fork_x = cause_x + cause_w
+        else:
+            branch_gap, out_gap = 48.0, 36.0
+            avail = W - branch_gap - out_gap
+            src_w, path_w = avail * 0.24, avail * 0.45
+            fork_x = src_w
+        branch_x = fork_x + branch_gap
+        out_x = branch_x + path_w + out_gap
+        out_w = W - out_x
+    if out_w < 130:
+        raise TemplateInputError(f"{where}: canvas too narrow for fork_paths; widen split ratio or use full slide width")
+    t_sz = 16 if compact else 18
+    p_sz = 14 if compact else 16
+    o_sz = 16 if compact else 19
+    sl_sz = 15 if compact else 17
+    sd_sz = 14 if compact else 15
     svg = _Svg(W, spec.get("_prefix", "fk"))
     top = 10.0
     if headers:
@@ -360,10 +475,10 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         if not isinstance(headers, list) or len(headers) != len(cols):
             raise TemplateInputError(f"{where}: headers needs {len(cols)} entries")
         for k, (cx, h) in enumerate(zip(cols, headers)):
-            wrap(h, 16, 220, 1, f"{where}.headers[{k}]")
-            svg.text(cx, 16, h, 16, colors["soft"], anchor="middle", tag="hd")
+            wrap(h, 15 if compact else 16, 220, 1, f"{where}.headers[{k}]")
+            svg.text(cx, 16, h, 15 if compact else 16, colors["soft"], anchor="middle", tag="hd")
         svg.line(0, 34, W, 34, colors["rule"], sw=1, tag="hr")
-        top = 54.0
+        top = 50.0 if compact else 54.0
 
     plans = []
     for i, p in enumerate(paths):
@@ -371,16 +486,17 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         if tone not in _TONES:
             raise TemplateInputError(f"{where}: paths[{i}].tone must be risk / recommend / neutral")
         tag = p.get("tag")
-        tag_w = text_width(tag, 14, True) + 20 if tag else 0
-        title = wrap(p.get("title", ""), 18, path_w - 40 - tag_w, 1, f"{where}.paths[{i}].title", bold=True)
-        points = [wrap(pt, 16, path_w - 50, 2, f"{where}.paths[{i}].points[{k}]") for k, pt in enumerate(p.get("points", []))]
-        outcome = wrap(p.get("outcome", ""), 19, out_w - 32, 3, f"{where}.paths[{i}].outcome", bold=True)
-        h = 44 + 18 + sum(len(pl) * 24 + 12 for pl in points) + 6
-        h = max(h, 120.0)
-        out_h = max(100.0, len(outcome) * 32 + 40)
+        tag_w = text_width(tag, 14, True) + 18 if tag else 0
+        title = wrap(p.get("title", ""), t_sz, path_w - 32 - tag_w, 1, f"{where}.paths[{i}].title", bold=True)
+        points = [wrap(pt, p_sz, path_w - 42, 2, f"{where}.paths[{i}].points[{k}]") for k, pt in enumerate(p.get("points", []))]
+        outcome = wrap(p.get("outcome", ""), o_sz, out_w - 24, 3, f"{where}.paths[{i}].outcome", bold=True)
+        lh = 21 if compact else 24
+        h = 42 + 16 + sum(len(pl) * lh + 10 for pl in points) + 6
+        h = max(h, 110.0 if compact else 120.0)
+        out_h = max(92.0 if compact else 100.0, len(outcome) * (26 if compact else 32) + 34)
         plans.append((tone, tag, tag_w, title, points, outcome, h, out_h))
 
-    gap = 40.0
+    gap = 28.0 if compact else 40.0
     cursor = top
     centers = []
     for plan in plans:
@@ -390,55 +506,57 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         cursor += block + gap
     mid = (top + cursor - gap) / 2
 
-    s_label = wrap(src["label"], 17, src_w - 24, 2, f"{where}.source.label")
+    s_label = wrap(src["label"], sl_sz, src_w - 20, 2, f"{where}.source.label")
     details = src.get("detail") or []
     details = [details] if isinstance(details, str) else details
-    s_detail = [l for k, d in enumerate(details) for l in wrap(d, 15, src_w - 24, 2, f"{where}.source.detail[{k}]")]
+    s_detail = [l for k, d in enumerate(details) for l in wrap(d, sd_sz, src_w - 20, 2, f"{where}.source.detail[{k}]")]
     has_value = "value" in src
-    value_size = 52
+    value_size = 38 if compact else 52
     if has_value:
-        vw = text_width(_fmt(src["value"]), value_size, True) + (text_width(src.get("unit", ""), 20) + 8 if src.get("unit") else 0)
-        if vw > src_w - 24:
-            value_size = 40
-    src_h = max(160.0, 34 + len(s_label) * 24 + (72 if has_value else 0) + len(s_detail) * 26 + 18)
+        vw = text_width(_fmt(src["value"]), value_size, True) + (text_width(src.get("unit", ""), 18 if compact else 20) + 8 if src.get("unit") else 0)
+        if vw > src_w - 20:
+            value_size = 30 if compact else 40
+    src_h = max(145.0 if compact else 160.0, 30 + len(s_label) * 22 + (62 if has_value else 0) + len(s_detail) * 23 + 16)
     src_y = max(top, mid - src_h / 2)
     svg.rect(0, src_y, src_w, src_h, colors["surface"], tag="src")
-    y = src_y + 34
+    y = src_y + 30
     for line in s_label:
-        svg.text(src_w / 2, y, line, 17, colors["muted"], anchor="middle", tag="sl")
-        y += 24
+        svg.text(src_w / 2, y, line, sl_sz, colors["muted"], anchor="middle", tag="sl")
+        y += 22
     if has_value:
-        y += 30
+        y += 26 if compact else 30
         value = _fmt(src["value"])
         unit = src.get("unit", "")
+        u_sz = 16 if compact else 20
         vw = text_width(value, value_size, True)
-        uw = text_width(unit, 20) + 8 if unit else 0
+        uw = text_width(unit, u_sz) + 6 if unit else 0
         vx = (src_w - vw - uw) / 2 + vw
         svg.text(vx, y, value, value_size, colors["ink"], bold=True, anchor="end", tag="sv")
         if unit:
-            svg.text(vx + 8, y + 8, unit, 20, colors["dark"], tag="su")
-        y += 42
+            svg.text(vx + 6, y + 6, unit, u_sz, colors["dark"], tag="su")
+        y += 36 if compact else 42
     for line in s_detail:
-        svg.text(src_w / 2, y, line, 15, colors["muted"], anchor="middle", tag="sd")
-        y += 26
+        svg.text(src_w / 2, y, line, sd_sz, colors["muted"], anchor="middle", tag="sd")
+        y += 22 if compact else 26
 
     if cause:
         svg.line(src_w, mid, cause_x - 12, mid, colors["dark"], sw=2.5, tag="a0")
         svg.arrow_head(cause_x, mid, colors["dark"])
-        c_title = wrap(cause["title"], 19, cause_w - 24, 3, f"{where}.cause.title", bold=True)
-        c_note = wrap(cause["note"], 16, cause_w - 24, 2, f"{where}.cause.note") if cause.get("note") else []
-        c_h = 30 + len(c_title) * 28 + len(c_note) * 26 + 16
+        cz_sz = 16 if compact else 19
+        c_title = wrap(cause["title"], cz_sz, cause_w - 18, 3, f"{where}.cause.title", bold=True)
+        c_note = wrap(cause["note"], 14 if compact else 16, cause_w - 18, 2, f"{where}.cause.note") if cause.get("note") else []
+        c_h = 26 + len(c_title) * (24 if compact else 28) + len(c_note) * (22 if compact else 26) + 14
         c_y = mid - c_h / 2
         svg.rect(cause_x, c_y, cause_w, c_h, colors["white"], stroke=colors["muted"], dash="6 4", tag="cz")
-        y = c_y + 32
+        y = c_y + 28
         for line in c_title:
-            svg.text(cause_x + cause_w / 2, y, line, 19, colors["ink"], bold=True, anchor="middle", tag="ct")
-            y += 28
+            svg.text(cause_x + cause_w / 2, y, line, cz_sz, colors["ink"], bold=True, anchor="middle", tag="ct")
+            y += 24 if compact else 28
         for line in c_note:
-            svg.text(cause_x + cause_w / 2, y + 4, line, 16, colors["risk"], anchor="middle", tag="cn")
-            y += 26
+            svg.text(cause_x + cause_w / 2, y + 3, line, 14 if compact else 16, colors["risk"], anchor="middle", tag="cn")
+            y += 22 if compact else 26
 
-    elbow = fork_x + 36
+    elbow = fork_x + (22 if compact else 36)
     for i, (tone, tag, tag_w, title, points, outcome, h, out_h) in enumerate(plans):
         cy = centers[i]
         stroke = colors["risk"] if tone == "risk" else colors["dark"]
@@ -447,25 +565,26 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         py = cy - h / 2
         if tone == "recommend":
             svg.rect(branch_x, py, path_w, h, colors["white"], stroke=colors["dark"], tag="pb")
-            svg.rect(branch_x, py, path_w, 44, colors["dark"], tag="ph")
-            svg.rect(branch_x, py + 32, path_w, 12, colors["dark"], rx=0, tag="phs")
+            svg.rect(branch_x, py, path_w, 42, colors["dark"], tag="ph")
+            svg.rect(branch_x, py + 30, path_w, 12, colors["dark"], rx=0, tag="phs")
             title_color = colors["white"]
         else:
             svg.rect(branch_x, py, path_w, h, colors["white"], stroke=stroke, tag="pb")
             title_color = colors["risk"] if tone == "risk" else colors["dark"]
         for line in title:
-            svg.text(branch_x + 20, py + 23, line, 18, title_color, bold=True, tag="pt")
+            svg.text(branch_x + 16, py + 22, line, t_sz, title_color, bold=True, tag="pt")
         if tag:
-            tx = branch_x + path_w - 14 - tag_w
-            svg.rect(tx, py + 10, tag_w, 24, colors["accent"], rx=4, tag="tg")
-            svg.text(tx + tag_w / 2, py + 22, tag, 14, _ink(colors["accent"]), bold=True, anchor="middle", tag="tgt")
-        y = py + 44 + 30
+            tx = branch_x + path_w - 12 - tag_w
+            svg.rect(tx, py + 9, tag_w, 24, colors["accent"], rx=4, tag="tg")
+            svg.text(tx + tag_w / 2, py + 21, tag, 14, _ink(colors["accent"]), bold=True, anchor="middle", tag="tgt")
+        y = py + 42 + 26
+        lh = 21 if compact else 24
         for pl in points:
-            svg.rect(branch_x + 20, y - 4, 7, 7, colors["dark"], rx=0, tag="bu")
+            svg.rect(branch_x + 16, y - 4, 6, 6, colors["dark"], rx=0, tag="bu")
             for line in pl:
-                svg.text(branch_x + 38, y, line, 16, colors["dark"], tag="pp")
-                y += 24
-            y += 12
+                svg.text(branch_x + 32, y, line, p_sz, colors["dark"], tag="pp")
+                y += lh
+            y += 10
         svg.line(branch_x + path_w, cy, out_x - 12, cy, stroke, sw=2.5, tag="ao")
         svg.arrow_head(out_x, cy, stroke)
         oy = cy - out_h / 2
@@ -476,16 +595,64 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         else:
             fill, ink = colors["surface"], colors["dark"]
         svg.rect(out_x, oy, out_w, out_h, fill, tag="ob")
-        y = cy - (len(outcome) - 1) * 16
+        step_o = 26 if compact else 32
+        y = cy - (len(outcome) - 1) * (step_o / 2)
         for line in outcome:
-            svg.text(out_x + out_w / 2, y, line, 19, ink, bold=True, anchor="middle", tag="ot")
-            y += 32
+            svg.text(out_x + out_w / 2, y, line, o_sz, ink, bold=True, anchor="middle", tag="ot")
+            y += step_o
     return svg.markup()
 
 
 # ---------------------------------------------------------------------------
 # interval_timeline
 # ---------------------------------------------------------------------------
+
+def _interval_timeline_vertical(spec, events, ts, colors, W, where):
+    svg = _Svg(W, spec.get("_prefix", "tl"))
+    tx = 46.0
+    max_tw = max(140.0, W - tx - 8)
+    blocks = []
+    for i, e in enumerate(events):
+        if not e.get("label"):
+            raise TemplateInputError(f"{where}: events[{i}].label (display time) is required")
+        lines = [("label", l) for l in wrap(e["label"], 16, max_tw, 1, f"{where}.events[{i}].label", bold=True)]
+        lines += [("action", l) for l in wrap(e.get("action", ""), 15, max_tw, 2, f"{where}.events[{i}].action")]
+        lines += [("owner", l) for l in wrap(e.get("owner", ""), 14, max_tw, 1, f"{where}.events[{i}].owner")]
+        bh = len(lines) * 22 + 12
+        blocks.append((e, lines, bh))
+    span = ts[-1] - ts[0]
+    total_h = max(320.0, sum(b[2] for b in blocks) + 36.0 * (len(blocks) - 1))
+    y0 = 26.0
+    raw_ys = [y0 + (t - ts[0]) / span * (total_h - 64.0) for t in ts]
+    ys = []
+    for i, ry in enumerate(raw_ys):
+        if i == 0:
+            ys.append(ry)
+        else:
+            prev_h = blocks[i - 1][2]
+            ys.append(max(ry, ys[-1] + prev_h + 16.0))
+    spine_x = 18.0
+    end_y = ys[-1] + blocks[-1][2] + 6.0
+    svg.line(spine_x, 12, spine_x, end_y - 10, colors["line"], sw=3, tag="ax")
+    svg.parts.append(f'<polygon id="{svg._id("axh")}" points="{spine_x - 6:.1f},{end_y - 12:.1f} '
+                     f'{spine_x + 6:.1f},{end_y - 12:.1f} {spine_x:.1f},{end_y:.1f}" fill="{colors["line"]}"/>')
+    for (e, lines, bh), y in zip(blocks, ys):
+        emph = bool(e.get("emphasis"))
+        node = colors["accent"] if emph else colors["dark"]
+        cy = y + 8
+        svg.circle(spine_x, cy, 9, node, tag="nd")
+        svg.line(spine_x + 9, cy, tx - 8, cy, node, sw=1.5, tag="stem")
+        cur_y = y + 8
+        for kind, text in lines:
+            if kind == "label":
+                svg.text(tx, cur_y, text, 16, colors["accent"] if emph else colors["ink"], bold=True, tag="tl")
+            elif kind == "action":
+                svg.text(tx, cur_y, text, 15, colors["dark"], tag="ta")
+            else:
+                svg.text(tx, cur_y, text, 14, colors["muted"], tag="to")
+            cur_y += 22.0
+    return svg.markup(bottom_pad=8)
+
 
 def interval_timeline_svg(spec, colors, where="interval_timeline"):
     events = _items(spec, "events", 2, 8, where)
@@ -504,6 +671,11 @@ def interval_timeline_svg(spec, colors, where="interval_timeline"):
         raise TemplateInputError(f"{where}: every event needs either date (YYYY-MM-DD) or offset (days), not a mix")
     if any(b < a for a, b in zip(ts, ts[1:])) or ts[-1] == ts[0]:
         raise TemplateInputError(f"{where}: events must be in time order and span a nonzero interval")
+    orient = spec.get("orientation", "auto")
+    if orient not in {"auto", "horizontal", "vertical"}:
+        raise TemplateInputError(f"{where}: orientation must be auto / horizontal / vertical")
+    if orient == "vertical" or (orient == "auto" and W <= 560):
+        return _interval_timeline_vertical(spec, events, ts, colors, W, where)
     x0, x1 = 60.0, W - 90.0
     xs = [x0 + (t - ts[0]) / (ts[-1] - ts[0]) * (x1 - x0) for t in ts]
     blocks = []
@@ -562,6 +734,56 @@ def interval_timeline_svg(spec, colors, where="interval_timeline"):
 # composition_bar
 # ---------------------------------------------------------------------------
 
+def _composition_bar_vertical(spec, parts, values, total, unit, colors, W, where):
+    svg = _Svg(W, spec.get("_prefix", "cp"))
+    top_y = 0.0
+    if spec.get("show_total", True):
+        tot_txt = f"{spec.get('total_label', '合计')} {_fmt(total if not total.is_integer() else int(total))}{unit}"
+        svg.text(0, 16, tot_txt, 17, colors["dark"], bold=True, tag="tot")
+        top_y = 38.0
+    bar_x, bar_w = 0.0, 54.0
+    bar_h = max(250.0, len(parts) * 62.0)
+    lbl_x = bar_x + bar_w + 26.0
+    max_lw = max(140.0, W - lbl_x - 4)
+    ramp = iter(colors["ramp"])
+    cy = top_y
+    metas = []
+    for i, (p, v) in enumerate(zip(parts, values)):
+        sh = bar_h * v / total
+        tone = p.get("tone", "neutral")
+        fill = colors["accent"] if tone == "focus" else colors["risk"] if tone == "risk" else next(ramp, colors["surface"])
+        svg.rect(bar_x, cy, bar_w, max(sh, 3.0), fill, stroke=colors["white"], sw=1.5, rx=0, tag="seg")
+        pct = round(v / total * 100, 1)
+        pct_txt = f"{pct:g}%"
+        if sh >= 24.0:
+            svg.text(bar_x + bar_w / 2, cy + sh / 2, pct_txt, 14, _ink(fill), bold=True, anchor="middle", tag="sv")
+        val_txt = f"{_fmt(int(v) if v.is_integer() else v)}{unit}"
+        lbl_lines = wrap(p["label"], 15, max_lw, 2, f"{where}.parts[{i}].label", bold=(tone in {"focus", "risk"}))
+        metas.append((cy + sh / 2, tone, fill, lbl_lines, f"{val_txt} · {pct_txt}"))
+        cy += sh
+
+    # Place right-hand callout labels with minimum vertical separation so short slices never collide
+    placed_y = []
+    for i, (mid_y, tone, fill, lbl_lines, sub) in enumerate(metas):
+        need_h = len(lbl_lines) * 20 + 22
+        ly = mid_y
+        if i > 0:
+            prev_y, prev_h = placed_y[-1]
+            ly = max(ly, prev_y + (prev_h + need_h) / 2 + 8)
+        placed_y.append((ly, need_h))
+        ink = colors["accent"] if tone == "focus" else (colors["risk"] if tone == "risk" else colors["dark"])
+        line_c = ink if tone in {"focus", "risk"} else colors["line"]
+        elbow_x = bar_x + bar_w + 10.0
+        svg.path(f"M{bar_x + bar_w:.1f} {mid_y:.1f} H{elbow_x:.1f} V{ly:.1f} H{lbl_x - 6:.1f}", line_c, sw=1.5, tag="ld")
+        svg.circle(lbl_x - 6, ly, 3, ink, tag="dot")
+        ty = ly - (len(lbl_lines) * 20 + 18) / 2 + 10
+        for ln in lbl_lines:
+            svg.text(lbl_x, ty, ln, 15, ink, bold=(tone in {"focus", "risk"} or True), tag="pl")
+            ty += 20
+        svg.text(lbl_x, ty, sub, 14, colors["muted"], tag="ps")
+    return svg.markup(bottom_pad=8)
+
+
 def composition_bar_svg(spec, colors, where="composition_bar"):
     parts = _items(spec, "parts", 2, 6, where)
     W = _width(spec)
@@ -582,6 +804,11 @@ def composition_bar_svg(spec, colors, where="composition_bar"):
     total = float(total) if total is not None else s
     if total <= 0:
         raise TemplateInputError(f"{where}: total must be positive")
+    orient = spec.get("orientation", "auto")
+    if orient not in {"auto", "horizontal", "vertical"}:
+        raise TemplateInputError(f"{where}: orientation must be auto / horizontal / vertical")
+    if orient == "vertical" or (orient == "auto" and W <= 560):
+        return _composition_bar_vertical(spec, parts, values, total, unit, colors, W, where)
     svg = _Svg(W, spec.get("_prefix", "cp"))
     bar_y, bar_h = 54.0, 64.0
     if spec.get("show_total", True):

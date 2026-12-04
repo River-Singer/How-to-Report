@@ -27,27 +27,27 @@ description: 从真实处境与材料澄清主要矛盾、交付明确页数与�
 
 在安装包外建工作目录，用包内引擎 [report_engine.py](scripts/report_engine.py)（`<HTR>` 换成本文件所在目录）：
 
-1. `discover`：列出 33 个 `ui.*` 积木、6 张 Contact Sheet、42 套历史模板设计（`--templates`）与当前母版。
-2. `draft`：生成工程骨架（`--init`）或提取企业母版 `Theme Pack`（`--extract-theme`）；数据变动用 `refresh` 从外部 `.xlsx`/`.csv` 刷新 `facts`/图表。
-3. `measure`：预检字高、`canvas_svg` 字号（≥9pt）、溢出，以及 `copy_budget`（逐页字数与 `voice_flags` 文体检查）。
+1. `discover`：列出 33 个 `ui.*` 积木（支持 `--logic <逻辑词>` 查场景/禁区/搭配）、6 张 Contact Sheet、42 套模板（`--templates`）。
+2. `draft`：生成骨架（`--init`）或提取企业母版 `Theme Pack`（`--extract-theme`）；数据变动用 `refresh` 从外部 `.xlsx`/`.csv` 刷新 `facts`/图表。
+3. `measure`：预检字高、`canvas_svg` 字号（≥9pt）、溢出，以及 `copy_budget`（字数、`voice_flags` 文体与 `focus_flags` 主次焦点检查）。
 4. `build`：测排、套母版、导出 PPTX、渲染逐页 PNG（`--render-pngs`）并生成 `validation/audit-checklist.json`。
 5. `audit`：校验独立审计的 `audit-results.json`（哈希绑定、`A1–A5` + `A8`、PNG 核验、P0 阻断）。
 
 ```text
-python -B "<HTR>/scripts/report_engine.py" discover --group topology
+python -B "<HTR>/scripts/report_engine.py" discover --logic 因果
 python -B "<HTR>/scripts/report_engine.py" measure --input author.json
 python -B "<HTR>/scripts/report_engine.py" build --for-audience --input author.json --output built --geometry-policy computed --pptx report.pptx --render-pngs
 ```
 
-- **主视觉**：论证与流程用 `status_track` / `fork_paths` / `interval_timeline` / `composition_bar` / `process_flow` / `swimlane_flow`（[论证与流程](assets/design-system/contact-sheets/05-argument-diagram-blocks.png)）；结构与拓扑用 `house_pillars` / `architecture_frame` / `tree_diagram` / `decision_tree` / `cycle_loop` / `quadrant_matrix`（[拓扑结构](assets/design-system/contact-sheets/06-topology-architecture-blocks.png)）；进度与财务用 `gantt_roadmap` 与支持堆叠/多标注/括号的 `budget_bridge`；覆盖不到时写 `canvas_svg`。`measure` 报超 260 字或 `voice_flags` 命中须改写。
-- **骨架与模板桥**：`slide_header`、`source_footer`、`kpi_strip`、`evidence_table` 及直通 42 套历史模板的 `template_design`（[骨架](assets/design-system/contact-sheets/01-skeleton-blocks.png) · [预算](assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [项目](assets/design-system/contact-sheets/03-activity-project-blocks.png) · [架构](assets/design-system/contact-sheets/04-architecture-review-blocks.png)）。
+- **主视觉与主次焦点**：论证与流程用 `status_track` / `fork_paths` / `interval_timeline` / `composition_bar` / `process_flow` / `swimlane_flow`（[论证与流程](assets/design-system/contact-sheets/05-argument-diagram-blocks.png)）；结构与拓扑用 `house_pillars` / `architecture_frame` / `tree_diagram` / `decision_tree` / `cycle_loop` / `quadrant_matrix`（[拓扑结构](assets/design-system/contact-sheets/06-topology-architecture-blocks.png)）；进度与财务用 `gantt_roadmap` 与堆叠/多标注/括号 `budget_bridge`。**同页双拓扑须按整体与局部、主次矛盾分清重点**：最多 1 主 + 1 辅，按 65:35 拉开面积并用 `focus_role: "focal"/"context"` 区分前景与灰阶锚点，图内仅 1–2 处核心节点标蓝/红，详见[主次焦点与图示逻辑](references/diagram-logic-and-focus.md)。`measure` 报超 260 字、`voice_flags` 或 `focus_flags` 须调整。
+- **骨架与模板桥**：`slide_header`、`source_footer`、`kpi_strip`、`evidence_table` 及直通 42 套模板的 `template_design`（[骨架](assets/design-system/contact-sheets/01-skeleton-blocks.png) · [预算](assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [项目](assets/design-system/contact-sheets/03-activity-project-blocks.png) · [架构](assets/design-system/contact-sheets/04-architecture-review-blocks.png)）。
 - **企业母版**：先 `draft --extract-theme`，在 `brief.theme_pack` 绑定。
 
 ## 4. 按需专题
 
 | 场景 | 按需直达 |
 |---|---|
-| PPT 交接、积木与图表判断 | [PPT 交接](references/ppt-handoff.md) · [积木手册](references/ppt-storybook.md) · [数据表示](references/ppt-data-display.md) |
-| 论证组织、BD 交接、审计委派 | [生成方法](references/reporting-method.md) · [BD-HTR 交接](references/bd-htr-handoff.md) · [委派契约](references/agent-delegation.md) |
+| 主次焦点编排、图示逻辑与图表判断 | [主次焦点与图示逻辑](references/diagram-logic-and-focus.md) · [积木手册](references/ppt-storybook.md) · [数据表示](references/ppt-data-display.md) |
+| PPT 交接、论证组织与审计委派 | [PPT 交接](references/ppt-handoff.md) · [生成方法](references/reporting-method.md) · [委派契约](references/agent-delegation.md) |
 | 多图视图、工作区与宿主边界 | [多图视图](references/graph-model.md) · [工作区契约](references/workspace-contract.md) · [宿主边界](references/host-capabilities.md) |
 | 其余专项与兼容 CLI | [完整索引](references/topic-index.md) |
