@@ -8,7 +8,7 @@ description: 从真实处境与材料澄清主要矛盾、交付明确页数与�
 ## 1. 汇报材料通用规范（先读，不可回退）
 
 一切交付材料（《汇报方案.md》、PPT 页面、演讲备注、书面小结）遵守[汇报材料通用规范](references/report-standard.md)十条，冲突时以它为准：
-- **书面议论体**：每页按论点（标题即判断）—论据—论证—下一步安排（事项、责任方、时点）组织；隐性第一人称，不写“我/我们”，不对听众说话（禁“请您/您看/各位领导”，请求写成“需确定事项/建议”）；客观简洁，用平实书面语，清零口头俗语与套话；事实与归属保真。文体细节见[书面议论体](references/audience-copy.md)。
+- **书面议论体（不当说明文）**：按论点总结—论据—逻辑辩论（立靶拆驳、代价权衡与边界让步）—下一步安排组织；页眉默认**概括主标题（4–10 字）+ 判断副标题（`takeaway`）**，高层决策页可用观点主标题+口径副标题，禁把未展开假设塞进大标题；假设性推演用 **As-Is vs To-Be** 显式对比；隐性第一人称无“我/我们”，禁“请您/您看”与套话，请求写成四要件事项；事实保真。六类文案细则见[书面议论体](references/audience-copy.md)。
 - **一页一论点、一主视觉、少字**：论证关系画成主图示（占版面一半以上），单页可见文字 ≤200 字；积木只做骨架与查阅。
 - 用户明确要汇报辅导时才讲怎么汇报。
 
@@ -27,7 +27,7 @@ description: 从真实处境与材料澄清主要矛盾、交付明确页数与�
 
 在安装包外建工作目录，用包内引擎 [report_engine.py](scripts/report_engine.py)（`<HTR>` 换成本文件所在目录）：
 
-1. `discover`：列出 37 个 `ui.*` 积木（`--logic <词>` 查场景/禁区/搭配）、7 张 Contact Sheet、42 套模板（`--templates`）。
+1. `discover`：列出 39 个 `ui.*` 积木（`--logic <词>` 查场景/禁区/搭配）、7 张 Contact Sheet、42 套模板（`--templates`）。
 2. `draft`：生成骨架（`--init`）或提取企业母版 `Theme Pack`（`--extract-theme`）；外部 `.xlsx`/`.csv` 变更用 `refresh` 刷新。
 3. `measure`：预检字高、`canvas_svg` 字号（≥9pt）、溢出与 `copy_budget`（字数、`voice_flags`、`focus_flags`）。
 4. `build`：测排、套母版、导出 PPTX、渲染逐页 PNG（`--render-pngs`）并生成 `validation/audit-checklist.json`。
@@ -39,7 +39,7 @@ python -B "<HTR>/scripts/report_engine.py" measure --input author.json
 python -B "<HTR>/scripts/report_engine.py" build --for-audience --input author.json --output built --geometry-policy computed --pptx report.pptx --render-pngs
 ```
 
-- **主视觉与主次焦点**：论证流程用 `status_track`/`fork_paths`/`interval_timeline`/`composition_bar`/`process_flow`/`swimlane_flow`（[论证流程](assets/design-system/contact-sheets/05-argument-diagram-blocks.png)）；拓扑结构用 `house_pillars`/`architecture_frame`/`tree_diagram`/`decision_tree`/`cycle_loop`/`quadrant_matrix`（[拓扑结构](assets/design-system/contact-sheets/06-topology-architecture-blocks.png)）；路线图/价值链/漏斗/交集用 `workstream_roadmap`/`chevron_flow`/`funnel_flow`/`venn_overlap`（[路线与转化](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)），另有 `gantt_roadmap` 与堆叠/括号 `budget_bridge`。**双拓扑须按整体局部与主次矛盾分清重点**：最多 1 主 + 1 辅（65:35，`focus_role: "focal"/"context"`），图内仅 1–2 节点标蓝/红，见[主次焦点与图示逻辑](references/diagram-logic-and-focus.md)。
+- **主视觉与主次焦点**：论证流程用 `status_track`/`fork_paths`/`interval_timeline`/`composition_bar`/`process_flow`/`swimlane_flow`（[论证流程](assets/design-system/contact-sheets/05-argument-diagram-blocks.png)）；拓扑结构用 `house_pillars`/`architecture_frame`/`tree_diagram`/`decision_tree`/`cycle_loop`/`quadrant_matrix`（[拓扑结构](assets/design-system/contact-sheets/06-topology-architecture-blocks.png)）；路线图/价值链/漏斗/交集/As-Is对比/决策卡用 `workstream_roadmap`/`chevron_flow`/`funnel_flow`/`venn_overlap`/`as_is_to_be`/`decision_ask`（[路线与决策](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)），另有 `gantt_roadmap` 与堆叠 `budget_bridge`。单拓扑页自动中央居中；双拓扑须 1 主+1 辅（65:35，`focus_role: "focal"/"context"`），见[主次焦点与图示逻辑](references/diagram-logic-and-focus.md)。
 - **骨架与模板桥**：`slide_header`、`source_footer`、`kpi_strip`、`evidence_table` 及直通 42 套模板的 `template_design`（[骨架](assets/design-system/contact-sheets/01-skeleton-blocks.png) · [预算](assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [项目](assets/design-system/contact-sheets/03-activity-project-blocks.png) · [架构](assets/design-system/contact-sheets/04-architecture-review-blocks.png)）。
 - **企业母版**：先 `draft --extract-theme`，在 `brief.theme_pack` 绑定。
 

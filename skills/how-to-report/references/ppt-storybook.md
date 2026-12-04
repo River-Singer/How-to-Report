@@ -8,7 +8,7 @@
 
 全局配色的注册色卡、来源、语义角色、对比度与调用方式见[色彩标准](ppt-color-standard.md)。AI通过`palettes [ID]`查询并选择工程级`palette_id`，由engine统一解析；需要套用用户企业 PPTX 母版时使用下方 `Theme Pack`；原生源保真取用保留源色。
 
-## 双轨创作：37 个中层积木（含 17 个论证/流程/甘特/拓扑/路线图主图示与模板资产桥）、原生 `canvas_svg` 与企业母版 Theme Pack
+## 双轨创作：39 个中层积木（含 19 个论证/流程/甘特/拓扑/路线图/假设对比与决策主图示 + 模板资产桥）、原生 `canvas_svg` 与企业母版 Theme Pack
 
 **分工：主图示承担论证，积木骨架承担版面；同页多拓扑须分整体局部与主次矛盾。** 总规则见[汇报材料通用规范](report-standard.md)第 6–10 条；各图示代表的精确逻辑关系、真实汇报场景、禁用边界及 4 种「整体与局部 · 主次双拓扑」组合范式（`split` + `focus_role: "focal"/"context"` + 窄栏自动竖排）详见[主次焦点编排与图示逻辑选型](diagram-logic-and-focus.md)。可用 `report_engine.py discover --logic <关键词>` 按逻辑关系检索。每页的论证、流程、计划与结构关系由一张主图示承担，占版面一半以上，优先使用参数化主图示积木：
 
@@ -31,14 +31,16 @@
 | `ui.chevron_flow` | 价值链大箭头图 | `stages[3–6]{title,badge,subtitle,items,metric,tone}`，咬合大箭头 + 下挂交付/指标卡 |
 | `ui.funnel_flow` | 漏斗转化图 | `stages[3–6]{label,value,unit,note,tone}`，校验单调递减并自动算步进转化率与总转化 |
 | `ui.venn_overlap` | 2–3 圈交集定位图 | `sets[2–3]{label,items,tone}` + `intersection{label,detail,tone}` |
+| `ui.as_is_to_be` | As-Is / To-Be 假设对比与反驳论证图 | `as_is{title,metric,points}`、`assumptions{actions,premises}`、`to_be{title,metric,delta,points}`、可选 `rebuttal{concern,response}` |
+| `ui.decision_ask` | 四要件需决策与需协调支持卡 | `decisions[1–3]{topic,options,recommendation,impact,owner,deadline}`、可选 `supports[0–2]{blocker,ask,owner,deadline}` |
 | `ui.template_design` | 历史模板资产直通桥（42 套派生设计） | `design`（如 `design.strategy/house-3`）+ `content`；`discover --templates` 可浏览全部 42 套 |
 | `ui.budget_bridge` | think-cell 级财务瀑布桥 | 支持 `start.segments` 首尾/小计自动堆叠、`comparisons` 多组差额百分比与 `brackets` 跨列小计括号；支持 `refresh` 从外部 `.xlsx`/`.csv` 刷新 |
 
-所有主图示积木生成原生可编辑 `canvas_svg`：标签均衡折行且放不下直接报错要求缩短（不缩字不截断），页面默认顶部贴齐页眉线（16px 紧凑顶距）且页脚贴底。积木覆盖不到的独特业务隐喻再手写 `canvas_svg`。
+所有主图示积木生成原生可编辑 `canvas_svg`：标签均衡折行且放不下直接报错要求缩短（不缩字不截断）。排版规则：**单页仅含 1 个主拓扑时自动水平+垂直中央居中；双拓扑或多块页默认顶部贴齐页眉线（16px 紧凑顶距）且页脚贴底**。积木覆盖不到的独特业务隐喻再手写 `canvas_svg`。
 
-### 1. Track A：37 个精选 Storybook 中层积木 + 7 张视觉 Contact Sheets
+### 1. Track A：39 个精选 Storybook 中层积木 + 7 张视觉 Contact Sheets
 
-面向企业汇报骨架、预算立项、项目推进与甘特、方案架构、论证流程、拓扑结构及路线图价值链，引擎内置 37 个中层 `ui.*` 积木（在 `page.blocks` 或 `layout` 树中声明，支持 `split` 分栏与 `focus_role: focal/context`），统一编译为 `presentation_layout.py` 测排树并继承 `report-14pt`、当前主题色与 `facts` 动态引用：
+面向企业汇报骨架、预算立项、项目推进与甘特、方案架构、论证流程、拓扑结构及路线图/假设对比/决策，引擎内置 39 个中层 `ui.*` 积木（在 `page.blocks` 或 `layout` 树中声明，支持 `split` 分栏与 `focus_role: focal/context`），统一编译为 `presentation_layout.py` 测排树并继承 `report-14pt`、当前主题色与 `facts` 动态引用：
 
 | 分组 | 随包视觉总览（Contact Sheet PNG） | 包含积木 ID |
 |---|---|---|
@@ -48,7 +50,7 @@
 | 架构与模板桥（5） | [04-architecture-review-blocks.png](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) | `ui.layer_stack`, `ui.hub_spoke`, `ui.input_platform_output`, `ui.annotated_figure`, `ui.template_design` |
 | 论证与流程图示（6） | [05-argument-diagram-blocks.png](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) | `ui.status_track`, `ui.fork_paths`, `ui.interval_timeline`, `ui.composition_bar`, `ui.process_flow`, `ui.swimlane_flow` |
 | 拓扑与战略结构（6） | [06-topology-architecture-blocks.png](../assets/design-system/contact-sheets/06-topology-architecture-blocks.png) | `ui.house_pillars`, `ui.architecture_frame`, `ui.tree_diagram`, `ui.decision_tree`, `ui.cycle_loop`, `ui.quadrant_matrix` |
-| 路线图、价值链与转化（4） | [07-roadmap-value-blocks.png](../assets/design-system/contact-sheets/07-roadmap-value-blocks.png) | `ui.workstream_roadmap`, `ui.chevron_flow`, `ui.funnel_flow`, `ui.venn_overlap` |
+| 路线图、假设对比与决策（6） | [07-roadmap-value-blocks.png](../assets/design-system/contact-sheets/07-roadmap-value-blocks.png) | `ui.workstream_roadmap`, `ui.chevron_flow`, `ui.funnel_flow`, `ui.venn_overlap`, `ui.as_is_to_be`, `ui.decision_ask` |
 
 ```text
 python <Skill>/scripts/report_engine.py ui-blocks --sheets

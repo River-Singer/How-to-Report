@@ -64,9 +64,9 @@ CONTACT_SHEETS = {
     },
     "roadmap": {
         "id": "sheet-07-roadmap-value",
-        "title": "07 · 路线图、价值链与转化交集（4 项）",
+        "title": "07 · 路线图、价值链、假设对比与决策（6 项）",
         "path": "assets/design-system/contact-sheets/07-roadmap-value-blocks.png",
-        "blocks": ["workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap"],
+        "blocks": ["workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap", "as_is_to_be", "decision_ask"],
     },
 }
 
@@ -171,10 +171,10 @@ def _b_slide_header(bid, spec, tokens):
     on_dark = _page_on_dark(tokens)
     children = []
     if spec.get("kicker"):
-        kicker_color = spec.get("kicker_color", "#E2EEFF" if on_dark else "secondary")
+        kicker_color = spec.get("kicker_color", "#E2EEFF" if on_dark else "muted")
         children.append(_text_leaf(
-            f"{bid}--kicker", spec["kicker"], role="body",
-            style={"color": kicker_color, "weight": 700},
+            f"{bid}--kicker", spec["kicker"], role="labelStrong",
+            style={"color": kicker_color, "weight": 700, "font_size": spec.get("kicker_size", 13)},
         ))
     title_style = {"weight": 700}
     if "font_size" in spec:
@@ -192,13 +192,29 @@ def _b_slide_header(bid, spec, tokens):
         highlight=spec.get("highlight"),
         highlight_color=spec.get("highlight_color", default_hi),
     ))
+    if spec.get("takeaway"):
+        tk_color = spec.get("takeaway_color", "#FFFFFF" if on_dark else "primary")
+        tk_leaf = _text_leaf(
+            f"{bid}--takeaway", spec["takeaway"], role="body",
+            style={"color": tk_color, "weight": 600, "font_size": spec.get("takeaway_size", 16)},
+            highlight=spec.get("takeaway_highlight"),
+            highlight_color=spec.get("takeaway_highlight_color", default_hi),
+        )
+        if spec.get("takeaway_rail", True) and not on_dark:
+            children.append(_col(
+                f"{bid}--takeaway-box", [tk_leaf], gap=0, padding=[12, 2, 0, 2],
+                surface={"accent": {"kind": "rail", "color": spec.get("takeaway_rail_color", "secondary"), "thickness": 3, "gap": 10}},
+            ))
+        else:
+            children.append(tk_leaf)
     if spec.get("subtitle"):
         sub_color = spec.get("subtitle_color", "#E6ECF5" if on_dark else "muted")
-        children.append(_text_leaf(f"{bid}--subtitle", spec["subtitle"], role="body", style={"color": sub_color}))
+        children.append(_text_leaf(f"{bid}--subtitle", spec["subtitle"], role="body",
+                                   style={"color": sub_color, "font_size": spec.get("subtitle_size", 14)}))
     if spec.get("rule", True):
         default_rule = "#FFFFFF" if on_dark else "primary"
         children.append(_rule_leaf(f"{bid}--rule", height=spec.get("rule_height", 2), fill=spec.get("rule_color", default_rule)))
-    return _col(bid, children, gap=spec.get("gap", 12))
+    return _col(bid, children, gap=spec.get("gap", 8))
 
 
 def _b_source_footer(bid, spec, tokens):
@@ -899,12 +915,13 @@ def _b_template_design(bid, spec, tokens):
 
 UI_BLOCKS = {
     "slide_header": {
-        "group": "skeleton", "label": "页眉骨架 · 题签 + 富文本主标题 + 线",
-        "purpose": "统一页首视觉层次，支持题签、局部高亮主标题与底线",
+        "group": "skeleton", "label": "页眉骨架 · 导航标 + 主标题 + 判断副标题/口径",
+        "purpose": "支持双层页眉（概括主标题 + takeaway 核心判断副标题）或高层观点主标题 + 口径副标题",
         "relations": ["identity", "header", "skeleton"],
-        "required": ["title"], "optional": ["kicker", "highlight", "highlight_color", "subtitle", "font_size", "rule", "rule_color"],
+        "required": ["title"],
+        "optional": ["kicker", "kicker_size", "highlight", "highlight_color", "takeaway", "takeaway_highlight", "takeaway_highlight_color", "takeaway_rail", "subtitle", "font_size", "rule", "rule_color"],
         "compiler": _b_slide_header,
-        "example": {"id": "hdr", "block": "slide_header", "kicker": "动员征集  /  党员问题收集表", "title": "11月30日前，每名党员至少提交 1 条问题或建议", "highlight": "至少提交 1 条", "font_size": 34},
+        "example": {"id": "hdr", "block": "slide_header", "kicker": "02 现状诊断", "title": "端到端准入转化率", "takeaway": "有效开票主体 2,860 家中 1,180 家卡在重名核验（流失 41.3%），为当前最大折损环节", "takeaway_highlight": "流失 41.3%", "takeaway_highlight_color": "danger", "font_size": 30},
     },
     "source_footer": {
         "group": "skeleton", "label": "来源脚注栏",
@@ -1194,23 +1211,39 @@ UI_BLOCKS = {
         "compiler": _diagram_block("venn_overlap"),
         "example": {"id": "venn", "block": "venn_overlap", "sets": [{"label": "高发挂账区域", "items": ["华东 / 华南直营", "占错单总量 78%"]}, {"label": "系统接口已就绪", "items": ["ERP 主库直连", "4 周内可割接"]}, {"label": "业务规则已冻结", "tone": "focus", "items": ["默认并表口径确认", "白名单兜底清晰"]}], "intersection": {"label": "一期优先落地盘", "detail": "3 个直营大区率先切入", "tone": "focus"}},
     },
+    "as_is_to_be": {
+        "group": "roadmap", "label": "As-Is / To-Be 假设对比与反驳论证图",
+        "purpose": "左现状基线、中动作与假设前提、右测算目标，底挂反方拆驳兜底",
+        "relations": ["as-is-to-be", "hypothesis", "comparison", "debate", "diagram"],
+        "required": ["as_is", "to_be", "assumptions"], "optional": ["rebuttal", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("as_is_to_be"),
+        "example": {"id": "astb", "block": "as_is_to_be", "as_is": {"title": "As-Is · 现状", "metric": "36.2%", "metric_label": "1,520 / 4,200 家", "points": ["1,180 家重名卡核验", "逐户确认超 3 周", "覆盖率不足四成"]}, "assumptions": {"actions": ["近12月开票主体并表", "休眠壳只读归档"], "premises": ["85% 适用默认规则", "例外 ≤15% 周五报备"]}, "to_be": {"title": "To-Be · 测算", "tag": "测算", "metric": "74%–80%", "delta": "+38~44 pct", "metric_label": "3,100–3,350 家", "points": ["核验率升至约 88%", "缩至 5 工作日内", "如期下周三割接"]}, "rebuttal": {"concern": "默认并表会否错账？", "response": "抽样 85% 为改名/休眠；15% 例外白名单复核，不误割接。"}},
+    },
+    "decision_ask": {
+        "group": "roadmap", "label": "需决策事项与需协调支持卡（四要件）",
+        "purpose": "按书面议论体四要件呈现需拍板选项、不决影响、责任方/截止点及升级协助项",
+        "relations": ["decision-ask", "escalation", "next-steps", "diagram"],
+        "required": ["decisions"], "optional": ["supports", "decision_header", "support_header", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("decision_ask"),
+        "example": {"id": "dask", "block": "decision_ask", "decisions": [{"topic": "华东客户默认并表口径", "options": ["A：逐户确认（顺延 2 周）", "B：默认并表+例外白名单"], "recommendation": "采纳 B，例外上限 15%", "impact": "阻塞 4/06 压测与割接", "owner": "项目赞助人", "deadline": "周四 17:00"}, {"topic": "旧 PLC 旁路先验预算", "recommendation": "先放行 25 万先验费，过关再放二期 450 万", "impact": "无验证硬改存停机风险", "owner": "预算评审会", "deadline": "周五 12:00"}], "supports": [{"blocker": "旧 PLC 缺协议文档（滞后 5 天）", "ask": "协调厂商开放 4h 只读抓取窗口", "owner": "采购设备部", "deadline": "周五前"}]},
+    },
 }
 
 DIAGRAM_BLOCKS = frozenset({
     "status_track", "fork_paths", "interval_timeline", "composition_bar",
     "process_flow", "swimlane_flow", "gantt_roadmap",
     "house_pillars", "architecture_frame", "tree_diagram", "decision_tree", "cycle_loop", "quadrant_matrix",
-    "workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap",
+    "workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap", "as_is_to_be", "decision_ask",
 })
 
-# Structured logic-relationship semantics and Whole-vs-Part focus guidance for all 33 curated blocks.
+# Structured logic-relationship semantics and Whole-vs-Part focus guidance for all 39 curated blocks.
 BLOCK_SEMANTICS = {
     "slide_header": {
-        "logic_relation": "论点锚定（一页唯一判断标题 + 主题定位）",
-        "when_to_use": ["每页正文顶部定调主论点", "用 highlight 标出决定性数字、时点或关键矛盾词"],
-        "when_not_to_use": ["不写‘情况汇报/风险分析’这类无判断的栏目名"],
+        "logic_relation": "双层页眉锚定（概括主标题定主题 + takeaway 判断副标题，或观点主标题 + 口径副标题）",
+        "when_to_use": ["常规运营/项目页用 4–10 字概括主标题 + takeaway 核心判断副标题", "高层单页决策用 12–22 字观点主标题 + subtitle 交代周期口径"],
+        "when_not_to_use": ["不在 kicker 放组件 ID/图表名，不把未在本页展开的假设塞进大标题"],
         "pair_with": ["所有主图示与图表"],
-        "focus_cue": "highlight 只标 1 处核心判断短语（≤8 字），其余保持纯黑标题",
+        "focus_cue": "仅高亮 1 处核心判断短语或关键数字（≤8 字），其余保持纯黑/深灰",
     },
     "source_footer": {
         "logic_relation": "来源归属与口径边界脚注",
@@ -1464,6 +1497,20 @@ BLOCK_SEMANTICS = {
         "pair_with": ["右辅 ui.interval_timeline（核心交集区的落地时点）", "右辅 ui.evidence_table"],
         "focus_cue": "外围圆保持柔和低饱和度灰/蓝细边，把视觉重心集中在中间实色 intersection 交集标牌",
     },
+    "as_is_to_be": {
+        "logic_relation": "假设性推演的显式对比论证（As-Is 现状基线 → 干预动作与前提假设 → To-Be 测算目标态）",
+        "when_to_use": ["凡涉及‘采取方案后预期提升至 XX%’的假设性论证页", "运营优化测算、流程改造前后收益对比"],
+        "when_not_to_use": ["仅汇报已发生现状而无明确干预与假设前提时，改用漏斗/构成/状态图，绝不虚构 To-Be"],
+        "pair_with": ["前页 ui.funnel_flow 或 ui.status_track（先证现状，再做 As-Is/To-Be 推演）", "后页 ui.decision_ask"],
+        "focus_cue": "As-Is 沉稳深灰+红点卡点，中间前提假设必须虚线标明边界，To-Be 蓝顶加‘测算’标",
+    },
+    "decision_ask": {
+        "logic_relation": "结构化四要件请求决策与协调升级（选项/建议、不决影响、决策方/协助方、截止时点）",
+        "when_to_use": ["项目例会/立项评审/运营复盘的末页或首屏，明确交代需拍板与需跨部门协助的事项"],
+        "when_not_to_use": ["纯同步汇报无任何拍板或协助诉求时不硬凑决策页，改用 ui.interval_timeline 收口下一步"],
+        "pair_with": ["前页 ui.as_is_to_be 或 ui.fork_paths"],
+        "focus_cue": "需决策事项置顶配左蓝竖条突出推荐项与红字不决影响，需协调支持退居下方浅灰区",
+    },
 }
 
 
@@ -1679,14 +1726,36 @@ def expand_ui_blocks_in_page(page, tokens=None):
         children = [lower_ui_node(b, tokens=page_tokens, slot_width=page_inner_w) for b in blocks]
         result["kind"] = "layout"
         result["layout_version"] = "0.1"
+        has_header = (
+            len(blocks) >= 1
+            and isinstance(blocks[0], dict)
+            and str(blocks[0].get("block", "")).removeprefix("ui.") == "slide_header"
+        )
         has_footer = (
             len(blocks) >= 2
             and isinstance(blocks[-1], dict)
             and str(blocks[-1].get("block", "")).removeprefix("ui.") == "source_footer"
         )
-        if justify is None and has_footer:
-            # Executive top-anchored rhythm: crisp ~16px (~25% of centered slack) under the header rule,
-            # while pinning source_footer cleanly to the bottom of the canvas.
+        body_start = 1 if has_header else 0
+        body_end = len(blocks) - (1 if has_footer else 0)
+        body_blocks = blocks[body_start:body_end]
+        is_single_topology = (
+            len(body_blocks) == 1
+            and isinstance(body_blocks[0], dict)
+            and str(body_blocks[0].get("block", "")).removeprefix("ui.") in DIAGRAM_BLOCKS
+        )
+        if justify is None and is_single_topology and (has_header or has_footer):
+            # Single-topology slide: header at top, footer pinned at bottom, single diagram centered cleanly in the stage.
+            stage = _col(f"{result['id']}--stage", [children[body_start]], gap=0, grow=1, justify="center")
+            outer = []
+            if has_header:
+                outer.append(children[0])
+            outer.append(stage)
+            if has_footer:
+                outer.append(children[-1])
+            result["layout"] = _col(f"{result['id']}--page", outer, gap=12, padding=padding)
+        elif justify is None and has_footer:
+            # Multi-block / dual-topology slide: crisp ~16px top-anchored rhythm under header rule + bottom-pinned footer.
             main_col = _col(f"{result['id']}--main", children[:-1], gap=gap)
             result["layout"] = _col(f"{result['id']}--page", [main_col, children[-1]], gap=12, padding=padding, justify="space-between")
         else:

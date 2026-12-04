@@ -114,7 +114,7 @@ class ReportStandardTests(unittest.TestCase):
             "status_track", "fork_paths", "interval_timeline", "composition_bar",
             "process_flow", "swimlane_flow", "gantt_roadmap",
             "house_pillars", "architecture_frame", "tree_diagram", "decision_tree", "cycle_loop", "quadrant_matrix",
-            "workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap",
+            "workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap", "as_is_to_be", "decision_ask",
         }
         self.assertEqual(DIAGRAM_BLOCKS, expected_diagrams)
         for name in DIAGRAM_BLOCKS:

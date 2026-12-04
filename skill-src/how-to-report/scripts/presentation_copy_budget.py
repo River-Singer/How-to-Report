@@ -29,6 +29,8 @@ SKIP_KEYS = frozenset({
     "focus_role", "orientation", "canvas_width", "direction", "focus_quadrant",
     "start", "end", "baseline_end", "status_date", "from", "to", "milestone", "series",
     "start_col", "span", "current_period", "col", "badge",
+    "takeaway_highlight", "takeaway_highlight_color", "takeaway_rail", "takeaway_rail_color",
+    "takeaway_color", "subtitle_color", "title_color",
 })
 PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "justify",
                             "design_brief", "background", "page_role"})
@@ -39,6 +41,7 @@ VISUAL_TOPOLOGY_BLOCKS = frozenset({
     "process_flow", "swimlane_flow", "gantt_roadmap",
     "house_pillars", "architecture_frame", "tree_diagram", "decision_tree",
     "cycle_loop", "quadrant_matrix", "workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap",
+    "as_is_to_be", "decision_ask",
     "budget_bridge", "calendar_gantt",
     "layer_stack", "hub_spoke", "input_platform_output", "template_design",
     "annotated_figure",
@@ -55,8 +58,8 @@ VOICE_RULES = (
      "用平实书面语替换口头俗语与语气词"),
     ("empty_slogan", re.compile(r"赋能|闭环|抓手|底座|态势良好|总体向好|持续夯实|有序推进|显著提升|有效支撑|走深走实|展望未来|综上所述|具有重要意义|提质增效|凝心聚力"),
      "空壳套话：还原成具体对象、动作、卡点和结果"),
-    ("coaching_narration", re.compile(r"建议汇报人|此处(?:建议|需要)?强调|讲法提示|本页要|汇报时可以"),
-     "作者旁白不进听众页面"),
+    ("coaching_narration", re.compile(r"建议汇报人|此处(?:建议|需要)?强调|讲法提示|本页要|汇报时可以|\bui\.[a-z_]+\b"),
+     "作者旁白或内部组件 ID（如 ui.xxx）不得进入听众页面"),
 )
 
 

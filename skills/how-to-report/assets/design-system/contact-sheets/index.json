@@ -1,6 +1,6 @@
 {
   "schema": "how-to-report.contact-sheets.v1",
-  "block_count": 37,
+  "block_count": 39,
   "sheets": [
     {
       "id": "sheet-01-skeleton",
@@ -11,7 +11,7 @@
         1780,
         1796
       ],
-      "sha256": "b9533cf7dbf9b52b0b73258c02cb0277302b7cca81fe21338a992af45c7d61eb",
+      "sha256": "d9e1a02986b80cccbc578c743bebdaaed39f97f962a49fc514885d9df6b45419",
       "blocks": [
         "ui.slide_header",
         "ui.source_footer",
@@ -29,7 +29,7 @@
         1780,
         1796
       ],
-      "sha256": "5718f85f1189a6148093598c76d412149d9d6d8b86adeba4d258c523e1336860",
+      "sha256": "81a4bec85785f0e6543eff2a008f144bfa8c70e2fd10fc23ef232d64e24e3c45",
       "blocks": [
         "ui.budget_bridge",
         "ui.evidence_table",
@@ -47,7 +47,7 @@
         1780,
         1796
       ],
-      "sha256": "a2b4ac86caab6b0e33c6312f0413fb7ecf347cb3b055bfdc1d169fd916ea78a6",
+      "sha256": "b7928938bfac28568410d0c82d3bb2d7611d97eafd42a72bc867ed0f482002bd",
       "blocks": [
         "ui.stage_table_with_rules",
         "ui.numbered_list",
@@ -66,7 +66,7 @@
         1780,
         1796
       ],
-      "sha256": "5adc572523cb6afcff977bdedb08215517d4ccf0d9cbfbcc1f754c124a515d58",
+      "sha256": "0b98955127f937f67c0206ac0781a5c002913dcbdc9bc91b5cb4bb138f647720",
       "blocks": [
         "ui.layer_stack",
         "ui.hub_spoke",
@@ -84,7 +84,7 @@
         1780,
         1796
       ],
-      "sha256": "cbf7d9a26fe7ff6f1c617aa428613f97fc53cfa0eba026480db73f345f142880",
+      "sha256": "a7e0a31eced0b1d6ffdb5898986f46540a8e1d83b2506c8102f8f10ef1d8fae0",
       "blocks": [
         "ui.status_track",
         "ui.fork_paths",
@@ -103,7 +103,7 @@
         1780,
         1796
       ],
-      "sha256": "48895d538b106bb3855087773533029882e37e5962ff52bfcab7071d75540e6c",
+      "sha256": "3db4aa51b2678ea67eabe984701fe4ca8702f2c526375e92d7c75dc480874bf1",
       "blocks": [
         "ui.house_pillars",
         "ui.architecture_frame",
@@ -116,18 +116,20 @@
     {
       "id": "sheet-07-roadmap-value",
       "group": "roadmap",
-      "title": "07 · 路线图、价值链与转化交集（4 项）",
+      "title": "07 · 路线图、价值链、假设对比与决策（6 项）",
       "path": "assets/design-system/contact-sheets/07-roadmap-value-blocks.png",
       "size_px": [
         1780,
-        1240
+        1796
       ],
-      "sha256": "9ce3ff62be77579586bea3ecde97895d3edfad41d7531c83ec8bbb88ec38cc73",
+      "sha256": "9963b1bfb3c0832815703fa76587d51bb8acf9adc971a88d46b9f4d3d2a40bb9",
       "blocks": [
         "ui.workstream_roadmap",
         "ui.chevron_flow",
         "ui.funnel_flow",
-        "ui.venn_overlap"
+        "ui.venn_overlap",
+        "ui.as_is_to_be",
+        "ui.decision_ask"
       ]
     }
   ]

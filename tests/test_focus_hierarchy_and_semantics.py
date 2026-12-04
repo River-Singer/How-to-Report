@@ -64,11 +64,11 @@ class FocusHierarchyAndSemanticsTests(unittest.TestCase):
         }
 
     # ------------------------------------------------------------------
-    # 1. All 37 UI Blocks Carry Rich Logic Semantics & Discoverable via --logic
+    # 1. All 39 UI Blocks Carry Rich Logic Semantics & Discoverable via --logic
     # ------------------------------------------------------------------
     def test_all_33_blocks_expose_logic_semantics_and_discover_logic_filter(self):
         catalog = ui_block_catalog()
-        self.assertEqual(len(catalog), 37)
+        self.assertEqual(len(catalog), 39)
         for rec in catalog:
             with self.subTest(block=rec["id"]):
                 self.assertTrue(isinstance(rec.get("logic_relation"), str) and rec["logic_relation"].strip())
@@ -235,35 +235,59 @@ class FocusHierarchyAndSemanticsTests(unittest.TestCase):
             lower_ui_block({**UI_BLOCKS["composition_bar"]["example"], "focus_role": "side"})
 
     def test_four_new_roadmap_value_funnel_venn_diagrams_and_negative_gates(self):
-        new_four = ["workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap"]
+        new_six = ["workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap", "as_is_to_be", "decision_ask"]
         pages = []
-        for idx, bname in enumerate(new_four, 1):
+        for idx, bname in enumerate(new_six, 1):
             pages.append({
                 "id": f"r{idx}-{bname.replace('_', '-')}", "kind": "layout",
                 "blocks": [
-                    {"id": f"h{idx}", "block": "slide_header", "title": f"新增图示 {idx}：论点明确可复核"},
+                    {"id": f"h{idx}", "block": "slide_header",
+                     "kicker": f"0{idx} 业务诊断",
+                     "title": f"模块主题 {idx}",
+                     "takeaway": f"核心论点总结 {idx}：以实事与数据给出明确判断",
+                     "takeaway_highlight": f"论点总结 {idx}"},
                     UI_BLOCKS[bname]["example"],
                     {"id": f"f{idx}", "block": "source_footer", "text": "来源：合成演示样例。"},
                 ],
             })
-        doc = self._base_doc("roadmap-value-4", pages)
+        doc = self._base_doc("roadmap-value-6", pages)
         budget = copy_budget(doc)
         self.assertEqual(budget["over_limit_pages"], [])
         self.assertEqual(budget["voice_flagged_pages"], [])
         self.assertEqual(budget["focus_flagged_pages"], [])
-        out = self.root / "rv4_built"
+        out = self.root / "rv6_built"
         build_project(doc, out, geometry_policy="computed")
         self.assertEqual(ppt_runtime.check_project(out, out / "tokens.json")["status"], "pass")
-        pptx = self.root / "rv4.pptx"
+        pptx = self.root / "rv6.pptx"
         exp = ppt_runtime.export_project(out, pptx, out / "tokens.json")
         self.assertEqual(exp["status"], "pass")
         with ZipFile(pptx) as zf:
-            for idx in range(1, 5):
+            for idx in range(1, 7):
                 xml = ET.fromstring(zf.read(f"ppt/slides/slide{idx}.xml"))
                 self.assertGreaterEqual(len(xml.findall(f".//{{{NS_P}}}grpSp")), 1)
                 self.assertEqual(len(xml.findall(f".//{{{NS_P}}}pic")), 0)
 
-        # Negative gates: non-decreasing funnel rejected, out-of-range workstream span rejected, bad venn sets rejected
+        # Verify single-topology slide (funnel_flow, slide 3) is centered vertically in stage AND horizontally balanced!
+        svg3 = ET.fromstring((out / "svg_output/03_r3-funnel-flow.svg").read_text(encoding="utf-8"))
+        ns_svg = "{http://www.w3.org/2000/svg}"
+        rule_y = next(float(el.get("y")) + float(el.get("height", "0"))
+                      for el in svg3.iter(f"{ns_svg}rect") if el.get("id") == "h3--rule")
+        grp_bounds = next(el.get("data-pptx-bounds")
+                          for el in svg3.iter(f"{ns_svg}g") if el.get("data-pptx-object") == "group")
+        _, gy, _, gh = [float(x) for x in grp_bounds.split()]
+        foot_y = next(float(el.get("y"))
+                      for el in svg3.iter(f"{ns_svg}text") if el.get("id") == "f3")
+        top_space = gy - rule_y
+        bot_space = foot_y - (gy + gh)
+        self.assertAlmostEqual(top_space, bot_space, delta=18.0,
+                               msg=f"single-topology funnel should be vertically centered (top={top_space:.1f}, bot={bot_space:.1f})")
+
+        # Voice lint catches leaked internal component IDs like ui.funnel_flow in visible headers
+        from presentation_copy_budget import voice_flags
+        leaked = voice_flags(["转化归因 / 漏斗转化图 (ui.funnel_flow)"])
+        self.assertIn("coaching_narration", {f["category"] for f in leaked})
+
+        # Negative gates: non-decreasing funnel, bad workstream span, bad venn, bad as_is_to_be, bad decision_ask
         with self.assertRaisesRegex(TemplateInputError, "non-increasing"):
             lower_ui_block({"id": "fn_bad", "block": "funnel_flow",
                             "stages": [{"label": "A", "value": 100}, {"label": "B", "value": 150}, {"label": "C", "value": 50}]})
@@ -274,6 +298,13 @@ class FocusHierarchyAndSemanticsTests(unittest.TestCase):
         with self.assertRaises(TemplateInputError):
             lower_ui_block({"id": "vn_bad", "block": "venn_overlap",
                             "sets": [{"label": "单圈"}], "intersection": {"label": "交集"}})
+        with self.assertRaisesRegex(TemplateInputError, "premises"):
+            lower_ui_block({"id": "ab_bad", "block": "as_is_to_be",
+                            "as_is": {"points": ["现状"]}, "to_be": {"points": ["目标"]},
+                            "assumptions": {"actions": ["动作"], "premises": []}})
+        with self.assertRaisesRegex(TemplateInputError, "deadline"):
+            lower_ui_block({"id": "da_bad", "block": "decision_ask",
+                            "decisions": [{"topic": "缺时限", "recommendation": "选B", "impact": "延期", "owner": "赞助人"}]})
 
     # ------------------------------------------------------------------
     # 3. Focus Review Lint Flags Unbalanced Multi-Topology & Over-Highlighting

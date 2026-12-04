@@ -1570,18 +1570,34 @@ def funnel_flow_svg(spec, colors, where="funnel_flow"):
     svg = _Svg(W, spec.get("_prefix", "fn"))
     show_rates = bool(spec.get("show_rates", True))
 
-    # Funnel occupies left 58% (or 64% in compact); conversion rates & notes on right
-    funnel_w = W * (0.60 if not compact else 0.62)
-    fcx = funnel_w / 2
-    right_x = funnel_w + (26.0 if not compact else 14.0)
-    right_w = W - right_x
+    # Measure right-side annotations so the entire (funnel + connector + notes) composition centers cleanly in W
+    conn_gap = 28.0 if not compact else 14.0
+    max_r_text = 0.0
+    for i, (st, v) in enumerate(zip(stages, vals)):
+        if show_rates and i > 0:
+            step_rate = v / vals[i - 1] * 100.0
+            max_r_text = max(max_r_text, text_width(f"转化 {step_rate:.1f}%", 15, True))
+        note_str = str(st.get("note", "")).strip()
+        if note_str and not compact:
+            max_r_text = max(max_r_text, text_width(note_str, 14))
+    notes_w = min(W * (0.34 if not compact else 0.34), max_r_text + 16.0) if max_r_text > 0 else 0.0
+    if notes_w > 0:
+        funnel_w = min(W * (0.56 if not compact else 0.60), W - notes_w - conn_gap)
+        content_w = funnel_w + conn_gap + notes_w
+    else:
+        funnel_w = min(W * 0.68, W)
+        content_w = funnel_w
+    ox = max(0.0, (W - content_w) / 2.0)
+    fcx = ox + funnel_w / 2.0
+    right_x = ox + funnel_w + conn_gap
+    right_w = max(100.0, notes_w)
 
-    # Top overall conversion badge
+    # Top overall conversion badge centered cleanly over funnel
     overall_pct = vals[-1] / vals[0] * 100.0
     ov_txt = f"{spec.get('overall_label', '端到端总转化')}：{overall_pct:.1f}%"
-    svg.text(0, 14, ov_txt, 15, colors["dark"], bold=True, tag="ov")
+    svg.text(fcx, 16, ov_txt, 15, colors["dark"], bold=True, anchor="middle", tag="ov")
 
-    top_y = 38.0
+    top_y = 42.0
     n = len(stages)
     stage_h = 56.0 if n <= 5 else 48.0
     gap_y = 8.0
@@ -1724,6 +1740,281 @@ def venn_overlap_svg(spec, colors, where="venn_overlap"):
     return svg.markup(bottom_pad=12)
 
 
+# ============================================================================
+# 14. as_is_to_be (As-Is 现状基线 -> 干预动作与假设前提 -> To-Be 测算目标对比论证)
+# ============================================================================
+
+def as_is_to_be_svg(spec, colors, where="as_is_to_be"):
+    as_is = spec.get("as_is")
+    to_be = spec.get("to_be")
+    assump = spec.get("assumptions")
+    if not isinstance(as_is, dict) or not isinstance(as_is.get("points"), list) or not 1 <= len(as_is["points"]) <= 4:
+        raise TemplateInputError(f"{where}: as_is requires points (1..4 items)")
+    if not isinstance(to_be, dict) or not isinstance(to_be.get("points"), list) or not 1 <= len(to_be["points"]) <= 4:
+        raise TemplateInputError(f"{where}: to_be requires points (1..4 items)")
+    if not isinstance(assump, dict):
+        raise TemplateInputError(f"{where}: assumptions object (actions + premises) is required")
+    actions = assump.get("actions") or []
+    premises = assump.get("premises") or []
+    if not isinstance(actions, list) or not 1 <= len(actions) <= 3:
+        raise TemplateInputError(f"{where}: assumptions.actions requires 1..3 items")
+    if not isinstance(premises, list) or not 1 <= len(premises) <= 3:
+        raise TemplateInputError(f"{where}: assumptions.premises requires 1..3 items")
+
+    W = _width(spec, min_w=720)
+    svg = _Svg(W, spec.get("_prefix", "ab"))
+    gap_x = 26.0
+    col_w = (W - gap_x * 2) * 0.34
+    mid_w = W - gap_x * 2 - col_w * 2
+    x_left = 0.0
+    x_mid = col_w + gap_x
+    x_right = x_mid + mid_w + gap_x
+
+    # Pre-wrap side cards
+    def _wrap_side(side, prefix):
+        hdr = str(side.get("title") or prefix)
+        metric = str(side.get("metric", "")).strip()
+        mlabel = str(side.get("metric_label", "")).strip()
+        delta = str(side.get("delta", "")).strip()
+        pts = [wrap(p, 15, col_w - 42, 2, f"{where}.{prefix}.points[{i}]") for i, p in enumerate(side["points"])]
+        body_h = 46 + (74 if metric else 14) + sum(len(pl) * 22 + 18 for pl in pts) + 16
+        return hdr, metric, mlabel, delta, pts, body_h
+
+    l_hdr, l_met, l_mlbl, _, l_pts, l_h = _wrap_side(as_is, "As-Is · 现状基线")
+    r_hdr, r_met, r_mlbl, r_delta, r_pts, r_h = _wrap_side(to_be, "To-Be · 测算目标")
+
+    # Pre-wrap center transformation & explicit assumptions boxes
+    act_lines = [wrap(a, 14, mid_w - 34, 2, f"{where}.assumptions.actions[{i}]") for i, a in enumerate(actions)]
+    prm_lines = [wrap(p, 14, mid_w - 34, 2, f"{where}.assumptions.premises[{i}]") for i, p in enumerate(premises)]
+    act_h = 34 + sum(len(pl) * 20 + 10 for pl in act_lines) + 8
+    prm_h = 34 + sum(len(pl) * 20 + 10 for pl in prm_lines) + 8
+    mid_h = 44 + act_h + 16 + prm_h + 12
+
+    card_h = max(l_h, r_h, mid_h, 290.0)
+
+    # Left card: As-Is (calm dark slate + subtle risk tint on metric)
+    svg.rect(x_left, 0, col_w, card_h, colors["surface"], stroke=colors["rule"], sw=1.2, rx=6, tag="lb")
+    svg.rect(x_left, 0, col_w, 44, colors["dark"], rx=6, tag="lh")
+    svg.rect(x_left, 36, col_w, 8, colors["dark"], rx=0, tag="lhs")
+    wrap(l_hdr, 16, col_w - 24, 1, f"{where}.as_is.title", bold=True)
+    svg.text(x_left + 16, 22, l_hdr, 16, colors["white"], bold=True, tag="lht")
+    y = 58.0
+    if l_met:
+        svg.rect(x_left + 12, y, col_w - 24, 62, colors["white"], stroke=colors["rule"], sw=1, rx=4, tag="lm")
+        svg.text(x_left + 24, y + 24, l_met, 24, colors["ink"], bold=True, tag="lmv")
+        if l_mlbl:
+            svg.text(x_left + 24, y + 48, l_mlbl, 14, colors["muted"], tag="lml")
+        y += 76.0
+    for pl in l_pts:
+        bh = len(pl) * 22 + 12
+        svg.rect(x_left + 12, y, col_w - 24, bh, colors["white"], stroke=colors["rule"], sw=1, rx=4, tag="lp")
+        svg.rect(x_left + 12, y, 4, bh, colors["risk"], rx=0, tag="lpb")
+        ty = y + bh / 2 - (len(pl) - 1) * 11
+        for ln in pl:
+            svg.text(x_left + 26, ty, ln, 15, colors["dark"], tag="lpt")
+            ty += 22
+        y += bh + 8
+
+    # Center bridge: directional transformation arrow + actions + dashed premise assumptions box
+    ay = 22.0
+    _poly(svg, [(x_mid, ay - 14), (x_mid + mid_w - 22, ay - 14), (x_mid + mid_w, ay),
+                (x_mid + mid_w - 22, ay + 14), (x_mid, ay + 14)], colors["accent"], tag="arw")
+    arw_txt = str(assump.get("bridge_label") or "干预机制与假设前提")
+    wrap(arw_txt, 14, mid_w - 30, 1, f"{where}.assumptions.bridge_label", bold=True)
+    svg.text(x_mid + (mid_w - 14) / 2, ay, arw_txt, 14, _ink(colors["accent"]), bold=True, anchor="middle", tag="arwt")
+
+    # Connector arrows from left to center and center to right
+    my = card_h / 2
+    svg.line(x_left + col_w, my, x_mid - 8, my, colors["dark"], sw=2, tag="cl")
+    _arrow_tip(svg, x_mid, my, "right", colors["dark"], size=6)
+    svg.line(x_mid + mid_w, my, x_right - 8, my, colors["accent"], sw=2, tag="cr")
+    _arrow_tip(svg, x_right, my, "right", colors["accent"], size=6)
+
+    # Actions solid box
+    cy = 48.0
+    svg.rect(x_mid, cy, mid_w, act_h, colors["white"], stroke=colors["dark"], sw=1.4, rx=5, tag="ab")
+    svg.text(x_mid + 12, cy + 18, str(assump.get("actions_title") or "关键干预动作"), 14, colors["ink"], bold=True, tag="at")
+    ty = cy + 38.0
+    for pl in act_lines:
+        svg.circle(x_mid + 16, ty, 3, colors["dark"], tag="ad")
+        for ln in pl:
+            svg.text(x_mid + 26, ty, ln, 14, colors["dark"], tag="al")
+            ty += 20
+        ty += 8
+
+    # Explicit Premises dashed box (strictly separates assumptions from verified facts)
+    cy = cy + act_h + 14.0
+    svg.rect(x_mid, cy, mid_w, prm_h, _tint(colors["accent"], 0.93), stroke=colors["accent"], sw=1.4, dash="6 4", rx=5, tag="pb")
+    svg.text(x_mid + 12, cy + 18, str(assump.get("premises_title") or "前提假设（测算边界）"), 14, colors["accent"], bold=True, tag="pt")
+    ty = cy + 38.0
+    for pl in prm_lines:
+        svg.circle(x_mid + 16, ty, 3, colors["accent"], tag="pd")
+        for ln in pl:
+            svg.text(x_mid + 26, ty, ln, 14, colors["dark"], tag="pl")
+            ty += 20
+        ty += 8
+
+    # Right card: To-Be (accent blue header + explicit "测算" badge)
+    svg.rect(x_right, 0, col_w, card_h, colors["white"], stroke=colors["accent"], sw=1.6, rx=6, tag="rb")
+    svg.rect(x_right, 0, col_w, 44, colors["accent"], rx=6, tag="rh")
+    svg.rect(x_right, 36, col_w, 8, colors["accent"], rx=0, tag="rhs")
+    tag_txt = str(to_be.get("tag") or "测算")
+    tag_w = text_width(tag_txt, 14, True) + 16
+    wrap(r_hdr, 16, col_w - 30 - tag_w, 1, f"{where}.to_be.title", bold=True)
+    svg.text(x_right + 16, 22, r_hdr, 16, _ink(colors["accent"]), bold=True, tag="rht")
+    svg.rect(x_right + col_w - tag_w - 10, 10, tag_w, 24, colors["white"], rx=4, tag="rtg")
+    svg.text(x_right + col_w - tag_w / 2 - 10, 22, tag_txt, 14, colors["accent"], bold=True, anchor="middle", tag="rtgt")
+    y = 58.0
+    if r_met:
+        svg.rect(x_right + 12, y, col_w - 24, 62, _tint(colors["accent"], 0.92), stroke=colors["accent"], sw=1, rx=4, tag="rm")
+        svg.text(x_right + 24, y + 24, r_met, 24, colors["accent"], bold=True, tag="rmv")
+        if r_delta:
+            _badge_pill(svg, x_right + col_w - 24 - text_width(r_delta, 14, True) / 2 - 8, y + 24, r_delta, colors["accent"], _ink(colors["accent"]), size=14)
+        if r_mlbl:
+            svg.text(x_right + 24, y + 48, r_mlbl, 14, colors["dark"], tag="rml")
+        y += 76.0
+    for pl in r_pts:
+        bh = len(pl) * 22 + 12
+        svg.rect(x_right + 12, y, col_w - 24, bh, colors["surface"], stroke=colors["rule"], sw=1, rx=4, tag="rp")
+        svg.rect(x_right + 12, y, 4, bh, colors["accent"], rx=0, tag="rpb")
+        ty = y + bh / 2 - (len(pl) - 1) * 11
+        for ln in pl:
+            svg.text(x_right + 26, ty, ln, 15, colors["dark"], tag="rpt")
+            ty += 22
+        y += bh + 8
+
+    # Optional bottom dialectical rebuttal / guardrail strip (直面反方质疑 + 事实拆驳与兜底)
+    reb = spec.get("rebuttal")
+    if isinstance(reb, dict) and reb.get("concern") and reb.get("response"):
+        ry = card_h + 16.0
+        c_txt = f"反方质疑：{reb['concern']}"
+        r_txt = f"事实拆驳与兜底：{reb['response']}"
+        half_w = W * 0.42
+        c_lines = wrap(c_txt, 14, half_w - 28, 2, f"{where}.rebuttal.concern", bold=True)
+        r_lines = wrap(r_txt, 14, W - half_w - 34, 2, f"{where}.rebuttal.response")
+        rh = max(len(c_lines), len(r_lines)) * 20 + 20
+        svg.rect(0, ry, W, rh, colors["surface"], stroke=colors["rule"], sw=1, rx=5, tag="rbg")
+        svg.rect(0, ry, 5, rh, colors["dark"], rx=0, tag="rbar")
+        svg.line(half_w, ry + 8, half_w, ry + rh - 8, colors["rule"], sw=1, tag="rdiv")
+        cy = ry + rh / 2 - (len(c_lines) - 1) * 10
+        for ln in c_lines:
+            svg.text(18, cy, ln, 14, colors["ink"], bold=True, tag="rc")
+            cy += 20
+        cy = ry + rh / 2 - (len(r_lines) - 1) * 10
+        for ln in r_lines:
+            svg.text(half_w + 16, cy, ln, 14, colors["dark"], tag="rr")
+            cy += 20
+    return svg.markup(bottom_pad=8)
+
+
+# ============================================================================
+# 15. decision_ask (结构化四要件: 需决策事项 + 可选需协调支持/升级事项)
+# ============================================================================
+
+def decision_ask_svg(spec, colors, where="decision_ask"):
+    decisions = _items(spec, "decisions", 1, 3, where)
+    supports = spec.get("supports") or []
+    if supports and (not isinstance(supports, list) or len(supports) > 2):
+        raise TemplateInputError(f"{where}: supports allows at most 2 items")
+
+    W = _width(spec, min_w=680)
+    svg = _Svg(W, spec.get("_prefix", "da"))
+
+    # Column allocation inside each decision row: Topic+Options (50%) | Impact (27%) | Owner+Deadline (23%)
+    c1_w = W * 0.50
+    c2_w = W * 0.27
+    c3_w = W - c1_w - c2_w
+
+    # Section 1: Decisions Needed
+    hdr_h = 38.0
+    svg.rect(0, 0, W, hdr_h, colors["dark"], rx=0, tag="dh")
+    svg.text(16, hdr_h / 2, spec.get("decision_header", "需决策事项（选项与推荐）"), 15, colors["white"], bold=True, tag="dh1")
+    svg.text(c1_w + 14, hdr_h / 2, "不决影响", 15, colors["white"], bold=True, tag="dh2")
+    svg.text(c1_w + c2_w + 14, hdr_h / 2, "决策方与截止时点", 15, colors["white"], bold=True, tag="dh3")
+
+    y = hdr_h
+    for i, d in enumerate(decisions):
+        for req in ("topic", "recommendation", "impact", "owner", "deadline"):
+            if not d.get(req):
+                raise TemplateInputError(f"{where}: decisions[{i}].{req} is required")
+        t_lines = wrap(d["topic"], 16, c1_w - 36, 2, f"{where}.decisions[{i}].topic", bold=True)
+        opt_lines = [wrap(o, 14, c1_w - 42, 2, f"{where}.decisions[{i}].options[{k}]") for k, o in enumerate((d.get("options") or [])[:2])]
+        rec_lines = wrap(f"建议：{d['recommendation']}", 14, c1_w - 38, 2, f"{where}.decisions[{i}].recommendation", bold=True)
+        imp_lines = wrap(d["impact"], 14, c2_w - 28, 3, f"{where}.decisions[{i}].impact")
+        own_lines = wrap(d["owner"], 15, c3_w - 28, 1, f"{where}.decisions[{i}].owner", bold=True)
+        ddl_lines = wrap(d["deadline"], 14, c3_w - 28, 1, f"{where}.decisions[{i}].deadline", bold=True)
+
+        left_h = 16 + len(t_lines) * 22 + sum(len(ol) * 20 + 4 for ol in opt_lines) + len(rec_lines) * 20 + 18
+        mid_h = 20 + len(imp_lines) * 22 + 14
+        right_h = 68.0
+        row_h = max(left_h, mid_h, right_h, 92.0)
+
+        bg = colors["white"] if i % 2 == 0 else "#FAFBFC"
+        svg.rect(0, y, W, row_h, bg, stroke=colors["rule"], sw=1, rx=0, tag="dr")
+        svg.rect(0, y, 5, row_h, colors["accent"], rx=0, tag="dbar")
+        svg.line(c1_w, y, c1_w, y + row_h, colors["rule"], sw=1, tag="dv1")
+        svg.line(c1_w + c2_w, y, c1_w + c2_w, y + row_h, colors["rule"], sw=1, tag="dv2")
+
+        ty = y + 20.0
+        for ln in t_lines:
+            svg.text(18, ty, ln, 16, colors["ink"], bold=True, tag="dt")
+            ty += 22
+        for ol in opt_lines:
+            for ln in ol:
+                svg.text(22, ty, ln, 14, colors["muted"], tag="do")
+                ty += 20
+            ty += 4
+        ty += 2
+        for ln in rec_lines:
+            svg.text(18, ty, ln, 14, colors["accent"], bold=True, tag="drc")
+            ty += 20
+
+        # Impact
+        iy = y + row_h / 2 - (len(imp_lines) - 1) * 11
+        for ln in imp_lines:
+            svg.text(c1_w + 14, iy, ln, 14, colors["risk"], tag="di")
+            iy += 22
+
+        # Owner + Deadline pill
+        rx = c1_w + c2_w + 14
+        svg.text(rx, y + row_h / 2 - 14, own_lines[0], 15, colors["ink"], bold=True, tag="dow")
+        pw = min(c3_w - 28, text_width(ddl_lines[0], 14, True) + 20)
+        svg.rect(rx, y + row_h / 2 + 2, pw, 26, _tint(colors["accent"], 0.88), rx=4, tag="ddlb")
+        svg.text(rx + pw / 2, y + row_h / 2 + 15, ddl_lines[0], 14, colors["accent"], bold=True, anchor="middle", tag="ddl")
+        y += row_h
+
+    # Optional Section 2: Support / Escalation Needed
+    if supports:
+        y += 18.0
+        svg.rect(0, y, W, 34, colors["surface"], stroke=colors["rule"], sw=1, rx=0, tag="sh")
+        svg.text(16, y + 17, spec.get("support_header", "需协调支持 / 升级事项"), 14, colors["dark"], bold=True, tag="sht")
+        y += 34.0
+        for j, s in enumerate(supports):
+            for req in ("blocker", "ask", "owner", "deadline"):
+                if not s.get(req):
+                    raise TemplateInputError(f"{where}: supports[{j}].{req} is required")
+            blk = wrap(f"阻塞：{s['blocker']}", 14, c1_w - 28, 2, f"{where}.supports[{j}].blocker")
+            ask = wrap(f"需协助：{s['ask']}", 14, c2_w - 24, 2, f"{where}.supports[{j}].ask", bold=True)
+            rh = max(len(blk) * 20, len(ask) * 20, 44.0) + 22
+            svg.rect(0, y, W, rh, colors["white"], stroke=colors["rule"], sw=1, rx=0, tag="sr")
+            svg.rect(0, y, 5, rh, colors["muted"], rx=0, tag="sbar")
+            svg.line(c1_w, y, c1_w, y + rh, colors["rule"], sw=1, tag="sv1")
+            svg.line(c1_w + c2_w, y, c1_w + c2_w, y + rh, colors["rule"], sw=1, tag="sv2")
+            by = y + rh / 2 - (len(blk) - 1) * 10
+            for ln in blk:
+                svg.text(18, by, ln, 14, colors["dark"], tag="sb")
+                by += 20
+            ay = y + rh / 2 - (len(ask) - 1) * 10
+            for ln in ask:
+                svg.text(c1_w + 14, ay, ln, 14, colors["ink"], bold=True, tag="sa")
+                ay += 20
+            rx = c1_w + c2_w + 14
+            svg.text(rx, y + rh / 2 - 10, str(s["owner"]), 14, colors["dark"], bold=True, tag="so")
+            svg.text(rx, y + rh / 2 + 12, str(s["deadline"]), 14, colors["muted"], tag="sd")
+            y += rh
+    return svg.markup(bottom_pad=8)
+
+
 TOPOLOGY_GENERATORS = {
     "process_flow": process_flow_svg,
     "swimlane_flow": swimlane_flow_svg,
@@ -1738,4 +2029,6 @@ TOPOLOGY_GENERATORS = {
     "chevron_flow": chevron_flow_svg,
     "funnel_flow": funnel_flow_svg,
     "venn_overlap": venn_overlap_svg,
+    "as_is_to_be": as_is_to_be_svg,
+    "decision_ask": decision_ask_svg,
 }

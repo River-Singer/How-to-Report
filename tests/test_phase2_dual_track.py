@@ -374,12 +374,12 @@ class Phase2DualTrackTests(unittest.TestCase):
         self.assertEqual(ppt_runtime.export_project(out, self.root / "fb.pptx", out / "tokens.json")["status"], "pass")
 
     # ------------------------------------------------------------------
-    # 3. Track A: 37 Curated UI Blocks (incl. 17 parameterized diagrams + template_design), 7 Contact Sheets
+    # 3. Track A: 39 Curated UI Blocks (incl. 19 parameterized diagrams + template_design), 7 Contact Sheets
     # ------------------------------------------------------------------
     def test_all_19_ui_blocks_compile_and_export_cleanly(self):
         catalog = ui_block_catalog()
-        self.assertEqual(len(catalog), 37)
-        self.assertEqual(len(UI_BLOCKS), 37)
+        self.assertEqual(len(catalog), 39)
+        self.assertEqual(len(UI_BLOCKS), 39)
         pages = []
         for idx, rec in enumerate(catalog, 1):
             pages.append({
@@ -387,14 +387,14 @@ class Phase2DualTrackTests(unittest.TestCase):
                 "kind": "layout",
                 "blocks": [rec["example"]],
             })
-        doc = self._base_doc("all-37-blocks", pages)
-        out = self.root / "blocks_37_built"
+        doc = self._base_doc("all-39-blocks", pages)
+        out = self.root / "blocks_39_built"
         receipt = build_project(doc, out, geometry_policy="computed")
-        self.assertEqual(len(receipt["asset_usage"]["ui_blocks"]), 37)
+        self.assertEqual(len(receipt["asset_usage"]["ui_blocks"]), 39)
         self.assertEqual(ppt_runtime.check_project(out, out / "tokens.json")["status"], "pass")
-        exp = ppt_runtime.export_project(out, self.root / "blocks_37.pptx", out / "tokens.json")
+        exp = ppt_runtime.export_project(out, self.root / "blocks_39.pptx", out / "tokens.json")
         self.assertEqual(exp["status"], "pass")
-        self.assertEqual(exp["counts"]["slides"], 37)
+        self.assertEqual(exp["counts"]["slides"], 39)
 
     def test_approved_page_2_rewritten_under_60_lines_with_editable_native_svg(self):
         three_lenses_svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 120">
