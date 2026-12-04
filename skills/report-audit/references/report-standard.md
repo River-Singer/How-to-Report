@@ -15,7 +15,7 @@
 ## 二、页面：一页一论点、一主视觉、少字
 
 6. **一页一个论点**：一页只回答一个问题；第二个论点另起一页或删去。
-7. **一张主视觉承担论证**：论证关系画成图示，占版面一半以上。优先使用论证主图示积木：`ui.status_track`（状态分布与风险）、`ui.fork_paths`（成因—路径—结果）、`ui.interval_timeline`（按真实间隔排布的下一步节点）、`ui.composition_bar`（整体构成，部分之和须等于合计）；积木覆盖不到时再手写 `canvas_svg`。没有可比数据不是不画图的理由，只是不画定量图表的理由。
+7. **一张主视觉承担论证**：论证、流程、计划与结构关系画成图示，占版面一半以上。优先使用参数化主图示积木：论证与流程用 `ui.status_track`、`ui.fork_paths`、`ui.interval_timeline`、`ui.composition_bar`、`ui.process_flow`（流程图）、`ui.swimlane_flow`（泳道图）；计划用 `ui.gantt_roadmap`（进阶甘特路线图）；结构与拓扑用 `ui.house_pillars`（房型图）、`ui.architecture_frame`（框架图）、`ui.tree_diagram`（树状图）、`ui.decision_tree`（二叉树）、`ui.cycle_loop`（闭环飞轮）、`ui.quadrant_matrix`（2×2 象限）；需复用历史模板时用 `ui.template_design`；积木覆盖不到时再手写 `canvas_svg`。没有可比数据不是不画图的理由，只是不画定量图表的理由。
 8. **少字**：单页可见文字（含图中标注，不含页脚来源与备注）宜 ≤200 字，超过 260 字须拆页或改为图示；同一事实全页只出现一次。
 9. **积木分工**：页眉（`slide_header`）、页脚（`source_footer`）、指标条（`kpi_strip`）、明细表（`evidence_table`）是骨架和查阅工具；不用 `compare_columns`、`risk_mitigation_rows`、`numbered_list` 等堆文字卡片代替论证图示。
 10. **视觉克制与可读**：黑灰白（`#000000 / #333F48 / #505050 / #F2F2F2 / #FFFFFF`）为结构主色，品牌色、强调蓝和风险红只作 10–15% 点缀且语义固定（蓝=建议或焦点，红=风险）；正文 14pt、全稿底线 ≥9pt、无溢出遮挡；交付前打开渲染 PNG 逐页看图。

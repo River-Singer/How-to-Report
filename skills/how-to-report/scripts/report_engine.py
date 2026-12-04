@@ -304,9 +304,9 @@ def parser():
     status = commands.add_parser("status")
     status.add_argument("--state", required=True, type=Path)
     status.add_argument("--input", type=Path)
-    ui_blocks = commands.add_parser("ui-blocks", help="List or describe the curated mid-level Storybook UI blocks (incl. argument diagrams) and visual Contact Sheets")
+    ui_blocks = commands.add_parser("ui-blocks", help="List or describe the curated mid-level Storybook UI blocks (incl. argument & topology diagrams) and visual Contact Sheets")
     ui_blocks.add_argument("identifier", nargs="?")
-    ui_blocks.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram"))
+    ui_blocks.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram", "topology"))
     ui_blocks.add_argument("--sheets", action="store_true")
     theme_extract = commands.add_parser("theme-extract", help="Extract a portable Corporate Master Theme Pack from a company PPTX template")
     theme_extract.add_argument("--pptx", required=True, type=Path)
@@ -315,10 +315,11 @@ def parser():
     theme_extract.add_argument("--label")
     theme_extract.add_argument("--confidentiality")
     # --- Phase 3: 5 Primary Front-Door CLI Verbs (discover / draft / measure / build / audit) ---
-    discover = commands.add_parser("discover", help="[Primary] Discover curated UI blocks, Contact Sheet PNGs, charts, or inspect a Theme Pack")
+    discover = commands.add_parser("discover", help="[Primary] Discover curated UI blocks, Contact Sheet PNGs, 42 derived template designs, charts, or inspect a Theme Pack")
     discover.add_argument("identifier", nargs="?")
-    discover.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram"))
+    discover.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram", "topology"))
     discover.add_argument("--sheets", action="store_true")
+    discover.add_argument("--templates", action="store_true", help="List the 42 derived template designs callable via ui.template_design")
     discover.add_argument("--query", default="")
     discover.add_argument("--theme-pack", type=Path)
     draft = commands.add_parser("draft", help="[Primary] Scaffold a page.blocks author draft, bind a BD Run, or extract a corporate Theme Pack")
@@ -349,6 +350,10 @@ def parser():
     audit.add_argument("--results", type=Path)
     audit.add_argument("--preview-dir", type=Path)
     audit.add_argument("--write-checklist", type=Path)
+    refresh = commands.add_parser("refresh", help="Refresh author document facts/charts from linked external Excel (.xlsx) or CSV ranges")
+    refresh.add_argument("--input", required=True, type=Path)
+    refresh.add_argument("--output", required=True, type=Path)
+    refresh.add_argument("--data-root", type=Path, help="Base directory for relative data_links paths (defaults to input directory)")
     return result
 
 
@@ -893,6 +898,18 @@ def execute(args):
             return library(args.identifier, template_root=args.template)
         if args.sheets:
             return {"version": UI_VERSION, "contact_sheets": CONTACT_SHEETS}
+        if args.templates:
+            from presentation_template_designs import template_design_catalog
+            items = template_design_catalog(template_root=args.template)
+            if args.query:
+                q = args.query.lower()
+                items = [t for t in items if q in json.dumps(t, ensure_ascii=False).lower()]
+            return {
+                "count": len(items),
+                "usage": "Use inside page.blocks via {\"id\": \"...\", \"block\": \"template_design\", \"design\": \"<id>\", \"content\": {...}}",
+                "template_designs": [{"id": t["id"], "family": t["family"], "label": t["label"],
+                                      "relations": t["relations"], "capacity": t["capacity"]} for t in items],
+            }
         blocks = ui_block_catalog()
         if args.group:
             blocks = [b for b in blocks if b["group"] == args.group]
@@ -967,6 +984,16 @@ def execute(args):
                 budget["over_limit_pages"] = [p for p in budget["over_limit_pages"] if p in set(args.page)]
             result["copy_budget"] = budget
         return result
+    if args.command == "refresh":
+        from presentation_data_links import refresh_document_links
+        import presentation_document as document
+        source_doc = read_json(args.input)
+        document.validate_document(source_doc)
+        base_dir = (args.data_root or args.input.parent).resolve()
+        updated_doc, receipt = refresh_document_links(source_doc, base_dir)
+        document.validate_document(updated_doc)
+        out_path = write_new_json(args.output, updated_doc)
+        return {"valid": True, "output": str(out_path), "receipt": receipt}
     if args.command == "audit":
         audit_mod = _import_audit_checklist()
         if args.results:

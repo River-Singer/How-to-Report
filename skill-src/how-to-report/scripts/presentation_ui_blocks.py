@@ -3,10 +3,11 @@
 Covers the 3 highest-frequency enterprise reporting scenarios plus universal slide skeleton:
 - Skeleton (5): slide_header, source_footer, callout_banner, badge_row, kpi_strip
 - Budget & Proposal (5): budget_bridge, evidence_table, compare_columns, decision_matrix, risk_mitigation_rows
-- Activity & Project Progress (5): stage_table_with_rules, numbered_list, icon_step_flow, calendar_gantt, milestone_band
-- Architecture & Design Review (4): layer_stack, hub_spoke, input_platform_output, annotated_figure
-- Argument Diagrams (4): status_track, fork_paths, interval_timeline, composition_bar
-  (parameterized main visuals generated as native-editable canvas_svg; see presentation_ui_diagrams.py)
+- Activity & Project Progress (6): stage_table_with_rules, numbered_list, icon_step_flow, calendar_gantt, gantt_roadmap, milestone_band
+- Architecture & Design Review (5): layer_stack, hub_spoke, input_platform_output, annotated_figure, template_design
+- Argument & Flow Diagrams (6): status_track, fork_paths, interval_timeline, composition_bar, process_flow, swimlane_flow
+- Topology & Strategic Structure Diagrams (6): house_pillars, architecture_frame, tree_diagram, decision_tree, cycle_loop, quadrant_matrix
+  (parameterized main visuals generated as native-editable canvas_svg; see presentation_ui_diagrams.py & presentation_ui_topologies.py)
 
 Every block compiles deterministically to pure geometry-free presentation_layout.py
 nodes, preserving full text measurement, automatic reflow, live fact references, and
@@ -39,21 +40,27 @@ CONTACT_SHEETS = {
     },
     "activity": {
         "id": "sheet-03-activity-project",
-        "title": "03 · 活动 / 项目推进（5 项）",
+        "title": "03 · 活动 / 项目推进与甘特（6 项）",
         "path": "assets/design-system/contact-sheets/03-activity-project-blocks.png",
-        "blocks": ["stage_table_with_rules", "numbered_list", "icon_step_flow", "calendar_gantt", "milestone_band"],
+        "blocks": ["stage_table_with_rules", "numbered_list", "icon_step_flow", "calendar_gantt", "gantt_roadmap", "milestone_band"],
     },
     "architecture": {
         "id": "sheet-04-architecture-review",
-        "title": "04 · 方案 / 架构评审（4 项）",
+        "title": "04 · 方案 / 架构与模板资产桥（5 项）",
         "path": "assets/design-system/contact-sheets/04-architecture-review-blocks.png",
-        "blocks": ["layer_stack", "hub_spoke", "input_platform_output", "annotated_figure"],
+        "blocks": ["layer_stack", "hub_spoke", "input_platform_output", "annotated_figure", "template_design"],
     },
     "diagram": {
         "id": "sheet-05-argument-diagrams",
-        "title": "05 · 论证主图示（4 项）",
+        "title": "05 · 论证与流程主图示（6 项）",
         "path": "assets/design-system/contact-sheets/05-argument-diagram-blocks.png",
-        "blocks": ["status_track", "fork_paths", "interval_timeline", "composition_bar"],
+        "blocks": ["status_track", "fork_paths", "interval_timeline", "composition_bar", "process_flow", "swimlane_flow"],
+    },
+    "topology": {
+        "id": "sheet-06-topology-architecture",
+        "title": "06 · 拓扑与战略结构图示（6 项）",
+        "path": "assets/design-system/contact-sheets/06-topology-architecture-blocks.png",
+        "blocks": ["house_pillars", "architecture_frame", "tree_diagram", "decision_tree", "cycle_loop", "quadrant_matrix"],
     },
 }
 
@@ -338,13 +345,14 @@ def _b_budget_bridge(bid, spec, tokens):
         chart_data["period"] = spec["period"]
     if spec.get("comparison"):
         chart_data["comparison"] = copy.deepcopy(spec["comparison"])
+    if spec.get("comparisons"):
+        chart_data["comparisons"] = copy.deepcopy(spec["comparisons"])
+    if spec.get("brackets"):
+        chart_data["brackets"] = copy.deepcopy(spec["brackets"])
     chart_el = {"type": "chart", "asset": "chart.waterfall", "data": chart_data}
     if spec.get("chart_options"):
         chart_el["options"] = copy.deepcopy(spec["chart_options"])
     mode = spec.get("layout_mode", "side")
-    chart_leaf = {"id": f"{bid}--chart", "type": "leaf",
-                  "aspect_ratio": spec.get("aspect_ratio", 1.85 if mode == "side" else 2.5),
-                  "element": chart_el}
     takeaways = spec.get("takeaways", [])
     note_nodes = []
     if spec.get("takeaways_heading"):
@@ -358,6 +366,10 @@ def _b_budget_bridge(bid, spec, tokens):
             note_nodes.append(_text_leaf(f"{bid}--t{idx+1}", runs, role="body"))
         else:
             note_nodes.append(_text_leaf(f"{bid}--t{idx+1}", str(item), role="body"))
+    default_ar = 1.85 if (mode == "side" and note_nodes) else 2.45
+    chart_leaf = {"id": f"{bid}--chart", "type": "leaf",
+                  "aspect_ratio": spec.get("aspect_ratio", default_ar),
+                  "element": chart_el}
     if note_nodes:
         notes_col = _col(f"{bid}--notes", note_nodes, gap=10, padding=[16, 14, 14, 14],
                          surface={"fill": "accentSurface", "accent": {"kind": "rail", "color": "secondary", "thickness": 4, "gap": 12}})
@@ -824,9 +836,13 @@ def _diagram_colors_for(tokens):
 def _diagram_block(kind):
     def compile_block(bid, spec, tokens):
         from presentation_ui_diagrams import GENERATORS
+        from presentation_ui_topologies import TOPOLOGY_GENERATORS
+        gen = GENERATORS.get(kind) or TOPOLOGY_GENERATORS.get(kind)
+        if gen is None:
+            raise TemplateInputError(f"{bid}: unknown diagram generator {kind!r}")
         gen_spec = dict(spec)
         gen_spec["_prefix"] = bid.replace(".", "-").replace(":", "-")
-        markup, width, height = GENERATORS[kind](gen_spec, _diagram_colors_for(tokens), where=f"{bid} ({kind})")
+        markup, width, height = gen(gen_spec, _diagram_colors_for(tokens), where=f"{bid} ({kind})")
         leaf = {
             "id": f"{bid}--art", "type": "leaf", "aspect_ratio": round(width / height, 4),
             "element": {"type": "canvas_svg", "svg": markup, "fallback": "reject", "min_text_pt": 9.0,
@@ -838,6 +854,35 @@ def _diagram_block(kind):
         return leaf
     compile_block.__name__ = f"_b_{kind}"
     return compile_block
+
+
+def _b_template_design(bid, spec, tokens):
+    """Bridge any of the 42 derived template designs (design.<family>/<variant>) straight into page.blocks."""
+    from presentation_template_designs import instantiate_template_design_block
+    design_id = spec.get("design")
+    content = spec.get("content")
+    if not isinstance(design_id, str) or not isinstance(content, dict):
+        raise TemplateInputError(f"{bid} (template_design): requires string 'design' and object 'content'")
+    cfg = copy.deepcopy(spec.get("config") or {})
+    cfg.setdefault("show_page_number", False)
+    cfg.setdefault("show_icons", False)
+    req = {
+        "design_block_version": "0.1",
+        "id": bid,
+        "design": design_id,
+        "content": copy.deepcopy(content),
+        "config": cfg,
+        "include_heading": bool(spec.get("include_heading", False)),
+    }
+    if isinstance(tokens, dict) and isinstance(tokens.get("color", {}).get("palette", {}).get("id"), str):
+        req["brief"] = {"palette_id": tokens["color"]["palette"]["id"]}
+    block, _ = instantiate_template_design_block(req)
+    subtree = block["layout"]
+    subtree["id"] = bid
+    if spec.get("heading"):
+        subtree["id"] = f"{bid}--body"
+        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), subtree], gap=12)
+    return subtree
 
 
 # ============================================================================
@@ -889,7 +934,7 @@ UI_BLOCKS = {
         "group": "budget", "label": "预算 / 成本瀑布桥 + 要点栏",
         "purpose": "用瀑布图拆解存量基盘到目标预算的增减构成，侧栏同步写清口径",
         "relations": ["deviation", "part-to-whole", "budget", "waterfall"],
-        "required": ["steps"], "optional": ["heading", "unit", "period", "takeaways", "takeaways_heading", "layout_mode", "aspect_ratio"],
+        "required": ["steps"], "optional": ["heading", "unit", "period", "comparison", "comparisons", "brackets", "takeaways", "takeaways_heading", "layout_mode", "aspect_ratio"],
         "compiler": _b_budget_bridge,
         "example": {"id": "bridge", "block": "budget_bridge", "heading": "明年 IT 运维预算构成拆解（万元）", "unit": "万元", "steps": [{"id": "base", "label": "上年基盘", "kind": "start", "value": 300}, {"id": "expired", "label": "过保转维", "kind": "delta", "value": 35}, {"id": "opt", "label": "合并降本", "kind": "delta", "value": -15}, {"id": "target", "label": "存量合计", "kind": "total"}], "comparison": {"from": "base", "to": "target"}, "takeaways_heading": "审核要点", "takeaways": [{"label": "刚性增量", "text": "3 套系统今年 Q4 过保转维，对应 +35 万元"}, {"label": "充值剥离", "text": "新子公司充值不混入基盘，待复用核查后单议"}]},
     },
@@ -1029,9 +1074,93 @@ UI_BLOCKS = {
         "compiler": _diagram_block("composition_bar"),
         "example": {"id": "comp", "block": "composition_bar", "unit": " 万元", "total": 480, "parts": [{"label": "边缘网关", "value": 160}, {"label": "协议改造", "value": 145}, {"label": "实施联调", "value": 110}, {"label": "备用金", "value": 65, "tone": "focus"}]},
     },
+    "process_flow": {
+        "group": "diagram", "label": "流程图（含判断菱形与分支）",
+        "purpose": "以标准起止节点、处理步骤、条件判断菱形与主干/异常分支箭头表达端到端业务或审批流程",
+        "relations": ["ordered-sequence-or-cycle", "flowchart", "diagram"],
+        "required": ["nodes"], "optional": ["heading", "edges", "canvas_width", "alt"],
+        "compiler": _diagram_block("process_flow"),
+        "example": {"id": "pflow", "block": "process_flow", "nodes": [{"id": "s", "kind": "start", "label": "单据接入"}, {"id": "d1", "kind": "step", "label": "去重哈希", "note": "拦截重复推送"}, {"id": "chk", "kind": "decision", "label": "双口径一致？", "tone": "focus"}, {"id": "ok", "kind": "end", "label": "自动放款"}, {"id": "frz", "kind": "step", "lane": 1, "col": 2, "label": "冻结转财务复核", "tone": "risk", "note": "留白名单特批痕"}], "edges": [{"from": "s", "to": "d1"}, {"from": "d1", "to": "chk"}, {"from": "chk", "to": "ok", "label": "通过", "tone": "focus"}, {"from": "chk", "to": "frz", "label": "异常", "tone": "risk"}]},
+    },
+    "swimlane_flow": {
+        "group": "diagram", "label": "跨部门泳道图（责任 × 阶段）",
+        "purpose": "以左侧责任泳道与顶部阶段网格定位各方交付动作，并以跨泳道正交箭头标清上下游交接",
+        "relations": ["swimlane", "cross-functional", "diagram"],
+        "required": ["stages", "lanes", "nodes"], "optional": ["heading", "edges", "corner_label", "canvas_width", "alt"],
+        "compiler": _diagram_block("swimlane_flow"),
+        "example": {"id": "swlane", "block": "swimlane_flow", "stages": ["需求确认", "开发联调", "割接上线"], "lanes": [{"id": "biz", "label": "业务部门"}, {"id": "pm", "label": "项目组"}, {"id": "it", "label": "IT 架构"}], "nodes": [{"id": "n1", "lane": "biz", "stage": 0, "label": "确认合并口径", "tone": "risk"}, {"id": "n2", "lane": "pm", "stage": 0, "label": "冻结规则方案", "tone": "focus"}, {"id": "n3", "lane": "it", "stage": 1, "label": "清洗脚本压测"}, {"id": "n4", "lane": "pm", "stage": 2, "label": "按期执行 ERP 割接", "tone": "focus"}], "edges": [{"from": "n1", "to": "n2", "label": "输入"}, {"from": "n2", "to": "n3"}, {"from": "n3", "to": "n4", "label": "验通"}]},
+    },
+    "gantt_roadmap": {
+        "group": "activity", "label": "进阶甘特路线图（基线/延期/里程碑/今日线）",
+        "purpose": "双层真实日历刻度甘特图，支持任务分组、进度条、基线延期红段、钻石里程碑、基准日竖线与依赖箭头",
+        "relations": ["inclusive-date-duration", "schedule-gantt", "diagram"],
+        "required": ["start", "end", "tasks"], "optional": ["heading", "status_date", "status_label", "milestones", "dependencies", "task_header", "owner_header", "milestone_header", "canvas_width", "alt"],
+        "compiler": _diagram_block("gantt_roadmap"),
+        "example": {"id": "groad", "block": "gantt_roadmap", "start": "2026-01-01", "end": "2026-06-30", "status_date": "2026-03-20", "tasks": [{"id": "t1", "group": "一期：基础治理", "name": "编码规范与主库建模", "start": "2026-01-05", "end": "2026-02-20", "progress": 100, "owner": "架构组"}, {"id": "t2", "group": "一期：基础治理", "name": "华东历史客户去重", "start": "2026-02-15", "end": "2026-04-05", "baseline_end": "2026-03-20", "owner": "销售大区"}, {"id": "t3", "group": "二期：割接上线", "name": "全量接口联调压测", "start": "2026-04-06", "end": "2026-05-20", "progress": 30, "owner": "IT 组", "tone": "focus"}, {"id": "t4", "group": "二期：割接上线", "name": "ERP 正式割接上线", "milestone": True, "date": "2026-06-05", "owner": "项目组"}], "milestones": [{"date": "2026-02-20", "label": "规范冻结"}, {"date": "2026-04-05", "label": "华东口径收口", "tone": "risk"}, {"date": "2026-06-05", "label": "ERP 割接"}], "dependencies": [{"from": "t2", "to": "t3"}, {"from": "t3", "to": "t4"}]},
+    },
+    "template_design": {
+        "group": "architecture", "label": "历史模板资产直通桥（42 套派生设计）",
+        "purpose": "在 page.blocks 中原地调用 assets/templates/business-blue-v1 下的 42 套派生模板设计（design.<family>/<variant>），自动测排并继承当前配色",
+        "relations": ["template-design", "bridge", "architecture"],
+        "required": ["design", "content"], "optional": ["heading", "config", "include_heading"],
+        "compiler": _b_template_design,
+        "example": {"id": "tdbr", "block": "template_design", "design": "design.strategy/house-3", "include_heading": False, "content": {"title": "主数据治理支撑框架", "mission": "统一客户主数据口径，保障下周三 ERP 按期割接", "vision": "消减历史重名与冗余主体，避免账龄失真", "pillars": [{"title": "口径治理", "body": "近 12 个月开票主体并表，休眠主体只读归档"}, {"title": "系统联调", "body": "清洗脚本压测已收口，接口联调按期推进"}, {"title": "例外兜底", "body": "销售大区周五上午前提交清单走白名单"}], "foundation": {"title": "统一编码规范与单一客户主库", "body": "变更全留痕，主库与 ERP 账套一致"}}},
+    },
+    "house_pillars": {
+        "group": "topology", "label": "房型图 / 战略屋（屋顶 + 支柱 + 地基 + 侧栏）",
+        "purpose": "呈现总目标（屋顶）、核心支柱（2–4 列）、共享地基与可选跨层侧栏",
+        "relations": ["mission-pillars-foundation", "strategy", "topology"],
+        "required": ["roof", "pillars", "foundation"], "optional": ["heading", "beam", "side_rail", "canvas_width", "alt"],
+        "compiler": _diagram_block("house_pillars"),
+        "example": {"id": "house", "block": "house_pillars", "roof": {"title": "三年供应链降本增效总目标", "subtitle": "履约准时率 ≥ 98% · 错扣率归零"}, "beam": {"title": "统一数据标准 · 规则前置拦截 · 异常分级处置"}, "pillars": [{"title": "主数据统一", "items": ["客户/供应商一码通", "历史重名自动归并"]}, {"title": "风控前置校验", "highlight": True, "items": ["去重哈希拦重推", "双口径比对自动冻结"]}, {"title": "结算敏捷处置", "items": ["异常单定向路由财务", "特批白名单全留痕"]}], "foundation": {"title": "基础设施与系统支撑", "items": ["统一主库", "规则引擎", "审计日志", "权限体系"]}, "side_rail": {"title": "跨层治理", "items": ["数据口径委员会", "季度内审抽查", "SLA 考核机制"]}},
+    },
+    "architecture_frame": {
+        "group": "topology", "label": "分层架构框架图（多层分组 + 左右贯穿竖栏）",
+        "purpose": "2–5 层技术/业务框架，支持层内子域分组、层间箭头与左右贯穿竖栏",
+        "relations": ["ordered-layers", "framework", "topology"],
+        "required": ["layers"], "optional": ["heading", "left_rail", "right_rail", "flow_arrows", "canvas_width", "alt"],
+        "compiler": _diagram_block("architecture_frame"),
+        "example": {"id": "aframe", "block": "architecture_frame", "left_rail": {"title": "安全合规", "items": ["权限隔离", "审计留痕", "脱敏传输"]}, "right_rail": {"title": "监控运维", "items": ["实时告警", "链路追踪", "容灾切换"]}, "layers": [{"name": "接入与展示层", "modules": ["业务审批门户", "区域财务复核台", "高管看板"]}, {"name": "核心引擎层", "tone": "focus", "groups": [{"title": "实时校验域", "modules": ["去重哈希", "规则比对"]}, {"title": "风控处置域", "modules": ["自动冻结", "白名单路由"]}]}, {"name": "基础数据层", "modules": ["客户主数据", "合同基准库", "ERP 结算明细"]}]},
+    },
+    "tree_diagram": {
+        "group": "topology", "label": "树状图（组织治理树 / MECE 拆解树）",
+        "purpose": "支持自上而下（top_down）与左到右（left_right）组织/MECE 拆解树",
+        "relations": ["rooted-tree", "hierarchy", "topology"],
+        "required": ["root"], "optional": ["heading", "direction", "canvas_width", "alt"],
+        "compiler": _diagram_block("tree_diagram"),
+        "example": {"id": "tree", "block": "tree_diagram", "direction": "top_down", "root": {"label": "年省停机损失 215 万元", "subtitle": "仅按 6 条主力产线测算", "children": [{"label": "排查耗时压缩", "children": [{"label": "采集自动化"}, {"label": "告警精准定位"}]}, {"label": "备件响应提速", "children": [{"label": "关键件前置备库"}, {"label": "维修派单联动"}]}, {"label": "旧设备风险隔离", "tone": "risk", "children": [{"label": "2 台旧 PLC 抓包"}, {"label": "25 万旁路兜底"}]}]}},
+    },
+    "decision_tree": {
+        "group": "topology", "label": "二叉树 / 是非条件决策树",
+        "purpose": "二元判断节点配明确“是/否”分支与结论叶节点，用于准入与条件立项",
+        "relations": ["binary-decision", "decision-tree", "topology"],
+        "required": ["root"], "optional": ["heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("decision_tree"),
+        "example": {"id": "btree", "block": "decision_tree", "root": {"question": "旧 PLC 能否直接抓包解析？", "yes": {"question": "停机测试是否零误报？", "yes": {"outcome": "按直连方案放行 450 万", "detail": "65 万备用金全额保留", "tone": "recommend"}, "no": {"outcome": "限期 5 日调参复测", "detail": "未过关前暂锁 450 万"}}, "no": {"question": "25 万硬件旁路是否验证通过？", "yes": {"outcome": "启用旁路并放行 450 万", "detail": "65 万备用金兜底后余 40 万", "tone": "recommend"}, "no": {"outcome": "暂停二期大额放款", "detail": "仅核销首期 30 万验证费", "tone": "risk"}}}},
+    },
+    "cycle_loop": {
+        "group": "topology", "label": "循环飞轮图（3–6 阶段顺时针演进）",
+        "purpose": "中心主题配顺时针圆环箭头与外挂说明，表达 3–6 阶段持续演进循环",
+        "relations": ["ordered-sequence-or-cycle", "cycle", "topology"],
+        "required": ["center", "stages"], "optional": ["heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("cycle_loop"),
+        "example": {"id": "cycle", "block": "cycle_loop", "center": {"title": "数据质量治理", "subtitle": "持续演进"}, "stages": [{"title": "标准冻结", "detail": "明确主数据编码与字段口径", "tone": "focus"}, {"title": "清洗入库", "detail": "消除历史重名与冗余主体"}, {"title": "规则拦截", "detail": "放款与开票前自动比对异常"}, {"title": "审计复核", "detail": "定期抽查并回灌新规则"}]},
+    },
+    "quadrant_matrix": {
+        "group": "topology", "label": "2×2 决策象限图（双轴坐标定位）",
+        "purpose": "带箭头 X/Y 双轴与四象限标示，按真实坐标定位优先级与风险矩阵",
+        "relations": ["quadrant", "matrix", "topology"],
+        "required": ["x_axis", "y_axis", "items"], "optional": ["heading", "quadrants", "focus_quadrant", "canvas_width", "alt"],
+        "compiler": _diagram_block("quadrant_matrix"),
+        "example": {"id": "quad", "block": "quadrant_matrix", "x_axis": {"label": "实施可行性", "low": "改造复杂", "high": "4 周可落地"}, "y_axis": {"label": "降损价值", "low": "影响较小", "high": "覆盖高发挂账"}, "quadrants": {"top_left": "二期攻关", "top_right": "一期优先落地", "bottom_left": "暂缓观察", "bottom_right": "顺手优化"}, "focus_quadrant": "top_right", "items": [{"label": "3 个直营大区校验", "x": 82, "y": 86, "tone": "focus", "size": "lg"}, {"label": "去重哈希拦截", "x": 88, "y": 64, "tone": "focus"}, {"label": "2 个代理商 ERP 改造", "x": 28, "y": 72}, {"label": "线下阴阳合同抽查", "x": 22, "y": 38, "tone": "risk"}, {"label": "历史单据归档", "x": 74, "y": 26}]},
+    },
 }
 
-DIAGRAM_BLOCKS = frozenset(k for k, v in UI_BLOCKS.items() if v["group"] == "diagram")
+DIAGRAM_BLOCKS = frozenset({
+    "status_track", "fork_paths", "interval_timeline", "composition_bar",
+    "process_flow", "swimlane_flow", "gantt_roadmap",
+    "house_pillars", "architecture_frame", "tree_diagram", "decision_tree", "cycle_loop", "quadrant_matrix",
+})
 
 
 def ui_block_catalog(identifier=None):

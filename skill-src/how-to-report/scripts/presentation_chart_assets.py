@@ -99,6 +99,8 @@ class _BridgeColumn:
     kind: str
     base: Decimal
     level: Decimal
+    series: str | None = None
+    segments: tuple = ()
 
     @property
     def amount(self):
@@ -110,17 +112,28 @@ _BRIDGE_DECIMALS = Context(prec=650)
 
 
 def _bridge_columns(data):
-    """Resolve the ordered changes once, retaining each identity for comparison endpoints."""
+    """Resolve ordered waterfall changes, optional stacked segments, comparisons and span brackets."""
     steps = _list(data["steps"], "waterfall steps", 2, 30)
     columns = {}
+    order = []
     level = Decimal(0)
+    stacked = False
+    seg_order = []
+    seg_labels = {}
+    seg_balances = {}
     for index, step in enumerate(steps):
         where = f"waterfall steps[{index}]"
-        fields = {"id", "label", "kind"}
-        _object(step, fields | {"value"}, where, fields)
+        kind = step.get("kind") if isinstance(step, dict) else None
+        allowed = {"id", "label", "kind"}
+        if kind == "start":
+            allowed |= {"value", "segments"}
+        elif kind == "delta":
+            allowed |= {"value", "series", "series_label"}
+        else:
+            allowed |= {"value"}
+        _object(step, allowed, where, {"id", "label", "kind"})
         key = _label(step["id"], where + ".id")
         label = _label(step["label"], where + ".label")
-        kind = step["kind"]
         if key in columns:
             raise TemplateInputError(f"{where}: duplicate waterfall step ID {key!r}")
         if kind not in ("start", "delta", "subtotal", "total"):
@@ -128,25 +141,170 @@ def _bridge_columns(data):
         if (index == 0) != (kind == "start") or (index == len(steps) - 1) != (kind == "total"):
             raise TemplateInputError(f"{where}: start must be first and total must be last")
         base = level if kind == "delta" else Decimal(0)
-        if kind in ("start", "delta"):
+        series_id = None
+        col_segments = ()
+        if kind == "start":
+            if "segments" in step:
+                raw_segs = _list(step["segments"], where + ".segments", 1, 8)
+                stacked = True
+                seg_total = Decimal(0)
+                for s_idx, seg in enumerate(raw_segs):
+                    sw = f"{where}.segments[{s_idx}]"
+                    _object(seg, {"id", "label", "value"}, sw, {"id", "label", "value"})
+                    sid = _label(seg["id"], sw + ".id")
+                    slbl = _label(seg["label"], sw + ".label")
+                    if sid in seg_balances:
+                        raise TemplateInputError(f"{sw}: duplicate segment ID {sid!r}")
+                    try:
+                        sval = _num(seg["value"], sw + ".value")
+                    except OverflowError as exc:
+                        raise TemplateInputError(f"{sw}.value: finite numeric value required") from exc
+                    if sval < 0:
+                        raise TemplateInputError(f"{sw}.value: segment value must be nonnegative")
+                    dval = Decimal(str(seg["value"]))
+                    seg_order.append(sid)
+                    seg_labels[sid] = slbl
+                    seg_balances[sid] = dval
+                    seg_total = _BRIDGE_DECIMALS.add(seg_total, dval)
+                if "value" in step:
+                    try:
+                        _num(step["value"], where + ".value")
+                    except OverflowError as exc:
+                        raise TemplateInputError(f"{where}.value: finite numeric value required") from exc
+                    if Decimal(str(step["value"])) != seg_total:
+                        raise TemplateInputError(f"{where}: start value must equal sum of segments ({seg_total})")
+                level = seg_total
+                col_segments = tuple((sid, seg_labels[sid], seg_balances[sid]) for sid in seg_order if seg_balances[sid] > 0)
+            else:
+                value = step.get("value")
+                try:
+                    _num(value, where + ".value")
+                except OverflowError as exc:
+                    raise TemplateInputError(f"{where}.value: finite numeric value required") from exc
+                level = Decimal(str(value))
+        elif kind == "delta":
             value = step.get("value")
             try:
                 _num(value, where + ".value")
             except OverflowError as exc:
                 raise TemplateInputError(f"{where}.value: finite numeric value required") from exc
-            level = _BRIDGE_DECIMALS.add(base, Decimal(str(value)))
-        elif "value" in step:
-            raise TemplateInputError(f"{where}: {kind} is computed from prior steps and cannot have a value")
+            dv = Decimal(str(value))
+            level = _BRIDGE_DECIMALS.add(base, dv)
+            if "series" in step:
+                series_id = _label(step["series"], where + ".series")
+                if stacked:
+                    if series_id not in seg_balances:
+                        seg_order.append(series_id)
+                        seg_labels[series_id] = _label(step.get("series_label", series_id), where + ".series_label")
+                        seg_balances[series_id] = Decimal(0)
+                    seg_balances[series_id] = _BRIDGE_DECIMALS.add(seg_balances[series_id], dv)
+                    if seg_balances[series_id] < 0:
+                        raise TemplateInputError(f"{where}: segment {series_id!r} balance cannot be negative ({seg_balances[series_id]})")
+            elif stacked:
+                raise TemplateInputError(f"{where}: delta step requires 'series' when start declares stacked segments")
+        else:
+            if "value" in step:
+                raise TemplateInputError(f"{where}: {kind} is computed from prior steps and cannot have a value")
+            if stacked:
+                col_segments = tuple((sid, seg_labels[sid], seg_balances[sid]) for sid in seg_order if seg_balances[sid] > 0)
         if not math.isfinite(float(level)):
             raise TemplateInputError(f"{where}: waterfall level exceeds the supported numeric range")
-        columns[key] = _BridgeColumn(key, label, kind, base, level)
+        columns[key] = _BridgeColumn(key, label, kind, base, level, series=series_id, segments=col_segments)
+        order.append(key)
+
+    comp_items = []
     if "comparison" in data:
-        comparison = data["comparison"]
-        _object(comparison, {"from", "to"}, "waterfall comparison", {"from", "to"})
-        endpoints = [_label(comparison[k], "waterfall comparison." + k) for k in ("from", "to")]
+        comp_items.append(("waterfall comparison", data["comparison"]))
+    if "comparisons" in data:
+        for idx, item in enumerate(_list(data["comparisons"], "waterfall comparisons", 1, 4)):
+            comp_items.append((f"waterfall comparisons[{idx}]", item))
+    for where, comparison in comp_items:
+        _object(comparison, {"from", "to", "label"}, where, {"from", "to"})
+        endpoints = [_label(comparison[k], where + "." + k) for k in ("from", "to")]
         if endpoints[0] == endpoints[1] or any(key not in columns for key in endpoints):
             raise TemplateInputError("waterfall comparison requires two distinct existing step IDs")
+        if "label" in comparison:
+            _label(comparison["label"], where + ".label")
+
+    if "brackets" in data:
+        pos_map = {k: i for i, k in enumerate(order)}
+        for idx, br in enumerate(_list(data["brackets"], "waterfall brackets", 1, 4)):
+            where = f"waterfall brackets[{idx}]"
+            _object(br, {"id", "from", "to", "label"}, where, {"from", "to", "label"})
+            if "id" in br:
+                _label(br["id"], where + ".id")
+            _label(br["label"], where + ".label")
+            fid = _label(br["from"], where + ".from")
+            tid = _label(br["to"], where + ".to")
+            if fid not in pos_map or tid not in pos_map or pos_map[fid] > pos_map[tid]:
+                raise TemplateInputError(f"{where}: requires existing step IDs with from <= to")
+            span = [columns[k] for k in order[pos_map[fid]:pos_map[tid] + 1]]
+            if any(c.kind != "delta" for c in span):
+                raise TemplateInputError(f"{where}: bracket span may only cover delta steps")
     return columns
+
+
+def compute_waterfall_model(data):
+    """Return exact Decimal computed waterfall columns, stacked segments, comparisons and brackets."""
+    columns = _bridge_columns(data)
+    order = list(columns.keys())
+    pos_map = {k: i for i, k in enumerate(order)}
+    comps = []
+    raw_comps = ([data["comparison"]] if "comparison" in data else []) + list(data.get("comparisons", []))
+    for comp in raw_comps:
+        src, dst = columns[comp["from"]], columns[comp["to"]]
+        change = _BRIDGE_DECIMALS.subtract(dst.level, src.level)
+        pct = (change * 100 / src.level) if src.level > 0 else None
+        comps.append({"from": src.id, "to": dst.id, "label": comp.get("label"), "change": change, "percent": pct})
+    brackets = []
+    for br in data.get("brackets", []):
+        span = [columns[k] for k in order[pos_map[br["from"]]:pos_map[br["to"]] + 1]]
+        total = Decimal(0)
+        for col in span:
+            total = _BRIDGE_DECIMALS.add(total, col.amount)
+        brackets.append({"id": br.get("id"), "from": br["from"], "to": br["to"],
+                         "label": br["label"], "step_ids": [c.id for c in span], "total": total})
+    return {"columns": columns, "comparisons": comps, "brackets": brackets}
+
+
+ANNOTATABLE_CATEGORY = {"column", "ordered-column", "paired-column", "stacked-column-bar", "column-line", "line"}
+
+
+def _validate_category_annotations(identifier, data, cats, series):
+    if "annotations" not in data:
+        return
+    anns = _list(data["annotations"], "chart annotations", 1, 4)
+    cat_index = {c: i for i, c in enumerate(cats)}
+    for idx, ann in enumerate(anns):
+        where = f"chart annotations[{idx}]"
+        kind = ann.get("type") if isinstance(ann, dict) else None
+        if kind == "diff":
+            _object(ann, {"type", "from", "to", "series", "label"}, where, {"type", "from", "to"})
+        elif kind == "cagr":
+            _object(ann, {"type", "from", "to", "periods", "series", "label"}, where, {"type", "from", "to", "periods"})
+            if type(ann["periods"]) is not int or ann["periods"] < 1:
+                raise TemplateInputError(f"{where}.periods: positive integer required")
+        else:
+            raise TemplateInputError(f"{where}.type: expected 'diff' or 'cagr'")
+        fcat = _label(ann["from"], where + ".from")
+        tcat = _label(ann["to"], where + ".to")
+        if fcat not in cat_index or tcat not in cat_index or fcat == tcat:
+            raise TemplateInputError(f"{where}: requires two distinct existing categories")
+        if "label" in ann:
+            _label(ann["label"], where + ".label")
+        sref = ann.get("series", "total" if identifier == "stacked-column-bar" else 0)
+        if sref == "total":
+            if identifier != "stacked-column-bar":
+                raise TemplateInputError(f"{where}.series: 'total' only applies to stacked-column-bar")
+            v1 = sum(row["values"][cat_index[fcat]] for row in series)
+            v2 = sum(row["values"][cat_index[tcat]] for row in series)
+        elif type(sref) is int and 0 <= sref < len(series):
+            v1 = series[sref]["values"][cat_index[fcat]]
+            v2 = series[sref]["values"][cat_index[tcat]]
+        else:
+            raise TemplateInputError(f"{where}.series: expected valid series index 0..{len(series) - 1}")
+        if kind == "cagr" and (v1 <= 0 or v2 <= 0):
+            raise TemplateInputError(f"{where}: CAGR requires positive start and end values (got {v1}, {v2})")
 
 
 def _validate(identifier, data, options):
@@ -154,10 +312,12 @@ def _validate(identifier, data, options):
     if family == "unavailable":
         raise TemplateInputError(f"chart.{identifier}: algorithm is not implemented; no placeholder output is generated")
     extras = {"points", "links", "metric_type"} if family == "geography" else ({"series_units"} if identifier == "column-line" else set())
+    if identifier in ANNOTATABLE_CATEGORY:
+        extras = set(extras) | {"annotations"}
     bridge = identifier == "waterfall" and isinstance(data, dict) and "steps" in data
     required = {"steps"} if bridge else FAMILY_FIELDS[family]
     if bridge:
-        extras = {"comparison"}
+        extras = {"comparison", "comparisons", "brackets"}
     _object(data, required | COMMON_DATA | extras, "chart data", required)
     _object(options, _option_fields(identifier), "chart options")
     for key in COMMON_DATA & data.keys():
@@ -175,6 +335,8 @@ def _validate(identifier, data, options):
         raise TemplateInputError("bins must be an integer from 1 to 30")
     if "show_values" in options and type(options["show_values"]) is not bool:
         raise TemplateInputError("show_values must be boolean")
+    if "show_totals" in options and type(options["show_totals"]) is not bool:
+        raise TemplateInputError("show_totals must be boolean")
     if family in {"category", "ranges"}:
         cats = _list(data["categories"], "categories", upper=30)
         for c in cats:
@@ -224,6 +386,8 @@ def _validate(identifier, data, options):
             raise TemplateInputError("each normalized stack needs a positive total")
         if identifier in {"boxplot", "violin-plot"} and any(len(s["values"]) < 4 for s in series):
             raise TemplateInputError("distribution requires at least four real samples per series")
+        if identifier in ANNOTATABLE_CATEGORY:
+            _validate_category_annotations(identifier, data, cats, series)
     elif family == "ranges":
         ranges = _list(data["ranges"], "ranges", upper=30)
         if len(ranges) != len(cats):
@@ -290,7 +454,8 @@ def _option_fields(identifier):
     if identifier in {"histogram", "frequency-polygons"}: fields.add("bins")
     if identifier == "violin-plot": fields.add("bandwidth")
     if identifier in {"isotype", "grouped-symbol", "arc", "gridplot"}: fields.add("symbol_unit")
-    if identifier == "sankey": fields.add("show_values")
+    if identifier in {"sankey", "column", "ordered-column", "paired-column", "column-line"}: fields.add("show_values")
+    if identifier == "stacked-column-bar": fields.add("show_totals")
     return fields
 
 
@@ -581,7 +746,8 @@ def describe_chart_asset(identifier):
         limits = ["No executable algorithm for this named chart. Selection is rejected until its specialized data and geometry contract is implemented."]
     limits.extend(_limits(key))
     option_schemas={"title":{"type":"string","minLength":1,"maxLength":60},"note":{"type":"string","minLength":1,"maxLength":60},
-                    "bins":{"type":"integer","minimum":1,"maximum":30},"symbol_unit":{"type":"number","exclusiveMinimum":0},"bandwidth":{"type":"number","exclusiveMinimum":0},"show_values":{"type":"boolean","default":True}}
+                    "bins":{"type":"integer","minimum":1,"maximum":30},"symbol_unit":{"type":"number","exclusiveMinimum":0},"bandwidth":{"type":"number","exclusiveMinimum":0},
+                    "show_values":{"type":"boolean","default":True},"show_totals":{"type":"boolean","default":False}}
     example = _example(key)
     grid_block = {"id": "chart-" + key, "aspect_ratio": 2,
                   "element": {"type": "chart", "asset": record["id"],
@@ -707,18 +873,22 @@ class _Canvas:
         self.line(self.left, self.bottom, self.right, self.bottom)
         self.line(self.left, self.top, self.left, self.bottom)
         ticks=list(range(math.ceil(lo),math.floor(hi)+1,max(1,math.ceil((hi-lo)/4)))) if integer else [lo+(hi-lo)*(i/4) for i in range(5)]
+        def _fmt_tick(v):
+            if tick_format == ".3g" and abs(v) >= 1000 and abs(v) < 1e7:
+                return f"{v:.0f}" if abs(v - round(v)) < 1e-6 else f"{v:.1f}"
+            return format(v, tick_format)
         for value in ticks:
             fraction=(value-lo)/(hi-lo)
             if horizontal:
                 x = self.left + self.width * fraction
                 if self.gridlines:
                     self.line(x, self.top, x, self.bottom, self.policy["grid_color"])
-                self.text(format(value, tick_format), x, self.bottom + self.size * 1.3, "middle")
+                self.text(_fmt_tick(value), x, self.bottom + self.size * 1.3, "middle")
             else:
                 y = self.top + self.height * fraction if descending else self.bottom - self.height * fraction
                 if self.gridlines:
                     self.line(self.left, y, self.right, y, self.policy["grid_color"])
-                self.text(format(value, tick_format), self.left - self.size * .5, y + self.size * .3, "end")
+                self.text(_fmt_tick(value), self.left - self.size * .5, y + self.size * .3, "end")
 
 
 def _extent(values, zero=True):
@@ -750,7 +920,10 @@ def _bridge_number(value, signed=False):
 def _draw_bridge(c, data):
     from text_measure import measure_text, wrap_text
 
-    columns = _bridge_columns(data)
+    model = compute_waterfall_model(data)
+    columns = model["columns"]
+    comparisons = model["comparisons"]
+    brackets = model["brackets"]
     pitch = c.width / len(columns)
     positions = {key: c.left + (i + .5) * pitch for i, key in enumerate(columns)}
     style = dict(size=c.size, family=c.style["font_family"], weight=str(c.style["weight"]))
@@ -762,16 +935,32 @@ def _draw_bridge(c, data):
             raise TemplateInputError(f"waterfall label {column.label!r} exceeds its column; widen the chart or shorten the label")
         labels[column.id] = (lines, amount)
 
-    # Allocate separate bands above the bars for the comparison and the tallest value label.
-    if "comparison" in data:
-        source = columns[data["comparison"]["from"]]
-        target = columns[data["comparison"]["to"]]
-        change = _BRIDGE_DECIMALS.subtract(target.level, source.level)
-        label = f"{source.label} → {target.label}   {_bridge_number(change, signed=True)}"
-        if "unit" in data:
-            label += " " + data["unit"]
-        if source.level > 0:
-            percent = change * 100 / source.level
+    # Detect stacked segments (ordered by first appearance) and reserve a bottom legend strip if present.
+    seg_order, seg_labels = [], {}
+    for column in columns.values():
+        for sid, slbl, _ in column.segments:
+            if sid not in seg_labels:
+                seg_order.append(sid)
+                seg_labels[sid] = slbl
+    seg_palette = [c.colors[0], "#6B7780", c.colors[1] if len(c.colors) > 1 else "#0077C8",
+                   "#A3ABB1", "#D0D4D7", c.colors[3] if len(c.colors) > 3 else "#FFC72C", "#4A5A67", "#8A97A2"]
+    seg_colors = {sid: seg_palette[i % len(seg_palette)] for i, sid in enumerate(seg_order)}
+    if seg_order:
+        c.bottom -= c.size * 1.6
+
+    half_bar = .33 * pitch
+    unit_suffix = (" " + data["unit"]) if "unit" in data else ""
+
+    # Allocate separate top bands for each comparison (think-cell level arrows).
+    for comp in comparisons:
+        source = columns[comp["from"]]
+        target = columns[comp["to"]]
+        change = comp["change"]
+        prefix = comp["label"] if comp.get("label") else f"{source.label} → {target.label}"
+        sep = "  " if comp.get("label") else "   "
+        label = f"{prefix}{sep}{_bridge_number(change, signed=True)}{unit_suffix}"
+        if comp["percent"] is not None:
+            percent = comp["percent"]
             rate = f"{percent:+.2g}" if 0 < abs(percent) < Decimal("0.01") else _bridge_number(Decimal(format(percent, ".2f")), signed=True)
             label += f" ({rate}%)"
         width = measure_text(label, **style)
@@ -784,6 +973,22 @@ def _draw_bridge(c, data):
         c.path([(source_x, line_y + .4 * c.size), (source_x, line_y),
                 (target_x, line_y), (target_x, line_y + .4 * c.size)], c.policy["axis_color"])
         c.top += 2.2 * c.size
+
+    # Allocate separate bands for cross-column span brackets (think-cell range subtotals).
+    for br in brackets:
+        total_str = _bridge_number(br["total"], signed=True)
+        label = f"{br['label']}  {total_str}{unit_suffix}"
+        width = measure_text(label, **style)
+        if width > c.width:
+            raise TemplateInputError(f"waterfall bracket label {br['label']!r} exceeds the plot width")
+        left_x = positions[br["from"]] - half_bar
+        right_x = positions[br["to"]] + half_bar
+        midpoint = min(c.right - width / 2, max(c.left + width / 2, (left_x + right_x) / 2))
+        c.text(label, midpoint, c.top + c.size, "middle", color=c.colors[1] if len(c.colors) > 1 else c.colors[0])
+        by = c.top + 1.3 * c.size
+        c.path([(left_x, by + .35 * c.size), (left_x, by), (right_x, by), (right_x, by + .35 * c.size)],
+               c.colors[1] if len(c.colors) > 1 else c.policy["axis_color"], width=1.6)
+        c.top += 2.0 * c.size
 
     c.top += c.size * 1.5
     c.height = c.bottom - c.top
@@ -799,7 +1004,6 @@ def _draw_bridge(c, data):
 
     if low < 0 < high:
         c.line(c.left, ordinate(0), c.right, ordinate(0))
-    half_bar = .33 * pitch
     previous = None
     for column in columns.values():
         center = positions[column.id]
@@ -810,7 +1014,21 @@ def _draw_bridge(c, data):
         color = c.colors[0]
         if column.kind == "delta":
             color = c.positive if column.amount >= 0 else c.negative
-        if base_y == end_y:
+        if column.segments and column.kind in ("start", "subtotal", "total"):
+            acc = Decimal(0)
+            for s_idx, (sid, _, seg_amt) in enumerate(column.segments):
+                sy0 = ordinate(acc)
+                acc = _BRIDGE_DECIMALS.add(acc, seg_amt)
+                sy1 = ordinate(acc)
+                seg_h = abs(sy0 - sy1)
+                scolor = seg_colors[sid]
+                c.rect(center - half_bar, min(sy0, sy1), 2 * half_bar, seg_h, scolor)
+                if s_idx > 0:
+                    c.line(center - half_bar, sy0, center + half_bar, sy0, "#FFFFFF", 1.5)
+                seg_txt = _bridge_number(seg_amt)
+                if seg_h >= c.size * 1.45 and measure_text(seg_txt, **style) <= 2 * half_bar * 0.9:
+                    c.text(seg_txt, center, (sy0 + sy1) / 2 + c.size * .35, "middle", color=c.contrast(scolor))
+        elif base_y == end_y:
             c.line(center - half_bar, end_y, center + half_bar, end_y, color, 3)
         else:
             c.rect(center - half_bar, min(base_y, end_y), 2 * half_bar, abs(base_y - end_y), color)
@@ -819,6 +1037,69 @@ def _draw_bridge(c, data):
         for row, line in enumerate(lines):
             c.text(line, center, c.bottom + c.size * (1.3 + 1.22 * row), "middle")
         previous = column
+
+    if seg_order:
+        # Render centered single-row segment legend below category labels.
+        ly = c.y + c.h - c.size * .45
+        sw = c.size * .75
+        gap = c.size * 1.4
+        entries = [(seg_colors[sid], seg_labels[sid], measure_text(seg_labels[sid], **style)) for sid in seg_order]
+        total_w = sum(sw + c.size * .45 + w for _, _, w in entries) + gap * max(0, len(entries) - 1)
+        lx = max(c.x + 4, c.left + (c.width - total_w) / 2)
+        for scolor, slbl, w in entries:
+            c.rect(lx, ly - sw * .85, sw, sw, scolor)
+            c.text(slbl, lx + sw + c.size * .45, ly, "start")
+            lx += sw + c.size * .45 + w + gap
+
+
+def _draw_category_annotations(c, key, data, cats, values):
+    """Allocate top lanes and draw think-cell style diff / CAGR annotations bound to category IDs."""
+    anns = data.get("annotations") or []
+    if not anns:
+        return
+    from text_measure import measure_text
+    style = dict(size=c.size, family=c.style["font_family"], weight=str(c.style["weight"]))
+    cat_index = {name: i for i, name in enumerate(cats)}
+    n = len(cats)
+    step = c.width / n
+    unit_suffix = (" " + data["unit"]) if "unit" in data else ""
+    accent = c.colors[1] if len(c.colors) > 1 else c.colors[0]
+    for ann in anns:
+        i1, i2 = cat_index[ann["from"]], cat_index[ann["to"]]
+        sref = ann.get("series", "total" if key == "stacked-column-bar" else 0)
+        if sref == "total":
+            v1 = sum(row[i1] for row in values)
+            v2 = sum(row[i2] for row in values)
+        else:
+            v1, v2 = values[sref][i1], values[sref][i2]
+        if ann["type"] == "cagr":
+            periods = ann["periods"]
+            rate = ((v2 / v1) ** (1.0 / periods) - 1.0) * 100.0
+            prefix = ann.get("label", "CAGR")
+            text = f"{prefix} {rate:+.1f}%"
+        else:
+            change = Decimal(str(v2)) - Decimal(str(v1))
+            prefix = ann.get("label", f"{ann['from']} → {ann['to']}")
+            text = f"{prefix}  {_bridge_number(change, signed=True)}{unit_suffix}"
+            if v1 > 0:
+                pct = float(change) * 100.0 / v1
+                text += f" ({pct:+.1f}%)"
+        tw = measure_text(text, **style)
+        if tw > c.width:
+            raise TemplateInputError(f"chart annotation {text!r} exceeds plot width; widen chart or shorten label")
+        x1 = c.left + (i1 + .5) * step
+        x2 = c.left + (i2 + .5) * step
+        mid = min(c.right - tw / 2, max(c.left + tw / 2, (x1 + x2) / 2))
+        c.text(text, mid, c.top + c.size, "middle", color=accent)
+        ly = c.top + 1.35 * c.size
+        c.path([(x1, ly + .4 * c.size), (x1, ly), (x2, ly), (x2, ly + .4 * c.size)], accent, width=1.8)
+        # Small arrowhead on target side
+        ah = c.size * .28
+        c.path([(x2 - ah, ly + .4 * c.size - ah), (x2, ly + .4 * c.size), (x2 + ah, ly + .4 * c.size - ah)], accent, width=1.8)
+        c.top += 2.25 * c.size
+    c.height = c.bottom - c.top
+    if c.height < c.size * 3:
+        raise TemplateInputError("chart plot too short after allocating annotations; increase chart height")
 
 
 def _category(c, key, data, options):
@@ -833,7 +1114,7 @@ def _category(c, key, data, options):
     n, m = len(cats), len(values)
     palette = c.colors
     if key == "column-line":
-        _combo(c, data)
+        _combo(c, data, options)
         return
     if key in {"pie", "doughnut", "gridplot", "arc", "isotype", "grouped-symbol"}:
         total = sum(values[0])
@@ -945,6 +1226,13 @@ def _category(c, key, data, options):
                 h = c.height * row[i] / width; c.rect(pos, y-h, w, h, palette[j % 6]); y -= h
             c.text(cats[i], pos+w/2, c.bottom+c.size, "middle"); pos += w
         c.legend([s["name"] for s in series]); return
+    if key in ANNOTATABLE_CATEGORY and data.get("annotations"):
+        _draw_category_annotations(c, key, data, cats, values)
+    show_totals = key == "stacked-column-bar" and options.get("show_totals")
+    show_vals = key in {"column", "ordered-column", "paired-column"} and options.get("show_values")
+    if show_totals or show_vals:
+        c.top += c.size * 1.4
+        c.height = c.bottom - c.top
     c.axes(lo, hi, horizontal, descending=key=="bump", integer=key=="bump")
     scale = lambda v: (c.left + (v-lo)/(hi-lo)*c.width) if horizontal else (c.top + (v-lo)/(hi-lo)*c.height if key == "bump" else c.bottom - (v-lo)/(hi-lo)*c.height)
     step = (c.height if horizontal else c.width) / n
@@ -986,9 +1274,17 @@ def _category(c, key, data, options):
                 if key == "lollipop":
                     c.line(c.left+step*(i+.5),scale(0),c.left+step*(i+.5),end,palette[j%6]); c.circle(c.left+step*(i+.5),end,5,palette[j%6])
                 elif horizontal: c.rect(min(start,end),c.top+i*step+offset,abs(end-start),band,palette[j%6])
-                else: c.rect(c.left+i*step+offset,min(start,end),band,abs(end-start),palette[j%6])
+                else:
+                    bx = c.left+i*step+offset
+                    c.rect(bx,min(start,end),band,abs(end-start),palette[j%6])
+                    if show_vals:
+                        c.text(_bridge_number(Decimal(str(value))), bx + band / 2, min(start, end) - c.size * .35, "middle")
                 if value >= 0: pos[i]+=value
                 else: neg[i]+=value
+        if show_totals:
+            for i in range(n):
+                top_val = pos[i]
+                c.text(_bridge_number(Decimal(str(top_val))), c.left + (i + .5) * step, scale(top_val) - c.size * .35, "middle")
     c.legend([s["name"] for s in series])
 
 
@@ -1241,11 +1537,17 @@ def render_chart_asset(renderer,item):
     return c.node
 
 
-def _combo(c, data):
+def _combo(c, data, options=None):
+    options = options or {}
     bars, line = data["series"]
     lo, hi = _extent(bars["values"]); llo, lhi = _extent(line["values"])
     # A separate, explicitly labelled scale is part of the contract, never hidden.
     c.right -= c.size * 3; c.width = c.right - c.left
+    if data.get("annotations"):
+        _draw_category_annotations(c, "column-line", data, data["categories"], [bars["values"], line["values"]])
+    if options.get("show_values"):
+        c.top += c.size * 1.4
+        c.height = c.bottom - c.top
     c.axes(lo,hi); c.line(c.right,c.top,c.right,c.bottom)
     c.text(data["series_units"][0],c.left,c.top)
     c.text(data["series_units"][1],c.right,c.top,"end")
@@ -1255,6 +1557,8 @@ def _combo(c, data):
     for i,(label,value,rate) in enumerate(zip(data["categories"],bars["values"],line["values"])):
         x=c.left+step*(i+.5); y=yy(value)
         c.rect(x-step*.3,min(yy(0),y),step*.6,abs(yy(0)-y),c.colors[1])
+        if options.get("show_values"):
+            c.text(_bridge_number(Decimal(str(value))), x, min(yy(0), y) - c.size * .35, "middle")
         coords.append((x,c.bottom-c.height*(rate-llo)/(lhi-llo)))
         c.text(label,x,c.bottom+c.size*1.3,"middle")
     c.path(coords,c.colors[2],width=3)

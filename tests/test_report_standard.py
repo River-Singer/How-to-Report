@@ -110,7 +110,12 @@ class ReportStandardTests(unittest.TestCase):
         self.assertEqual(copy_budget(doc)["voice_flagged_pages"], ["p1"])
 
     def test_argument_diagram_blocks_compile_and_guard_facts(self):
-        self.assertEqual(DIAGRAM_BLOCKS, {"status_track", "fork_paths", "interval_timeline", "composition_bar"})
+        expected_diagrams = {
+            "status_track", "fork_paths", "interval_timeline", "composition_bar",
+            "process_flow", "swimlane_flow", "gantt_roadmap",
+            "house_pillars", "architecture_frame", "tree_diagram", "decision_tree", "cycle_loop", "quadrant_matrix",
+        }
+        self.assertEqual(DIAGRAM_BLOCKS, expected_diagrams)
         for name in DIAGRAM_BLOCKS:
             with self.subTest(block=name):
                 node = lower_ui_block(UI_BLOCKS[name]["example"])
@@ -135,6 +140,7 @@ class ReportStandardTests(unittest.TestCase):
     def test_diagram_deck_builds_and_audit_checklist_carries_copy_review(self):
         with tempfile.TemporaryDirectory(prefix="report-standard-") as tmp:
             root = Path(tmp)
+            expected_ids = [f"p{i}" for i in range(1, len(DIAGRAM_BLOCKS) + 1)]
             pages = []
             for idx, name in enumerate(sorted(DIAGRAM_BLOCKS), 1):
                 pages.append({"id": f"p{idx}", "kind": "layout", "notes": "请您关注本页。", "blocks": [
@@ -154,11 +160,14 @@ class ReportStandardTests(unittest.TestCase):
             result = json.loads(run.stdout)
             self.assertEqual(result["check_status"], "pass")
             self.assertEqual(result["copy_budget"]["standard"], STANDARD)
-            self.assertEqual(sorted(result["copy_budget"]["voice_flagged_pages"]), ["p1", "p2", "p3", "p4"])
+            self.assertEqual(sorted(result["copy_budget"]["voice_flagged_pages"]), sorted(expected_ids))
             checklist = json.loads((root / "built" / "validation" / "audit-checklist.json").read_text(encoding="utf-8"))
             self.assertEqual(checklist["writing_standard"], STANDARD)
             self.assertTrue(all("copy_review" in p for p in checklist["pages"]))
-            self.assertEqual(sorted(checklist["voice_flagged_pages"]), ["p1", "p2", "p3", "p4"])
+            # Every built diagram example itself (excluding the intentionally injected notes) must be voice-clean
+            for pg in checklist["pages"]:
+                self.assertEqual(pg["copy_review"]["voice_flags"], [], f"{pg['page_id']} example has voice_flags: {pg['copy_review']['voice_flags']}")
+            self.assertEqual(sorted(checklist["voice_flagged_pages"]), sorted(expected_ids))
             project = json.loads((root / "built" / "inputs" / "presentation.project.json").read_text(encoding="utf-8"))
             self.assertTrue(project["pages"])
 

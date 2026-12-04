@@ -8,30 +8,42 @@
 
 全局配色的注册色卡、来源、语义角色、对比度与调用方式见[色彩标准](ppt-color-standard.md)。AI通过`palettes [ID]`查询并选择工程级`palette_id`，由engine统一解析；需要套用用户企业 PPTX 母版时使用下方 `Theme Pack`；原生源保真取用保留源色。
 
-## 双轨创作：23 个中层积木（含 4 个论证主图示）、原生 `canvas_svg` 与企业母版 Theme Pack
+## 双轨创作：33 个中层积木（含 13 个论证/流程/甘特/拓扑主图示与模板资产桥）、原生 `canvas_svg` 与企业母版 Theme Pack
 
-**分工：主图示承担论证，积木骨架承担版面。** 总规则见[汇报材料通用规范](report-standard.md)第 6–10 条。每页的论证关系由一张主图示承担，占版面一半以上，优先用论证主图示积木：
+**分工：主图示承担论证，积木骨架承担版面。** 总规则见[汇报材料通用规范](report-standard.md)第 6–10 条。每页的论证、流程、计划与结构关系由一张主图示承担，占版面一半以上，优先使用参数化主图示积木：
 
-| 积木 | 适用论点 | 关键参数与校验 |
+| 积木 | 适用论点与结构 | 关键参数与校验 |
 |---|---|---|
-| `ui.status_track` | 总体受控、风险在哪（状态分布） | `items[{label,status:done/active/risk,note}]`，自动分组计数；可选 `callout`（风险标注）与 `summary`（汇总数字） |
-| `ui.fork_paths` | 不处理会怎样、建议怎么办（成因—路径—结果） | `source`、可选 `cause`、`paths[2–3]{title,tone:risk/recommend/neutral,points,outcome,tag}`、可选 `headers` |
-| `ui.interval_timeline` | 下一步安排（事项—责任方—时点） | `events[{date 或 offset,label,action,owner,emphasis}]`，按真实间隔排布，标签相撞直接报错 |
-| `ui.composition_bar` | 整体由哪些部分构成 | `parts[{label,value,tone}]`、`total`、`unit`；部分之和不等于合计即报错，不编造占比 |
+| `ui.status_track` | 总体受控、风险在哪（状态轨道） | `items[{label,status:done/active/risk,note}]`，自动分组计数；可选 `callout` 与 `summary` |
+| `ui.fork_paths` | 不处理会怎样、建议怎么办（因果分岔） | `source`、可选 `cause`、`paths[2–3]{title,tone,points,outcome,tag}` |
+| `ui.interval_timeline` | 下一步安排（真实间隔时间轴） | `events[{date 或 offset,label,action,owner,emphasis}]`，按真实间隔排布，相撞报错 |
+| `ui.composition_bar` | 整体构成与占比条 | `parts[{label,value,tone}]`、`total`、`unit`；部分之和不等于合计即报错 |
+| `ui.process_flow` | 端到端业务/审批流程图 | `nodes[{id,label,kind:start/step/decision/end,lane:0/1,note,tone}]` + `edges[{from,to,label,tone}]` |
+| `ui.swimlane_flow` | 跨部门责任 × 阶段泳道图 | `stages[2–5]`、`lanes[2–4]`、`nodes[{id,lane,stage,label,tone}]` + `edges` 跨泳道箭头 |
+| `ui.gantt_roadmap` | 进阶甘特路线图（基线/延期/里程碑/今日线） | `start`、`end`、`tasks[{name,group,start,end,progress,baseline_end,owner,milestone}]`、`status_date`、`milestones`、`dependencies` |
+| `ui.house_pillars` | 房型图 / 战略屋 | `roof`、可选 `beam`、`pillars[2–4]`、`foundation`、可选 `side_rail` |
+| `ui.architecture_frame` | 分层架构框架图 | `layers[2–5]{name,modules 或 groups,tone}`、可选 `left_rail` / `right_rail`、`flow_arrows` |
+| `ui.tree_diagram` | 树状图（组织治理树 / MECE 拆解树） | `direction: top_down / left_right` + 2–3 层递归 `root{label,subtitle,tone,children}` |
+| `ui.decision_tree` | 二叉树 / 是非条件决策树 | 2–4 层递归 `root{question,yes,no,yes_label,no_label}` 至 `{outcome,detail,tone}` |
+| `ui.cycle_loop` | 闭环飞轮图（3–6 阶段循环） | `center{title,subtitle}` + `stages[3–6]{title,detail,badge,tone}` |
+| `ui.quadrant_matrix` | 2×2 决策象限图 | `x_axis`、`y_axis`、`quadrants`、`items[{label,x:0..100,y:0..100,tone,size}]` |
+| `ui.template_design` | 历史模板资产直通桥（42 套派生设计） | `design`（如 `design.strategy/house-3`）+ `content`；`discover --templates` 可浏览全部 42 套 |
+| `ui.budget_bridge` | think-cell 级财务瀑布桥 | 支持 `start.segments` 首尾/小计自动堆叠、`comparisons` 多组差额百分比与 `brackets` 跨列小计括号；支持 `refresh` 从外部 `.xlsx`/`.csv` 刷新 |
 
-四个图示积木生成原生可编辑 `canvas_svg`：标签按槽宽自动折行（最多 1–2 行），放不下直接报错要求缩短，不缩小字号、不截断事实；含图示积木的页面自动把页脚压到页底。积木覆盖不到的关系（机制、架构、业务隐喻）再手写 `canvas_svg`。`ui.slide_header`、`ui.source_footer`、`ui.kpi_strip`、`ui.evidence_table` 等负责页眉、页脚、指标与明细查阅；用 `compare_columns`、`risk_mitigation_rows`、`numbered_list` 堆叠文字卡片替代论证图示，页面会退化为“灰色方框加段落”，应避免。同一份双周进度材料的三版对照见交付目录 `case-handoff/phase3-e2e-verification-20261204/runs/`：`e3-progress-sync`（积木文字版）、`e3-progress-sync-v2`（手写 SVG）、`e3-progress-sync-v3-blocks`（图示积木）。
+所有主图示积木生成原生可编辑 `canvas_svg`：标签均衡折行且放不下直接报错要求缩短（不缩字不截断），含图示积木的页面自动底对齐页脚。积木覆盖不到的独特业务隐喻再手写 `canvas_svg`。
 
-### 1. Track A：19 个精选 Storybook 中层积木 + 4 张视觉 Contact Sheets
+### 1. Track A：33 个精选 Storybook 中层积木 + 6 张视觉 Contact Sheets
 
-面向最常见的三类企业汇报 + 通用页面骨架，引擎内置 19 个中层 `ui.*` 积木（可在 `page.blocks` 数组或 `layout` 树中内联声明，支持 `split` 横向分栏），统一编译为 `presentation_layout.py` 测排树，自动继承 `report-14pt`、当前主题色与 `facts` 动态引用：
+面向企业汇报骨架、预算立项、项目推进与甘特、方案架构、论证流程及拓扑结构，引擎内置 33 个中层 `ui.*` 积木（在 `page.blocks` 或 `layout` 树中声明，支持 `split` 分栏），统一编译为 `presentation_layout.py` 测排树并继承 `report-14pt`、当前主题色与 `facts` 动态引用：
 
 | 分组 | 随包视觉总览（Contact Sheet PNG） | 包含积木 ID |
 |---|---|---|
 | 通用骨架（5） | [01-skeleton-blocks.png](../assets/design-system/contact-sheets/01-skeleton-blocks.png) | `ui.slide_header`, `ui.source_footer`, `ui.callout_banner`, `ui.badge_row`, `ui.kpi_strip` |
 | 预算与立项（5） | [02-budget-proposal-blocks.png](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) | `ui.budget_bridge`, `ui.evidence_table`, `ui.compare_columns`, `ui.decision_matrix`, `ui.risk_mitigation_rows` |
-| 活动与项目推进（5） | [03-activity-project-blocks.png](../assets/design-system/contact-sheets/03-activity-project-blocks.png) | `ui.stage_table_with_rules`, `ui.numbered_list`, `ui.icon_step_flow`, `ui.calendar_gantt`, `ui.milestone_band` |
-| 架构与复盘（4） | [04-architecture-review-blocks.png](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) | `ui.layer_stack`, `ui.hub_spoke`, `ui.input_platform_output`, `ui.annotated_figure` |
-| 论证主图示（4） | [05-argument-diagram-blocks.png](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) | `ui.status_track`, `ui.fork_paths`, `ui.interval_timeline`, `ui.composition_bar` |
+| 活动与项目推进（6） | [03-activity-project-blocks.png](../assets/design-system/contact-sheets/03-activity-project-blocks.png) | `ui.stage_table_with_rules`, `ui.numbered_list`, `ui.icon_step_flow`, `ui.calendar_gantt`, `ui.gantt_roadmap`, `ui.milestone_band` |
+| 架构与模板桥（5） | [04-architecture-review-blocks.png](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) | `ui.layer_stack`, `ui.hub_spoke`, `ui.input_platform_output`, `ui.annotated_figure`, `ui.template_design` |
+| 论证与流程图示（6） | [05-argument-diagram-blocks.png](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) | `ui.status_track`, `ui.fork_paths`, `ui.interval_timeline`, `ui.composition_bar`, `ui.process_flow`, `ui.swimlane_flow` |
+| 拓扑与战略结构（6） | [06-topology-architecture-blocks.png](../assets/design-system/contact-sheets/06-topology-architecture-blocks.png) | `ui.house_pillars`, `ui.architecture_frame`, `ui.tree_diagram`, `ui.decision_tree`, `ui.cycle_loop`, `ui.quadrant_matrix` |
 
 ```text
 python <Skill>/scripts/report_engine.py ui-blocks --sheets

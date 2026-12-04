@@ -1,6 +1,6 @@
 {
   "schema": "how-to-report.contact-sheets.v1",
-  "block_count": 23,
+  "block_count": 33,
   "sheets": [
     {
       "id": "sheet-01-skeleton",
@@ -41,53 +41,76 @@
     {
       "id": "sheet-03-activity-project",
       "group": "activity",
-      "title": "03 · 活动 / 项目推进（5 项）",
+      "title": "03 · 活动 / 项目推进与甘特（6 项）",
       "path": "assets/design-system/contact-sheets/03-activity-project-blocks.png",
       "size_px": [
         1780,
         1796
       ],
-      "sha256": "473cbcf22ff04edbf51a85fb1c9f39e3b710e6e62cab1996c627820dbf3138d7",
+      "sha256": "9f3158e395fa412e0650c89cab3b6851abe62ffc5dfe27462727e275b38b929d",
       "blocks": [
         "ui.stage_table_with_rules",
         "ui.numbered_list",
         "ui.icon_step_flow",
         "ui.calendar_gantt",
+        "ui.gantt_roadmap",
         "ui.milestone_band"
       ]
     },
     {
       "id": "sheet-04-architecture-review",
       "group": "architecture",
-      "title": "04 · 方案 / 架构评审（4 项）",
+      "title": "04 · 方案 / 架构与模板资产桥（5 项）",
       "path": "assets/design-system/contact-sheets/04-architecture-review-blocks.png",
       "size_px": [
         1780,
-        1240
+        1796
       ],
-      "sha256": "fa558af10caca5c6fb2c093d62f93fdb234d825e63b2494285101386adfa0d3b",
+      "sha256": "f9be4c01e6d59252ea8a433c9241e7f11abb56ee9194a912d6441ba80980a906",
       "blocks": [
         "ui.layer_stack",
         "ui.hub_spoke",
         "ui.input_platform_output",
-        "ui.annotated_figure"
+        "ui.annotated_figure",
+        "ui.template_design"
       ]
     },
     {
       "id": "sheet-05-argument-diagrams",
       "group": "diagram",
-      "title": "05 · 论证主图示（4 项）",
+      "title": "05 · 论证与流程主图示（6 项）",
       "path": "assets/design-system/contact-sheets/05-argument-diagram-blocks.png",
       "size_px": [
         1780,
-        1240
+        1796
       ],
-      "sha256": "cbdd31e3489f54ff20815345a2bf759c537c645c8d8786712b50902d928b02dd",
+      "sha256": "daea3d85d043abdf4d437e26c51e15efcc4f64b4fa2cbb1d30fea9c7e47c164b",
       "blocks": [
         "ui.status_track",
         "ui.fork_paths",
         "ui.interval_timeline",
-        "ui.composition_bar"
+        "ui.composition_bar",
+        "ui.process_flow",
+        "ui.swimlane_flow"
+      ]
+    },
+    {
+      "id": "sheet-06-topology-architecture",
+      "group": "topology",
+      "title": "06 · 拓扑与战略结构图示（6 项）",
+      "path": "assets/design-system/contact-sheets/06-topology-architecture-blocks.png",
+      "size_px": [
+        1780,
+        1796
+      ],
+      "sha256": "67130ca50897a1b037471afdd6c61f74d5ca4bc78cf41c381187251e510ada09",
+      "blocks": [
+        "ui.house_pillars",
+        "ui.architecture_frame",
+        "ui.tree_diagram",
+        "ui.decision_tree",
+        "ui.cycle_loop",
+        "ui.quadrant_matrix"
       ]
     }
   ]

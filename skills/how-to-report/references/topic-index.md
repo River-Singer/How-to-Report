@@ -33,7 +33,7 @@
 | 当前难点 | 对应资料 |
 |---|---|
 | 承接现有内容稿制作 PPT、局部回改或核对制作授权 | [PPT 交接](ppt-handoff.md) · [制作前设计评估](ppt-design-preflight.md) |
-| 查阅 23 个 `ui.*` 积木（含 4 个论证主图示）、5 张 Contact Sheet 与用法 | [组件库与积木](ppt-storybook.md) · [浏览与取用](ppt-storybook.md#浏览与取用) · [骨架积木](../assets/design-system/contact-sheets/01-skeleton-blocks.png) · [预算与立项](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [活动与项目](../assets/design-system/contact-sheets/03-activity-project-blocks.png) · [架构与复盘](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [论证主图示](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) |
+| 查阅 33 个 `ui.*` 积木（含 13 个论证/流程/甘特/拓扑主图示 + 42 套模板资产桥）、6 张 Contact Sheet | [组件库与积木](ppt-storybook.md) · [浏览与取用](ppt-storybook.md#浏览与取用) · [骨架积木](../assets/design-system/contact-sheets/01-skeleton-blocks.png) · [预算与立项](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [活动与项目](../assets/design-system/contact-sheets/03-activity-project-blocks.png) · [架构与复盘](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [论证与流程图示](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) · [拓扑与战略结构图示](../assets/design-system/contact-sheets/06-topology-architecture-blocks.png) |
 | 复用配方组合、跨页 `facts` 数字联动、自由作者工程或从成品恢复 | [组件系统](ppt-component-system.md) · [作者工程与引擎](ppt-engine.md) · [从成品恢复工作](ppt-engine.md#从成品恢复工作) · [可直接构建的作者工程](../assets/design-system/examples/spatial-comparison/author.json) |
 | 判断用图表还是表格、选图种或查阅 68 种注册图表合同 | [听众任务与表示选择](ppt-data-display.md) · [图表使用场景手册](ppt-chart-usage.md) · [68种注册图表](../assets/design-system/chart-assets/README.md) |
 | 选择主次比例、双栏/三栏对齐线，或同页混排模板模块与图表 | [栅格设计选择](ppt-grid-design.md) · [16种模式详解](ppt-grid-patterns.md) · [计算派生设计与同页组合](ppt-template-designs.md) |
@@ -58,5 +58,5 @@
 
 - **资产与模板查询**：`ui-blocks`、`atoms`、`library`、`components`、`layouts`、`recipes`、`template-designs`、`chart-assets`、`grid-compose`、`compose`
 - **母版与原生回写**：`theme-extract`、`native-import`、`native-inspect`、`native-build`
-- **构图、校验与修订**：`report-author`、`validate`、`patch`、`measure-layout`、`layout-quality`、`paginate`、`chart-build`、`checkpoint`、`legacy-replay`
+- **构图、校验、刷新与修订**：`refresh`（从外部 `.xlsx`/`.csv` 刷新 `facts` 与图表）、`report-author`、`validate`、`patch`、`measure-layout`、`layout-quality`、`paginate`、`chart-build`、`checkpoint`、`legacy-replay`
 - **跨包溯源脚本**：`scripts/discovery_review.py`、`scripts/report_handoff.py`
