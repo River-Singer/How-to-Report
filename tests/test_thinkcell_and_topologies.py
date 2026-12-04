@@ -488,21 +488,24 @@ class ThinkCellAndTopologiesTests(unittest.TestCase):
         res = _run_cli("discover", "--templates", cwd=self.root)
         self.assertEqual(res.returncode, 0, res.stderr)
         payload = json.loads(res.stdout)
-        self.assertEqual(payload["count"], 42)
+        self.assertEqual(payload["count"], 19)
         design_ids = {item["id"] for item in payload["template_designs"]}
-        self.assertIn("design.strategy/house-3", design_ids)
+        self.assertIn("design.parallel/columns-3", design_ids)
+        res_all = _run_cli("discover", "--all-templates", cwd=self.root)
+        self.assertEqual(res_all.returncode, 0, res_all.stderr)
+        self.assertEqual(json.loads(res_all.stdout)["count"], 42)
 
         doc = self._base_doc("tpl-bridge-e2e", [{
             "id": "p1-tpl", "kind": "layout",
             "blocks": [
-                {"id": "hdr", "block": "slide_header", "title": "通过资产桥直接复用历史战略屋模板"},
+                {"id": "hdr", "block": "slide_header", "title": "通过资产桥直接复用精选页面模板"},
                 deepcopy(UI_BLOCKS["template_design"]["example"]),
             ],
         }])
         out = self.root / "tpl_bridge_built"
         receipt = build_project(doc, out, geometry_policy="computed")
         self.assertEqual(receipt["asset_usage"]["ui_blocks"].get("ui.template_design"), 1)
-        self.assertEqual(receipt["asset_usage"]["template_designs"].get("design.strategy/house-3"), 1)
+        self.assertEqual(receipt["asset_usage"]["template_designs"].get("design.parallel/columns-3"), 1)
         self.assertEqual(ppt_runtime.check_project(out, out / "tokens.json")["status"], "pass")
         exp = ppt_runtime.export_project(out, self.root / "tpl_bridge.pptx", out / "tokens.json")
         self.assertEqual(exp["status"], "pass")

@@ -27,7 +27,7 @@ description: 从真实处境与材料澄清主要矛盾、交付明确页数与�
 
 在安装包外建工作目录，用包内引擎 [report_engine.py](scripts/report_engine.py)（`<HTR>` 换成本文件所在目录）：
 
-1. `discover`：列出 39 个 `ui.*` 积木（`--logic <词>` 查场景/禁区/搭配）、7 张 Contact Sheet、42 套模板（`--templates`）。
+1. `discover`：列出 44 个活跃 `ui.*` 积木（`--logic <词>` 查场景/搭配）、68 种 FT 图表（`--charts [--category <类>]`）、10 张 Contact Sheet（`--sheets`）、19 套精选模板（`--templates`）。
 2. `draft`：生成骨架（`--init`）或提取企业母版 `Theme Pack`（`--extract-theme`）；外部 `.xlsx`/`.csv` 变更用 `refresh` 刷新。
 3. `measure`：预检字高、`canvas_svg` 字号（≥9pt）、溢出与 `copy_budget`（字数、`voice_flags`、`focus_flags`）。
 4. `build`：测排、套母版、导出 PPTX、渲染逐页 PNG（`--render-pngs`）并生成 `validation/audit-checklist.json`。
@@ -35,12 +35,12 @@ description: 从真实处境与材料澄清主要矛盾、交付明确页数与�
 
 ```text
 python -B "<HTR>/scripts/report_engine.py" discover --logic 因果
+python -B "<HTR>/scripts/report_engine.py" discover --charts --category part-to-whole
 python -B "<HTR>/scripts/report_engine.py" measure --input author.json
 python -B "<HTR>/scripts/report_engine.py" build --for-audience --input author.json --output built --geometry-policy computed --pptx report.pptx --render-pngs
 ```
 
-- **主视觉与主次焦点**：论证流程用 `status_track`/`fork_paths`/`interval_timeline`/`composition_bar`/`process_flow`/`swimlane_flow`（[论证流程](assets/design-system/contact-sheets/05-argument-diagram-blocks.png)）；拓扑结构用 `house_pillars`/`architecture_frame`/`tree_diagram`/`decision_tree`/`cycle_loop`/`quadrant_matrix`（[拓扑结构](assets/design-system/contact-sheets/06-topology-architecture-blocks.png)）；路线图/价值链/漏斗/交集/As-Is对比/决策卡用 `workstream_roadmap`/`chevron_flow`/`funnel_flow`/`venn_overlap`/`as_is_to_be`/`decision_ask`（[路线与决策](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)），另有 `gantt_roadmap` 与堆叠 `budget_bridge`。单拓扑页自动中央居中；双拓扑须 1 主+1 辅（65:35，`focus_role: "focal"/"context"`），见[主次焦点与图示逻辑](references/diagram-logic-and-focus.md)。
-- **骨架与模板桥**：`slide_header`、`source_footer`、`kpi_strip`、`evidence_table` 及直通 42 套模板的 `template_design`（[骨架](assets/design-system/contact-sheets/01-skeleton-blocks.png) · [预算](assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [项目](assets/design-system/contact-sheets/03-activity-project-blocks.png) · [架构](assets/design-system/contact-sheets/04-architecture-review-blocks.png)）。
+- **主视觉与 68 种 FT 图表**：44 个活跃积木（含 29 种原生拓扑与直调 68 种 FT 图表的 `ui.ft_chart`，支持 think-cell 图例/数据标识/差异与 CAGR/参考线与 OLS 趋势线/公式条），10 张图谱分组查：[骨架与 FT](assets/design-system/contact-sheets/01-skeleton-blocks.png) · [立项与模板](assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [进度价值链](assets/design-system/contact-sheets/03-activity-project-blocks.png) · [架构与导图](assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [步序时序泳道](assets/design-system/contact-sheets/05-argument-diagram-blocks.png) · [战略层级圈层](assets/design-system/contact-sheets/06-topology-architecture-blocks.png) · [漏斗矩阵决策](assets/design-system/contact-sheets/07-roadmap-value-blocks.png) · [FT 一](assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) · [二](assets/design-system/contact-sheets/09-ft-charts-time-dist.png) · [三](assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png)。**单拓扑自动顶部居中（16px 顶距+水平居中）；双拓扑须 1 主+1 辅（65:35，`focus_role`）**，见[主次焦点与图示逻辑](references/diagram-logic-and-focus.md)。
 - **企业母版**：先 `draft --extract-theme`，在 `brief.theme_pack` 绑定。
 
 ## 4. 按需专题

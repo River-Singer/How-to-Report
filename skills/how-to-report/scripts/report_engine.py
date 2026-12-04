@@ -315,11 +315,14 @@ def parser():
     theme_extract.add_argument("--label")
     theme_extract.add_argument("--confidentiality")
     # --- Phase 3: 5 Primary Front-Door CLI Verbs (discover / draft / measure / build / audit) ---
-    discover = commands.add_parser("discover", help="[Primary] Discover curated UI blocks, Contact Sheet PNGs, 42 derived template designs, charts, or inspect a Theme Pack")
+    discover = commands.add_parser("discover", help="[Primary] Discover curated UI blocks, Contact Sheets, 68 FT charts + think-cell features, 19 active page templates, or Theme Packs")
     discover.add_argument("identifier", nargs="?")
     discover.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram", "topology", "roadmap"))
     discover.add_argument("--sheets", action="store_true")
-    discover.add_argument("--templates", action="store_true", help="List the 42 derived template designs callable via ui.template_design")
+    discover.add_argument("--templates", action="store_true", help="List the 19 active non-overlapping page templates callable via ui.template_design")
+    discover.add_argument("--all-templates", action="store_true", help="Include 23 legacy superseded templates alongside the 19 active page templates")
+    discover.add_argument("--charts", action="store_true", help="List all 68 FT Visual Vocabulary charts + think-cell capabilities callable via ui.ft_chart")
+    discover.add_argument("--category", default="", help="Filter --charts by FT category (deviation/correlation/ranking/distribution/change-over-time/magnitude/part-to-whole/spatial/flow)")
     discover.add_argument("--logic", default="", help="Filter UI blocks by logic relation, usage scenario, or pairing keyword")
     discover.add_argument("--query", default="")
     discover.add_argument("--theme-pack", type=Path)
@@ -888,7 +891,10 @@ def execute(args):
             "body_guardrails": pack["body_guardrails"],
         }
     if args.command == "discover":
-        from presentation_ui_blocks import ui_block_catalog, CONTACT_SHEETS, VERSION as UI_VERSION
+        from presentation_ui_blocks import (
+            CONTACT_SHEETS, FT_CHART_SHEETS, LEGACY_UI_BLOCKS,
+            SUPERSEDED_TEMPLATE_DESIGNS, VERSION as UI_VERSION, ui_block_catalog,
+        )
         if args.theme_pack:
             from presentation_theme_pack import load_theme_pack
             pack, pack_dir = load_theme_pack(str(args.theme_pack))
@@ -899,18 +905,48 @@ def execute(args):
             from presentation_library import library
             return library(args.identifier, template_root=args.template)
         if args.sheets:
-            return {"version": UI_VERSION, "contact_sheets": CONTACT_SHEETS}
-        if args.templates:
+            return {"version": UI_VERSION, "contact_sheets": CONTACT_SHEETS, "ft_chart_sheets": FT_CHART_SHEETS}
+        if getattr(args, "charts", False):
+            from presentation_chart_assets import chart_assets
+            from presentation_chart_thinkcell import FT_CATEGORIES_CN
+            items = chart_assets()
+            cat = getattr(args, "category", "").strip().lower()
+            if cat:
+                items = [c for c in items if cat in c["categories"]]
+            if args.query:
+                q = args.query.lower()
+                items = [c for c in items if q in json.dumps(c, ensure_ascii=False).lower()]
+            return {
+                "count": len(items),
+                "ft_categories": FT_CATEGORIES_CN,
+                "ft_chart_sheets": FT_CHART_SHEETS,
+                "usage": "Use directly in page.blocks via {\"id\": \"...\", \"block\": \"ft_chart\", \"asset\": \"chart.<id>\", \"data\": {...}, \"options\": {...}}",
+                "charts": [
+                    {
+                        "id": c["id"], "label": c["label"], "label_cn": c.get("label_cn", c["label"]),
+                        "categories": c["categories"], "categories_cn": c.get("categories_cn", []),
+                        "family": c["family"], "thinkcell_features": c.get("thinkcell_features", []),
+                    }
+                    for c in items
+                ],
+            }
+        if args.templates or getattr(args, "all_templates", False):
             from presentation_template_designs import template_design_catalog
             items = template_design_catalog(template_root=args.template)
+            include_all = bool(getattr(args, "all_templates", False))
+            if not include_all:
+                items = [t for t in items if t["id"] not in SUPERSEDED_TEMPLATE_DESIGNS]
             if args.query:
                 q = args.query.lower()
                 items = [t for t in items if q in json.dumps(t, ensure_ascii=False).lower()]
             return {
                 "count": len(items),
+                "superseded_filtered": 0 if include_all else len(SUPERSEDED_TEMPLATE_DESIGNS),
                 "usage": "Use inside page.blocks via {\"id\": \"...\", \"block\": \"template_design\", \"design\": \"<id>\", \"content\": {...}}",
                 "template_designs": [{"id": t["id"], "family": t["family"], "label": t["label"],
-                                      "relations": t["relations"], "capacity": t["capacity"]} for t in items],
+                                      "relations": t["relations"], "capacity": t["capacity"],
+                                      **({"superseded_by": SUPERSEDED_TEMPLATE_DESIGNS[t["id"]]} if t["id"] in SUPERSEDED_TEMPLATE_DESIGNS else {})}
+                                     for t in items],
             }
         blocks = ui_block_catalog()
         if args.group:
@@ -934,7 +970,11 @@ def execute(args):
         out = {
             "version": UI_VERSION,
             "ui_blocks_count": len(blocks),
+            "ft_charts_count": 68,
+            "active_templates_count": 19,
+            "retired_legacy_blocks": sorted(LEGACY_UI_BLOCKS),
             "contact_sheets": CONTACT_SHEETS,
+            "ft_chart_sheets": FT_CHART_SHEETS,
             "ui_blocks": [{"id": b["id"], "group": b["group"], "label": b["label"],
                            "logic_relation": b["logic_relation"], "required": b["required_fields"]} for b in blocks],
         }

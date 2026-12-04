@@ -31,6 +31,9 @@ SKIP_KEYS = frozenset({
     "start_col", "span", "current_period", "col", "badge",
     "takeaway_highlight", "takeaway_highlight_color", "takeaway_rail", "takeaway_rail_color",
     "takeaway_color", "subtitle_color", "title_color",
+    "side", "from_step", "to_step", "aspect_ratio", "legend_position", "label_content",
+    "number_format", "decimals", "highlight_tone", "show_values", "show_totals", "show_gridlines",
+    "op", "agg", "periods", "series", "show_equation", "bins", "symbol_unit", "bandwidth",
 })
 PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "justify",
                             "design_brief", "background", "page_role"})
@@ -38,10 +41,12 @@ FOOTER_BLOCKS = frozenset({"source_footer"})
 
 VISUAL_TOPOLOGY_BLOCKS = frozenset({
     "status_track", "fork_paths", "interval_timeline", "composition_bar",
-    "process_flow", "swimlane_flow", "gantt_roadmap",
-    "house_pillars", "architecture_frame", "tree_diagram", "decision_tree",
-    "cycle_loop", "quadrant_matrix", "workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap",
-    "as_is_to_be", "decision_ask",
+    "process_flow", "swimlane_flow", "step_sequence", "sequence_diagram", "fishbone_cause",
+    "gantt_roadmap", "workstream_roadmap", "chevron_flow", "porter_value_chain",
+    "house_pillars", "architecture_frame", "org_chart", "mind_map",
+    "tree_diagram", "decision_tree", "pyramid_tiers", "onion_layers", "cycle_loop",
+    "quadrant_matrix", "value_matrix", "funnel_flow", "venn_overlap", "bridge_gap",
+    "as_is_to_be", "decision_ask", "ft_chart",
     "budget_bridge", "calendar_gantt",
     "layer_stack", "hub_spoke", "input_platform_output", "template_design",
     "annotated_figure",

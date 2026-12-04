@@ -8,49 +8,26 @@
 
 全局配色的注册色卡、来源、语义角色、对比度与调用方式见[色彩标准](ppt-color-standard.md)。AI通过`palettes [ID]`查询并选择工程级`palette_id`，由engine统一解析；需要套用用户企业 PPTX 母版时使用下方 `Theme Pack`；原生源保真取用保留源色。
 
-## 双轨创作：39 个中层积木（含 19 个论证/流程/甘特/拓扑/路线图/假设对比与决策主图示 + 模板资产桥）、原生 `canvas_svg` 与企业母版 Theme Pack
+## 双轨创作：44 个活跃中层积木（含 29 种原生可编辑拓扑图示 + 68 种 FT 图表 `ui.ft_chart` + 19 套精选模板桥）、原生 `canvas_svg` 与企业母版 Theme Pack
 
-**分工：主图示承担论证，积木骨架承担版面；同页多拓扑须分整体局部与主次矛盾。** 总规则见[汇报材料通用规范](report-standard.md)第 6–10 条；各图示代表的精确逻辑关系、真实汇报场景、禁用边界及 4 种「整体与局部 · 主次双拓扑」组合范式（`split` + `focus_role: "focal"/"context"` + 窄栏自动竖排）详见[主次焦点编排与图示逻辑选型](diagram-logic-and-focus.md)。可用 `report_engine.py discover --logic <关键词>` 按逻辑关系检索。每页的论证、流程、计划与结构关系由一张主图示承担，占版面一半以上，优先使用参数化主图示积木：
+**分工：主图示/FT 图表承担论证，积木骨架承担版面；同页多拓扑须分整体局部与主次矛盾。** 总规则见[汇报材料通用规范](report-standard.md)第 6–10 条；各图示代表的精确逻辑关系、真实汇报场景、禁用边界及 4 种「整体与局部 · 主次双拓扑」组合范式详见[主次焦点编排与图示逻辑选型](diagram-logic-and-focus.md)。可用 `report_engine.py discover --logic <词>` 或 `discover --charts --category <类>` 按需检索。
 
-| 积木 | 适用论点与结构 | 关键参数与校验 |
+所有主图示积木生成原生可编辑 `canvas_svg`（含步序图 `step_sequence`、UML 时序图 `sequence_diagram`、泳道图 `swimlane_flow`、思维导图 `mind_map`、鱼骨根因 `fishbone_cause`、波特价值链 `porter_value_chain`、治理组织 `org_chart`、金字塔 `pyramid_tiers`、同心圆 `onion_layers`、战略方格矩阵 `value_matrix`、差距桥 `bridge_gap` 等 29 种）。**单拓扑页自动顶部居中（页眉线下 16px 紧贴 + 水平居中，页脚贴底）；双拓扑页保持 16px 顶距 + 非对称 65:35 聚焦**。6 套已被替代的旧积木（`compare_columns`/`layer_stack`/`milestone_band`/`calendar_gantt`/`icon_step_flow`/`numbered_list`）与 23 套旧静态模板已退出现役推荐目录（仅保留兼容编译别名）。
+
+### 1. Track A：44 个精选 Storybook 积木 + 68 种 FT 图表 + 10 张视觉 Contact Sheets
+
+| 分组 | 随包视觉总览（Contact Sheet PNG） | 包含资产 |
 |---|---|---|
-| `ui.status_track` | 总体受控、风险在哪（状态轨道） | `items[{label,status:done/active/risk,note}]`，自动分组计数；可选 `callout` 与 `summary` |
-| `ui.fork_paths` | 不处理会怎样、建议怎么办（因果分岔） | `source`、可选 `cause`、`paths[2–3]{title,tone,points,outcome,tag}` |
-| `ui.interval_timeline` | 下一步安排（真实间隔时间轴） | `events[{date 或 offset,label,action,owner,emphasis}]`，按真实间隔排布，相撞报错 |
-| `ui.composition_bar` | 整体构成与占比条 | `parts[{label,value,tone}]`、`total`、`unit`；部分之和不等于合计即报错 |
-| `ui.process_flow` | 端到端业务/审批流程图 | `nodes[{id,label,kind:start/step/decision/end,lane:0/1,note,tone}]` + `edges[{from,to,label,tone}]` |
-| `ui.swimlane_flow` | 跨部门责任 × 阶段泳道图 | `stages[2–5]`、`lanes[2–4]`、`nodes[{id,lane,stage,label,tone}]` + `edges` 跨泳道箭头 |
-| `ui.gantt_roadmap` | 进阶甘特路线图（基线/延期/里程碑/今日线） | `start`、`end`、`tasks[{name,group,start,end,progress,baseline_end,owner,milestone}]`、`status_date`、`milestones`、`dependencies` |
-| `ui.house_pillars` | 房型图 / 战略屋 | `roof`、可选 `beam`、`pillars[2–4]`、`foundation`、可选 `side_rail` |
-| `ui.architecture_frame` | 分层架构框架图 | `layers[2–5]{name,modules 或 groups,tone}`、可选 `left_rail` / `right_rail`、`flow_arrows` |
-| `ui.tree_diagram` | 树状图（组织治理树 / MECE 拆解树） | `direction: top_down / left_right` + 2–3 层递归 `root{label,subtitle,tone,children}` |
-| `ui.decision_tree` | 二叉树 / 是非条件决策树 | 2–4 层递归 `root{question,yes,no,yes_label,no_label}` 至 `{outcome,detail,tone}` |
-| `ui.cycle_loop` | 闭环飞轮图（3–6 阶段循环） | `center{title,subtitle}` + `stages[3–6]{title,detail,badge,tone}` |
-| `ui.quadrant_matrix` | 2×2 决策象限图 | `x_axis`、`y_axis`、`quadrants`、`items[{label,x:0..100,y:0..100,tone,size}]` |
-| `ui.workstream_roadmap` | 工作流季度/阶段路线图 | `periods[2–6]`、`workstreams[2–6]{name,owner,items[{label,start_col,span,tone}]}`、可选 `current_period`、`gates` |
-| `ui.chevron_flow` | 价值链大箭头图 | `stages[3–6]{title,badge,subtitle,items,metric,tone}`，咬合大箭头 + 下挂交付/指标卡 |
-| `ui.funnel_flow` | 漏斗转化图 | `stages[3–6]{label,value,unit,note,tone}`，校验单调递减并自动算步进转化率与总转化 |
-| `ui.venn_overlap` | 2–3 圈交集定位图 | `sets[2–3]{label,items,tone}` + `intersection{label,detail,tone}` |
-| `ui.as_is_to_be` | As-Is / To-Be 假设对比与反驳论证图 | `as_is{title,metric,points}`、`assumptions{actions,premises}`、`to_be{title,metric,delta,points}`、可选 `rebuttal{concern,response}` |
-| `ui.decision_ask` | 四要件需决策与需协调支持卡 | `decisions[1–3]{topic,options,recommendation,impact,owner,deadline}`、可选 `supports[0–2]{blocker,ask,owner,deadline}` |
-| `ui.template_design` | 历史模板资产直通桥（42 套派生设计） | `design`（如 `design.strategy/house-3`）+ `content`；`discover --templates` 可浏览全部 42 套 |
-| `ui.budget_bridge` | think-cell 级财务瀑布桥 | 支持 `start.segments` 首尾/小计自动堆叠、`comparisons` 多组差额百分比与 `brackets` 跨列小计括号；支持 `refresh` 从外部 `.xlsx`/`.csv` 刷新 |
-
-所有主图示积木生成原生可编辑 `canvas_svg`：标签均衡折行且放不下直接报错要求缩短（不缩字不截断）。排版规则：**单页仅含 1 个主拓扑时自动水平+垂直中央居中；双拓扑或多块页默认顶部贴齐页眉线（16px 紧凑顶距）且页脚贴底**。积木覆盖不到的独特业务隐喻再手写 `canvas_svg`。
-
-### 1. Track A：39 个精选 Storybook 中层积木 + 7 张视觉 Contact Sheets
-
-面向企业汇报骨架、预算立项、项目推进与甘特、方案架构、论证流程、拓扑结构及路线图/假设对比/决策，引擎内置 39 个中层 `ui.*` 积木（在 `page.blocks` 或 `layout` 树中声明，支持 `split` 分栏与 `focus_role: focal/context`），统一编译为 `presentation_layout.py` 测排树并继承 `report-14pt`、当前主题色与 `facts` 动态引用：
-
-| 分组 | 随包视觉总览（Contact Sheet PNG） | 包含积木 ID |
-|---|---|---|
-| 通用骨架（5） | [01-skeleton-blocks.png](../assets/design-system/contact-sheets/01-skeleton-blocks.png) | `ui.slide_header`, `ui.source_footer`, `ui.callout_banner`, `ui.badge_row`, `ui.kpi_strip` |
-| 预算与立项（5） | [02-budget-proposal-blocks.png](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) | `ui.budget_bridge`, `ui.evidence_table`, `ui.compare_columns`, `ui.decision_matrix`, `ui.risk_mitigation_rows` |
-| 活动与项目推进（6） | [03-activity-project-blocks.png](../assets/design-system/contact-sheets/03-activity-project-blocks.png) | `ui.stage_table_with_rules`, `ui.numbered_list`, `ui.icon_step_flow`, `ui.calendar_gantt`, `ui.gantt_roadmap`, `ui.milestone_band` |
-| 架构与模板桥（5） | [04-architecture-review-blocks.png](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) | `ui.layer_stack`, `ui.hub_spoke`, `ui.input_platform_output`, `ui.annotated_figure`, `ui.template_design` |
-| 论证与流程图示（6） | [05-argument-diagram-blocks.png](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) | `ui.status_track`, `ui.fork_paths`, `ui.interval_timeline`, `ui.composition_bar`, `ui.process_flow`, `ui.swimlane_flow` |
-| 拓扑与战略结构（6） | [06-topology-architecture-blocks.png](../assets/design-system/contact-sheets/06-topology-architecture-blocks.png) | `ui.house_pillars`, `ui.architecture_frame`, `ui.tree_diagram`, `ui.decision_tree`, `ui.cycle_loop`, `ui.quadrant_matrix` |
-| 路线图、假设对比与决策（6） | [07-roadmap-value-blocks.png](../assets/design-system/contact-sheets/07-roadmap-value-blocks.png) | `ui.workstream_roadmap`, `ui.chevron_flow`, `ui.funnel_flow`, `ui.venn_overlap`, `ui.as_is_to_be`, `ui.decision_ask` |
+| 01 通用骨架与 FT 图表（6） | [01-skeleton-blocks.png](../assets/design-system/contact-sheets/01-skeleton-blocks.png) | `ui.slide_header`, `ui.source_footer`, `ui.callout_banner`, `ui.badge_row`, `ui.kpi_strip`, `ui.ft_chart` |
+| 02 立项明细与精选模板（6） | [02-budget-proposal-blocks.png](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) | `ui.budget_bridge`, `ui.evidence_table`, `ui.decision_matrix`, `ui.risk_mitigation_rows`, `ui.stage_table_with_rules`, `ui.template_design`（19 套非重叠版式） |
+| 03 进度甘特与价值链（6） | [03-activity-project-blocks.png](../assets/design-system/contact-sheets/03-activity-project-blocks.png) | `ui.status_track`, `ui.interval_timeline`, `ui.gantt_roadmap`, `ui.workstream_roadmap`, `ui.chevron_flow`, `ui.porter_value_chain` |
+| 04 架构辐射与组织导图（6） | [04-architecture-review-blocks.png](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) | `ui.architecture_frame`, `ui.hub_spoke`, `ui.input_platform_output`, `ui.annotated_figure`, `ui.org_chart`, `ui.mind_map` |
+| 05 步序时序流程泳道归因（6） | [05-argument-diagram-blocks.png](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) | `ui.step_sequence`, `ui.sequence_diagram`, `ui.process_flow`, `ui.swimlane_flow`, `ui.fork_paths`, `ui.fishbone_cause` |
+| 06 战略屋层级圈层循环（6） | [06-topology-architecture-blocks.png](../assets/design-system/contact-sheets/06-topology-architecture-blocks.png) | `ui.house_pillars`, `ui.tree_diagram`, `ui.decision_tree`, `ui.pyramid_tiers`, `ui.onion_layers`, `ui.cycle_loop` |
+| 07 构成漏斗矩阵对比决策（8） | [07-roadmap-value-blocks.png](../assets/design-system/contact-sheets/07-roadmap-value-blocks.png) | `ui.composition_bar`, `ui.funnel_flow`, `ui.quadrant_matrix`, `ui.value_matrix`, `ui.venn_overlap`, `ui.bridge_gap`, `ui.as_is_to_be`, `ui.decision_ask` |
+| 08 FT 图表一（26） | [08-ft-charts-compare-rank.png](../assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) | 偏差（4）/ 相关性（5）/ 排序（7）/ 规模对比（10）共 26 种 FT 图表 |
+| 09 FT 图表二（20） | [09-ft-charts-time-dist.png](../assets/design-system/contact-sheets/09-ft-charts-time-dist.png) | 分布与离散（9）/ 趋势与时序（11）共 20 种 FT 图表 |
+| 10 FT 图表三（22） | [10-ft-charts-part-flow-spatial.png](../assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png) | 构成与占比（11）/ 空间与地理（8）/ 流向与网络（3）共 22 种 FT 图表 |
 
 ```text
 python <Skill>/scripts/report_engine.py ui-blocks --sheets

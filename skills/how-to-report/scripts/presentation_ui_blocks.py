@@ -28,46 +28,96 @@ ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.:-]*$")
 CONTACT_SHEETS = {
     "skeleton": {
         "id": "sheet-01-skeleton",
-        "title": "01 · 通用视觉骨架（5 项）",
+        "title": "01 · 通用骨架与 68 种 FT 图表直通（6 项）",
         "path": "assets/design-system/contact-sheets/01-skeleton-blocks.png",
-        "blocks": ["slide_header", "source_footer", "callout_banner", "badge_row", "kpi_strip"],
+        "blocks": ["slide_header", "source_footer", "callout_banner", "badge_row", "kpi_strip", "ft_chart"],
     },
     "budget": {
         "id": "sheet-02-budget-proposal",
-        "title": "02 · 立项 / 预算汇报（5 项）",
+        "title": "02 · 立项、明细表与精选模板桥（6 项）",
         "path": "assets/design-system/contact-sheets/02-budget-proposal-blocks.png",
-        "blocks": ["budget_bridge", "evidence_table", "compare_columns", "decision_matrix", "risk_mitigation_rows"],
+        "blocks": ["budget_bridge", "evidence_table", "decision_matrix", "risk_mitigation_rows", "stage_table_with_rules", "template_design"],
     },
     "activity": {
         "id": "sheet-03-activity-project",
-        "title": "03 · 活动 / 项目推进与甘特（6 项）",
+        "title": "03 · 状态、时间轴、甘特路线图与价值链（6 项）",
         "path": "assets/design-system/contact-sheets/03-activity-project-blocks.png",
-        "blocks": ["stage_table_with_rules", "numbered_list", "icon_step_flow", "calendar_gantt", "gantt_roadmap", "milestone_band"],
+        "blocks": ["status_track", "interval_timeline", "gantt_roadmap", "workstream_roadmap", "chevron_flow", "porter_value_chain"],
     },
     "architecture": {
         "id": "sheet-04-architecture-review",
-        "title": "04 · 方案 / 架构与模板资产桥（5 项）",
+        "title": "04 · 系统架构、辐射、组织与思维导图（6 项）",
         "path": "assets/design-system/contact-sheets/04-architecture-review-blocks.png",
-        "blocks": ["layer_stack", "hub_spoke", "input_platform_output", "annotated_figure", "template_design"],
+        "blocks": ["architecture_frame", "hub_spoke", "input_platform_output", "annotated_figure", "org_chart", "mind_map"],
     },
     "diagram": {
         "id": "sheet-05-argument-diagrams",
-        "title": "05 · 论证与流程主图示（6 项）",
+        "title": "05 · 步序、时序、流程、泳道与归因图示（6 项）",
         "path": "assets/design-system/contact-sheets/05-argument-diagram-blocks.png",
-        "blocks": ["status_track", "fork_paths", "interval_timeline", "composition_bar", "process_flow", "swimlane_flow"],
+        "blocks": ["step_sequence", "sequence_diagram", "process_flow", "swimlane_flow", "fork_paths", "fishbone_cause"],
     },
     "topology": {
         "id": "sheet-06-topology-architecture",
-        "title": "06 · 拓扑与战略结构图示（6 项）",
+        "title": "06 · 战略屋、层级树、金字塔与圈层循环（6 项）",
         "path": "assets/design-system/contact-sheets/06-topology-architecture-blocks.png",
-        "blocks": ["house_pillars", "architecture_frame", "tree_diagram", "decision_tree", "cycle_loop", "quadrant_matrix"],
+        "blocks": ["house_pillars", "tree_diagram", "decision_tree", "pyramid_tiers", "onion_layers", "cycle_loop"],
     },
     "roadmap": {
         "id": "sheet-07-roadmap-value",
-        "title": "07 · 路线图、价值链、假设对比与决策（6 项）",
+        "title": "07 · 构成、漏斗、矩阵、交集、假设对比与决策（8 项）",
         "path": "assets/design-system/contact-sheets/07-roadmap-value-blocks.png",
-        "blocks": ["workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap", "as_is_to_be", "decision_ask"],
+        "blocks": ["composition_bar", "funnel_flow", "quadrant_matrix", "value_matrix", "venn_overlap", "bridge_gap", "as_is_to_be", "decision_ask"],
     },
+}
+
+# 3 visual Contact Sheets covering ALL 68 Financial Times Visual Vocabulary executable charts (via ui.ft_chart)
+FT_CHART_SHEETS = {
+    "ft_compare": {
+        "id": "sheet-08-ft-deviation-correlation-ranking-magnitude",
+        "title": "08 · FT 图表库（一）：偏差 / 相关 / 排序 / 规模",
+        "path": "assets/design-system/contact-sheets/08-ft-charts-compare-rank.png",
+        "categories": ["deviation", "correlation", "ranking", "magnitude"],
+    },
+    "ft_time_dist": {
+        "id": "sheet-09-ft-time-distribution",
+        "title": "09 · FT 图表库（二）：趋势时序 / 分布离散",
+        "path": "assets/design-system/contact-sheets/09-ft-charts-time-dist.png",
+        "categories": ["change-over-time", "distribution"],
+    },
+    "ft_part_flow_spatial": {
+        "id": "sheet-10-ft-part-flow-spatial",
+        "title": "10 · FT 图表库（三）：构成占比 / 流量网络 / 空间地理",
+        "path": "assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png",
+        "categories": ["part-to-whole", "flow", "spatial"],
+    },
+}
+
+# 23 static template designs superseded by superior parameterized native diagrams or 68 FT charts.
+# Still accepted if explicitly requested by ID for legacy decks, but filtered from default discover --templates.
+SUPERSEDED_TEMPLATE_DESIGNS = {
+    "design.strategy/house-2": "ui.house_pillars",
+    "design.strategy/house-3": "ui.house_pillars",
+    "design.strategy/house-4": "ui.house_pillars",
+    "design.strategy/house-5": "ui.house_pillars",
+    "design.strategy/house-6": "ui.house_pillars",
+    "design.architecture/layers-4": "ui.architecture_frame",
+    "design.architecture/stack-3": "ui.architecture_frame",
+    "design.gantt/annual-12": "ui.gantt_roadmap",
+    "design.gantt/halfyear-6": "ui.gantt_roadmap",
+    "design.timeline/horizontal-4": "ui.interval_timeline",
+    "design.timeline/vertical-3": "ui.interval_timeline",
+    "design.process/horizontal-5": "ui.chevron_flow",
+    "design.process/vertical-3": "ui.step_sequence",
+    "design.process/cycle-4": "ui.cycle_loop",
+    "design.process/cycle": "ui.cycle_loop",
+    "design.hierarchy/tree": "ui.tree_diagram",
+    "design.chart/side": "ui.ft_chart",
+    "design.chart/wide": "ui.ft_chart",
+    "design.chart/pie": "ui.ft_chart",
+    "design.chart/doughnut": "ui.ft_chart",
+    "design.hub/spokes-4": "ui.hub_spoke",
+    "design.hub/ring-5": "ui.onion_layers",
+    "design.hub/radial": "ui.mind_map",
 }
 
 
@@ -859,7 +909,8 @@ def _diagram_block(kind):
     def compile_block(bid, spec, tokens):
         from presentation_ui_diagrams import GENERATORS
         from presentation_ui_topologies import TOPOLOGY_GENERATORS
-        gen = GENERATORS.get(kind) or TOPOLOGY_GENERATORS.get(kind)
+        from presentation_ui_topologies_ext import EXT_TOPOLOGY_GENERATORS
+        gen = GENERATORS.get(kind) or TOPOLOGY_GENERATORS.get(kind) or EXT_TOPOLOGY_GENERATORS.get(kind)
         if gen is None:
             raise TemplateInputError(f"{bid}: unknown diagram generator {kind!r}")
         gen_spec = dict(spec)
@@ -878,6 +929,32 @@ def _diagram_block(kind):
         return leaf
     compile_block.__name__ = f"_b_{kind}"
     return compile_block
+
+
+def _b_ft_chart(bid, spec, tokens):
+    """Bridge all 68 FT Visual Vocabulary charts + think-cell legends/labels/formulas/annotations straight into page.blocks."""
+    from presentation_chart_assets import instantiate_chart_asset
+    asset = spec.get("asset")
+    data = spec.get("data")
+    options = copy.deepcopy(spec.get("options") or {})
+    if not isinstance(asset, str) or not isinstance(data, dict):
+        raise TemplateInputError(f"{bid} (ft_chart): requires string 'asset' (e.g. 'chart.marimekko') and object 'data'")
+    element = instantiate_chart_asset(asset, copy.deepcopy(data), options)
+    slot_w = spec.get("_slot_width")
+    default_ratio = 2.55 if (not isinstance(slot_w, (int, float)) or slot_w >= 860) else 1.75
+    leaf = {
+        "id": f"{bid}--chart",
+        "type": "leaf",
+        "aspect_ratio": float(spec.get("aspect_ratio", default_ratio)),
+        "element": element,
+    }
+    if isinstance(spec.get("height"), (int, float)):
+        leaf.pop("aspect_ratio", None)
+        leaf["height"] = float(spec["height"])
+    if spec.get("heading"):
+        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), leaf], gap=10)
+    leaf["id"] = bid
+    return leaf
 
 
 def _b_template_design(bid, spec, tokens):
@@ -955,6 +1032,14 @@ UI_BLOCKS = {
         "compiler": _b_kpi_strip,
         "example": {"id": "kpis", "block": "kpi_strip", "items": [{"label": "年度运维主盘", "value": "320", "unit": "万元", "delta": "同比持平", "note": "含 18 套核心系统"}, {"label": "拟议充值增量", "value": "0–45", "unit": "万元", "delta": "条件待核", "note": "复用则归零"}, {"label": "SLA 达标率", "value": "99.4", "unit": "%", "delta": "+0.6pp", "note": "近 12 个月均值"}]},
     },
+    "ft_chart": {
+        "group": "skeleton", "label": "68 种 FT 数据图表 + think-cell 增强引擎",
+        "purpose": "在 page.blocks 直调全量 68 种 FT Visual Vocabulary 图表，原生支持 think-cell 图例、数据标识、差异/CAGR/括弧、参考线与公式条",
+        "relations": ["data-chart", "chart-asset", "think-cell", "ft-vocabulary"],
+        "required": ["asset", "data"], "optional": ["options", "heading", "aspect_ratio", "height"],
+        "compiler": _b_ft_chart,
+        "example": {"id": "ftc", "block": "ft_chart", "asset": "chart.stacked-column-bar", "data": {"unit": "万元", "categories": ["2023", "2024", "2025", "2026E"], "series": [{"name": "存量基盘", "values": [240, 260, 285, 300]}, {"name": "新增业务", "values": [60, 85, 115, 160]}], "annotations": [{"type": "cagr", "from": "2023", "to": "2026E", "periods": 3, "label": "3Y CAGR"}], "formulas": [{"label": "26E 合计", "op": "max", "series": "total"}, {"label": "首尾增幅", "op": "change_pct", "from": "2023", "to": "2026E", "series": "total"}]}, "options": {"show_totals": True, "show_values": True, "legend_position": "top"}},
+    },
     "budget_bridge": {
         "group": "budget", "label": "预算 / 成本瀑布桥 + 要点栏",
         "purpose": "用瀑布图拆解存量基盘到目标预算的增减构成，侧栏同步写清口径",
@@ -971,16 +1056,8 @@ UI_BLOCKS = {
         "compiler": _b_evidence_table,
         "example": {"id": "evtbl", "block": "evidence_table", "heading": "返修记录逐单复核对比", "columns": ["月份", "月报条数", "已核重复", "余下待核"], "rows": [["10 月", "12", "未核", "12"], ["11 月", "21", "8", "13"]], "column_alignments": ["left", "right", "right", "right"], "notes_heading": "证据边界", "notes": [{"label": "暴增证伪", "text": "11 月 8 条确系夜早班重复记录"}, {"label": "严禁反推", "text": "10 月未核且余 13 条未证复发，暂不下持平定论"}]},
     },
-    "compare_columns": {
-        "group": "budget", "label": "方案 / AS-IS vs TO-BE 对比栏",
-        "purpose": "2–3 列同基准对比不同方案的成本、边界与推荐结论",
-        "relations": ["paired-same-baseline", "comparison", "budget"],
-        "required": ["columns"], "optional": ["heading", "column_gap"],
-        "compiler": _b_compare_columns,
-        "example": {"id": "cmp", "block": "compare_columns", "heading": "两种立项路径对比", "columns": [{"title": "路径 A · 打包硬报", "badge": "高打回风险", "items": [{"label": "口径", "text": "把未核实的充值开发混入整包运维"}, {"label": "隐患", "text": "若可复用或未开户，连累主预算被打回"}], "verdict": "不建议采用"}, {"title": "路径 B · 双轨条件挂起", "badge": "推荐", "highlight": True, "items": [{"label": "口径", "text": "存量运维基盘先过会，充值按复用核查结果触发"}, {"label": "收益", "text": "零新增风险保住主预算，取证闭环清晰"}], "verdict": "建议明天按此口径上会"}]},
-    },
     "decision_matrix": {
-        "group": "budget", "label": "评估矩阵（2×2 / 多维打分）",
+        "group": "budget", "label": "评估矩阵（多维打分 / 准入表）",
         "purpose": "多方案多维度对齐评判标准，支撑管理层拍板",
         "relations": ["row-column-lookup", "matrix", "budget"],
         "required": ["columns", "rows"], "optional": ["heading", "row_header"],
@@ -996,52 +1073,12 @@ UI_BLOCKS = {
         "example": {"id": "risks", "block": "risk_mitigation_rows", "heading": "会前未决项与条件化处置", "rows": [{"risk": "老充值平台能否多主体复用未核", "impact": "决定是否需要新增定制开发预算", "action": "找 IT 架构查多商户配置手册；可复用则开发费归零"}, {"risk": "新子公司独立收款账户未开立", "impact": "无账户则线上功能无法闭环投产", "action": "找财务资金确认开户时点与母公司代收合规性"}]},
     },
     "stage_table_with_rules": {
-        "group": "activity", "label": "阶段交付表 + 右侧口径卡",
+        "group": "budget", "label": "阶段交付表 + 右侧口径卡",
         "purpose": "左侧原生阶段交付表，右侧配浅底编号口径/验收规则卡",
         "relations": ["ordered-sequence-or-cycle", "table", "activity"],
         "required": ["columns", "rows", "rules"], "optional": ["table_heading", "rules_heading", "column_weights", "ratios"],
         "compiler": _b_stage_table_with_rules,
         "example": {"id": "stbl", "block": "stage_table_with_rules", "table_heading": "四阶段推进安排", "columns": ["阶段", "时间", "核心交付"], "rows": [["动员征集", "11/20–11/30", "问题收集表"], ["核查分流", "12/01–12/10", "三类清单"], ["整改闭环", "12/11–01/15", "整改台账"]], "rules_heading": "三条硬规则", "rules": [{"tag": "全员覆盖", "title": "每名党员至少提交 1 条具体线索"}, {"tag": "限时反馈", "title": "支部 7 个工作日内给出受理或转办意见"}]},
-    },
-    "numbered_list": {
-        "group": "activity", "label": "编号要点清单（01 / 02 / 03）",
-        "purpose": "高亮序号 + 强调短标签 + 粗体要点 + 灰色补充说明，信息层次利落",
-        "relations": ["ordered-outline", "list", "activity"],
-        "required": ["items"], "optional": ["heading", "shaded", "gap"],
-        "compiler": _b_numbered_list,
-        "example": {"id": "nlist", "block": "numbered_list", "heading": "从三问中找到具体线索", "items": [{"number": "01", "tag": "问用户", "title": "哪件事没有让用户满意？", "detail": "对照用户期望和实际结果。"}, {"number": "02", "tag": "问流程", "title": "哪个环节最影响满意度或效率？", "detail": "沿流程追踪等待、返工和重复确认。"}, {"number": "03", "tag": "问对标", "title": "本岗位与标杆岗位差在哪里？", "detail": "指出对标对象和可借鉴的做法。"}]},
-    },
-    "icon_step_flow": {
-        "group": "activity", "label": "浅底图标步骤流（支持原生 canvas_svg）",
-        "purpose": "浅底分区卡内嵌原生可编辑图示流（自动生成或自定义 canvas_svg）+ 居中分项释义",
-        "relations": ["ordered-sequence-or-cycle", "diagram", "activity"],
-        "required": ["steps"], "optional": ["heading", "canvas_svg", "canvas_svg_path", "shaded", "aspect_ratio"],
-        "compiler": _b_icon_step_flow,
-        "example": {"id": "iflow", "block": "icon_step_flow", "heading": "用三看把线索说透", "shaded": True, "steps": [{"badge": "01", "title": "看场景", "detail": "还原现场"}, {"badge": "02", "title": "看根因", "detail": "追查机制"}, {"badge": "03", "title": "看层级", "detail": "明确谁能改"}]},
-    },
-    "calendar_gantt": {
-        "group": "activity", "label": "真实日历计算甘特图",
-        "purpose": "按起止日期自动计算日/周/月/季时间轴与任务条，改日期自动重算",
-        "relations": ["inclusive-date-duration", "schedule-gantt", "activity"],
-        "required": ["start", "end", "tasks"], "optional": ["heading", "variant", "show_owner", "show_progress", "note"],
-        "compiler": _b_calendar_gantt,
-        "example": {"id": "cgantt", "block": "calendar_gantt", "heading": "Q1–Q2 核心整改推进甘特图", "variant": "halfyear-6", "start": "2026-01-01", "end": "2026-06-30", "tasks": [{"name": "工单去重规则上线", "start": "2026-01-05", "end": "2026-02-15", "owner": "维修站", "progress": 100}, {"name": "夜白班记录打通", "start": "2026-02-10", "end": "2026-04-20", "owner": "IT 部", "progress": 60}, {"name": "维保责任表重审", "start": "2026-04-01", "end": "2026-06-15", "owner": "设备科", "progress": 20}]},
-    },
-    "milestone_band": {
-        "group": "activity", "label": "横向里程碑时间带",
-        "purpose": "带原生序列连接箭头的时间节点横带与对齐交付说明卡",
-        "relations": ["ordered-time-baseline", "timeline", "activity"],
-        "required": ["milestones"], "optional": ["heading"],
-        "compiler": _b_milestone_band,
-        "example": {"id": "mband", "block": "milestone_band", "heading": "关键里程碑节奏", "milestones": [{"time": "11 月底", "title": "线索收口", "detail": "完成全员征集与重复剔除"}, {"time": "12 月中", "title": "分层认领", "detail": "支部/党委/公司三级定责"}, {"time": "次年 1 月", "title": "闭环验收", "detail": "抽检复发率并固化机制"}]},
-    },
-    "layer_stack": {
-        "group": "architecture", "label": "分层架构栈（2–5 层）",
-        "purpose": "左侧色块层标 + 右侧平铺模块网格，清晰表达技术或治理分层",
-        "relations": ["ordered-layers", "architecture", "hierarchy"],
-        "required": ["layers"], "optional": ["heading", "gap"],
-        "compiler": _b_layer_stack,
-        "example": {"id": "lstack", "block": "layer_stack", "heading": "双轨 PPT 引擎分层架构", "layers": [{"name": "作者层", "summary": "AI 极简输入", "modules": ["19 个中层积木 DSL", "原生 canvas_svg", "企业母版 Theme Pack"]}, {"name": "计算层", "summary": "确定性测排", "modules": ["Layout 求解器", "DrawingML 测字", "68 种数据图表"]}, {"name": "导出层", "summary": "原生 OOXML", "modules": ["svg_to_pptx 形状组", "原生表格/图表", "可编辑 PPTX"]}]},
     },
     "hub_spoke": {
         "group": "architecture", "label": "中心核心 + 外围能力图",
@@ -1068,8 +1105,8 @@ UI_BLOCKS = {
         "example": {"id": "afig", "block": "annotated_figure", "heading": "核心流程与瓶颈定位", "figure": {"type": "canvas_svg", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 220'><rect x='16' y='60' width='120' height='80' rx='10' fill='#333F48'/><text x='76' y='100' font-size='18' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>夜班处置</text><path d='M 144 100 H 192 M 184 93 L 192 100 L 184 107' fill='none' stroke='#A6BBC8' stroke-width='3'/><rect x='200' y='60' width='120' height='80' rx='10' fill='#CB333B'/><text x='260' y='100' font-size='18' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>记录断层</text><path d='M 328 100 H 376 M 368 93 L 376 100 L 368 107' fill='none' stroke='#A6BBC8' stroke-width='3'/><rect x='384' y='60' width='80' height='80' rx='10' fill='#0077C8'/><text x='424' y='100' font-size='18' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>重录</text></svg>"}, "annotations_heading": "关键洞察", "annotations": [{"label": "断点", "text": "夜班临时恢复下班前补录，白班接手不可见"}, {"label": "动作", "text": "先零成本打通跨班记录，再核真实复发"}]},
     },
     "status_track": {
-        "group": "diagram", "label": "状态轨道（论证主图示）",
-        "purpose": "按顺序排布 3–10 个事项的完成/推进/滞后状态，自动分组计数，可挂风险标注与汇总数字，用于“总体受控、风险在哪”的论点",
+        "group": "activity", "label": "状态轨道（论证主图示）",
+        "purpose": "按顺序排布 3–10 个事项的完成/推进/滞后状态，自动分组计数，可挂风险标注与汇总数字",
         "relations": ["status-distribution", "progress", "diagram"],
         "required": ["items"], "optional": ["heading", "unit", "group_labels", "callout", "summary", "canvas_width", "alt"],
         "compiler": _diagram_block("status_track"),
@@ -1084,16 +1121,16 @@ UI_BLOCKS = {
         "example": {"id": "fork", "block": "fork_paths", "headers": ["现状", "症结", "处理路径", "结果"], "source": {"label": "华东区重复客户记录", "value": 1840, "unit": "条", "detail": ["同一集团多开票主体", "与历史改名主体混存"]}, "cause": {"title": "合并口径未确认", "note": "已滞后 9 天"}, "paths": [{"title": "路径 A｜维持现状", "tone": "risk", "points": ["等待销售确认口径", "重复记录原样入库"], "outcome": "开票、应收账龄统计失真"}, {"title": "路径 B｜执行默认规则", "tone": "recommend", "tag": "建议", "points": ["近 12 个月开票主体并表", "休眠主体只读归档", "例外客户走白名单"], "outcome": "不阻塞下周三 ERP 割接"}]},
     },
     "interval_timeline": {
-        "group": "diagram", "label": "真实间隔时间轴（论证主图示）",
-        "purpose": "按真实日期或天数偏移排布 2–8 个节点，间距反映实际时间长短，标注时点、动作与责任方，用于下一步安排",
+        "group": "activity", "label": "真实间隔时间轴（论证主图示）",
+        "purpose": "按真实日期或天数偏移排布 2–8 个节点，间距反映实际时间长短，标注时点、动作与责任方",
         "relations": ["ordered-time-baseline", "timeline", "diagram"],
         "required": ["events"], "optional": ["heading", "canvas_width", "alt"],
         "compiler": _diagram_block("interval_timeline"),
         "example": {"id": "tline", "block": "interval_timeline", "events": [{"offset": 0, "label": "本周四 17:00 前", "action": "确定默认合并规则", "owner": "项目赞助人", "emphasis": True}, {"offset": 1, "label": "周五上午前", "action": "提交例外清单", "owner": "销售大区"}, {"offset": 6, "label": "下周三", "action": "执行 ERP 割接", "owner": "项目组"}]},
     },
     "composition_bar": {
-        "group": "diagram", "label": "构成条（论证主图示）",
-        "purpose": "一个整体的 2–6 个组成部分及数值与占比，部分之和必须等于合计，用于预算构成、来源结构等论据",
+        "group": "roadmap", "label": "构成条（论证主图示）",
+        "purpose": "一个整体的 2–6 个组成部分及数值与占比，部分之和严格校验等于合计",
         "relations": ["part-to-whole", "composition", "diagram"],
         "required": ["parts"], "optional": ["heading", "total", "unit", "total_label", "show_total", "canvas_width", "alt"],
         "compiler": _diagram_block("composition_bar"),
@@ -1115,6 +1152,30 @@ UI_BLOCKS = {
         "compiler": _diagram_block("swimlane_flow"),
         "example": {"id": "swlane", "block": "swimlane_flow", "stages": ["需求确认", "开发联调", "割接上线"], "lanes": [{"id": "biz", "label": "业务部门"}, {"id": "pm", "label": "项目组"}, {"id": "it", "label": "IT 架构"}], "nodes": [{"id": "n1", "lane": "biz", "stage": 0, "label": "确认合并口径", "tone": "risk"}, {"id": "n2", "lane": "pm", "stage": 0, "label": "冻结规则方案", "tone": "focus"}, {"id": "n3", "lane": "it", "stage": 1, "label": "清洗脚本压测"}, {"id": "n4", "lane": "pm", "stage": 2, "label": "按期执行 ERP 割接", "tone": "focus"}], "edges": [{"from": "n1", "to": "n2", "label": "输入"}, {"from": "n2", "to": "n3"}, {"from": "n3", "to": "n4", "label": "验通"}]},
     },
+    "step_sequence": {
+        "group": "diagram", "label": "步序图（编号执行步骤 + 责任与闸门）",
+        "purpose": "以 01–06 编号执行卡、顺次箭头、交付要点与闸门/责任人底条呈现清晰操作步序",
+        "relations": ["ordered-sequence-or-cycle", "steps", "playbook", "diagram"],
+        "required": ["steps"], "optional": ["heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("step_sequence"),
+        "example": {"id": "sseq", "block": "step_sequence", "steps": [{"title": "口径冻结", "items": ["锁定近12月开票主体", "休眠壳转只读归档"], "owner": "项目赞助人", "gate": "周四 17:00"}, {"title": "白名单报备", "tone": "risk", "items": ["例外多主体上限 ≤15%", "大区提交签字清单"], "owner": "销售大区", "gate": "周五 12:00"}, {"title": "脚本全量压测", "tone": "focus", "items": ["沙箱模拟 4,200 户并表", "校验应收账龄零偏差"], "owner": "IT 架构组", "gate": "下周一"}, {"title": "ERP 正式割接", "items": ["切入前置校验规则", "双轨审计日志留痕"], "owner": "项目组", "gate": "下周三"}]},
+    },
+    "sequence_diagram": {
+        "group": "diagram", "label": "时序图（UML 参与者生命线与调用交互）",
+        "purpose": "以 3–5 条生命线、同步实线请求与虚线异步回调呈现跨系统交互时序",
+        "relations": ["sequence", "interaction", "uml", "diagram"],
+        "required": ["participants", "messages"], "optional": ["phases", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("sequence_diagram"),
+        "example": {"id": "seqd", "block": "sequence_diagram", "participants": [{"id": "erp", "label": "业务系统", "role": "发起方"}, {"id": "rule", "label": "前置规则引擎", "role": "校验核", "tone": "focus"}, {"id": "mdm", "label": "客户主库", "role": "权威源"}, {"id": "fin", "label": "财务复核台", "role": "异常兜底"}], "messages": [{"from": "erp", "to": "rule", "label": "推送结算单与开票抬头"}, {"from": "rule", "to": "mdm", "label": "查询一码通与近12月主体"}, {"from": "mdm", "to": "rule", "label": "返回匹配结果/重名标记", "kind": "return"}, {"from": "rule", "to": "rule", "label": "哈希去重 + 规则判定", "kind": "self", "tone": "focus"}, {"from": "rule", "to": "fin", "label": "异常单自动冻结转复核", "tone": "risk"}, {"from": "fin", "to": "erp", "label": "白名单特批回执放行", "kind": "return"}]},
+    },
+    "fishbone_cause": {
+        "group": "diagram", "label": "鱼骨根因分析图（Ishikawa 多维归因）",
+        "purpose": "以 4–6 根主骨分类与细分子因汇向右侧核心问题鱼头，突出首要根因主骨",
+        "relations": ["root-cause", "fishbone", "ishikawa", "diagram"],
+        "required": ["effect", "bones"], "optional": ["heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("fishbone_cause"),
+        "example": {"id": "fish", "block": "fishbone_cause", "effect": {"label": "首批割接覆盖率低", "metric": "仅 36.2%", "tone": "risk"}, "bones": [{"category": "口径与规则", "tone": "risk", "causes": ["缺默认并表规则", "例外边界未设上限", "休眠壳未剥离"]}, {"category": "组织与协同", "causes": ["大区逐户发函慢", "缺截止死线约束"]}, {"category": "主数据质量", "causes": ["历史改名未归并", "同集团多开票抬头"]}, {"category": "系统与工具", "causes": ["无批量预检工具", "人工复核缺留痕"]}]},
+    },
     "gantt_roadmap": {
         "group": "activity", "label": "进阶甘特路线图（基线/延期/里程碑/今日线）",
         "purpose": "双层真实日历刻度甘特图，支持任务分组、进度条、基线延期红段、钻石里程碑、基准日竖线与依赖箭头",
@@ -1124,12 +1185,12 @@ UI_BLOCKS = {
         "example": {"id": "groad", "block": "gantt_roadmap", "start": "2026-01-01", "end": "2026-06-30", "status_date": "2026-03-20", "tasks": [{"id": "t1", "group": "一期：基础治理", "name": "编码规范与主库建模", "start": "2026-01-05", "end": "2026-02-20", "progress": 100, "owner": "架构组"}, {"id": "t2", "group": "一期：基础治理", "name": "华东历史客户去重", "start": "2026-02-15", "end": "2026-04-05", "baseline_end": "2026-03-20", "owner": "销售大区"}, {"id": "t3", "group": "二期：割接上线", "name": "全量接口联调压测", "start": "2026-04-06", "end": "2026-05-20", "progress": 30, "owner": "IT 组", "tone": "focus"}, {"id": "t4", "group": "二期：割接上线", "name": "ERP 正式割接上线", "milestone": True, "date": "2026-06-05", "owner": "项目组"}], "milestones": [{"date": "2026-02-20", "label": "规范冻结"}, {"date": "2026-04-05", "label": "华东口径收口", "tone": "risk"}, {"date": "2026-06-05", "label": "ERP 割接"}], "dependencies": [{"from": "t2", "to": "t3"}, {"from": "t3", "to": "t4"}]},
     },
     "template_design": {
-        "group": "architecture", "label": "历史模板资产直通桥（42 套派生设计）",
-        "purpose": "在 page.blocks 中原地调用 assets/templates/business-blue-v1 下的 42 套派生模板设计（design.<family>/<variant>），自动测排并继承当前配色",
+        "group": "budget", "label": "精选页面模板桥（19 套非重叠版式）",
+        "purpose": "原地调用封面、目录、章节页、图文、多列等 19 套非重叠页面模板（自动测排并继承当前配色）",
         "relations": ["template-design", "bridge", "architecture"],
         "required": ["design", "content"], "optional": ["heading", "config", "include_heading"],
         "compiler": _b_template_design,
-        "example": {"id": "tdbr", "block": "template_design", "design": "design.strategy/house-3", "include_heading": False, "content": {"title": "主数据治理支撑框架", "mission": "统一客户主数据口径，保障下周三 ERP 按期割接", "vision": "消减历史重名与冗余主体，避免账龄失真", "pillars": [{"title": "口径治理", "body": "近 12 个月开票主体并表，休眠主体只读归档"}, {"title": "系统联调", "body": "清洗脚本压测已收口，接口联调按期推进"}, {"title": "例外兜底", "body": "销售大区周五上午前提交清单走白名单"}], "foundation": {"title": "统一编码规范与单一客户主库", "body": "变更全留痕，主库与 ERP 账套一致"}}},
+        "example": {"id": "tdbr", "block": "template_design", "design": "design.parallel/columns-3", "include_heading": False, "content": {"title": "三项收口保障", "items": [{"title": "口径治理", "body": "近 12 个月开票主体并表，休眠主体只读归档"}, {"title": "系统联调", "body": "清洗脚本压测已收口，接口联调按期推进"}, {"title": "例外兜底", "body": "销售大区周五上午前提交清单走白名单"}]}},
     },
     "house_pillars": {
         "group": "topology", "label": "房型图 / 战略屋（屋顶 + 支柱 + 地基 + 侧栏）",
@@ -1140,12 +1201,28 @@ UI_BLOCKS = {
         "example": {"id": "house", "block": "house_pillars", "roof": {"title": "三年供应链降本增效总目标", "subtitle": "履约准时率 ≥ 98% · 错扣率归零"}, "beam": {"title": "统一数据标准 · 规则前置拦截 · 异常分级处置"}, "pillars": [{"title": "主数据统一", "items": ["客户/供应商一码通", "历史重名自动归并"]}, {"title": "风控前置校验", "highlight": True, "items": ["去重哈希拦重推", "双口径比对自动冻结"]}, {"title": "结算敏捷处置", "items": ["异常单定向路由财务", "特批白名单全留痕"]}], "foundation": {"title": "基础设施与系统支撑", "items": ["统一主库", "规则引擎", "审计日志", "权限体系"]}, "side_rail": {"title": "跨层治理", "items": ["数据口径委员会", "季度内审抽查", "SLA 考核机制"]}},
     },
     "architecture_frame": {
-        "group": "topology", "label": "分层架构框架图（多层分组 + 左右贯穿竖栏）",
+        "group": "architecture", "label": "分层架构框架图（多层分组 + 左右贯穿竖栏）",
         "purpose": "2–5 层技术/业务框架，支持层内子域分组、层间箭头与左右贯穿竖栏",
         "relations": ["ordered-layers", "framework", "topology"],
         "required": ["layers"], "optional": ["heading", "left_rail", "right_rail", "flow_arrows", "canvas_width", "alt"],
         "compiler": _diagram_block("architecture_frame"),
         "example": {"id": "aframe", "block": "architecture_frame", "left_rail": {"title": "安全合规", "items": ["权限隔离", "审计留痕", "脱敏传输"]}, "right_rail": {"title": "监控运维", "items": ["实时告警", "链路追踪", "容灾切换"]}, "layers": [{"name": "接入与展示层", "modules": ["业务审批门户", "区域财务复核台", "高管看板"]}, {"name": "核心引擎层", "tone": "focus", "groups": [{"title": "实时校验域", "modules": ["去重哈希", "规则比对"]}, {"title": "风控处置域", "modules": ["自动冻结", "白名单路由"]}]}, {"name": "基础数据层", "modules": ["客户主数据", "合同基准库", "ERP 结算明细"]}]},
+    },
+    "org_chart": {
+        "group": "architecture", "label": "治理组织架构图（实线汇报 + 虚线协同）",
+        "purpose": "呈现顶层决策主体、左右虚线监督/审计顾问与 2–4 个执行工作组的权责汇报边界",
+        "relations": ["org-chart", "governance", "hierarchy", "topology"],
+        "required": ["root", "groups"], "optional": ["advisors", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("org_chart"),
+        "example": {"id": "orgc", "block": "org_chart", "root": {"title": "ERP 割接专项指挥部", "role": "决策层", "owner": "项目赞助人"}, "advisors": [{"title": "财务内审与风控", "role": "虚线合规把关", "side": "right"}], "groups": [{"title": "主数据口径组", "owner": "业务总监", "headcount": "6人", "tone": "focus", "items": ["锁定默认并表规则", "审定白名单上限"]}, {"title": "IT 架构与压测组", "owner": "系统架构师", "headcount": "8人", "items": ["规则引擎前置部署", "沙箱全量接口压测"]}, {"title": "大区推广落地组", "owner": "华东/华南负责人", "headcount": "5人", "items": ["报备 15% 例外清单", "割接首周驻点核对"]}]},
+    },
+    "mind_map": {
+        "group": "architecture", "label": "双翼思维导图（放射状议题与能力发散）",
+        "purpose": "以居中核心议题向左右双翼展开 4–6 条主干枝与二级子节点，高亮关键突破分支",
+        "relations": ["mind-map", "radial", "issue-tree", "topology"],
+        "required": ["center", "branches"], "optional": ["heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("mind_map"),
+        "example": {"id": "mmap", "block": "mind_map", "center": {"title": "割接零挂账治理", "subtitle": "四项举措"}, "branches": [{"label": "口径收敛", "side": "left", "tone": "focus", "items": ["近12月主体默认并表", "例外白名单上限 15%", "休眠壳自动归档"]}, {"label": "风控拦截", "side": "left", "items": ["去重哈希拦重推", "双口径差异冻结"]}, {"label": "系统压测", "side": "right", "items": ["4,200 户沙箱演练", "账龄零偏差验收"]}, {"label": "组织兜底", "side": "right", "tone": "risk", "items": ["周四锁定拍板", "华东大区驻点复核"]}]},
     },
     "tree_diagram": {
         "group": "topology", "label": "树状图（组织治理树 / MECE 拆解树）",
@@ -1163,6 +1240,22 @@ UI_BLOCKS = {
         "compiler": _diagram_block("decision_tree"),
         "example": {"id": "btree", "block": "decision_tree", "root": {"question": "旧 PLC 能否直接抓包解析？", "yes": {"question": "停机测试是否零误报？", "yes": {"outcome": "按直连方案放行 450 万", "detail": "65 万备用金全额保留", "tone": "recommend"}, "no": {"outcome": "限期 5 日调参复测", "detail": "未过关前暂锁 450 万"}}, "no": {"question": "25 万硬件旁路是否验证通过？", "yes": {"outcome": "启用旁路并放行 450 万", "detail": "65 万备用金兜底后余 40 万", "tone": "recommend"}, "no": {"outcome": "暂停二期大额放款", "detail": "仅核销首期 30 万验证费", "tone": "risk"}}}},
     },
+    "pyramid_tiers": {
+        "group": "topology", "label": "金字塔层级图（3–5 层支撑与分级模型）",
+        "purpose": "左侧分层金字塔梯形 + 右侧引线指标/动作卡，表达客户分层、能力成熟度或目标支撑层次",
+        "relations": ["pyramid", "hierarchy", "tiers", "topology"],
+        "required": ["tiers"], "optional": ["direction", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("pyramid_tiers"),
+        "example": {"id": "pyrm", "block": "pyramid_tiers", "tiers": [{"label": "战略直营大客户", "metric": "180 家 · 占营收 42%", "detail": "专属客户经理 + 独立白名单兜底", "tone": "focus"}, {"label": "主力活跃开票户", "metric": "2,680 家 · 占营收 51%", "detail": "全面启用近 12 月默认并表与自动拦截"}, {"label": "长尾代理及散户", "metric": "1,340 家 · 占营收 7%", "detail": "休眠壳只读归档，降低核验维护成本"}]},
+    },
+    "onion_layers": {
+        "group": "topology", "label": "同心圆 / 洋葱圈层图（核心→外延渗透）",
+        "purpose": "以 3–4 层嵌套同心圆与右侧引线卡表达 TAM/SAM/SOM 或核心护城河",
+        "relations": ["concentric", "onion", "tam-sam-som", "topology"],
+        "required": ["layers"], "optional": ["heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("onion_layers"),
+        "example": {"id": "onio", "block": "onion_layers", "layers": [{"label": "外圈 · 全部存量客盘", "metric": "4,200 家", "detail": "含 3 个直营与 2 个代理大区全量历史记录"}, {"label": "中圈 · 有效开票主体", "metric": "2,860 家", "detail": "剥离 1,340 家休眠壳后需纳入主库治理"}, {"label": "一期核心盘", "metric": "3,100+ 家", "detail": "默认并表先行落地，确保下周三准时割接", "tone": "focus"}]},
+    },
     "cycle_loop": {
         "group": "topology", "label": "循环飞轮图（3–6 阶段顺时针演进）",
         "purpose": "中心主题配顺时针圆环箭头与外挂说明，表达 3–6 阶段持续演进循环",
@@ -1172,15 +1265,23 @@ UI_BLOCKS = {
         "example": {"id": "cycle", "block": "cycle_loop", "center": {"title": "数据质量治理", "subtitle": "持续演进"}, "stages": [{"title": "标准冻结", "detail": "明确主数据编码与字段口径", "tone": "focus"}, {"title": "清洗入库", "detail": "消除历史重名与冗余主体"}, {"title": "规则拦截", "detail": "放款与开票前自动比对异常"}, {"title": "审计复核", "detail": "定期抽查并回灌新规则"}]},
     },
     "quadrant_matrix": {
-        "group": "topology", "label": "2×2 决策象限图（双轴坐标定位）",
-        "purpose": "带箭头 X/Y 双轴与四象限标示，按真实坐标定位优先级与风险矩阵",
+        "group": "roadmap", "label": "2×2 决策象限图（连续双轴坐标定位）",
+        "purpose": "带箭头 X/Y 双轴与四象限标示，按真实 0–100 坐标定位优先级与风险分布",
         "relations": ["quadrant", "matrix", "topology"],
         "required": ["x_axis", "y_axis", "items"], "optional": ["heading", "quadrants", "focus_quadrant", "canvas_width", "alt"],
         "compiler": _diagram_block("quadrant_matrix"),
         "example": {"id": "quad", "block": "quadrant_matrix", "x_axis": {"label": "实施可行性", "low": "改造复杂", "high": "4 周可落地"}, "y_axis": {"label": "降损价值", "low": "影响较小", "high": "覆盖高发挂账"}, "quadrants": {"top_left": "二期攻关", "top_right": "一期优先落地", "bottom_left": "暂缓观察", "bottom_right": "顺手优化"}, "focus_quadrant": "top_right", "items": [{"label": "3 个直营大区校验", "x": 82, "y": 86, "tone": "focus", "size": "lg"}, {"label": "去重哈希拦截", "x": 88, "y": 64, "tone": "focus"}, {"label": "2 个代理商 ERP 改造", "x": 28, "y": 72}, {"label": "线下阴阳合同抽查", "x": 22, "y": 38, "tone": "risk"}, {"label": "历史单据归档", "x": 74, "y": 26}]},
     },
+    "value_matrix": {
+        "group": "roadmap", "label": "战略方格矩阵（2×2 SWOT / 3×3 九宫格）",
+        "purpose": "以 2×2 或 3×3 离散方格承载 SWOT、BCG、GE 麦肯锡九宫格或风险概率×影响矩阵",
+        "relations": ["swot", "nine-box", "matrix", "topology"],
+        "required": ["rows", "cols", "cells"], "optional": ["x_axis", "y_axis", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("value_matrix"),
+        "example": {"id": "vmat", "block": "value_matrix", "x_axis": "执行紧迫度 / 影响面", "y_axis": "业务优先级", "rows": ["高价值", "常规价值"], "cols": ["即时可控", "需跨部协调"], "cells": [{"row": 0, "col": 0, "title": "速赢主攻区", "tone": "focus", "items": ["近12月默认并表", "休眠壳只读归档"]}, {"row": 0, "col": 1, "title": "关键攻坚区", "tone": "risk", "items": ["华东多主体白名单", "旧 PLC 旁路先验"]}, {"row": 1, "col": 0, "title": "顺手标准化", "items": ["审计日志字段对齐", "周报自动出表"]}, {"row": 1, "col": 1, "title": "二期排期观察", "items": ["代理商 ERP 直连", "历史单据归档"]}]},
+    },
     "workstream_roadmap": {
-        "group": "roadmap", "label": "工作流季度/阶段路线图（条线 × 周期跨列）",
+        "group": "activity", "label": "工作流季度/阶段路线图（条线 × 周期跨列）",
         "purpose": "以工作流条线 × 季度/阶段跨列条、当前期高亮带与阶段闸门表达中长期路线图",
         "relations": ["schedule-gantt", "roadmap", "workstream", "diagram"],
         "required": ["periods", "workstreams"], "optional": ["heading", "current_period", "gates", "stream_header", "gate_header", "canvas_width", "alt"],
@@ -1188,12 +1289,20 @@ UI_BLOCKS = {
         "example": {"id": "wroad", "block": "workstream_roadmap", "periods": ["2026 Q1", "2026 Q2", "2026 Q3", "2026 Q4"], "current_period": 1, "workstreams": [{"name": "主数据治理", "owner": "架构组", "items": [{"label": "编码规范冻结", "start_col": 0, "span": 1}, {"label": "华东客户去重", "start_col": 1, "span": 1, "tone": "risk"}, {"label": "全区常态稽核", "start_col": 2, "span": 2}]}, {"name": "核心引擎改造", "owner": "IT 组", "items": [{"label": "规则引擎开发", "start_col": 0.4, "span": 1.1}, {"label": "全量联调压测", "start_col": 1.5, "span": 1.0, "tone": "focus"}, {"label": "直营大区割接", "start_col": 2.5, "span": 1.5}]}, {"name": "业务推广验收", "owner": "销售大区", "items": [{"label": "例外白名单收敛", "start_col": 1, "span": 1}, {"label": "代理商分批接入", "start_col": 2.2, "span": 1.8}]}], "gates": [{"col": 1, "label": "规范冻结"}, {"col": 2, "label": "华东压测过关", "tone": "risk"}, {"col": 3, "label": "直营全量上线", "tone": "focus"}]},
     },
     "chevron_flow": {
-        "group": "roadmap", "label": "价值链大箭头图（3–6 阶段咬合递进）",
+        "group": "activity", "label": "价值链大箭头图（3–6 阶段咬合递进）",
         "purpose": "以首尾咬合水平大箭头呈现端到端价值链或阶段演进，下挂每阶段交付与指标",
         "relations": ["ordered-sequence-or-cycle", "value-chain", "chevron", "diagram"],
         "required": ["stages"], "optional": ["heading", "canvas_width", "alt"],
         "compiler": _diagram_block("chevron_flow"),
         "example": {"id": "chev", "block": "chevron_flow", "stages": [{"title": "线索受理", "items": ["统一客户一码通", "历史重名自动拦截"], "metric": "准入耗时 ≤ 10m"}, {"title": "规则前置校验", "tone": "focus", "items": ["去重哈希拦重推", "双口径比对自动冻结"], "metric": "错单拦截 ≥ 98%"}, {"title": "财务异常复核", "items": ["异常单定向路由", "白名单特批全留痕"], "metric": "复核时效 ≤ 4h"}, {"title": "自动结算归档", "items": ["ERP 账套直连入账", "凭证与审计日志对齐"], "metric": "月结零挂账"}]},
+    },
+    "porter_value_chain": {
+        "group": "activity", "label": "波特价值链图（支撑活动 + 主链 + 产出）",
+        "purpose": "顶横支撑活动 + 底咬合主链 + 右总产出大箭头，剖析价值链降本点",
+        "relations": ["porter-value-chain", "value-chain", "strategy", "topology"],
+        "required": ["support_activities", "primary_activities"], "optional": ["outcome", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("porter_value_chain"),
+        "example": {"id": "pvc", "block": "porter_value_chain", "support_activities": [{"label": "主数据与合规治理", "tone": "focus", "detail": "一码通编码规范 · 白名单特批全留痕"}, {"label": "IT 规则引擎与运维", "detail": "哈希去重前置校验 · 7×24 异常监控"}], "primary_activities": [{"label": "客户准入", "items": ["开票主体核验", "休眠壳剥离"], "metric": "准入≤10m"}, {"label": "订单校验", "tone": "focus", "items": ["双口径自动比对", "错单前置冻结"], "metric": "拦截≥98%"}, {"label": "财务复核", "items": ["异常单定向路由", "4h 限时办结"], "metric": "错账归零"}, {"label": "ERP 结算", "items": ["账套直连入账", "凭证自动对齐"], "metric": "月结零挂账"}], "outcome": {"label": "年化降损", "metric": "215万+", "detail": "月结零挂账", "tone": "focus"}},
     },
     "funnel_flow": {
         "group": "roadmap", "label": "漏斗转化图（比例梯形 + 自动转化率）",
@@ -1210,6 +1319,14 @@ UI_BLOCKS = {
         "required": ["sets", "intersection"], "optional": ["heading", "canvas_width", "alt"],
         "compiler": _diagram_block("venn_overlap"),
         "example": {"id": "venn", "block": "venn_overlap", "sets": [{"label": "高发挂账区域", "items": ["华东 / 华南直营", "占错单总量 78%"]}, {"label": "系统接口已就绪", "items": ["ERP 主库直连", "4 周内可割接"]}, {"label": "业务规则已冻结", "tone": "focus", "items": ["默认并表口径确认", "白名单兜底清晰"]}], "intersection": {"label": "一期优先落地盘", "detail": "3 个直营大区率先切入", "tone": "focus"}},
+    },
+    "bridge_gap": {
+        "group": "roadmap", "label": "差距弥合桥图（现状 → 鸿沟与举措 → 目标）",
+        "purpose": "左现状基线、右目标态、中下方标红核心鸿沟、中上方架设 2–4 项破局举措跨越断层",
+        "relations": ["gap-analysis", "bridge", "strategy", "topology"],
+        "required": ["current", "target", "levers"], "optional": ["gap", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("bridge_gap"),
+        "example": {"id": "bgap", "block": "bridge_gap", "current": {"title": "当前现状", "metric": "36.2%", "metric_label": "首批覆盖 1,520 家", "points": ["华东重名卡核验", "逐户发函超 3 周"]}, "gap": {"label": "核心断层：覆盖率缺口 ~40 pct", "detail": "缺乏默认并表口径与例外上限，单靠人力逐户确认无法在割接前收口"}, "levers": [{"title": "默认并表", "detail": "近12月开票主体先并", "owner": "赞助人", "tone": "focus"}, {"title": "白名单兜底", "detail": "15% 例外转人工复核", "owner": "销售大区"}, {"title": "沙箱压测", "detail": "4,200 户全量验账龄", "owner": "IT 组"}], "target": {"title": "割接目标", "metric": "74%–80%", "metric_label": "测算 3,100+ 家", "points": ["核验缩至 5 工作日", "如期下周三割接"]}},
     },
     "as_is_to_be": {
         "group": "roadmap", "label": "As-Is / To-Be 假设对比与反驳论证图",
@@ -1229,11 +1346,25 @@ UI_BLOCKS = {
     },
 }
 
+# Retired superseded legacy blocks kept solely as backward-compatible compiler aliases for historical decks.
+# Hidden from active UI_BLOCKS discovery and Contact Sheets.
+LEGACY_UI_BLOCKS = {
+    "compare_columns": {"superseded_by": "ui.as_is_to_be / ui.fork_paths", "required": ["columns"], "compiler": _b_compare_columns},
+    "layer_stack": {"superseded_by": "ui.architecture_frame", "required": ["layers"], "compiler": _b_layer_stack},
+    "milestone_band": {"superseded_by": "ui.interval_timeline / ui.gantt_roadmap", "required": ["milestones"], "compiler": _b_milestone_band},
+    "calendar_gantt": {"superseded_by": "ui.gantt_roadmap / ui.workstream_roadmap", "required": ["start", "end", "tasks"], "compiler": _b_calendar_gantt},
+    "icon_step_flow": {"superseded_by": "ui.step_sequence / ui.chevron_flow", "required": ["steps"], "compiler": _b_icon_step_flow},
+    "numbered_list": {"superseded_by": "ui.step_sequence / ui.badge_row", "required": ["items"], "compiler": _b_numbered_list},
+}
+
 DIAGRAM_BLOCKS = frozenset({
     "status_track", "fork_paths", "interval_timeline", "composition_bar",
-    "process_flow", "swimlane_flow", "gantt_roadmap",
-    "house_pillars", "architecture_frame", "tree_diagram", "decision_tree", "cycle_loop", "quadrant_matrix",
-    "workstream_roadmap", "chevron_flow", "funnel_flow", "venn_overlap", "as_is_to_be", "decision_ask",
+    "process_flow", "swimlane_flow", "step_sequence", "sequence_diagram", "fishbone_cause",
+    "gantt_roadmap", "workstream_roadmap", "chevron_flow", "porter_value_chain",
+    "house_pillars", "architecture_frame", "org_chart", "mind_map",
+    "tree_diagram", "decision_tree", "pyramid_tiers", "onion_layers", "cycle_loop",
+    "quadrant_matrix", "value_matrix", "funnel_flow", "venn_overlap", "bridge_gap",
+    "as_is_to_be", "decision_ask",
 })
 
 # Structured logic-relationship semantics and Whole-vs-Part focus guidance for all 39 curated blocks.
@@ -1273,6 +1404,13 @@ BLOCK_SEMANTICS = {
         "pair_with": ["ui.gantt_roadmap", "ui.fork_paths", "ui.evidence_table"],
         "focus_cue": "仅第 1 张或 highlight=true 的 1 张核心卡片用强调蓝，其余黑灰白",
     },
+    "ft_chart": {
+        "logic_relation": "全量 68 种 FT Visual Vocabulary 量化数据图表（偏差/相关/排序/分布/时序/规模/构成/地理/流向）+ think-cell 标注公式",
+        "when_to_use": ["需要定量图表呈现趋势、构成、排名、分布、相关回归、马赛克占比或桑基流向", "需要 think-cell 差异箭头/CAGR/括弧/参考线/OLS 趋势线与自动公式条"],
+        "when_not_to_use": ["纯逻辑/结构/流程/权责关系优先用对应拓扑图示，勿硬套柱图"],
+        "pair_with": ["ui.slide_header", "ui.callout_banner", "右辅 ui.evidence_table"],
+        "focus_cue": "用 options.highlight_categories 仅亮 1–2 个主攻分类，其余分类退为灰阶；优先 legend_position=top/direct",
+    },
     "budget_bridge": {
         "logic_relation": "增量归因与首尾构成桥（期初 → 增减变动 → 阶段小计 → 期末 + 差额/括号）",
         "when_to_use": ["立项/年度预算变动拆解", "利润/成本从期初到期末的多项贡献归因", "需外部 Excel 刷新并联动重算总额与构成"],
@@ -1287,17 +1425,10 @@ BLOCK_SEMANTICS = {
         "pair_with": ["ui.budget_bridge", "ui.composition_bar", "ui.quadrant_matrix"],
         "focus_cue": "列宽按主次分配，不逐格填重色，仅在关键汇总行或异常值做轻量强调",
     },
-    "compare_columns": {
-        "logic_relation": "2–3 个并列选项或阶段的同维要点对照",
-        "when_to_use": ["并列呈现少量方案的结构化差异要点（已明确推荐项）"],
-        "when_not_to_use": ["涉及现状→症结→路径→结果因果链时改用 ui.fork_paths；涉及定量打分门槛时改用 ui.decision_matrix"],
-        "pair_with": ["ui.composition_bar", "ui.callout_banner"],
-        "focus_cue": "仅对唯一推荐方案列设置 highlight=true，其余列保持灰框",
-    },
     "decision_matrix": {
         "logic_relation": "多方案 × 多硬性准则的结构化评估与否决项对照",
         "when_to_use": ["技术选型、供应商比选、立项方案在成本/工期/风险多准则下逐项核验"],
-        "when_not_to_use": ["方案仅有是/否两步级联条件时改用 ui.decision_tree；只需二维坐标直观分层时改用 ui.quadrant_matrix"],
+        "when_not_to_use": ["方案仅有是/否两步级联条件时改用 ui.decision_tree；只需二维离散格网定位时改用 ui.value_matrix"],
         "pair_with": ["ui.quadrant_matrix", "ui.callout_banner"],
         "focus_cue": "只高亮胜出方案行或决定否决的那 1 列红灯，不铺满彩色徽章",
     },
@@ -1312,50 +1443,15 @@ BLOCK_SEMANTICS = {
         "logic_relation": "分阶段推进安排 + 硬性执行规则/红线清单",
         "when_to_use": ["活动或专项工作按 3–5 阶段展开，且每阶段附带刚性执行口径"],
         "when_not_to_use": ["任务存在跨月并行、基线延期与前后置依赖时改用 ui.gantt_roadmap"],
-        "pair_with": ["ui.milestone_band", "ui.badge_row"],
+        "pair_with": ["ui.interval_timeline", "ui.badge_row"],
         "focus_cue": "表头与阶段号克制灰黑，只高亮当前所处阶段或硬红线",
-    },
-    "numbered_list": {
-        "logic_relation": "线性有序操作步骤（3–5 步短流程说明）",
-        "when_to_use": ["窄栏内简要交代 3–5 步领表/报送/审批动作（无分支无泳道）"],
-        "when_not_to_use": ["含条件分支或异常回流时改用 ui.process_flow；跨部门交接用 ui.swimlane_flow"],
-        "pair_with": ["ui.icon_step_flow", "ui.badge_row"],
-        "focus_cue": "作辅助执行栏使用时放于窄栏，每步标题 ≤4 字、说明 ≤18 字",
-    },
-    "icon_step_flow": {
-        "logic_relation": "并列切入视角或阶段步骤 + 局部原生插图组合",
-        "when_to_use": ["3–4 个方法论视角或操作环节配一块精简自定义 canvas_svg 示意图"],
-        "when_not_to_use": ["标准流程/架构/树图优先用对应参数化主图示，避免手写整图"],
-        "pair_with": ["ui.numbered_list", "ui.badge_row"],
-        "focus_cue": "插图与文字共用同一视觉重心，不堆砌无关图标",
-    },
-    "calendar_gantt": {
-        "logic_relation": "轻量单层日历排期（少量并行任务在连续月份/周内的持续跨度）",
-        "when_to_use": ["3–6 条简洁任务的时间跨度对比，无需基线延期、依赖线或分组"],
-        "when_not_to_use": ["需要基线延期红段、进度百分比、今日基准线、里程碑与依赖箭头时改用 ui.gantt_roadmap"],
-        "pair_with": ["ui.kpi_strip", "ui.callout_banner"],
-        "focus_cue": "常规任务用灰黑条，仅关键阻塞任务标蓝或红",
     },
     "gantt_roadmap": {
         "logic_relation": "复杂多组进度排期、基线偏差延期、基准日快照、里程碑与前后置依赖",
         "when_to_use": ["中大型项目/跨季度路线图汇报", "直观揭示某条任务相对基线延期 +N 天如何拖慢下游里程碑"],
-        "when_not_to_use": ["只有 2–5 个单点日期而无持续跨度时改用 ui.interval_timeline 或 ui.milestone_band"],
+        "when_not_to_use": ["只有 2–5 个单点日期而无持续跨度时改用 ui.interval_timeline"],
         "pair_with": ["左辅 ui.status_track（全局盘面定位唯一滞后项）", "上辅 ui.kpi_strip"],
         "focus_cue": "已完成/常规任务统一黑灰，仅延期红段（baseline_end）与当前推进关键路径（tone=focus）着色",
-    },
-    "milestone_band": {
-        "logic_relation": "3–5 个关键里程碑节点接力（等距展示，强调阶段产出门槛）",
-        "when_to_use": ["项目启动、方案冻结、压测、割接等 3–5 个无连续条长的标志性节点"],
-        "when_not_to_use": ["节点间真实天数间隔悬殊且影响紧迫感判断时改用 ui.interval_timeline；需展示任务持续条长时改用 ui.gantt_roadmap"],
-        "pair_with": ["ui.stage_table_with_rules", "ui.architecture_frame"],
-        "focus_cue": "仅高亮当前所处或下一个即将到期的唯一节点",
-    },
-    "layer_stack": {
-        "logic_relation": "自上而下简洁分层（每层为平铺名称+要点，无子域分组与侧栏）",
-        "when_to_use": ["快速交代 3–4 层基础层级划分且每层内容极简"],
-        "when_not_to_use": ["需要层内子域分组、层间调用箭头与安全/运维左右贯穿竖栏时改用 ui.architecture_frame"],
-        "pair_with": ["ui.interval_timeline", "ui.decision_tree"],
-        "focus_cue": "仅把本期重点建设的那 1 层设为强调色，其余层灰白退后",
     },
     "hub_spoke": {
         "logic_relation": "单中心核心主体向四周 3–6 个外围模块辐射/协同",
@@ -1511,6 +1607,76 @@ BLOCK_SEMANTICS = {
         "pair_with": ["前页 ui.as_is_to_be 或 ui.fork_paths"],
         "focus_cue": "需决策事项置顶配左蓝竖条突出推荐项与红字不决影响，需协调支持退居下方浅灰区",
     },
+    "step_sequence": {
+        "logic_relation": "编号线性/S形执行步序（01–06 步骤 + 顺次箭头 + 交付要点 + 责任与时点闸门）",
+        "when_to_use": ["项目割接实施步序、标准作业 SOP、4–6 步清晰落地动作及每步门槛"],
+        "when_not_to_use": ["存在条件判断分叉与异常回流时改用 ui.process_flow；跨部门并行交接改用 ui.swimlane_flow"],
+        "pair_with": ["ui.badge_row", "ui.decision_ask"],
+        "focus_cue": "常规步骤黑白灰，只给当前最紧迫卡点步标 risk 或主攻步标 focus",
+    },
+    "sequence_diagram": {
+        "logic_relation": "UML 参与者生命线与跨系统/跨角色调用时序（同步请求、内部判定与异步回执）",
+        "when_to_use": ["系统接口调用时序、风控前置拦截与异常冻结回执链路、跨角色审批流转顺序"],
+        "when_not_to_use": ["仅展示日期进度跨度时改用 ui.interval_timeline 或 ui.gantt_roadmap"],
+        "pair_with": ["ui.architecture_frame", "ui.swimlane_flow"],
+        "focus_cue": "常规调用黑灰线，仅把核心校验/异常拦截消息箭头标 focus 或 risk",
+    },
+    "fishbone_cause": {
+        "logic_relation": "鱼骨多维根因归因（4–6 根因果主骨与细分子因汇流向右侧唯一核心问题）",
+        "when_to_use": ["故障复盘根因剖析、转化率偏低/成本超支的人机料法环多维归因"],
+        "when_not_to_use": ["已锁定唯一症结并需对比方案后果时改用 ui.fork_paths"],
+        "pair_with": ["前页 ui.funnel_flow 或 ui.ft_chart", "后页 ui.bridge_gap"],
+        "focus_cue": "非主要根因主骨保持深灰，只把决定 60%+ 问题的主要矛盾主骨标红 risk",
+    },
+    "porter_value_chain": {
+        "logic_relation": "波特价值链（顶部横贯支撑活动 + 底部咬合基本价值活动 + 右侧总产出/利润箭头）",
+        "when_to_use": ["端到端业务价值链降本增效剖析、识别支撑体系与一线核心链路的改造切入点"],
+        "when_not_to_use": ["无需区分支撑活动与基本活动、仅需单排阶段大箭头时改用 ui.chevron_flow"],
+        "pair_with": ["ui.budget_bridge", "ui.house_pillars"],
+        "focus_cue": "仅高亮本期重点改造的 1 条支撑活动与 1 个基本环节，其余保持中性灰黑",
+    },
+    "org_chart": {
+        "logic_relation": "治理组织架构（单顶层决策机构 + 虚线监督/顾问 + 实线执行工作组权责与编制）",
+        "when_to_use": ["重大项目指挥体系、跨部门割接治理权责切分、组织重组汇报线"],
+        "when_not_to_use": ["非组织汇报而是业务因子/成本 MECE 拆解时改用 ui.tree_diagram"],
+        "pair_with": ["ui.swimlane_flow", "ui.workstream_roadmap"],
+        "focus_cue": "顶层与常规组沉稳深灰，只把本期关键瓶颈/主攻工作组标蓝 focus",
+    },
+    "mind_map": {
+        "logic_relation": "双翼放射思维导图（核心议题居中向左右 4–6 条主干枝与二级子节点发散）",
+        "when_to_use": ["顶层专题能力全景发散、项目多维治理抓手一页概览、专题议题框架展开"],
+        "when_not_to_use": ["需要严格因果先后或条件判断时改用 ui.process_flow 或 ui.decision_tree"],
+        "pair_with": ["ui.kpi_strip", "ui.decision_ask"],
+        "focus_cue": "仅对 1–2 个关键主攻/风险分支标 focus/risk，其余保持中性灰框",
+    },
+    "pyramid_tiers": {
+        "logic_relation": "3–5 层金字塔分层支撑模型（左侧梯形层级 + 右侧引线指标与动作卡）",
+        "when_to_use": ["客户金字塔分层运营、能力成熟度分级、目标—策略—底座自底向上支撑"],
+        "when_not_to_use": ["各层存在递减转化率流失计算时改用 ui.funnel_flow"],
+        "pair_with": ["ui.ft_chart", "ui.interval_timeline"],
+        "focus_cue": "常规层使用渐变深灰阶，仅主攻层设 tone=focus 或 risk",
+    },
+    "onion_layers": {
+        "logic_relation": "3–4 层嵌套同心圆 / 洋葱圈层（外圈大盘 → 中圈过滤 → 最内核心落脚点）",
+        "when_to_use": ["TAM/SAM/SOM 市场空间圈层、安全纵深防御边界、核心能力向生态外延"],
+        "when_not_to_use": ["表达多条件独立重叠交集时改用 ui.venn_overlap"],
+        "pair_with": ["ui.funnel_flow", "ui.decision_ask"],
+        "focus_cue": "外圈浅灰递增，视觉焦点牢牢锁定在最内层实色核心圈",
+    },
+    "value_matrix": {
+        "logic_relation": "2×2（SWOT/BCG）或 3×3（GE 麦肯锡九宫格/风险热力）离散战略方格矩阵",
+        "when_to_use": ["SWOT 态势梳理、业务组合九宫格、风险概率×影响离散 9 格定位"],
+        "when_not_to_use": ["实体带有精确 0–100 连续二维坐标时改用 ui.quadrant_matrix"],
+        "pair_with": ["ui.interval_timeline", "ui.decision_ask"],
+        "focus_cue": "只对 1–2 个核心行动格（速赢/攻坚）施以浅底强调条，其余方格留白退后",
+    },
+    "bridge_gap": {
+        "logic_relation": "差距弥合桥（左当前现状 → 中下红框核心断层 + 中上 2–4 项破局举措 → 右目标态）",
+        "when_to_use": ["经营目标差距分析（Gap Analysis）、转型跨越能力断层的行动蓝图"],
+        "when_not_to_use": ["需要显式列明假设前提边界与反方拆驳辩论时改用 ui.as_is_to_be"],
+        "pair_with": ["前页 ui.fishbone_cause", "后页 ui.gantt_roadmap"],
+        "focus_cue": "左现状深灰、中下断层虚线红框、中上仅高亮最核心 1 项破局举措、右目标强调蓝",
+    },
 }
 
 
@@ -1620,9 +1786,9 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None):
     if not isinstance(block_name, str):
         raise TemplateInputError(f"{bid}: ui_block requires string 'block' name")
     clean = block_name.removeprefix("ui.")
-    if clean not in UI_BLOCKS:
+    entry = UI_BLOCKS.get(clean) or LEGACY_UI_BLOCKS.get(clean)
+    if entry is None:
         raise TemplateInputError(f"{bid}: unknown ui_block {block_name!r}; available: {', '.join(sorted(UI_BLOCKS))}")
-    entry = UI_BLOCKS[clean]
     for req in entry["required"]:
         if req not in spec:
             raise TemplateInputError(f"{bid} ({clean}): missing required field {req!r}")
@@ -1726,36 +1892,14 @@ def expand_ui_blocks_in_page(page, tokens=None):
         children = [lower_ui_node(b, tokens=page_tokens, slot_width=page_inner_w) for b in blocks]
         result["kind"] = "layout"
         result["layout_version"] = "0.1"
-        has_header = (
-            len(blocks) >= 1
-            and isinstance(blocks[0], dict)
-            and str(blocks[0].get("block", "")).removeprefix("ui.") == "slide_header"
-        )
         has_footer = (
             len(blocks) >= 2
             and isinstance(blocks[-1], dict)
             and str(blocks[-1].get("block", "")).removeprefix("ui.") == "source_footer"
         )
-        body_start = 1 if has_header else 0
-        body_end = len(blocks) - (1 if has_footer else 0)
-        body_blocks = blocks[body_start:body_end]
-        is_single_topology = (
-            len(body_blocks) == 1
-            and isinstance(body_blocks[0], dict)
-            and str(body_blocks[0].get("block", "")).removeprefix("ui.") in DIAGRAM_BLOCKS
-        )
-        if justify is None and is_single_topology and (has_header or has_footer):
-            # Single-topology slide: header at top, footer pinned at bottom, single diagram centered cleanly in the stage.
-            stage = _col(f"{result['id']}--stage", [children[body_start]], gap=0, grow=1, justify="center")
-            outer = []
-            if has_header:
-                outer.append(children[0])
-            outer.append(stage)
-            if has_footer:
-                outer.append(children[-1])
-            result["layout"] = _col(f"{result['id']}--page", outer, gap=12, padding=padding)
-        elif justify is None and has_footer:
-            # Multi-block / dual-topology slide: crisp ~16px top-anchored rhythm under header rule + bottom-pinned footer.
+        if justify is None and has_footer:
+            # Top-anchored rhythm for both single-topology (top-centered: 16px under rule + horizontally centered)
+            # and multi-block / dual-topology slides, with footer pinned cleanly at the bottom.
             main_col = _col(f"{result['id']}--main", children[:-1], gap=gap)
             result["layout"] = _col(f"{result['id']}--page", [main_col, children[-1]], gap=12, padding=padding, justify="space-between")
         else:

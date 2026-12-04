@@ -43,6 +43,9 @@ VISUAL_TRANSLATION_BLOCKS = frozenset({
     "ui.cycle_loop", "ui.quadrant_matrix",
     "ui.workstream_roadmap", "ui.chevron_flow", "ui.funnel_flow", "ui.venn_overlap",
     "ui.as_is_to_be", "ui.decision_ask",
+    "ui.step_sequence", "ui.sequence_diagram", "ui.fishbone_cause", "ui.porter_value_chain",
+    "ui.org_chart", "ui.mind_map", "ui.pyramid_tiers", "ui.onion_layers",
+    "ui.value_matrix", "ui.bridge_gap", "ui.ft_chart",
 })
 
 

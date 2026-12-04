@@ -68,7 +68,7 @@ class FocusHierarchyAndSemanticsTests(unittest.TestCase):
     # ------------------------------------------------------------------
     def test_all_33_blocks_expose_logic_semantics_and_discover_logic_filter(self):
         catalog = ui_block_catalog()
-        self.assertEqual(len(catalog), 39)
+        self.assertEqual(len(catalog), 44)
         for rec in catalog:
             with self.subTest(block=rec["id"]):
                 self.assertTrue(isinstance(rec.get("logic_relation"), str) and rec["logic_relation"].strip())
@@ -267,7 +267,7 @@ class FocusHierarchyAndSemanticsTests(unittest.TestCase):
                 self.assertGreaterEqual(len(xml.findall(f".//{{{NS_P}}}grpSp")), 1)
                 self.assertEqual(len(xml.findall(f".//{{{NS_P}}}pic")), 0)
 
-        # Verify single-topology slide (funnel_flow, slide 3) is centered vertically in stage AND horizontally balanced!
+        # Verify single-topology slide (funnel_flow, slide 3) is TOP-CENTERED (tight 16px gap below rule, footer bottom-pinned)!
         svg3 = ET.fromstring((out / "svg_output/03_r3-funnel-flow.svg").read_text(encoding="utf-8"))
         ns_svg = "{http://www.w3.org/2000/svg}"
         rule_y = next(float(el.get("y")) + float(el.get("height", "0"))
@@ -278,9 +278,9 @@ class FocusHierarchyAndSemanticsTests(unittest.TestCase):
         foot_y = next(float(el.get("y"))
                       for el in svg3.iter(f"{ns_svg}text") if el.get("id") == "f3")
         top_space = gy - rule_y
-        bot_space = foot_y - (gy + gh)
-        self.assertAlmostEqual(top_space, bot_space, delta=18.0,
-                               msg=f"single-topology funnel should be vertically centered (top={top_space:.1f}, bot={bot_space:.1f})")
+        self.assertLessEqual(top_space, 22.0, f"single-topology funnel should be top-centered (top={top_space:.1f})")
+        self.assertGreaterEqual(top_space, 12.0)
+        self.assertGreaterEqual(foot_y, 660.0)
 
         # Voice lint catches leaked internal component IDs like ui.funnel_flow in visible headers
         from presentation_copy_budget import voice_flags

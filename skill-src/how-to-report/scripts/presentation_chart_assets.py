@@ -44,7 +44,12 @@ FAMILY_FIELDS = {
     "sets": {"sets"}, "voronoi": {"sites", "bounds"},
 }
 COMMON_DATA = {"unit", "period", "scope"}
-OPTIONS = {"title", "note", "bins", "symbol_unit", "bandwidth"}
+OPTIONS = {
+    "title", "note", "bins", "symbol_unit", "bandwidth",
+    "show_values", "show_totals", "legend_position", "label_content",
+    "number_format", "decimals", "highlight_categories", "highlight_tone",
+    "show_gridlines", "x_label", "y_label", "center_label",
+}
 USE = {
     "deviation": "比较相对零点或明确参考值的正负偏差。", "correlation": "观察变量共同变化，不能据此声称因果。",
     "ranking": "比较有序位置，保留同口径和并列关系。", "distribution": "观察真实样本的分布、范围及异常值。",
@@ -267,7 +272,18 @@ def compute_waterfall_model(data):
     return {"columns": columns, "comparisons": comps, "brackets": brackets}
 
 
-ANNOTATABLE_CATEGORY = {"column", "ordered-column", "paired-column", "stacked-column-bar", "column-line", "line"}
+ANNOTATABLE_CATEGORY = {
+    "column", "ordered-column", "paired-column", "stacked-column-bar",
+    "proportional-stacked-bar", "marimekko", "column-line", "line", "area",
+    "slope", "bar", "ordered-bar", "diverging-bar", "lollipop",
+}
+
+
+def compute_chart_formulas(identifier, data):
+    """Public verifiable Decimal/statistical formula evaluator for any registered chart."""
+    from presentation_chart_thinkcell import validate_and_compute_formulas
+    key = _id(identifier)
+    return validate_and_compute_formulas(key, _family(key), data)
 
 
 def _validate_category_annotations(identifier, data, cats, series):
@@ -275,27 +291,36 @@ def _validate_category_annotations(identifier, data, cats, series):
         return
     anns = _list(data["annotations"], "chart annotations", 1, 4)
     cat_index = {c: i for i, c in enumerate(cats)}
+    stack_total_ok = identifier in {"stacked-column-bar", "proportional-stacked-bar", "marimekko"}
     for idx, ann in enumerate(anns):
         where = f"chart annotations[{idx}]"
         kind = ann.get("type") if isinstance(ann, dict) else None
-        if kind == "diff":
+        if kind in {"diff", "pp_diff"}:
             _object(ann, {"type", "from", "to", "series", "label"}, where, {"type", "from", "to"})
         elif kind == "cagr":
             _object(ann, {"type", "from", "to", "periods", "series", "label"}, where, {"type", "from", "to", "periods"})
             if type(ann["periods"]) is not int or ann["periods"] < 1:
                 raise TemplateInputError(f"{where}.periods: positive integer required")
+        elif kind == "bracket":
+            _object(ann, {"type", "from", "to", "series", "label", "agg"}, where, {"type", "from", "to", "label"})
+            if ann.get("agg", "sum") not in {"sum", "mean"}:
+                raise TemplateInputError(f"{where}.agg: expected 'sum' or 'mean'")
         else:
-            raise TemplateInputError(f"{where}.type: expected 'diff' or 'cagr'")
+            raise TemplateInputError(f"{where}.type: expected 'diff', 'cagr', 'pp_diff' or 'bracket'")
         fcat = _label(ann["from"], where + ".from")
         tcat = _label(ann["to"], where + ".to")
-        if fcat not in cat_index or tcat not in cat_index or fcat == tcat:
+        if fcat not in cat_index or tcat not in cat_index:
+            raise TemplateInputError(f"{where}: requires existing categories")
+        if kind != "bracket" and fcat == tcat:
             raise TemplateInputError(f"{where}: requires two distinct existing categories")
+        if kind == "bracket" and cat_index[fcat] > cat_index[tcat]:
+            raise TemplateInputError(f"{where}: bracket 'from' must not follow 'to'")
         if "label" in ann:
             _label(ann["label"], where + ".label")
-        sref = ann.get("series", "total" if identifier == "stacked-column-bar" else 0)
+        sref = ann.get("series", "total" if stack_total_ok else 0)
         if sref == "total":
-            if identifier != "stacked-column-bar":
-                raise TemplateInputError(f"{where}.series: 'total' only applies to stacked-column-bar")
+            if not stack_total_ok:
+                raise TemplateInputError(f"{where}.series: 'total' only applies to stacked-column-bar / proportional-stacked-bar / marimekko charts")
             v1 = sum(row["values"][cat_index[fcat]] for row in series)
             v2 = sum(row["values"][cat_index[tcat]] for row in series)
         elif type(sref) is int and 0 <= sref < len(series):
@@ -308,12 +333,17 @@ def _validate_category_annotations(identifier, data, cats, series):
 
 
 def _validate(identifier, data, options):
+    from presentation_chart_thinkcell import validate_and_compute_formulas, validate_and_compute_reference_lines
     family = _family(identifier)
     if family == "unavailable":
         raise TemplateInputError(f"chart.{identifier}: algorithm is not implemented; no placeholder output is generated")
     extras = {"points", "links", "metric_type"} if family == "geography" else ({"series_units"} if identifier == "column-line" else set())
     if identifier in ANNOTATABLE_CATEGORY:
         extras = set(extras) | {"annotations"}
+    if family in {"category", "xy", "ranges", "samples"}:
+        extras = set(extras) | {"reference_lines", "formulas"}
+    if family == "xy":
+        extras = set(extras) | {"point_labels"}
     bridge = identifier == "waterfall" and isinstance(data, dict) and "steps" in data
     required = {"steps"} if bridge else FAMILY_FIELDS[family]
     if bridge:
@@ -322,7 +352,7 @@ def _validate(identifier, data, options):
     _object(options, _option_fields(identifier), "chart options")
     for key in COMMON_DATA & data.keys():
         _label(data[key], key)
-    for key in ("title", "note"):
+    for key in ("title", "note", "x_label", "y_label", "center_label"):
         if key in options:
             _label(options[key], key)
     if bridge:
@@ -333,10 +363,23 @@ def _validate(identifier, data, options):
             raise TemplateInputError(f"{key} must be positive")
     if "bins" in options and (type(options["bins"]) is not int or options["bins"] > 30):
         raise TemplateInputError("bins must be an integer from 1 to 30")
-    if "show_values" in options and type(options["show_values"]) is not bool:
-        raise TemplateInputError("show_values must be boolean")
-    if "show_totals" in options and type(options["show_totals"]) is not bool:
-        raise TemplateInputError("show_totals must be boolean")
+    for bkey in ("show_values", "show_totals", "show_gridlines"):
+        if bkey in options and type(options[bkey]) is not bool:
+            raise TemplateInputError(f"{bkey} must be boolean")
+    if "legend_position" in options and options["legend_position"] not in {"bottom", "top", "right", "direct", "none"}:
+        raise TemplateInputError("legend_position must be bottom, top, right, direct or none")
+    if "label_content" in options and options["label_content"] not in {"value", "percent", "both", "category_value"}:
+        raise TemplateInputError("label_content must be value, percent, both or category_value")
+    if "number_format" in options and options["number_format"] not in {"auto", "comma", "percent", "pp", "currency", "signed"}:
+        raise TemplateInputError("number_format must be auto, comma, percent, pp, currency or signed")
+    if "decimals" in options and (type(options["decimals"]) is not int or not 0 <= options["decimals"] <= 4):
+        raise TemplateInputError("decimals must be integer 0..4")
+    if "highlight_tone" in options and options["highlight_tone"] not in {"focus", "risk"}:
+        raise TemplateInputError("highlight_tone must be focus or risk")
+    if "highlight_categories" in options:
+        hcs = _list(options["highlight_categories"], "highlight_categories", 1, 10)
+        for hc in hcs:
+            _label(hc, "highlight_category")
     if family in {"category", "ranges"}:
         cats = _list(data["categories"], "categories", upper=30)
         for c in cats:
@@ -446,16 +489,29 @@ def _validate(identifier, data, options):
             raise TemplateInputError("each graph node must participate in at least one link")
     elif family in {"geography", "field", "sets", "voronoi"}:
         _validate_special(identifier, data)
+    if family == "xy" and "point_labels" in data:
+        pl = _list(data["point_labels"], "point_labels", 1, 200)
+        for lbl in pl:
+            _label(lbl, "point_label")
+    if family in {"category", "xy", "ranges", "samples"}:
+        if "formulas" in data:
+            validate_and_compute_formulas(identifier, family, data)
+        if "reference_lines" in data:
+            validate_and_compute_reference_lines(identifier, family, data)
     return copy.deepcopy(data), copy.deepcopy(options)
 
 
 def _option_fields(identifier):
-    fields = {"title", "note"}
+    if identifier == "waterfall":
+        return {"title", "note"}
+    fields = {
+        "title", "note", "legend_position", "show_values", "show_totals",
+        "label_content", "number_format", "decimals", "highlight_categories",
+        "highlight_tone", "show_gridlines", "x_label", "y_label", "center_label",
+    }
     if identifier in {"histogram", "frequency-polygons"}: fields.add("bins")
     if identifier == "violin-plot": fields.add("bandwidth")
     if identifier in {"isotype", "grouped-symbol", "arc", "gridplot"}: fields.add("symbol_unit")
-    if identifier in {"sankey", "column", "ordered-column", "paired-column", "column-line"}: fields.add("show_values")
-    if identifier == "stacked-column-bar": fields.add("show_totals")
     return fields
 
 
@@ -719,17 +775,34 @@ def _limits(identifier):
 
 
 def chart_assets():
+    from presentation_chart_thinkcell import CHART_CN_NAMES, FT_CATEGORIES_CN
     vocabulary = json.loads(VOCABULARY.read_text(encoding="utf-8"))
     records = []
     for entry in vocabulary["entries"]:
         identifier = entry["id"]
-        records.append({"id": "chart." + identifier, "kind": "chart", "label": entry["label"], "display_name":entry["label"],
-                        "categories": entry["categories"], "relations": entry["categories"],
+        fam = _family(identifier)
+        tc_caps = ["legend_position", "data_labels", "number_format"]
+        if identifier in ANNOTATABLE_CATEGORY:
+            tc_caps.extend(["diff_arrow", "cagr_arrow", "pp_diff_arrow", "span_bracket", "highlight_categories"])
+        if fam in {"category", "xy", "ranges", "samples"}:
+            tc_caps.extend(["reference_lines", "formulas"])
+        if fam == "xy" or identifier in {"line", "column"}:
+            tc_caps.append("ols_linear_trend")
+        if identifier in {"stacked-column-bar", "proportional-stacked-bar", "marimekko", "doughnut"}:
+            tc_caps.append("auto_totals")
+        if identifier == "waterfall":
+            tc_caps.extend(["stacked_segments", "level_arrows", "span_brackets"])
+        records.append({"id": "chart." + identifier, "kind": "chart", "label": entry["label"], "display_name": entry["label"],
+                        "label_cn": CHART_CN_NAMES.get(identifier, entry["label"]),
+                        "categories": entry["categories"],
+                        "categories_cn": [FT_CATEGORIES_CN[c]["name_cn"] for c in entry["categories"] if c in FT_CATEGORIES_CN],
+                        "relations": entry["categories"],
+                        "thinkcell_features": tc_caps,
                         "executable": identifier in IMPLEMENTED, "status": "executable" if identifier in IMPLEMENTED else "planned",
-                        "version": VERSION, "family": _family(identifier), "provenance": {"sources": entry["source"], "license": vocabulary.get("license")},
+                        "version": VERSION, "family": fam, "provenance": {"sources": entry["source"], "license": vocabulary.get("license")},
                         "editable_output": "engine-calculated-native-shapes" if identifier in IMPLEMENTED else "not_implemented",
-                        "data_schema":_schema(identifier), "use_cases":[USE.get(c,c) for c in entry["categories"]],
-                        "avoid":_avoid(identifier),
+                        "data_schema": _schema(identifier), "use_cases": [USE.get(c, c) for c in entry["categories"]],
+                        "avoid": _avoid(identifier),
                         "preview_refs": [], "validation": {"scope": "algorithm contract; per-artifact Office review separate"}})
     return records
 
@@ -745,17 +818,34 @@ def describe_chart_asset(identifier):
     if not record["executable"]:
         limits = ["No executable algorithm for this named chart. Selection is rejected until its specialized data and geometry contract is implemented."]
     limits.extend(_limits(key))
-    option_schemas={"title":{"type":"string","minLength":1,"maxLength":60},"note":{"type":"string","minLength":1,"maxLength":60},
-                    "bins":{"type":"integer","minimum":1,"maximum":30},"symbol_unit":{"type":"number","exclusiveMinimum":0},"bandwidth":{"type":"number","exclusiveMinimum":0},
-                    "show_values":{"type":"boolean","default":True},"show_totals":{"type":"boolean","default":False}}
+    option_schemas = {
+        "title": {"type": "string", "minLength": 1, "maxLength": 60},
+        "note": {"type": "string", "minLength": 1, "maxLength": 60},
+        "bins": {"type": "integer", "minimum": 1, "maximum": 30},
+        "symbol_unit": {"type": "number", "exclusiveMinimum": 0},
+        "bandwidth": {"type": "number", "exclusiveMinimum": 0},
+        "show_values": {"type": "boolean", "default": False},
+        "show_totals": {"type": "boolean", "default": False},
+        "legend_position": {"type": "string", "enum": ["bottom", "top", "right", "direct", "none"]},
+        "label_content": {"type": "string", "enum": ["value", "percent", "both", "category_value"]},
+        "number_format": {"type": "string", "enum": ["auto", "comma", "percent", "pp", "currency", "signed"]},
+        "decimals": {"type": "integer", "minimum": 0, "maximum": 4},
+        "highlight_categories": {"type": "array", "items": {"type": "string"}},
+        "highlight_tone": {"type": "string", "enum": ["focus", "risk"]},
+        "show_gridlines": {"type": "boolean"},
+        "x_label": {"type": "string", "minLength": 1, "maxLength": 60},
+        "y_label": {"type": "string", "minLength": 1, "maxLength": 60},
+        "center_label": {"type": "string", "minLength": 1, "maxLength": 60},
+    }
     example = _example(key)
     grid_block = {"id": "chart-" + key, "aspect_ratio": 2,
                   "element": {"type": "chart", "asset": record["id"],
                               "data": copy.deepcopy(example["data"]), "options": copy.deepcopy(example.get("options", {}))}}
-    return {**record, "options_schema": {"type": "object", "additionalProperties": False, "properties": {k:option_schemas[k] for k in sorted(_option_fields(key))}},
+    return {**record, "options_schema": {"type": "object", "additionalProperties": False, "properties": {k: option_schemas[k] for k in sorted(_option_fields(key))}},
             "example": _example(key), "use_cases": [USE.get(c, c) for c in record["categories"]],
             "grid_block": grid_block,
-            "usage": {"grid_block": "Insert grid_block into pages[].groups[].blocks; run grid-compose, then build --geometry-policy computed. Give each block a unique ID. Palette is inherited from the enclosing document brief.",
+            "usage": {"ui_block": "Use directly in page.blocks via {\"id\": \"...\", \"block\": \"ft_chart\", \"asset\": \"" + record["id"] + "\", \"data\": {...}, \"options\": {...}}",
+                      "grid_block": "Insert grid_block into pages[].groups[].blocks; run grid-compose, then build --geometry-policy computed. Give each block a unique ID. Palette is inherited from the enclosing document brief.",
                       "layout_leaf": "Add type=leaf to grid_block to use it in an ordinary persistent layout tree.",
                       "standalone": "Pass example to chart-build for a standalone full-page chart story; its fixed story height is not a sub-block sizing contract."},
             "avoid": _avoid(key),
@@ -812,13 +902,44 @@ class _Canvas:
         self.positive = self.palette["roles"]["positive"] if self.palette else self.colors[2]
         self.negative = self.palette["roles"]["negative"] if self.palette else self.colors[4]
         self.text_color = renderer.color(self.style["color"])
+        self.options = item.get("options") or {}
+        self.data = item.get("data") or {}
         self.left = self.x + max(self.size * 5, self.w * .1)
-        self.title = item.get("options", {}).get("title")
-        self.gridlines = _id(item.get("asset")) in {"scatterplot", "connected-scatterplot", "bubble"}
+        self.title = self.options.get("title")
+        self.legend_position = self.options.get("legend_position", "bottom")
+        self.number_format = self.options.get("number_format", "auto")
+        self.decimals = self.options.get("decimals")
+        self.label_content = self.options.get("label_content", "value")
+        self.highlight_categories = set(self.options.get("highlight_categories") or [])
+        self.highlight_tone = self.options.get("highlight_tone", "focus")
+        default_grid = _id(item.get("asset")) in {"scatterplot", "connected-scatterplot", "bubble"}
+        self.gridlines = self.options.get("show_gridlines", default_grid)
         self.top = self.y + self.size * (3 if self.title else 1)
         self.right = self.x + self.w - self.size * 2
         self.bottom = self.y + self.h - self.size * 3
+        if self.legend_position == "top":
+            self.top += self.size * 2.0
+        elif self.legend_position == "right":
+            self.right -= max(self.size * 7.5, self.w * .16)
+        elif self.legend_position == "direct":
+            self.right -= max(self.size * 6.0, self.w * .13)
+        if self.options.get("y_label"):
+            self.top += self.size * 1.1
+        if self.options.get("x_label"):
+            self.bottom -= self.size * 1.1
         self.width, self.height = self.right - self.left, self.bottom - self.top
+        self._direct_anchors = []
+
+    def fmt(self, value, *, signed=False, unit=""):
+        from presentation_chart_thinkcell import format_number
+        return format_number(value, self.number_format, decimals=self.decimals, unit=unit, signed=signed)
+
+    def cat_color(self, cat_name, default_color):
+        if not self.highlight_categories:
+            return default_color
+        if cat_name in self.highlight_categories:
+            return self.negative if self.highlight_tone == "risk" else (self.colors[1] if len(self.colors) > 1 else self.colors[0])
+        return "#C8D0D8"
 
     def ramp(self, value, low, high):
         if not self.palette:
@@ -863,11 +984,44 @@ class _Canvas:
             self.add("path", {"d": d, "stroke": color, "stroke-width": width, "fill": fill})
 
     def legend(self, labels):
-        if len(labels) <= 1:
+        if len(labels) <= 1 or self.legend_position == "none":
+            return
+        if self.legend_position == "direct" and self._direct_anchors:
+            # think-cell inline direct series labels at right edge, collision-resolved vertically
+            placed = []
+            min_sep = self.size * 1.15
+            for idx, (lbl, ax, ay, col) in enumerate(sorted(self._direct_anchors, key=lambda t: t[2])):
+                y_pos = max(self.top + self.size * .7, min(self.bottom, ay + self.size * .35))
+                for prev_y in placed:
+                    if y_pos - prev_y < min_sep:
+                        y_pos = prev_y + min_sep
+                if y_pos > self.y + self.h - self.size * .4:
+                    y_pos = self.y + self.h - self.size * .4
+                placed.append(y_pos)
+                self.line(ax + 4, ay, self.right + 8, y_pos - self.size * .3, col, 1.2)
+                node = self.add("text", {"x": self.right + 12, "y": y_pos, "text-anchor": "start",
+                                         "font-size": self.size, "font-family": self.style["font_family"],
+                                         "font-weight": "700", "fill": col})
+                node.text = str(lbl)
             return
         from presentation_chart_chrome import chart_chrome, render_chrome
-        chrome = chart_chrome((self.x, self.y, self.w, self.h), None, labels, self.style)
+        pos = "bottom" if self.legend_position == "direct" else self.legend_position
+        bounds = (self.x, self.y + (self.size * 2 if (pos == "top" and self.title) else 0),
+                  self.w, self.h - (self.size * 2 if (pos == "top" and self.title) else 0))
+        chrome = chart_chrome(bounds, None, labels, self.style, position=pos, allow_top=True)
         render_chrome(self.node, chrome, self.colors)
+
+    def draw_axis_labels(self):
+        if self.options.get("y_label"):
+            node = self.add("text", {"x": self.left, "y": max(self.y + self.size, self.top - self.size * .45),
+                                     "text-anchor": "start", "font-size": max(12, self.size - 1),
+                                     "font-family": self.style["font_family"], "font-weight": "700", "fill": "#505050"})
+            node.text = str(self.options["y_label"])
+        if self.options.get("x_label"):
+            node = self.add("text", {"x": self.left + self.width / 2, "y": min(self.y + self.h - self.size * .3, self.bottom + self.size * 2.4),
+                                     "text-anchor": "middle", "font-size": max(12, self.size - 1),
+                                     "font-family": self.style["font_family"], "font-weight": "700", "fill": "#505050"})
+            node.text = str(self.options["x_label"])
 
     def axes(self, lo, hi, horizontal=False, descending=False, integer=False, tick_format=".3g"):
         self.line(self.left, self.bottom, self.right, self.bottom)
@@ -1052,8 +1206,8 @@ def _draw_bridge(c, data):
             lx += sw + c.size * .45 + w + gap
 
 
-def _draw_category_annotations(c, key, data, cats, values):
-    """Allocate top lanes and draw think-cell style diff / CAGR annotations bound to category IDs."""
+def _draw_category_annotations(c, key, data, cats, values, x_positions=None):
+    """Allocate top lanes and draw think-cell style diff / CAGR / pp_diff / bracket annotations."""
     anns = data.get("annotations") or []
     if not anns:
         return
@@ -1064,19 +1218,29 @@ def _draw_category_annotations(c, key, data, cats, values):
     step = c.width / n
     unit_suffix = (" " + data["unit"]) if "unit" in data else ""
     accent = c.colors[1] if len(c.colors) > 1 else c.colors[0]
+    stack_total_default = key in {"stacked-column-bar", "proportional-stacked-bar", "marimekko"}
     for ann in anns:
         i1, i2 = cat_index[ann["from"]], cat_index[ann["to"]]
-        sref = ann.get("series", "total" if key == "stacked-column-bar" else 0)
-        if sref == "total":
-            v1 = sum(row[i1] for row in values)
-            v2 = sum(row[i2] for row in values)
-        else:
-            v1, v2 = values[sref][i1], values[sref][i2]
-        if ann["type"] == "cagr":
+        sref = ann.get("series", "total" if stack_total_default else 0)
+        def _val_at(idx):
+            return sum(row[idx] for row in values) if sref == "total" else values[sref][idx]
+        v1, v2 = _val_at(i1), _val_at(i2)
+        kind = ann["type"]
+        if kind == "cagr":
             periods = ann["periods"]
             rate = ((v2 / v1) ** (1.0 / periods) - 1.0) * 100.0
             prefix = ann.get("label", "CAGR")
             text = f"{prefix} {rate:+.1f}%"
+        elif kind == "pp_diff":
+            diff_pp = Decimal(str(v2)) - Decimal(str(v1))
+            prefix = ann.get("label", f"{ann['from']} → {ann['to']}")
+            text = f"{prefix}  {_bridge_number(diff_pp, signed=True)} pp"
+        elif kind == "bracket":
+            span_vals = [_val_at(idx) for idx in range(i1, i2 + 1)]
+            agg = ann.get("agg", "sum")
+            agg_val = sum(span_vals) if agg == "sum" else (sum(span_vals) / len(span_vals))
+            val_str = c.fmt(agg_val, unit=data.get("unit", ""))
+            text = f"{ann['label']}  {val_str}"
         else:
             change = Decimal(str(v2)) - Decimal(str(v1))
             prefix = ann.get("label", f"{ann['from']} → {ann['to']}")
@@ -1087,15 +1251,21 @@ def _draw_category_annotations(c, key, data, cats, values):
         tw = measure_text(text, **style)
         if tw > c.width:
             raise TemplateInputError(f"chart annotation {text!r} exceeds plot width; widen chart or shorten label")
-        x1 = c.left + (i1 + .5) * step
-        x2 = c.left + (i2 + .5) * step
+        if x_positions is not None:
+            x1, x2 = x_positions[i1], x_positions[i2]
+        else:
+            x1 = c.left + (i1 + .5) * step
+            x2 = c.left + (i2 + .5) * step
+        if kind == "bracket":
+            pad_b = (step * .32) if x_positions is None else 12.0
+            x1, x2 = max(c.left, x1 - pad_b), min(c.right, x2 + pad_b)
         mid = min(c.right - tw / 2, max(c.left + tw / 2, (x1 + x2) / 2))
         c.text(text, mid, c.top + c.size, "middle", color=accent)
         ly = c.top + 1.35 * c.size
         c.path([(x1, ly + .4 * c.size), (x1, ly), (x2, ly), (x2, ly + .4 * c.size)], accent, width=1.8)
-        # Small arrowhead on target side
-        ah = c.size * .28
-        c.path([(x2 - ah, ly + .4 * c.size - ah), (x2, ly + .4 * c.size), (x2 + ah, ly + .4 * c.size - ah)], accent, width=1.8)
+        if kind != "bracket":
+            ah = c.size * .28
+            c.path([(x2 - ah, ly + .4 * c.size - ah), (x2, ly + .4 * c.size), (x2 + ah, ly + .4 * c.size - ah)], accent, width=1.8)
         c.top += 2.25 * c.size
     c.height = c.bottom - c.top
     if c.height < c.size * 3:
@@ -1122,13 +1292,28 @@ def _category(c, key, data, options):
             radius = min(c.width * .34, c.height * .46)
             cx, cy = c.left + radius, c.top + c.height / 2
             angle = -math.pi / 2
+            lcontent = options.get("label_content", "both")
             for i, value in enumerate(values[0]):
                 end = angle + math.tau * value / total
                 if value:
                     _sector(c, cx, cy, radius, radius * .62 if key == "doughnut" else 0, angle, end, palette[i % 6])
                 angle = end
                 c.rect(c.left + c.width * .58, c.top + i * c.size * 1.7, c.size * .6, c.size * .6, palette[i % 6])
-                c.text(f"{cats[i]}  {value:g} ({value / total:.1%})", c.left + c.width * .58 + c.size, c.top + i * c.size * 1.7 + c.size * .7)
+                if lcontent == "percent":
+                    lbl_txt = f"{cats[i]}  {value / total:.1%}"
+                elif lcontent == "value":
+                    lbl_txt = f"{cats[i]}  {c.fmt(value)}"
+                else:
+                    lbl_txt = f"{cats[i]}  {value:g} ({value / total:.1%})"
+                c.text(lbl_txt, c.left + c.width * .58 + c.size, c.top + i * c.size * 1.7 + c.size * .7)
+            if key == "doughnut" and (options.get("center_label") or options.get("show_totals")):
+                clbl = options.get("center_label")
+                if not clbl or clbl == "auto":
+                    clbl = c.fmt(total, unit=data.get("unit", ""))
+                node = c.add("text", {"x": cx, "y": cy + c.size * .35, "text-anchor": "middle",
+                                      "font-size": c.size + 3, "font-family": c.style["font_family"],
+                                      "font-weight": "700", "fill": c.colors[0]})
+                node.text = str(clbl)
             if n * c.size * 1.7 > c.height:
                 raise TemplateInputError("pie legend exceeds chart height")
             return
@@ -1219,105 +1404,218 @@ def _category(c, key, data, options):
     horizontal = key in {"bar", "ordered-bar", "paired-bar", "diverging-bar", "diverging-stacked-bar", "population-pyramid", "spine", "proportional-stacked-bar"}
     lines = key in {"line", "slope", "bump", "area", "surplus-deficit-filled-line", "streamgraph", "frequency-polygons", "seismogram"}
     if key == "marimekko":
-        widths = [sum(row[i] for row in values) for i in range(n)]; total = sum(widths); pos = c.left
+        from text_measure import measure_text
+        widths = [sum(row[i] for row in values) for i in range(n)]; total = sum(widths)
+        # Precompute exact column centers for think-cell annotations on Marimekko
+        pos_tmp = c.left
+        col_centers = []
+        for width in widths:
+            w = c.width * width / total
+            col_centers.append(pos_tmp + w / 2)
+            pos_tmp += w
+        if data.get("annotations"):
+            _draw_category_annotations(c, key, data, cats, values, x_positions=col_centers)
+        show_tot = bool(options.get("show_totals") or options.get("show_values"))
+        if show_tot:
+            c.top += c.size * 1.6
+            c.height = c.bottom - c.top
+        pos = c.left
+        m_style = dict(size=max(12, c.size - 1), family=c.style["font_family"], weight="700")
+        lcontent = options.get("label_content", "both" if options.get("show_values") else "value")
         for i, width in enumerate(widths):
             w = c.width * width / total; y = c.bottom
             for j, row in enumerate(values):
-                h = c.height * row[i] / width; c.rect(pos, y-h, w, h, palette[j % 6]); y -= h
-            c.text(cats[i], pos+w/2, c.bottom+c.size, "middle"); pos += w
+                h = c.height * row[i] / width
+                col_fill = palette[j % 6]
+                c.rect(pos, y - h, max(1, w - 1.5), max(1, h - 1.0), col_fill)
+                if options.get("show_values") and h >= c.size * 1.45:
+                    pct = row[i] * 100.0 / width
+                    seg_txt = f"{pct:.0f}%" if lcontent == "percent" else (f"{c.fmt(row[i])} ({pct:.0f}%)" if lcontent == "both" else c.fmt(row[i]))
+                    if measure_text(seg_txt, **m_style) <= w - 8:
+                        tn = c.add("text", {"x": pos + w / 2, "y": y - h / 2 + m_style["size"] * .35, "text-anchor": "middle",
+                                            "font-size": m_style["size"], "font-family": c.style["font_family"],
+                                            "font-weight": "700", "fill": c.contrast(col_fill)})
+                        tn.text = seg_txt
+                if i == n - 1 and c.legend_position == "direct":
+                    c._direct_anchors.append((series[j]["name"], pos + w, y - h / 2, col_fill))
+                y -= h
+            if show_tot:
+                pct_w = width * 100.0 / total
+                top_lbl = f"{c.fmt(width)} ({pct_w:.0f}%)"
+                if measure_text(top_lbl, **m_style) <= w + 12:
+                    c.text(top_lbl, pos + w / 2, c.top - c.size * .35, "middle")
+                else:
+                    c.text(c.fmt(width), pos + w / 2, c.top - c.size * .35, "middle")
+            c.text(cats[i], pos + w / 2, c.bottom + c.size * 1.25, "middle"); pos += w
         c.legend([s["name"] for s in series]); return
-    if key in ANNOTATABLE_CATEGORY and data.get("annotations"):
+    if key in ANNOTATABLE_CATEGORY and data.get("annotations") and not horizontal:
         _draw_category_annotations(c, key, data, cats, values)
-    show_totals = key == "stacked-column-bar" and options.get("show_totals")
-    show_vals = key in {"column", "ordered-column", "paired-column"} and options.get("show_values")
-    if show_totals or show_vals:
+    show_totals = key in {"stacked-column-bar", "proportional-stacked-bar"} and bool(options.get("show_totals"))
+    show_vals = bool(options.get("show_values"))
+    if (show_totals or (show_vals and not horizontal)) and key not in {"area", "streamgraph", "seismogram"}:
         c.top += c.size * 1.4
         c.height = c.bottom - c.top
-    c.axes(lo, hi, horizontal, descending=key=="bump", integer=key=="bump")
-    scale = lambda v: (c.left + (v-lo)/(hi-lo)*c.width) if horizontal else (c.top + (v-lo)/(hi-lo)*c.height if key == "bump" else c.bottom - (v-lo)/(hi-lo)*c.height)
+    if horizontal and (show_vals or show_totals):
+        c.right -= c.size * 3.2
+        c.width = c.right - c.left
+    c.axes(lo, hi, horizontal, descending=key == "bump", integer=key == "bump")
+    scale = lambda v: (c.left + (v - lo) / (hi - lo) * c.width) if horizontal else (c.top + (v - lo) / (hi - lo) * c.height if key == "bump" else c.bottom - (v - lo) / (hi - lo) * c.height)
     step = (c.height if horizontal else c.width) / n
     if n * c.size * 1.25 > (c.height if horizontal else c.width):
         raise TemplateInputError("category label count exceeds chart capacity")
     for i, label in enumerate(cats):
-        if horizontal: c.text(label, c.left-c.size*.5, c.top+step*(i+.5)+c.size*.3, "end")
-        else: c.text(label, c.left+step*(i+.5), c.bottom+c.size*1.3, "middle")
+        if horizontal: c.text(label, c.left - c.size * .5, c.top + step * (i + .5) + c.size * .3, "end")
+        else: c.text(label, c.left + step * (i + .5), c.bottom + c.size * 1.3, "middle")
     if lines:
         accumulated = [0] * n
-        if key == "streamgraph": accumulated = [-sum(row[i] for row in values)/2 for i in range(n)]
+        if key == "streamgraph": accumulated = [-sum(row[i] for row in values) / 2 for i in range(n)]
         for j, row in enumerate(values):
-            coords = [(c.left+step*(i+.5), scale(v+accumulated[i] if stacked else v)) for i, v in enumerate(row)]
+            coords = [(c.left + step * (i + .5), scale(v + accumulated[i] if stacked else v)) for i, v in enumerate(row)]
             if key == "surplus-deficit-filled-line":
-                for i in range(n-1):
-                    a,b=coords[i],coords[i+1];va,vb=row[i],row[i+1];zero=scale(0)
-                    if va*vb<0:
-                        cross=a[0]+(b[0]-a[0])*(-va)/(vb-va)
-                        c.path([a,(cross,zero),(a[0],zero)],(c.positive if va>=0 else c.negative),True,(c.positive if va>=0 else c.negative),0)
-                        c.path([(cross,zero),b,(b[0],zero)],(c.positive if vb>=0 else c.negative),True,(c.positive if vb>=0 else c.negative),0)
-                    else:c.path([a,b,(b[0],zero),(a[0],zero)],(c.positive if va+vb>=0 else c.negative),True,(c.positive if va+vb>=0 else c.negative),0)
-                c.path(coords,palette[0])
+                for i in range(n - 1):
+                    a, b = coords[i], coords[i + 1]; va, vb = row[i], row[i + 1]; zero = scale(0)
+                    if va * vb < 0:
+                        cross = a[0] + (b[0] - a[0]) * (-va) / (vb - va)
+                        c.path([a, (cross, zero), (a[0], zero)], (c.positive if va >= 0 else c.negative), True, (c.positive if va >= 0 else c.negative), 0)
+                        c.path([(cross, zero), b, (b[0], zero)], (c.positive if vb >= 0 else c.negative), True, (c.positive if vb >= 0 else c.negative), 0)
+                    else: c.path([a, b, (b[0], zero), (a[0], zero)], (c.positive if va + vb >= 0 else c.negative), True, (c.positive if va + vb >= 0 else c.negative), 0)
+                c.path(coords, palette[0])
             elif key in {"area", "streamgraph"}:
-                baseline = [(c.left+step*(i+.5), scale(accumulated[i])) for i in reversed(range(n))]
-                c.path(coords+baseline, palette[j%6], True, palette[j%6], 1)
+                baseline = [(c.left + step * (i + .5), scale(accumulated[i])) for i in reversed(range(n))]
+                c.path(coords + baseline, palette[j % 6], True, palette[j % 6], 1)
             elif key == "seismogram":
-                for i, v in enumerate(row): c.line(c.left+step*(i+.5), scale(0), c.left+step*(i+.5), scale(v), palette[j%6], max(1, step*.4))
+                for i, v in enumerate(row): c.line(c.left + step * (i + .5), scale(0), c.left + step * (i + .5), scale(v), palette[j % 6], max(1, step * .4))
             else:
-                c.path(coords, palette[j%6]);
-                for x,y in coords: c.circle(x,y,3,palette[j%6])
-            if stacked: accumulated = [accumulated[i]+row[i] for i in range(n)]
+                c.path(coords, palette[j % 6])
+                for idx_pt, (x, y) in enumerate(coords):
+                    c.circle(x, y, 3.5, palette[j % 6])
+                    if show_vals and key in {"line", "slope", "bump"}:
+                        c.text(c.fmt(row[idx_pt]), x, max(c.top + c.size, y - c.size * .45), "middle", palette[j % 6])
+            if coords and c.legend_position == "direct":
+                c._direct_anchors.append((series[j]["name"], coords[-1][0], coords[-1][1], palette[j % 6]))
+            if stacked: accumulated = [accumulated[i] + row[i] for i in range(n)]
     else:
-        pos, neg = [0]*n, [0]*n
+        from text_measure import measure_text
+        seg_style = dict(size=max(12, c.size - 1), family=c.style["font_family"], weight="700")
+        pos, neg = [0] * n, [0] * n
+        cat_totals = [sum(max(0, row[i]) for row in values) for i in range(n)]
         for j, row in enumerate(values):
             for i, value in enumerate(row):
                 base = (pos[i] if value >= 0 else neg[i]) if stacked else 0
-                start,end = scale(base),scale(base+value)
-                band = step*.7/(1 if stacked else m); offset = step*.15+(0 if stacked else j*band)
+                start, end = scale(base), scale(base + value)
+                band = step * .7 / (1 if stacked else m); offset = step * .15 + (0 if stacked else j * band)
+                bar_col = c.cat_color(cats[i], palette[j % 6]) if (m == 1 and not stacked) else palette[j % 6]
+                if key == "diverging-bar" and not c.highlight_categories:
+                    bar_col = c.positive if value >= 0 else c.negative
                 if key == "lollipop":
-                    c.line(c.left+step*(i+.5),scale(0),c.left+step*(i+.5),end,palette[j%6]); c.circle(c.left+step*(i+.5),end,5,palette[j%6])
-                elif horizontal: c.rect(min(start,end),c.top+i*step+offset,abs(end-start),band,palette[j%6])
-                else:
-                    bx = c.left+i*step+offset
-                    c.rect(bx,min(start,end),band,abs(end-start),palette[j%6])
+                    cx_l = c.left + step * (i + .5)
+                    c.line(cx_l, scale(0), cx_l, end, bar_col, 2.2); c.circle(cx_l, end, 5.5, bar_col)
                     if show_vals:
-                        c.text(_bridge_number(Decimal(str(value))), bx + band / 2, min(start, end) - c.size * .35, "middle")
-                if value >= 0: pos[i]+=value
-                else: neg[i]+=value
+                        c.text(c.fmt(value), cx_l, end - c.size * .55, "middle")
+                elif horizontal:
+                    rx, ry, rw, rh = min(start, end), c.top + i * step + offset, abs(end - start), band
+                    c.rect(rx, ry, rw, rh, bar_col)
+                    if show_vals:
+                        if stacked:
+                            lbl = f"{value:.0f}%" if key == "proportional-stacked-bar" else c.fmt(value)
+                            if rw >= measure_text(lbl, **seg_style) + 8 and rh >= seg_style["size"] * 1.1:
+                                tn = c.add("text", {"x": rx + rw / 2, "y": ry + rh / 2 + seg_style["size"] * .35, "text-anchor": "middle",
+                                                    "font-size": seg_style["size"], "font-family": c.style["font_family"],
+                                                    "font-weight": "700", "fill": c.contrast(bar_col)})
+                                tn.text = lbl
+                        else:
+                            v_txt = c.fmt(value, signed=(key == "diverging-bar"))
+                            if value >= 0:
+                                c.text(v_txt, rx + rw + 6, ry + rh / 2 + c.size * .35, "start")
+                            else:
+                                c.text(v_txt, max(c.left + 4, rx - 6), ry + rh / 2 + c.size * .35, "end")
+                else:
+                    bx = c.left + i * step + offset
+                    by, bh = min(start, end), abs(end - start)
+                    c.rect(bx, by, band, bh, bar_col)
+                    if stacked and i == n - 1 and c.legend_position == "direct":
+                        c._direct_anchors.append((series[j]["name"], bx + band, by + bh / 2, bar_col))
+                    if show_vals:
+                        if stacked:
+                            pct = (value * 100.0 / cat_totals[i]) if cat_totals[i] > 0 else 0
+                            lcont = options.get("label_content", "value")
+                            lbl = f"{pct:.0f}%" if lcont == "percent" else (f"{c.fmt(value)} ({pct:.0f}%)" if lcont == "both" else c.fmt(value))
+                            if bh >= seg_style["size"] * 1.35 and measure_text(lbl, **seg_style) <= band - 6:
+                                tn = c.add("text", {"x": bx + band / 2, "y": by + bh / 2 + seg_style["size"] * .35, "text-anchor": "middle",
+                                                    "font-size": seg_style["size"], "font-family": c.style["font_family"],
+                                                    "font-weight": "700", "fill": c.contrast(bar_col)})
+                                tn.text = lbl
+                        else:
+                            c.text(c.fmt(value) if options.get("number_format") else _bridge_number(Decimal(str(value))),
+                                   bx + band / 2, by - c.size * .35, "middle")
+                if value >= 0: pos[i] += value
+                else: neg[i] += value
         if show_totals:
             for i in range(n):
                 top_val = pos[i]
-                c.text(_bridge_number(Decimal(str(top_val))), c.left + (i + .5) * step, scale(top_val) - c.size * .35, "middle")
+                t_txt = c.fmt(top_val) if options.get("number_format") else _bridge_number(Decimal(str(top_val)))
+                if horizontal:
+                    c.text(t_txt, scale(top_val) + 6, c.top + (i + .5) * step + c.size * .35, "start")
+                else:
+                    c.text(t_txt, c.left + (i + .5) * step, scale(top_val) - c.size * .35, "middle")
+    if data.get("reference_lines"):
+        from presentation_chart_thinkcell import draw_reference_lines, validate_and_compute_reference_lines
+        rls = validate_and_compute_reference_lines(key, "category", data)
+        draw_reference_lines(c, rls, horizontal=horizontal, lo=lo, hi=hi, scale_v=scale, step=step)
     c.legend([s["name"] for s in series])
 
 
 def _xy(c, key, data):
     series = data["series"]; points = [p for s in series for p in s["points"]]
-    xmin,xmax = _extent([p[0] for p in points],False); ymin,ymax = _extent([p[1] for p in points],False)
-    pad=min(c.width,c.height)*.08 if key=="bubble" else 4
-    xextra=(xmax-xmin)*pad/(c.width-2*pad);yextra=(ymax-ymin)*pad/(c.height-2*pad)
-    xmin,xmax=xmin-xextra,xmax+xextra;ymin,ymax=ymin-yextra,ymax+yextra
-    strips=key in {"dot-strip-plot","barcode-plot","beeswarm"}
-    if strips:c.axes(xmin,xmax,True)
-    else:c.axes(ymin,ymax)
-    xx=lambda v:c.left+(v-xmin)/(xmax-xmin)*c.width
-    yy=lambda v:c.bottom-(v-ymin)/(ymax-ymin)*c.height
-    maximum=max((p[2] for p in points if len(p)>2),default=1)
-    for j,s in enumerate(series):
-        coords=[]; occupied=[]
+    xmin, xmax = _extent([p[0] for p in points], False); ymin, ymax = _extent([p[1] for p in points], False)
+    pad = min(c.width, c.height) * .08 if key == "bubble" else 4
+    xextra = (xmax - xmin) * pad / (c.width - 2 * pad); yextra = (ymax - ymin) * pad / (c.height - 2 * pad)
+    xmin, xmax = xmin - xextra, xmax + xextra; ymin, ymax = ymin - yextra, ymax + yextra
+    strips = key in {"dot-strip-plot", "barcode-plot", "beeswarm"}
+    if strips: c.axes(xmin, xmax, True)
+    else: c.axes(ymin, ymax)
+    xx = lambda v: c.left + (v - xmin) / (xmax - xmin) * c.width
+    yy = lambda v: c.bottom - (v - ymin) / (ymax - ymin) * c.height
+    maximum = max((p[2] for p in points if len(p) > 2), default=1)
+    pt_labels = data.get("point_labels") or []
+    pt_cursor = 0
+    for j, s in enumerate(series):
+        coords = []; occupied = []
         for p in s["points"]:
-            x,y=xx(p[0]),yy(p[1])
-            if key in {"dot-strip-plot","barcode-plot","beeswarm"}:
-                y=c.top+(j+.5)*c.height/len(series)
-                if key=="beeswarm":
-                    for delta in [0]+[v for i in range(1,101) for v in (i*8,-i*8)]:
-                        if all((x-a)**2+(y+delta-b)**2>=64 for a,b in occupied):
-                            y+=delta; break
-                    if not c.top<=y<=c.bottom: raise TemplateInputError("beeswarm requires a larger plot or fewer samples")
-                occupied.append((x,y))
-            coords.append((x,y))
-            if key=="barcode-plot": c.line(x,y-12,x,y+12,c.colors[j%6])
-            else: c.circle(x,y, min(c.width,c.height)*.08*math.sqrt(p[2]/maximum) if key=="bubble" else 4,c.colors[j%6])
-        if key=="connected-scatterplot": c.path(coords,c.colors[j%6])
+            x, y = xx(p[0]), yy(p[1])
+            if key in {"dot-strip-plot", "barcode-plot", "beeswarm"}:
+                y = c.top + (j + .5) * c.height / len(series)
+                if key == "beeswarm":
+                    for delta in [0] + [v for i in range(1, 101) for v in (i * 8, -i * 8)]:
+                        if all((x - a) ** 2 + (y + delta - b) ** 2 >= 64 for a, b in occupied):
+                            y += delta; break
+                    if not c.top <= y <= c.bottom: raise TemplateInputError("beeswarm requires a larger plot or fewer samples")
+                occupied.append((x, y))
+            coords.append((x, y))
+            rad = min(c.width, c.height) * .08 * math.sqrt(p[2] / maximum) if key == "bubble" else 4.5
+            if key == "barcode-plot": c.line(x, y - 12, x, y + 12, c.colors[j % 6])
+            else: c.circle(x, y, rad, c.colors[j % 6])
+            if not strips and pt_cursor < len(pt_labels):
+                lbl_y = max(c.top + c.size, y - rad - 4)
+                node = c.add("text", {"x": x, "y": lbl_y, "text-anchor": "middle",
+                                      "font-size": max(12, c.size - 1), "font-family": c.style["font_family"],
+                                      "font-weight": "600", "fill": c.text_color})
+                node.text = str(pt_labels[pt_cursor])
+            elif not strips and c.options.get("show_values"):
+                lbl_y = max(c.top + c.size, y - rad - 4)
+                val_txt = c.fmt(p[2]) if (key == "bubble" and len(p) > 2) else f"({c.fmt(p[0])},{c.fmt(p[1])})"
+                node = c.add("text", {"x": x, "y": lbl_y, "text-anchor": "middle",
+                                      "font-size": max(12, c.size - 1), "font-family": c.style["font_family"],
+                                      "fill": c.text_color})
+                node.text = val_txt
+            pt_cursor += 1
+        if key == "connected-scatterplot": c.path(coords, c.colors[j % 6])
     if not strips:
-        for i in range(5): c.text(f"{xmin+(xmax-xmin)*i/4:.3g}",c.left+c.width*i/4,c.bottom+c.size*1.3,"middle")
+        for i in range(5): c.text(f"{xmin + (xmax - xmin) * i / 4:.3g}", c.left + c.width * i / 4, c.bottom + c.size * 1.3, "middle")
+        if data.get("reference_lines"):
+            from presentation_chart_thinkcell import draw_reference_lines, validate_and_compute_reference_lines
+            rls = validate_and_compute_reference_lines(key, "xy", data)
+            draw_reference_lines(c, rls, horizontal=False, lo=ymin, hi=ymax, scale_v=yy, scale_x=xx, x_bounds=(xmin, xmax))
     c.legend([s["name"] for s in series])
 
 
@@ -1376,23 +1674,42 @@ def _samples(c,key,data,options):
         c.legend([s["name"] for s in series])
 
 
-def _ranges(c,key,data):
-    rows=data["ranges"]; lo,hi=_extent([v for r in rows for v in r.values()]); horizontal=key in {"dot-plot","bullet"}; c.axes(lo,hi,horizontal)
-    xx=lambda v:c.left+(v-lo)/(hi-lo)*c.width; yy=lambda v:c.bottom-(v-lo)/(hi-lo)*c.height
-    if key=="fan-chart":
-        step=c.width/max(1,len(rows)-1)
-        fan_x=lambda i:c.left+c.width/2 if len(rows)==1 else c.left+i*step
-        pts=[(fan_x(i),yy(r["high"])) for i,r in enumerate(rows)]+[(fan_x(i),yy(r["low"])) for i,r in reversed(list(enumerate(rows)))]; c.path(pts,c.colors[3],True,c.colors[3]); c.path([(fan_x(i),yy(r["value"])) for i,r in enumerate(rows)],c.colors[1])
-    for i,(label,r) in enumerate(zip(data["categories"],rows)):
-        x=c.left+c.width*(i+.5)/len(rows); y=c.top+c.height*(i+.5)/len(rows)
-        if key=="dot-plot":c.line(xx(r["low"]),y,xx(r["high"]),y,c.colors[3],5);c.circle(xx(r["value"]),y,5,c.colors[1])
-        elif key=="bullet":
-            c.rect(xx(r["low"]),y-15,xx(r["high"])-xx(r["low"]),30,c.colors[3]);c.rect(xx(min(0,r["value"])),y-6,abs(xx(r["value"])-xx(0)),12,c.colors[1])
-            if "target" in r:c.line(xx(r["target"]),y-20,xx(r["target"]),y+20,c.colors[0],3)
-        elif key=="candlestick":
-            color=c.positive if r["close"]>=r["open"] else c.negative;c.line(x,yy(r["low"]),x,yy(r["high"]),color,2);c.rect(x-c.width/len(rows)*.15,min(yy(r["open"]),yy(r["close"])),c.width/len(rows)*.3,max(1,abs(yy(r["open"])-yy(r["close"]))),color)
-        if horizontal:c.text(label,c.left-c.size*.5,y+c.size*.3,"end")
-        else:c.text(label,fan_x(i) if key=="fan-chart" else x,c.bottom+c.size*1.3,"middle")
+def _ranges(c, key, data):
+    rows = data["ranges"]; lo, hi = _extent([v for r in rows for v in r.values()]); horizontal = key in {"dot-plot", "bullet"}
+    if horizontal and c.options.get("show_values"):
+        c.right -= c.size * 5.2
+        c.width = c.right - c.left
+    c.axes(lo, hi, horizontal)
+    xx = lambda v: c.left + (v - lo) / (hi - lo) * c.width; yy = lambda v: c.bottom - (v - lo) / (hi - lo) * c.height
+    if key == "fan-chart":
+        step = c.width / max(1, len(rows) - 1)
+        fan_x = lambda i: c.left + c.width / 2 if len(rows) == 1 else c.left + i * step
+        pts = [(fan_x(i), yy(r["high"])) for i, r in enumerate(rows)] + [(fan_x(i), yy(r["low"])) for i, r in reversed(list(enumerate(rows)))]; c.path(pts, c.colors[3], True, c.colors[3]); c.path([(fan_x(i), yy(r["value"])) for i, r in enumerate(rows)], c.colors[1])
+    for i, (label, r) in enumerate(zip(data["categories"], rows)):
+        x = c.left + c.width * (i + .5) / len(rows); y = c.top + c.height * (i + .5) / len(rows)
+        if key == "dot-plot":
+            c.line(xx(r["low"]), y, xx(r["high"]), y, c.colors[3], 5); c.circle(xx(r["value"]), y, 5, c.colors[1])
+        elif key == "bullet":
+            c.rect(xx(r["low"]), y - 15, xx(r["high"]) - xx(r["low"]), 30, c.colors[3]); c.rect(xx(min(0, r["value"])), y - 6, abs(xx(r["value"]) - xx(0)), 12, c.colors[1])
+            if "target" in r: c.line(xx(r["target"]), y - 20, xx(r["target"]), y + 20, c.colors[0], 3)
+        elif key == "candlestick":
+            color = c.positive if r["close"] >= r["open"] else c.negative; c.line(x, yy(r["low"]), x, yy(r["high"]), color, 2); c.rect(x - c.width / len(rows) * .15, min(yy(r["open"]), yy(r["close"])), c.width / len(rows) * .3, max(1, abs(yy(r["open"]) - yy(r["close"]))), color)
+        if horizontal:
+            c.text(label, c.left - c.size * .5, y + c.size * .3, "end")
+            if c.options.get("show_values"):
+                val_s = c.fmt(r["value"])
+                if "target" in r:
+                    diff = r["value"] - r["target"]
+                    val_s = f"{val_s} ({c.fmt(diff, signed=True)})"
+                node = c.add("text", {"x": c.right + 8, "y": y + c.size * .3, "text-anchor": "start",
+                                      "font-size": max(12, c.size - 1), "font-family": c.style["font_family"],
+                                      "font-weight": "700", "fill": c.text_color})
+                node.text = val_s
+        else: c.text(label, fan_x(i) if key == "fan-chart" else x, c.bottom + c.size * 1.3, "middle")
+    if data.get("reference_lines"):
+        from presentation_chart_thinkcell import draw_reference_lines, validate_and_compute_reference_lines
+        rls = validate_and_compute_reference_lines(key, "ranges", data)
+        draw_reference_lines(c, rls, horizontal=horizontal, lo=lo, hi=hi, scale_v=xx if horizontal else yy)
 
 
 def _matrix(c,data):
@@ -1514,23 +1831,27 @@ def _graph(c,key,data,options):
         x,y=positions[node["id"]];c.circle(x,y,9,c.colors[i%6]);c.text(node["label"],x,y-c.size,"middle")
 
 
-def render_chart_asset(renderer,item):
-    key=_id(item.get("asset"));data,options=_validate(key,item.get("data"),item.get("options",{}))
-    extras=set(item)-{"id","type","asset","data","options","frame","metadata","source_ref","content_ref","relation_ref","role","opacity"}
-    if extras:raise TemplateInputError(f"chart asset does not accept raw style or geometry fields: {sorted(extras)}")
-    c=_Canvas(renderer,item);family=_family(key)
-    if family=="category":_category(c,key,data,options)
-    elif family=="xy":_xy(c,key,data)
-    elif family=="samples":_samples(c,key,data,options)
-    elif family=="ranges":_ranges(c,key,data)
-    elif family=="matrix":_matrix(c,data)
-    elif family=="timeline":_timeline(c,key,data)
-    elif family=="hierarchy":_hierarchy(c,key,data)
-    elif family=="graph":_graph(c,key,data,options)
-    elif family=="geography":_geography(c,key,data)
-    elif family=="field":_field(c,key,data)
-    elif family=="sets":_sets(c,data)
-    elif family=="voronoi":_voronoi(c,data)
+def render_chart_asset(renderer, item):
+    key = _id(item.get("asset")); data, options = _validate(key, item.get("data"), item.get("options", {}))
+    extras = set(item) - {"id", "type", "asset", "data", "options", "frame", "metadata", "source_ref", "content_ref", "relation_ref", "role", "opacity"}
+    if extras: raise TemplateInputError(f"chart asset does not accept raw style or geometry fields: {sorted(extras)}")
+    c = _Canvas(renderer, item); family = _family(key)
+    if family in {"category", "xy", "ranges", "samples"} and data.get("formulas"):
+        from presentation_chart_thinkcell import draw_formula_strip, validate_and_compute_formulas
+        draw_formula_strip(c, validate_and_compute_formulas(key, family, data))
+    if family == "category": _category(c, key, data, options)
+    elif family == "xy": _xy(c, key, data)
+    elif family == "samples": _samples(c, key, data, options)
+    elif family == "ranges": _ranges(c, key, data)
+    elif family == "matrix": _matrix(c, data)
+    elif family == "timeline": _timeline(c, key, data)
+    elif family == "hierarchy": _hierarchy(c, key, data)
+    elif family == "graph": _graph(c, key, data, options)
+    elif family == "geography": _geography(c, key, data)
+    elif family == "field": _field(c, key, data)
+    elif family == "sets": _sets(c, data)
+    elif family == "voronoi": _voronoi(c, data)
+    c.draw_axis_labels()
     if c.title:
         from presentation_chart_chrome import chart_chrome, render_chrome
         render_chrome(c.node, chart_chrome((c.x, c.y, c.w, c.h), c.title, [], c.style), c.colors)
