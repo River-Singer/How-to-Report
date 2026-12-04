@@ -96,8 +96,8 @@ REFERENCES = {"metadata", "source_ref", "content_ref", "relation_ref"}
 def _size_leaf(node, *, nested=False):
     """Apply one size contract to both flat blocks and nested layout leaves."""
     bid, element = node.get("id"), node.get("element")
-    if not isinstance(element, dict) or not isinstance(element.get("type"), str) or element["type"] not in {"text", "component", "image", "chart", "shape"}:
-        raise TemplateInputError(f"{bid}: require normal text/component/image/chart/shape element")
+    if not isinstance(element, dict) or not isinstance(element.get("type"), str) or element["type"] not in {"text", "component", "image", "chart", "shape", "canvas_svg"}:
+        raise TemplateInputError(f"{bid}: require normal text/component/image/chart/shape/canvas_svg element")
     if set(element) & {"id", "frame", "x", "y", "width", "height", "computed_layout_metrics"}:
         raise TemplateInputError(f"{bid}: geometry and computed metrics are engine-owned")
     if "aspect_ratio" in node:
@@ -132,8 +132,8 @@ def _block_tree(block):
     if ("element" in block) == ("layout" in block):
         raise TemplateInputError(f"{bid}: block requires exactly one of element or layout")
     if {"max_width", "min_width", "min_height"} & block.keys() and ("element" not in block or not isinstance(block["element"], dict)
-                                 or block["element"].get("type") not in ("chart", "component", "image")):
-        raise TemplateInputError(f"{bid}: width/height limits on blocks require an image, chart or component")
+                                 or block["element"].get("type") not in ("chart", "component", "image", "canvas_svg")):
+        raise TemplateInputError(f"{bid}: width/height limits on blocks require an image, chart, component or canvas_svg")
     if "element" in block:
         node = {**block, "type": "leaf"}
     else:

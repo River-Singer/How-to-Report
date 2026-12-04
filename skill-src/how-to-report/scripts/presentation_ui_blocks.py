@@ -1,0 +1,1140 @@
+"""Curated mid-level Storybook UI blocks DSL lowered to presentation_layout.py trees.
+
+Covers the 3 highest-frequency enterprise reporting scenarios plus universal slide skeleton:
+- Skeleton (5): slide_header, source_footer, callout_banner, badge_row, kpi_strip
+- Budget & Proposal (5): budget_bridge, evidence_table, compare_columns, decision_matrix, risk_mitigation_rows
+- Activity & Project Progress (5): stage_table_with_rules, numbered_list, icon_step_flow, calendar_gantt, milestone_band
+- Architecture & Design Review (4): layer_stack, hub_spoke, input_platform_output, annotated_figure
+
+Every block compiles deterministically to pure geometry-free presentation_layout.py
+nodes, preserving full text measurement, automatic reflow, live fact references, and
+active Theme Pack / palette color inheritance while cutting typical single-slide JSON
+from ~550 lines down to ~35-55 lines.
+"""
+from __future__ import annotations
+
+import copy
+import re
+
+from presentation_palette import label_ink
+from report_ppt import TemplateInputError
+
+VERSION = "0.1"
+ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.:-]*$")
+
+CONTACT_SHEETS = {
+    "skeleton": {
+        "id": "sheet-01-skeleton",
+        "title": "01 · 通用视觉骨架（5 项）",
+        "path": "assets/design-system/contact-sheets/01-skeleton-blocks.png",
+        "blocks": ["slide_header", "source_footer", "callout_banner", "badge_row", "kpi_strip"],
+    },
+    "budget": {
+        "id": "sheet-02-budget-proposal",
+        "title": "02 · 立项 / 预算汇报（5 项）",
+        "path": "assets/design-system/contact-sheets/02-budget-proposal-blocks.png",
+        "blocks": ["budget_bridge", "evidence_table", "compare_columns", "decision_matrix", "risk_mitigation_rows"],
+    },
+    "activity": {
+        "id": "sheet-03-activity-project",
+        "title": "03 · 活动 / 项目推进（5 项）",
+        "path": "assets/design-system/contact-sheets/03-activity-project-blocks.png",
+        "blocks": ["stage_table_with_rules", "numbered_list", "icon_step_flow", "calendar_gantt", "milestone_band"],
+    },
+    "architecture": {
+        "id": "sheet-04-architecture-review",
+        "title": "04 · 方案 / 架构评审（4 项）",
+        "path": "assets/design-system/contact-sheets/04-architecture-review-blocks.png",
+        "blocks": ["layer_stack", "hub_spoke", "input_platform_output", "annotated_figure"],
+    },
+}
+
+
+def _safe_id(value, where):
+    if not isinstance(value, str) or not ID_RE.match(value):
+        raise TemplateInputError(f"{where}: expected stable SVG-compatible ID, got {value!r}")
+    return value
+
+
+def _accent_colors(tokens):
+    if isinstance(tokens, dict):
+        cat = tokens.get("color", {}).get("palette", {}).get("categorical")
+        if isinstance(cat, list) and cat:
+            return list(cat)
+        slots = tokens.get("theme", {}).get("slots", {})
+        found = [slots.get(f"accent{i}") for i in range(1, 7) if slots.get(f"accent{i}")]
+        if found:
+            return found
+    return ["#333F48", "#0077C8", "#A6BBC8", "#FFC72C", "#CB333B", "#84BD00"]
+
+
+def _resolve_hex(color_token, tokens):
+    if isinstance(color_token, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", color_token):
+        return color_token
+    if isinstance(tokens, dict):
+        from presentation_palette import palette_color
+        c = palette_color(tokens, color_token)
+        if c:
+            return c
+        role = tokens.get("color", {}).get("roles", {}).get(color_token, color_token)
+        slot = tokens.get("theme", {}).get("slots", {}).get(role)
+        if isinstance(slot, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", slot):
+            return slot
+    return "#333F48"
+
+
+def _text_leaf(node_id, text_or_runs, *, role="body", style=None, highlight=None, highlight_color="secondary", **extra):
+    el = {"type": "text", "role": role}
+    if isinstance(text_or_runs, list) and text_or_runs and isinstance(text_or_runs[0], dict) and "text" in text_or_runs[0]:
+        el["runs"] = copy.deepcopy(text_or_runs)
+    elif highlight and isinstance(text_or_runs, str) and highlight in text_or_runs:
+        before, sep, after = text_or_runs.partition(highlight)
+        runs = []
+        if before:
+            runs.append({"text": before})
+        runs.append({"text": sep, "color": highlight_color, "weight": 700})
+        if after:
+            runs.append({"text": after})
+        el["runs"] = runs
+    else:
+        el["text"] = copy.deepcopy(text_or_runs)
+    if style:
+        el["style"] = copy.deepcopy(style)
+    return {"id": node_id, "type": "leaf", "element": el, **extra}
+
+
+def _col(node_id, children, *, gap=12, **extra):
+    return {"id": node_id, "type": "column", "gap": gap, "children": children, **extra}
+
+
+def _grid(node_id, children, weights, *, gap=20, column_gap=None, row_gap=None, **extra):
+    node = {
+        "id": node_id, "type": "grid",
+        "columns": [{"fr": float(w)} if not isinstance(w, dict) else copy.deepcopy(w) for w in weights],
+        "children": children,
+        **extra,
+    }
+    if column_gap is not None or row_gap is not None:
+        if column_gap is not None:
+            node["column_gap"] = column_gap
+        if row_gap is not None:
+            node["row_gap"] = row_gap
+    else:
+        node["gap"] = gap
+    return node
+
+
+def _rule_leaf(node_id, height=2, fill="primary"):
+    return {"id": node_id, "type": "leaf", "height": height,
+            "element": {"type": "shape", "shape": "rect", "fill": fill, "stroke": "none"}}
+
+
+def _copy_refs(spec, target):
+    for key in ("metadata", "source_ref", "content_ref", "relation_ref",
+                "width", "height", "min_width", "max_width", "min_height", "max_height",
+                "basis", "grow", "shrink", "align_self", "justify_self", "column_span", "margin"):
+        if key in spec:
+            target[key] = copy.deepcopy(spec[key])
+    return target
+
+
+# ============================================================================
+# 19 Curated Block Compilers
+# ============================================================================
+
+def _page_on_dark(tokens):
+    return isinstance(tokens, dict) and bool(tokens.get("_page_on_dark"))
+
+
+def _b_slide_header(bid, spec, tokens):
+    on_dark = _page_on_dark(tokens)
+    children = []
+    if spec.get("kicker"):
+        kicker_color = spec.get("kicker_color", "#E2EEFF" if on_dark else "secondary")
+        children.append(_text_leaf(
+            f"{bid}--kicker", spec["kicker"], role="body",
+            style={"color": kicker_color, "weight": 700},
+        ))
+    title_style = {"weight": 700}
+    if "font_size" in spec:
+        title_style["font_size"] = spec["font_size"]
+    if "title_color" in spec:
+        title_style["color"] = spec["title_color"]
+    elif on_dark:
+        title_style["color"] = "#FFFFFF"
+    else:
+        title_style["color"] = "primary"
+    default_hi = "#FFE066" if on_dark else "secondary"
+    children.append(_text_leaf(
+        f"{bid}--title", spec["title"], role="title",
+        style=title_style,
+        highlight=spec.get("highlight"),
+        highlight_color=spec.get("highlight_color", default_hi),
+    ))
+    if spec.get("subtitle"):
+        sub_color = spec.get("subtitle_color", "#E6ECF5" if on_dark else "muted")
+        children.append(_text_leaf(f"{bid}--subtitle", spec["subtitle"], role="body", style={"color": sub_color}))
+    if spec.get("rule", True):
+        default_rule = "#FFFFFF" if on_dark else "primary"
+        children.append(_rule_leaf(f"{bid}--rule", height=spec.get("rule_height", 2), fill=spec.get("rule_color", default_rule)))
+    return _col(bid, children, gap=spec.get("gap", 12))
+
+
+def _b_source_footer(bid, spec, tokens):
+    default_color = "#DCE6F5" if _page_on_dark(tokens) else "muted"
+    left = _text_leaf(f"{bid}--text", spec["text"], role="caption", style={"color": spec.get("color", default_color)})
+    if spec.get("right_text"):
+        right = _text_leaf(f"{bid}--right", spec["right_text"], role="caption",
+                           style={"color": spec.get("color", default_color), "align": "right"})
+        return _grid(bid, [left, right], [4, 1], column_gap=16, row_gap=0)
+    left["id"] = bid
+    return left
+
+
+def _b_callout_banner(bid, spec, tokens):
+    children = []
+    if spec.get("label"):
+        children.append(_text_leaf(
+            f"{bid}--label", spec["label"], role="bodyStrong",
+            style={"color": spec.get("accent_color", "secondary")},
+        ))
+    children.append(_text_leaf(
+        f"{bid}--body", spec["text"], role=spec.get("role", "body"),
+        highlight=spec.get("highlight"),
+        highlight_color=spec.get("accent_color", "secondary"),
+    ))
+    return _col(
+        bid, children, gap=6,
+        padding=spec.get("padding", [20, 14, 18, 14]),
+        surface={
+            "fill": spec.get("fill", "accentSurface"),
+            "accent": {
+                "kind": spec.get("accent_kind", "rail"),
+                "color": spec.get("accent_color", "secondary"),
+                "thickness": spec.get("accent_thickness", 4),
+                "gap": 12,
+            },
+        },
+    )
+
+
+def _b_badge_row(bid, spec, tokens):
+    children = []
+    if spec.get("heading"):
+        children.append(_text_leaf(f"{bid}--heading", spec["heading"], role="heading"))
+    if "groups" in spec:
+        groups = spec["groups"]
+        if isinstance(groups, dict):
+            groups = [{"label": k, "items": v} if isinstance(v, list) else {"label": k, "text": str(v)}
+                      for k, v in groups.items()]
+        if not isinstance(groups, list) or not groups:
+            raise TemplateInputError(f"{bid}: badge_row.groups must be a nonempty array or mapping")
+        sep = spec.get("separator", "  ·  ")
+        cells = []
+        for idx, grp in enumerate(groups):
+            label = grp.get("label", "")
+            items_val = grp.get("items")
+            body = sep.join(items_val) if isinstance(items_val, list) else grp.get("text", "")
+            runs = []
+            if label:
+                runs.append({"text": f"{label}　", "weight": 700, "color": grp.get("color", "secondary")})
+            if body:
+                runs.append({"text": body})
+            cells.append(_text_leaf(f"{bid}--g{idx+1}", runs or [{"text": ""}], role="body"))
+        cols = spec.get("columns") or len(cells)
+        children.append(_grid(f"{bid}--grid", cells, [1] * min(cols, len(cells)),
+                              column_gap=spec.get("column_gap", 25), row_gap=10))
+    elif "badges" in spec:
+        badges = spec["badges"]
+        if not isinstance(badges, list) or not badges:
+            raise TemplateInputError(f"{bid}: badge_row.badges must be a nonempty array")
+        cells = []
+        for idx, badge in enumerate(badges):
+            text = badge["text"] if isinstance(badge, dict) else str(badge)
+            fill = badge.get("fill", "accentSurface") if isinstance(badge, dict) else "accentSurface"
+            fg = label_ink(_resolve_hex(fill, tokens))
+            cells.append(_col(
+                f"{bid}--b{idx+1}",
+                [_text_leaf(f"{bid}--b{idx+1}-t", text, role="labelStrong", style={"color": fg, "align": "center"})],
+                padding=[12, 8, 12, 8],
+                surface={"fill": fill, "stroke": "border", "stroke_width": 1},
+            ))
+        cols = spec.get("columns") or min(len(cells), 4)
+        children.append(_grid(f"{bid}--grid", cells, [1] * cols, column_gap=14, row_gap=10))
+    else:
+        raise TemplateInputError(f"{bid}: badge_row requires 'groups' or 'badges'")
+    extra = {}
+    if spec.get("top_rule", True):
+        extra["padding"] = spec.get("padding", [0, 14, 0, 0])
+        extra["surface"] = {"accent": {"kind": "rule", "color": "border", "thickness": 1, "gap": 10}}
+    return _col(bid, children, gap=spec.get("gap", 10), **extra)
+
+
+def _b_kpi_strip(bid, spec, tokens):
+    items = spec.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 5:
+        raise TemplateInputError(f"{bid}: kpi_strip.items requires 1..5 metric cards")
+    from presentation_palette import contrast_ratio
+    card_fill = spec.get("card_fill", "accentSurface")
+    card_bg_hex = _resolve_hex(card_fill, tokens)
+    any_explicit_hi = any(item.get("highlight") or item.get("accent") for item in items)
+    cards = []
+    for idx, item in enumerate(items):
+        # Black/gray/white structural primary; accent color restrained to explicitly highlighted or first focal card.
+        is_focal = bool(item.get("highlight")) or (not any_explicit_hi and idx == 0)
+        rule_color = item.get("accent") or ("secondary" if is_focal else "primary")
+        val_candidate = item.get("accent") or ("secondary" if item.get("highlight") else "primary")
+        val_hex = _resolve_hex(val_candidate, tokens)
+        val_color = val_candidate if contrast_ratio(val_hex, card_bg_hex) >= 4.2 else "primary"
+        val = item["value"]
+        unit = item.get("unit", "")
+        if isinstance(val, dict) and "ref" in val:
+            display = [val, unit] if unit else val
+        else:
+            display = f"{val}{unit}"
+        parts = [
+            _text_leaf(f"{bid}--k{idx+1}-label", item["label"], role="labelStrong", style={"color": "muted"}),
+            _text_leaf(f"{bid}--k{idx+1}-val", display, role=spec.get("value_role", "metricCompact"),
+                       style={"color": val_color, "weight": 700, "font_size": spec.get("value_size", 32)}),
+        ]
+        if item.get("delta"):
+            delta_color = item.get("delta_color") or ("secondary" if is_focal else "muted")
+            d_hex = _resolve_hex(delta_color, tokens)
+            if contrast_ratio(d_hex, card_bg_hex) < 4.2:
+                delta_color = "primary"
+            parts.append(_text_leaf(f"{bid}--k{idx+1}-delta", item["delta"], role="labelStrong",
+                                    style={"color": delta_color}))
+        if item.get("note"):
+            parts.append(_text_leaf(f"{bid}--k{idx+1}-note", item["note"], role="caption", style={"color": "muted"}))
+        cards.append(_col(
+            f"{bid}--k{idx+1}", parts, gap=6,
+            padding=[14, 16, 14, 14],
+            surface={"fill": card_fill,
+                     "accent": {"kind": "rule", "color": rule_color, "thickness": 3 if not is_focal else 4, "gap": 10}},
+        ))
+    grid = _grid(f"{bid}--cards", cards, [1] * len(cards), column_gap=spec.get("column_gap", 18), row_gap=14)
+    if spec.get("heading"):
+        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), grid], gap=12)
+    grid["id"] = bid
+    return grid
+
+
+def _b_budget_bridge(bid, spec, tokens):
+    steps = spec.get("steps")
+    if not isinstance(steps, list) or len(steps) < 2:
+        raise TemplateInputError(f"{bid}: budget_bridge.steps requires at least 2 waterfall steps")
+    chart_data = {"steps": copy.deepcopy(steps)}
+    if spec.get("unit"):
+        chart_data["unit"] = spec["unit"]
+    if spec.get("period"):
+        chart_data["period"] = spec["period"]
+    if spec.get("comparison"):
+        chart_data["comparison"] = copy.deepcopy(spec["comparison"])
+    chart_el = {"type": "chart", "asset": "chart.waterfall", "data": chart_data}
+    if spec.get("chart_options"):
+        chart_el["options"] = copy.deepcopy(spec["chart_options"])
+    mode = spec.get("layout_mode", "side")
+    chart_leaf = {"id": f"{bid}--chart", "type": "leaf",
+                  "aspect_ratio": spec.get("aspect_ratio", 1.85 if mode == "side" else 2.5),
+                  "element": chart_el}
+    takeaways = spec.get("takeaways", [])
+    note_nodes = []
+    if spec.get("takeaways_heading"):
+        note_nodes.append(_text_leaf(f"{bid}--notes-h", spec["takeaways_heading"], role="heading"))
+    for idx, item in enumerate(takeaways):
+        if isinstance(item, dict):
+            runs = []
+            if item.get("label"):
+                runs.append({"text": f"{item['label']}　", "weight": 700, "color": "secondary"})
+            runs.append({"text": item.get("text", "")})
+            note_nodes.append(_text_leaf(f"{bid}--t{idx+1}", runs, role="body"))
+        else:
+            note_nodes.append(_text_leaf(f"{bid}--t{idx+1}", str(item), role="body"))
+    if note_nodes:
+        notes_col = _col(f"{bid}--notes", note_nodes, gap=10, padding=[16, 14, 14, 14],
+                         surface={"fill": "accentSurface", "accent": {"kind": "rail", "color": "secondary", "thickness": 4, "gap": 12}})
+        body = (_grid(f"{bid}--body", [chart_leaf, notes_col], spec.get("ratios", [1.7, 1]), column_gap=24, row_gap=12)
+                if mode == "side" else _col(f"{bid}--body", [chart_leaf, notes_col], gap=16))
+    else:
+        body = chart_leaf
+    if spec.get("heading"):
+        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), body], gap=12)
+    body["id"] = bid
+    return body
+
+
+def _b_evidence_table(bid, spec, tokens):
+    table_el = {
+        "type": "component", "component": "table",
+        "columns": copy.deepcopy(spec["columns"]),
+        "rows": copy.deepcopy(spec["rows"]),
+    }
+    for opt in ("column_weights", "column_alignments", "column_constraints", "title", "title_variant", "banded", "compact", "font_size"):
+        if opt in spec:
+            table_el[opt] = copy.deepcopy(spec[opt])
+    table_leaf = {"id": f"{bid}--table", "type": "leaf", "sizing": "intrinsic", "element": table_el}
+    notes = spec.get("notes", [])
+    if notes:
+        note_nodes = []
+        if spec.get("notes_heading"):
+            note_nodes.append(_text_leaf(f"{bid}--notes-h", spec["notes_heading"], role="heading"))
+        for idx, n in enumerate(notes):
+            if isinstance(n, dict):
+                runs = [{"text": f"{n['label']}　", "weight": 700, "color": "secondary"}, {"text": n.get("text", "")}]
+                note_nodes.append(_text_leaf(f"{bid}--n{idx+1}", runs, role="body"))
+            else:
+                note_nodes.append(_text_leaf(f"{bid}--n{idx+1}", str(n), role="body"))
+        panel = _col(f"{bid}--panel", note_nodes, gap=10, padding=[16, 14, 14, 14],
+                     surface={"fill": "accentSurface", "accent": {"kind": "rail", "color": "primary", "thickness": 3, "gap": 10}})
+        mode = spec.get("layout_mode", "side")
+        body = (_grid(f"{bid}--body", [table_leaf, panel], spec.get("ratios", [1.6, 1]), column_gap=24, row_gap=12)
+                if mode == "side" else _col(f"{bid}--body", [table_leaf, panel], gap=14))
+    else:
+        body = table_leaf
+    if spec.get("heading"):
+        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), body], gap=12)
+    body["id"] = bid
+    return body
+
+
+def _b_compare_columns(bid, spec, tokens):
+    cols = spec.get("columns")
+    if not isinstance(cols, list) or not 2 <= len(cols) <= 3:
+        raise TemplateInputError(f"{bid}: compare_columns.columns requires 2..3 columns")
+    palette = _accent_colors(tokens)
+    col_nodes = []
+    for idx, col in enumerate(cols):
+        accent = col.get("accent") or (palette[1] if col.get("highlight") else palette[0])
+        header_bg = accent if col.get("highlight") else _resolve_hex("accentSurface", tokens)
+        header_fg = label_ink(_resolve_hex(header_bg, tokens))
+        header_children = [_text_leaf(f"{bid}--c{idx+1}-h", col["title"], role="heading", style={"color": header_fg})]
+        if col.get("badge"):
+            header_children.append(_text_leaf(f"{bid}--c{idx+1}-badge", col["badge"], role="captionStrong", style={"color": header_fg}))
+        header = _col(f"{bid}--c{idx+1}-head", header_children, gap=4, padding=[16, 12, 16, 12],
+                      surface={"fill": header_bg, "accent": {"kind": "rule", "color": accent, "thickness": 4, "gap": 8}})
+        body_nodes = []
+        for j, item in enumerate(col.get("items", [])):
+            if isinstance(item, dict):
+                runs = []
+                if item.get("label"):
+                    runs.append({"text": f"{item['label']}：", "weight": 700, "color": "secondary" if col.get("highlight") else "primary"})
+                runs.append({"text": item.get("text", "")})
+                body_nodes.append(_text_leaf(f"{bid}--c{idx+1}-i{j+1}", runs, role="body"))
+            else:
+                body_nodes.append(_text_leaf(f"{bid}--c{idx+1}-i{j+1}", f"•  {item}", role="body"))
+        if col.get("verdict"):
+            body_nodes.append(_text_leaf(f"{bid}--c{idx+1}-verdict", col["verdict"], role="bodyStrong",
+                                         style={"color": accent}))
+        body = _col(f"{bid}--c{idx+1}-body", body_nodes, gap=10, padding=[16, 14, 16, 14],
+                    surface={"fill": "accentSurface" if col.get("highlight") else "surface", "stroke": "border", "stroke_width": 1})
+        col_nodes.append(_col(f"{bid}--c{idx+1}", [header, body], gap=0))
+    grid = _grid(f"{bid}--grid", col_nodes, [1] * len(col_nodes), column_gap=spec.get("column_gap", 22), row_gap=14)
+    if spec.get("heading"):
+        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), grid], gap=12)
+    grid["id"] = bid
+    return grid
+
+
+def _b_decision_matrix(bid, spec, tokens):
+    columns = spec.get("columns")
+    rows = spec.get("rows")
+    if not isinstance(columns, list) or not columns or not isinstance(rows, list) or not rows:
+        raise TemplateInputError(f"{bid}: decision_matrix requires nonempty columns and rows")
+    palette = _accent_colors(tokens)
+    weights = [1.2] + [1.0] * len(columns)
+    header_cells = [_text_leaf(f"{bid}--corner", spec.get("row_header", "维度"), role="labelStrong", style={"color": "primary"})]
+    header_cells += [_text_leaf(f"{bid}--col-{i}", col, role="labelStrong", style={"color": "primary"}) for i, col in enumerate(columns)]
+    out_rows = [_grid(f"{bid}--header", header_cells, weights, column_gap=14, row_gap=8,
+                      padding=[14, 10, 14, 10], surface={"fill": "accentSurface"})]
+    for r_idx, row in enumerate(rows):
+        cells = [_text_leaf(f"{bid}--r{r_idx}-lbl", row["label"], role="bodyStrong", style={"color": "primary"})]
+        for c_idx, val in enumerate(row["cells"]):
+            cells.append(_text_leaf(f"{bid}--r{r_idx}-c{c_idx}", val, role="body"))
+        out_rows.append(_grid(
+            f"{bid}--r{r_idx}", cells, weights, column_gap=14, row_gap=8,
+            padding=[14, 10, 14, 10],
+            surface={"fill": "surface", "accent": {"kind": "rule", "color": palette[r_idx % len(palette)], "thickness": 2, "gap": 8}},
+        ))
+    children = ([_text_leaf(f"{bid}--heading", spec["heading"], role="heading")] if spec.get("heading") else []) + out_rows
+    return _col(bid, children, gap=spec.get("gap", 8))
+
+
+def _b_risk_mitigation_rows(bid, spec, tokens):
+    rows = spec.get("rows")
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 4:
+        raise TemplateInputError(f"{bid}: risk_mitigation_rows.rows requires 1..4 items")
+    headers = spec.get("headers", ["风险 / 证据", "影响 / 判断", "应对动作与验证"])
+    mapped_rows = []
+    for idx, row in enumerate(rows):
+        mapped_rows.append({
+            "id": row.get("id") or f"r{idx+1}",
+            "evidence": row.get("risk", row.get("evidence", "")),
+            "meaning": row.get("impact", row.get("meaning", "")),
+            "action": row.get("action", row.get("mitigation", "")),
+        })
+    ev_leaf = {
+        "id": f"{bid}--map", "type": "leaf", "sizing": "intrinsic",
+        "element": {"type": "component", "component": "evidence-map", "columns": headers, "rows": mapped_rows},
+    }
+    if spec.get("heading"):
+        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), ev_leaf], gap=12)
+    ev_leaf["id"] = bid
+    return ev_leaf
+
+
+def _b_stage_table_with_rules(bid, spec, tokens):
+    table_el = {
+        "type": "component", "component": "table",
+        "columns": copy.deepcopy(spec["columns"]),
+        "rows": copy.deepcopy(spec["rows"]),
+    }
+    for opt in ("column_weights", "column_alignments", "banded", "compact", "title_variant", "font_size"):
+        if opt in spec:
+            table_el[opt] = copy.deepcopy(spec[opt])
+    left_children = []
+    if spec.get("table_heading"):
+        left_children.append(_text_leaf(f"{bid}--tbl-h", spec["table_heading"], role="heading"))
+    left_children.append({"id": f"{bid}--tbl", "type": "leaf", "sizing": "intrinsic", "element": table_el})
+    left = _col(f"{bid}--left", left_children, gap=10)
+    right = _b_numbered_list(f"{bid}--right", {
+        "heading": spec.get("rules_heading", "执行口径与规则"),
+        "items": spec["rules"],
+        "shaded": True,
+    }, tokens)
+    return _grid(bid, [left, right], spec.get("ratios", [1.45, 1.0]), column_gap=spec.get("column_gap", 28), row_gap=10)
+
+
+def _b_numbered_list(bid, spec, tokens):
+    items = spec.get("items")
+    if not isinstance(items, list) or not items:
+        raise TemplateInputError(f"{bid}: numbered_list.items must be a nonempty array")
+    children = []
+    if spec.get("heading"):
+        children.append(_text_leaf(f"{bid}--heading", spec["heading"], role="heading"))
+    for idx, raw_item in enumerate(items, 1):
+        if isinstance(raw_item, str):
+            parts_str = [p.strip() for p in raw_item.split("|")]
+            if len(parts_str) >= 3:
+                item = {"tag": parts_str[0], "title": parts_str[1], "detail": parts_str[2]}
+            elif len(parts_str) == 2:
+                item = {"title": parts_str[0], "detail": parts_str[1]}
+            else:
+                item = {"title": parts_str[0]}
+        elif isinstance(raw_item, list) and len(raw_item) >= 2:
+            item = ({"tag": raw_item[0], "title": raw_item[1], "detail": raw_item[2]}
+                    if len(raw_item) >= 3 else {"title": raw_item[0], "detail": raw_item[1]})
+        else:
+            item = raw_item
+        num = item.get("number", f"{idx:02d}")
+        num_leaf = _text_leaf(f"{bid}--n{idx}", num, role="body",
+                              style={"color": item.get("color", "secondary"), "weight": 700})
+        text_parts = []
+        if item.get("tag"):
+            runs = [{"text": f"{item['tag']}　", "weight": 700, "color": item.get("color", "secondary")},
+                    {"text": item["title"], "weight": 700}]
+            text_parts.append(_text_leaf(f"{bid}--t{idx}", runs, role="body"))
+        else:
+            text_parts.append(_text_leaf(f"{bid}--t{idx}", item["title"], role="bodyStrong"))
+        if item.get("detail"):
+            text_parts.append(_text_leaf(f"{bid}--d{idx}", item["detail"], role="body", style={"color": "muted"}))
+        body_col = _col(f"{bid}--b{idx}", text_parts, gap=3)
+        row = _grid(f"{bid}--row{idx}", [num_leaf, body_col], [0.55, 7.9], column_gap=14, row_gap=10)
+        children.append(row)
+    extra = {}
+    if spec.get("shaded"):
+        extra["surface"] = {"fill": spec.get("fill", "accentSurface")}
+        extra["padding"] = spec.get("padding", [20, 18, 20, 20])
+    return _col(bid, children, gap=spec.get("gap", 15), **extra)
+
+
+def _default_step_flow_svg(steps, tokens):
+    """Synthesize a clean native-editable icon+arrow flow SVG when caller does not supply custom SVG."""
+    palette = _accent_colors(tokens)
+    primary = _resolve_hex("primary", tokens)
+    secondary = _resolve_hex("secondary", tokens)
+    border = _resolve_hex("border", tokens)
+    n = len(steps)
+    w, h = 600, 140
+    slot_w = w / n
+    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}">']
+    for i, step in enumerate(steps):
+        cx = slot_w * (i + 0.5)
+        cy = 70
+        fill = palette[i % len(palette)] if i == 0 else secondary
+        # Outer badge circle + inner step numeral
+        parts.append(f'<circle cx="{cx:.1f}" cy="{cy}" r="34" fill="#FFFFFF" stroke="{fill}" stroke-width="4"/>')
+        parts.append(f'<circle cx="{cx:.1f}" cy="{cy}" r="24" fill="{fill}"/>')
+        badge = step.get("badge", f"{i+1:02d}") if isinstance(step, dict) else f"{i+1:02d}"
+        ink = label_ink(_resolve_hex(fill, tokens))
+        parts.append(f'<text x="{cx:.1f}" y="{cy}" font-size="22" font-weight="700" fill="{ink}" text-anchor="middle" dominant-baseline="middle">{badge}</text>')
+        if i + 1 < n:
+            x1 = cx + 44
+            x2 = slot_w * (i + 1.5) - 44
+            if x2 > x1 + 12:
+                parts.append(f'<path d="M {x1:.1f} {cy} H {x2:.1f} M {x2-9:.1f} {cy-7} L {x2:.1f} {cy} L {x2-9:.1f} {cy+7}" fill="none" stroke="{border}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>')
+    parts.append("</svg>")
+    return "\n".join(parts)
+
+
+def _b_icon_step_flow(bid, spec, tokens):
+    steps = spec.get("steps")
+    if not isinstance(steps, list) or not 2 <= len(steps) <= 5:
+        raise TemplateInputError(f"{bid}: icon_step_flow.steps requires 2..5 steps")
+    children = []
+    if spec.get("heading"):
+        children.append(_text_leaf(f"{bid}--heading", spec["heading"], role="heading"))
+    if spec.get("canvas_svg_path"):
+        svg_el = {"type": "canvas_svg", "svg_path": spec["canvas_svg_path"]}
+    elif spec.get("canvas_svg"):
+        svg_el = {"type": "canvas_svg", "svg": spec["canvas_svg"]}
+    else:
+        svg_el = {"type": "canvas_svg", "svg": _default_step_flow_svg(steps, tokens)}
+    art_leaf = {"id": f"{bid}--art", "type": "leaf", "element": svg_el}
+    if "aspect_ratio" in spec:
+        art_leaf["aspect_ratio"] = spec["aspect_ratio"]
+    children.append(art_leaf)
+
+    cap_nodes = []
+    for idx, raw_step in enumerate(steps, 1):
+        if isinstance(raw_step, str):
+            sp = [p.strip() for p in raw_step.split("|")]
+            step = {"title": sp[0], "detail": sp[1]} if len(sp) >= 2 else {"title": sp[0]}
+        elif isinstance(raw_step, list) and raw_step:
+            step = {"title": raw_step[0], "detail": raw_step[1]} if len(raw_step) >= 2 else {"title": raw_step[0]}
+        else:
+            step = raw_step
+        parts = [_text_leaf(f"{bid}--s{idx}-title", step["title"], role="body",
+                            style={"color": "primary", "weight": 700, "align": "center"})]
+        if step.get("detail"):
+            parts.append(_text_leaf(f"{bid}--s{idx}-detail", step["detail"], role="body",
+                                    style={"color": "muted", "align": "center"}))
+        cap_nodes.append(_col(f"{bid}--s{idx}", parts, gap=4))
+    children.append(_grid(f"{bid}--captions", cap_nodes, [1] * len(cap_nodes), column_gap=4, row_gap=10))
+    extra = {}
+    if spec.get("shaded", True):
+        extra["surface"] = {"fill": spec.get("fill", "accentSurface")}
+        extra["padding"] = spec.get("padding", [20, 18, 20, 22])
+    return _col(bid, children, gap=spec.get("gap", 8), **extra)
+
+
+def _b_calendar_gantt(bid, spec, tokens):
+    gantt_leaf = {
+        "id": f"{bid}--gantt", "type": "leaf", "sizing": "intrinsic",
+        "element": {
+            "type": "component", "component": "template-gantt",
+            "variant": spec.get("variant", "annual-12"),
+            "start": spec["start"], "end": spec["end"],
+            "tasks": copy.deepcopy(spec["tasks"]),
+            "show_owner": spec.get("show_owner", True),
+            "show_progress": spec.get("show_progress", True),
+            "role": spec.get("role", "body"),
+        },
+    }
+    children = []
+    if spec.get("heading"):
+        children.append(_text_leaf(f"{bid}--heading", spec["heading"], role="heading"))
+    children.append(gantt_leaf)
+    if spec.get("note"):
+        children.append(_text_leaf(f"{bid}--note", spec["note"], role="caption", style={"color": "muted"}))
+    if len(children) == 1:
+        gantt_leaf["id"] = bid
+        return gantt_leaf
+    return _col(bid, children, gap=12)
+
+
+def _b_milestone_band(bid, spec, tokens):
+    milestones = spec.get("milestones")
+    if not isinstance(milestones, list) or not 2 <= len(milestones) <= 6:
+        raise TemplateInputError(f"{bid}: milestone_band.milestones requires 2..6 items")
+    palette = _accent_colors(tokens)
+    headers, bodies = [], []
+    for idx, m in enumerate(milestones, 1):
+        accent = m.get("accent") or palette[(idx - 1) % len(palette)]
+        fg = label_ink(_resolve_hex(accent, tokens))
+        headers.append(_col(
+            f"{bid}--m{idx}-time",
+            [_text_leaf(f"{bid}--m{idx}-t", m["time"], role="labelStrong", style={"color": fg, "align": "center"})],
+            padding=[12, 10, 12, 10], grow=1, basis=0,
+            surface={"fill": accent, "shape": "rect"},
+        ))
+        detail_parts = [_text_leaf(f"{bid}--m{idx}-title", m["title"], role="bodyStrong", style={"color": "primary"})]
+        if m.get("detail"):
+            detail_parts.append(_text_leaf(f"{bid}--m{idx}-detail", m["detail"], role="body", style={"color": "muted"}))
+        bodies.append(_col(
+            f"{bid}--m{idx}-body", detail_parts, gap=6, padding=[14, 14, 12, 12],
+            surface={"fill": "accentSurface", "accent": {"kind": "rule", "color": accent, "thickness": 3, "gap": 8}},
+        ))
+    seq = {"id": f"{bid}--seq", "type": "row", "gap": 20, "align": "stretch", "connect": "sequence", "children": headers}
+    grid = _grid(f"{bid}--cards", bodies, [1] * len(bodies), column_gap=20, row_gap=12)
+    children = ([_text_leaf(f"{bid}--heading", spec["heading"], role="heading")] if spec.get("heading") else []) + [seq, grid]
+    return _col(bid, children, gap=14)
+
+
+def _b_layer_stack(bid, spec, tokens):
+    layers = spec.get("layers")
+    if not isinstance(layers, list) or not 2 <= len(layers) <= 5:
+        raise TemplateInputError(f"{bid}: layer_stack.layers requires 2..5 layers")
+    palette = _accent_colors(tokens)
+    rows = []
+    for idx, layer in enumerate(layers, 1):
+        accent = layer.get("accent") or palette[(idx - 1) % len(palette)]
+        fg = label_ink(_resolve_hex(accent, tokens))
+        badge_parts = [_text_leaf(f"{bid}--l{idx}-name", layer["name"], role="bodyStrong", style={"color": fg})]
+        if layer.get("summary"):
+            badge_parts.append(_text_leaf(f"{bid}--l{idx}-sum", layer["summary"], role="caption", style={"color": fg}))
+        badge = _col(f"{bid}--l{idx}-badge", badge_parts, gap=4, padding=[14, 12, 14, 12], surface={"fill": accent})
+        mods = layer.get("modules", [])
+        mod_nodes = [
+            _col(f"{bid}--l{idx}-m{j}", [_text_leaf(f"{bid}--l{idx}-m{j}-t", m, role="label", style={"align": "center"})],
+                 padding=[10, 10, 10, 10], surface={"fill": "surface", "stroke": "border", "stroke_width": 1})
+            for j, m in enumerate(mods, 1)
+        ] or [_text_leaf(f"{bid}--l{idx}-empty", "", role="label")]
+        mod_grid = _grid(f"{bid}--l{idx}-mods", mod_nodes, [1] * min(len(mod_nodes), 4), column_gap=12, row_gap=10,
+                         padding=[12, 10, 12, 10], surface={"fill": "accentSurface"})
+        rows.append(_grid(f"{bid}--l{idx}", [badge, mod_grid], [1, 3.2], column_gap=14, row_gap=8))
+    children = ([_text_leaf(f"{bid}--heading", spec["heading"], role="heading")] if spec.get("heading") else []) + rows
+    return _col(bid, children, gap=spec.get("gap", 12))
+
+
+def _b_hub_spoke(bid, spec, tokens):
+    hub = spec.get("hub")
+    spokes = spec.get("spokes")
+    if not isinstance(hub, dict) or not isinstance(spokes, list) or not 2 <= len(spokes) <= 6:
+        raise TemplateInputError(f"{bid}: hub_spoke requires hub object and 2..6 spokes")
+    palette = _accent_colors(tokens)
+    hub_bg = spec.get("hub_color") or palette[0]
+    hub_fg = label_ink(_resolve_hex(hub_bg, tokens))
+    hub_parts = [_text_leaf(f"{bid}--hub-t", hub["title"], role="heading", style={"color": hub_fg, "align": "center"})]
+    if hub.get("detail"):
+        hub_parts.append(_text_leaf(f"{bid}--hub-d", hub["detail"], role="body", style={"color": hub_fg, "align": "center"}))
+    hub_box = _col(f"{bid}--hub", hub_parts, gap=6, padding=[24, 16, 24, 16], surface={"fill": hub_bg})
+    stem = _col(f"{bid}--stem-wrap", [
+        {"id": f"{bid}--stem", "type": "leaf", "width": 4, "height": 20,
+         "element": {"type": "shape", "shape": "rect", "fill": hub_bg, "stroke": "none"}}
+    ], align="center", gap=0)
+    spoke_cards = []
+    for idx, sp in enumerate(spokes, 1):
+        accent = palette[idx % len(palette)]
+        parts = [_text_leaf(f"{bid}--sp{idx}-t", sp["title"], role="bodyStrong", style={"color": "primary"})]
+        if sp.get("detail"):
+            parts.append(_text_leaf(f"{bid}--sp{idx}-d", sp["detail"], role="body", style={"color": "muted"}))
+        spoke_cards.append(_col(
+            f"{bid}--sp{idx}", parts, gap=6, padding=[14, 14, 14, 14],
+            surface={"fill": "surface", "accent": {"kind": "rule", "color": accent, "thickness": 3, "gap": 8}},
+        ))
+    cols = len(spoke_cards) if len(spoke_cards) <= 3 else (2 if len(spoke_cards) == 4 else 3)
+    spoke_panel = _grid(f"{bid}--spokes", spoke_cards, [1] * cols, column_gap=18, row_gap=14,
+                        padding=[16, 16, 16, 16], surface={"fill": "accentSurface"})
+    children = ([_text_leaf(f"{bid}--heading", spec["heading"], role="heading")] if spec.get("heading") else []) + [hub_box, stem, spoke_panel]
+    return _col(bid, children, gap=0)
+
+
+def _b_input_platform_output(bid, spec, tokens):
+    palette = _accent_colors(tokens)
+
+    def _side_col(cid, data, accent):
+        fg = label_ink(_resolve_hex(accent, tokens))
+        parts = [
+            _col(f"{cid}-head", [_text_leaf(f"{cid}-ht", data["title"], role="bodyStrong", style={"color": fg, "align": "center"})],
+                 padding=[12, 10, 12, 10], surface={"fill": accent}),
+        ]
+        for idx, item in enumerate(data.get("items", []), 1):
+            parts.append(_col(
+                f"{cid}-i{idx}", [_text_leaf(f"{cid}-i{idx}-t", item, role="label")],
+                padding=[12, 8, 12, 8], surface={"fill": "surface", "stroke": "border", "stroke_width": 1},
+            ))
+        return _col(cid, parts, gap=10, padding=[12, 12, 12, 12], grow=1, basis=0, surface={"fill": "accentSurface"})
+
+    left = _side_col(f"{bid}--in", spec["inputs"], palette[2] if len(palette) > 2 else "tertiary")
+    plat = spec["platform"]
+    p_accent = palette[0]
+    p_fg = label_ink(_resolve_hex(p_accent, tokens))
+    p_parts = [_text_leaf(f"{bid}--plat-t", plat["title"], role="heading", style={"color": p_fg, "align": "center"})]
+    if plat.get("subtitle"):
+        p_parts.append(_text_leaf(f"{bid}--plat-sub", plat["subtitle"], role="caption", style={"color": p_fg, "align": "center"}))
+    mod_nodes = [
+        _col(f"{bid}--pm{i}", [_text_leaf(f"{bid}--pm{i}-t", m, role="labelStrong", style={"color": "primary", "align": "center"})],
+             padding=[10, 10, 10, 10], surface={"fill": "surface"})
+        for i, m in enumerate(plat.get("modules", []), 1)
+    ]
+    if mod_nodes:
+        p_parts.append(_grid(f"{bid}--pmods", mod_nodes, [1] * min(len(mod_nodes), 2), column_gap=10, row_gap=10))
+    center = _col(f"{bid}--plat", p_parts, gap=12, padding=[16, 16, 16, 16], grow=1.5, basis=0, surface={"fill": p_accent})
+    right = _side_col(f"{bid}--out", spec["outputs"], palette[1] if len(palette) > 1 else "secondary")
+    flow = {"id": f"{bid}--flow", "type": "row", "gap": 24, "align": "stretch", "connect": "sequence", "children": [left, center, right]}
+    if spec.get("heading"):
+        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), flow], gap=14)
+    flow["id"] = bid
+    return flow
+
+
+def _b_annotated_figure(bid, spec, tokens):
+    fig = copy.deepcopy(spec["figure"])
+    fig_leaf = {"id": f"{bid}--fig", "type": "leaf", "element": fig}
+    if "aspect_ratio" in spec:
+        fig_leaf["aspect_ratio"] = spec["aspect_ratio"]
+    elif fig.get("type") in {"chart", "image"}:
+        fig_leaf["aspect_ratio"] = 1.8
+    ann_nodes = []
+    if spec.get("annotations_heading"):
+        ann_nodes.append(_text_leaf(f"{bid}--ann-h", spec["annotations_heading"], role="heading"))
+    for idx, item in enumerate(spec.get("annotations", []), 1):
+        if isinstance(item, dict):
+            runs = []
+            if item.get("label"):
+                runs.append({"text": f"{item['label']}　", "weight": 700, "color": "secondary"})
+            runs.append({"text": item.get("text", "")})
+            ann_nodes.append(_text_leaf(f"{bid}--a{idx}", runs, role="body"))
+        else:
+            ann_nodes.append(_text_leaf(f"{bid}--a{idx}", str(item), role="body"))
+    ann_panel = _col(
+        f"{bid}--ann", ann_nodes or [_text_leaf(f"{bid}--ann-empty", "", role="body")], gap=10,
+        padding=[18, 16, 16, 16],
+        surface={"fill": "accentSurface", "accent": {"kind": "rail", "color": "secondary", "thickness": 4, "gap": 12}},
+    )
+    body = _grid(f"{bid}--body", [fig_leaf, ann_panel], spec.get("ratios", [1.5, 1.0]), column_gap=spec.get("column_gap", 26), row_gap=12)
+    if spec.get("heading"):
+        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), body], gap=12)
+    body["id"] = bid
+    return body
+
+
+# ============================================================================
+# Registry & Discovery Catalog
+# ============================================================================
+
+UI_BLOCKS = {
+    "slide_header": {
+        "group": "skeleton", "label": "页眉骨架 · 题签 + 富文本主标题 + 线",
+        "purpose": "统一页首视觉层次，支持题签、局部高亮主标题与底线",
+        "relations": ["identity", "header", "skeleton"],
+        "required": ["title"], "optional": ["kicker", "highlight", "highlight_color", "subtitle", "font_size", "rule", "rule_color"],
+        "compiler": _b_slide_header,
+        "example": {"id": "hdr", "block": "slide_header", "kicker": "动员征集  /  党员问题收集表", "title": "11月30日前，每名党员至少提交 1 条问题或建议", "highlight": "至少提交 1 条", "font_size": 34},
+    },
+    "source_footer": {
+        "group": "skeleton", "label": "来源脚注栏",
+        "purpose": "页底低调标注数据/政策出处与可选右对齐页签",
+        "relations": ["citation", "footer", "skeleton"],
+        "required": ["text"], "optional": ["right_text", "color"],
+        "compiler": _b_source_footer,
+        "example": {"id": "src", "block": "source_footer", "text": "来源：财务核算台账与 IT 运维主合同（2026 年 11 月复核口径）。", "right_text": "内部评审稿"},
+    },
+    "callout_banner": {
+        "group": "skeleton", "label": "行动 / 底线高亮框",
+        "purpose": "突出全页核心结论、审批建议或风控红线",
+        "relations": ["takeaway", "callout", "skeleton"],
+        "required": ["text"], "optional": ["label", "highlight", "accent_color", "fill", "accent_kind"],
+        "compiler": _b_callout_banner,
+        "example": {"id": "ban", "block": "callout_banner", "label": "建议拍板口径", "text": "先按存量刚性基盘审批明年主预算，在线充值待老平台复用与开户核实后再决定是否单列变更。", "highlight": "先按存量刚性基盘审批"},
+    },
+    "badge_row": {
+        "group": "skeleton", "label": "要点 / 填写口径条",
+        "purpose": "横向排列分组要点或标签胶囊，带可选细顶线分隔",
+        "relations": ["checklist", "badges", "skeleton"],
+        "required": [], "optional": ["heading", "groups", "badges", "top_rule", "separator", "columns"],
+        "compiler": _b_badge_row,
+        "example": {"id": "chk", "block": "badge_row", "heading": "提交时写全六项", "groups": [{"label": "现场记录", "items": ["具体场景", "发生环节", "发生频次"]}, {"label": "影响与建议", "items": ["影响范围", "涉及部门", "初步建议"]}]},
+    },
+    "kpi_strip": {
+        "group": "skeleton", "label": "关键指标条（2–5 卡）",
+        "purpose": "并列呈现核心数值、单位、变化量与统计口径锚点（支持 live facts 引用）",
+        "relations": ["independent-metrics", "kpi", "skeleton"],
+        "required": ["items"], "optional": ["heading", "value_size", "card_fill"],
+        "compiler": _b_kpi_strip,
+        "example": {"id": "kpis", "block": "kpi_strip", "items": [{"label": "年度运维主盘", "value": "320", "unit": "万元", "delta": "同比持平", "note": "含 18 套核心系统"}, {"label": "拟议充值增量", "value": "0–45", "unit": "万元", "delta": "条件待核", "note": "复用则归零"}, {"label": "SLA 达标率", "value": "99.4", "unit": "%", "delta": "+0.6pp", "note": "近 12 个月均值"}]},
+    },
+    "budget_bridge": {
+        "group": "budget", "label": "预算 / 成本瀑布桥 + 要点栏",
+        "purpose": "用瀑布图拆解存量基盘到目标预算的增减构成，侧栏同步写清口径",
+        "relations": ["deviation", "part-to-whole", "budget", "waterfall"],
+        "required": ["steps"], "optional": ["heading", "unit", "period", "takeaways", "takeaways_heading", "layout_mode", "aspect_ratio"],
+        "compiler": _b_budget_bridge,
+        "example": {"id": "bridge", "block": "budget_bridge", "heading": "明年 IT 运维预算构成拆解（万元）", "unit": "万元", "steps": [{"id": "base", "label": "上年基盘", "kind": "start", "value": 300}, {"id": "expired", "label": "过保转维", "kind": "delta", "value": 35}, {"id": "opt", "label": "合并降本", "kind": "delta", "value": -15}, {"id": "target", "label": "存量合计", "kind": "total"}], "comparison": {"from": "base", "to": "target"}, "takeaways_heading": "审核要点", "takeaways": [{"label": "刚性增量", "text": "3 套系统今年 Q4 过保转维，对应 +35 万元"}, {"label": "充值剥离", "text": "新子公司充值不混入基盘，待复用核查后单议"}]},
+    },
+    "evidence_table": {
+        "group": "budget", "label": "可查明细表 + 结论侧栏",
+        "purpose": "输出原生可编辑 PowerPoint 明细表，并在右侧/下方配口径解读",
+        "relations": ["row-column-lookup", "table", "budget"],
+        "required": ["columns", "rows"], "optional": ["heading", "column_weights", "column_alignments", "notes", "notes_heading", "layout_mode", "banded"],
+        "compiler": _b_evidence_table,
+        "example": {"id": "evtbl", "block": "evidence_table", "heading": "返修记录逐单复核对比", "columns": ["月份", "月报条数", "已核重复", "余下待核"], "rows": [["10 月", "12", "未核", "12"], ["11 月", "21", "8", "13"]], "column_alignments": ["left", "right", "right", "right"], "notes_heading": "证据边界", "notes": [{"label": "暴增证伪", "text": "11 月 8 条确系夜早班重复记录"}, {"label": "严禁反推", "text": "10 月未核且余 13 条未证复发，暂不下持平定论"}]},
+    },
+    "compare_columns": {
+        "group": "budget", "label": "方案 / AS-IS vs TO-BE 对比栏",
+        "purpose": "2–3 列同基准对比不同方案的成本、边界与推荐结论",
+        "relations": ["paired-same-baseline", "comparison", "budget"],
+        "required": ["columns"], "optional": ["heading", "column_gap"],
+        "compiler": _b_compare_columns,
+        "example": {"id": "cmp", "block": "compare_columns", "heading": "两种立项路径对比", "columns": [{"title": "路径 A · 打包硬报", "badge": "高打回风险", "items": [{"label": "口径", "text": "把未核实的充值开发混入整包运维"}, {"label": "隐患", "text": "若可复用或未开户，连累主预算被打回"}], "verdict": "不建议采用"}, {"title": "路径 B · 双轨条件挂起", "badge": "推荐", "highlight": True, "items": [{"label": "口径", "text": "存量运维基盘先过会，充值按复用核查结果触发"}, {"label": "收益", "text": "零新增风险保住主预算，取证闭环清晰"}], "verdict": "建议明天按此口径上会"}]},
+    },
+    "decision_matrix": {
+        "group": "budget", "label": "评估矩阵（2×2 / 多维打分）",
+        "purpose": "多方案多维度对齐评判标准，支撑管理层拍板",
+        "relations": ["row-column-lookup", "matrix", "budget"],
+        "required": ["columns", "rows"], "optional": ["heading", "row_header"],
+        "compiler": _b_decision_matrix,
+        "example": {"id": "dmat", "block": "decision_matrix", "heading": "驻点排障前置准入评估", "row_header": "准入闸门", "columns": ["当前核实状态", "是否过关"], "rows": [{"label": "1. 同口径真实故障上升", "cells": ["11 月已剔除 8 条重复，余 13 条与 10 月未核完", "未过关（待核）"]}, {"label": "2. 超出现行维保责任表", "cells": ["现行合同边界与停机时长台账尚未比对", "未过关（待核）"]}]},
+    },
+    "risk_mitigation_rows": {
+        "group": "budget", "label": "风险 / 证据 → 影响 → 应对行",
+        "purpose": "三列结构化把未决风险、业务影响与取证/缓解动作一一绑定",
+        "relations": ["evidence-action", "risk", "budget"],
+        "required": ["rows"], "optional": ["heading", "headers"],
+        "compiler": _b_risk_mitigation_rows,
+        "example": {"id": "risks", "block": "risk_mitigation_rows", "heading": "会前未决项与条件化处置", "rows": [{"risk": "老充值平台能否多主体复用未核", "impact": "决定是否需要新增定制开发预算", "action": "找 IT 架构查多商户配置手册；可复用则开发费归零"}, {"risk": "新子公司独立收款账户未开立", "impact": "无账户则线上功能无法闭环投产", "action": "找财务资金确认开户时点与母公司代收合规性"}]},
+    },
+    "stage_table_with_rules": {
+        "group": "activity", "label": "阶段交付表 + 右侧口径卡",
+        "purpose": "左侧原生阶段交付表，右侧配浅底编号口径/验收规则卡",
+        "relations": ["ordered-sequence-or-cycle", "table", "activity"],
+        "required": ["columns", "rows", "rules"], "optional": ["table_heading", "rules_heading", "column_weights", "ratios"],
+        "compiler": _b_stage_table_with_rules,
+        "example": {"id": "stbl", "block": "stage_table_with_rules", "table_heading": "四阶段推进安排", "columns": ["阶段", "时间", "核心交付"], "rows": [["动员征集", "11/20–11/30", "问题收集表"], ["核查分流", "12/01–12/10", "三类清单"], ["整改闭环", "12/11–01/15", "整改台账"]], "rules_heading": "三条硬规则", "rules": [{"tag": "全员覆盖", "title": "每名党员至少提交 1 条具体线索"}, {"tag": "限时反馈", "title": "支部 7 个工作日内给出受理或转办意见"}]},
+    },
+    "numbered_list": {
+        "group": "activity", "label": "编号要点清单（01 / 02 / 03）",
+        "purpose": "高亮序号 + 强调短标签 + 粗体要点 + 灰色补充说明，信息层次利落",
+        "relations": ["ordered-outline", "list", "activity"],
+        "required": ["items"], "optional": ["heading", "shaded", "gap"],
+        "compiler": _b_numbered_list,
+        "example": {"id": "nlist", "block": "numbered_list", "heading": "从三问中找到具体线索", "items": [{"number": "01", "tag": "问用户", "title": "哪件事没有让用户满意？", "detail": "对照用户期望和实际结果。"}, {"number": "02", "tag": "问流程", "title": "哪个环节最影响满意度或效率？", "detail": "沿流程追踪等待、返工和重复确认。"}, {"number": "03", "tag": "问对标", "title": "本岗位与标杆岗位差在哪里？", "detail": "指出对标对象和可借鉴的做法。"}]},
+    },
+    "icon_step_flow": {
+        "group": "activity", "label": "浅底图标步骤流（支持原生 canvas_svg）",
+        "purpose": "浅底分区卡内嵌原生可编辑图示流（自动生成或自定义 canvas_svg）+ 居中分项释义",
+        "relations": ["ordered-sequence-or-cycle", "diagram", "activity"],
+        "required": ["steps"], "optional": ["heading", "canvas_svg", "canvas_svg_path", "shaded", "aspect_ratio"],
+        "compiler": _b_icon_step_flow,
+        "example": {"id": "iflow", "block": "icon_step_flow", "heading": "用三看把线索说透", "shaded": True, "steps": [{"badge": "01", "title": "看场景", "detail": "还原现场"}, {"badge": "02", "title": "看根因", "detail": "追查机制"}, {"badge": "03", "title": "看层级", "detail": "明确谁能改"}]},
+    },
+    "calendar_gantt": {
+        "group": "activity", "label": "真实日历计算甘特图",
+        "purpose": "按起止日期自动计算日/周/月/季时间轴与任务条，改日期自动重算",
+        "relations": ["inclusive-date-duration", "schedule-gantt", "activity"],
+        "required": ["start", "end", "tasks"], "optional": ["heading", "variant", "show_owner", "show_progress", "note"],
+        "compiler": _b_calendar_gantt,
+        "example": {"id": "cgantt", "block": "calendar_gantt", "heading": "Q1–Q2 核心整改推进甘特图", "variant": "halfyear-6", "start": "2026-01-01", "end": "2026-06-30", "tasks": [{"name": "工单去重规则上线", "start": "2026-01-05", "end": "2026-02-15", "owner": "维修站", "progress": 100}, {"name": "夜白班记录打通", "start": "2026-02-10", "end": "2026-04-20", "owner": "IT 部", "progress": 60}, {"name": "维保责任表重审", "start": "2026-04-01", "end": "2026-06-15", "owner": "设备科", "progress": 20}]},
+    },
+    "milestone_band": {
+        "group": "activity", "label": "横向里程碑时间带",
+        "purpose": "带原生序列连接箭头的时间节点横带与对齐交付说明卡",
+        "relations": ["ordered-time-baseline", "timeline", "activity"],
+        "required": ["milestones"], "optional": ["heading"],
+        "compiler": _b_milestone_band,
+        "example": {"id": "mband", "block": "milestone_band", "heading": "关键里程碑节奏", "milestones": [{"time": "11 月底", "title": "线索收口", "detail": "完成全员征集与重复剔除"}, {"time": "12 月中", "title": "分层认领", "detail": "支部/党委/公司三级定责"}, {"time": "次年 1 月", "title": "闭环验收", "detail": "抽检复发率并固化机制"}]},
+    },
+    "layer_stack": {
+        "group": "architecture", "label": "分层架构栈（2–5 层）",
+        "purpose": "左侧色块层标 + 右侧平铺模块网格，清晰表达技术或治理分层",
+        "relations": ["ordered-layers", "architecture", "hierarchy"],
+        "required": ["layers"], "optional": ["heading", "gap"],
+        "compiler": _b_layer_stack,
+        "example": {"id": "lstack", "block": "layer_stack", "heading": "双轨 PPT 引擎分层架构", "layers": [{"name": "作者层", "summary": "AI 极简输入", "modules": ["19 个中层积木 DSL", "原生 canvas_svg", "企业母版 Theme Pack"]}, {"name": "计算层", "summary": "确定性测排", "modules": ["Layout 求解器", "DrawingML 测字", "68 种数据图表"]}, {"name": "导出层", "summary": "原生 OOXML", "modules": ["svg_to_pptx 形状组", "原生表格/图表", "可编辑 PPTX"]}]},
+    },
+    "hub_spoke": {
+        "group": "architecture", "label": "中心核心 + 外围能力图",
+        "purpose": "突出共享平台/核心中枢与其支撑的 2–6 项外围业务能力",
+        "relations": ["center-spokes", "hub", "architecture"],
+        "required": ["hub", "spokes"], "optional": ["heading", "hub_color"],
+        "compiler": _b_hub_spoke,
+        "example": {"id": "hspoke", "block": "hub_spoke", "hub": {"title": "共享数据与规则底座", "detail": "统一口径 · 单一事实源 · 版本追溯"}, "spokes": [{"title": "业务发现 BD", "detail": "主矛盾假说与分岔收束"}, {"title": "双轨成稿 HTR", "detail": "积木测排 + 原生图示"}, {"title": "盲读验收 Audit", "detail": "目标一致 + 视觉复核"}]},
+    },
+    "input_platform_output": {
+        "group": "architecture", "label": "输入 → 共享平台 → 输出三段式",
+        "purpose": "端到端呈现来源输入、核心处理平台模块与下游交付产物，带原生连线箭头",
+        "relations": ["ordered-sequence-or-cycle", "flow", "architecture"],
+        "required": ["inputs", "platform", "outputs"], "optional": ["heading"],
+        "compiler": _b_input_platform_output,
+        "example": {"id": "ipo", "block": "input_platform_output", "heading": "企业汇报端到端生产链路", "inputs": {"title": "原始输入", "items": ["业务台账", "合同 SOW", "企业 PPTX 母版"]}, "platform": {"title": "HTR 双轨引擎", "subtitle": "测字 · 主题 · 原生导出", "modules": ["积木编译", "canvas_svg 转换", "Theme Pack 绑定", "9pt 防爆检查"]}, "outputs": {"title": "可编辑交付", "items": ["原生 PPTX 汇报稿", "数据可重算图表", "演讲备注与溯源单"]}},
+    },
+    "annotated_figure": {
+        "group": "architecture", "label": "主图 / 示意图 + 侧栏标注",
+        "purpose": "左侧承载 canvas_svg / 68 种 chart.* / 图片，右侧结构化解读关键结论",
+        "relations": ["image-and-explanation", "annotated-figure", "architecture"],
+        "required": ["figure"], "optional": ["heading", "aspect_ratio", "annotations_heading", "annotations", "ratios"],
+        "compiler": _b_annotated_figure,
+        "example": {"id": "afig", "block": "annotated_figure", "heading": "核心流程与瓶颈定位", "figure": {"type": "canvas_svg", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 220'><rect x='16' y='60' width='120' height='80' rx='10' fill='#333F48'/><text x='76' y='100' font-size='18' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>夜班处置</text><path d='M 144 100 H 192 M 184 93 L 192 100 L 184 107' fill='none' stroke='#A6BBC8' stroke-width='3'/><rect x='200' y='60' width='120' height='80' rx='10' fill='#CB333B'/><text x='260' y='100' font-size='18' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>记录断层</text><path d='M 328 100 H 376 M 368 93 L 376 100 L 368 107' fill='none' stroke='#A6BBC8' stroke-width='3'/><rect x='384' y='60' width='80' height='80' rx='10' fill='#0077C8'/><text x='424' y='100' font-size='18' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>重录</text></svg>"}, "annotations_heading": "关键洞察", "annotations": [{"label": "断点", "text": "夜班临时恢复下班前补录，白班接手不可见"}, {"label": "动作", "text": "先零成本打通跨班记录，再核真实复发"}]},
+    },
+}
+
+
+def ui_block_catalog(identifier=None):
+    """Return discoverable metadata and live examples for the 19 curated mid-level UI blocks."""
+    records = []
+    for key, spec in UI_BLOCKS.items():
+        sheet = CONTACT_SHEETS[spec["group"]]
+        record = {
+            "id": f"ui.{key}",
+            "block_id": key,
+            "kind": "ui-block",
+            "version": VERSION,
+            "status": "high_level",
+            "executable": True,
+            "group": spec["group"],
+            "label": spec["label"],
+            "purpose": spec["purpose"],
+            "relations": list(spec["relations"]),
+            "asset_layer": "component",
+            "presentation_role": "curated-ui-block",
+            "compiler_ref": "scripts/presentation_ui_blocks.py",
+            "compile_contract": "Inline in page.blocks or layout node {type:'ui_block', block:'...'} -> presentation_layout.py -> computed build",
+            "contact_sheet": sheet["path"],
+            "preview_refs": [{"ref": sheet["path"], "scope": "package", "format": "png"}],
+            "required_fields": list(spec["required"]),
+            "optional_fields": list(spec["optional"]),
+            "example": copy.deepcopy(spec["example"]),
+        }
+        records.append(record)
+    if identifier is None:
+        return records
+    clean = identifier.removeprefix("ui.")
+    for rec in records:
+        if rec["block_id"] == clean:
+            return rec
+    raise TemplateInputError(f"unknown ui-block {identifier!r}; available: {', '.join(sorted(UI_BLOCKS))}")
+
+
+def lower_ui_block(spec, tokens=None):
+    """Lower a single ui_block or split spec into a geometry-free presentation_layout.py node."""
+    if not isinstance(spec, dict):
+        raise TemplateInputError("ui_block specification must be a JSON object")
+    bid = _safe_id(spec.get("id"), "ui_block.id")
+    block_name = spec.get("block")
+    if block_name == "split" or spec.get("type") == "split":
+        items = spec.get("items")
+        if not isinstance(items, list) or not 2 <= len(items) <= 4:
+            raise TemplateInputError(f"{bid}: split requires 2..4 items")
+        ratios = spec.get("ratios") or [1] * len(items)
+        if len(ratios) != len(items):
+            raise TemplateInputError(f"{bid}: split.ratios length must match items length")
+        lowered_items = [lower_ui_node(child, tokens=tokens) for child in items]
+        node = _grid(bid, lowered_items, ratios,
+                     column_gap=spec.get("column_gap", spec.get("gap", 32)),
+                     row_gap=spec.get("row_gap", 10))
+        return _copy_refs(spec, node)
+
+    if not isinstance(block_name, str):
+        raise TemplateInputError(f"{bid}: ui_block requires string 'block' name")
+    clean = block_name.removeprefix("ui.")
+    if clean not in UI_BLOCKS:
+        raise TemplateInputError(f"{bid}: unknown ui_block {block_name!r}; available: {', '.join(sorted(UI_BLOCKS))}")
+    entry = UI_BLOCKS[clean]
+    for req in entry["required"]:
+        if req not in spec:
+            raise TemplateInputError(f"{bid} ({clean}): missing required field {req!r}")
+    node = entry["compiler"](bid, spec, tokens)
+    return _copy_refs(spec, node)
+
+
+def lower_ui_node(node, tokens=None):
+    """Recursively expand any ui_block or split nodes inside a layout tree."""
+    if not isinstance(node, dict):
+        return node
+    if node.get("type") in {"ui_block", "split"} or ("block" in node and node.get("type") not in {"column", "row", "grid", "overlay", "leaf"}):
+        return lower_ui_block(node, tokens=tokens)
+    if "children" in node and isinstance(node["children"], list):
+        copied = copy.deepcopy(node)
+        copied["children"] = [lower_ui_node(child, tokens=tokens) for child in copied["children"]]
+        return copied
+    return copy.deepcopy(node)
+
+
+def page_has_ui_blocks(page):
+    if not isinstance(page, dict):
+        return False
+    if "blocks" in page:
+        return True
+    layout = page.get("layout")
+    if not isinstance(layout, dict):
+        return False
+    stack = [layout]
+    while stack:
+        cur = stack.pop()
+        if not isinstance(cur, dict):
+            continue
+        if cur.get("type") in {"ui_block", "split"} or ("block" in cur and cur.get("type") not in {"column", "row", "grid", "overlay", "leaf"}):
+            return True
+        stack.extend(cur.get("children", []))
+    return False
+
+
+def _effective_page_tokens(page, tokens):
+    if not isinstance(tokens, dict):
+        return tokens
+    bg_hex = None
+    if isinstance(page.get("background"), str):
+        bg_hex = _resolve_hex(page["background"], tokens)
+    elif isinstance(tokens.get("theme_pack"), dict):
+        intent = page.get("intent")
+        role = page.get("page_role") or ("cover" if intent == "cover" else "closing" if intent in {"ending", "closing"} else "content")
+        role_bg = tokens["theme_pack"].get("role_backgrounds", {}).get(role) or {}
+        raw = role_bg.get("color") or role_bg.get("fallback_color") or tokens.get("canvas", {}).get("background", "#FFFFFF")
+        bg_hex = _resolve_hex(raw, tokens)
+    if not bg_hex:
+        return tokens
+    from presentation_palette import contrast_ratio
+    on_dark = contrast_ratio("#FFFFFF", bg_hex) > contrast_ratio("#000000", bg_hex)
+    if not on_dark:
+        return tokens
+    scoped = dict(tokens)
+    scoped["_page_on_dark"] = True
+    scoped["_page_bg_hex"] = bg_hex
+    return scoped
+
+
+def expand_ui_blocks_in_page(page, tokens=None):
+    """Return a standard layout page with all ui_blocks lowered (no mutation of input)."""
+    if not page_has_ui_blocks(page):
+        return page, []
+    result = copy.deepcopy(page)
+    used_blocks = []
+    page_tokens = _effective_page_tokens(result, tokens)
+
+    def _track(node):
+        if not isinstance(node, dict):
+            return
+        b = node.get("block")
+        if isinstance(b, str) and b != "split":
+            used_blocks.append(f"ui.{b.removeprefix('ui.')}")
+        for child in node.get("items", []):
+            _track(child)
+        for child in node.get("children", []):
+            _track(child)
+
+    if "blocks" in result:
+        if "layout" in result:
+            raise TemplateInputError(f"{result.get('id', 'page')}: declare either 'blocks' or 'layout', not both")
+        blocks = result.pop("blocks")
+        if not isinstance(blocks, list) or not blocks:
+            raise TemplateInputError(f"{result.get('id', 'page')}: page.blocks must be a nonempty array")
+        for b in blocks:
+            _track(b)
+        padding = result.pop("padding", [50, 34, 50, 28])
+        gap = result.pop("gap", 24)
+        children = [lower_ui_node(b, tokens=page_tokens) for b in blocks]
+        result["kind"] = "layout"
+        result["layout_version"] = "0.1"
+        result["layout"] = _col(f"{result['id']}--page", children, gap=gap, padding=padding)
+    else:
+        _track(result["layout"])
+        result["layout"] = lower_ui_node(result["layout"], tokens=page_tokens)
+    return result, used_blocks
+
+
+def expand_ui_blocks_in_document(document, tokens=None):
+    """Lower ui_blocks across all pages of an author document (returning a copy and usage map)."""
+    if not isinstance(document, dict) or not isinstance(document.get("pages"), list):
+        return document, {}
+    if not any(page_has_ui_blocks(p) for p in document["pages"]):
+        return document, {}
+    out = copy.deepcopy(document)
+    usage = {}
+    new_pages = []
+    for page in out["pages"]:
+        expanded, used = expand_ui_blocks_in_page(page, tokens=tokens)
+        new_pages.append(expanded)
+        if used:
+            usage[expanded["id"]] = used
+    out["pages"] = new_pages
+    return out, usage

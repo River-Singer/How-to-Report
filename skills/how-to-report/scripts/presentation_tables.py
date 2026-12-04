@@ -9,7 +9,7 @@ import re
 
 from report_ppt import TemplateInputError
 from presentation_document import resolve_text
-from presentation_palette import classic_style, describe_palette
+from presentation_palette import classic_style, describe_palette, palette_style
 from presentation_typography import resolve_text_style, measure_text_block
 
 COMMON = {"id", "type", "component", "frame", "metadata", "source_ref", "content_ref", "relation_ref", "computed_layout_metrics"}
@@ -272,7 +272,7 @@ def _native_height(paragraphs, font_size):
 def measure_table(item, facts, tokens, width=None):
     from presentation_svg import runtime_helpers
     columns, body, alignments, gantt = _resolved(item, facts)
-    values = classic_style("table")
+    values = palette_style(tokens, "table")
     minimum = values["dense_gantt_font_px"] if item.get("compact") else values["minimum_font_px"]
     size = _number(item.get("font_size", minimum), "font_size", minimum)
     if size > 96:
@@ -367,11 +367,11 @@ def lower_table(item, facts, canvas, tokens):
     from presentation_svg import frame
     x, y, width, allocated_height = frame(item.get("frame"), item["id"], canvas)
     result = measure_table(item, facts, tokens, width)
-    height, metrics, style = result["natural_height"], result["metrics"], classic_style("table")
+    height, metrics, style = result["natural_height"], result["metrics"], palette_style(tokens, "table")
     width = result["width"]
     if height > allocated_height + .01:
         _error(f"requires {height:.3f}px height, available {allocated_height:.3f}px; no shrinking or truncation")
-    palette = describe_palette("classic")
+    palette = tokens.get("color", {}).get("palette") or describe_palette("classic")
     rows = [[""] * len(metrics["column_widths"]) for _ in metrics["row_heights"]]
     cells = copy.deepcopy(metrics["cells"])
     for cell in cells:
@@ -404,7 +404,7 @@ def lower_table(item, facts, canvas, tokens):
     overlays, milestones, axis_report = [], [], None
     gantt = metrics["gantt"]
     if gantt:
-        diagram = classic_style("diagram")
+        diagram = palette_style(tokens, "diagram")
         col = gantt["column"]
         left = x + sum(metrics["column_widths"][:col]) + metrics["padding"]
         usable = metrics["column_widths"][col] - 2 * metrics["padding"]
@@ -473,7 +473,9 @@ def render_table(renderer, item):
                                    "fill": cell["color"], "text-anchor": anchor}, marker).text = line
     from svg_to_pptx.native_objects.fallback_hash import stamp_native_fallback_baseline
     stamp_native_fallback_baseline(marker, document_root=root)
-    diagram = classic_style("diagram")
+    renderer_tokens = getattr(renderer, "tokens", None)
+    diagram = palette_style(renderer_tokens, "diagram")
+    table_style = palette_style(renderer_tokens, "table")
     for overlay in report["overlays"]:
         a, b = overlay["from"], overlay["to"]
         attrs = {"id": overlay["id"], "x1": a[0], "y1": a[1], "x2": b[0], "y2": b[1],
@@ -497,7 +499,7 @@ def render_table(renderer, item):
     axis = report["axis"]
     if axis:
         ox, oy = axis["origin"]
-        stroke = classic_style("table")["rule_color"]
+        stroke = table_style["rule_color"]
         svg_node("line", {"id":item["id"]+"-axis", "x1":ox,"x2":ox+axis["width"],
                  "y1":oy+axis["height"],"y2":oy+axis["height"],"stroke":stroke,"stroke-width":1},root)
         for index,tick in enumerate(axis["ticks"]):
@@ -508,5 +510,5 @@ def render_table(renderer, item):
             for line,baseline in zip(segment["measurement"]["lines"],segment["measurement"]["baselines"]):
                 svg_node("text", {"id":item["id"]+f"-axis-label-{index}", "x":ox+lx+lw/2,"y":oy+ly+baseline,
                     "font-family":axis["style"]["font_family"],"font-size":axis["style"]["font_size"],
-                    "font-weight":axis["style"]["weight"],"fill":classic_style("table")["text_color"],"text-anchor":"middle"},root).text=line
+                    "font-weight":axis["style"]["weight"],"fill":table_style["text_color"],"text-anchor":"middle"},root).text=line
     return root

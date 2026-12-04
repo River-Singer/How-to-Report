@@ -219,11 +219,27 @@ def _publish_candidate(candidate, output):
         os.link(candidate, output)
 
 
-def _check_canvas_background(path, width, height):
+def _check_canvas_background(path, width, height, token_data=None):
     root = ET.parse(path).getroot()
+    theme_pack = (token_data or {}).get("theme_pack") if isinstance(token_data, dict) else None
+    allow_custom = isinstance(theme_pack, dict) and bool(theme_pack.get("allow_nonwhite_canvas"))
+    allowed_fills = {"#FFFFFF", "#FFF", "WHITE"}
+    if allow_custom:
+        allowed_fills.update(str(c).upper() for c in theme_pack.get("allowed_backgrounds", []))
+    allow_grad = bool(theme_pack.get("allow_gradient_background")) if allow_custom else False
+    allow_img = bool(theme_pack.get("allow_image_background")) if allow_custom else False
     found = False
     for item in root.iter():
-        if item.tag.rsplit("}", 1)[-1] != "rect":
+        tag = item.tag.rsplit("}", 1)[-1]
+        if tag == "image" and allow_img and item.get("data-pptx-layer") in {"master", "layout"}:
+            try:
+                if (float(item.get("x", 0)) == 0 and float(item.get("y", 0)) == 0
+                        and float(item.get("width", 0)) == width and float(item.get("height", 0)) == height):
+                    found = True
+            except ValueError:
+                pass
+            continue
+        if tag != "rect":
             continue
         try:
             full = (float(item.get("x", 0)) == 0 and float(item.get("y", 0)) == 0
@@ -231,9 +247,13 @@ def _check_canvas_background(path, width, height):
         except ValueError:
             continue
         if full:
-            fill = item.get("fill", "").upper()
+            fill = item.get("fill", "").strip()
+            fill_upper = fill.upper()
             opaque = item.get("opacity", "1") == "1" and item.get("fill-opacity", "1") == "1"
-            if fill not in {"#FFFFFF", "#FFF", "WHITE"} or not opaque or item.get("transform"):
+            grad_ok = allow_grad and fill.startswith("url(#theme-bg-")
+            if not grad_ok and (fill_upper not in allowed_fills or not opaque or item.get("transform")):
+                if allow_custom:
+                    raise PptRuntimeError(f"{path.name}: full-canvas background {fill!r} is not allowed by active Theme Pack")
                 raise PptRuntimeError(f"{path.name}: full-canvas background must be white")
             found = True
     if not found:
@@ -257,7 +277,7 @@ def check_project(project, tokens=None, notes=None):
     parse_template_slides(_svg_files(root))
     results = []
     for path in _svg_files(root):
-        _check_canvas_background(path, width, height)
+        _check_canvas_background(path, width, height, token_data)
         results.append(checker.check_file(str(path), expected_viewbox=f"0 0 {width:g} {height:g}"))
     errors = [{"file": r["file"], "errors": r["errors"]} for r in results if r["errors"]]
     report = {"schema": "how-to-report.ppt-check.v1", "status": "fail" if errors else "pass",

@@ -303,6 +303,16 @@ def parser():
     status = commands.add_parser("status")
     status.add_argument("--state", required=True, type=Path)
     status.add_argument("--input", type=Path)
+    ui_blocks = commands.add_parser("ui-blocks", help="List or describe the 19 curated mid-level Storybook UI blocks and visual Contact Sheets")
+    ui_blocks.add_argument("identifier", nargs="?")
+    ui_blocks.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture"))
+    ui_blocks.add_argument("--sheets", action="store_true")
+    theme_extract = commands.add_parser("theme-extract", help="Extract a portable Corporate Master Theme Pack from a company PPTX template")
+    theme_extract.add_argument("--pptx", required=True, type=Path)
+    theme_extract.add_argument("--output", required=True, type=Path)
+    theme_extract.add_argument("--id")
+    theme_extract.add_argument("--label")
+    theme_extract.add_argument("--confidentiality")
     return result
 
 
@@ -742,6 +752,33 @@ def execute(args):
         result = controller.evaluate_release(state, read_json(args.input) if args.input else None)
         result["state_sha256"] = hashlib.sha256(args.state.read_bytes()).hexdigest()
         return result
+    if args.command == "ui-blocks":
+        from presentation_ui_blocks import ui_block_catalog, CONTACT_SHEETS, VERSION as UI_VERSION
+        if args.identifier:
+            return ui_block_catalog(args.identifier)
+        if args.sheets:
+            return {"version": UI_VERSION, "contact_sheets": CONTACT_SHEETS}
+        blocks = ui_block_catalog()
+        if args.group:
+            blocks = [b for b in blocks if b["group"] == args.group]
+        return {"version": UI_VERSION, "count": len(blocks), "contact_sheets": CONTACT_SHEETS, "blocks": blocks}
+    if args.command == "theme-extract":
+        from presentation_theme_pack import extract_theme_pack
+        pack, manifest = extract_theme_pack(
+            args.pptx, args.output,
+            pack_id=args.id, label=args.label, confidentiality=args.confidentiality,
+        )
+        return {
+            "manifest": str(manifest),
+            "id": pack["id"],
+            "label": pack["label"],
+            "source_pptx": pack["source_pptx"],
+            "theme_slots": pack["theme_slots"],
+            "fonts": pack["fonts"],
+            "role_backgrounds": pack["role_backgrounds"],
+            "chrome": pack["chrome"],
+            "body_guardrails": pack["body_guardrails"],
+        }
 
     import presentation_document as document
     if args.command == "build":

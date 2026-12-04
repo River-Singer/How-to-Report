@@ -58,6 +58,11 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
             raise TemplateInputError("loaded tokens differ from declared profile snapshot")
     if data.get("brief", {}).get("palette_id") is not None:
         values = apply_palette(values, data["brief"]["palette_id"])
+    if data.get("brief", {}).get("theme_pack") is not None:
+        from presentation_theme_pack import apply_theme_pack
+        values = apply_theme_pack(values, data["brief"]["theme_pack"], base_dir=asset_root or source_root or (source.parent if source else None))
+    from presentation_ui_blocks import expand_ui_blocks_in_document
+    data, _ = expand_ui_blocks_in_document(data, tokens=values)
     from presentation_registration import validate_registered, stable_registrations
     registrations = validate_registered(data, template_root=root, values=values, geometry_policy=geometry_policy)
     facts = evaluate_facts(data)
@@ -83,7 +88,7 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                 raise TemplateInputError(f"{page['id']}: unsupported page kind")
             scene = page
             if kind == "layout":
-                scene, result["layout"] = lower_layout_page(page, facts, canvas, values)
+                scene, result["layout"] = lower_layout_page(page, facts, canvas, values, asset_root=assets)
             elif kind == "scene" and geometry_policy == "computed":
                 from presentation_recipes import lower_recipe_page
                 recipe = page.get("recipe_source")

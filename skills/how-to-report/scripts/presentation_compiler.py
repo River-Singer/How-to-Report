@@ -39,7 +39,7 @@ def _compiler_identity():
            "presentation_library.py","presentation_assets.py","presentation_icons.py","ppt_runtime.py","presentation_recipes.py","presentation_visual_recipes.py","presentation_layout.py","presentation_topology.py","presentation_cycle_arrows.py","presentation_chart_assets.py","presentation_palette.py",
            "presentation_content_diagnostics.py","presentation_text_profile.py","presentation_preflight.py","presentation_grid_planner.py","presentation_wireframes.py",
            "presentation_designs.py","presentation_template_designs.py","presentation_source_designs.py",
-           "presentation_sources.py","presentation_message_contract.py","presentation_visual_assets.py","svg_asset_validator.py","presentation_chart_chrome.py","presentation_tables.py","presentation_table_axis.py","presentation_template_gantt.py","presentation_registration.py","report_versions.py","report_run.py","presentation_pagination.py","presentation_measurement.py","presentation_selection.py","presentation_layout_quality.py")
+           "presentation_sources.py","presentation_message_contract.py","presentation_visual_assets.py","svg_asset_validator.py","presentation_canvas_svg.py","presentation_ui_blocks.py","presentation_theme_pack.py","presentation_chart_chrome.py","presentation_tables.py","presentation_table_axis.py","presentation_template_gantt.py","presentation_registration.py","report_versions.py","report_run.py","presentation_pagination.py","presentation_measurement.py","presentation_selection.py","presentation_layout_quality.py")
     directory=Path(__file__).resolve().parent
     result = {name:hashlib.sha256((directory/name).read_bytes()).hexdigest() for name in names}
     for name in ("run_store.py", "validate_run.py", "discovery_graph.py", "discovery_logic.py", "write_boundary.py"):
@@ -259,6 +259,13 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         snapshot = values.get("color", {}).get("palette")
         if snapshot and snapshot["registry_sha256"] != hashlib.sha256(palette_bytes).hexdigest():
             raise TemplateInputError("palette registry changed during resolution")
+    theme_pack_spec = data.get("brief", {}).get("theme_pack")
+    if theme_pack_spec is not None:
+        from presentation_theme_pack import apply_theme_pack
+        values = apply_theme_pack(values, theme_pack_spec, base_dir=assets_root or (source.parent if source else None))
+    from presentation_ui_blocks import expand_ui_blocks_in_document
+    authored_data = data
+    data, ui_block_usage = expand_ui_blocks_in_document(data, tokens=values)
     from presentation_registration import validate_registered, stable_registrations, _IdentityScope
     has_registered_pages = any(page.get("registration") is not None for page in data["pages"])
     registration_scope = (_IdentityScope(root, compiler_files=compiler_identity, template_hash=template_hash)
@@ -269,7 +276,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
     page_usage = {}
     family_counts, variant_counts, component_counts = Counter(), Counter(), Counter()
     chart_asset_counts, native_chart_counts = Counter(), Counter()
-    design_counts = Counter()
+    design_counts, ui_block_counts = Counter(), Counter()
     kind_counts = Counter()
     for number_index,page in enumerate(data["pages"],1):
         expanded = None
@@ -328,7 +335,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                                                       "source": "recipe_source replay; cached elements ignored"})
             if kind == "layout":
                 from presentation_layout import lower_layout_page
-                scene, report = lower_layout_page(page, facts, canvas, values)
+                scene, report = lower_layout_page(page, facts, canvas, values, asset_root=assets_root)
                 if "wireframe_source" in page:
                     report["wireframe"] = observe_wireframe_page(page, report)
                     wireframe_receipts[page["id"]] = report["wireframe"]
@@ -356,6 +363,10 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                     if isinstance(item.get(field), dict):
                         pending.append(item[field])
             page_usage[page["id"]] = {"kind": kind, "components": dict(sorted(counts.items()))}
+            if page["id"] in ui_block_usage:
+                block_counts = Counter(ui_block_usage[page["id"]])
+                page_usage[page["id"]]["ui_blocks"] = dict(sorted(block_counts.items()))
+                ui_block_counts.update(block_counts)
             if kind == "layout" and isinstance(page.get("grid_source"), dict):
                 grid = page["grid_source"]
                 page_usage[page["id"]]["grid"] = {"pattern": grid.get("pattern"), "variant": grid.get("variant"),
@@ -392,6 +403,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         content_diagnostics.append(analyze_page(page, expanded, values, facts,
                                                layout_report=layout_report, rendered_svg=svg))
         content_diagnostics[-1]["visual_assets"] = [u for u in visual_snapshot.uses if u["page_id"] == page["id"]]
+        content_diagnostics[-1]["canvas_svgs"] = [copy.deepcopy(m["canvas_svg"]) for m in mapping if "canvas_svg" in m]
         content_diagnostics[-1]["tables"] = [copy.deepcopy(m["table"]) for m in mapping if "table" in m]
         observed_messages = observe_message_page(page, message_contract, expanded, mapping, svg, content_diagnostics[-1], page_usage[page["id"]])
         if observed_messages is not None:
@@ -408,6 +420,8 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                    "chart_usage_scope": "successfully rendered chart objects with chart_source mappings"}
     if kind_counts["layout"]:
         asset_usage["layout_pages"] = kind_counts["layout"]
+    if ui_block_counts:
+        asset_usage["ui_blocks"] = dict(sorted(ui_block_counts.items()))
     output.parent.mkdir(parents=True,exist_ok=True)
     temporary=Path(tempfile.mkdtemp(prefix=".presentation-build-",dir=output.parent))
     try:
@@ -453,7 +467,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             page_receipts.append(page_receipt)
         notes="\n\n".join(f"# {i+1}. {page['id']}\n\n{resolve_text(page.get('notes',''),facts)}" for i,(page,*_) in enumerate(rendered))
         (temporary/"notes"/"total.md").write_text(notes+"\n",encoding="utf-8")
-        _write_json(temporary/"inputs"/"presentation.project.json",data)
+        _write_json(temporary/"inputs"/"presentation.project.json",authored_data)
         source_snapshot.write(temporary)
         _write_json(temporary/"tokens.json",values)
         _write_json(temporary/"object-map.json",{"project_id":data["project_id"],"revision":data["revision"],
@@ -484,6 +498,14 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             "pages":page_receipts,"page_count":len(rendered),"asset_usage":asset_usage}
         if purpose or for_audience:
             receipt["artifact_purpose"] = purpose or "audience_report"
+        if isinstance(values.get("theme_pack"), dict):
+            tp = values["theme_pack"]
+            receipt["theme_pack"] = {
+                "schema": tp.get("schema"),
+                "id": tp.get("id"),
+                "label": tp.get("label"),
+                "source_pptx": tp.get("source_pptx"),
+            }
         review = review_built_pages(data, pagination, pagination_mode, page_receipts, content_diagnostics)
         review_path = temporary / "pagination-review.json"
         _write_json(review_path, review)

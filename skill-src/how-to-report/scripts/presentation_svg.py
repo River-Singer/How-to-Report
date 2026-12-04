@@ -57,6 +57,7 @@ def scene_contracts():
         "shape":{"shape","frame","fill","stroke","stroke_width","rotation","d","rx"},
         "chart":{"frame","chart_type","categories","series","style","axes","show_legend","data_labels","plot_padding","hole_size","text_roles","title","legend_position","asset","data","options"},
         "image":{"frame","path","asset_ref","fit","position","alt"},
+        "canvas_svg":{"frame","svg","svg_path","alt","min_text_pt","fit","fallback","strict_shape_bounds"},
         "table":{"frame","table_payload"},
         "source-region":{"frame","design","content","field_roles"},
         "connector":{"from","to","from_port","to_port","stroke","stroke_width","preset","arrow","stroke_dash","start_marker","end_marker"},
@@ -122,8 +123,8 @@ class SceneRenderer:
         if value == "none":
             return value
         if value == "diagram_band":
-            from presentation_palette import classic_style
-            return classic_style("diagram")["weak_band_fill"]
+            from presentation_palette import palette_style
+            return palette_style(self.tokens, "diagram")["weak_band_fill"]
         if isinstance(value, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
             return value
         from presentation_palette import palette_color
@@ -136,18 +137,111 @@ class SceneRenderer:
             raise TemplateInputError(f"unknown color: {value}")
         return result
 
+    def _theme_page_role(self):
+        intent = self.page.get("intent")
+        return self.page.get("page_role") or ("cover" if intent == "cover" else "closing" if intent in {"ending", "closing"} else "content")
+
+    def _render_theme_pack_chrome(self, root, width, height):
+        theme_pack = self.tokens.get("theme_pack")
+        if not isinstance(theme_pack, dict):
+            return None
+        role = self._theme_page_role()
+        base_bg = self.color(self.tokens["canvas"].get("background", "#FFFFFF"))
+        # Identical master-layer atom across all slides sharing this Theme Pack Master.
+        svg_node("rect", {"id": "engine-background", "x": 0, "y": 0, "width": width, "height": height,
+                          "fill": base_bg, "data-pptx-layer": "master"}, root)
+
+        role_bg = theme_pack.get("role_backgrounds", {}).get(role) or {"kind": "solid", "color": base_bg}
+        bg_kind = role_bg.get("kind", "solid")
+        pack_dir = Path(theme_pack["pack_dir"]) if theme_pack.get("pack_dir") else None
+
+        # Role-specific background & chrome live on data-pptx-layer="layout" so one SlideMaster
+        # cleanly owns Cover / Content / Closing SlideLayouts in PowerPoint.
+        if bg_kind == "gradient" and isinstance(role_bg.get("stops"), list) and len(role_bg["stops"]) >= 2:
+            grad_id = f"theme-bg-{role}"
+            rad = math.radians(float(role_bg.get("angle_deg", 0.0)))
+            x2 = round(0.5 + 0.5 * math.cos(rad), 4)
+            y2 = round(0.5 + 0.5 * math.sin(rad), 4)
+            x1 = round(1.0 - x2, 4)
+            y1 = round(1.0 - y2, 4)
+            lg = svg_node("linearGradient", {"id": grad_id, "x1": x1, "y1": y1, "x2": x2, "y2": y2}, self.definitions)
+            for stop in role_bg["stops"]:
+                svg_node("stop", {"offset": stop["offset"], "stop-color": stop["color"]}, lg)
+            svg_node("rect", {"id": f"theme-role-bg-{role}", "x": 0, "y": 0, "width": width, "height": height,
+                              "fill": f"url(#{grad_id})", "data-pptx-layer": "layout"}, root)
+        elif bg_kind == "image" and role_bg.get("path") and pack_dir is not None and (pack_dir / role_bg["path"]).is_file():
+            raw = (pack_dir / role_bg["path"]).read_bytes()
+            rel = f"images/theme-bg-{hashlib.sha256(raw).hexdigest()[:20]}{Path(role_bg['path']).suffix.lower()}"
+            self.assets[rel] = raw
+            svg_node("image", {"id": f"theme-bg-img-{role}", "x": 0, "y": 0, "width": width, "height": height,
+                               "href": "../" + rel, "preserveAspectRatio": "xMidYMid slice", "data-pptx-layer": "layout"}, root)
+        else:
+            fill_hex = self.color(role_bg.get("color") or role_bg.get("fallback_color") or base_bg)
+            if fill_hex.upper() != base_bg.upper():
+                svg_node("rect", {"id": f"theme-role-bg-{role}", "x": 0, "y": 0, "width": width, "height": height,
+                                  "fill": fill_hex, "data-pptx-layer": "layout"}, root)
+
+        chrome = theme_pack.get("chrome") or {}
+        if role not in chrome.get("show_on_roles", ["content"]):
+            return role
+        hbar = chrome.get("header_bar")
+        if isinstance(hbar, dict) and hbar.get("enabled"):
+            svg_node("rect", {"id": "theme-header-bar", "x": 0, "y": 0, "width": width,
+                              "height": float(hbar.get("height", 4)), "fill": self.color(hbar.get("color", "primary")),
+                              "data-pptx-layer": "layout"}, root)
+        logo = chrome.get("logo")
+        if isinstance(logo, dict) and logo.get("path") and pack_dir is not None and (pack_dir / logo["path"]).is_file():
+            raw = (pack_dir / logo["path"]).read_bytes()
+            rel = f"images/theme-logo-{hashlib.sha256(raw).hexdigest()[:20]}{Path(logo['path']).suffix.lower()}"
+            self.assets[rel] = raw
+            lx, ly, lw, lh = logo.get("frame", [width - 148, 12, 100, 28])
+            svg_node("image", {"id": "theme-logo", "x": lx, "y": ly, "width": lw, "height": lh,
+                               "href": "../" + rel, "preserveAspectRatio": "xMidYMid meet", "data-pptx-layer": "layout"}, root)
+        conf_text = chrome.get("confidentiality_bar")
+        foot_text = chrome.get("footer_text")
+        family = self.tokens.get("font", {}).get("families", {}).get("body", "Microsoft YaHei")
+        if conf_text:
+            node = svg_node("text", {"id": "theme-confidentiality", "x": width - 48, "y": height - 10,
+                                     "font-size": 12, "font-family": family, "font-weight": 400,
+                                     "fill": self.color("textMuted"), "text-anchor": "end", "data-pptx-layer": "layout"}, root)
+            node.text = str(conf_text)
+        if foot_text and foot_text != conf_text:
+            node = svg_node("text", {"id": "theme-footer-text", "x": 48, "y": height - 10,
+                                     "font-size": 12, "font-family": family, "font-weight": 400,
+                                     "fill": self.color("textMuted"), "text-anchor": "start", "data-pptx-layer": "layout"}, root)
+            node.text = str(foot_text)
+        return role
+
     def render(self):
         width, height = self.canvas
+        theme_pack = self.tokens.get("theme_pack")
+        if isinstance(theme_pack, dict):
+            role = self._theme_page_role()
+            master_id = f"theme-{theme_pack['id']}"
+            master_name = theme_pack.get("label", "Corporate Theme")
+            layout_id = f"theme-{theme_pack['id']}-{role}"
+            layout_name = f"{master_name} ({role})"
+        else:
+            master_id = "engine-white"
+            master_name = "Engine White"
+            layout_id = "engine-" + self.page["id"]
+            layout_name = "Engine " + self.page["id"]
         root = svg_node("svg", {"width": width, "height": height, "viewBox": f"0 0 {width} {height}",
-            "data-pptx-master": "engine-white", "data-pptx-master-name": "Engine White",
-            "data-pptx-layout": "engine-" + self.page["id"], "data-pptx-layout-name": "Engine " + self.page["id"]})
-        svg_node("rect", {"id": "engine-background", "x": 0, "y": 0, "width": width, "height": height,
-            "fill": "#FFFFFF", "data-pptx-layer": "master"}, root)
+            "data-pptx-master": master_id, "data-pptx-master-name": master_name,
+            "data-pptx-layout": layout_id, "data-pptx-layout-name": layout_name})
         self.definitions = svg_node("defs", parent=root)
-        background = self.page.get("background", "#FFFFFF")
-        if background != "#FFFFFF":
-            svg_node("rect", {"id": "page-background", "x": 0, "y": 0, "width": width, "height": height,
-                "fill": self.color(background)}, root)
+        if isinstance(theme_pack, dict):
+            self._render_theme_pack_chrome(root, width, height)
+            if "background" in self.page:
+                svg_node("rect", {"id": "page-background", "x": 0, "y": 0, "width": width, "height": height,
+                    "fill": self.color(self.page["background"])}, root)
+        else:
+            svg_node("rect", {"id": "engine-background", "x": 0, "y": 0, "width": width, "height": height,
+                "fill": "#FFFFFF", "data-pptx-layer": "master"}, root)
+            background = self.page.get("background", "#FFFFFF")
+            if background != "#FFFFFF":
+                svg_node("rect", {"id": "page-background", "x": 0, "y": 0, "width": width, "height": height,
+                    "fill": self.color(background)}, root)
         for item in self.page.get("elements", []):
             root.append(self.element(item))
         inline_content = [(node,node.text,node.tail) for text in root.iter(f"{{{SVG_NS}}}text") for node in text.iter()]
@@ -160,7 +254,7 @@ class SceneRenderer:
         item = self.resolve_value(raw, self.facts)
         kind = item.get("type")
         handlers = {"text": self.text, "shape": self.shape, "chart": self.chart,
-                    "image": self.image, "connector": self.connector, "group": self.group,
+                    "image": self.image, "canvas_svg": self.canvas_svg, "connector": self.connector, "group": self.group,
                     "source-region": self.source_region, "table": self.table}
         if kind not in handlers:
             raise TemplateInputError(f"{item['id']}: unsupported scene type {kind!r}")
@@ -200,7 +294,26 @@ class SceneRenderer:
                 **{key:copy.deepcopy(item[key]) for key in ("source_ref","content_ref","relation_ref") if key in item}}
         if kind == "image" and "asset_ref" in item:
             self.mapping[-1]["visual_asset_ref"] = item["asset_ref"]
+        if kind == "canvas_svg" and hasattr(self, "_last_canvas_svg_receipt") and self._last_canvas_svg_receipt is not None:
+            self.mapping[-1]["canvas_svg"] = self._last_canvas_svg_receipt
+            self._last_canvas_svg_receipt = None
         return result
+
+    def canvas_svg(self, item):
+        from presentation_canvas_svg import lower_canvas_svg
+        box = frame(item.get("frame"), item["id"], self.canvas)
+        node, extra_assets, receipt = lower_canvas_svg(
+            item, box, self.tokens,
+            asset_root=self.asset_root_raw,
+            source_shape_id=self.source_ids[item["id"]],
+            page_id=self.page["id"],
+        )
+        for name, payload in extra_assets.items():
+            if name in self.assets and self.assets[name] != payload:
+                raise TemplateInputError(f"canvas_svg asset collision: {name}")
+            self.assets[name] = payload
+        self._last_canvas_svg_receipt = receipt
+        return node
 
     def table(self, item):
         from presentation_tables import render_table
@@ -605,8 +718,8 @@ def chart_fragment(renderer, item):
         raise TemplateInputError(f"{item['id']}: chart needs at least one numeric value")
     if not isinstance(item.get("style",{}),dict):
         raise TemplateInputError(f"{item['id']}: chart style must be an object")
-    from presentation_palette import classic_style
-    policy = classic_style("chart")
+    from presentation_palette import palette_style
+    policy = palette_style(renderer.tokens, "chart")
     roles = {"base": "body", "axis": "caption", "legend": "dataCaption" if "dataCaption" in renderer.tokens.get("font", {}).get("textStyles", {}) else "caption", "data_label": "caption"}
     declared_roles = item.get("text_roles", {})
     if not isinstance(declared_roles, dict) or set(declared_roles) - set(roles):

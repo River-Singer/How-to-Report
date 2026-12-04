@@ -11,7 +11,7 @@ from presentation_layout import COMMON, LIMITS, validate_layout_page
 VERSION = "0.1"
 SIZES = COMMON - {"id", "type", "metadata", "source_ref", "content_ref", "relation_ref"}
 STRUCTURE = SIZES | {"id", "type", "children", "padding", "gap", "align", "justify", "paint_order", "columns", "rows", "row_gap", "column_gap"}
-TYPES = {"text", "image", "chart", "component", "shape", "layout"}
+TYPES = {"text", "image", "chart", "component", "shape", "layout", "canvas_svg"}
 RELATIONS = {"parallel", "precedes", "contains", "applies_to"}
 
 

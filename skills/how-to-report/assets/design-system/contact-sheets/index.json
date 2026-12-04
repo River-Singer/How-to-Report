@@ -1,0 +1,77 @@
+{
+  "schema": "how-to-report.contact-sheets.v1",
+  "block_count": 19,
+  "sheets": [
+    {
+      "id": "sheet-01-skeleton",
+      "group": "skeleton",
+      "title": "01 · 通用视觉骨架（5 项）",
+      "path": "assets/design-system/contact-sheets/01-skeleton-blocks.png",
+      "size_px": [
+        1780,
+        1796
+      ],
+      "sha256": "7163c2ab525515c53c32b42abd61402d772d95d47a69abed1f0ac9ff6e2f2d4b",
+      "blocks": [
+        "ui.slide_header",
+        "ui.source_footer",
+        "ui.callout_banner",
+        "ui.badge_row",
+        "ui.kpi_strip"
+      ]
+    },
+    {
+      "id": "sheet-02-budget-proposal",
+      "group": "budget",
+      "title": "02 · 立项 / 预算汇报（5 项）",
+      "path": "assets/design-system/contact-sheets/02-budget-proposal-blocks.png",
+      "size_px": [
+        1780,
+        1796
+      ],
+      "sha256": "b31ba2c8aed76eaff1198fb4c6a6acf7d965e694d3f364292cbb431c5dadd621",
+      "blocks": [
+        "ui.budget_bridge",
+        "ui.evidence_table",
+        "ui.compare_columns",
+        "ui.decision_matrix",
+        "ui.risk_mitigation_rows"
+      ]
+    },
+    {
+      "id": "sheet-03-activity-project",
+      "group": "activity",
+      "title": "03 · 活动 / 项目推进（5 项）",
+      "path": "assets/design-system/contact-sheets/03-activity-project-blocks.png",
+      "size_px": [
+        1780,
+        1796
+      ],
+      "sha256": "473cbcf22ff04edbf51a85fb1c9f39e3b710e6e62cab1996c627820dbf3138d7",
+      "blocks": [
+        "ui.stage_table_with_rules",
+        "ui.numbered_list",
+        "ui.icon_step_flow",
+        "ui.calendar_gantt",
+        "ui.milestone_band"
+      ]
+    },
+    {
+      "id": "sheet-04-architecture-review",
+      "group": "architecture",
+      "title": "04 · 方案 / 架构评审（4 项）",
+      "path": "assets/design-system/contact-sheets/04-architecture-review-blocks.png",
+      "size_px": [
+        1780,
+        1240
+      ],
+      "sha256": "fa558af10caca5c6fb2c093d62f93fdb234d825e63b2494285101386adfa0d3b",
+      "blocks": [
+        "ui.layer_stack",
+        "ui.hub_spoke",
+        "ui.input_platform_output",
+        "ui.annotated_figure"
+      ]
+    }
+  ]
+}

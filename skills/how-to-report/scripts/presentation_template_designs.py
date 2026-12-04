@@ -81,6 +81,10 @@ def template_design_catalog(identifier=None, *, template_root=DEFAULT_TEMPLATE):
             record["composition_example_ref"] = "assets/design-system/examples/template-design-composition.json"
             if fid == "timeline":
                 record["time_scale"] = "ordered milestone baseline; labels are opaque source text, not inferred durations"
+            if fid == "chart":
+                record["relations"] = [RELATIONS[fid], "chart-asset", "data-chart"]
+                record["chart_assets_supported"] = True
+                record["chart_asset_contract"] = "Optional content.chart_asset (or config.chart_asset) accepts any executable chart.<id> from presentation_chart_assets.py, paired with content.chart_data (+ optional chart_options) or standard categories/series."
             if fid == "gantt":
                 record["content_schema"]["properties"]["tasks"]["minItems"] = 0
                 record["empty_state"] = "Empty tasks render only the supplied date axis; original template schema still requires one task."
@@ -372,6 +376,30 @@ class _Page:
                     padding=[16, 12, 16, 16], surface={"fill": "surfaceMuted"}))
             return _column(self.ident("hierarchy"), [root, _grid(self.ident("branches"), branches, [1] * len(branches), gap=28)], gap=24)
         if fid == "chart":
+            chart_asset = c.get("chart_asset") or cfg.get("chart_asset")
+            if chart_asset:
+                from presentation_chart_assets import describe_chart_asset
+                asset_record = describe_chart_asset(chart_asset)
+                if not asset_record.get("executable"):
+                    raise TemplateInputError(f"chart asset {chart_asset!r} is not executable")
+                if "chart_data" in c:
+                    chart_data = copy.deepcopy(c["chart_data"])
+                else:
+                    chart_data = {"categories": copy.deepcopy(c["categories"]),
+                                  "series": copy.deepcopy(c["series"])}
+                    if c.get("unit"):
+                        chart_data["unit"] = c["unit"]
+                chart_element = {"type": "chart", "asset": asset_record["id"], "data": chart_data}
+                if c.get("chart_options"):
+                    chart_element["options"] = copy.deepcopy(c["chart_options"])
+                graphic = {"id": self.ident("chart"), "type": "leaf",
+                           "aspect_ratio": 2.8 if vid != "side" else 1.85,
+                           "element": chart_element}
+                notes = [self.text("unit", c.get("unit", "")), self.text("axis_title", c.get("axis_title", "")),
+                         self.text("conclusions", c.get("conclusions", ""))]
+                return (_grid(self.ident("chart-and-reading"), [_column(self.ident("graphic"), [graphic]), self.rail("reading", notes)], [3, 1], gap=36)
+                        if vid == "side"
+                        else _column(self.ident("chart-body"), [graphic, _grid(self.ident("chart-reading"), notes, [1, 2, 6])]))
             graphic = {"id": self.ident("chart"), "type": "leaf", "aspect_ratio": 2.8 if vid != "side" else 2.2,
                 "element": {"type": "chart", "chart_type": cfg["chart_type"], "categories": copy.deepcopy(c["categories"]),
                     "series": copy.deepcopy(c["series"]), "show_legend": False,
@@ -455,12 +483,34 @@ class _Page:
 
 
 def _normalized_design(pid, fid, vid, content, config, facts, catalog, root):
-    parameters = {"schema_version": 1, "template_id": catalog["template_id"], "pages": [
-        {"id": pid, "family": fid, "variant": vid, "content": resolve_value(content, facts), "config": config}]}
-    if fid == "gantt" and content.get("tasks") == []:
+    resolved_content = resolve_value(content, facts)
+    chart_asset = None
+    if fid == "chart" and isinstance(resolved_content, dict):
+        chart_asset = resolved_content.get("chart_asset") or (config.get("chart_asset") if isinstance(config, dict) else None)
+    if fid == "gantt" and isinstance(resolved_content, dict) and resolved_content.get("tasks") == []:
         catalog = copy.deepcopy(catalog)
         catalog["families"][fid]["content_schema"]["properties"]["tasks"]["minItems"] = 0
-    return validate_template(parameters, catalog, root)["pages"][0]
+    elif fid == "chart" and chart_asset:
+        from presentation_chart_assets import describe_chart_asset
+        asset_record = describe_chart_asset(chart_asset)
+        if not asset_record.get("executable"):
+            raise TemplateInputError(f"chart asset {chart_asset!r} is not executable")
+        catalog = copy.deepcopy(catalog)
+        schema = catalog["families"]["chart"]["content_schema"]
+        props = schema["properties"]
+        props["chart_asset"] = {"type": "string", "minLength": 1, "maxLength": 64}
+        props["chart_data"] = {"type": "object"}
+        props["chart_options"] = {"type": "object"}
+        if "chart_data" in resolved_content:
+            schema["required"] = [field for field in schema.get("required", []) if field not in {"categories", "series"}]
+    effective_config = copy.deepcopy(config) if isinstance(config, dict) else {}
+    config_chart_asset = effective_config.pop("chart_asset", None) if chart_asset else None
+    parameters = {"schema_version": 1, "template_id": catalog["template_id"], "pages": [
+        {"id": pid, "family": fid, "variant": vid, "content": resolved_content, "config": effective_config}]}
+    validated = validate_template(parameters, catalog, root)["pages"][0]
+    if config_chart_asset is not None:
+        validated["config"]["chart_asset"] = config_chart_asset
+    return validated
 
 
 def _design_layout(builder, fid, vid, content, *, page_number=None, include_heading=True):
@@ -502,16 +552,24 @@ def match_measured_design(pid, declaration, layout, *, page_number, facts, catal
     except (KeyError, IndexError, TypeError, ValueError, ArithmeticError):
         return None
     # Evidence annotations may be attached after composition to any bound node.
-    def without_annotations(node):
-        result = {key: value for key, value in node.items()
-                  if key not in {"metadata", "source_ref", "content_ref", "relation_ref"}}
+    # For reusable layout-blocks (page_number is None), parent container/wireframe
+    # slots may attach outer-box placement constraints (grow/basis/width/margin/etc.)
+    # to the block root without changing the block's internal design structure.
+    slot_box_keys = {"width", "height", "min_width", "max_width", "min_height", "max_height",
+                     "basis", "grow", "shrink", "align_self", "justify_self", "column_span", "margin"}
+
+    def without_annotations(node, *, strip_slot_box=False):
+        excluded = {"metadata", "source_ref", "content_ref", "relation_ref"}
+        if strip_slot_box:
+            excluded = excluded | slot_box_keys
+        result = {key: value for key, value in node.items() if key not in excluded}
         if "children" in node:
             result["children"] = [without_annotations(child) for child in node["children"]]
         if isinstance(node.get("element"), dict):
             result["element"] = without_annotations(node["element"])
         return result
 
-    if expected != without_annotations(layout):
+    if expected != without_annotations(layout, strip_slot_box=(page_number is None)):
         return None
     return [{"field": binding["source_field"], "object_id": binding["after_id"]} for binding in builder.mappings]
 

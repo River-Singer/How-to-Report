@@ -631,8 +631,8 @@ class _Canvas:
         self.x, self.y, self.w, self.h = frame(item["frame"], item["id"], renderer.canvas)
         self.node.set("data-pptx-bounds", f"{self.x:g} {self.y:g} {self.w:g} {self.h:g}")
         self.style = resolve_text_style(renderer.tokens, item.get("role", "dataCaption"))
-        from presentation_palette import classic_style
-        self.policy = classic_style("chart")
+        from presentation_palette import palette_style
+        self.policy = palette_style(renderer.tokens, "chart")
         self.style["font_size"] = max(self.style["font_size"], self.policy["minimum_font_px"])
         self.style["color"] = renderer.color(self.style["color"])
         self.size = self.style["font_size"]

@@ -184,13 +184,19 @@ def validate_document(document, catalog, root):
             for field, maximum in variant.get("item_text_limits", {}).items():
                 if len(item.get(field, "")) > maximum:
                     raise TemplateInputError(f"{prefix}.content.{array_key}.{item_index}.{field}: {len(item[field])} characters exceeds {maximum} for {page['variant']}; shorten this field or use a lower-density variant")
-        if page["family"] == "chart":
+        if page["family"] == "chart" and not content.get("chart_asset"):
             validate_chart_content(content, prefix + ".content", page["config"]["chart_type"])
             if (page["config"]["chart_type"] in {"pie", "doughnut"}
                     and page["config"]["show_data_labels"] and not page["config"]["show_legend"]):
                 raise TemplateInputError(
                     f"{prefix}.config.show_data_labels: pie and doughnut external value labels require "
                     "show_legend=true; set show_data_labels=false to hide the external labels")
+        elif page["family"] == "chart" and content.get("chart_asset"):
+            from presentation_chart_assets import _id as _chart_asset_id, _validate as _validate_chart_asset
+            chart_data = content.get("chart_data")
+            if chart_data is None and "categories" in content and "series" in content:
+                chart_data = {"categories": content["categories"], "series": content["series"]}
+            _validate_chart_asset(_chart_asset_id(content["chart_asset"]), chart_data, content.get("chart_options") or {})
         if page["family"] == "hierarchy":
             registry = read_json(root / "icons" / "catalog.json")
             nested_nodes = [("root", content["root"])]

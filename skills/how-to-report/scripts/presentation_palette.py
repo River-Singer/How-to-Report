@@ -111,3 +111,12 @@ def palette_story(identifier):
 def classic_style(kind):
     """One user-specified style contract, consumed by the actual render adapters."""
     return copy.deepcopy(describe_palette("classic")["styles"][kind])
+
+
+def palette_style(tokens, kind):
+    """Resolve active palette style (corporate Theme Pack when active, else Classic)."""
+    if isinstance(tokens, dict):
+        custom = tokens.get("color", {}).get("palette", {}).get("styles", {}).get(kind)
+        if isinstance(custom, dict):
+            return copy.deepcopy(custom)
+    return classic_style(kind)

@@ -40,12 +40,15 @@ def _local(root, reference):
 
 def _native_records(catalog=None, *, include_builtin=True):
     from presentation_native_catalog import load_native_assets, DEFAULT_NATIVE_CATALOG
+    from presentation_library import NATIVE_PAGE_RELATIONS
     from presentation_selection import selection_metadata
     for root, source, original in load_native_assets(catalog, include_builtin=include_builtin):
         record = copy.deepcopy(original)
         record["kind"] = "native-" + record["kind"]
         record["label"] = record.get("name") or record["id"]
         record["purpose"] = record.get("text_excerpt") or "原生源对象"
+        if not record.get("relations") and record["id"] in NATIVE_PAGE_RELATIONS:
+            record["relations"] = list(NATIVE_PAGE_RELATIONS[record["id"]])
         origin = source.get("source", source["id"])
         record["source_name"] = origin.get("name", source["id"]) if isinstance(origin, dict) else str(origin)
         record["source_sha256"] = source["source_sha256"]
@@ -84,8 +87,8 @@ def _builtin_records(template):
             from presentation_text_profile import describe_text_profile
             record.update(describe_text_profile(record["id"].split(".", 1)[1]))
             record.update(kind="profile", label="全局文字规范 · report-14pt", executable=True)
-        record["mode"] = "computed" if record["kind"] in {"template", "component", "recipe", "profile", "grid-pattern"} else "registered"
-        record["style_scope"] = "report-14pt：正文14pt、最低9pt、Classic正文黑、次要深灰" if record["kind"] in {"component", "recipe", "grid-pattern"} else "当前模板或原资产声明的样式"
+        record["mode"] = "computed" if record["kind"] in {"template", "component", "ui-block", "recipe", "profile", "grid-pattern"} else "registered"
+        record["style_scope"] = "report-14pt：正文14pt、最低9pt、Classic正文黑、次要深灰" if record["kind"] in {"component", "ui-block", "recipe", "grid-pattern"} else "当前模板或原资产声明的样式"
         if record["kind"] == "template":
             record["label"] += " · 原结构档案"
             record["source_name"] = "保留的原结构档案"
@@ -136,7 +139,21 @@ def _leaf_story(element, title):
 def _add_invocation(record, *, template=DEFAULT_TEMPLATE):
     """Adapt registry examples into actual geometry-free public author requests."""
     kind = record["kind"]
-    if kind == "wireframe":
+    if kind == "ui-block":
+        from presentation_library import profile_identity
+        example = copy.deepcopy(record["example"])
+        record["invocation"] = {
+            "mode": "author",
+            "request": {
+                "schema_version": "0.1", "project_id": "ui-block-story", "revision": 1,
+                "brief": {"audience": "组件库使用者", "synthetic": True, "palette_id": "classic",
+                          "design_profile": profile_identity()},
+                "sources": [], "facts": {},
+                "pages": [{"id": "story", "kind": "layout", "blocks": [example]}],
+            },
+        }
+        record["preview_scope"] = "中层 Storybook 积木示例；自动编译为 presentation_layout 测排树并继承当前主题配色"
+    elif kind == "wireframe":
         record["invocation"] = {"mode": "wireframe", "request": copy.deepcopy(record["example"])}
         record["preview_scope"] = "合成内容的实际计算预览；示意样式不属于结构原型合同"
         record["style_scope"] = "结构与内容样式分离；使用全局profile/palette或明确内容角色"

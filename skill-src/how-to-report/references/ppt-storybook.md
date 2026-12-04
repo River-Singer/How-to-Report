@@ -6,7 +6,51 @@
 
 这条制作规则不替代How-to-Report的材料分析、听众表达和叙事取舍。组件可以生成清晰的比例图，不能替用户确认数据分母、因果与动作依据。
 
-全局配色的注册色卡、来源、语义角色、对比度与调用方式见[色彩标准](ppt-color-standard.md)。AI通过`palettes [ID]`查询并选择工程级`palette_id`，由engine统一解析；原生源保真取用保留源色。
+全局配色的注册色卡、来源、语义角色、对比度与调用方式见[色彩标准](ppt-color-standard.md)。AI通过`palettes [ID]`查询并选择工程级`palette_id`，由engine统一解析；需要套用用户企业 PPTX 母版时使用下方 `Theme Pack`；原生源保真取用保留源色。
+
+## 双轨创作：19 个中层积木、原生 `canvas_svg` 与企业母版 Theme Pack
+
+### 1. Track A：19 个精选 Storybook 中层积木 + 4 张视觉 Contact Sheets
+
+面向最常见的三类企业汇报 + 通用页面骨架，引擎内置 19 个中层 `ui.*` 积木（可在 `page.blocks` 数组或 `layout` 树中内联声明，支持 `split` 横向分栏），统一编译为 `presentation_layout.py` 测排树，自动继承 `report-14pt`、当前主题色与 `facts` 动态引用：
+
+| 分组 | 随包视觉总览（Contact Sheet PNG） | 包含积木 ID |
+|---|---|---|
+| 通用骨架（5） | [01-skeleton-blocks.png](../assets/design-system/contact-sheets/01-skeleton-blocks.png) | `ui.slide_header`, `ui.source_footer`, `ui.callout_banner`, `ui.badge_row`, `ui.kpi_strip` |
+| 预算与立项（5） | [02-budget-proposal-blocks.png](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) | `ui.budget_bridge`, `ui.evidence_table`, `ui.compare_columns`, `ui.decision_matrix`, `ui.risk_mitigation_rows` |
+| 活动与项目推进（5） | [03-activity-project-blocks.png](../assets/design-system/contact-sheets/03-activity-project-blocks.png) | `ui.stage_table_with_rules`, `ui.numbered_list`, `ui.icon_step_flow`, `ui.calendar_gantt`, `ui.milestone_band` |
+| 架构与复盘（4） | [04-architecture-review-blocks.png](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) | `ui.layer_stack`, `ui.hub_spoke`, `ui.input_platform_output`, `ui.annotated_figure` |
+
+```text
+python <Skill>/scripts/report_engine.py ui-blocks --sheets
+python <Skill>/scripts/report_engine.py ui-blocks --group budget
+python <Skill>/scripts/report_engine.py ui-blocks ui.budget_bridge
+```
+
+### 2. Track B：局部原生可编辑 `canvas_svg`（`htr-svg-editable-0.2`）
+
+在任何 `kind: layout` 页面的叶节点中可直接声明 `{"type": "canvas_svg", "svg": "<svg viewBox='...'>...</svg>"}`（或安全相对路径 `"svg_path": "diagrams/flow.svg"`），或在 `ui.icon_step_flow` / `ui.annotated_figure` 中内嵌：
+
+- **零登记仪式**：自动计算 `sha256`、`viewBox` 与 `aspect_ratio`，无需声明 `assets.visual` 的 11 个登记字段。
+- **原生形状导出**：引擎按槽位等比缩放并烘焙仿射变换（含弧线 `A` 转三次贝塞尔与 `dominant-baseline` 归一化），输出 `<g data-pptx-object="group">`，在 PowerPoint 中生成原生可编辑 `<p:grpSp>` 形状组；仅当包含 `filter`/`mask`/`clip-path`/`url(...)` 等不支持特效时自动降级为 `vector_picture_fallback` 并在 `content-diagnostics.json` 记录。
+- **硬底线护栏**：通过共享 `text_measure` 检查缩放后所有 `<text>` ≥9pt（`canvas_svg_text_too_small`）且不超出槽位（`canvas_svg_text_overflow`）；拒绝 `<script>`、事件属性与外部 URL。
+
+### 3. 企业母版 Theme Pack（`how-to-report.theme-pack.v1`）
+
+当用户提供公司 PPTX 模板时，抽取可迁移主题包并在 `brief.theme_pack` 绑定：
+
+```text
+python <Skill>/scripts/report_engine.py theme-extract --pptx <company-template.pptx> --output <theme-pack-dir> --confidentiality "内部机密 · 严禁外传"
+```
+
+- **动态覆盖项**：12 个 PowerPoint 主题色槽（自动同步 `ppt/theme/theme1.xml`、表格、68 种 `chart.*` 与 19 个 `ui.*` 积木）、主/正文字体映射、角色背景（`cover` / `content` / `closing` 映射至同一 SlideMaster 下的独立 SlideLayout）、Logo、页眉色带、页脚与密级栏。
+- **始终锁死护栏**：正文 14pt/底线 9pt 字阶、零文本截断/重叠、内容页表格/图表/卡片纯色清晰度底线；未绑定 `brief.theme_pack` 时仍严格维持 Classic 纯白底与纯色规范。
+
+### 4. 已打通的派生设计与混排能力
+
+- `design.chart/*`（如 `design.chart/side`、`design.chart/wide`）支持通过 `chart_asset` + `chart_data` + `chart_options` 直接接入 68 种 `chart.*` 算法图。
+- `wireframe` 槽位包裹带 `template_design_source` 的 `design-block` 时，父槽分配的根外盒尺寸字段（`grow`/`basis`/`width` 等）不影响模板设计计数校验。
+- `native:business-blue:p0250:page` 已补齐 `inclusive-date-duration` / `schedule-gantt` 关系标签，可通过 `library --relationship inclusive-date-duration` 直接检出。
 
 ## 浏览与取用
 

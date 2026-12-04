@@ -302,6 +302,17 @@ def validate_document(document):
     if "palette_id" in document["brief"]:
         from presentation_palette import describe_palette
         describe_palette(document["brief"]["palette_id"])
+    if "theme_pack" in document["brief"] and document["brief"]["theme_pack"] is not None:
+        tp = document["brief"]["theme_pack"]
+        if isinstance(tp, str):
+            _text(tp, "brief.theme_pack")
+        elif isinstance(tp, dict) and "path" in tp and "schema" not in tp:
+            _text(tp.get("path"), "brief.theme_pack.path")
+        elif isinstance(tp, dict):
+            from presentation_theme_pack import validate_theme_pack
+            validate_theme_pack(tp)
+        else:
+            raise ValueError("brief.theme_pack must be a path string or Theme Pack object")
     if not isinstance(document.get("pages"), list):
         raise ValueError("pages must be an array")
     if not isinstance(document.get("sources", []), list):
@@ -372,14 +383,16 @@ def validate_document(document):
                 raise ValueError(f"{location}.element: expected an object")
             object_payload(child, location + ".element", register_id=False)
 
-    for page in document["pages"]:
+    from presentation_ui_blocks import expand_ui_blocks_in_document
+    expanded_doc, _ = expand_ui_blocks_in_document(document)
+    for page in expanded_doc["pages"]:
         if isinstance(page, dict):
             from presentation_content_diagnostics import validate_page_intent
             validate_page_intent(page)
         if isinstance(page, dict) and page.get("kind") == "layout":
             from presentation_layout import validate_layout_page
             validate_layout_page(page)
-    objects(document["pages"], "pages")
+    objects(expanded_doc["pages"], "pages")
     relations = document.get("relations", [])
     if not isinstance(relations, list):
         raise ValueError("relations must be an array")
@@ -403,13 +416,13 @@ def validate_document(document):
                 target = relation[endpoint]
                 if not isinstance(target, str) or target not in identifiers:
                     raise ValueError(f"relation {relation['id']}.{endpoint}: unknown object ID {target!r}")
-    for reference in _references(document["pages"]):
+    for reference in _references(expanded_doc["pages"]):
         if not isinstance(reference, str) or reference not in facts:
             raise ValueError(f"pages: unknown fact reference {reference!r}")
-    resolve_value(document["pages"], facts)
+    resolve_value(expanded_doc["pages"], facts)
     from presentation_wireframes import validate_source_refs
-    validate_source_refs(document)
-    _validate_visual_uses(document)
+    validate_source_refs(expanded_doc)
+    _validate_visual_uses(expanded_doc)
     for path, expected in _locks(document):
         if document_hash(_read_pointer(document, path)) != document_hash(expected):
             raise ValueError(f"lock does not match current value at {path}")

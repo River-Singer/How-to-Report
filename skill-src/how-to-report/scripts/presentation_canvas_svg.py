@@ -1,0 +1,917 @@
+"""Unlocked local canvas_svg (htr-svg-editable-0.2) lowered to native PowerPoint shape groups.
+
+Authoring ergonomics:
+- No manual sha256, no manual aspect_ratio, no 11-field request ceremony.
+- Outer layout computes slot width/height; canvas_svg scales uniformly by viewBox
+  and bakes coordinates into native editable PowerPoint shapes (<g data-pptx-object="group">).
+- Uses runtime/ppt-engine text_measure to enforce scaled <text> >= 9pt and slot
+  bounding-box safety without rewriting internal SVG topology.
+- Gracefully falls back to vector_picture (PNG + sanitized SVG) only when an SVG
+  uses effects unsupported by native DrawingML shapes, recording the fallback in
+  the build receipt.
+"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import math
+from pathlib import Path, PureWindowsPath
+import re
+from xml.etree import ElementTree as ET
+
+from report_ppt import SVG_NS, TemplateInputError
+
+PROFILE = "htr-svg-editable-0.2"
+LIMITS = {
+    "bytes": 262144,
+    "elements": 512,
+    "depth": 20,
+    "commands": 4096,
+    "attributes": 32,
+    "number": 1_000_000,
+    "preview_edge": 1024,
+}
+
+NATIVE_TAGS = {
+    "svg", "g", "defs", "symbol", "use", "title", "desc",
+    "rect", "circle", "ellipse", "line", "polygon", "polyline", "path",
+    "text", "tspan",
+}
+FALLBACK_SAFE_TAGS = NATIVE_TAGS | {
+    "linearGradient", "radialGradient", "stop", "clipPath", "mask", "pattern",
+    "filter", "feGaussianBlur", "feOffset", "feFlood", "feComposite", "feMerge",
+    "feMergeNode", "feDropShadow", "feColorMatrix", "marker", "style",
+}
+FORBIDDEN_TAGS = {
+    "script", "foreignObject", "iframe", "object", "embed", "audio", "video",
+    "animate", "animateMotion", "animateTransform", "set", "handler",
+}
+NUMBER_RE = re.compile(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?")
+HEX3_RE = re.compile(r"^#([0-9A-Fa-f])([0-9A-Fa-f])([0-9A-Fa-f])$")
+HEX6_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+RGB_RE = re.compile(r"^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)(?:\s*,\s*([0-9.]+))?\s*\)$", re.I)
+NAMED_COLORS = {
+    "black": "#000000", "white": "#FFFFFF", "red": "#FF0000", "green": "#008000",
+    "blue": "#0000FF", "gray": "#808080", "grey": "#808080", "silver": "#C0C0C0",
+    "navy": "#000080", "teal": "#008080", "orange": "#FFA500", "yellow": "#FFFF00",
+    "purple": "#800080", "maroon": "#800000", "olive": "#808000", "cyan": "#00FFFF",
+    "transparent": "none", "none": "none",
+}
+INHERITED_STYLE_KEYS = {
+    "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin",
+    "stroke-miterlimit", "stroke-dasharray", "fill-opacity", "stroke-opacity",
+    "opacity", "font-family", "font-size", "font-weight", "font-style",
+    "text-anchor", "dominant-baseline", "letter-spacing", "fill-rule",
+}
+GENERIC_FAMILIES = {"sans-serif", "serif", "monospace", "system-ui", "-apple-system", "ui-sans-serif", "arial, sans-serif"}
+
+
+class CanvasSvgError(TemplateInputError):
+    """Structured diagnostic error for canvas_svg validation or scaled text safety."""
+
+    def __init__(self, message, diagnostic=None):
+        self.diagnostic = copy.deepcopy(diagnostic) if diagnostic else None
+        super().__init__(message)
+
+
+class _BoundedTree(ET.TreeBuilder):
+    def __init__(self):
+        super().__init__()
+        self.depth = 0
+        self.count = 0
+
+    def start(self, tag, attrs):
+        self.depth += 1
+        self.count += 1
+        if self.depth > LIMITS["depth"] or self.count > LIMITS["elements"] or len(attrs) > LIMITS["attributes"]:
+            raise CanvasSvgError(f"{PROFILE}: XML complexity budget exceeded")
+        return super().start(tag, attrs)
+
+    def end(self, tag):
+        self.depth -= 1
+        return super().end(tag)
+
+    def doctype(self, *args):
+        raise CanvasSvgError(f"{PROFILE}: DOCTYPE and XML entities are forbidden")
+
+    def pi(self, *args):
+        raise CanvasSvgError(f"{PROFILE}: processing instructions are forbidden")
+
+
+def _engine_helpers():
+    import ppt_runtime
+    ppt_runtime._engine_modules()
+    from svg_to_pptx.drawingml.paths import (
+        PathCommand, normalize_path_commands, parse_svg_path, parse_svg_points,
+        svg_path_to_absolute, transform_path_commands,
+    )
+    from svg_to_pptx.drawingml.utils import (
+        matrix_multiply, parse_inline_style, parse_transform_matrix, transform_point,
+    )
+    from svg_to_pptx.use_expander import expand_local_use_references
+    from text_measure import measure_text, text_box
+    return {
+        "PathCommand": PathCommand,
+        "parse_svg_path": parse_svg_path,
+        "parse_svg_points": parse_svg_points,
+        "svg_path_to_absolute": svg_path_to_absolute,
+        "normalize_path_commands": normalize_path_commands,
+        "transform_path_commands": transform_path_commands,
+        "matrix_multiply": matrix_multiply,
+        "parse_inline_style": parse_inline_style,
+        "parse_transform_matrix": parse_transform_matrix,
+        "transform_point": transform_point,
+        "expand_use": expand_local_use_references,
+        "measure_text": measure_text,
+        "text_box": text_box,
+    }
+
+
+def _local_tag(node):
+    if not isinstance(node.tag, str):
+        raise CanvasSvgError(f"{PROFILE}: non-element XML node encountered")
+    if node.tag.startswith("{" + SVG_NS + "}"):
+        return node.tag.split("}", 1)[1]
+    if "}" not in node.tag:
+        return node.tag
+    raise CanvasSvgError(f"{PROFILE}: unsupported XML namespace in {node.tag}")
+
+
+def _parse_number(raw, default=0.0):
+    if raw is None:
+        return float(default)
+    text = str(raw).strip()
+    if not text:
+        return float(default)
+    if text.endswith("px"):
+        text = text[:-2].strip()
+    elif text.endswith("pt"):
+        text = text[:-2].strip()
+        val = float(text) * (4.0 / 3.0)
+        if not math.isfinite(val) or abs(val) > LIMITS["number"]:
+            raise CanvasSvgError(f"{PROFILE}: numeric value out of bounds: {raw!r}")
+        return val
+    try:
+        val = float(text)
+    except ValueError as exc:
+        raise CanvasSvgError(f"{PROFILE}: invalid numeric value {raw!r}") from exc
+    if not math.isfinite(val) or abs(val) > LIMITS["number"]:
+        raise CanvasSvgError(f"{PROFILE}: numeric value out of bounds: {raw!r}")
+    return val
+
+
+def _normalize_color(value, tokens=None):
+    """Normalize hex/rgb/named/token colors to canonical #RRGGBB or 'none'."""
+    if value is None:
+        return None, None
+    raw = str(value).strip()
+    if not raw:
+        return None, None
+    low = raw.lower()
+    if low in NAMED_COLORS:
+        return NAMED_COLORS[low], None
+    if HEX6_RE.match(raw):
+        return raw.upper(), None
+    m3 = HEX3_RE.match(raw)
+    if m3:
+        return ("#" + "".join(c * 2 for c in m3.groups())).upper(), None
+    mrgb = RGB_RE.match(raw)
+    if mrgb:
+        r, g, b = [max(0, min(255, round(float(v)))) for v in mrgb.groups()[:3]]
+        alpha = float(mrgb.group(4)) if mrgb.group(4) is not None else None
+        return f"#{r:02X}{g:02X}{b:02X}", alpha
+    if tokens is not None:
+        from presentation_palette import palette_color
+        resolved = palette_color(tokens, raw)
+        if resolved is not None:
+            return resolved.upper(), None
+        role = tokens.get("color", {}).get("roles", {}).get(raw, raw)
+        slot = tokens.get("theme", {}).get("slots", {}).get(role)
+        if isinstance(slot, str) and HEX6_RE.match(slot):
+            return slot.upper(), None
+    return raw, None
+
+
+def _fmt(val):
+    rounded = round(float(val), 4)
+    if rounded == 0:
+        return "0"
+    text = f"{rounded:.4f}".rstrip("0").rstrip(".")
+    return text
+
+
+def _safe_relative_svg(svg_path, asset_root):
+    if not isinstance(svg_path, str) or not svg_path.strip():
+        raise CanvasSvgError("canvas_svg.svg_path must be a nonempty relative path")
+    p = Path(svg_path)
+    if (p.is_absolute() or PureWindowsPath(svg_path).drive
+            or any(ch in svg_path for ch in (":", "\x00", "\\"))
+            or ".." in p.parts or svg_path.startswith("/")):
+        raise CanvasSvgError("canvas_svg.svg_path must be a relative path without traversal")
+    if p.suffix.lower() != ".svg":
+        raise CanvasSvgError("canvas_svg.svg_path must reference a .svg file")
+    if asset_root is None:
+        raise CanvasSvgError("canvas_svg.svg_path requires an explicit asset_root")
+    from run_store import no_links
+    root_raw = Path(asset_root).absolute()
+    no_links(root_raw)
+    root = root_raw.resolve(strict=True)
+    raw_file = root_raw / p
+    no_links(raw_file)
+    resolved = raw_file.resolve(strict=True)
+    if not resolved.is_relative_to(root) or not resolved.is_file():
+        raise CanvasSvgError("canvas_svg.svg_path must point to a regular file under asset_root")
+    with resolved.open("rb") as stream:
+        data = stream.read(LIMITS["bytes"] + 1)
+    if len(data) > LIMITS["bytes"]:
+        raise CanvasSvgError(f"{PROFILE}: SVG file exceeds {LIMITS['bytes']} byte budget")
+    return data, resolved
+
+
+def _read_canvas_bytes(item, asset_root=None):
+    has_inline = "svg" in item and item["svg"] is not None
+    has_path = "svg_path" in item and item["svg_path"] is not None
+    if has_inline == has_path:
+        raise CanvasSvgError("canvas_svg requires exactly one of 'svg' (inline markup) or 'svg_path'")
+    if has_inline:
+        if not isinstance(item["svg"], str) or not item["svg"].strip():
+            raise CanvasSvgError("canvas_svg.svg must be nonempty SVG text")
+        raw = item["svg"].encode("utf-8")
+        if len(raw) > LIMITS["bytes"]:
+            raise CanvasSvgError(f"{PROFILE}: inline SVG exceeds {LIMITS['bytes']} byte budget")
+        return raw, None
+    return _safe_relative_svg(item["svg_path"], asset_root)
+
+
+def _parse_svg_root(raw):
+    if not isinstance(raw, bytes) or not raw:
+        raise CanvasSvgError(f"{PROFILE}: empty SVG payload")
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeError as exc:
+        raise CanvasSvgError(f"{PROFILE}: SVG must be UTF-8") from exc
+    if "\x00" in text:
+        raise CanvasSvgError(f"{PROFILE}: NUL bytes forbidden in SVG")
+    try:
+        root = ET.fromstring(text, parser=ET.XMLParser(target=_BoundedTree()))
+    except ET.ParseError as exc:
+        raise CanvasSvgError(f"{PROFILE}: invalid SVG XML: {exc}") from exc
+    if _local_tag(root) != "svg":
+        raise CanvasSvgError(f"{PROFILE}: root element must be <svg>")
+    # Ensure SVG namespace on all elements so downstream svg_to_pptx helpers work uniformly.
+    for elem in root.iter():
+        if "}" not in elem.tag:
+            elem.tag = f"{{{SVG_NS}}}{elem.tag}"
+    return root
+
+
+def _extract_viewbox(root, helpers):
+    vb_raw = root.get("viewBox")
+    if vb_raw:
+        pts = helpers["parse_svg_points"](vb_raw, min_points=2)
+        if len(pts) != 2:
+            raise CanvasSvgError(f"{PROFILE}: viewBox must contain four numbers")
+        vx, vy = pts[0]
+        vw, vh = pts[1]
+    else:
+        vx, vy = 0.0, 0.0
+        w_raw, h_raw = root.get("width"), root.get("height")
+        if not w_raw or not h_raw:
+            raise CanvasSvgError(f"{PROFILE}: <svg> requires viewBox or explicit width and height")
+        vw, vh = _parse_number(w_raw), _parse_number(h_raw)
+    if vw <= 0 or vh <= 0 or not all(math.isfinite(v) for v in (vx, vy, vw, vh)):
+        raise CanvasSvgError(f"{PROFILE}: viewBox width and height must be positive finite numbers")
+    return (float(vx), float(vy), float(vw), float(vh))
+
+
+def _security_and_capability_scan(root, helpers):
+    """Reject dangerous XML/links and detect whether native shapes or vector_picture fallback applies."""
+    fallback_reasons = []
+    has_use = False
+    command_count = 0
+    for elem in root.iter():
+        tag = _local_tag(elem)
+        if tag in FORBIDDEN_TAGS:
+            raise CanvasSvgError(f"{PROFILE}: forbidden SVG element <{tag}>")
+        if tag not in FALLBACK_SAFE_TAGS:
+            raise CanvasSvgError(f"{PROFILE}: unsupported SVG element <{tag}>")
+        if tag not in NATIVE_TAGS:
+            fallback_reasons.append(f"element <{tag}> requires vector_picture fallback")
+        if tag == "use":
+            has_use = True
+        if tag == "svg" and elem is not root:
+            fallback_reasons.append("nested <svg> requires vector_picture fallback")
+        for attr_key, attr_val in elem.attrib.items():
+            local_attr = attr_key.split("}", 1)[-1]
+            if local_attr.lower().startswith("on"):
+                raise CanvasSvgError(f"{PROFILE}: event handler attribute {local_attr!r} is forbidden")
+            val_str = str(attr_val).strip()
+            if "javascript:" in val_str.lower():
+                raise CanvasSvgError(f"{PROFILE}: javascript: URI is forbidden")
+            if local_attr in {"href"}:
+                if not re.fullmatch(r"#[A-Za-z_][\w.-]*", val_str):
+                    raise CanvasSvgError(f"{PROFILE}: external or invalid href {val_str!r} is forbidden")
+            if local_attr in {"filter", "mask", "clip-path"} and val_str and val_str != "none":
+                fallback_reasons.append(f"attribute {local_attr} requires vector_picture fallback")
+            if local_attr in {"fill", "stroke"} and "url(" in val_str.lower():
+                fallback_reasons.append(f"{local_attr}={val_str} paint server requires vector_picture fallback")
+            if local_attr == "fill-rule" and val_str == "evenodd":
+                fallback_reasons.append("fill-rule=evenodd requires vector_picture fallback")
+            if local_attr == "transform" and val_str:
+                if re.search(r"\bskew[XY]\b", val_str, re.I):
+                    fallback_reasons.append("skew transform requires vector_picture fallback")
+                else:
+                    m = helpers["parse_transform_matrix"](val_str)
+                    if any(not math.isfinite(v) or abs(v) > LIMITS["number"] for v in m):
+                        raise CanvasSvgError(f"{PROFILE}: transform exceeds numeric bounds")
+            if local_attr == "style" and val_str:
+                parsed = helpers["parse_inline_style"](val_str)
+                for sk, sv in parsed.items():
+                    if sk in {"filter", "mask", "clip-path"} and sv != "none":
+                        fallback_reasons.append(f"style {sk} requires vector_picture fallback")
+                    if sk in {"fill", "stroke"} and "url(" in sv.lower():
+                        fallback_reasons.append(f"style {sk} paint server requires vector_picture fallback")
+            if local_attr == "d" and tag == "path":
+                parsed_cmds = helpers["parse_svg_path"](val_str)
+                command_count += len(parsed_cmds)
+                if command_count > LIMITS["commands"]:
+                    raise CanvasSvgError(f"{PROFILE}: path command budget ({LIMITS['commands']}) exceeded")
+    dedup_reasons = list(dict.fromkeys(fallback_reasons))
+    return has_use, dedup_reasons
+
+
+def inspect_canvas_svg(item, asset_root=None):
+    """Auto-compute sha256, viewBox, aspect_ratio and native-editability status."""
+    raw, resolved_path = _read_canvas_bytes(item, asset_root=asset_root)
+    helpers = _engine_helpers()
+    root = _parse_svg_root(raw)
+    vx, vy, vw, vh = _extract_viewbox(root, helpers)
+    has_use, fallback_reasons = _security_and_capability_scan(root, helpers)
+    editability = "vector_picture_fallback" if fallback_reasons else "native_shapes"
+    if fallback_reasons and item.get("fallback") == "reject":
+        raise CanvasSvgError(
+            f"{PROFILE}: native shapes requested (fallback='reject') but SVG uses unsupported features: {fallback_reasons[0]}",
+            {"code": "canvas_svg_native_unsupported", "reasons": fallback_reasons},
+        )
+    return {
+        "profile": PROFILE,
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "raw": raw,
+        "resolved_path": str(resolved_path) if resolved_path else None,
+        "viewBox": [vx, vy, vw, vh],
+        "aspect_ratio": vw / vh,
+        "has_use": has_use,
+        "editability": editability,
+        "fallback_reasons": fallback_reasons,
+    }
+
+
+def _commands_to_d(commands):
+    parts = []
+    for cmd in commands:
+        if cmd.cmd == "Z":
+            parts.append("Z")
+        else:
+            parts.append(cmd.cmd + " " + " ".join(_fmt(a) for a in cmd.args))
+    return " ".join(parts)
+
+
+def _rect_to_path_commands(x, y, w, h, rx, ry, PathCommand):
+    rx = min(max(0.0, rx), w / 2.0)
+    ry = min(max(0.0, ry), h / 2.0)
+    if rx <= 1e-6 or ry <= 1e-6:
+        return [
+            PathCommand("M", [x, y]),
+            PathCommand("L", [x + w, y]),
+            PathCommand("L", [x + w, y + h]),
+            PathCommand("L", [x, y + h]),
+            PathCommand("Z", []),
+        ]
+    k = 0.5522847498307936
+    kx, ky = rx * k, ry * k
+    return [
+        PathCommand("M", [x + rx, y]),
+        PathCommand("L", [x + w - rx, y]),
+        PathCommand("C", [x + w - rx + kx, y, x + w, y + ry - ky, x + w, y + ry]),
+        PathCommand("L", [x + w, y + h - ry]),
+        PathCommand("C", [x + w, y + h - ry + ky, x + w - rx + kx, y + h, x + w - rx, y + h]),
+        PathCommand("L", [x + rx, y + h]),
+        PathCommand("C", [x + rx - kx, y + h, x, y + h - ry + ky, x, y + h - ry]),
+        PathCommand("L", [x, y + ry]),
+        PathCommand("C", [x, y + ry - ky, x + rx - kx, y, x + rx, y]),
+        PathCommand("Z", []),
+    ]
+
+
+def _ellipse_to_path_commands(cx, cy, rx, ry, PathCommand):
+    k = 0.5522847498307936
+    kx, ky = rx * k, ry * k
+    return [
+        PathCommand("M", [cx + rx, cy]),
+        PathCommand("C", [cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry]),
+        PathCommand("C", [cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy]),
+        PathCommand("C", [cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry]),
+        PathCommand("C", [cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy]),
+        PathCommand("Z", []),
+    ]
+
+
+def _merged_style(elem, inherited, helpers):
+    style = dict(inherited)
+    inline = elem.get("style")
+    if inline:
+        for k, v in helpers["parse_inline_style"](inline).items():
+            if k in INHERITED_STYLE_KEYS:
+                style[k] = v
+    for k in INHERITED_STYLE_KEYS:
+        if k in elem.attrib:
+            style[k] = elem.attrib[k]
+    return style
+
+
+def _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, *, is_line=False):
+    local_opacity = _parse_number(style.get("opacity"), 1.0)
+    eff_opacity = max(0.0, min(1.0, parent_opacity * local_opacity))
+
+    fill_raw = style.get("fill", "none" if is_line else "#000000")
+    fill_color, fill_rgb_alpha = _normalize_color(fill_raw, tokens)
+    attrs["fill"] = "none" if is_line else (fill_color or "#000000")
+
+    fill_op = _parse_number(style.get("fill-opacity"), 1.0)
+    if fill_rgb_alpha is not None:
+        fill_op *= fill_rgb_alpha
+    final_fill_op = max(0.0, min(1.0, fill_op * eff_opacity))
+    if attrs["fill"] != "none" and final_fill_op < 0.999:
+        attrs["fill-opacity"] = _fmt(final_fill_op)
+
+    stroke_raw = style.get("stroke", "none")
+    stroke_color, stroke_rgb_alpha = _normalize_color(stroke_raw, tokens)
+    if stroke_color and stroke_color != "none":
+        attrs["stroke"] = stroke_color
+        sw = _parse_number(style.get("stroke-width"), 1.0) * avg_scale
+        attrs["stroke-width"] = _fmt(max(0.25, sw))
+        stroke_op = _parse_number(style.get("stroke-opacity"), 1.0)
+        if stroke_rgb_alpha is not None:
+            stroke_op *= stroke_rgb_alpha
+        final_stroke_op = max(0.0, min(1.0, stroke_op * eff_opacity))
+        if final_stroke_op < 0.999:
+            attrs["stroke-opacity"] = _fmt(final_stroke_op)
+        if style.get("stroke-linecap") in {"butt", "round", "square"}:
+            attrs["stroke-linecap"] = style["stroke-linecap"]
+        if style.get("stroke-linejoin") in {"miter", "round", "bevel"}:
+            attrs["stroke-linejoin"] = style["stroke-linejoin"]
+        dash = style.get("stroke-dasharray")
+        if dash and dash.strip().lower() != "none":
+            nums = [float(x) * avg_scale for x in NUMBER_RE.findall(dash)]
+            if nums:
+                attrs["stroke-dasharray"] = " ".join(_fmt(n) for n in nums)
+    else:
+        attrs["stroke"] = "none"
+    return eff_opacity
+
+
+def _resolve_family(raw_family, tokens):
+    default_family = tokens.get("font", {}).get("families", {}).get("body", "Microsoft YaHei")
+    if not raw_family:
+        return default_family
+    cleaned = raw_family.strip().strip("'\"")
+    if not cleaned or cleaned.lower() in GENERIC_FAMILIES:
+        return default_family
+    # Strip generic fallback tail when a concrete family is first
+    first = cleaned.split(",")[0].strip().strip("'\"")
+    if first.lower() in GENERIC_FAMILIES:
+        return default_family
+    return first
+
+
+def _normalize_weight(raw_weight):
+    if raw_weight is None:
+        return "400"
+    w = str(raw_weight).strip().lower()
+    if w in {"bold", "bolder"}:
+        return "700"
+    if w in {"normal", "lighter"}:
+        return "400"
+    try:
+        return "700" if float(w) >= 600 else "400"
+    except ValueError:
+        return "400"
+
+
+def _extract_text_lines(text_elem, x_default, y_default, scaled_size, sy):
+    """Extract logical lines and per-run text from <text> and child <tspan>s."""
+    spans = [child for child in text_elem if _local_tag(child) == "tspan"]
+    if not spans:
+        content = (text_elem.text or "")
+        return [{"text": content, "x": x_default, "y": y_default, "runs": [{"text": content, "elem": text_elem}]}]
+    lines = []
+    cur_x, cur_y = x_default, y_default
+    if (text_elem.text or "").strip():
+        lines.append({"text": text_elem.text, "x": cur_x, "y": cur_y, "runs": [{"text": text_elem.text, "elem": text_elem}]})
+    for span in spans:
+        has_new_line = ("dy" in span.attrib) or ("y" in span.attrib) or (not lines)
+        if "x" in span.attrib:
+            cur_x = _parse_number(span.attrib["x"])
+        if "y" in span.attrib:
+            cur_y = _parse_number(span.attrib["y"])
+        elif "dy" in span.attrib:
+            dy_raw = str(span.attrib["dy"]).strip()
+            if dy_raw.endswith("em"):
+                cur_y += float(dy_raw[:-2]) * (scaled_size / sy)
+            else:
+                cur_y += _parse_number(dy_raw)
+        span_text = "".join(span.itertext())
+        if has_new_line:
+            lines.append({"text": span_text, "x": cur_x, "y": cur_y, "runs": [{"text": span_text, "elem": span}]})
+        else:
+            lines[-1]["text"] += span_text
+            lines[-1]["runs"].append({"text": span_text, "elem": span})
+        if span.tail and span.tail.strip():
+            lines[-1]["text"] += span.tail
+            lines[-1]["runs"].append({"text": span.tail, "elem": text_elem})
+    return lines or [{"text": "", "x": x_default, "y": y_default, "runs": []}]
+
+
+def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_id=100, page_id="page"):
+    """Lower a canvas_svg leaf into a native <g data-pptx-object='group'> or fallback <image>.
+
+    Returns (svg_element, extra_assets_dict, receipt_dict).
+    """
+    fx, fy, fw, fh = [float(v) for v in frame_box]
+    info = inspect_canvas_svg(item, asset_root=asset_root)
+    helpers = _engine_helpers()
+    vx, vy, vw, vh = info["viewBox"]
+    scale = min(fw / vw, fh / vh)
+    ox = fx + (fw - vw * scale) / 2.0 - vx * scale
+    oy = fy + (fh - vh * scale) / 2.0 - vy * scale
+    fit_matrix = (scale, 0.0, 0.0, scale, ox, oy)
+
+    min_text_pt = float(item.get("min_text_pt", 9.0))
+    if min_text_pt < 9.0:
+        min_text_pt = 9.0
+    strict_shape_bounds = bool(item.get("strict_shape_bounds", False))
+
+    # Fallback to vector_picture when SVG uses unsupported DrawingML effects.
+    if info["editability"] == "vector_picture_fallback":
+        from svg_to_pptx.pptx_package.media import render_svg_bytes
+        edge = LIMITS["preview_edge"]
+        if vw >= vh:
+            pw = max(64, min(edge, round(vw * 2)))
+            ph = max(64, round(pw * vh / vw))
+        else:
+            ph = max(64, min(edge, round(vh * 2)))
+            pw = max(64, round(ph * vw / vh))
+        png_bytes, preview_meta = render_svg_bytes(info["raw"], pw, ph)
+        png_rel = f"images/canvas-{info['sha256'][:24]}.png"
+        img_elem = ET.Element(f"{{{SVG_NS}}}image", {
+            "id": item["id"],
+            "data-pptx-shape-id": str(source_shape_id),
+            "data-pptx-shape-scope": "slide",
+            "data-pptx-shape-name": item["id"],
+            "x": _fmt(fx), "y": _fmt(fy), "width": _fmt(fw), "height": _fmt(fh),
+            "href": "../" + png_rel,
+            "preserveAspectRatio": "xMidYMid meet",
+        })
+        if item.get("alt"):
+            desc = ET.SubElement(img_elem, f"{{{SVG_NS}}}desc")
+            desc.text = str(item["alt"])
+        receipt = {
+            "node_id": item["id"],
+            "page_id": page_id,
+            "profile": PROFILE,
+            "sha256": info["sha256"],
+            "viewBox": info["viewBox"],
+            "aspect_ratio": round(info["aspect_ratio"], 6),
+            "scale": round(scale, 6),
+            "editability": "vector_picture_fallback",
+            "fallback_reasons": info["fallback_reasons"],
+            "shape_count": 0,
+            "text_count": 0,
+            "text_box_warnings": [],
+            "preview": preview_meta,
+        }
+        return img_elem, {png_rel: png_bytes}, receipt
+
+    # Native editable PowerPoint shape group path
+    root = _parse_svg_root(info["raw"])
+    if info["has_use"]:
+        helpers["expand_use"](root)
+
+    group = ET.Element(f"{{{SVG_NS}}}g", {
+        "id": item["id"],
+        "data-pptx-object": "group",
+        "data-pptx-shape-id": str(source_shape_id),
+        "data-pptx-shape-scope": "slide",
+        "data-pptx-shape-name": item["id"],
+        "data-pptx-bounds": f"{_fmt(fx)} {_fmt(fy)} {_fmt(fw)} {_fmt(fh)}",
+    })
+
+    shape_counter = [0]
+    text_counter = [0]
+    text_warnings = []
+    # Track recent enclosing box shapes in each group scope: list of (left, top, right, bottom, shape_id)
+    slot_tolerance = 2.5
+
+    def next_child_id(tag_name, orig_id=None):
+        shape_counter[0] += 1
+        suffix = re.sub(r"[^A-Za-z0-9_.-]+", "-", orig_id) if orig_id else f"{tag_name}-{shape_counter[0]}"
+        return f"{item['id']}--{suffix}-{shape_counter[0]}"
+
+    def visit(node, parent_matrix, inherited, parent_opacity, sibling_boxes):
+        tag = _local_tag(node)
+        if tag in {"defs", "symbol", "title", "desc"}:
+            return
+        local_m = helpers["parse_transform_matrix"](node.get("transform", "")) if tag != "svg" else (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
+        m = helpers["matrix_multiply"](parent_matrix, local_m)
+        style = _merged_style(node, inherited, helpers)
+
+        if tag in {"svg", "g"}:
+            local_op = _parse_number(style.get("opacity"), 1.0)
+            child_opacity = max(0.0, min(1.0, parent_opacity * local_op))
+            # Avoid double-applying group opacity on children
+            child_style = {k: v for k, v in style.items() if k != "opacity"}
+            local_boxes = []
+            for child in node:
+                visit(child, m, child_style, child_opacity, local_boxes)
+            return
+
+        a, b, c, d, e, f = m
+        sx = math.hypot(a, b)
+        sy = math.hypot(c, d)
+        avg_scale = math.sqrt(sx * sy)
+        axis_aligned = abs(b) < 1e-6 and abs(c) < 1e-6 and a > 0 and d > 0
+        cid = next_child_id(tag, node.get("id"))
+
+        if tag == "rect":
+            x = _parse_number(node.get("x"), 0.0)
+            y = _parse_number(node.get("y"), 0.0)
+            w = _parse_number(node.get("width"), 0.0)
+            h = _parse_number(node.get("height"), 0.0)
+            if w <= 0 or h <= 0:
+                return
+            rx = _parse_number(node.get("rx"), 0.0)
+            ry = _parse_number(node.get("ry"), rx)
+            if "rx" not in node.attrib and "ry" in node.attrib:
+                rx = ry
+            attrs = {"id": cid}
+            _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens)
+            if axis_aligned:
+                nx, ny, nw, nh = a * x + e, d * y + f, a * w, d * h
+                attrs.update({"x": _fmt(nx), "y": _fmt(ny), "width": _fmt(nw), "height": _fmt(nh)})
+                if rx > 0 or ry > 0:
+                    attrs["rx"] = _fmt(a * rx)
+                    if abs(a * rx - d * ry) > 1e-4:
+                        attrs["ry"] = _fmt(d * ry)
+                ET.SubElement(group, f"{{{SVG_NS}}}rect", attrs)
+                sibling_boxes.append((nx, ny, nx + nw, ny + nh, node.get("id") or cid))
+            else:
+                cmds = _rect_to_path_commands(x, y, w, h, rx, ry, helpers["PathCommand"])
+                transformed = helpers["transform_path_commands"](cmds, m)
+                attrs["d"] = _commands_to_d(transformed)
+                ET.SubElement(group, f"{{{SVG_NS}}}path", attrs)
+            return
+
+        if tag in {"circle", "ellipse"}:
+            cx = _parse_number(node.get("cx"), 0.0)
+            cy = _parse_number(node.get("cy"), 0.0)
+            rx = _parse_number(node.get("r"), 0.0) if tag == "circle" else _parse_number(node.get("rx"), 0.0)
+            ry = rx if tag == "circle" else _parse_number(node.get("ry"), 0.0)
+            if rx <= 0 or ry <= 0:
+                return
+            attrs = {"id": cid}
+            _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens)
+            if axis_aligned and abs(a - d) < 1e-5:
+                ncx, ncy, nrx, nry = a * cx + e, d * cy + f, a * rx, d * ry
+                if tag == "circle":
+                    attrs.update({"cx": _fmt(ncx), "cy": _fmt(ncy), "r": _fmt(nrx)})
+                    ET.SubElement(group, f"{{{SVG_NS}}}circle", attrs)
+                else:
+                    attrs.update({"cx": _fmt(ncx), "cy": _fmt(ncy), "rx": _fmt(nrx), "ry": _fmt(nry)})
+                    ET.SubElement(group, f"{{{SVG_NS}}}ellipse", attrs)
+                sibling_boxes.append((ncx - nrx, ncy - nry, ncx + nrx, ncy + nry, node.get("id") or cid))
+            else:
+                cmds = _ellipse_to_path_commands(cx, cy, rx, ry, helpers["PathCommand"])
+                transformed = helpers["transform_path_commands"](cmds, m)
+                attrs["d"] = _commands_to_d(transformed)
+                ET.SubElement(group, f"{{{SVG_NS}}}path", attrs)
+            return
+
+        if tag == "line":
+            x1, y1 = helpers["transform_point"](m, _parse_number(node.get("x1"), 0.0), _parse_number(node.get("y1"), 0.0))
+            x2, y2 = helpers["transform_point"](m, _parse_number(node.get("x2"), 0.0), _parse_number(node.get("y2"), 0.0))
+            attrs = {"id": cid, "x1": _fmt(x1), "y1": _fmt(y1), "x2": _fmt(x2), "y2": _fmt(y2)}
+            _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, is_line=True)
+            ET.SubElement(group, f"{{{SVG_NS}}}line", attrs)
+            return
+
+        if tag in {"polyline", "polygon"}:
+            raw_pts = helpers["parse_svg_points"](node.get("points", ""), min_points=3 if tag == "polygon" else 2)
+            tpts = [helpers["transform_point"](m, px, py) for px, py in raw_pts]
+            attrs = {"id": cid, "points": " ".join(f"{_fmt(px)},{_fmt(py)}" for px, py in tpts)}
+            _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, is_line=(tag == "polyline"))
+            ET.SubElement(group, f"{{{SVG_NS}}}{tag}", attrs)
+            return
+
+        if tag == "path":
+            d_raw = node.get("d", "")
+            parsed = helpers["parse_svg_path"](d_raw)
+            if not parsed:
+                return
+            abs_cmds = helpers["svg_path_to_absolute"](parsed)
+            norm_cmds = helpers["normalize_path_commands"](abs_cmds)
+            transformed = helpers["transform_path_commands"](norm_cmds, m)
+            attrs = {"id": cid, "d": _commands_to_d(transformed)}
+            _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens)
+            ET.SubElement(group, f"{{{SVG_NS}}}path", attrs)
+            return
+
+        if tag == "text":
+            raw_size = _parse_number(style.get("font-size"), 16.0)
+            scaled_size = raw_size * sy
+            effective_pt = scaled_size * 0.75
+            full_text = "".join(node.itertext()).strip()
+            if not full_text:
+                return
+            text_counter[0] += 1
+            if effective_pt < min_text_pt - 1e-6:
+                raise CanvasSvgError(
+                    f"{page_id}/{item['id']} ({node.get('id') or cid}): scaled <text> {full_text!r} is "
+                    f"{effective_pt:.2f}pt (< {min_text_pt:g}pt floor; raw={raw_size:g}px, scale={sy:.3f}). "
+                    "Increase SVG font-size, shrink viewBox, or allocate a larger layout slot.",
+                    {
+                        "code": "canvas_svg_text_too_small",
+                        "page_id": page_id,
+                        "node_id": item["id"],
+                        "svg_text_id": node.get("id") or cid,
+                        "text_excerpt": full_text[:40],
+                        "raw_font_px": raw_size,
+                        "scale": round(sy, 4),
+                        "effective_pt": round(effective_pt, 2),
+                        "minimum_pt": min_text_pt,
+                    },
+                )
+            family = _resolve_family(style.get("font-family"), tokens)
+            weight = _normalize_weight(style.get("font-weight"))
+            anchor = style.get("text-anchor", "start")
+            if anchor not in {"start", "middle", "end"}:
+                anchor = "start"
+            dom_base = (style.get("dominant-baseline") or "").strip().lower()
+            baseline_shift_px = 0.0
+            if dom_base in {"middle", "central"}:
+                baseline_shift_px = 0.35 * scaled_size
+            elif dom_base in {"hanging", "text-before-edge"}:
+                baseline_shift_px = 0.85 * scaled_size
+
+            raw_x = _parse_number(node.get("x"), 0.0)
+            raw_y = _parse_number(node.get("y"), 0.0)
+            lines = _extract_text_lines(node, raw_x, raw_y, scaled_size, sy)
+
+            # Check rotation angle (support pure rotation cleanly without scale/matrix on text!)
+            rot_deg = math.degrees(math.atan2(b, a))
+            first_tx, first_ty = helpers["transform_point"](m, lines[0]["x"], lines[0]["y"])
+            first_ty += baseline_shift_px
+
+            # Measure every line and check bounding box against slot and enclosing sibling shape.
+            measured_widths = []
+            line_coords = []
+            for line_info in lines:
+                ltx, lty = helpers["transform_point"](m, line_info["x"], line_info["y"])
+                lty += baseline_shift_px
+                line_coords.append((ltx, lty))
+                w_px = helpers["measure_text"](line_info["text"], size=scaled_size, family=family, weight=weight) if line_info["text"] else 0.0
+                measured_widths.append(w_px)
+
+            max_w = max(measured_widths, default=0.0)
+            dy_px = (line_coords[1][1] - line_coords[0][1]) if len(line_coords) > 1 else scaled_size * 1.25
+            tbox = helpers["text_box"](
+                x=first_tx, baseline_y=first_ty, size=scaled_size,
+                lines=len(lines), dy=dy_px, width=max_w, anchor=anchor,
+            )
+
+            # Slot overflow check (axis-aligned text)
+            if abs(rot_deg) < 1e-3:
+                overflow_left = max(0.0, fx - tbox["x"])
+                overflow_right = max(0.0, (tbox["x"] + tbox["width"]) - (fx + fw))
+                overflow_top = max(0.0, fy - tbox["top"])
+                overflow_bottom = max(0.0, tbox["bottom"] - (fy + fh))
+                max_overflow = max(overflow_left, overflow_right, overflow_top, overflow_bottom)
+                if max_overflow > slot_tolerance:
+                    raise CanvasSvgError(
+                        f"{page_id}/{item['id']} ({node.get('id') or cid}): scaled <text> {full_text!r} "
+                        f"overflows slot frame by {max_overflow:.1f}px (text_box={tbox}, slot={[fx, fy, fw, fh]}). "
+                        "Shorten label, reduce font-size (>=9pt), or widen slot.",
+                        {
+                            "code": "canvas_svg_text_overflow",
+                            "page_id": page_id,
+                            "node_id": item["id"],
+                            "svg_text_id": node.get("id") or cid,
+                            "text_excerpt": full_text[:40],
+                            "text_box": {k: round(v, 2) for k, v in tbox.items()},
+                            "slot_frame": [round(fx, 2), round(fy, 2), round(fw, 2), round(fh, 2)],
+                            "overflow_px": round(max_overflow, 2),
+                        },
+                    )
+
+                # Check nearest enclosing sibling shape box (non-destructive warning, or error if strict)
+                for bx1, by1, bx2, by2, box_id in reversed(sibling_boxes):
+                    if bx1 <= first_tx <= bx2 and by1 <= (first_ty - 0.35 * scaled_size) <= by2:
+                        box_ov = max(
+                            0.0,
+                            bx1 - tbox["x"],
+                            (tbox["x"] + tbox["width"]) - bx2,
+                            by1 - tbox["top"],
+                            tbox["bottom"] - by2,
+                        )
+                        if box_ov > slot_tolerance:
+                            warn = {
+                                "code": "canvas_svg_shape_text_overflow",
+                                "svg_text_id": node.get("id") or cid,
+                                "enclosing_shape_id": box_id,
+                                "text_excerpt": full_text[:40],
+                                "overflow_px": round(box_ov, 2),
+                            }
+                            text_warnings.append(warn)
+                            if strict_shape_bounds:
+                                raise CanvasSvgError(
+                                    f"{page_id}/{item['id']}: <text> {full_text!r} overflows enclosing shape {box_id!r} by {box_ov:.1f}px",
+                                    warn,
+                                )
+                        break
+
+            # Emit clean native <text> element (no scale/matrix transform!)
+            fill_color, fill_rgb_alpha = _normalize_color(style.get("fill", "#000000"), tokens)
+            local_op = _parse_number(style.get("opacity"), 1.0)
+            fill_op = _parse_number(style.get("fill-opacity"), 1.0)
+            if fill_rgb_alpha is not None:
+                fill_op *= fill_rgb_alpha
+            eff_text_op = max(0.0, min(1.0, parent_opacity * local_op * fill_op))
+            text_attrs = {
+                "id": cid,
+                "x": _fmt(first_tx),
+                "y": _fmt(first_ty),
+                "font-family": family,
+                "font-size": _fmt(scaled_size),
+                "font-weight": weight,
+                "fill": fill_color or "#000000",
+                "text-anchor": anchor,
+            }
+            if style.get("font-style") in {"italic", "oblique"}:
+                text_attrs["font-style"] = "italic"
+            if eff_text_op < 0.999:
+                text_attrs["fill-opacity"] = _fmt(eff_text_op)
+            if abs(rot_deg) >= 1e-3:
+                text_attrs["transform"] = f"rotate({_fmt(rot_deg)} {_fmt(first_tx)} {_fmt(first_ty)})"
+
+            text_out = ET.SubElement(group, f"{{{SVG_NS}}}text", text_attrs)
+            if len(lines) == 1 and len(lines[0]["runs"]) <= 1:
+                text_out.text = lines[0]["text"]
+            else:
+                prev_y = first_ty
+                for idx, (line_info, (ltx, lty)) in enumerate(zip(lines, line_coords)):
+                    dy_val = 0.0 if idx == 0 else (lty - prev_y)
+                    prev_y = lty
+                    span_attrs = {"x": _fmt(ltx), "dy": _fmt(dy_val)}
+                    if len(line_info["runs"]) == 1:
+                        run_elem = line_info["runs"][0]["elem"]
+                        run_style = _merged_style(run_elem, style, helpers)
+                        rfill, _ = _normalize_color(run_style.get("fill", fill_color), tokens)
+                        if rfill and rfill != text_attrs["fill"]:
+                            span_attrs["fill"] = rfill
+                        rw = _normalize_weight(run_style.get("font-weight", weight))
+                        if rw != weight:
+                            span_attrs["font-weight"] = rw
+                        sp = ET.SubElement(text_out, f"{{{SVG_NS}}}tspan", span_attrs)
+                        sp.text = line_info["text"]
+                    else:
+                        line_sp = ET.SubElement(text_out, f"{{{SVG_NS}}}tspan", span_attrs)
+                        for run in line_info["runs"]:
+                            run_style = _merged_style(run["elem"], style, helpers)
+                            r_attrs = {}
+                            rfill, _ = _normalize_color(run_style.get("fill", fill_color), tokens)
+                            if rfill and rfill != text_attrs["fill"]:
+                                r_attrs["fill"] = rfill
+                            rw = _normalize_weight(run_style.get("font-weight", weight))
+                            if rw != weight:
+                                r_attrs["font-weight"] = rw
+                            sub = ET.SubElement(line_sp, f"{{{SVG_NS}}}tspan", r_attrs)
+                            sub.text = run["text"]
+
+    visit(root, fit_matrix, {}, 1.0, [])
+    if len(group) == 0:
+        raise CanvasSvgError(f"{page_id}/{item['id']}: canvas_svg produced no drawable native shapes")
+
+    receipt = {
+        "node_id": item["id"],
+        "page_id": page_id,
+        "profile": PROFILE,
+        "sha256": info["sha256"],
+        "viewBox": info["viewBox"],
+        "aspect_ratio": round(info["aspect_ratio"], 6),
+        "scale": round(scale, 6),
+        "editability": "native_shapes",
+        "fallback_reasons": [],
+        "shape_count": shape_counter[0],
+        "text_count": text_counter[0],
+        "text_box_warnings": text_warnings,
+    }
+    return group, {}, receipt

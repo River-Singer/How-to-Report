@@ -105,7 +105,7 @@ def _needs_stretched_height(node):
     """Recognize indefinite leaves through their private margin padding box."""
     if "_margin_for" in node:
         node = node["children"][0]
-    return (node["type"] == "leaf" and node["element"]["type"] != "text"
+    return (node["type"] == "leaf" and node["element"]["type"] not in {"text", "canvas_svg"}
             and _dimension(node, "y") is None and "aspect_ratio" not in node
             and node.get("sizing") != "intrinsic")
 
@@ -259,8 +259,8 @@ def validate_layout_page(page):
         active.add(id(node))
         if kind == "leaf":
             element = node.get("element")
-            if not isinstance(element, dict) or not isinstance(element.get("type"), str) or element.get("type") not in {"text", "shape", "image", "chart", "component"}:
-                _fail(node, path + ".element", "expected text, shape, image, chart or component payload")
+            if not isinstance(element, dict) or not isinstance(element.get("type"), str) or element.get("type") not in {"text", "shape", "image", "chart", "component", "canvas_svg"}:
+                _fail(node, path + ".element", "expected text, shape, image, chart, component or canvas_svg payload")
             if set(element) & {"id", "frame", "x", "y", "width", "height"}:
                 _fail(node, path + ".element", "leaf element ID and geometry are assigned by layout")
             if element["type"] == "shape" and (element.get("shape") == "path" or "d" in element):
@@ -469,8 +469,9 @@ def _fraction_sizes(bases, lows, highs, weights, available, node, path, axis, re
 
 
 class _Solver:
-    def __init__(self, facts, tokens):
+    def __init__(self, facts, tokens, *, asset_root=None):
         self.facts, self.tokens = facts, tokens
+        self.asset_root = asset_root
         self.helpers = None
         self.text_cache = {}
         self.component_cache, self.uniform_metrics, self.grid_choices = {}, {}, {}
@@ -634,6 +635,13 @@ class _Solver:
                 natural = _dimension(node, "y")
                 if natural is None and "aspect_ratio" in node:
                     natural = width / node["aspect_ratio"]
+                if natural is None and node["element"]["type"] == "canvas_svg":
+                    from presentation_canvas_svg import inspect_canvas_svg
+                    try:
+                        ratio = inspect_canvas_svg(node["element"], asset_root=self.asset_root)["aspect_ratio"]
+                    except (ValueError, OSError) as exc:
+                        _fail(node, path + ".element", str(exc), code="layout_measurement")
+                    natural = width / ratio
                 if natural is None:
                     natural = target
                 if natural is None:
@@ -924,7 +932,7 @@ def _margin_tree(node, parent_kind=None, path="layout", identifiers=None):
     return outer
 
 
-def lower_layout_page(page, facts, canvas, tokens, *, bounds=None):
+def lower_layout_page(page, facts, canvas, tokens, *, bounds=None, asset_root=None):
     """Return a fresh scene page and measured trace, leaving the author untouched."""
     validate_layout_page(page)
     if not isinstance(canvas, (list, tuple)) or len(canvas) != 2:
@@ -941,7 +949,7 @@ def lower_layout_page(page, facts, canvas, tokens, *, bounds=None):
     root_height = _clamp(_dimension(root, "y") or height, root, "y")
     if root_width > width + TOLERANCE or root_height > height + TOLERANCE:
         _fail(root, "layout", "root size exceeds allocated bounds")
-    solved = _Solver(facts, tokens).solve(root, "layout", root_width, root_height)
+    solved = _Solver(facts, tokens, asset_root=asset_root).solve(root, "layout", root_width, root_height)
     elements, nodes = [], []
 
     def emit(result, px, py, parent=None, margin_box=None):

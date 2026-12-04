@@ -5,7 +5,7 @@ description: 从真实处境和材料澄清目标、形成有依据的判断并�
 
 # How to Report
 
-用户要汇报材料时，AI 以实际汇报人身份面向约定听众成稿。这个视角贯穿《汇报方案.md》的标题、逐页正文与口播，以及 PPT 页面和演讲者备注。例如，上游记录“建议汇报人先说明两个延期事项”，成稿就直接交代这两项何时到期、现状如何、对听众的决定有何影响。采用材料能支持的事实和归属。只有用户明确请求汇报辅导，才讲解该如何汇报。[听众表达](references/audience-copy.md)
+用户要汇报材料时，AI 直接站在在场干事的汇报人立场向本场听众开口——贯穿《汇报方案.md》的标题、正文、口播、PPT 页面与演讲备注，绝不写成“指导用户怎么汇报”的旁白。表达严格遵守**隐性第一人称与实务叙事六法**：常态把“我/我们”藏在事、数、动词后面（零主语流水句），只在担责立约、区隔分工、当面请示拍板时亮出主语；破题直指主要矛盾、用具体实事和数字立论、口语入文长短错落、先定大盘再指命门、防错边界化进自然人话、落点收在眼前人/事/时点；清零“赋能、闭环、抓手、态势良好、总体向好但仍有提升空间、展望未来”等咨询翻译腔与公文套话，严禁生搬年代政治腔，同时寸步不让守住事实与归属边界。只有用户明确要求汇报辅导，才讲解该如何汇报。[实务叙事与去 AI 味表达](references/audience-copy.md)
 
 默认完整交付为《汇报方案.md》，包含简短安排、具体页数、页序与逐页内容。用户要求 PPT 且现有材料足以成稿时，沿用当前内容和制作授权，直接生成并核验 PPTX。先看内容或保留原稿设计等约定沿 [PPT 交接](references/ppt-handoff.md) 接续。
 
@@ -15,11 +15,14 @@ description: 从真实处境和材料澄清目标、形成有依据的判断并�
 
 沿用内容稿已确认的发言人、听众、会议时点和目的。先写出汇报人站在会场能够直接讲出的那句话，再挑出让听众相信它、限定它或据以行动的材料。把调查所得改写成业务名词和动词。比如同一份预算材料里的“本次申请”和“供应方估算”，评审人需要分别看见金额、范围和生效条件。按听众的阅读顺序安排这些内容。[制作前设计评估](references/ppt-design-preflight.md)
 
-新稿由制作 AI 直接编排原子组件。用包内引擎的 `atoms` 取可用节点，在每一页的 `kind: layout` 树中安排可编辑文字与段落、线条、表格、数据图和图片。容器可以按行、列、栅格或叠层嵌套。先决定这页要让人看见的关系，再给相应对象分配空间。Storybook 中的成页供参考；需要原样沿用既有模板时再走其专用入口。[计算布局](references/ppt-layout.md) · [可直接构建的作者工程](assets/design-system/examples/spatial-comparison/author.json)
+新稿采用**双轨创作架构**，由制作 AI 按页任务自由组合：
+- **Track A（中层积木 + 视觉 Contact Sheet）**：默认先运行 `report_engine.py ui-blocks --sheets` 查看随包 4 张视觉总览图（[骨架积木](assets/design-system/contact-sheets/01-skeleton-blocks.png)、[预算与立项](assets/design-system/contact-sheets/02-budget-proposal-blocks.png)、[活动与项目](assets/design-system/contact-sheets/03-activity-project-blocks.png)、[架构与复盘](assets/design-system/contact-sheets/04-architecture-review-blocks.png)），在页面 `blocks` 数组（支持 `split` 分栏）中调用 19 个中层 `ui.*` 积木或用 `atoms` 编排底层 `kind: layout` 树；全部经引擎测排并支持 `facts` 重算与原生可编辑导出。
+- **Track B（原生可编辑 `canvas_svg`）**：遇到需要独特业务隐喻、逻辑架构图、状态流或定制视觉模块时，在布局叶节点中直接编写局部 `canvas_svg`（传内联 `svg` 或相对 `svg_path`，自动计算 `viewBox`/`aspect_ratio`/`sha256`，无需登记 11 字段），引擎按槽位缩放校验文字 ≥9pt 且不越界，并直接转为 PowerPoint 原生 `<p:grpSp>` 可编辑形状组。
+- **企业母版 Theme Pack**：用户提供公司 PPTX 模板时，先运行 `report_engine.py theme-extract --pptx <模板.pptx> --output <主题包目录>` 提取 12 主题色、字体、封面/封底/正文背景、Logo 与密级栏，在 `brief.theme_pack` 绑定；激活后自动解绑纯白背景与单色卡锁，同时保留正文 14pt/底线 9pt 及图表/卡片纯色护栏。[组件库与双轨积木](references/ppt-storybook.md) · [计算布局](references/ppt-layout.md) · [可直接构建的作者工程](assets/design-system/examples/spatial-comparison/author.json)
 
 延续同一稿时，从认可页取题签的用途、主标题的字阶、强调色所指的含义和对齐线。哪个词改变判断，就给那个词单独的文字样式。各页的主体、段落数和占幅可随内容变化。并排看实际成图，遇到大段留白就回看原材料与备注，检查是否遗漏读者执行时需要的期限、交付物或例外处理。能在页上完成任务时，留白可以保留。
 
-制作原创局部图形时，先说清读者要从图中看见的关系，选出需要区分的对象、方向或边界，再由当前制作 AI 在 SVG 的 `viewBox` 内画出它们。按父槽的可用宽度和最小须辨认的细节决定画到哪一层、需要多大，交给引擎测排后在成图上复看。[手画 SVG 与计算布局](references/svg-asset-pipeline.md)
+制作原创局部图形时，先说清读者要从图中看见的关系，选出需要区分的对象、方向或边界，优先在布局叶节点中使用 `type: "canvas_svg"`（直接传 `svg` 或 `svg_path`，引擎自动做 ≥9pt 缩放测字并输出原生可编辑 PowerPoint 形状组）；仅在需要登记跨页复用静态图片资产时沿[受控 SVG 资产](references/svg-asset-pipeline.md)处理。按父槽可用宽度和最小可辨细节决定构图粒度，交给引擎测排后在成图上复看。
 
 父栅格负责分配空间，局部组件继续控制内部对齐、间距和换行。图表与标注共用空间时，把两个子树放进计算容器 `overlay`，用父节点的 `paint_order` 按从底到顶列出直属子节点。保留原读序，预览导出的 PPTX，检查前景标注和正文是否仍可见。[计算排版与图层](references/ppt-layout.md)
 

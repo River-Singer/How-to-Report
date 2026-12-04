@@ -11,7 +11,7 @@ from report_ppt import DEFAULT_TEMPLATE, SKILL_ROOT, fingerprint, load_template,
 
 
 SYSTEM = SKILL_ROOT / "assets/design-system"
-KINDS = {"primitive", "component", "template", "template-design", "profile", "chart", "chart-vocabulary", "recipe", "icon", "grid-pattern", "wireframe", "palette", "native-page"}
+KINDS = {"primitive", "component", "ui-block", "template", "template-design", "profile", "chart", "chart-vocabulary", "recipe", "icon", "grid-pattern", "wireframe", "palette", "native-page"}
 LAYERS = {"wireframe", "component", "visual-reference", "design-token"}
 
 
@@ -117,6 +117,8 @@ def _records(template, *, include_icons=True):
     records.extend(grid_pattern_catalog())
     from presentation_wireframes import wireframe_catalog
     records.extend(wireframe_catalog())
+    from presentation_ui_blocks import ui_block_catalog
+    records.extend(ui_block_catalog())
     from presentation_palette import palette_catalog
     for palette in palette_catalog():
         key = palette["id"]
@@ -208,6 +210,17 @@ def _records(template, *, include_icons=True):
     return [{**record, "asset_layer": asset_layer(record["kind"]), **selection_metadata(record)} for record in records]
 
 
+NATIVE_PAGE_RELATIONS = {
+    "native:business-blue:p0250:page": [
+        "inclusive-date-duration",
+        "schedule-gantt",
+        "gantt",
+        "甘特图",
+        "年度计划",
+    ],
+}
+
+
 def _native_pages():
     """Adapt shipped source pages, retaining their native-only execution boundary."""
     from presentation_native_catalog import load_native_assets
@@ -223,8 +236,9 @@ def _native_pages():
         capabilities = copy.deepcopy(asset.get("capabilities", {}))
         slots = capabilities.pop("text_slots", [])
         capabilities["text_slot_count"] = len(slots)
+        relations = asset.get("relations") or NATIVE_PAGE_RELATIONS.get(asset["id"], [])
         yield _record(asset["id"], "native-page", asset.get("text_excerpt") or asset["name"],
-            label=asset["name"], status="executable", executable=asset["executable"],
+            relations, label=asset["name"], status="executable", executable=asset["executable"],
             source_id=source["id"], source_page_id=asset["id"], source_sha256=source["source_sha256"],
             source=copy.deepcopy(source.get("source")), slide_number=asset["slide_number"],
             structure_fingerprint=asset["structure_fingerprint"],
@@ -310,6 +324,10 @@ def _describe(record, template):
     if kind == "wireframe":
         from presentation_wireframes import wireframe_catalog
         result.update(wireframe_catalog(record["id"]))
+    elif kind == "ui-block":
+        from presentation_ui_blocks import ui_block_catalog, CONTACT_SHEETS
+        result.update(ui_block_catalog(record["id"]))
+        result["contact_sheets"] = copy.deepcopy(CONTACT_SHEETS)
     elif kind == "palette":
         from presentation_palette import describe_palette
         result.update(describe_palette(identifier))
