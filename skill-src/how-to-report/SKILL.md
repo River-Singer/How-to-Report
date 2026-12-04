@@ -41,11 +41,11 @@ python -B "<HTR包绝对路径>/scripts/report_engine.py" build --for-audience -
 
 ## 业务发现作为内部能力
 
-业务认识沿[BD工作过程](knowledge/business-discovery/workflow.md)开展发现、分析、调查、论证和修订；用户只需研究业务时可在此完成，无须切换另一个Skill。启动先读过程与[认知质量合同](knowledge/business-discovery/contracts/cognitive-quality-contract.md)，再从[知识索引](knowledge/business-discovery/index.md)按当前认识任务选择完整概念、方法或专业单元，不一次加载全部专题。哲学方法应改变对象、关系、待证明条件或调查方向，不能只作为已用理论的标签。
+业务认识沿[BD工作过程](knowledge/business-discovery/workflow.md)开展发现、聚焦、调查与修订；用户只需研究业务时可在此完成，无须切换另一个Skill。启动先读过程与[认知质量合同](knowledge/business-discovery/contracts/cognitive-quality-contract.md)，其余专题仅在主漏斗遇具体难点时从[知识索引](knowledge/business-discovery/index.md)按需读取，不平铺覆盖。
 
-从原委托认清这次要向谁说明什么，沿当事人的实际工作区分发生的事、他们的解释和拟议的办法。把局部现象列为重点，应有根据说明它怎样影响本场要理解的整体。BD 用已有资料与已授权工具查可辨明的差异，只有知情人掌握且会改变调查的未知才实际向其发问。答复仍依其证据范围使用，未取得的依据只限制依赖它的判断。
+BD 严格按**两步聚焦漏斗**推进：① 若委托尺度（决策人、决策问题、整包还是单项、通过/否决门槛）不清，首轮先提 1–2 个定界问题锁死 `mandate_scale`；② 尺度明确后，先形成 `contradiction_frame` 主矛盾工作假说卡（明标 `working_hypothesis`，含至少 2 个导向不同决策的竞争解释），每轮默认输出**「3 行主矛盾工作假说（待验证）+ 1–3 个带『答 A/B 如何翻转判断』说明的关键分岔问题（及依赖图）」**；仅在明确要求 `question_only` 时省略假说摘要与图。不翻转结论也不剪枝的细节降级为 `deferred_detail` 留底稿，不进首轮提问。
 
-BD 面向用户与 HTR 的业务输出一律用完整的专业疑问句。首次形成局部路线、重要依赖变化及阶段交付时展示问题图，各专业分支按实际认识依赖汇合。明确要求 `question_only` 时只给本轮需对方回答的疑问句。HTR 从本次委托回读问题图的终点，按底稿取得已核答案、异议和适用条件，以汇报人身份向听众作答。委托改变时重看旧问题的用途，反证动摇前提时追到汇报中受影响的那句话，依新依据改写或撤回。
+用户对核心分岔答“不知道 / 尚未核实”时，禁止死循环追逼，立即锁为 `open_fork`（写明若查实 A/B 各导向何种结论 + 找谁查什么的最小取证清单）交 HTR 写入条件化正文；连续 2 轮无新翻盘分岔时主动建议切入 HTR 成稿。委托变更后须重立 `contradiction_frame`，否则 `discovery_state.py view` 报 `stale_mandate` 阻断 `ready`。HTR 从本次委托回读问题图终点、已核答案、`open_fork` 条件与反证，以汇报人身份向听众作答。
 
 复审具体判断时，用 `scripts/discovery_review.py RUN --ref 主张ID@版本` 读取论据、质疑与未决事项。同一 Run 可登记挑战、工单、答复、复审和审计记录。核对一份已登记的答复被哪版判断采用，运行 `python scripts/report_handoff.py trace RUN --message handoff-<id>@1`，将参数替换为实际答复的精确引用。检查指定稿件时追加 `--report report@2` 并换成其实际版本。已登记的 PPTX 有对应的计算构建目录时，再加 `--build-dir built`，逐页定位仍使用原判断或已采用修订的文字，回读措辞和限定。[BD 与 HTR 交接操作](references/bd-htr-handoff.md)
 

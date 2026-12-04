@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 from urllib.parse import unquote, urlsplit
 
-from discovery_graph import key, mandate_review, name, project, publishable_route
+from discovery_graph import evaluate_focus, key, mandate_review, name, project, publishable_route, route_projection
 from discovery_state import destination
 from run_store import exclusive, sha
 
@@ -84,7 +84,9 @@ def feedback(snapshot, requested, output):
     counts = Counter(node["id"] for node in nodes)
     objects = {identity: item for identity, (item, _) in snapshot.validator.objects.items()}
     graph = project(snapshot.run, snapshot.semantic, objects)
+    raw_route = route_projection(graph)
     route, route_status = publishable_route(graph)
+    focus = evaluate_focus(graph, raw_route, route_status.get("missing", []))
     adopted = mandate_review(graph, route)
     inquiries = [node for node in nodes if "inquiry" in node.get("record", {})]
     responses = [key(ref) for node in inquiries for ref in node["record"]["inquiry"].get("response_refs", [])]
@@ -114,7 +116,9 @@ def feedback(snapshot, requested, output):
             if n["kind"] in ("argument", "relation") or "premises" in n.get("record", {})
             or "relation" in n.get("record", {})], "本版未登记论证或关系，原材料中的论证仍可人工复核。"),
         "frontier": block("已登记 · 本版工作状态、焦点、待办与最近修订", [{
-            "work_status": summary["work_status"], **{f: bd[f] for f in ("focus_refs", "next_refs", "change") if f in bd}
+            "work_status": summary["work_status"],
+            **{f: bd[f] for f in ("frame_ref", "focus_refs", "next_refs", "change") if f in bd},
+            "focus_review": focus,
         }], ""),
         "route": block("本版可呈现的问题图 · 可能与实际交谈不同", [
             {"问题图状态": route_status}, *route_rows,

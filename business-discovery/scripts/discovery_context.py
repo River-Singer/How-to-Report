@@ -126,7 +126,18 @@ def run_context(directory, refs):
     bd = summary.get("bd")
     if not isinstance(bd, dict):
         raise ValueError("Run has no declared BD frontier")
-    selected = [bd["context_ref"], *bd["focus_refs"], *bd["next_refs"]]
+    selected = [bd["context_ref"]]
+    if bd.get("frame_ref"):
+        selected.append(bd["frame_ref"])
+    selected.extend([*bd["focus_refs"], *bd["next_refs"]])
+    if bd.get("frame_ref"):
+        frame_pair = (bd["frame_ref"]["id"], bd["frame_ref"]["revision"])
+        for node in snapshot.semantic["nodes"]:
+            of = node.get("record", {}).get("open_fork") if isinstance(node.get("record"), dict) else None
+            if (isinstance(of, dict) and of.get("status") == "open"
+                    and isinstance(of.get("frame_ref"), dict)
+                    and (of["frame_ref"].get("id"), of["frame_ref"].get("revision")) == frame_pair):
+                selected.append({"id": node["id"], "revision": node["revision"]})
     for value in refs:
         try:
             name, revision = value.rsplit("@", 1)

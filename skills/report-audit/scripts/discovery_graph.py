@@ -18,9 +18,13 @@ STATUS_LABELS = {"proposed": "已提出·未核验", "needs_evidence": "待证�
                  "disputed": "有争议", "stale": "待重新核对", "invalidated": "已撤回",
                  "planned": "已计划", "blocked": "受阻", "ready": "可开始", "running": "进行中",
                  "completed": "已完成", "failed": "失败", "cancelled": "已取消"}
-KIND_LABELS = {"context": "当前范围", "finding": "观察/发现", "hypothesis": "候选解释", "claim": "判断",
-               "obligation": "待调查", "unknown": "未知", "relation": "关系", "argument": "论证",
-               "analysis_step": "分析环节"}
+KIND_LABELS = {"context": "当前范围", "contradiction_frame": "主要矛盾工作假说卡", "finding": "观察/发现",
+               "hypothesis": "候选解释", "claim": "判断", "obligation": "待调查", "unknown": "未知",
+               "relation": "关系", "argument": "论证", "analysis_step": "分析环节"}
+EPISTEMIC_LABELS = {"working_hypothesis": "工作假说（待验证）", "revised_hypothesis": "修订后假说（待验证）",
+                    "supported": "已有依据支持", "falsified": "已被证伪"}
+FORK_ROLE_LABELS = {"scoping": "尺度定界", "kill_switch": "核心分岔", "terminal": "终点决策",
+                    "deferred_detail": "延后细节（不入首轮）"}
 
 
 def key(ref):
@@ -36,7 +40,7 @@ def validate_record(validator, node, identity, where):
     record = node.get("record")
     loc = where + ".record"
     base_allowed = {"version", *TEXT_FIELDS, *INPUT_FIELDS, "premises", "conclusion_ref", "warrant", "relation"}
-    extension_allowed = {"proof_obligation", "inquiry", "argumentation"}
+    extension_allowed = {"proof_obligation", "inquiry", "argumentation", "contradiction_frame", "fork_gate", "open_fork"}
     version = record.get("version") if isinstance(record, dict) else None
     allowed = base_allowed | (extension_allowed if version == "0.2" else set())
     if (not isinstance(record, dict) or not isinstance(version, str)
@@ -129,11 +133,50 @@ def validate_record(validator, node, identity, where):
             if node.get("kind") != "obligation":
                 validator.error(place, "proof_obligation metadata belongs on kind=obligation nodes")
 
+        def check_single_input(ref, place, kinds=None):
+            target = reference(ref, place)
+            if target:
+                if target == identity:
+                    validator.error(place, "record cannot use itself as an input")
+                if target not in uses:
+                    validator.error(place, "record input must be declared in node uses")
+                if kinds and target in validator.objects and validator.kinds.get(target[0]) not in kinds:
+                    validator.error(place, "expected a reference to " + " or ".join(sorted(kinds)))
+            return target
+
+        def check_decision_flip(flip, place):
+            if not isinstance(flip, dict) or set(flip) != {"if_A_then", "if_B_then"}:
+                validator.error(place, "expected if_A_then and if_B_then")
+            else:
+                validator.string(flip["if_A_then"], place + ".if_A_then")
+                validator.string(flip["if_B_then"], place + ".if_B_then")
+
+        def check_split_ids(split_ids, place, frame_target=None):
+            values = validator.array(split_ids, place)
+            if len(values) < 2:
+                validator.error(place, "targets_explanation_split requires at least two explanation IDs")
+                return
+            seen_ids = set()
+            for index, item in enumerate(values):
+                if validator.string(item, f"{place}[{index}]"):
+                    if item in seen_ids:
+                        validator.error(place, f"duplicate explanation ID {item}")
+                    seen_ids.add(item)
+            if frame_target and frame_target in validator.objects:
+                frame_node = validator.objects[frame_target][0]
+                frame_rec = frame_node.get("record", {}).get("contradiction_frame") if isinstance(frame_node, dict) else None
+                exps = frame_rec.get("competing_explanations") if isinstance(frame_rec, dict) else None
+                if isinstance(exps, list):
+                    known = {e.get("id") for e in exps if isinstance(e, dict) and isinstance(e.get("id"), str)}
+                    unknown = sorted(seen_ids - known)
+                    if unknown:
+                        validator.error(place, "unknown competing_explanations IDs: " + ", ".join(unknown))
+
         if "inquiry" in record:
             inquiry = record["inquiry"]
             place = loc + ".inquiry"
             allowed_inquiry = {"question", "purpose", "status", "priority", "owner", "evidence_requirements",
-                               "subject_refs", "response_refs"}
+                               "subject_refs", "response_refs", "targets_explanation_split", "decision_flip"}
             required_inquiry = {"question", "purpose", "status", "priority"}
             if not isinstance(inquiry, dict) or set(inquiry) - allowed_inquiry or not required_inquiry <= set(inquiry):
                 validator.error(place, "expected question, purpose, status and priority with supported inquiry fields")
@@ -154,11 +197,123 @@ def validate_record(validator, node, identity, where):
                     requirements = validator.array(inquiry["evidence_requirements"], place + ".evidence_requirements")
                     for index, item in enumerate(requirements):
                         validator.string(item, f"{place}.evidence_requirements[{index}]")
+                if "targets_explanation_split" in inquiry:
+                    check_split_ids(inquiry["targets_explanation_split"], place + ".targets_explanation_split")
+                if "decision_flip" in inquiry:
+                    check_decision_flip(inquiry["decision_flip"], place + ".decision_flip")
                 if (inquiry.get("status") == "issued" and isinstance(inquiry["question"], str)
                         and not inquiry["question"].strip()):
                     validator.error(place + ".question", "issued inquiry requires a non-empty recorded question")
             if node.get("kind") != "obligation":
                 validator.error(place, "inquiry metadata belongs on kind=obligation nodes")
+
+        if "contradiction_frame" in record:
+            frame = record["contradiction_frame"]
+            place = loc + ".contradiction_frame"
+            required_frame = {"epistemic_status", "mandate_scale", "candidate_principal_contradiction",
+                              "why_it_governs_others", "competing_explanations", "falsifying_observation", "context_ref"}
+            if not isinstance(frame, dict) or set(frame) != required_frame:
+                validator.error(place, "expected epistemic_status, mandate_scale, candidate_principal_contradiction, "
+                                       "why_it_governs_others, competing_explanations, falsifying_observation and context_ref")
+            else:
+                validator.enum(frame["epistemic_status"],
+                               {"working_hypothesis", "revised_hypothesis", "supported", "falsified"},
+                               place + ".epistemic_status")
+                scale = frame["mandate_scale"]
+                scale_fields = {"decision_owner", "decision_question", "scope_boundary", "pass_or_veto_threshold"}
+                if not isinstance(scale, dict) or set(scale) != scale_fields:
+                    validator.error(place + ".mandate_scale",
+                                    "expected decision_owner, decision_question, scope_boundary and pass_or_veto_threshold")
+                else:
+                    for field in sorted(scale_fields):
+                        validator.string(scale[field], f"{place}.mandate_scale.{field}")
+                for field in ("candidate_principal_contradiction", "why_it_governs_others", "falsifying_observation"):
+                    validator.string(frame[field], place + "." + field)
+                explanations = validator.array(frame["competing_explanations"], place + ".competing_explanations")
+                if len(explanations) < 2:
+                    validator.error(place + ".competing_explanations", "at least two competing explanations are required")
+                seen_exp_ids = set()
+                for index, exp in enumerate(explanations):
+                    ep = f"{place}.competing_explanations[{index}]"
+                    if not isinstance(exp, dict) or set(exp) != {"id", "claim", "decision_effect"}:
+                        validator.error(ep, "expected id, claim and decision_effect")
+                    else:
+                        if validator.string(exp["id"], ep + ".id"):
+                            if exp["id"] in seen_exp_ids:
+                                validator.error(ep + ".id", f"duplicate explanation ID {exp['id']}")
+                            seen_exp_ids.add(exp["id"])
+                        validator.string(exp["claim"], ep + ".claim")
+                        validator.string(exp["decision_effect"], ep + ".decision_effect")
+                check_single_input(frame["context_ref"], place + ".context_ref", kinds={"semantic:context"})
+            if node.get("kind") != "contradiction_frame":
+                validator.error(place, "contradiction_frame metadata belongs on kind=contradiction_frame nodes")
+
+        if "fork_gate" in record:
+            fg = record["fork_gate"]
+            place = loc + ".fork_gate"
+            allowed_fg = {"role", "frame_ref", "targets_explanation_split", "decision_flip", "binds_decision_question"}
+            required_fg = {"role", "decision_flip"}
+            if not isinstance(fg, dict) or set(fg) - allowed_fg or not required_fg <= set(fg):
+                validator.error(place, "expected role and decision_flip with supported fork_gate fields")
+            else:
+                role = fg["role"]
+                validator.enum(role, {"scoping", "kill_switch", "terminal", "deferred_detail"}, place + ".role")
+                check_decision_flip(fg["decision_flip"], place + ".decision_flip")
+                frame_target = None
+                if "frame_ref" in fg:
+                    frame_target = check_single_input(fg["frame_ref"], place + ".frame_ref",
+                                                      kinds={"semantic:contradiction_frame"})
+                elif role in {"kill_switch", "terminal"}:
+                    validator.error(place + ".frame_ref", f"fork_gate role={role} requires frame_ref")
+                if "targets_explanation_split" in fg:
+                    check_split_ids(fg["targets_explanation_split"], place + ".targets_explanation_split", frame_target)
+                elif role == "kill_switch":
+                    validator.error(place + ".targets_explanation_split",
+                                    "fork_gate role=kill_switch requires targets_explanation_split")
+                if "binds_decision_question" in fg:
+                    validator.string(fg["binds_decision_question"], place + ".binds_decision_question")
+                elif role == "terminal":
+                    validator.error(place + ".binds_decision_question",
+                                    "fork_gate role=terminal requires binds_decision_question")
+            if node.get("kind") != "analysis_step":
+                validator.error(place, "fork_gate metadata belongs on kind=analysis_step nodes")
+
+        if "open_fork" in record:
+            of = record["open_fork"]
+            place = loc + ".open_fork"
+            allowed_of = {"frame_ref", "question_ref", "branches", "minimal_evidence_checklist", "status"}
+            required_of = {"frame_ref", "branches", "minimal_evidence_checklist", "status"}
+            if not isinstance(of, dict) or set(of) - allowed_of or not required_of <= set(of):
+                validator.error(place, "expected frame_ref, branches, minimal_evidence_checklist and status")
+            else:
+                check_single_input(of["frame_ref"], place + ".frame_ref", kinds={"semantic:contradiction_frame"})
+                if "question_ref" in of:
+                    check_single_input(of["question_ref"], place + ".question_ref",
+                                       kinds={"semantic:analysis_step", "semantic:obligation"})
+                branches = validator.array(of["branches"], place + ".branches")
+                if len(branches) < 2:
+                    validator.error(place + ".branches", "open_fork requires at least two conditional branches")
+                for index, branch in enumerate(branches):
+                    bp = f"{place}.branches[{index}]"
+                    if not isinstance(branch, dict) or set(branch) != {"condition", "conclusion_effect"}:
+                        validator.error(bp, "expected condition and conclusion_effect")
+                    else:
+                        validator.string(branch["condition"], bp + ".condition")
+                        validator.string(branch["conclusion_effect"], bp + ".conclusion_effect")
+                checklist = validator.array(of["minimal_evidence_checklist"], place + ".minimal_evidence_checklist")
+                if not checklist:
+                    validator.error(place + ".minimal_evidence_checklist",
+                                    "open_fork requires at least one minimal evidence check item")
+                for index, item in enumerate(checklist):
+                    cp = f"{place}.minimal_evidence_checklist[{index}]"
+                    if not isinstance(item, dict) or set(item) != {"ask_who", "check_what"}:
+                        validator.error(cp, "expected ask_who and check_what")
+                    else:
+                        validator.string(item["ask_who"], cp + ".ask_who")
+                        validator.string(item["check_what"], cp + ".check_what")
+                validator.enum(of["status"], {"open", "resolved_to_branch"}, place + ".status")
+            if node.get("kind") not in {"unknown", "obligation"}:
+                validator.error(place, "open_fork metadata belongs on kind=unknown or kind=obligation nodes")
 
         if "argumentation" in record:
             argumentation = record["argumentation"]
@@ -190,6 +345,14 @@ def record_refs(record):
         result.append(record["conclusion_ref"])
     if "relation" in record:
         result += [record["relation"]["from_ref"], record["relation"]["to_ref"]]
+    if "contradiction_frame" in record and "context_ref" in record["contradiction_frame"]:
+        result.append(record["contradiction_frame"]["context_ref"])
+    if "fork_gate" in record and "frame_ref" in record["fork_gate"]:
+        result.append(record["fork_gate"]["frame_ref"])
+    if "open_fork" in record:
+        for field in ("frame_ref", "question_ref"):
+            if field in record["open_fork"]:
+                result.append(record["open_fork"][field])
     return result
 
 
@@ -203,7 +366,17 @@ def project(run, semantic, objects=None, *, roots=None):
     domains.update({identity: "task" for identity in objects if identity not in domains})
     bd = semantic.get("bd", {})
     if roots is None:
-        roots = [key(r) for r in [bd.get("context_ref"), *bd.get("focus_refs", []), *bd.get("next_refs", [])] if r]
+        roots = [key(r) for r in [bd.get("context_ref"), bd.get("frame_ref"), *bd.get("focus_refs", []), *bd.get("next_refs", [])] if r]
+        if bd.get("frame_ref"):
+            frame_pair = key(bd["frame_ref"])
+            for node in semantic.get("nodes", []):
+                of = node.get("record", {}).get("open_fork") if isinstance(node.get("record"), dict) else None
+                if (isinstance(of, dict) and of.get("status") == "open"
+                        and isinstance(of.get("frame_ref"), dict)
+                        and key(of["frame_ref"]) == frame_pair):
+                    nkey = key(node)
+                    if nkey not in roots:
+                        roots.append(nkey)
     queue, selected = deque(roots), {}
     while queue:
         identity = queue.popleft()
@@ -248,11 +421,23 @@ def project(run, semantic, objects=None, *, roots=None):
         for field, label in (("subject_refs", "受质疑的主张"), ("response_refs", "实际答复")):
             for ref in inquiry.get(field, []):
                 edges.add((key(ref), identity, label, "semantic"))
+        frame = record.get("contradiction_frame", {})
+        if "context_ref" in frame:
+            edges.add((key(frame["context_ref"]), identity, "所对应委托", "semantic"))
+        fg = record.get("fork_gate", {})
+        if "frame_ref" in fg:
+            edges.add((key(fg["frame_ref"]), identity, "聚焦主矛盾假说", "semantic"))
+        of = record.get("open_fork", {})
+        if "frame_ref" in of:
+            edges.add((key(of["frame_ref"]), identity, "条件收束于假说", "semantic"))
+        if "question_ref" in of:
+            edges.add((key(of["question_ref"]), identity, "对应分岔问题", "semantic"))
     semantic_pairs = {frozenset((a, b)) for a, b, _, kind in edges if kind == "semantic"}
     visible = [edge for edge in edges if edge[3] != "dependency" or frozenset(edge[:2]) not in semantic_pairs]
     return {"objects": dict(sorted(selected.items())), "roots": roots, "edges": sorted(visible),
             "domains": {identity: domains[identity] for identity in selected},
-            "context": key(bd["context_ref"]) if bd.get("context_ref") else None}
+            "context": key(bd["context_ref"]) if bd.get("context_ref") else None,
+            "frame": key(bd["frame_ref"]) if bd.get("frame_ref") else None}
 
 
 def wrap_label(text, width=48):
@@ -573,6 +758,155 @@ def mandate_section(graph, review, detail_ids):
     return "".join(parts) + "</tbody></table></section>"
 
 
+def _norm_text(value):
+    return re.sub(r"\s+", " ", value.strip()) if isinstance(value, str) else ""
+
+
+def evaluate_focus(graph, overview, missing_questions=None):
+    """Evaluate principal-contradiction framing, fork gates, mandate freshness and open forks."""
+    missing_questions = missing_questions or []
+    frame_key = graph.get("frame")
+    has_focus_objects = frame_key is not None or any(
+        graph["domains"].get(identity) == "semantic" and (
+            node.get("kind") == "contradiction_frame"
+            or "fork_gate" in node.get("record", {})
+            or "open_fork" in node.get("record", {})
+        )
+        for identity, node in graph["objects"].items()
+    )
+    open_forks = []
+    for identity, node in graph["objects"].items():
+        if graph["domains"].get(identity) != "semantic":
+            continue
+        of = node.get("record", {}).get("open_fork")
+        if isinstance(of, dict):
+            open_forks.append({
+                "node_ref": {"id": identity[0], "revision": identity[1]},
+                "frame_ref": of.get("frame_ref"),
+                "question_ref": of.get("question_ref"),
+                "status": of.get("status"),
+                "branches": of.get("branches", []),
+                "minimal_evidence_checklist": of.get("minimal_evidence_checklist", []),
+                "text": node.get("text", ""),
+            })
+    if not has_focus_objects:
+        return {
+            "mode": "legacy_unframed",
+            "status": "missing_contradiction_frame",
+            "ready": False,
+            "frame_ref": None,
+            "frame_context_relation": None,
+            "open_forks": open_forks,
+            "issues": [{"code": "missing_contradiction_frame",
+                        "message": "未建立 contradiction_frame 工作假说卡；新 BD 调查须先立主要矛盾工作假说并绑定分岔判据"}],
+        }
+
+    issues = []
+    frame_ref = {"id": frame_key[0], "revision": frame_key[1]} if frame_key else None
+    frame_node = graph["objects"].get(frame_key) if frame_key else None
+    frame_rec = frame_node.get("record", {}).get("contradiction_frame") if isinstance(frame_node, dict) else None
+    frame_context_relation = None
+
+    if frame_key is None or frame_node is None:
+        issues.append({"code": "missing_frame_ref",
+                       "message": "bd.frame_ref 未指向当前 contradiction_frame 版本"})
+    elif not isinstance(frame_rec, dict):
+        issues.append({"code": "missing_frame_record", "frame_ref": frame_ref,
+                       "message": "bd.frame_ref 指向的节点缺少 record.contradiction_frame 结构"})
+    else:
+        current_ctx = graph.get("context")
+        frame_ctx = key(frame_rec["context_ref"])
+        if frame_ctx == current_ctx:
+            frame_context_relation = "current"
+        elif current_ctx and frame_ctx[0] == current_ctx[0]:
+            frame_context_relation = "earlier_revision" if frame_ctx[1] < current_ctx[1] else "later_revision"
+        else:
+            frame_context_relation = "other_context"
+        if frame_context_relation != "current":
+            issues.append({
+                "code": "stale_mandate",
+                "frame_ref": frame_ref,
+                "frame_context_ref": frame_rec["context_ref"],
+                "current_context_ref": {"id": current_ctx[0], "revision": current_ctx[1]} if current_ctx else None,
+                "message": "当前委托版本已变更，原 contradiction_frame 绑定的是旧委托，请重立主矛盾工作假说卡",
+            })
+
+    route_steps = overview["objects"]
+    for identity, step in route_steps.items():
+        qref = {"id": identity[0], "revision": identity[1]}
+        fg = step.get("record", {}).get("fork_gate")
+        if not isinstance(fg, dict):
+            issues.append({"code": "missing_fork_gate", "question_ref": qref,
+                           "message": "聚焦模式下每个公开问句必须声明 record.fork_gate 与 decision_flip"})
+            continue
+        role = fg.get("role")
+        if role == "deferred_detail":
+            issues.append({"code": "deferred_detail_in_route", "question_ref": qref,
+                           "message": "deferred_detail 仅保留在底稿，不得放入首轮公开问题路线"})
+        if "frame_ref" in fg and frame_key is not None and key(fg["frame_ref"]) != frame_key:
+            issues.append({"code": "stale_frame_ref", "question_ref": qref,
+                           "expected_frame_ref": frame_ref, "actual_frame_ref": fg["frame_ref"],
+                           "message": "公开问句绑定的是旧版 contradiction_frame"})
+        if role in {"kill_switch", "terminal"} and "frame_ref" not in fg:
+            issues.append({"code": "missing_frame_binding", "question_ref": qref,
+                           "message": f"role={role} 的问句必须绑定当前 contradiction_frame"})
+
+    all_scoping = bool(route_steps) and all(
+        isinstance(step.get("record", {}).get("fork_gate"), dict)
+        and step["record"]["fork_gate"].get("role") == "scoping"
+        for step in route_steps.values()
+    )
+    if route_steps and not all_scoping and isinstance(frame_rec, dict):
+        expected_dq = _norm_text(frame_rec["mandate_scale"]["decision_question"])
+        outgoing = {a for a, _, _, _ in overview["edges"]}
+        sinks = {k for k in route_steps if k not in outgoing}
+        matched_terminal_sink = False
+        for identity, step in route_steps.items():
+            fg = step.get("record", {}).get("fork_gate")
+            if isinstance(fg, dict) and fg.get("role") == "terminal":
+                actual_dq = _norm_text(fg.get("binds_decision_question", ""))
+                if actual_dq != expected_dq:
+                    issues.append({
+                        "code": "terminal_decision_mismatch",
+                        "question_ref": {"id": identity[0], "revision": identity[1]},
+                        "expected_decision_question": frame_rec["mandate_scale"]["decision_question"],
+                        "actual_decision_question": fg.get("binds_decision_question", ""),
+                        "message": "终点问句绑定的决策问题与当前 mandate_scale.decision_question 不一致",
+                    })
+                elif identity in sinks:
+                    matched_terminal_sink = True
+        if not matched_terminal_sink:
+            issues.append({
+                "code": "missing_terminal_binding",
+                "expected_decision_question": frame_rec["mandate_scale"]["decision_question"],
+                "message": "非定界问题图缺少绑定当前 mandate_scale.decision_question 的终点问句（role=terminal）",
+            })
+
+    codes = {item["code"] for item in issues}
+    if codes & {"stale_mandate", "stale_frame_ref"}:
+        status = "stale_mandate"
+    elif codes & {"missing_frame_ref", "missing_frame_record"}:
+        status = "needs_frame"
+    elif codes & {"missing_fork_gate", "missing_frame_binding", "deferred_detail_in_route"}:
+        status = "needs_fork_gate"
+    elif codes & {"missing_terminal_binding", "terminal_decision_mismatch"}:
+        status = "needs_terminal_binding"
+    elif missing_questions or not route_steps:
+        status = "needs_questions"
+    else:
+        status = "ready"
+
+    return {
+        "mode": "focused",
+        "status": status,
+        "ready": status == "ready",
+        "frame_ref": frame_ref,
+        "frame_context_relation": frame_context_relation,
+        "open_forks": open_forks,
+        "issues": issues,
+    }
+
+
 def publishable_route(graph):
     overview = route_projection(graph)
     missing = []
@@ -581,16 +915,22 @@ def publishable_route(graph):
             public_question(step.get("text"))
         except ValueError:
             missing.append({"id": identity[0], "revision": identity[1]})
+    focus = evaluate_focus(graph, overview, missing)
     if missing:
         # Publishing the surviving labels alone would silently change the inquiry.
         overview = {"objects": {}, "roots": [], "domains": {}, "edges": []}
+    if focus["mode"] == "focused" and focus["status"] != "ready":
+        overview = {"objects": {}, "roots": [], "domains": {}, "edges": []}
+        return overview, {"status": focus["status"], "missing": missing, "count": 0, "focus_issues": focus["issues"]}
     count = len(overview["objects"])
     return overview, {"status": "ready" if count else "needs_questions", "missing": missing, "count": count}
 
 
 def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None):
     graph = project(run, semantic, objects)
+    raw_overview = route_projection(graph)
     overview, status = publishable_route(graph)
+    focus = evaluate_focus(graph, raw_overview, status.get("missing", []))
     count = status["count"]
     detail_ids = {identity: f"record-{index}" for index, identity in enumerate(graph["objects"])}
     metadata = {"run_id": run["run_id"], "run_sha256": run_hash, "semantic_sha256": semantic_hash,
@@ -600,22 +940,89 @@ def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None
     drawing = drawing.replace('>', '><metadata>' + xml_text(json.dumps(metadata, ensure_ascii=False)) + '</metadata>', 1)
     stamp = f"%% Run SHA-256: {run_hash}; semantic SHA-256: {semantic_hash}; checkpoint: {metadata['checkpoint']}\n"
     if not count:
-        stamp += "%% 问题图待补写\n"
+        if status["status"] == "stale_mandate":
+            stamp += "%% 委托已变更，原主矛盾假说卡已过期（stale_mandate），请重立 contradiction_frame 后再提问\n"
+        elif status["status"] != "needs_questions":
+            stamp += f"%% 聚焦门控未通过（{status['status']}），请补齐主矛盾假说卡或分岔判据\n"
+        else:
+            stamp += "%% 问题图待补写\n"
     mmd = stamp + mmd
-    questions = [escape(n["text"].strip()) for n in overview["objects"].values()]
-    listing = "<ul>" + "".join("<li>" + q + "</li>" for q in questions) + "</ul>" if count else "<p>问题图待补写</p>"
+    frame_md_parts, frame_html_parts = [], []
+    if focus["mode"] == "focused" and focus["frame_ref"]:
+        fk = key(focus["frame_ref"])
+        fnode = graph["objects"].get(fk, {})
+        frec = fnode.get("record", {}).get("contradiction_frame") if isinstance(fnode, dict) else None
+        if isinstance(frec, dict):
+            ep_label = EPISTEMIC_LABELS.get(frec["epistemic_status"], frec["epistemic_status"])
+            scale = frec["mandate_scale"]
+            exps_md = "；".join(f"`{e['id']}` {e['claim']} → {e['decision_effect']}" for e in frec["competing_explanations"])
+            exps_html = "；".join(
+                f"<code>{escape(e['id'])}</code> {escape(e['claim'])} → {escape(e['decision_effect'])}"
+                for e in frec["competing_explanations"]
+            )
+            frame_md_parts = [
+                f"## 当前主矛盾工作假说（{ep_label}）",
+                "",
+                f"- **委托尺度**：决策人 `{scale['decision_owner']}` ｜ 决策问题：{scale['decision_question']} ｜ 范围：{scale['scope_boundary']} ｜ 门槛：{scale['pass_or_veto_threshold']}",
+                f"- **候选主要矛盾**：{frec['candidate_principal_contradiction']}（支配理由：{frec['why_it_governs_others']}）",
+                f"- **竞争解释分岔**：{exps_md}",
+                "",
+            ]
+            frame_html_parts = [
+                f"<section><h2>当前主矛盾工作假说（{escape(ep_label)}）</h2><ul>"
+                f"<li><strong>委托尺度：</strong>决策人 {escape(scale['decision_owner'])} ｜ 决策问题：{escape(scale['decision_question'])} ｜ 范围：{escape(scale['scope_boundary'])} ｜ 门槛：{escape(scale['pass_or_veto_threshold'])}</li>"
+                f"<li><strong>候选主要矛盾：</strong>{escape(frec['candidate_principal_contradiction'])}（支配理由：{escape(frec['why_it_governs_others'])}）</li>"
+                f"<li><strong>竞争解释分岔：</strong>{exps_html}</li>"
+                f"</ul></section>"
+            ]
+    if count:
+        items_html = []
+        for node in overview["objects"].values():
+            q_html = escape(node["text"].strip())
+            fg = node.get("record", {}).get("fork_gate") if focus["mode"] == "focused" else None
+            if isinstance(fg, dict):
+                role_label = FORK_ROLE_LABELS.get(fg.get("role"), fg.get("role", ""))
+                flip = fg.get("decision_flip", {})
+                q_html += (
+                    f" <small>［{escape(role_label)}］</small>"
+                    f"<br><small>答 A：{escape(flip.get('if_A_then', ''))} ｜ 答 B：{escape(flip.get('if_B_then', ''))}</small>"
+                )
+            items_html.append("<li>" + q_html + "</li>")
+        listing = "<ul>" + "".join(items_html) + "</ul>"
+    elif status["status"] == "stale_mandate":
+        listing = "<p>委托已变更，原主矛盾假说卡已过期（stale_mandate），请重立 contradiction_frame 后再提问。</p>"
+    elif status["status"] != "needs_questions":
+        listing = f"<p>聚焦门控未通过（{escape(status['status'])}），请补齐主矛盾假说卡或分岔判据。</p>"
+    else:
+        listing = "<p>问题图待补写</p>"
+    open_fork_md, open_fork_html = [], []
+    if focus["mode"] == "focused" and focus["open_forks"]:
+        open_fork_md.append("## 条件化收束与待补证清单（open_fork）")
+        open_fork_md.append("")
+        of_li = []
+        for item in focus["open_forks"]:
+            branch_str = "；".join(f"{b['condition']} → {b['conclusion_effect']}" for b in item["branches"])
+            check_str = "；".join(f"找 {c['ask_who']} 核查：{c['check_what']}" for c in item["minimal_evidence_checklist"])
+            open_fork_md.append(f"- **{item['text'] or name(key(item['node_ref']))}**（`{item['status']}`）：{branch_str} ｜ 最小取证：{check_str}")
+            of_li.append(
+                f"<li><strong>{escape(item['text'] or name(key(item['node_ref'])))}</strong>（<code>{escape(str(item['status']))}</code>）："
+                f"{escape(branch_str)}<br><small>最小取证：{escape(check_str)}</small></li>"
+            )
+        open_fork_md.append("")
+        open_fork_html.append("<section><h2>条件化收束与待补证清单（open_fork）</h2><ul>" + "".join(of_li) + "</ul></section>")
     source = escape(json.dumps(metadata, ensure_ascii=False, indent=2))
     provenance = "<details><summary>版本与来源</summary><pre>" + source + "</pre></details>"
-    markdown = "\n".join(["# BD 问题图", "", "```mermaid", mmd.rstrip(), "```", "", listing, "", provenance, ""])
+    markdown = "\n".join(["# BD 问题图", "", *frame_md_parts, "```mermaid", mmd.rstrip(), "```", "", listing, "", *open_fork_md, provenance, ""])
     html_head = ('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>BD 问题图</title>'
                  '<meta name="viewport" content="width=device-width,initial-scale=1">'
                  '<style>body{font:15px/1.6 system-ui,"Segoe UI","Microsoft YaHei",sans-serif;margin:24px;color:#17243b}'
                  '.graph{overflow:auto}.graph svg{display:block;width:auto;max-width:100%;height:auto}'
                  '.scale-switch:checked~.graph svg{max-width:none}pre{white-space:pre-wrap;overflow-wrap:anywhere}'
                  'summary{cursor:pointer}</style>')
-    public_html = (html_head + '<h1>BD 问题图</h1><section><input class="scale-switch" type="checkbox" id="native-size">'
+    public_html = (html_head + '<h1>BD 问题图</h1>' + ''.join(frame_html_parts) +
+                   '<section><input class="scale-switch" type="checkbox" id="native-size">'
                    '<label for="native-size">原尺寸查看（可滚动）</label><div class="graph">' + drawing +
-                   '</div></section>' + listing + provenance + '</html>')
+                   '</div></section>' + listing + ''.join(open_fork_html) + provenance + '</html>')
     full_mmd, full_drawing = mermaid(graph), svg(graph, "full")
     review = mandate_review(graph, overview)
     comparison = mandate_section(graph, review, detail_ids)
@@ -665,8 +1072,49 @@ def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None
                 readable += '<p><strong>回答责任方：</strong>' + escape(inquiry["owner"]) + '</p>'
             if inquiry.get("evidence_requirements"):
                 readable += '<p><strong>期望材料：</strong>' + escape("；".join(inquiry["evidence_requirements"])) + '</p>'
+            if inquiry.get("targets_explanation_split"):
+                readable += '<p><strong>区分竞争解释：</strong>' + escape(" vs ".join(inquiry["targets_explanation_split"])) + '</p>'
+            if inquiry.get("decision_flip"):
+                flip = inquiry["decision_flip"]
+                readable += '<p><strong>反事实翻转：</strong>答 A → ' + escape(flip.get("if_A_then", "")) + '；答 B → ' + escape(flip.get("if_B_then", "")) + '</p>'
             readable += referenced("受质疑的主张版本", inquiry.get("subject_refs", []))
             readable += referenced("实际答复依据", inquiry.get("response_refs", []))
+        if "contradiction_frame" in record:
+            cf = record["contradiction_frame"]
+            scale = cf.get("mandate_scale", {})
+            readable += (
+                '<p><strong>假说状态：</strong>' + escape(EPISTEMIC_LABELS.get(cf.get("epistemic_status"), str(cf.get("epistemic_status")))) + '</p>'
+                '<p><strong>委托尺度：</strong>决策人 ' + escape(scale.get("decision_owner", "")) + ' ｜ 决策问题：' + escape(scale.get("decision_question", "")) +
+                ' ｜ 范围：' + escape(scale.get("scope_boundary", "")) + ' ｜ 门槛：' + escape(scale.get("pass_or_veto_threshold", "")) + '</p>'
+                '<p><strong>候选主要矛盾：</strong>' + escape(cf.get("candidate_principal_contradiction", "")) + '</p>'
+                '<p><strong>支配理由：</strong>' + escape(cf.get("why_it_governs_others", "")) + '</p>'
+                '<p><strong>竞争解释：</strong>' + escape("；".join(f"{e['id']}: {e['claim']} -> {e['decision_effect']}" for e in cf.get("competing_explanations", []))) + '</p>'
+                '<p><strong>关键证伪观察：</strong>' + escape(cf.get("falsifying_observation", "")) + '</p>'
+            )
+            if "context_ref" in cf:
+                readable += referenced("绑定委托版本", [cf["context_ref"]])
+        if "fork_gate" in record:
+            fg = record["fork_gate"]
+            flip = fg.get("decision_flip", {})
+            readable += '<p><strong>提问角色：</strong>' + escape(FORK_ROLE_LABELS.get(fg.get("role"), str(fg.get("role")))) + '</p>'
+            if fg.get("targets_explanation_split"):
+                readable += '<p><strong>区分竞争解释：</strong>' + escape(" vs ".join(fg["targets_explanation_split"])) + '</p>'
+            readable += '<p><strong>反事实翻转：</strong>答 A → ' + escape(flip.get("if_A_then", "")) + '；答 B → ' + escape(flip.get("if_B_then", "")) + '</p>'
+            if fg.get("binds_decision_question"):
+                readable += '<p><strong>绑定终点决策问题：</strong>' + escape(fg["binds_decision_question"]) + '</p>'
+            if "frame_ref" in fg:
+                readable += referenced("绑定主矛盾假说卡", [fg["frame_ref"]])
+        if "open_fork" in record:
+            of = record["open_fork"]
+            readable += (
+                '<p><strong>条件化分岔状态：</strong>' + escape(str(of.get("status", ""))) + '</p>'
+                '<p><strong>条件分支：</strong>' + escape("；".join(f"{b['condition']} -> {b['conclusion_effect']}" for b in of.get("branches", []))) + '</p>'
+                '<p><strong>最小取证清单：</strong>' + escape("；".join(f"问 {c['ask_who']} / 查 {c['check_what']}" for c in of.get("minimal_evidence_checklist", []))) + '</p>'
+            )
+            if "frame_ref" in of:
+                readable += referenced("所属主矛盾假说卡", [of["frame_ref"]])
+            if "question_ref" in of:
+                readable += referenced("对应分岔问题", [of["question_ref"]])
         if "argumentation" in record:
             argumentation = record["argumentation"]
             readable += '<p><strong>论证模式：</strong>' + escape(argumentation.get("scheme_id", "")) + '</p>'
@@ -691,4 +1139,4 @@ def render_outputs(run, semantic, run_hash, semantic_hash, history, objects=None
                    '<h2>认识修订记录</h2><pre>' + escape(history_text) + '</pre></html>')
     documents = {"discovery.md": markdown, "discovery.mmd": mmd, "discovery.svg": drawing, "discovery.html": public_html,
                  "discovery-ledger.md": "\n".join(lines), "discovery-ledger.html": ledger_html}
-    return {name: value.encode("utf-8") for name, value in documents.items()}, status, review
+    return {name: value.encode("utf-8") for name, value in documents.items()}, status, review, focus

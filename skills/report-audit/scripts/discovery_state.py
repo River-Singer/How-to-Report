@@ -215,7 +215,7 @@ def render(snapshot):
 def write_view(directory):
     directory = destination(directory)
     snapshot = Snapshot(directory)
-    outputs, status, review = rendered_snapshot(snapshot)  # Layout outside the short writer lock.
+    outputs, status, review, focus = rendered_snapshot(snapshot)  # Layout outside the short writer lock.
     paths = {name: destination(directory / name) for name in outputs}
     for name, path in paths.items():
         if snapshot.run.get("notes_ref") == name or path.resolve() in snapshot.validator.observed:
@@ -235,6 +235,7 @@ def write_view(directory):
         for source, target in temporary:
             os.replace(source, target)
         return {"view": str(paths["discovery.md"]), "question_output": status, "mandate_review": review,
+                "focus_review": focus,
                 "views": {n: str(p) for n, p in paths.items() if n.startswith("discovery.")},
                 "working_papers": {n: str(p) for n, p in paths.items() if n.startswith("discovery-ledger.")},
                 "semantic_ref": snapshot.run.get("semantic_ref")}
@@ -342,8 +343,10 @@ def make_candidate(snapshot, proposal, folder):
         files[name] = raw
         run["sources"].append(source_record(*key, origin, raw, name, entry.get("uses", [])))
     bd = deepcopy(proposal["bd"])
-    if not isinstance(bd, dict) or set(bd) != {"context_ref", "focus_refs", "next_refs", "change"}:
-        raise ValueError("bd proposal requires context_ref/focus_refs/next_refs/change")
+    required_bd = {"context_ref", "focus_refs", "next_refs", "change"}
+    allowed_bd = required_bd | {"frame_ref"}
+    if not isinstance(bd, dict) or not required_bd <= set(bd) or set(bd) - allowed_bd:
+        raise ValueError("bd proposal requires context_ref/focus_refs/next_refs/change (frame_ref optional)")
     change = bd.get("change")
     if not isinstance(change, dict) or change.get("changed_refs") != added:
         raise ValueError("changed_refs must match appended nodes in order")
@@ -501,10 +504,10 @@ def main(argv=None):
             result = write_view(args.directory)
         else:
             result = export(args.directory, args.output)
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        sys.stdout.buffer.write((json.dumps(result, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
         return 0
     except (ValueError, OSError, KeyError, TypeError) as exc:
-        print("ERROR: " + str(exc), file=sys.stderr)
+        sys.stderr.buffer.write(("ERROR: " + str(exc) + "\n").encode("utf-8"))
         return 1
 
 

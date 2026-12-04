@@ -48,7 +48,14 @@ BD 给用户与 HTR 的默认图称为分析路线。每个业务节点都是作
 
 每个 `backing_refs` 引用沿用实质输入规则：确切 `id/revision`、可选非空 `locator`，数组内不重复、不自指，并须同时列入该节点的 `uses`。闭包保留所引用的旧版本；支撑更新会沿已有消费者索引提示论证和结论需复核，不自动换成最新版本或重算结论。完整关系图显示“推导根据的支撑”关系，默认分析路线仍只依显式 `analysis_step` 及其 `links` 展开。
 
-以上三个对象均不接受未声明字段，且不能写入 `record.version="0.1"`。采用 `0.2` 不要求同时填写三个对象；未采用的字段应省略，空对象不能代替其必填结构。现有记录可以继续保留 `0.1`，与后续明确追加的 `0.2` 节点共同保存。
+以上对象均不接受未声明字段，且不能写入 `record.version="0.1"`。采用 `0.2` 不要求同时填写全部对象；未采用的字段应省略，空对象不能代替其必填结构。现有记录可以继续保留 `0.1`，与后续明确追加的 `0.2` 节点共同保存。
+
+### 0.2 的主矛盾工作假说卡、反事实分岔门控与条件化收束
+
+- **`contradiction_frame`**（仅属于 `kind: "contradiction_frame"`）：必填 `epistemic_status`（`working_hypothesis/revised_hypothesis/supported/falsified`）、`mandate_scale`（`decision_owner`、`decision_question`、`scope_boundary`、`pass_or_veto_threshold`）、`candidate_principal_contradiction`、`why_it_governs_others`、`competing_explanations`（至少 2 条含唯一 `id`、`claim`、`decision_effect`）、`falsifying_observation` 与 `context_ref`（精确指向 `kind: "context"` 且列入 `uses`）。
+- **`fork_gate`**（仅属于 `kind: "analysis_step"`）：必填 `role`（`scoping/kill_switch/terminal/deferred_detail`）与 `decision_flip`（`if_A_then`、`if_B_then` 非空）。`role` 为 `kill_switch` 或 `terminal` 时必填 `frame_ref`（精确指向 `contradiction_frame` 且列入 `uses`）；`kill_switch` 必填 `targets_explanation_split`（至少 2 个存在于所绑定 `contradiction_frame.competing_explanations` 的 ID）；`terminal` 必填 `binds_decision_question`（须与 `mandate_scale.decision_question` 一致）。`obligation.record.inquiry` 亦可选携带 `targets_explanation_split` 与 `decision_flip`。
+- **`open_fork`**（仅属于 `kind: "unknown"` 或 `"obligation"`）：当知情人暂无法回答核心分岔时，登记 `frame_ref`（列入 `uses`）、可选 `question_ref`（列入 `uses`）、至少 2 条 `branches`（`condition` + `conclusion_effect`）、至少 1 条 `minimal_evidence_checklist`（`ask_who` + `check_what`）与 `status`（`open/resolved_to_branch`）。
+- **聚焦门控与 `focus_review`**：在启用 `bd.frame_ref` 或含上述节点的聚焦 Run 中，`publishable_route` 与 `focus_review` 强制核验：① `frame_ref` 存在且其 `context_ref` 等于当前 `bd.context_ref`（换委托不重立假说则直接报 **`stale_mandate`** 阻断 `ready`）；② 每条公开问句携带有效 `fork_gate` 且无 `deferred_detail` 混入首轮路线；③ 非纯定界路线须有终点问句绑定 `mandate_scale.decision_question`（不匹配报 **`needs_terminal_binding`**）。历史未建假说卡的 Run 保持兼容读取，同时在 `focus_review.status` 中显式报告 `missing_contradiction_frame`。
 
 ### 可修订的业务关系
 

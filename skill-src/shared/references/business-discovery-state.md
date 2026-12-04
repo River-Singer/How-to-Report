@@ -44,7 +44,7 @@ python <skill>/scripts/discovery_state.py export RUN --output OUT
 
 - `owned_ids`保留已有BD身份并显式新增。工具不准接管已有非BD身份，不覆盖旧节点、Check、Task或产物；同ID只能追加下一revision，不能改kind。迁移旧人工BD图时先明确整理独立的新BD身份及其精确uses；当前没有自动认领/无损迁移旧无owned_ids图的能力。
 - `nodes`只含新增版本；完整历史索引由工具保留。`changed_refs`必须与本次nodes按顺序一致。`sources`只含本次新增Source版本，可带显式`uses`；不解析业务含义。Checks由真实检查流程记录，此proposal不自动创建pass或新Check。
-- `bd`四字段如上。context必须是本包拥有的context节点，next必须是其拥有的obligation；focus是恢复关注集合，不是选版/接纳。空next不代表充分，阶段结论与重开条件应在实际节点中写清。
+- `bd` 四项必填（`context_ref`、`focus_refs`、`next_refs`、`change`），并支持可选 `frame_ref`（指向本包拥有的 `kind: "contradiction_frame"` 精确版本，用于开启聚焦门控并随 `discovery_context.py context` 自动恢复，同时带回绑定的未决 `open_fork`）。`context` 必须是本包拥有的 context 节点，`next` 必须是其拥有的 obligation；`focus` 是恢复关注集合，不是选版/接纳。空 next 不代表充分，阶段结论与重开条件应在实际节点中写清。
 - 同一个来源的转述不等于独立证据；“有人说可用”不等于已实际验证。程序的结构通过不能替代这项判断。
 - 若Run已经启用`version_state`且新BD前沿与其选版冲突，默认拒绝。确要同步改变已有选版时，proposal可另带`"selections": [{"id":"observation","revision":2}]`，只允许已拥有语义身份，追加到**现有**version_state.selections并保留全部接纳历史。没有version_state时不接受该选项，也不自动创建选版体系。它不选择Source或绑定decision_context；HTR实质目标/受众变化仍需其实际Source/选版/set-context流程，不可只改BD context冒充。
 

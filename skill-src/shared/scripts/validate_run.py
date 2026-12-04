@@ -216,8 +216,9 @@ class Validator:
         if self.bd is None:
             return
         bd = self.mapping(self.bd, "semantic.bd")
-        expected = {"version", "checkpoint", "owned_ids", "context_ref", "focus_refs", "next_refs", "change"}
-        if set(bd) != expected or bd.get("version") != "0.1":
+        required = {"version", "checkpoint", "owned_ids", "context_ref", "focus_refs", "next_refs", "change"}
+        allowed = required | {"frame_ref"}
+        if not required <= set(bd) or set(bd) - allowed or bd.get("version") != "0.1":
             self.error("semantic.bd", "unsupported BD metadata shape/version")
         self.integer(bd.get("checkpoint"), "semantic.bd.checkpoint")
         owned = self.array(bd.get("owned_ids"), "semantic.bd.owned_ids")
@@ -245,6 +246,8 @@ class Validator:
                     self.error(where, "BD frontier conflicts with explicit version selection")
             return key
         check(bd.get("context_ref"), "semantic.bd.context_ref", "context", True)
+        if "frame_ref" in bd:
+            check(bd.get("frame_ref"), "semantic.bd.frame_ref", "contradiction_frame", True)
         for field in ("focus_refs", "next_refs"):
             refs = set()
             for i, value in enumerate(self.array(bd.get(field), "semantic.bd." + field)):

@@ -4,42 +4,29 @@
 
 BD要形成对具体业务有根据的认识：事情如何发生、问题怎样形成、改变需要什么条件、不同选择由谁承担何种后果。用户提出的方案、指标或痛点是认识起点；分析应使其中尚未说清的对象和关系变得可研究。允许形成新的问题、机会或有条件的行动判断，也允许得到范围明确的未知。
 
-## 启动：先接续已经成立的工作
+## 启动：两步聚焦主漏斗（唯一主路径）
 
-从用户原话中确定这次要帮谁弄清什么，保留可回查的出处。再读材料中实际发生的一段工作：谁在怎样的条件下做了什么，什么结果让人提出这个要求？当事人对原因的解释、建议采用的办法和已经发生的事，可以得到不同程度的支持。探索新机会时也可以从现有活动或有依据的类比起步，把预期写为待检验的设想。选定当下最值得弄清的关系，用一个尚容得下不同答案的疑问句表述。
+不要在材料不足时平铺展开 10 多种分析维度。BD 严格按以下唯一主漏斗收敛提问：
 
-已有 Run 时用[状态 CLI](../../references/business-discovery-state.md) 的 inspect 取回 context、focus 和 next 的精确版本，把所记委托与当前有效请求对读。委托改变时，先重新确定各条路线要帮助谁理解或决定什么，再判断哪些局部事实、问题和依据仍可沿用。若调查动摇了原提法，把材料和改问的理由交还用户，分别记录原委托和自己的建议。
+1. **锁死委托尺度（`mandate_scale`）**：从用户原话确认**决策人、决策问题、范围边界（整体项目 vs 单项变更）与通过/否决门槛**。若尺度不清，第 1 轮只问 **1–2 个定界问题**（`role: "scoping"`），暂不展开工时、流程或功能细节。
+2. **还原现实活动**：读材料中实际发生的一段工作（谁在何条件下卡在哪一步），把当事人提出的“办法/方案”剥离回真实困难。
+3. **先立主要矛盾工作假说卡（`contradiction_frame`）**：尺度明确后，在底稿建立 `kind: "contradiction_frame"`（明标 `epistemic_status: "working_hypothesis"`，不把假说当定论），写清候选主要矛盾、为何支配其余问题、至少 2 个导向**不同决策后果**的竞争解释，及关键证伪观察。并在 `bd.frame_ref` 绑定该精确版本。
+4. **反事实剪枝选 1–3 问（`fork_gate`）**：每条公开问句必须通过剪枝检验——写出 `decision_flip`（答 A / 答 B 如何翻转终点判断或剪掉整条下游支线）并指向竞争解释分岔；终点问句（`role: "terminal"`）须绑定当前 `mandate_scale.decision_question`。不翻转结论也不剪枝的细节标为 `deferred_detail` 留底稿，**禁入首轮公开问题**。默认每轮交付**「3 行主矛盾工作假说（待验证）+ 1–3 个关键分岔问题（含答 A/B 翻转说明与依赖图）」**；仅在显式 `question_only` 模式省略假说摘要与图。
+5. **条件化收束（`open_fork`）**：用户对核心分岔答“不知道 / 尚未核实”时，禁止反复追逼，立即登记 `record.open_fork`（若查实 A/B 各导向何种结论 + 找谁查什么的最小取证清单）交 HTR 写入条件化正文；当剩余未知不再翻转决策或连续 2 轮无新翻盘分岔时，主动建议切入 HTR 成稿。
 
-单轮讨论可直接进行。持续调查在安装包外 init，用 `--context` 写入从当前有效请求辨明的委托；已有获准读取且正文即本次委托的文本文件，可用 `--context-file FILE` 保留原字节来源。附件里的设想、历史要求和他人建议要按其身份取证。
+已有 Run 时用[状态 CLI](../../references/business-discovery-state.md) 的 inspect 或[知识加载工具](loader.md)取回 `context_ref`、`frame_ref`、`focus_refs`、`next_refs` 与未决 `open_fork`。委托变更（`context_ref` 升级）后须为新委托重立 `contradiction_frame`，否则 `view` 返回 `stale_mandate` 阻断 `ready`。持续调查在安装包外 `init`（`--context` 或 `--context-file`）；涉及明确行动承诺时按[反向推导](contracts/proof-obligation-and-backward-reasoning.md)核对成立条件，调查发问按[调查合同](contracts/inquiry-contract.md)执行。
 
-图中可以保留已经答清的前提，答案和出处记在底稿。调查者先用已授权的资料核实；需要知情人辨明的差别，按[调查合同](contracts/inquiry-contract.md)实际发问。留给 HTR 的是汇报人需要向听众答清的问题，包括哪些答案目前只能有条件地给出。
+## 按需备查的认识活动索引（禁止平铺覆盖发问）
 
-首次进入实质分析，读本页与认识质量合同，经体系索引理解现实、实践、现象与本质、分析综合等概念的联系；再围绕当前认识责任选择完整专题。已有上下文中的同版内容可直接使用，恢复后不能假设先前全文仍在。轻量[知识加载工具](loader.md)能按显式ID与必要先修组织正文，不能替分析者决定研究对象。
+下表与各专题**不是必须逐项走完的清单**，仅在上方主漏斗遇到对应瓶颈时按需选用：
 
-对已经明确的关键判断，从承诺范围反推成立条件、重要反例与待证明义务，详见[反向推导](contracts/proof-obligation-and-backward-reasoning.md)。目标仍在形成时先研究问题。BD 对外的业务文字一律用真正的疑问句；默认把认识依赖画出来，访谈或训练所需的 `question_only` 则只发问题文字。
-
-## 认识活动的输入与产出
-
-活动间可并行、返回和重构。已有材料足以支撑局部判断时可以直接使用，实际 Graph 用本次业务需要弄清的问题命名。
-
-| 活动 | 实际输入 | 应形成的产出 | 重点反复推敲 |
-|---|---|---|---|
-| 材料与项目现实重建 | 带来源的记录、版本、期间和项目边界 | 区分当时设想、已批准基线、发生额、变更与当前预测 | 哪些材料描述同一对象，哪些信息只在作者背景中存在 |
-| 对象与问题形成 | 请求、现实背景、现象、已有认识 | 对象与边界、概念区分、值得解释的问题；已明确主张的成立条件与待证明义务 | 谁的活动/利益被遗漏；初始表述是否预设原因和方案；局部支持能否承担整体主张 |
-| 产品发现 | 具体业务活动、原有解决方式、受到影响的人、资源和约束 | 区分需求成立、方案有效与当前投入合理，追溯改变及价值如何兑现 | 局部省时由谁承接，整体产出、现金流或工作条件怎样随之改变 |
-| 从受众立场复读 | 本场需要作的决定、实际材料、另有依据的共同背景 | 先记录只读材料能复原什么，再指出加入共同背景后仍无法作出的判断 | 对角色的推测是否被当成事实，缺口是否实质影响该决定 |
-| 分析与综合 | 有来源的现象、过程和历史条件 | 关系与机制解释、成立条件、竞争解释 | 现象如何支持本质认识；局部作用如何进入整体结果 |
-| 调查与取证 | 需要辨别的关系、待证明义务、候选解释、可达材料 | 实际取得的观察或实际提出的问题、来源与进展、覆盖限制、对原认识的影响 | 调查能否区分解释；谁真正知情；记录如何生成；已识别不等于已提问，已回答不等于已解决 |
-| 比较与论证 | 主张、证据、解释或行动候选、比较基准 | 推导根据、支持与反对理由、条件化判断 | 前提是否成立；比较口径、可行性和后果归属是否一致 |
-| 答复复审与再调查 | 原主张版本、义务、实际答复和来源 | 标明回答解决了什么，哪些解释仍成立，保留、收窄或修订判断，并记录理由 | 未获支持与已有反证的差别，材料范围与主张范围是否匹配 |
-| 实践与修订 | 可实施的作用假设、实际执行与结果 | 修订后的对象/解释/路线、推广边界 | 检验是否真的发生；变化源于何种关系；反例改变了什么 |
-| 阶段综合与交接 | 当前认识、来源、未决义务、任务责任 | 交给 HTR 的业务问题与依赖；底稿保留所能支持的回答、局限、准备程度及理由 | 判断强度是否超过依据；哪些未知会改变当前承诺；表达是否掩盖关键缺口 |
-
-具体操作分别见[问题形成](methods/problem-formation.md)、[分析与综合](methods/analysis-synthesis.md)、[组织调查](methods/inquiry-design.md)、[证据与论证](methods/evidence-argument.md)、[比较](methods/comparison.md)、[实践与复核](methods/practice-review.md)。这些方法不是互斥选项；一次合理的业务判断常需要组合使用。方法选择要说明它研究的关系、实际输入和产物能够承担的判断强度。
-
-[产品发现](contracts/product-discovery-contract.md)研究实际活动变化和价值兑现的条件。[受众视角走查](operators/stakeholder-viewpoint-review.md)给出复读方法。[领域推理](methods/domain-reasoning.md)说明怎样根据命题、材料成熟度和风险选择专业方法。[主张、证据与推导](contracts/claim-evidence-reasoning.md)用于复核所得与反证。跨 Skill 调查沿[BD 与 HTR 交接](contracts/bd-htr-context-handoff.md)往返；独立讨论也可按相同证据责任收束。
-
-[认识操作卡](operators/README.md)把已有方法组织成输入到产物的可组合单元，不另建方法真源。[论证专题](argumentation/toulmin-walton-pragma-dialectics.md)帮助研究推导根据、限定和质疑；重要质疑及回应必须落实到所影响的主张，而不是列出全部问题。专业知识按其适用范围参与，场景只作可修订的研究样例。
+| 活动 | 适用时机与产出 | 专题入口 |
+|---|---|---|
+| 对象与问题形成 | 需辨析概念边界或从承诺反推证明义务 | [问题形成](methods/problem-formation.md) · [产品发现](contracts/product-discovery-contract.md) |
+| 受众视角走查 | 需冷读核查仅凭材料能否作出本场决定 | [受众视角走查](operators/stakeholder-viewpoint-review.md) |
+| 分析、比较与论证 | 需拆解机制、比较口径或检视推导根据与反证 | [分析与综合](methods/analysis-synthesis.md) · [比较](methods/comparison.md) · [证据与论证](methods/evidence-argument.md) · [论证专题](argumentation/toulmin-walton-pragma-dialectics.md) · [主张与推导](contracts/claim-evidence-reasoning.md) |
+| 调查取证与领域方法 | 需设计知情来源或调用专业领域推理 | [组织调查](methods/inquiry-design.md) · [领域推理](methods/domain-reasoning.md) · [认识操作卡](operators/README.md) |
+| 实践复核与跨 Skill 交接 | 需复审答复、评估反证影响或交接给 HTR | [实践与复核](methods/practice-review.md) · [BD 与 HTR 交接](contracts/bd-htr-context-handoff.md) |
 
 ## 从工作过程形成当前分析路线
 
@@ -47,7 +34,7 @@ BD要形成对具体业务有根据的认识：事情如何发生、问题怎样
 
 调查可以从一次交接、两份不一致的记录或一位被遗漏的经办人起步。不同岗位可能都说得对，却各自只看到事情的一段。沿实际分工查到各自能做什么、由谁承接后果，将初步解释放回现场与原记录对照，让知情人有机会指出遗漏。尚未取得的更正保留为待查，模型模拟的答复留作假设。[群众路线的认识方法](epistemology/mass-line.md)
 
-把一个局部列为重点，须能说明它怎样牵动当前所研究的整体，以及哪些条件会切断这种作用。选下一问时比较仍说得通的解释，找一种会使它们产生不同判断的观察。一项未知也可以只改变接下来向谁、查什么。只有材料足以说明某对矛盾怎样在这一阶段制约其他矛盾，才有依据提出主要矛盾判断。[整体与部分](philosophy/whole-part.md) · [主要矛盾](philosophy/principal-contradiction.md)
+把一个局部列为重点，须能说明它怎样牵动当前所研究的整体，以及哪些条件会切断这种作用。选下一问时必须回到当前 `contradiction_frame`：优先问能区分竞争解释、答 A/B 会翻转终点判断或剪掉整条下游支线的分岔；只有证实需要该支线后，才展开局部细节。[整体与部分](philosophy/whole-part.md) · [主要矛盾](philosophy/principal-contradiction.md)
 
 把已辨明的认识依赖画成图。每条箭头都应说得清，上游回答改变哪一项下游判断的前提？这与调查的时间顺序、业务因果和汇报顺序各有区别。独立议题可以有各自的终点。初稿允许分支和回返，新证据也可以使原来设想的汇合失去理由。马克思写道：“在形式上，叙述方法必须与研究方法不同。”[《资本论》第一卷第二版跋](https://www.marxists.org/chinese/marx-engels/23/002.htm)
 
@@ -76,16 +63,18 @@ B 和 C 可以并行。即便 B 显示总工时下降，C 若发现高峰值守�
 | 认识内容 | 当前实际存储位置 |
 |---|---|
 | 本次对象、目的和边界 | context节点text/record.scope；bd.context_ref指向精确版本 |
+| 主矛盾工作假说卡 | `kind=contradiction_frame` 节点及 `record.contradiction_frame`（`mandate_scale`/`competing_explanations`/`context_ref`）；`bd.frame_ref` 指向精确版本 |
 | 资料与实际业务材料 | Run.sources；本地文件由提交工具按原字节快照 |
-| 观察、解释、主张、未决调查 | semantic.nodes中的finding/hypothesis/claim/obligation等开放kind |
-| 用户分析路线 | kind=analysis_step，text 为作者所写的一句完整业务问句；context 直接 links 或 focus 明确入口，步骤 links 表达本次依赖 |
+| 观察、解释、主张、未决调查 | semantic.nodes中的finding/hypothesis/claim/obligation/unknown等开放kind |
+| 用户分析路线与反事实门控 | `kind=analysis_step`（完整问句）+ `record.fork_gate`（`role`/`frame_ref`/`targets_explanation_split`/`decision_flip`/`binds_decision_question`）；`deferred_detail` 仅留底稿不入公开路线 |
+| 条件化收束（未知止损） | `kind=unknown` 或 `obligation` 上的 `record.open_fork`（`frame_ref`/`branches`/`minimal_evidence_checklist`/`status`） |
 | 环节目的、方法、所得和修订 | record.purpose/method/reason/scope/outcome/revision_reason |
 | 实质依据、条件和异议 | uses及record.input_refs/condition_refs/counter_refs，均为精确引用 |
 | 共同前提与结论 | 论证节点的record.premises、record.conclusion_ref、record.warrant；结论uses该论证 |
-| 待证明责任、真实提问、论证模式 | record0.2的proof_obligation/inquiry/argumentation；依据仍沿uses及精确引用 |
+| 待证明责任、真实提问、论证模式 | record0.2的proof_obligation/inquiry（可选 `targets_explanation_split`/`decision_flip`）/argumentation；依据仍沿uses及精确引用 |
 | 当前准备程度及限制 | context的record.outcome记录R0–R3及理由，record.scope说明范围；uses关联所评主张和义务 |
-| 当前关注和下一项义务 | bd.focus_refs、bd.next_refs；next指向obligation，不能直接放方法ID |
-| 一次公开认识修订 | 追加节点revision，bd.change记录原因及本次changed_refs；工具发布新checkpoint |
+| 当前关注和下一项义务 | bd.frame_ref、bd.focus_refs、bd.next_refs；next指向obligation，不能直接放方法ID |
+| 一次公开认识修订 | 追加节点revision，bd.change记录原因及本次changed_refs；工具发布新checkpoint并输出 `focus_review` |
 
 catalog ID属于方法知识的寻址，不能当作Run里已经登记的Source或semantic引用。需要把具体理论/方法版本作为正式依据时，先登记实际文件来源并保留用途；一条哲学来源支持研究方法，不自动证明某企业的业务结论。source locator也不证明已读取或已核验。底稿保存可审查的依据、方法选择理由及认识变化，不要求公开模型内部逐步思考；结构合法也不能证明提问实际发生、证据为真或义务已解决。
 
