@@ -940,11 +940,19 @@ def execute(args):
         raise ValueError("draft requires one of --init, --run, or --extract-theme")
     if args.command == "measure":
         from presentation_preflight import preflight_document
-        return preflight_document(
+        from presentation_copy_budget import copy_budget
+        result = preflight_document(
             args.input, template_root=args.template, tokens=args.tokens,
             page_ids=args.page or None, asset_root=args.assets or args.input.parent,
             geometry_policy=args.geometry_policy,
         )
+        if isinstance(result, dict):
+            budget = copy_budget(read_json(args.input), (args.assets or args.input.parent).resolve())
+            if args.page:
+                budget["pages"] = [p for p in budget["pages"] if p["page_id"] in set(args.page)]
+                budget["over_limit_pages"] = [p for p in budget["over_limit_pages"] if p in set(args.page)]
+            result["copy_budget"] = budget
+        return result
     if args.command == "audit":
         audit_mod = _import_audit_checklist()
         if args.results:

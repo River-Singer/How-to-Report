@@ -392,6 +392,55 @@ class Phase3SlimAuditTests(unittest.TestCase):
         res_atoms = run_cli("atoms", cwd=self.root)
         self.assertEqual(res_atoms.returncode, 0, res_atoms.stderr)
 
+    def test_written_argument_register_is_the_default_voice(self):
+        skill = (OWN / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("书面议论", skill)
+        self.assertIn("论点", skill)
+        self.assertIn("下一步安排", skill)
+        self.assertIn("copy_budget", skill)
+        copy = (SHARED / "references" / "audience-copy.md").read_text(encoding="utf-8")
+        self.assertIn("书面议论", copy)
+        self.assertNotIn("口语入文", copy)
+        self.assertIn("从正确立场把材料写出来", copy)
+        audit_skill = (PROJECT / "skill-src" / "report-audit" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("audience-copy.md#从正确立场把材料写出来", audit_skill)
+        example = (SHARED / "assets" / "examples" / "report-proposal.md").read_text(encoding="utf-8")
+        body = example.split("## 逐页内容", 1)[1].split("## 来源与教学说明", 1)[0]
+        for oral in ("请您", "我们", "我先", "拍板", "凑出来", "一块商定"):
+            self.assertNotIn(oral, body)
+
+    def test_copy_budget_flags_text_heavy_pages_and_measure_reports_it(self):
+        from presentation_copy_budget import copy_budget, LIMIT
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100">'
+               '<text x="10" y="50" font-size="20">现状</text><text x="200" y="50" font-size="20">结果</text></svg>')
+        heavy_text = "合并口径未确认导致重复记录进入新库并造成开票与应收账龄统计失真" * 10
+        doc = {"pages": [
+            {"id": "lean", "kind": "layout", "notes": heavy_text, "blocks": [
+                {"id": "h", "block": "slide_header", "kicker": "风险", "title": "口径不定将污染新库", "highlight": "污染新库"},
+                {"id": "d", "type": "leaf", "element": {"type": "canvas_svg", "svg": svg, "alt": heavy_text}},
+                {"id": "f", "block": "source_footer", "text": heavy_text}]},
+            {"id": "heavy", "kind": "layout", "blocks": [
+                {"id": "h2", "block": "slide_header", "title": "文字过多的页面"},
+                {"id": "c", "block": "callout_banner", "label": "说明", "text": heavy_text}]},
+        ]}
+        budget = copy_budget(doc)
+        lean, heavy = budget["pages"]
+        self.assertEqual(lean["svg_chars"], 4)
+        self.assertEqual(lean["visible_chars"], len("风险口径不定将污染新库") + 4)
+        self.assertEqual(lean["status"], "ok")
+        self.assertGreater(heavy["visible_chars"], LIMIT)
+        self.assertEqual(budget["over_limit_pages"], ["heavy"])
+
+        author_path = self.root / "author.json"
+        res_draft = run_cli("draft", "--init", "--output", str(author_path), cwd=self.root)
+        self.assertEqual(res_draft.returncode, 0, res_draft.stderr)
+        res_measure = run_cli("measure", "--input", str(author_path), cwd=self.root)
+        self.assertEqual(res_measure.returncode, 0, res_measure.stderr)
+        measured = json.loads(res_measure.stdout)
+        self.assertIn("copy_budget", measured)
+        self.assertEqual(measured["copy_budget"]["pages"][0]["page_id"], "p1-overview")
+        self.assertEqual(measured["copy_budget"]["over_limit_pages"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

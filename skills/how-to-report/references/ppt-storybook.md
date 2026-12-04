@@ -10,6 +10,8 @@
 
 ## 双轨创作：19 个中层积木、原生 `canvas_svg` 与企业母版 Theme Pack
 
+**分工：主图示用 `canvas_svg`，积木只做骨架。** 每页的论证关系（状态分布、因果分岔、流程、规则与时间节点）由一张 `canvas_svg` 主图示承担，占版面一半以上；`ui.*` 积木负责页眉、页脚、指标条与明细表等骨架和查阅功能。用 `compare_columns`、`risk_mitigation_rows`、`numbered_list` 堆叠文字卡片替代论证图示，页面会退化为“灰色方框加段落”，信息需要听众自己拼接，应避免。样例：同一份双周进度材料的积木文字版与图示版对照，见交付目录 `case-handoff/phase3-e2e-verification-20261204/runs/e3-progress-sync-v2/`。
+
 ### 1. Track A：19 个精选 Storybook 中层积木 + 4 张视觉 Contact Sheets
 
 面向最常见的三类企业汇报 + 通用页面骨架，引擎内置 19 个中层 `ui.*` 积木（可在 `page.blocks` 数组或 `layout` 树中内联声明，支持 `split` 横向分栏），统一编译为 `presentation_layout.py` 测排树，自动继承 `report-14pt`、当前主题色与 `facts` 动态引用：

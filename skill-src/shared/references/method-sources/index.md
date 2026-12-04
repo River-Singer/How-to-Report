@@ -4,7 +4,7 @@
 
 ## 从目标到内容：按疑点选择
 
-- 中文表达需要更紧凑、专业且可理解，读[公开报告句式札记](sources/chinese-report-expression.txt)，实际采用[听众编辑](../audience-copy.md#按中文报告的句法压缩)的职责、主体与动词选择。
+- 中文表达需要更紧凑、专业且可理解，读[公开报告句式札记](sources/chinese-report-expression.txt)，实际采用[听众编辑](../audience-copy.md#页面文字预算让结构与图示承担解释)的职责、主体与动词选择。
 
 - 从数字、看板或调研结果形成业务判断与行动，读[公开分析实践](sources/business-analysis-practice.txt)，实际调用[业务数据分析](../business-data-analysis.md)。
 - 选择图表、处理插图焦点与原生裁剪，读[图表与图片制作](sources/chart-image-production.txt)。
