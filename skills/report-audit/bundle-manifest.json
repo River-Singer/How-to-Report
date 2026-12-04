@@ -1,6 +1,6 @@
 {
   "files": {
-    "SKILL.md": "1780779d1f363274e0b1b05e3bad51d897c3fa95eecc5f54576f15b5f6e84810",
+    "SKILL.md": "266ff718db6c5bafb50c5f406547beeef42dbc3c6596ec5d731e5ee39651124c",
     "THIRD_PARTY_NOTICES.md": "d01c84ffbb6efbf6f4364a3d948079b7b31ca8e6ddc0e2e9a177dfb1c972e9b5",
     "assets/audit-run/audit.md": "47c7a46b6cc45ac8f3d4ff5d37cb948cfd80791090ff5f2e260e06c92e895206",
     "assets/audit-run/run.json": "e9c794a10c2e1b885a1c40626b39df5639ad6ebd38f4c5eb215851cdddf4fbe1",
@@ -242,7 +242,7 @@
     "references/method-sources/sources/toulmin.txt": "d6d36731d0a42e749b49447fc48f382b1ec592e5f87de72b7346d5a62ae1eb7b",
     "references/method-sources/sources/yu-zenker-2020-fulltext.txt": "2772f7eb548e6ce63a47255e4a8e80b62d4f0e615bb1861c39bb60c0d69821d3",
     "references/numeric-evidence.md": "52c91ba2435894a6e271d91d01ed5f664be4d3723d1cedb160924ffeadf31ee0",
-    "references/ppt-data-display.md": "7c08500de4c9638219c31e7ba63ef4d01fb2acb2a91ee310e384b5a4ccc210ba",
+    "references/ppt-data-display.md": "268d464d3842ebf1ac083050cff5b57ac3d041b6b9e0bd03292197355fe522a5",
     "references/ppt-visual-design.md": "bd7af76fac73a452a04c13a378eae377f9762703f833a20bf217fa27b023b26a",
     "references/ppt-visual-review.md": "df312caf53c9d3e6cc9367ad71eefd5397b96ea56eaf83042ed7ffeffbeab8cb",
     "references/reasoning-methods.md": "f35b02f95a32cdf34570ae3c387ae2797aa0c32a40c14fe13fb70501930c99cf",
@@ -250,6 +250,7 @@
     "references/semantic-structuring.md": "2277c38d27aacabce182844e1c50003ebabd2e8f6e44e6916a7ec8b719009b92",
     "references/stakeholder-roles.md": "3efd61803965731327b474cac02f7c81e09bb5670b35cebc380885643f1a1d58",
     "references/workspace-contract.md": "764d0b3227c28db420edaa4d1cb6e34137731741bb32ee68f22f63fd0614cb21",
+    "scripts/audit_checklist.py": "911fef32c2e981d454c0fe61fc0b670b3b44eff44763db72376b2b943afaa4d3",
     "scripts/audit_handoff.py": "601af6bee40707ea358b8724b022c708eae672e2ed7f918239ea0760c93446ff",
     "scripts/audit_run.py": "f9ee80383370caf996f554687ebfe761966fe4d9ab81e3cb0cc367912dff3b36",
     "scripts/discovery_context.py": "c593adad827600a56f8340f95eecf1c001f5bb86be50dd094334f34c0bf206f3",

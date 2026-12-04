@@ -193,19 +193,20 @@ def validate_message_contract(document):
             _text(claim, "audience_handoff.claim_node_id")
             if not messages.get((pid, claim), {}).get("semantic_ref"):
                 raise ValueError("audience_handoff claim requires a same-page message bound to an adopted Run semantic revision")
-            seen = {claim}
+            seen_roles = set()
             for item in _list(handoff["disclosures"], "audience_handoff.disclosures"):
                 _object(item, {"role", "node_id"}, set(), "audience_handoff disclosure")
                 _enum(item["role"], DISCLOSURE_ROLES, "audience_handoff disclosure role")
                 node = item["node_id"]
                 _text(node, "audience_handoff disclosure node_id")
                 message = messages.get((pid, node))
-                if node in seen or not message:
-                    raise ValueError("audience_handoff disclosures require distinct, bound messages on this page")
-                seen.add(node)
+                pair = (item["role"], node)
+                if pair in seen_roles or not message:
+                    raise ValueError("audience_handoff disclosures require distinct (role, node_id) bound messages on this page")
+                seen_roles.add(pair)
                 if not message.get("semantic_ref") and not message.get("evidence_refs"):
                     raise ValueError("audience_handoff disclosure requires an exact semantic or evidence reference")
-                if item["role"] in {"confirmed_context", "rule", "observed_fact"} and message["claim_kind"] != "fact":
+                if node != claim and item["role"] in {"confirmed_context", "rule", "observed_fact"} and message["claim_kind"] != "fact":
                     raise ValueError("audience_handoff observed facts, rules and confirmed context require claim_kind=fact")
         refs = [target(v, "previous_dependency") for v in _list(db.get("previous_dependency", []), "previous_dependency")]
         if len(set(refs)) != len(refs) or any(pages[p][0] >= index for p, _ in refs):

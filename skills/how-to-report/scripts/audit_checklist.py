@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+"""Lightweight 2-file Audit JSON generator and verifier (5 Core A1-A5 + A8 Cognitive Translation).
+
+File 1 (generator side): audit-checklist.json (author-unfilled; forbids self-verdict).
+File 2 (independent auditor side): audit-results.json (hash-bound to checklist, author input, and PPTX).
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+CHECKLIST_SCHEMA = "how-to-report.audit-checklist.v1"
+RESULTS_SCHEMA = "how-to-report.audit-results.v1"
+CORE_OBJECTIVES = (
+    ("A1_goal", "汇报目标：正文是否直接回答本场核心决策/沟通问题，未偷换窄题或偏离委托"),
+    ("A2_audience", "听众适配：是否以在场汇报人视角面向约定听众，匹配其权责、背景与阅读/口播方式"),
+    ("A3_narrative_voice", "叙事连贯与实务表达：页间承接顺畅、隐性第一人称、去 AI 味/零套话/零政论 Cosplay"),
+    ("A4_argument_facts", "论证与事实口径：主张有依据、数字/分母/单位/归属/未知边界 100% 忠实于原资料"),
+    ("A5_visual_craft", "视觉与版式实查：真看每页渲染 PNG，核黑灰白主色+点缀色克制、层级清晰、无遮挡/溢出/截断"),
+)
+A8_ID = "A8_cognitive_translation"
+A8_DESC = "认知转换保真（图表/图示/类比/简化模型）：逐页核验 preserved / simplified / omitted，存在关键失真即阻断"
+
+FORBIDDEN_CHECKLIST_KEYS = frozenset({
+    "status", "verdict", "result", "results", "pass", "passed", "fail", "failed", "score", "gate_status",
+})
+VALID_OBJECTIVE_STATUS = frozenset({"pass", "conditional", "fail", "not_applicable"})
+VALID_SEVERITIES = frozenset({"P0", "P1", "P2"})
+VALID_GATE_STATES = frozenset({"pass", "conditional", "blocked"})
+VISUAL_TRANSLATION_COMPONENTS = frozenset({
+    "topology", "evidence-map", "partition", "comparison", "progress-ring", "exploded-layers", "template-gantt",
+})
+VISUAL_TRANSLATION_BLOCKS = frozenset({
+    "ui.budget_bridge", "ui.input_platform_output", "ui.hub_spoke", "ui.layer_stack",
+    "ui.annotated_figure", "ui.icon_step_flow", "ui.milestone_band", "ui.calendar_gantt",
+    "ui.risk_mitigation_rows",
+})
+
+
+class AuditValidationError(ValueError):
+    """Raised when audit-checklist.json or audit-results.json violates structural or hash integrity."""
+
+
+def canonical_sha256(value) -> str:
+    raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def file_sha256(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _detect_forbidden_keys(node, path="checklist"):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in FORBIDDEN_CHECKLIST_KEYS:
+                raise AuditValidationError(f"{path}.{key}: author checklist cannot prefill verdict/status field {key!r}")
+            _detect_forbidden_keys(value, f"{path}.{key}")
+    elif isinstance(node, list):
+        for idx, item in enumerate(node):
+            _detect_forbidden_keys(item, f"{path}[{idx}]")
+
+
+def validate_audit_checklist(checklist) -> dict:
+    if not isinstance(checklist, dict) or checklist.get("schema") != CHECKLIST_SCHEMA:
+        raise AuditValidationError(f"audit-checklist requires schema={CHECKLIST_SCHEMA!r}")
+    _detect_forbidden_keys(checklist)
+    for req in ("project_id", "revision", "input_sha256", "pages", "objectives"):
+        if req not in checklist:
+            raise AuditValidationError(f"audit-checklist missing required field {req!r}")
+    if not isinstance(checklist["project_id"], str) or not checklist["project_id"].strip():
+        raise AuditValidationError("audit-checklist.project_id must be nonempty string")
+    if type(checklist["revision"]) is not int or checklist["revision"] < 1:
+        raise AuditValidationError("audit-checklist.revision must be a positive integer")
+    if not isinstance(checklist["input_sha256"], str) or len(checklist["input_sha256"]) != 64:
+        raise AuditValidationError("audit-checklist.input_sha256 must be a 64-hex SHA-256")
+    pages = checklist["pages"]
+    if not isinstance(pages, list) or not pages:
+        raise AuditValidationError("audit-checklist.pages must be a nonempty array")
+    seen_pages = set()
+    for p in pages:
+        if not isinstance(p, dict) or not isinstance(p.get("page_id"), str) or not p["page_id"].strip():
+            raise AuditValidationError("every checklist page requires a nonempty page_id")
+        if p["page_id"] in seen_pages:
+            raise AuditValidationError(f"duplicate page_id in checklist: {p['page_id']!r}")
+        seen_pages.add(p["page_id"])
+    obj_ids = [o.get("id") for o in checklist["objectives"] if isinstance(o, dict)]
+    for cid, _ in CORE_OBJECTIVES:
+        if cid not in obj_ids:
+            raise AuditValidationError(f"audit-checklist missing core objective {cid!r}")
+    return checklist
+
+
+def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None) -> dict:
+    """Build an author-unfilled lightweight 2-file Audit checklist from a built project directory."""
+    root = Path(build_dir).resolve()
+    receipt_path = root / "engine-receipt.json"
+    diag_path = root / "content-diagnostics.json"
+    author_path = root / "inputs" / "presentation.project.json"
+    if not receipt_path.is_file():
+        raise AuditValidationError(f"engine-receipt.json not found in {root}")
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    diag = json.loads(diag_path.read_text(encoding="utf-8")) if diag_path.is_file() else {"pages": []}
+    author = json.loads(author_path.read_text(encoding="utf-8")) if author_path.is_file() else {}
+    diag_by_page = {p.get("page_id"): p for p in diag.get("pages", []) if isinstance(p, dict)}
+    author_pages = {p.get("id"): p for p in author.get("pages", []) if isinstance(p, dict)}
+
+    prev_root = Path(preview_dir).resolve() if preview_dir else (root / "previews")
+    pages_out = []
+    a8_pages = []
+    for idx, p_rec in enumerate(receipt.get("pages", []), 1):
+        pid = p_rec["id"]
+        d_rec = diag_by_page.get(pid, {})
+        a_page = author_pages.get(pid, {})
+        svg_rel = p_rec.get("svg", "")
+        stem = Path(svg_rel).stem if svg_rel else f"{idx:02d}_{pid}"
+        png_candidates = [prev_root / f"{stem}.png", prev_root / f"slide-{idx:02d}.png"]
+        png_ref = next((str(c) for c in png_candidates if c.is_file()), None)
+
+        has_charts = bool(p_rec.get("chart_assets") or p_rec.get("native_charts"))
+        has_canvas_svg = bool(d_rec.get("canvas_svgs"))
+        has_vis_comp = bool(set(p_rec.get("components", {})) & VISUAL_TRANSLATION_COMPONENTS)
+        has_vis_block = bool(set(p_rec.get("ui_blocks", {})) & VISUAL_TRANSLATION_BLOCKS)
+        has_translation = has_charts or has_canvas_svg or has_vis_comp or has_vis_block
+        if has_translation:
+            a8_pages.append(pid)
+
+        pages_out.append({
+            "page_index": idx,
+            "page_id": pid,
+            "job": a_page.get("job") or a_page.get("title") or "",
+            "svg_ref": svg_rel,
+            "png_preview_ref": png_ref,
+            "ui_blocks": sorted(p_rec.get("ui_blocks", {}).keys()),
+            "chart_assets": sorted(p_rec.get("chart_assets", {}).keys()),
+            "canvas_svg_count": len(d_rec.get("canvas_svgs", [])),
+            "requires_a8_translation_check": has_translation,
+        })
+
+    objectives = [{"id": oid, "focus": desc, "required": True} for oid, desc in CORE_OBJECTIVES]
+    objectives.append({
+        "id": A8_ID,
+        "focus": A8_DESC,
+        "required": bool(a8_pages),
+        "triggered_pages": a8_pages,
+        "required_fields_per_page": ["page_id", "preserved", "simplified", "omitted", "critical_distortion"],
+    })
+
+    checklist = {
+        "schema": CHECKLIST_SCHEMA,
+        "project_id": receipt["project_id"],
+        "revision": receipt["revision"],
+        "input_sha256": receipt["input_sha256"],
+        "tokens_sha256": receipt.get("tokens_sha256"),
+        "receipt_sha256": file_sha256(receipt_path),
+        "pptx_sha256": file_sha256(pptx_path) if pptx_path and Path(pptx_path).is_file() else None,
+        "page_count": len(pages_out),
+        "pages": pages_out,
+        "objectives": objectives,
+        "a8_triggered_pages": a8_pages,
+        "author_policy": "generator emits scope and bindings only; independent clean-context auditor writes audit-results.json after blind first-read and PNG visual review",
+    }
+    return validate_audit_checklist(checklist)
+
+
+def _load_json_and_sha(source):
+    if isinstance(source, dict):
+        return source, canonical_sha256(source)
+    p = Path(source)
+    if not p.is_file():
+        raise AuditValidationError(f"JSON file not found: {p}")
+    raw = p.read_bytes()
+    return json.loads(raw.decode("utf-8")), hashlib.sha256(raw).hexdigest()
+
+
+def verify_audit_results(checklist_source, results_source, *, build_dir=None, pptx_path=None) -> dict:
+    """Validate audit-results.json against audit-checklist.json, build receipt, and PPTX bytes."""
+    checklist, checklist_file_sha = _load_json_and_sha(checklist_source)
+    validate_audit_checklist(checklist)
+    checklist_canon_sha = canonical_sha256(checklist)
+    results, results_sha = _load_json_and_sha(results_source)
+
+    if not isinstance(results, dict) or results.get("schema") != RESULTS_SCHEMA:
+        raise AuditValidationError(f"audit-results requires schema={RESULTS_SCHEMA!r}")
+
+    # 1. Cryptographic binding checks (prevent stale audit reuse after deck edits!)
+    declared_cl_sha = results.get("checklist_sha256")
+    if declared_cl_sha not in {checklist_file_sha, checklist_canon_sha}:
+        raise AuditValidationError("audit-results.checklist_sha256 does not match current audit-checklist.json")
+    if results.get("input_sha256") != checklist["input_sha256"]:
+        raise AuditValidationError("audit-results.input_sha256 does not match checklist input_sha256")
+
+    if build_dir is not None:
+        receipt_path = Path(build_dir).resolve() / "engine-receipt.json"
+        if not receipt_path.is_file():
+            raise AuditValidationError(f"engine-receipt.json not found in {build_dir}")
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+        if receipt.get("input_sha256") != checklist["input_sha256"]:
+            raise AuditValidationError("stale audit: build_dir input_sha256 has changed since checklist/audit")
+
+    if pptx_path is not None:
+        actual_pptx_sha = file_sha256(pptx_path)
+        if results.get("pptx_sha256") and results["pptx_sha256"] != actual_pptx_sha:
+            raise AuditValidationError("stale audit: audit-results.pptx_sha256 differs from current PPTX bytes")
+        if checklist.get("pptx_sha256") and checklist["pptx_sha256"] != actual_pptx_sha:
+            raise AuditValidationError("stale audit: checklist.pptx_sha256 differs from current PPTX bytes")
+        if not results.get("pptx_sha256"):
+            raise AuditValidationError("audit-results.pptx_sha256 is required when verifying a PPTX deliverable")
+
+    # 2. Auditor independence & real PNG inspection check
+    auditor = results.get("auditor")
+    if not isinstance(auditor, dict):
+        raise AuditValidationError("audit-results.auditor object is required")
+    if auditor.get("context") != "isolated_clean":
+        raise AuditValidationError("audit-results.auditor.context must be 'isolated_clean'")
+    if auditor.get("blind_first_read") is not True:
+        raise AuditValidationError("audit-results.auditor.blind_first_read must be true")
+
+    # 3. Complete page coverage check (no silently skipped pages!)
+    expected_pages = [p["page_id"] for p in checklist["pages"]]
+    covered_pages = results.get("pages_covered")
+    if not isinstance(covered_pages, list):
+        raise AuditValidationError("audit-results.pages_covered must be a list of page IDs")
+    missing_pages = [pid for pid in expected_pages if pid not in set(covered_pages)]
+    if missing_pages:
+        raise AuditValidationError(f"audit-results missing page coverage for: {missing_pages}")
+
+    viewed_pngs = auditor.get("viewed_png_pages")
+    if not isinstance(viewed_pngs, list) or not all(isinstance(x, str) and x for x in viewed_pngs):
+        raise AuditValidationError("audit-results.auditor.viewed_png_pages must list visually inspected page IDs")
+    unviewed = [pid for pid in expected_pages if pid not in set(viewed_pngs)]
+
+    # 4. Evaluate 5 Core Objectives + Conditional A8 + Optional additional_checks
+    objectives = results.get("objectives")
+    if not isinstance(objectives, dict):
+        raise AuditValidationError("audit-results.objectives must be an object keyed by objective ID")
+
+    unresolved_p0 = []
+    unresolved_p1 = []
+    unresolved_p2 = []
+    a8_distortions = []
+
+    def _scan_findings(source_id, findings):
+        if not isinstance(findings, list):
+            raise AuditValidationError(f"{source_id}.findings must be a list")
+        for idx, f in enumerate(findings):
+            if not isinstance(f, dict):
+                raise AuditValidationError(f"{source_id}.findings[{idx}] must be an object")
+            sev = f.get("severity")
+            if sev not in VALID_SEVERITIES:
+                raise AuditValidationError(f"{source_id}.findings[{idx}].severity must be P0, P1, or P2")
+            if f.get("resolved") is True:
+                continue
+            entry = {"source": source_id, "severity": sev, "page_id": f.get("page_id"), "summary": f.get("summary", "")}
+            if sev == "P0":
+                unresolved_p0.append(entry)
+            elif sev == "P1":
+                unresolved_p1.append(entry)
+            else:
+                unresolved_p2.append(entry)
+
+    failed_core = []
+    conditional_core = []
+    for oid, _ in CORE_OBJECTIVES:
+        obj = objectives.get(oid)
+        if not isinstance(obj, dict) or obj.get("status") not in VALID_OBJECTIVE_STATUS:
+            raise AuditValidationError(f"audit-results.objectives.{oid} missing or invalid status")
+        _scan_findings(oid, obj.get("findings", []))
+        if obj["status"] == "fail":
+            failed_core.append(oid)
+        elif obj["status"] == "conditional":
+            conditional_core.append(oid)
+
+    triggered_a8 = list(checklist.get("a8_triggered_pages", []))
+    if triggered_a8:
+        a8 = objectives.get(A8_ID)
+        if not isinstance(a8, dict) or a8.get("status") not in VALID_OBJECTIVE_STATUS:
+            raise AuditValidationError(f"A8 triggered for pages {triggered_a8}, but {A8_ID} is missing in audit-results")
+        page_checks = a8.get("page_checks")
+        if not isinstance(page_checks, list):
+            raise AuditValidationError(f"{A8_ID}.page_checks must be a list covering {triggered_a8}")
+        checked_ids = set()
+        for pc in page_checks:
+            if not isinstance(pc, dict) or not isinstance(pc.get("page_id"), str):
+                raise AuditValidationError(f"{A8_ID}.page_checks entries must be objects with page_id")
+            for field in ("preserved", "simplified", "omitted"):
+                if not isinstance(pc.get(field), list):
+                    raise AuditValidationError(f"{A8_ID}.page_checks[{pc['page_id']}].{field} must be a list")
+            if type(pc.get("critical_distortion")) is not bool:
+                raise AuditValidationError(f"{A8_ID}.page_checks[{pc['page_id']}].critical_distortion must be boolean")
+            checked_ids.add(pc["page_id"])
+            if pc["critical_distortion"] and pc.get("resolved") is not True:
+                a8_distortions.append({"page_id": pc["page_id"], "omitted": pc["omitted"], "note": pc.get("note", "")})
+        missing_a8 = [pid for pid in triggered_a8 if pid not in checked_ids]
+        if missing_a8:
+            raise AuditValidationError(f"{A8_ID}.page_checks missing triggered pages: {missing_a8}")
+        _scan_findings(A8_ID, a8.get("findings", []))
+        if a8["status"] == "fail":
+            failed_core.append(A8_ID)
+        elif a8["status"] == "conditional":
+            conditional_core.append(A8_ID)
+
+    additional = results.get("additional_checks", [])
+    if not isinstance(additional, list):
+        raise AuditValidationError("audit-results.additional_checks must be a list")
+    for idx, chk in enumerate(additional):
+        if not isinstance(chk, dict) or not isinstance(chk.get("id"), str):
+            raise AuditValidationError(f"additional_checks[{idx}] requires string id")
+        _scan_findings(f"additional:{chk['id']}", chk.get("findings", []))
+
+    if unresolved_p0 or a8_distortions or failed_core or unviewed:
+        computed_gate = "blocked"
+    elif unresolved_p1 or conditional_core:
+        computed_gate = "conditional"
+    else:
+        computed_gate = "pass"
+
+    declared_gate = results.get("gate_status")
+    if declared_gate is not None:
+        if declared_gate not in VALID_GATE_STATES:
+            raise AuditValidationError(f"invalid audit-results.gate_status: {declared_gate!r}")
+        rank = {"blocked": 0, "conditional": 1, "pass": 2}
+        if rank[declared_gate] > rank[computed_gate]:
+            raise AuditValidationError(
+                f"audit-results overclaims gate_status={declared_gate!r} when computed gate is {computed_gate!r}"
+            )
+
+    return {
+        "valid": True,
+        "gate_status": computed_gate,
+        "project_id": checklist["project_id"],
+        "revision": checklist["revision"],
+        "checklist_sha256": checklist_file_sha,
+        "results_sha256": results_sha,
+        "pages_covered": len(covered_pages),
+        "unviewed_png_pages": unviewed,
+        "a8_triggered_pages": triggered_a8,
+        "unresolved_p0": unresolved_p0,
+        "unresolved_p1": unresolved_p1,
+        "unresolved_p2": unresolved_p2,
+        "a8_critical_distortions": a8_distortions,
+        "additional_checks_count": len(additional),
+    }
+
+
+def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="command", required=True)
+    gen = sub.add_parser("generate")
+    gen.add_argument("--build-dir", required=True, type=Path)
+    gen.add_argument("--pptx", type=Path)
+    gen.add_argument("--preview-dir", type=Path)
+    gen.add_argument("--output", type=Path)
+    ver = sub.add_parser("verify")
+    ver.add_argument("--checklist", required=True, type=Path)
+    ver.add_argument("--results", required=True, type=Path)
+    ver.add_argument("--build-dir", type=Path)
+    ver.add_argument("--pptx", type=Path)
+    args = p.parse_args(argv)
+    try:
+        if args.command == "generate":
+            cl = build_audit_checklist(args.build_dir, pptx_path=args.pptx, preview_dir=args.preview_dir)
+            if args.output:
+                from write_boundary import require_external_write
+                dst = require_external_write(args.output)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_text(json.dumps(cl, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(cl, ensure_ascii=False, indent=2))
+            return 0
+        out = verify_audit_results(args.checklist, args.results, build_dir=args.build_dir, pptx_path=args.pptx)
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0 if out["gate_status"] != "blocked" else 2
+    except AuditValidationError as exc:
+        print(json.dumps({"valid": False, "error": str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,11 +1,11 @@
 {
   "how-to-report": {
     "shared_prefixes": ["knowledge/", "assets/examples/"],
-    "shared_files": ["scripts/discovery_state.py", "scripts/discovery_context.py", "scripts/discovery_review.py"]
+    "shared_files": ["scripts/discovery_state.py", "scripts/discovery_context.py", "scripts/discovery_review.py", "scripts/audit_checklist.py"]
   },
   "report-audit": {
     "shared_prefixes": ["knowledge/", "assets/examples/"],
-    "shared_files": ["scripts/discovery_context.py"]
+    "shared_files": ["scripts/discovery_context.py", "scripts/audit_checklist.py"]
   },
   "business-discovery": {
     "shared_prefixes": ["knowledge/business-discovery/"],

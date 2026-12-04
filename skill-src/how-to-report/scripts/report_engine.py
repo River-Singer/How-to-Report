@@ -284,6 +284,7 @@ def parser():
     build.add_argument("--assets", type=Path)
     build.add_argument("--tokens", type=Path)
     build.add_argument("--pptx", type=Path)
+    build.add_argument("--render-pngs", action="store_true", help="Render each SVG slide to PNG under <output>/validation/previews")
     build.add_argument("--for-audience", action="store_true", help="Build a business report; reject analysis-only editions")
     build.add_argument("--geometry-policy", choices=("computed", "legacy-replay"), default="computed")
     patch = commands.choices["patch"]
@@ -313,7 +314,75 @@ def parser():
     theme_extract.add_argument("--id")
     theme_extract.add_argument("--label")
     theme_extract.add_argument("--confidentiality")
+    # --- Phase 3: 5 Primary Front-Door CLI Verbs (discover / draft / measure / build / audit) ---
+    discover = commands.add_parser("discover", help="[Primary] Discover curated UI blocks, Contact Sheet PNGs, charts, or inspect a Theme Pack")
+    discover.add_argument("identifier", nargs="?")
+    discover.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture"))
+    discover.add_argument("--sheets", action="store_true")
+    discover.add_argument("--query", default="")
+    discover.add_argument("--theme-pack", type=Path)
+    draft = commands.add_parser("draft", help="[Primary] Scaffold a page.blocks author draft, bind a BD Run, or extract a corporate Theme Pack")
+    draft.add_argument("--init", action="store_true", help="Scaffold a starter page.blocks author.json")
+    draft.add_argument("--output", required=True, type=Path)
+    draft.add_argument("--project-id", default="new-report")
+    draft.add_argument("--audience", default="决策班子")
+    draft.add_argument("--theme-pack", type=str)
+    draft.add_argument("--run", type=Path, help="Bind BD Run directory (delegates to report-author)")
+    draft.add_argument("--model", action="append", type=Path, default=[])
+    draft.add_argument("--input", type=Path)
+    draft.add_argument("--assets", type=Path)
+    draft.add_argument("--tokens", type=Path)
+    draft.add_argument("--extract-theme", type=Path, help="Extract corporate Theme Pack from PPTX")
+    draft.add_argument("--id")
+    draft.add_argument("--label")
+    draft.add_argument("--confidentiality")
+    measure = commands.add_parser("measure", help="[Primary] Fast read-only layout, canvas_svg 9pt, and overflow preflight")
+    measure.add_argument("--input", required=True, type=Path)
+    measure.add_argument("--page", action="append", default=[])
+    measure.add_argument("--assets", type=Path)
+    measure.add_argument("--tokens", type=Path)
+    measure.add_argument("--geometry-policy", choices=("computed", "legacy-replay"), default="computed")
+    audit = commands.add_parser("audit", help="[Primary] Generate or verify lightweight 2-file Audit JSON (audit-checklist.json & audit-results.json)")
+    audit.add_argument("--build-dir", type=Path)
+    audit.add_argument("--pptx", type=Path)
+    audit.add_argument("--checklist", type=Path)
+    audit.add_argument("--results", type=Path)
+    audit.add_argument("--preview-dir", type=Path)
+    audit.add_argument("--write-checklist", type=Path)
     return result
+
+
+def _render_slide_pngs(project: Path):
+    """Best-effort Playwright SVG->PNG rendering into validation/previews/."""
+    svgs = sorted((project / "svg_output").glob("*.svg"))
+    preview_dir = project / "validation" / "previews"
+    preview_dir.mkdir(parents=True, exist_ok=True)
+    rendered = []
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception as exc:
+        return {"status": "unavailable", "reason": str(exc), "dir": str(preview_dir), "files": []}
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": 1280, "height": 720})
+            for idx, svg in enumerate(svgs, 1):
+                html = f'<!doctype html><html><body style="margin:0;width:1280px;height:720px;overflow:hidden">{svg.read_text(encoding="utf-8")}</body></html>'
+                page.set_content(html, wait_until="load")
+                dst = preview_dir / f"slide-{idx:02d}.png"
+                page.screenshot(path=str(dst))
+                rendered.append(str(dst))
+        finally:
+            browser.close()
+    return {"status": "ok", "dir": str(preview_dir), "files": rendered}
+
+
+def _import_audit_checklist():
+    shared = Path(__file__).resolve().parents[2] / "shared" / "scripts"
+    if shared.is_dir() and str(shared) not in sys.path:
+        sys.path.insert(0, str(shared))
+    import audit_checklist
+    return audit_checklist
 
 
 def build_author(source, args, *, asset_root=None):
@@ -350,6 +419,24 @@ def build_author(source, args, *, asset_root=None):
         if receipt["geometry_policy"] == "computed":
             result["checkpoint_command"] = [sys.executable, "-B", str(Path(__file__).resolve()), "checkpoint",
                                             "--build-dir", str(project), "--pptx", str(args.pptx.resolve())]
+    preview_dir = None
+    if getattr(args, "render_pngs", False):
+        preview_info = _render_slide_pngs(project)
+        result["previews"] = preview_info
+        if preview_info["status"] == "ok":
+            preview_dir = Path(preview_info["dir"])
+    # Auto-emit lightweight author-unfilled audit-checklist.json under validation/ (outside runtime fingerprint).
+    audit_mod = _import_audit_checklist()
+    checklist = audit_mod.build_audit_checklist(
+        project,
+        pptx_path=args.pptx.resolve() if args.pptx else None,
+        preview_dir=preview_dir,
+    )
+    checklist_path = project / "validation" / "audit-checklist.json"
+    checklist_path.parent.mkdir(parents=True, exist_ok=True)
+    checklist_path.write_text(json.dumps(checklist, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    result["audit_checklist_ref"] = str(checklist_path)
+    result["a8_triggered_pages"] = checklist["a8_triggered_pages"]
     return result
 
 
@@ -779,6 +866,100 @@ def execute(args):
             "chrome": pack["chrome"],
             "body_guardrails": pack["body_guardrails"],
         }
+    if args.command == "discover":
+        from presentation_ui_blocks import ui_block_catalog, CONTACT_SHEETS, VERSION as UI_VERSION
+        if args.theme_pack:
+            from presentation_theme_pack import load_theme_pack
+            pack, pack_dir = load_theme_pack(str(args.theme_pack))
+            return {"theme_pack": pack, "pack_dir": str(pack_dir) if pack_dir else None}
+        if args.identifier:
+            if args.identifier.startswith("ui.") or args.identifier in {b["block_id"] for b in ui_block_catalog()}:
+                return ui_block_catalog(args.identifier)
+            from presentation_library import library
+            return library(args.identifier, template_root=args.template)
+        if args.sheets:
+            return {"version": UI_VERSION, "contact_sheets": CONTACT_SHEETS}
+        blocks = ui_block_catalog()
+        if args.group:
+            blocks = [b for b in blocks if b["group"] == args.group]
+        if args.query:
+            q = args.query.lower()
+            blocks = [b for b in blocks if q in json.dumps(b, ensure_ascii=False).lower()]
+            from presentation_library import library
+            lib_hits = library(query=args.query, template_root=args.template, limit=10)
+        else:
+            lib_hits = None
+        out = {
+            "version": UI_VERSION,
+            "ui_blocks_count": len(blocks),
+            "contact_sheets": CONTACT_SHEETS,
+            "ui_blocks": [{"id": b["id"], "group": b["group"], "label": b["label"], "required": b["required_fields"]} for b in blocks],
+        }
+        if lib_hits is not None:
+            out["library_matches"] = lib_hits.get("items", [])
+        return out
+    if args.command == "draft":
+        if args.extract_theme:
+            from presentation_theme_pack import extract_theme_pack
+            pack, manifest = extract_theme_pack(
+                args.extract_theme, args.output,
+                pack_id=args.id, label=args.label, confidentiality=args.confidentiality,
+            )
+            return {"mode": "theme_pack", "manifest": str(manifest), "id": pack["id"], "label": pack["label"],
+                    "theme_slots": pack["theme_slots"], "fonts": pack["fonts"], "role_backgrounds": pack["role_backgrounds"]}
+        if args.run:
+            if not args.model or not args.input:
+                raise ValueError("draft --run requires --model and --input")
+            from presentation_logic_author import compose_report_author
+            assets = (args.assets or args.input.parent).resolve()
+            author = compose_report_author(args.run, args.model, args.input, args.output, template_root=args.template,
+                                          asset_root=assets, tokens=args.tokens)
+            path = write_new_json(args.output, author)
+            return {"mode": "bd_bound_author", "valid": True, "output": str(path), "page_count": len(author["pages"])}
+        if args.init:
+            from presentation_library import profile_identity
+            brief = {"audience": args.audience, "design_profile": profile_identity()}
+            if args.theme_pack:
+                brief["theme_pack"] = args.theme_pack
+            else:
+                brief["palette_id"] = "classic"
+            starter = {
+                "schema_version": "0.1", "project_id": args.project_id, "revision": 1,
+                "brief": brief, "sources": [], "facts": {},
+                "pages": [{
+                    "id": "p1-overview", "kind": "layout", "intent": "summary", "job": "交代本场核心结论与关键依据",
+                    "blocks": [
+                        {"id": "hdr", "block": "slide_header", "kicker": "汇报主题", "title": "先写一句听众能直接带走的判断"},
+                        {"id": "ban", "block": "callout_banner", "label": "核心依据", "text": "用实事和数字撑住上面这句判断，不写空话。"},
+                        {"id": "ft", "block": "source_footer", "text": "来源：请替换为真实材料出处。"},
+                    ],
+                }],
+            }
+            path = write_new_json(args.output, starter)
+            return {"mode": "scaffold", "valid": True, "output": str(path), "page_count": 1}
+        raise ValueError("draft requires one of --init, --run, or --extract-theme")
+    if args.command == "measure":
+        from presentation_preflight import preflight_document
+        return preflight_document(
+            args.input, template_root=args.template, tokens=args.tokens,
+            page_ids=args.page or None, asset_root=args.assets or args.input.parent,
+            geometry_policy=args.geometry_policy,
+        )
+    if args.command == "audit":
+        audit_mod = _import_audit_checklist()
+        if args.results:
+            cl_source = args.checklist or (args.build_dir / "validation" / "audit-checklist.json" if args.build_dir else None)
+            if cl_source is None:
+                raise ValueError("audit --results requires --checklist or --build-dir")
+            return audit_mod.verify_audit_results(cl_source, args.results, build_dir=args.build_dir, pptx_path=args.pptx)
+        if not args.build_dir:
+            raise ValueError("audit requires --build-dir (or --checklist + --results)")
+        checklist = audit_mod.build_audit_checklist(args.build_dir, pptx_path=args.pptx, preview_dir=args.preview_dir)
+        if args.write_checklist:
+            path = write_new_json(args.write_checklist, checklist)
+            return {"valid": True, "checklist_path": str(path), "page_count": checklist["page_count"],
+                    "a8_triggered_pages": checklist["a8_triggered_pages"]}
+        return checklist
 
     import presentation_document as document
     if args.command == "build":
@@ -819,7 +1000,12 @@ def main(argv=None):
     try:
         result = execute(args)
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
-        return 1 if isinstance(result, dict) and result.get("valid") is False else 0
+        if isinstance(result, dict):
+            if result.get("valid") is False:
+                return 1
+            if args.command == "audit" and result.get("gate_status") == "blocked":
+                return 2
+        return 0
     except (ValueError, KeyError, TypeError, OSError) as exc:
         result = {"valid": False, "error": str(exc)}
         if isinstance(getattr(exc, "report", None), dict) and "pagination_request_version" in exc.report:

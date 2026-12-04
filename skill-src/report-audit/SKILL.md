@@ -19,6 +19,14 @@ description: 独立审查汇报方案、成稿与PPT是否回答本次问题，�
 
 协调者先只给实际听众正文及必要定位，取得初读后才给目标、真实职责/权限、来源及必要作者说明。正文同作者安排在一份文件时按原区段读取，必要时提供忠实正文投影；继承创作历史或参与挑战的实例不能充作独立审计者，须换干净上下文。仅提前接触作者安排则披露初读受影响，不称盲读。实际能力按[宿主边界](references/host-capabilities.md)说明；工具/路径限制与平台强制权限分开，不凭自报证明隔离或通过。
 
+## 轻量双文件审计协议（5 核心 + A8 认知转换保真）
+
+审阅 HTR 计算成稿（含 `<built>/validation/audit-checklist.json`）时，严格采用轻量双文件结构，**不建五阶段快照，不凑 13 项官僚目标**：
+1. **读入 `audit-checklist.json`**：确认作者未预填 pass/fail，核对全部页面覆盖列表及触发 `A8` 的页面（含图表、`canvas_svg`、拓扑或架构图）。
+2. **盲读正文 + 真看渲染 PNG**：先在干净上下文独立初读正文，再看每页渲染 PNG（记录 `auditor.viewed_png_pages`），逐项复核 **5 核心目标**（`A1_goal` 汇报目标、`A2_audience` 听众适配、`A3_narrative_voice` 叙事连贯与去 AI 味、`A4_argument_facts` 论证与事实口径、`A5_visual_craft` 视觉主次与色阶克制）。
+3. **A8 认知转换保真**：对每张触发 `A8` 的页面，如实列出 `preserved` / `simplified` / `omitted` 并判定 `critical_distortion`（bool）；存在关键失真或未决 P0 时必须将 `gate_status` 标为 `blocked`。
+4. **写出 `audit-results.json` 并校验**：SHA-256 绑定 `checklist_sha256`、`input_sha256` 与 `pptx_sha256`，允许追加 `additional_checks`，用包内 `scripts/audit_checklist.py verify --checklist ... --results ... --build-dir ... --pptx ...` 核验门禁。
+
 ## 按需资源
 
 - 作者有冻结的版本计划、需回传补项或按同一位置复验时，协调者按[审查计划与回改](references/audit-handoff.md)登记当前版本。审查者先返回独立初读，随后才接收作者问题和原资料。
