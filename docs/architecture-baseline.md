@@ -30,7 +30,7 @@
 | 子系统 / 能力 | 基线状态（`0.20.9`） | 实际源码 / 资产真相 | 后续归属与缺口 |
 |---|---|---|---|
 | **BD 状态与版本图** | `implemented` | `skill-src/shared/scripts/discovery_{state,graph,context,review,feedback}.py`、`validate_run.py` | 结构、版本引用与只读复审齐备；缺选问语义门控 |
-| **BD 主矛盾工作假说与反事实剪枝** | `implemented (engineering); awaiting real-model gate` | 已实现 `contradiction_frame`、`bd.frame_ref`、`fork_gate`（`scoping/kill_switch/terminal/deferred_detail` + `decision_flip`）、`open_fork`、`focus_review` 与 `stale_mandate` 阻断；`SKILL.md`/`workflow.md` 切换为两步聚焦主漏斗 | **Phase 1 卡点待用户实测**：`case-handoff/phase1-bd-principal-contradiction-20261204/`（Case A + Case B） |
+| **BD 主矛盾工作假说与反事实剪枝** | `implemented (Phase 1 gate passed)` | 已实现 `contradiction_frame`、`bd.frame_ref`、`fork_gate`（`scoping/kill_switch/terminal/deferred_detail` + `decision_flip`）、`open_fork`、`focus_review` 与 `stale_mandate` 阻断；`SKILL.md`/`workflow.md` 切换为两步聚焦主漏斗 | **Phase 1 真模型 3/3 PASS**（`case-handoff/phase1-bd-principal-contradiction-20261204/outputs/audit-report.md`） |
 | **HTR 布局求解与核算引擎（PLE）** | `implemented` | `presentation_layout.py`、`presentation_tables.py`、`presentation_chart_assets.py`（68 图种）、`report_calculate.py`、`runtime/ppt-engine/`（12.8 万行） | 底层 `svg_to_pptx` 能力强，但上层包装过死、单页 JSON 极度冗长（~556 行） |
 | **中层 Storybook UI 积木 DSL & 视觉导航** | `planned` | 现仅 12 个裸原语 `atoms.json`；`template-library/` 99.8% 资产未入包；AI 选型看不到图 | **Phase 2**：按 3 类高频场景打磨 15–20 个精品组件/模板块入包 + 3–5 张 Contact Sheet PNG |
 | **局部自由 `canvas_svg` 原生可编辑转换** | `partial` | `htr-svg-static-0.1` 禁 `<text>`/圆弧/透明，手填 11 字段+SHA，导出为不可编 `p:pic` | **Phase 2**：放开 `htr-svg-editable-0.2` 转原生形状组 + 等比缩放 + `text_measure` 预警 + 自动算 hash |
