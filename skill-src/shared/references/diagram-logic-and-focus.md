@@ -164,6 +164,50 @@ python -B "<HTR>/scripts/report_engine.py" discover ui.gantt_roadmap
 
 ### 6. 骨架与精确查阅（严禁替代主论证图示）
 
-- `ui.slide_header`、`ui.source_footer`、`ui.callout_banner`、`ui.badge_row` 仅承担页眉论点、来源边界与底部约束骨架。
+- `ui.slide_header`、`ui.source_footer`、`ui.callout_banner`（支持 `icon`）、`ui.badge_row` 仅承担页眉论点、来源边界与底部约束骨架。
+- `ui.kpi_strip` 支持 **1–6 张指标卡**（6 卡自动 3×2 网格），每卡强烈建议搭配 **语义矢量图标（`icon`）+ 迷你趋势线（`sparkline`）或达标进度条（`progress` + `target_mark`）**，杜绝纯数字纯文字平板卡片。
 - `ui.evidence_table` 仅承担**逐项查阅与可复算明细**（单价、人天、账龄、交叉口径）；需要看趋势/构成/瓶颈/因果时必须由上述主图示或图表承担解释，表作互补不复述。
 - `ui.risk_mitigation_rows` 用于尾部精简交代 2–4 条风险与预案；需要正反路径论证时改用 `ui.fork_paths`。
+
+---
+
+## 三、从抽象思路到直观落图：选型路由、三层变式、图标与手画 SVG 规范
+
+素材库再大，如果没有清晰的设计路由、变式规则与视觉化转换流程，汇报制作仍会退化为“三四个常用模板轮换 + 满屏文字框”。本节定义 HTR 引擎的**视觉直觉闭环**：
+
+### 1. 「抽象汇报思路 → 直观逻辑拓扑」四步转化法
+
+写任何一页正文前，严禁先挑模板，必须按四步把抽象想法翻译成具体视觉结构（并先运行 `report_engine.py route --intent "<本页要论证的内容>" --used "<前几页已用积木>"` 获取精准路由）：
+
+1. **第一步｜剥壳见骨（抽离唯一逻辑动词）**：问自己“支撑本页结论的论据之间，本质是什么关系？”归入八大互斥原型之一：
+   - **定量对比/构成/趋势/回归/流向** → 进入 **68 种 FT 图表**（如双维占比 `chart.marimekko`、两期跃迁 `chart.slope`、达标 `chart.bullet`、正负偏差 `chart.diverging-bar`、线性回归 `chart.scatterplot` + OLS、守恒流向 `chart.sankey`、堆叠+CAGR+公式 `chart.stacked-column-bar`、起止增减 `ui.budget_bridge`）。
+   - **步骤/交接/系统交互/价值流** → 线性步序 `ui.step_sequence`；跨部门交接 `ui.swimlane_flow`；系统接口时序 `ui.sequence_diagram`；条件回环 `ui.process_flow`；端到端阶段 `ui.chevron_flow`；支撑+主活动价值链 `ui.porter_value_chain`。
+   - **时间排期/延期归因/多线协同** → 单点死线 `ui.interval_timeline`；带基线延期红段与依赖 `ui.gantt_roadmap`；跨季多条线 `ui.workstream_roadmap`。
+   - **结构/层级/组织/圈层/发散** → 战略蓝图 `ui.house_pillars`；技术分层 `ui.architecture_frame`；组织汇报线 `ui.org_chart`；放射拆解 `ui.mind_map` / `ui.tree_diagram`；分级金字塔 `ui.pyramid_tiers`；渗透圈层 `ui.onion_layers`；中心辐射 `ui.hub_spoke`；三段加工 `ui.input_platform_output`。
+   - **根因溯源/路径分岔/是非闸门** → 多因溯源 `ui.fishbone_cause`；不处理 vs 建议 `ui.fork_paths`；多级是非闸门 `ui.decision_tree`。
+   - **转化/重合/优先级/离散矩阵/差距桥** → 递减流失 `ui.funnel_flow`；条件交集 `ui.venn_overlap`；连续坐标象限 `ui.quadrant_matrix`；离散网格 `ui.value_matrix`；现状→鸿沟→杠杆→目标 `ui.bridge_gap`。
+   - **假设辩论/拍板决策/大盘健康/飞轮** → `ui.as_is_to_be` / `ui.decision_ask` / `ui.status_track` / `ui.cycle_loop`。
+   - **物理设备/现场拓扑/空间隐喻/超维复合结构** → 直接激活 **`ui.custom_svg`** 手画原生可编辑 SVG！
+2. **第二步｜文本四化（彻底消灭纯文字墙）**：
+   - **数值化**：删掉“明显增长/占比较高”，换成图表、占比条或 KPI 卡内置 `sparkline` / `progress`；
+   - **符号化**：给角色、系统、资金、风控、风险、目标贴上 **74 个语义矢量图标**（`icon` 字段或 `<icon/>` 宏），0.3 秒完成视觉分类；
+   - **空间化**：删掉“首先/其次/因为/所以/但是”，改用箭头走向、左右对比、上下层级、虚线隔离与红蓝高亮表达关系；
+   - **主次化**：80% 常规项黑灰白极简短词，仅 1–2 处核心矛盾着色。
+3. **第三步｜拒绝阉割维数（按三层变式机制落图）**：绝不允许因为示例图是 3×3 就把用户的真实 6 列 5 行泳道或 8 步流程静默砍成 3×3！
+4. **第四步｜全 Deck 视觉节奏编排**：相邻两页不复用同一主视觉形态；整套 6–12 页中单一内容积木占比不超过 35%，`measure`/`build` 的 `deck_visual_flags` 会自动预警 `consecutive_same_visual` 与 `deck_template_monotony`。
+
+### 2. 图示、图表与模板的三层弹性变式机制（绝不迁就死板模板）
+
+| 变式层级 | 解决什么问题 | 引擎原生支持的弹性变式示例 | 边界与兜底原则 |
+|---|---|---|---|
+| **L1｜参数化维数弹性** | 真实业务维度高于常规示例（如 **6 列 5 行泳道**、**8 步流程**、**4×4 风险矩阵**） | `ui.swimlane_flow` 支持 **2–8 阶段 × 2–7 泳道（最多 42 节点）** 自动缩放列宽、行高与字号；`ui.step_sequence` 支持 **2–10 步**；`ui.sequence_diagram` 支持 **2–7 生命线 × 2–14 消息**；`ui.value_matrix` 支持 **2×2 至 5×5 任意网格**；`ui.gantt_roadmap` 支持 **2–18 任务**；`ui.workstream_roadmap` 支持 **2–8 条线 × 2–8 周期**；`ui.house_pillars` **2–6 支柱**；`ui.architecture_frame` **2–7 层**；`ui.org_chart` **2–6 组**；`ui.mind_map` **3–8 枝**；`ui.kpi_strip` **1–6 卡（6 卡自动 3×2）**。 | 所有弹性变式均由 `canvas_svg` 实测字号严守 **≥9pt 物理底线**；若真实规模超过单页可读极限（如 10×8 泳道），须**拆分为“全局总览页 + 局部展开页”**，严禁静默删减原资料行列。 |
+| **L2｜形态与方向变式** | 同样数据因长宽比或窄辅栏位置需要不同几何形态 | `ui.swimlane_flow` 支持 `orientation: "horizontal"`（多阶段多泳道）与 `"vertical"`（少角色多阶段，泳道做列、阶段做行）及 `"auto"`；`ui.step_sequence` 6–10 步自动（或 `variant: "serpentine"`）切 **S 形双行带折返箭头**；`ui.chevron_flow` 7–8 阶段自动双行；`ui.mind_map` 支持 `"balanced"` 双翼与 `"right"` 单侧逻辑树；`status_track`/`interval_timeline`/`composition_bar` 在窄栏自动切竖排；68 种 `ui.ft_chart` 支持 think-cell 图例位置（`top/bottom/right/direct/none`）、高亮、公式与趋势线变式。 | 方向切换由语义与槽宽决定，不改变任何事实口径。 |
+| **L3｜超边界升级手画原生 SVG（`ui.custom_svg`）** | 33 种标准拓扑无法不失真表达的物理硬件链路、产线旁路、车间/机房布局或定制隐喻 | 在 `page.blocks` 直接写 `{"block": "custom_svg", "svg": "..."}`（或 `svg_path`），并在 SVG 内直接写 `<icon name="router" cx="..." cy="..." size="24" color="secondary"/>` 嵌入真实矢量图标；支持主题色 Token（`primary`/`secondary`/`danger`/`accentSurface`），导出 **100% 原生可编辑 PPT 矢量形状组**。 | 仅用于“标准拓扑确实覆盖不到或会扭曲原意”的页面；仍须遵守 9pt 字号、黑灰白主色与 10–15% 点缀色底线。 |
+
+### 3. 74 个语义矢量图标使用准则（激活 847 源图标资产）
+
+- 命令行检索：`report_engine.py discover --icons [--category business|finance|analytics|tech|process|governance|strategy|ops] [--query 关键词]`，完整视觉图谱见 Sheet 11（`assets/design-system/contact-sheets/11-semantic-icons-gallery.png`）。
+- **两种直通调用方式**：
+  1. **积木 `icon` 字段**：直接传英文语义名或中文关键词（如 `"shield"` / `"风控"`、`"router"` / `"网关"`、`"coin"` / `"预算"`、`"server"` / `"数据库"`），支持 `kpi_strip`、`callout_banner`、`swimlane_flow`（及 `auto_icons: true`）、`step_sequence`、`sequence_diagram`、`chevron_flow`、`house_pillars`、`architecture_frame`、`org_chart`、`mind_map`、`hub_spoke`、`fork_paths`、`value_matrix` 与 `template_design`（自动开启 `show_icons`）。
+  2. **手画 SVG `<icon/>` 宏**：在 `ui.custom_svg` 或任何 `canvas_svg` 中直接写 `<icon name="shield" cx="120" cy="80" size="24" color="secondary" badge-fill="accentSurface"/>`，引擎自动展开为原生可编辑 PowerPoint 矢量路径（也可直接传 847 个原始 `ppt-icons-pXX-shape-YY` 键）。
+- **克制原则**：图标承担**类别锚点与快速扫读功能**，每个模块/泳道/卡片最多 1 枚，配色随节点语义走（黑灰/强调蓝/风险红），不堆砌无关装饰图标。

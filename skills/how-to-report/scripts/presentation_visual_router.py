@@ -1,0 +1,782 @@
+"""Abstract-to-Visual Topology, Chart & Variant Routing Engine for HTR.
+
+Solves two chronic failure modes of automated presentation generation:
+1. "Template Rotation": lazily rotating the same 3-4 blocks regardless of the slide's
+   true logical relationship.
+2. "Silent Simplification": truncating a real 6x5 swimlane or 8-step workflow down to 3x3
+   instead of invoking elastic variants, structural orientation shifts, or `ui.custom_svg`.
+
+Entry point: `route_visual(intent, data_shape="", used_blocks=None, top_k=4)`
+CLI: `report_engine.py route --intent "..." [--data-shape ...] [--used "a,b"]`
+"""
+from __future__ import annotations
+
+import copy
+import re
+
+from presentation_icons import SEMANTIC_ICONS
+from presentation_ui_blocks import BLOCK_SEMANTICS, UI_BLOCKS
+
+
+# Curated decision rules covering ALL 34 topologies/custom_svg AND high-value FT 68 charts.
+# Each rule encodes: id, kind (ui_block | ft_chart), family, keywords (weighted), data_shapes,
+# capacity/variants guidance, visual_encoding, anti_pattern, and optional ft_asset.
+ROUTING_RULES: list[dict] = [
+    # --- 1. Bespoke physical / spatial / hybrid -> ui.custom_svg ---
+    {
+        "target": "ui.custom_svg", "kind": "ui_block", "family": "bespoke_spatial",
+        "label": "手画原生可编辑 SVG（支持 <icon/> 矢量图标宏）",
+        "keywords": {
+            "物理": 6, "旁路": 6, "硬件": 5, "产线": 5, "机房": 5, "车间": 5, "平面": 5, "示意图": 5,
+            "定制": 5, "隐喻": 5, "手画": 7, "自定义svg": 8, "custom_svg": 8, "原理图": 6, "接线": 6,
+            "plc": 5, "网关": 4, "镜像": 4, "设备拓扑": 6, "空间布局": 6, "园区": 4, "现场拓扑": 6,
+        },
+        "data_shapes": ("spatial_custom", "physical", "bespoke"),
+        "variants": "不限行列形状，直写 viewBox 坐标系 + <icon name='...'/> 嵌入 74 个语义矢量图标（或 847 个源图标），自动按槽位缩放并校验 ≥9pt 导出原生可编辑 PPT 形状组。",
+        "visual_encoding": "用空间位置、连线走向、虚实隔离框与真实语义图标直接还原物理/业务现场，消灭纯文字说明。",
+        "anti_pattern": "标准泳道/甘特/漏斗/瀑布/时序图可直接用参数化积木，不必手写 SVG 重复造轮子。",
+    },
+    # --- 2. Process, Step, Swimlane, Sequence, Value Chain ---
+    {
+        "target": "ui.swimlane_flow", "kind": "ui_block", "family": "process_interaction",
+        "label": "弹性跨部门泳道图（2–8 阶段 × 2–7 泳道）",
+        "keywords": {
+            "泳道": 9, "跨部门": 7, "交接": 6, "权责": 5, "流转": 5, "协同": 4, "分工": 5,
+            "谁在什么时候": 7, "部门": 4, "角色": 4, "复核": 3, "审批流": 6, "工单": 4,
+            "多阶段": 4, "行列": 5, "swimlane": 9,
+        },
+        "data_shapes": ("swimlane", "cross_functional", "flow"),
+        "variants": "弹性支持 2–8 阶段 × 2–7 泳道（最多 42 节点，6 列 5 行直接画，严禁阉割成 3×3）；少泳道多阶段（如 3 部门 × 7 阶段）设 orientation='vertical' 转为纵泳道；支持 lanes[].icon / nodes[].icon 或 auto_icons=true。",
+        "visual_encoding": "纵轴固定责任主体、横轴推进流程阶段、跨泳道折线箭头暴露往返断点与瓶颈部门。",
+        "anti_pattern": "单部门纯线性步骤改用 ui.step_sequence；强调系统间精确调用与异步回调改用 ui.sequence_diagram。",
+    },
+    {
+        "target": "ui.sequence_diagram", "kind": "ui_block", "family": "process_interaction",
+        "label": "弹性 UML 时序图（2–7 生命线 × 2–14 消息）",
+        "keywords": {
+            "时序": 9, "接口": 6, "调用": 6, "回调": 6, "异步": 5, "同步": 4, "报文": 5,
+            "系统交互": 7, "协议": 5, "请求": 4, "响应": 4, "生命线": 8, "uml": 8, "sequence": 9,
+            "推送": 4, "校验返回": 5, "微服务": 5, "鉴权": 5,
+        },
+        "data_shapes": ("sequence", "interaction"),
+        "variants": "弹性支持 2–7 个参与者生命线 × 2–14 条编号消息（sync 实线 / return 虚线 / self 自环），支持 phases 背景阶段带与 participants[].icon。",
+        "visual_encoding": "顶部横向排列系统/角色生命线，纵轴自上而下严格编码交互先后次序与阻塞回传。",
+        "anti_pattern": "非严格消息交互的跨部门业务流改用 ui.swimlane_flow。",
+    },
+    {
+        "target": "ui.step_sequence", "kind": "ui_block", "family": "process_interaction",
+        "label": "弹性步序图（2–10 步 · 单行 / S 形双行）",
+        "keywords": {
+            "步序": 9, "步骤": 7, "操作手册": 6, "实施步骤": 7, "分步": 6, "落地动作": 5,
+            "按序": 5, "四步": 6, "五步": 6, "六步": 6, "八步": 7, "动作清单": 5, "sop": 6, "playbook": 6,
+        },
+        "data_shapes": ("steps", "sequence_linear"),
+        "variants": "弹性支持 2–10 步：2–5 步单行展开，6–10 步自动（或 variant='serpentine'）切为 S 形双行带折返箭头；每卡支持 icon、items 交付物与 owner/gate 底条。",
+        "visual_encoding": "01–10 编号徽章 + 顺次箭头 + 底部责任闸门条，强化执行节奏与卡点高亮。",
+        "anti_pattern": "含条件分支回环用 ui.process_flow；跨部门交接用 ui.swimlane_flow；强调价值链增值用 ui.chevron_flow。",
+    },
+    {
+        "target": "ui.process_flow", "kind": "ui_block", "family": "process_interaction",
+        "label": "条件流程图（含分支/回环，最多 8 列）",
+        "keywords": {
+            "流程图": 8, "判断": 5, "分支": 5, "回环": 6, "退回": 5, "驳回": 6, "异常处理": 5,
+            "菱形": 6, "闭环流程": 5, "条件流转": 7, "process": 6,
+        },
+        "data_shapes": ("flow", "branching"),
+        "variants": "支持 2–16 节点、1–28 连线、主干(lane 0) + 异常分支(lane 1)、最多 8 列，菱形判断节点与回环总线自动避让。",
+        "visual_encoding": "菱形条件节点显式区分正常主路径与异常退回分支。",
+        "anti_pattern": "无条件分支的线性步骤改用 ui.step_sequence；纯多级是非决策闸门改用 ui.decision_tree。",
+    },
+    {
+        "target": "ui.chevron_flow", "kind": "ui_block", "family": "process_interaction",
+        "label": "价值链大箭头图（2–8 阶段 · 自动单/双行）",
+        "keywords": {
+            "阶段递进": 7, "大箭头": 7, "端到端": 6, "全链路": 6, "演进阶段": 6, "生命周期": 6,
+            "客户旅程": 6, "价值流": 6, "chevron": 8,
+        },
+        "data_shapes": ("stages", "value_stream"),
+        "variants": "弹性支持 2–8 阶段（7–8 阶段自动拆双行避免窄挤），顶部咬合箭头支持 icon，下挂交付项与阶段 KPI 底条。",
+        "visual_encoding": "咬合大箭头天然传达“不可跳过、逐段推进”的端到端演进感。",
+        "anti_pattern": "需要明确展示上方支撑活动（HR/IT/采购）与下方主活动的企业价值链时，升级为 ui.porter_value_chain。",
+    },
+    {
+        "target": "ui.porter_value_chain", "kind": "ui_block", "family": "process_interaction",
+        "label": "波特价值链（1–5 支撑活动 + 3–7 基本活动 + 利润箭头）",
+        "keywords": {
+            "波特": 9, "价值链": 8, "支撑活动": 7, "基本活动": 7, "利润率": 5, "价值创造": 6,
+            "研发生产销售": 6, "供应链价值": 5, "porter": 9,
+        },
+        "data_shapes": ("value_chain",),
+        "variants": "弹性支持 1–5 条横向支撑活动 + 3–7 个咬合主活动列 + 右侧贯通价值/利润大箭头（outcome）。",
+        "visual_encoding": "上方支撑活动横贯全链、下方主活动递进增值、右侧汇聚产出利润，直指价值瓶颈环节。",
+        "anti_pattern": "无上下支撑/基本之分的简单阶段流改用 ui.chevron_flow。",
+    },
+    # --- 3. Schedule & Roadmap ---
+    {
+        "target": "ui.gantt_roadmap", "kind": "ui_block", "family": "schedule_plan",
+        "label": "进阶甘特路线图（2–18 任务 · 基线延期红段 + 依赖 + 今日线）",
+        "keywords": {
+            "甘特": 9, "排期": 7, "延期": 7, "基线": 7, "关键路径": 7, "工期": 6, "依赖": 5,
+            "进度计划": 7, "里程碑": 5, "滞后": 5, "双层日历": 6, "gantt": 9,
+        },
+        "data_shapes": ("time_schedule", "gantt"),
+        "variants": "弹性支持 2–18 条任务（自动压缩行高保证 ≥9pt）、任务分组、进度填充、baseline_end 延期红段、status_date 今日线与前后置依赖折线。",
+        "visual_encoding": "条长直接编码持续天数，红段精确暴露相对基线延误的净天数与受牵连下游里程碑。",
+        "anti_pattern": "仅有 2–5 个单点死线无跨度改用 ui.interval_timeline；按季度跨列规划多条线改用 ui.workstream_roadmap。",
+    },
+    {
+        "target": "ui.workstream_roadmap", "kind": "ui_block", "family": "schedule_plan",
+        "label": "工作流季度/阶段路线图（2–8 条线 × 2–8 周期）",
+        "keywords": {
+            "路线图": 8, "季度": 6, "工作流": 6, "条线": 6, "中长期": 6, "年度规划": 6,
+            "阶段闸门": 6, "并行推进": 5, "roadmap": 8, "q1": 5, "q2": 5,
+        },
+        "data_shapes": ("roadmap", "workstream"),
+        "variants": "弹性支持 2–8 个周期列（季度/月份/版本）× 2–8 条工作流，支持 current_period 当前期高亮带与底部阶段闸门。",
+        "visual_encoding": "条线横向并列 + 周期纵向对齐，清晰呈现多团队跨季协同节奏与统一验收闸门。",
+        "anti_pattern": "需要精确到具体日期和延期天数时改用 ui.gantt_roadmap。",
+    },
+    {
+        "target": "ui.interval_timeline", "kind": "ui_block", "family": "schedule_plan",
+        "label": "比例间隔时间轴（按真实天数拉开疏密 · 横/纵自适应）",
+        "keywords": {
+            "时间轴": 8, "时间点": 6, "下一步": 6, "截止": 6, "死线": 6, "未来两周": 6,
+            "节点安排": 6, "里程碑节点": 5, "timeline": 8, "时点": 5,
+        },
+        "data_shapes": ("timeline", "milestones"),
+        "variants": "按真实 date/offset 比例拉距；在右辅窄栏（≤560px）自动切换为竖向紧凑时间轴（orientation='auto'|'horizontal'|'vertical'）。",
+        "visual_encoding": "节点间距直接等于真实时间间隔，紧迫死线一眼可辨。",
+        "anti_pattern": "任务有持续周期和并行重叠时改用 ui.gantt_roadmap。",
+    },
+    # --- 4. Structure, Hierarchy, Layers, Mind Map ---
+    {
+        "target": "ui.house_pillars", "kind": "ui_block", "family": "structure_hierarchy",
+        "label": "弹性战略屋（屋顶 + 2–6 支柱 + 地基 + 侧栏）",
+        "keywords": {
+            "战略屋": 9, "房型图": 9, "支柱": 7, "顶层目标": 7, "底座": 5, "地基": 6,
+            "三大抓手": 6, "体系框架": 6, "治理体系": 5, "战略规划": 6, "house": 8,
+        },
+        "data_shapes": ("strategy_house", "pillars"),
+        "variants": "弹性支持 2–6 根支柱、可选横梁 beam、右侧跨层治理栏 side_rail 及支柱语义图标。",
+        "visual_encoding": "屋顶定北极星、支柱立核心战场（仅亮 1 根主攻柱）、地基锁共享底座。",
+        "anti_pattern": "纯技术分层调用用 ui.architecture_frame；纯部门汇报线用 ui.org_chart。",
+    },
+    {
+        "target": "ui.architecture_frame", "kind": "ui_block", "family": "structure_hierarchy",
+        "label": "弹性分层架构框架图（2–7 层 + 左右贯穿竖栏）",
+        "keywords": {
+            "架构": 8, "分层": 8, "框架图": 8, "技术栈": 7, "系统架构": 8, "中台": 5,
+            "数据层": 6, "应用层": 6, "接入层": 6, "安全合规": 4, "architecture": 8,
+        },
+        "data_shapes": ("layers", "architecture"),
+        "variants": "弹性支持 2–7 层、层内子域分组 groups、左右贯穿竖栏 left_rail/right_rail、层间流向箭头与层头语义图标。",
+        "visual_encoding": "自上而下分层解耦 + 左右贯穿安全/运维保障，单层标蓝精准定位本期改造切入面。",
+        "anti_pattern": "涉及具体物理设备/产线旁路接线示意时，升级为 ui.custom_svg。",
+    },
+    {
+        "target": "ui.org_chart", "kind": "ui_block", "family": "structure_hierarchy",
+        "label": "弹性组织架构图（2–6 执行组 + 虚线协同顾问）",
+        "keywords": {
+            "组织架构": 9, "指挥部": 7, "汇报线": 7, "项目组": 5, "虚线": 6, "治理架构": 7,
+            "分工架构": 6, "编制": 5, "团队结构": 7, "org": 7,
+        },
+        "data_shapes": ("org", "hierarchy"),
+        "variants": "弹性支持顶层决策主体 + 左右 1–2 个虚线审计/监督顾问 + 2–6 个执行工作组卡片（含人数/负责人/图标）。",
+        "visual_encoding": "实线明确上下级拍板权责，虚线隔离独立监督与协同边界。",
+        "anti_pattern": "非人物/部门的议题多维拆解用 ui.tree_diagram 或 ui.mind_map。",
+    },
+    {
+        "target": "ui.mind_map", "kind": "ui_block", "family": "structure_hierarchy",
+        "label": "弹性思维导图（3–8 枝 · 双翼 / 单侧右展）",
+        "keywords": {
+            "思维导图": 9, "脑图": 9, "发散": 6, "议题拆解": 7, "全景梳理": 6, "维度展开": 6,
+            "能力全景": 6, "mindmap": 9, "mind_map": 9, "多维度": 4,
+        },
+        "data_shapes": ("mindmap", "radial", "issue_tree"),
+        "variants": "弹性支持 3–8 条主干枝 + 二级叶节点；支持 variant='balanced'（居中双翼）与 variant='right'（左根向右逻辑树）双变式及节点图标。",
+        "visual_encoding": "中心议题向分支辐射，仅高亮 1–2 条攻坚主干，迅速建立全局认知地图。",
+        "anti_pattern": "严格量化加法拆解优先用 ui.tree_diagram 或 ui.budget_bridge。",
+    },
+    {
+        "target": "ui.tree_diagram", "kind": "ui_block", "family": "structure_hierarchy",
+        "label": "MECE 树状拆解图（上→下 / 左→右）",
+        "keywords": {
+            "树状图": 9, "mece": 8, "指标拆解": 7, "因子拆解": 7, "归因树": 7, "目录树": 6,
+            "分解": 5, "拆解树": 8, "tree": 7,
+        },
+        "data_shapes": ("tree", "hierarchy"),
+        "variants": "支持 direction='top_down'（指标/治理树）与 direction='left_right'（横向议题树）双变式。",
+        "visual_encoding": "树状父子连线保证拆解不重不漏（MECE）。",
+        "anti_pattern": "条件是非判断用 ui.decision_tree；多因素问题溯源用 ui.fishbone_cause。",
+    },
+    {
+        "target": "ui.pyramid_tiers", "kind": "ui_block", "family": "structure_hierarchy",
+        "label": "金字塔层级图（3–6 层分级/成熟度模型）",
+        "keywords": {
+            "金字塔": 9, "分层分级": 7, "客户分层": 7, "成熟度": 7, "梯度": 6, "塔尖": 6,
+            "底座向上": 6, "大中小客": 6, "pyramid": 9,
+        },
+        "data_shapes": ("tiers", "pyramid"),
+        "variants": "弹性支持 3–6 层梯形 + 右侧引线指标与动作卡片。",
+        "visual_encoding": "自下而上宽度收敛直接传达“体量递减、价值密度递增”的分级结构。",
+        "anti_pattern": "表达逐层流失转化率时改用 ui.funnel_flow；表达包含渗透圈层时改用 ui.onion_layers。",
+    },
+    {
+        "target": "ui.onion_layers", "kind": "ui_block", "family": "structure_hierarchy",
+        "label": "同心圆 / 洋葱圈层图（2–5 圈层 · TAM/SAM/SOM）",
+        "keywords": {
+            "同心圆": 9, "洋葱": 9, "圈层": 8, "tam": 8, "sam": 8, "som": 8, "渗透": 6,
+            "核心圈": 7, "外延": 6, "护城河": 6, "生态圈": 6, "范围递进": 6,
+        },
+        "data_shapes": ("concentric", "scope"),
+        "variants": "弹性支持 2–5 层底切同心圆 + 右侧引线指标说明卡。",
+        "visual_encoding": "嵌套包含关系一眼标清全量市场、可触达盘面与一期核心落脚点。",
+        "anti_pattern": "无包含关系的并行能力用 ui.hub_spoke。",
+    },
+    {
+        "target": "ui.hub_spoke", "kind": "ui_block", "family": "structure_hierarchy",
+        "label": "中心核心 + 外围辐射图（2–6 辐射能力 + 图标）",
+        "keywords": {
+            "辐射": 7, "中心化": 6, "中枢": 6, "共享底座": 6, "一对多": 6, "多端协同": 6,
+            "生态赋能": 5, "hub": 7,
+        },
+        "data_shapes": ("hub_spoke",),
+        "variants": "2–6 个外围辐射卡片自适应排布，每个辐射端支持 semantic icon。",
+        "visual_encoding": "顶部中心核向下辐射至外围业务端，凸显复用与统一底座。",
+        "anti_pattern": "存在严格先后顺序用 ui.step_sequence；存在输入→处理→输出转换用 ui.input_platform_output。",
+    },
+    {
+        "target": "ui.input_platform_output", "kind": "ui_block", "family": "structure_hierarchy",
+        "label": "输入 → 共享平台 → 输出三段式",
+        "keywords": {
+            "输入输出": 8, "黑盒": 5, "加工": 5, "数据管道": 6, "生产链路": 7, "采集加工交付": 7,
+            "三段式": 6, "ipo": 7,
+        },
+        "data_shapes": ("ipo", "pipeline"),
+        "variants": "左输入、中多模块处理平台、右交付产物，带原生序列箭头。",
+        "visual_encoding": "三栏强对比清晰隔离原材料、核心引擎能力与最终交付物。",
+        "anti_pattern": "存在多级条件分支用 ui.process_flow。",
+    },
+    # --- 5. Causal, Root Cause, Fork, Decision Tree ---
+    {
+        "target": "ui.fishbone_cause", "kind": "ui_block", "family": "causal_decision",
+        "label": "鱼骨根因分析图（3–8 主骨 · Ishikawa）",
+        "keywords": {
+            "鱼骨": 9, "根因": 8, "溯源": 8, "归因分析": 7, "为什么": 5, "多因一果": 8,
+            "人机料法环": 9, "病灶": 6, "复盘原因": 7, "ishikawa": 9, "fishbone": 9,
+        },
+        "data_shapes": ("root_cause", "fishbone"),
+        "variants": "弹性支持 3–8 根上下斜向主骨汇向右侧鱼头问题指标，首要主因主骨标红凸显。",
+        "visual_encoding": "多维原因汇流至单一核心后果，把散乱的抱怨收束成结构化根因。",
+        "anti_pattern": "已知单一症结、需要对比两条处理方案后果时改用 ui.fork_paths。",
+    },
+    {
+        "target": "ui.fork_paths", "kind": "ui_block", "family": "causal_decision",
+        "label": "因果分岔图（现状 → 症结 → 2–3 条路径对比 → 结果）",
+        "keywords": {
+            "分岔": 8, "两条路": 7, "不处理会怎样": 8, "方案对比": 6, "路径对比": 7,
+            "如果不": 6, "后果": 5, "权衡": 5, "利弊": 5, "二选一": 6, "fork": 8,
+        },
+        "data_shapes": ("alternatives", "cause_effect"),
+        "variants": "支持 2–3 条路径、可选症结虚线框 cause、source/paths 语义图标，红/蓝清晰拉开反面风险与推荐路径。",
+        "visual_encoding": "从同一现状与症结分叉出截然不同的行动与结果，迫使决策者直面不作为代价。",
+        "anti_pattern": "有“假设前提 + 反方质疑拆驳”的测算辩论改用 ui.as_is_to_be；有多级是非条件闸门改用 ui.decision_tree。",
+    },
+    {
+        "target": "ui.decision_tree", "kind": "ui_block", "family": "causal_decision",
+        "label": "是非条件决策树（2–4 层二元闸门）",
+        "keywords": {
+            "决策树": 9, "二叉树": 9, "是非": 7, "闸门": 7, "准入条件": 7, "放行": 6,
+            "熔断": 6, "排障": 6, "如果通过": 6, "分流规则": 7, "decision_tree": 9,
+        },
+        "data_shapes": ("decision_tree", "rules"),
+        "variants": "2–4 层二元判断节点 + 明确“是/否”分支连线 + 放行/熔断结论叶节点（可放右辅 38% 承接左主架构/预算）。",
+        "visual_encoding": "把模糊的口头“看情况”固化为可执行的条件放行与止损熔断开关。",
+        "anti_pattern": "非二元条件的方案多维打分用 ui.decision_matrix。",
+    },
+    # --- 6. Conversion, Overlap, Quadrant, Matrix, Gap Bridge ---
+    {
+        "target": "ui.funnel_flow", "kind": "ui_block", "family": "positioning_conversion",
+        "label": "漏斗转化图（3–8 层比例梯形 + 自动步进转化率）",
+        "keywords": {
+            "漏斗": 9, "转化率": 8, "流失": 7, "折损": 7, "筛选": 6, "清洗": 5, "留存": 6,
+            "端到端转化": 8, "线索": 6, "激活": 5, "funnel": 9,
+        },
+        "data_shapes": ("funnel", "conversion"),
+        "variants": "弹性支持 3–8 层非递增阶段，自动计算每步转化率与端到端总转化率，最大折损层标红定位。",
+        "visual_encoding": "梯形宽度严格正比于真实数值，最陡缩窄处即主要流失瓶颈。",
+        "anti_pattern": "非单调递减的多项独立占比改用 ui.composition_bar 或 chart.marimekko。",
+    },
+    {
+        "target": "ui.venn_overlap", "kind": "ui_block", "family": "positioning_conversion",
+        "label": "交集维恩图（2–3 集合重合定位）",
+        "keywords": {
+            "维恩": 9, "交集": 9, "重合": 8, "叠加": 6, "共同": 5, "多约束": 6, "甜蜜点": 7,
+            "三要素": 6, "venn": 9,
+        },
+        "data_shapes": ("sets", "overlap"),
+        "variants": "支持 2 集合或 3 集合半透明叠加 + 中心高亮落脚点徽章。",
+        "visual_encoding": "多圆重合区直观锁定同时满足多重硬条件的最小切入面。",
+        "anti_pattern": "有严格大小包含关系用 ui.onion_layers。",
+    },
+    {
+        "target": "ui.quadrant_matrix", "kind": "ui_block", "family": "positioning_conversion",
+        "label": "2×2 连续坐标象限图（0–100 真实定位）",
+        "keywords": {
+            "象限": 9, "优先级": 6, "可行性": 6, "投入产出": 7, "速赢": 6, "坐标定位": 7,
+            "波士顿": 5, "四象限": 8, "quadrant": 9,
+        },
+        "data_shapes": ("quadrant", "2d_continuous"),
+        "variants": "按真实 0–100 连续坐标打点，支持气泡大小 size 与 focus_quadrant 重点象限高亮。",
+        "visual_encoding": "连续二维坐标精准暴露项目群的聚集区与离群项。",
+        "anti_pattern": "没有连续打分、只需按离散类别填卡片（如 SWOT / 4×4 风险格网）时改用 ui.value_matrix。",
+    },
+    {
+        "target": "ui.value_matrix", "kind": "ui_block", "family": "positioning_conversion",
+        "label": "弹性战略方格矩阵（2×2 SWOT 至 5×5 任意网格）",
+        "keywords": {
+            "swot": 9, "九宫格": 9, "矩阵": 7, "bcg": 8, "ge矩阵": 8, "风险矩阵": 8,
+            "热力格": 7, "能力矩阵": 7, "方格": 7, "4x4": 8, "3x3": 8, "2x2": 7, "5x5": 8,
+        },
+        "data_shapes": ("matrix", "grid"),
+        "variants": "弹性支持 2×2、2×3、3×3、3×4、4×4、5×5 任意 M×N 离散网格（绝不强压成 2×2），每格支持 tone 高亮与语义图标。",
+        "visual_encoding": "行×列离散交叉格网将定性分类清晰落位，焦点/高危格用色块压出主次。",
+        "anti_pattern": "需逐行核对 5+ 属性列与否决项打分改用 ui.decision_matrix。",
+    },
+    {
+        "target": "ui.bridge_gap", "kind": "ui_block", "family": "positioning_conversion",
+        "label": "差距弥合桥图（现状 → 红标鸿沟 + 2–6 破局杠杆 → 目标）",
+        "keywords": {
+            "差距": 8, "鸿沟": 9, "弥合": 8, "破局": 7, "杠杆": 7, "从现状到目标": 8,
+            "gap": 8, "短板": 6, "跨越": 6,
+        },
+        "data_shapes": ("gap", "bridge"),
+        "variants": "左现状卡 → 中央红标鸿沟 + 上方 2–6 根跨越杠杆卡 → 右目标卡。",
+        "visual_encoding": "用物理桥梁跨越红标断层的视觉隐喻，把抽象的“差距与举措”瞬间具象化。",
+        "anti_pattern": "强调假设前提与反方拆驳的测算论证改用 ui.as_is_to_be；纯数字加减桥改用 ui.budget_bridge。",
+    },
+    # --- 7. Argument, Governance, Status, Cycle, Composition ---
+    {
+        "target": "ui.as_is_to_be", "kind": "ui_block", "family": "argument_governance",
+        "label": "As-Is / To-Be 假设对比与反驳论证图",
+        "keywords": {
+            "as is": 9, "as-is": 9, "to be": 9, "to-be": 9, "假设": 8, "测算": 7, "预期": 6,
+            "如果按建议": 8, "反驳": 8, "质疑": 7, "反方": 8, "对比论证": 8, "改善前后": 7,
+        },
+        "data_shapes": ("before_after", "hypothesis"),
+        "variants": "左现状基线 + 中间干预动作与透明假设前提 + 右测算目标（带增量徽章）+ 底部反方质疑与拆驳兜底条。",
+        "visual_encoding": "强制把隐含假设和反方挑战摊在台面，让测算结论经得起高层追问。",
+        "anti_pattern": "实打实已发生的历史财务增量拆解改用 ui.budget_bridge。",
+    },
+    {
+        "target": "ui.decision_ask", "kind": "ui_block", "family": "argument_governance",
+        "label": "四要件决策与升级协助卡",
+        "keywords": {
+            "拍板": 9, "决策": 8, "审批": 7, "请求": 7, "支持": 6, "升级": 6, "协助": 6,
+            "需确定": 8, "同意": 5, "定夺": 8, "不决影响": 8, "decision_ask": 9,
+        },
+        "data_shapes": ("decision", "ask"),
+        "variants": "严格按书面议论体四要件（选项与推荐 / 不决影响 / 决策方与截止时点）呈现 1–3 项拍板事项 + 下方 0–2 项升级协助条。",
+        "visual_encoding": "删掉客套话，把每个请求的选项、不决后果和死线并排摆上桌面。",
+        "anti_pattern": "方案还没论证清楚时不要直接上决策卡，先用 ui.fork_paths 或 ui.as_is_to_be 展开论证。",
+    },
+    {
+        "target": "ui.status_track", "kind": "ui_block", "family": "argument_governance",
+        "label": "状态轨道（总体受控 + 唯一瓶颈红标 · 横/纵自适应）",
+        "keywords": {
+            "整体受控": 8, "周报": 6, "月报": 6, "进度总览": 7, "盘面": 6, "红绿灯": 7,
+            "健康度": 7, "卡点定位": 6, "status": 6,
+        },
+        "data_shapes": ("status", "portfolio"),
+        "variants": "3–10 个事项自动按 done/active/risk 分组计数；在左辅窄栏（≤560px）自动切竖向盘面锚搭配右主甘特或分岔图。",
+        "visual_encoding": "受控项黑灰退居背景、唯一阻塞项红标加 callout，2 秒交代“总体稳不稳、风险在哪”。",
+        "anti_pattern": "需要看跨月持续条长与延期天数改用 ui.gantt_roadmap。",
+    },
+    {
+        "target": "ui.cycle_loop", "kind": "ui_block", "family": "argument_governance",
+        "label": "循环飞轮图（3–8 阶段顺时针持续演进）",
+        "keywords": {
+            "飞轮": 9, "循环": 8, "pdca": 9, "持续迭代": 8, "正反馈": 8, "回灌": 7, "复盘演进": 7,
+            "闭环机制": 7, "cycle": 8,
+        },
+        "data_shapes": ("cycle", "loop"),
+        "variants": "弹性支持 3–8 阶段顺时针环 + 中心核 + 左右外挂详细说明卡。",
+        "visual_encoding": "环形连线天然表达首尾相接、持续正反馈的机制。",
+        "anti_pattern": "有明确起点终点的一次性项目改用 ui.step_sequence 或 ui.chevron_flow。",
+    },
+    {
+        "target": "ui.composition_bar", "kind": "ui_block", "family": "quant_compare",
+        "label": "构成比例条（严格加总校验 · 横/纵自适应）",
+        "keywords": {
+            "构成": 7, "占比": 7, "比例": 6, "占大头": 7, "结构": 5, "盘子": 6, "份额": 6,
+            "全局分量": 7, "composition": 8,
+        },
+        "data_shapes": ("parts_of_whole", "proportion"),
+        "variants": "严格校验分项之和等于 total；在左辅窄栏自动切竖向全局定位条，与右主因果/方案解剖组成“整体与局部”双拓扑页。",
+        "visual_encoding": "单条 100% 长度切分，仅 1 项主要矛盾着色，比饼图更易读占比差。",
+        "anti_pattern": "需要同时看“地区×产品”二维面积占比改用 ui.ft_chart (chart.marimekko)；有正负增减过程改用 ui.budget_bridge。",
+    },
+    {
+        "target": "ui.budget_bridge", "kind": "ui_block", "family": "quant_compare",
+        "label": "预算/利润瀑布桥（think-cell 堆叠瀑布 + 括号 + 净差额）",
+        "keywords": {
+            "瀑布": 9, "预算": 7, "增减": 8, "期初": 7, "期末": 7, "净节省": 8, "利润桥": 9,
+            "成本桥": 9, "变动拆解": 8, "立项金额": 6, "waterfall": 9, "bridge": 6,
+        },
+        "data_shapes": ("waterfall", "delta_bridge"),
+        "variants": "支持 stacked segments（首尾堆叠构成）、brackets 跨列括弧、comparisons 多级净差额与 Excel/CSV `refresh` 动态刷数。",
+        "visual_encoding": "正负阶梯直观拆解从起点到终点的每一笔真实增减贡献。",
+        "anti_pattern": "只有静态单期构成无增减变动时改用 ui.composition_bar。",
+    },
+    # --- 8. High-Value FT Visual Vocabulary 68 Quantitative Charts (via ui.ft_chart) ---
+    {
+        "target": "ui.ft_chart", "ft_asset": "chart.marimekko", "kind": "ft_chart", "family": "quant_compare",
+        "label": "FT 马赛克梅克图（chart.marimekko · 双维体量×结构占比）",
+        "keywords": {
+            "马赛克": 11, "梅克": 11, "marimekko": 12, "双维占比": 14, "双维": 10, "大区产品": 10,
+            "体量": 7, "产品结构": 8, "体量与结构": 10, "市场份额结构": 10, "毛利结构": 8, "地区产品": 8,
+        },
+        "data_shapes": ("two_dim_share", "marimekko", "parts_of_whole"),
+        "variants": "列宽编码大类体量（自动标顶合计与宽度%）、列内高度编码细分构成；支持 diff/bracket 标注与 highlight_categories。",
+        "visual_encoding": "用矩形面积同时呈现“谁盘子大”和“内部怎么构成”，咨询公司最经典双维分析图。",
+        "anti_pattern": "只有单一维度占比时用 ui.composition_bar 或 chart.bar。",
+    },
+    {
+        "target": "ui.ft_chart", "ft_asset": "chart.stacked-column-bar", "kind": "ft_chart", "family": "quant_compare",
+        "label": "FT 堆叠柱状图 + think-cell 复合增长/括号/公式条（chart.stacked-column-bar）",
+        "keywords": {
+            "堆叠": 8, "cagr": 9, "复合增长": 9, "多年构成": 8, "逐年收入": 7, "同比": 5,
+            "总量与结构": 8, "柱图": 5, "年度趋势": 6, "公式": 5,
+        },
+        "data_shapes": ("time_series", "stacked_categories", "magnitude"),
+        "variants": "全套 think-cell 增强：show_totals + show_values + legend_position='top'/'direct' + cagr/diff/bracket 标注 + target/average 参考线 + formulas 统计公式条。",
+        "visual_encoding": "柱高看总量跃迁（配 CAGR 箭头）、段高看结构演进（配行内直标与底部公式条）。",
+        "anti_pattern": "超过 6 个系列会导致色块碎片化，应合并长尾为“其他”或改用 chart.small-multiples。",
+    },
+    {
+        "target": "ui.ft_chart", "ft_asset": "chart.scatterplot", "kind": "ft_chart", "family": "quant_compare",
+        "label": "FT 散点回归图 + OLS 趋势线与 R²（chart.scatterplot）",
+        "keywords": {
+            "散点": 9, "相关": 8, "回归": 9, "趋势线": 8, "r2": 8, "相关性": 8, "线性关系": 8,
+            "双变量": 7, "离群": 7, "正相关": 8, "负相关": 8, "scatter": 9,
+        },
+        "data_shapes": ("correlation", "xy_scatter"),
+        "variants": "原生支持 point_labels、reference_lines: [{type: 'linear_trend', show_equation: true}]（自动计算 OLS y=ax+b 与 R²）及 formulas（r_squared/mean）。",
+        "visual_encoding": "X/Y 双连续数值直接验证变量间因果假设与回归拟合度，离群异常点无处遁形。",
+        "anti_pattern": "需增加第三个气泡面积维度时改用 chart.bubble；定性优先级评估改用 ui.quadrant_matrix。",
+    },
+    {
+        "target": "ui.ft_chart", "ft_asset": "chart.slope", "kind": "ft_chart", "family": "quant_compare",
+        "label": "FT 坡度变化图（chart.slope · 两期排名与幅度对比）",
+        "keywords": {
+            "坡度": 9, "两期对比": 9, "前后变化": 8, "去年今年": 7, "跃迁": 7, "排名变化": 7,
+            "升降": 6, "slope": 9, "q1到q4": 6,
+        },
+        "data_shapes": ("two_period", "ranking_change"),
+        "variants": "左右两轴直连多主体起止点，斜率直观暴露谁冲得最快、谁掉队最狠，支持 highlight_categories。",
+        "visual_encoding": "用连线斜率和交叉直接编码“变化速度”与“位次反超”，比分组柱图直观 3 倍。",
+        "anti_pattern": "超过 2 个时间点改用 chart.line 或 chart.bump（排名图）。",
+    },
+    {
+        "target": "ui.ft_chart", "ft_asset": "chart.diverging-bar", "kind": "ft_chart", "family": "quant_compare",
+        "label": "FT 正负偏差条形图（chart.diverging-bar · 超支/结余/盈亏偏差）",
+        "keywords": {
+            "偏差": 9, "正负": 8, "超支": 8, "结余": 7, "盈亏": 7, "净增减": 7, "达成差": 8,
+            "满意度": 7, "nps": 8, "蝴蝶图": 8, "diverging": 9,
+        },
+        "data_shapes": ("deviation", "positive_negative"),
+        "variants": "零轴居中，正向与负向双向延展，配合 highlight_categories 聚焦最大偏离项。",
+        "visual_encoding": "双向延展瞬间分离“正贡献/达标项”与“拖后腿/超支项”。",
+        "anti_pattern": "全部为正数排名时改用 chart.lollipop 或 chart.bar。",
+    },
+    {
+        "target": "ui.ft_chart", "ft_asset": "chart.bullet", "kind": "ft_chart", "family": "quant_compare",
+        "label": "FT 子弹达标图（chart.bullet · 实际值 vs 目标线与优中差区间）",
+        "keywords": {
+            "子弹图": 9, "达标": 8, "目标达成": 9, "kpi达成": 9, "完成率": 7, "考核": 6,
+            "预算执行": 7, "bullet": 9, "目标线": 7,
+        },
+        "data_shapes": ("target_vs_actual", "kpi_progress"),
+        "variants": "内置目标竖线、实际实心条与背景定性区间（差/中/优），一页浓缩多条业务线考核实况。",
+        "visual_encoding": "比传统仪表盘省 70% 空间，一眼对比各团队距硬目标的缺口。",
+        "anti_pattern": "只需要 3 个单值大字摘要时直接用 ui.kpi_strip（自带 progress + target_mark）。",
+    },
+    {
+        "target": "ui.ft_chart", "ft_asset": "chart.sankey", "kind": "ft_chart", "family": "quant_compare",
+        "label": "FT 桑基流量守恒图（chart.sankey · 资金/流量/客群多级流向）",
+        "keywords": {
+            "桑基": 10, "流向": 8, "去向": 7, "资金流": 8, "流量分发": 8, "渠道归因": 7,
+            "转化路径": 6, "守恒": 7, "sankey": 10,
+        },
+        "data_shapes": ("flow_quant", "sankey"),
+        "variants": "流带宽度严格按数值守恒渲染，自带节点与流带数值标签，拒绝循环与不守恒假数。",
+        "visual_encoding": "多对多带权流向，清晰呈现资金/流量/人员从来源到去向的分流与汇集。",
+        "anti_pattern": "单链条单调递减筛选用 ui.funnel_flow；无数值权重的流程用 ui.process_flow。",
+    },
+    {
+        "target": "ui.ft_chart", "ft_asset": "chart.lollipop", "kind": "ft_chart", "family": "quant_compare",
+        "label": "FT 棒棒糖排序图（chart.lollipop · 清爽长名单排名对比）",
+        "keywords": {
+            "排名": 8, "排行": 8, "top": 7, "倒数": 7, "大区对比": 7, "门店排名": 8,
+            "长名单": 7, "棒棒糖": 9, "lollipop": 9, "排序": 7,
+        },
+        "data_shapes": ("ranking", "categories"),
+        "variants": "细茎 + 圆点消除粗条墨水感，支持 highlight_categories 高亮首位/末位异常与 average/target 参考线。",
+        "visual_encoding": "高数据-墨水比，非常适合 6–15 项排名对比而不显沉重。",
+        "anti_pattern": "需要对比两期排名跃迁时用 chart.slope 或 chart.bump。",
+    },
+    {
+        "target": "ui.ft_chart", "ft_asset": "chart.line", "kind": "ft_chart", "family": "quant_compare",
+        "label": "FT 多系列趋势折线图（chart.line · 行内直标 + 目标参考线）",
+        "keywords": {
+            "折线": 8, "趋势": 7, "月度走势": 8, "连续变化": 8, "波动": 7, "增长曲线": 8,
+            "同比曲线": 7, "line": 7, "走势": 7,
+        },
+        "data_shapes": ("time_series", "trend"),
+        "variants": "推荐 legend_position='direct'（末端行内直标消除来回扫图例）、reference_lines（target/average/linear_trend）与 formulas。",
+        "visual_encoding": "连续斜率直觉传达增速拐点、周期性与背离。",
+        "anti_pattern": "仅有 2 个时间点改用 chart.slope；强调整体与分项构成演化改用 chart.stacked-column-bar 或 chart.area。",
+    },
+    {
+        "target": "ui.ft_chart", "ft_asset": "chart.boxplot", "kind": "ft_chart", "family": "quant_compare",
+        "label": "FT 箱线分布图（chart.boxplot · 中位数/四分位/离群波动）",
+        "keywords": {
+            "分布": 8, "离散": 8, "箱线": 9, "中位数": 8, "分位": 8, "方差": 7, "稳定性": 7,
+            "耗时分布": 8, "极值": 7, "boxplot": 9, "histogram": 7,
+        },
+        "data_shapes": ("distribution", "spread"),
+        "variants": "并排展示多组数据的中位数、IQR 四分位箱与极值须线（单组频率分布可选 chart.histogram 或 chart.dot-plot）。",
+        "visual_encoding": "揭露“均值看起来没问题、但长尾极值已爆表”的真实分布真相。",
+        "anti_pattern": "只需要看单一均值汇总时用 chart.lollipop / chart.bar。",
+    },
+    {
+        "target": "ui.kpi_strip", "kind": "ui_block", "family": "argument_governance",
+        "label": "可视化 KPI 指标卡（1–6 卡 · 图标 + sparkline 走势 + progress 进度条）",
+        "keywords": {
+            "核心指标": 8, "总览数字": 8, "kpi": 8, "大字指标": 8, "快照": 7, "三个数": 7,
+            "关键结果": 6, "达成概览": 6,
+        },
+        "data_shapes": ("kpi_snapshot",),
+        "variants": "1–5 卡单行、6 卡自动 3×2 网格；每卡强烈建议配 semantic icon + sparkline 迷你走势或 progress/target_mark 进度条，拒绝纯文字卡片！",
+        "visual_encoding": "大号数字 + 方向性 delta + 迷你图形，1 秒传递核心盘面健康度。",
+        "anti_pattern": "指标彼此构成 100% 整体时用 ui.composition_bar；指标间是加减演进用 ui.budget_bridge。",
+    },
+    {
+        "target": "ui.evidence_table", "kind": "ui_block", "family": "argument_governance",
+        "label": "证据明细表（仅用于逐项精确查阅核算）",
+        "keywords": {
+            "明细": 7, "台账": 7, "清单": 6, "单价": 7, "人天": 7, "核算表": 8, "对照表": 6,
+            "逐行核对": 8, "table": 6,
+        },
+        "data_shapes": ("lookup_table",),
+        "variants": "仅在听众必须精确查阅明细数字/属性时使用，建议与主图示/瀑布图搭配而非单独铺满整页。",
+        "visual_encoding": "对齐列宽 + 轻斑马纹 + 仅高亮汇总行/异常格。",
+        "anti_pattern": "如果本页重点是趋势、占比、流程、因果或排名，严禁用纯表格替代图示或图表！",
+    },
+]
+
+_DIM_RE = re.compile(r"(\d+)\s*[列阶期步]\s*[×xX*]?\s*(\d+)\s*[行道层组]?")
+_MAT_RE = re.compile(r"(\d+)\s*[×xX*]\s*(\d+)")
+_STEPS_RE = re.compile(r"(\d+)\s*(?:个)?(?:步骤|步|阶段|环节)")
+
+
+def _detect_dimensions_and_variants(intent: str) -> dict:
+    """Detect explicit grid/step/lane dimensions from intent so the engine recommends elastic variants instead of truncation."""
+    text = str(intent or "")
+    hints: list[str] = []
+    detected: dict = {}
+
+    m_sw = _DIM_RE.search(text)
+    if m_sw:
+        c, r = int(m_sw.group(1)), int(m_sw.group(2))
+        detected["cols"], detected["rows"] = c, r
+        if any(k in text for k in ("泳道", "跨部门", "交接", "流转", "swimlane")):
+            if c <= 8 and r <= 7:
+                orient = "vertical" if (r <= 3 and c >= 6 and c >= r + 3) else "horizontal"
+                hints.append(
+                    f"检测到 {c} 列(阶段) × {r} 行(泳道)：`ui.swimlane_flow` 原生支持 2..8 阶段 × 2..7 泳道，请直接按 {c}×{r} 完整绘制（orientation='{orient}'），严禁擅自简化成 3×3！"
+                )
+            else:
+                hints.append(
+                    f"检测到 {c}×{r} 超密泳道（超过单页 9pt 可读物理极限 8×7）：请拆分为 2 页（第 1 页总览 + 第 2 页关键阶段展开）或用 `ui.custom_svg` 分区，严禁静默删减行/列！"
+                )
+
+    m_mat = _MAT_RE.search(text)
+    if m_mat and "cols" not in detected:
+        a, b = int(m_mat.group(1)), int(m_mat.group(2))
+        detected["grid_rows"], detected["grid_cols"] = a, b
+        if any(k in text for k in ("矩阵", "热力", "九宫", "格", "matrix", "swot")):
+            if 2 <= a <= 5 and 2 <= b <= 5:
+                hints.append(f"检测到 {a}×{b} 离散矩阵：`ui.value_matrix` 原生支持 2..5 行 × 2..5 列任意网格，请直接按 {a}×{b} 绘制。")
+            else:
+                hints.append(f"检测到 {a}×{b} 超大矩阵：请用 `ui.ft_chart` (chart.heatmap) 呈现高维热力密度，或拆页聚焦关键象限。")
+
+    m_st = _STEPS_RE.search(text)
+    if m_st and not ("cols" in detected and any(k in text for k in ("泳道", "swimlane"))):
+        n = int(m_st.group(1))
+        detected["step_count"] = n
+        if 6 <= n <= 10:
+            hints.append(f"检测到 {n} 个步骤/阶段：`ui.step_sequence`（variant='serpentine'）与 `ui.chevron_flow`（7–8 阶段自动双行）均原生支持，无需硬砍成 3–4 步。")
+        elif n > 10:
+            hints.append(f"检测到 {n} 步超长链路：建议按里程碑合并为 2 页分期步序图，并在每页顶部交代所处全局段。")
+
+    return {"detected": detected, "variant_hints": hints}
+
+
+def _suggest_icons(intent: str, limit: int = 5) -> list[dict]:
+    """Match up to `limit` verified semantic icons directly from the slide intent."""
+    low = str(intent or "").casefold()
+    scored = []
+    for skey, meta in SEMANTIC_ICONS.items():
+        score = 0
+        matched_tags = []
+        for tag in meta["tags"]:
+            t = tag.casefold()
+            if t in low:
+                score += len(t) * 2 + (3 if len(t) >= 2 else 0)
+                matched_tags.append(tag)
+        if score > 0:
+            scored.append((score, skey, meta["label_cn"], matched_tags[:3]))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return [{"name": k, "label_cn": lbl, "matched": tags} for _, k, lbl, tags in scored[:limit]]
+
+
+def _starter_skeleton(rule: dict) -> dict:
+    target = rule["target"]
+    if target == "ui.ft_chart":
+        asset = rule["ft_asset"]
+        from presentation_chart_assets import describe_chart_asset
+        desc = describe_chart_asset(asset)
+        ex = copy.deepcopy(desc.get("example") or {})
+        return {
+            "id": "main-chart",
+            "block": "ft_chart",
+            "asset": asset,
+            "data": ex.get("data", {}),
+            "options": {
+                **ex.get("options", {}),
+                "legend_position": "top",
+                "show_values": True,
+                "highlight_categories": [],
+            },
+        }
+    clean = target.removeprefix("ui.")
+    entry = UI_BLOCKS.get(clean)
+    if entry and isinstance(entry.get("example"), dict):
+        return copy.deepcopy(entry["example"])
+    return {"id": "main-vis", "block": clean}
+
+
+def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | None = None, top_k: int = 4) -> dict:
+    """Translate an abstract reporting idea into concrete topology/chart/custom_svg recommendations + variants + icons."""
+    if not isinstance(intent, str) or not intent.strip():
+        raise ValueError("route requires a nonempty --intent describing what this slide needs to prove or explain")
+    low = intent.casefold()
+    shape = (data_shape or "").strip().lower()
+    used_clean = [u.strip().removeprefix("ui.") for u in (used_blocks or []) if u and u.strip()]
+    prev_block = used_clean[-1] if used_clean else None
+    used_counts: dict[str, int] = {}
+    for u in used_clean:
+        used_counts[u] = used_counts.get(u, 0) + 1
+
+    dim_info = _detect_dimensions_and_variants(intent)
+    suggested_icons = _suggest_icons(intent, limit=5)
+
+    scored = []
+    for rule in ROUTING_RULES:
+        score = 0.0
+        matched_kw = []
+        for kw, wt in rule["keywords"].items():
+            if kw.casefold() in low:
+                score += wt
+                matched_kw.append(kw)
+        if shape and shape in rule.get("data_shapes", ()):
+            score += 9.0
+            matched_kw.append(f"shape:{shape}")
+
+        # Boost elastic match when explicit dimensions match this rule
+        det = dim_info["detected"]
+        if det.get("cols") and det.get("rows") and rule["target"] == "ui.swimlane_flow":
+            if any(k in low for k in ("泳道", "部门", "角色", "流转", "交接")):
+                score += 6.0
+        if det.get("grid_rows") and det.get("grid_cols") and rule["target"] == "ui.value_matrix":
+            if any(k in low for k in ("矩阵", "格", "热力", "swot")):
+                score += 6.0
+        if det.get("step_count") and rule["target"] == "ui.step_sequence":
+            score += 5.0
+
+        # Anti-monotony deck rhythm penalty
+        rule_key = rule.get("ft_asset") or rule["target"].removeprefix("ui.")
+        base_key = rule["target"].removeprefix("ui.")
+        rep_penalty = 0.0
+        rep_note = None
+        if prev_block and (prev_block == rule_key or (rule["kind"] == "ui_block" and prev_block == base_key)):
+            rep_penalty += 5.5
+            rep_note = f"上一页刚用过 {prev_block}，为避免视觉疲劳已降低权重"
+        cnt = used_counts.get(rule_key, 0) + (used_counts.get(base_key, 0) if rule["kind"] == "ui_block" and rule_key != base_key else 0)
+        if cnt >= 2:
+            rep_penalty += 3.0 * cnt
+            rep_note = f"本套汇报已使用 {cnt} 次 {rule_key}，建议换用互补形态"
+
+        final_score = score - rep_penalty
+        scored.append((final_score, score, rule, matched_kw, rep_note))
+
+    scored.sort(key=lambda x: (-x[0], -x[1], x[2]["target"]))
+
+    # If zero keywords matched, provide balanced structural fallback (never silently fall back to plain table!)
+    if scored[0][1] <= 0:
+        fallback_order = ["ui.fork_paths", "ui.step_sequence", "ui.house_pillars", "ui.custom_svg"]
+        picks = [item for item in scored if item[2]["target"] in fallback_order][:top_k]
+    else:
+        picks = scored[:max(1, min(top_k, len(scored)))]
+
+    def _format_pick(entry, include_skeleton: bool) -> dict:
+        fscore, raw_score, rule, mkw, rnote = entry
+        clean = rule["target"].removeprefix("ui.")
+        sem = BLOCK_SEMANTICS.get(clean, {})
+        out = {
+            "target": rule["target"],
+            "ft_asset": rule.get("ft_asset"),
+            "family": rule["family"],
+            "label": rule["label"],
+            "score": round(fscore, 1),
+            "matched_signals": mkw,
+            "visual_encoding": rule["visual_encoding"],
+            "elastic_variants": rule["variants"],
+            "focus_cue": sem.get("focus_cue", "仅高亮 1–2 处主要矛盾节点，其余 80% 保持黑灰白"),
+            "pair_with": sem.get("pair_with", []),
+            "anti_pattern": rule["anti_pattern"],
+        }
+        if rnote:
+            out["diversity_warning"] = rnote
+        if include_skeleton:
+            out["starter_skeleton"] = _starter_skeleton(rule)
+        return out
+
+    primary = _format_pick(picks[0], include_skeleton=True)
+    alternatives = [_format_pick(p, include_skeleton=False) for p in picks[1:]]
+
+    deck_diversity = None
+    if used_clean:
+        distinct = len(set(used_clean))
+        if len(used_clean) >= 3 and distinct <= 2:
+            deck_diversity = (
+                f"当前已用 {len(used_clean)} 页仅出现 {distinct} 种视觉形态 ({', '.join(sorted(set(used_clean)))})，"
+                f"存在模板单调轮换风险；本页优先切入 `{primary['target']}`" + (f" ({primary['ft_asset']})" if primary.get("ft_asset") else "")
+            )
+
+    return {
+        "intent": intent,
+        "data_shape": shape or "auto",
+        "abstract_to_visual_steps": [
+            "1. 剥壳定逻辑：识别论据关系（定量对比 / 跨部流转 / 排期依赖 / 层级架构 / 因果闸门 / 空间隐喻）",
+            "2. 拒绝阉割维数：先用参数化弹性变式（如 6×5 泳道、S 形 8 步、4×4 矩阵、纵横切换），超 9pt 极限再拆页或升 ui.custom_svg",
+            "3. 文本四化去墙：数字进图/进 sparkline、角色系统贴语义图标（<icon/> 或 icon 字段）、连词变箭头、重点仅亮 1–2 处",
+            "4. 全 Deck 节奏：相邻两页不重复同一视觉形态，单一内容积木占比 ≤35%",
+        ],
+        "dimension_analysis": dim_info,
+        "suggested_icons": suggested_icons,
+        "primary_recommendation": primary,
+        "alternatives": alternatives,
+        "deck_diversity_advice": deck_diversity,
+    }

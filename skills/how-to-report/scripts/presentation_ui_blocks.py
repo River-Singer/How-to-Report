@@ -46,9 +46,9 @@ CONTACT_SHEETS = {
     },
     "architecture": {
         "id": "sheet-04-architecture-review",
-        "title": "04 · 系统架构、辐射、组织与思维导图（6 项）",
+        "title": "04 · 系统架构、辐射、组织、导图与手画 SVG（7 项）",
         "path": "assets/design-system/contact-sheets/04-architecture-review-blocks.png",
-        "blocks": ["architecture_frame", "hub_spoke", "input_platform_output", "annotated_figure", "org_chart", "mind_map"],
+        "blocks": ["architecture_frame", "hub_spoke", "input_platform_output", "annotated_figure", "org_chart", "mind_map", "custom_svg"],
     },
     "diagram": {
         "id": "sheet-05-argument-diagrams",
@@ -90,6 +90,12 @@ FT_CHART_SHEETS = {
         "path": "assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png",
         "categories": ["part-to-whole", "flow", "spatial"],
     },
+}
+
+ICON_CONTACT_SHEET = {
+    "id": "sheet-11-semantic-icons",
+    "title": "11 · 74 个常用语义矢量图标速查（8 大场景 · 原生可编辑路径）",
+    "path": "assets/design-system/contact-sheets/11-semantic-icons-gallery.png",
 }
 
 # 23 static template designs superseded by superior parameterized native diagrams or 68 FT charts.
@@ -278,6 +284,79 @@ def _b_source_footer(bid, spec, tokens):
     return left
 
 
+def _icon_leaf(node_id, icon_name, tokens, *, size=22.0, color="secondary", badge_fill=None, badge_rx=6.0, badge_pad=5.0):
+    from presentation_icons import render_icon_standalone_svg
+    ic_hex = _resolve_hex(color, tokens)
+    bf_hex = _resolve_hex(badge_fill, tokens) if badge_fill else None
+    svg, w, h = render_icon_standalone_svg(
+        icon_name, size=size, color=ic_hex, badge_fill=bf_hex, badge_rx=badge_rx, badge_pad=badge_pad,
+    )
+    return {
+        "id": node_id, "type": "leaf", "width": w, "height": h,
+        "element": {"type": "canvas_svg", "svg": svg, "fallback": "reject", "min_text_pt": 9.0, "alt": f"icon:{icon_name}"},
+    }
+
+
+def _kpi_micro_visual_leaf(node_id, item, accent_color, tokens):
+    """Build a crisp native-editable micro-sparkline or target progress gauge inside a KPI card."""
+    acc_hex = _resolve_hex(accent_color, tokens)
+    muted_hex = _resolve_hex("muted", tokens)
+    border_hex = _resolve_hex("border", tokens)
+    from presentation_ui_diagrams import _tint
+    soft_hex = _tint(acc_hex, 0.86)
+
+    if isinstance(item.get("sparkline"), list) and len(item["sparkline"]) >= 3:
+        vals = [float(v) for v in item["sparkline"][:12]]
+        lo, hi = min(vals), max(vals)
+        span = (hi - lo) if hi > lo else 1.0
+        w, h = 210.0, 34.0
+        pad_x, pad_y = 6.0, 5.0
+        step = (w - pad_x * 2) / (len(vals) - 1)
+        pts = [(pad_x + i * step, h - pad_y - ((v - lo) / span) * (h - pad_y * 2)) for i, v in enumerate(vals)]
+        line_pts = " ".join(f"{x:.1f},{y:.1f}" for x, y in pts)
+        area_pts = f"{pts[0][0]:.1f},{h - pad_y:.1f} " + line_pts + f" {pts[-1][0]:.1f},{h - pad_y:.1f}"
+        lx, ly = pts[-1]
+        svg = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:g} {h:g}" width="{w:g}" height="{h:g}">'
+            f'<polygon points="{area_pts}" fill="{soft_hex}"/>'
+            f'<polyline points="{line_pts}" fill="none" stroke="{acc_hex}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
+            f'<circle cx="{lx:.1f}" cy="{ly:.1f}" r="3.6" fill="{acc_hex}"/>'
+            f'</svg>'
+        )
+        return {
+            "id": node_id, "type": "leaf", "height": 34.0,
+            "element": {"type": "canvas_svg", "svg": svg, "fallback": "reject", "min_text_pt": 9.0, "alt": "kpi-sparkline"},
+        }
+
+    prog_raw = item.get("progress")
+    if isinstance(prog_raw, (int, float)) and not isinstance(prog_raw, bool):
+        frac = float(prog_raw) / 100.0 if float(prog_raw) > 1.0 else float(prog_raw)
+        frac = max(0.0, min(1.0, frac))
+        t_raw = item.get("target_mark")
+        t_frac = None
+        if isinstance(t_raw, (int, float)) and not isinstance(t_raw, bool):
+            t_frac = max(0.0, min(1.0, float(t_raw) / 100.0 if float(t_raw) > 1.0 else float(t_raw)))
+        w, h = 210.0, 26.0
+        bar_w, bar_h, by = 154.0, 10.0, 8.0
+        fill_w = max(2.0, bar_w * frac)
+        parts = [
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:g} {h:g}" width="{w:g}" height="{h:g}">',
+            f'<rect x="0" y="{by:g}" width="{bar_w:g}" height="{bar_h:g}" rx="5" fill="{border_hex}"/>',
+            f'<rect x="0" y="{by:g}" width="{fill_w:.1f}" height="{bar_h:g}" rx="5" fill="{acc_hex}"/>',
+        ]
+        if t_frac is not None:
+            tx = bar_w * t_frac
+            parts.append(f'<line x1="{tx:.1f}" y1="{by - 3:.1f}" x2="{tx:.1f}" y2="{by + bar_h + 3:.1f}" stroke="{muted_hex}" stroke-width="2"/>')
+        pct_str = f"{frac * 100:.0f}%"
+        parts.append(f'<text x="{bar_w + 8:.1f}" y="{by + bar_h - 0.5:.1f}" font-family="Arial, Microsoft YaHei" font-size="13" font-weight="700" fill="{acc_hex}">{pct_str}</text>')
+        parts.append("</svg>")
+        return {
+            "id": node_id, "type": "leaf", "height": 26.0,
+            "element": {"type": "canvas_svg", "svg": "".join(parts), "fallback": "reject", "min_text_pt": 9.0, "alt": "kpi-progress"},
+        }
+    return None
+
+
 def _b_callout_banner(bid, spec, tokens):
     children = []
     if spec.get("label"):
@@ -290,19 +369,22 @@ def _b_callout_banner(bid, spec, tokens):
         highlight=spec.get("highlight"),
         highlight_color=spec.get("accent_color", "secondary"),
     ))
-    return _col(
-        bid, children, gap=6,
-        padding=spec.get("padding", [20, 14, 18, 14]),
-        surface={
-            "fill": spec.get("fill", "accentSurface"),
-            "accent": {
-                "kind": spec.get("accent_kind", "rail"),
-                "color": spec.get("accent_color", "secondary"),
-                "thickness": spec.get("accent_thickness", 4),
-                "gap": 12,
-            },
+    surface = {
+        "fill": spec.get("fill", "accentSurface"),
+        "accent": {
+            "kind": spec.get("accent_kind", "rail"),
+            "color": spec.get("accent_color", "secondary"),
+            "thickness": spec.get("accent_thickness", 4),
+            "gap": 12,
         },
-    )
+    }
+    if spec.get("icon"):
+        ic = _icon_leaf(f"{bid}--ic", spec["icon"], tokens, size=22.0,
+                        color=spec.get("accent_color", "secondary"), badge_fill="surface", badge_rx=14.0, badge_pad=5.0)
+        text_col = _col(f"{bid}--txt", children, gap=4, grow=1, basis=0)
+        return {"id": bid, "type": "row", "gap": 12, "align": "center",
+                "padding": spec.get("padding", [18, 12, 18, 12]), "surface": surface, "children": [ic, text_col]}
+    return _col(bid, children, gap=6, padding=spec.get("padding", [20, 14, 18, 14]), surface=surface)
 
 
 def _b_badge_row(bid, spec, tokens):
@@ -359,8 +441,8 @@ def _b_badge_row(bid, spec, tokens):
 
 def _b_kpi_strip(bid, spec, tokens):
     items = spec.get("items")
-    if not isinstance(items, list) or not 1 <= len(items) <= 5:
-        raise TemplateInputError(f"{bid}: kpi_strip.items requires 1..5 metric cards")
+    if not isinstance(items, list) or not 1 <= len(items) <= 6:
+        raise TemplateInputError(f"{bid}: kpi_strip.items requires 1..6 metric cards")
     from presentation_palette import contrast_ratio
     card_fill = spec.get("card_fill", "accentSurface")
     card_bg_hex = _resolve_hex(card_fill, tokens)
@@ -379,11 +461,22 @@ def _b_kpi_strip(bid, spec, tokens):
             display = [val, unit] if unit else val
         else:
             display = f"{val}{unit}"
+        lbl_leaf = _text_leaf(f"{bid}--k{idx+1}-label", item["label"], role="labelStrong", style={"color": "muted"})
+        if item.get("icon"):
+            ic_leaf = _icon_leaf(f"{bid}--k{idx+1}-ic", item["icon"], tokens, size=18.0,
+                                 color=rule_color, badge_fill="surface", badge_rx=6.0, badge_pad=4.0)
+            hdr_node = {"id": f"{bid}--k{idx+1}-hdr", "type": "row", "gap": 8, "align": "center",
+                        "children": [ic_leaf, {**lbl_leaf, "grow": 1, "basis": 0}]}
+        else:
+            hdr_node = lbl_leaf
         parts = [
-            _text_leaf(f"{bid}--k{idx+1}-label", item["label"], role="labelStrong", style={"color": "muted"}),
+            hdr_node,
             _text_leaf(f"{bid}--k{idx+1}-val", display, role=spec.get("value_role", "metricCompact"),
-                       style={"color": val_color, "weight": 700, "font_size": spec.get("value_size", 32)}),
+                       style={"color": val_color, "weight": 700, "font_size": spec.get("value_size", 30 if len(items) == 6 else 32)}),
         ]
+        micro = _kpi_micro_visual_leaf(f"{bid}--k{idx+1}-vis", item, rule_color, tokens)
+        if micro is not None:
+            parts.append(micro)
         if item.get("delta"):
             delta_color = item.get("delta_color") or ("secondary" if is_focal else "muted")
             d_hex = _resolve_hex(delta_color, tokens)
@@ -395,11 +488,12 @@ def _b_kpi_strip(bid, spec, tokens):
             parts.append(_text_leaf(f"{bid}--k{idx+1}-note", item["note"], role="caption", style={"color": "muted"}))
         cards.append(_col(
             f"{bid}--k{idx+1}", parts, gap=6,
-            padding=[14, 16, 14, 14],
+            padding=[14, 14, 14, 12],
             surface={"fill": card_fill,
                      "accent": {"kind": "rule", "color": rule_color, "thickness": 3 if not is_focal else 4, "gap": 10}},
         ))
-    grid = _grid(f"{bid}--cards", cards, [1] * len(cards), column_gap=spec.get("column_gap", 18), row_gap=14)
+    cols = 3 if len(cards) == 6 else len(cards)
+    grid = _grid(f"{bid}--cards", cards, [1] * cols, column_gap=spec.get("column_gap", 18), row_gap=14)
     if spec.get("heading"):
         return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), grid], gap=12)
     grid["id"] = bid
@@ -807,7 +901,13 @@ def _b_hub_spoke(bid, spec, tokens):
     spoke_cards = []
     for idx, sp in enumerate(spokes, 1):
         accent = palette[idx % len(palette)]
-        parts = [_text_leaf(f"{bid}--sp{idx}-t", sp["title"], role="bodyStrong", style={"color": "primary"})]
+        t_leaf = _text_leaf(f"{bid}--sp{idx}-t", sp["title"], role="bodyStrong", style={"color": "primary"})
+        if sp.get("icon"):
+            ic = _icon_leaf(f"{bid}--sp{idx}-ic", sp["icon"], tokens, size=18.0, color=accent, badge_fill="accentSurface", badge_rx=6.0, badge_pad=4.0)
+            hdr = {"id": f"{bid}--sp{idx}-hdr", "type": "row", "gap": 8, "align": "center", "children": [ic, {**t_leaf, "grow": 1, "basis": 0}]}
+        else:
+            hdr = t_leaf
+        parts = [hdr]
         if sp.get("detail"):
             parts.append(_text_leaf(f"{bid}--sp{idx}-d", sp["detail"], role="body", style={"color": "muted"}))
         spoke_cards.append(_col(
@@ -957,21 +1057,76 @@ def _b_ft_chart(bid, spec, tokens):
     return leaf
 
 
+def _b_custom_svg(bid, spec, tokens):
+    """First-class hand-drawn native-editable SVG block (htr-svg-editable-0.2) with <icon/> macro & theme tokens."""
+    has_inline = isinstance(spec.get("svg"), str) and bool(spec["svg"].strip())
+    has_path = isinstance(spec.get("svg_path"), str) and bool(spec["svg_path"].strip())
+    if has_inline == has_path:
+        raise TemplateInputError(f"{bid} (custom_svg): provide exactly one of 'svg' (inline SVG) or 'svg_path'")
+    svg_el = {
+        "type": "canvas_svg",
+        "fallback": str(spec.get("fallback", "reject")),
+        "min_text_pt": float(spec.get("min_text_pt", 9.0)),
+        "strict_shape_bounds": bool(spec.get("strict_shape_bounds", False)),
+        "alt": spec.get("alt") or spec.get("heading") or "custom_svg",
+    }
+    if has_inline:
+        svg_el["svg"] = spec["svg"]
+    else:
+        svg_el["svg_path"] = spec["svg_path"]
+
+    leaf = {"id": f"{bid}--art", "type": "leaf", "element": svg_el}
+    if isinstance(spec.get("height"), (int, float)):
+        leaf["height"] = float(spec["height"])
+    elif isinstance(spec.get("aspect_ratio"), (int, float)):
+        leaf["aspect_ratio"] = float(spec["aspect_ratio"])
+    elif has_inline:
+        from presentation_canvas_svg import inspect_canvas_svg
+        info = inspect_canvas_svg(svg_el)
+        leaf["aspect_ratio"] = round(float(info["aspect_ratio"]), 4)
+    else:
+        leaf["aspect_ratio"] = 2.4
+
+    children = []
+    if spec.get("heading"):
+        children.append(_text_leaf(f"{bid}--heading", spec["heading"], role="heading"))
+    children.append(leaf)
+    if spec.get("caption"):
+        children.append(_text_leaf(f"{bid}--caption", spec["caption"], role="caption", style={"color": "muted"}))
+    if len(children) == 1:
+        leaf["id"] = bid
+        return leaf
+    return _col(bid, children, gap=10)
+
+
 def _b_template_design(bid, spec, tokens):
     """Bridge any of the 42 derived template designs (design.<family>/<variant>) straight into page.blocks."""
     from presentation_template_designs import instantiate_template_design_block
+    from presentation_icons import resolve_icon_key
     design_id = spec.get("design")
-    content = spec.get("content")
+    content = copy.deepcopy(spec.get("content"))
     if not isinstance(design_id, str) or not isinstance(content, dict):
         raise TemplateInputError(f"{bid} (template_design): requires string 'design' and object 'content'")
+    # Auto-translate semantic `icon` -> `icon_key` and enable show_icons when caller supplied icons!
+    has_any_icon = False
+    for list_key in ("items", "nodes", "steps", "cards", "pillars", "stages", "left_items", "right_items"):
+        arr = content.get(list_key)
+        if isinstance(arr, list):
+            for entry in arr:
+                if isinstance(entry, dict):
+                    if entry.get("icon") and not entry.get("icon_key"):
+                        _, src_key, _ = resolve_icon_key(str(entry.pop("icon")), strict=True)
+                        entry["icon_key"] = src_key
+                    if entry.get("icon_key"):
+                        has_any_icon = True
     cfg = copy.deepcopy(spec.get("config") or {})
     cfg.setdefault("show_page_number", False)
-    cfg.setdefault("show_icons", False)
+    cfg.setdefault("show_icons", has_any_icon)
     req = {
         "design_block_version": "0.1",
         "id": bid,
         "design": design_id,
-        "content": copy.deepcopy(content),
+        "content": content,
         "config": cfg,
         "include_heading": bool(spec.get("include_heading", False)),
     }
@@ -1009,12 +1164,12 @@ UI_BLOCKS = {
         "example": {"id": "src", "block": "source_footer", "text": "来源：财务核算台账与 IT 运维主合同（2026 年 11 月复核口径）。", "right_text": "内部评审稿"},
     },
     "callout_banner": {
-        "group": "skeleton", "label": "行动 / 底线高亮框",
-        "purpose": "突出全页核心结论、审批建议或风控红线",
+        "group": "skeleton", "label": "行动 / 底线高亮框（支持语义图标）",
+        "purpose": "突出全页核心结论、审批建议或风控红线，支持可选原生矢量图标锚点",
         "relations": ["takeaway", "callout", "skeleton"],
-        "required": ["text"], "optional": ["label", "highlight", "accent_color", "fill", "accent_kind"],
+        "required": ["text"], "optional": ["label", "icon", "highlight", "accent_color", "fill", "accent_kind"],
         "compiler": _b_callout_banner,
-        "example": {"id": "ban", "block": "callout_banner", "label": "建议拍板口径", "text": "先按存量刚性基盘审批明年主预算，在线充值待老平台复用与开户核实后再决定是否单列变更。", "highlight": "先按存量刚性基盘审批"},
+        "example": {"id": "ban", "block": "callout_banner", "icon": "gavel", "label": "建议拍板口径", "text": "先按存量刚性基盘审批明年主预算，在线充值待老平台复用与开户核实后再决定是否单列变更。", "highlight": "先按存量刚性基盘审批"},
     },
     "badge_row": {
         "group": "skeleton", "label": "要点 / 填写口径条",
@@ -1025,12 +1180,12 @@ UI_BLOCKS = {
         "example": {"id": "chk", "block": "badge_row", "heading": "提交时写全六项", "groups": [{"label": "现场记录", "items": ["具体场景", "发生环节", "发生频次"]}, {"label": "影响与建议", "items": ["影响范围", "涉及部门", "初步建议"]}]},
     },
     "kpi_strip": {
-        "group": "skeleton", "label": "关键指标条（2–5 卡）",
-        "purpose": "并列呈现核心数值、单位、变化量与统计口径锚点（支持 live facts 引用）",
+        "group": "skeleton", "label": "可视化指标卡（1–6 卡 · 图标 + 迷你趋势/进度条）",
+        "purpose": "并列呈现核心数值、语义图标、sparkline 走势与 progress 达标条（6 卡自动 3×2）",
         "relations": ["independent-metrics", "kpi", "skeleton"],
         "required": ["items"], "optional": ["heading", "value_size", "card_fill"],
         "compiler": _b_kpi_strip,
-        "example": {"id": "kpis", "block": "kpi_strip", "items": [{"label": "年度运维主盘", "value": "320", "unit": "万元", "delta": "同比持平", "note": "含 18 套核心系统"}, {"label": "拟议充值增量", "value": "0–45", "unit": "万元", "delta": "条件待核", "note": "复用则归零"}, {"label": "SLA 达标率", "value": "99.4", "unit": "%", "delta": "+0.6pp", "note": "近 12 个月均值"}]},
+        "example": {"id": "kpis", "block": "kpi_strip", "items": [{"label": "年度运维主盘", "icon": "coin", "value": "320", "unit": "万元", "sparkline": [285, 292, 304, 310, 318, 320], "delta": "同比持平", "note": "含 18 套核心系统"}, {"label": "首期割接进度", "icon": "cloud-up", "value": "78", "unit": "%", "progress": 0.78, "target_mark": 0.85, "delta": "距目标差 7pp", "note": "华东重名项待批"}, {"label": "SLA 达标率", "icon": "shield", "value": "99.4", "unit": "%", "progress": 0.994, "delta": "+0.6pp", "note": "近 12 个月均值"}]},
     },
     "ft_chart": {
         "group": "skeleton", "label": "68 种 FT 数据图表 + think-cell 增强引擎",
@@ -1102,7 +1257,15 @@ UI_BLOCKS = {
         "relations": ["image-and-explanation", "annotated-figure", "architecture"],
         "required": ["figure"], "optional": ["heading", "aspect_ratio", "annotations_heading", "annotations", "ratios"],
         "compiler": _b_annotated_figure,
-        "example": {"id": "afig", "block": "annotated_figure", "heading": "核心流程与瓶颈定位", "figure": {"type": "canvas_svg", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 220'><rect x='16' y='60' width='120' height='80' rx='10' fill='#333F48'/><text x='76' y='100' font-size='18' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>夜班处置</text><path d='M 144 100 H 192 M 184 93 L 192 100 L 184 107' fill='none' stroke='#A6BBC8' stroke-width='3'/><rect x='200' y='60' width='120' height='80' rx='10' fill='#CB333B'/><text x='260' y='100' font-size='18' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>记录断层</text><path d='M 328 100 H 376 M 368 93 L 376 100 L 368 107' fill='none' stroke='#A6BBC8' stroke-width='3'/><rect x='384' y='60' width='80' height='80' rx='10' fill='#0077C8'/><text x='424' y='100' font-size='18' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>重录</text></svg>"}, "annotations_heading": "关键洞察", "annotations": [{"label": "断点", "text": "夜班临时恢复下班前补录，白班接手不可见"}, {"label": "动作", "text": "先零成本打通跨班记录，再核真实复发"}]},
+        "example": {"id": "afig", "block": "annotated_figure", "heading": "核心流程与瓶颈定位", "figure": {"type": "canvas_svg", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 220'><rect x='16' y='60' width='120' height='80' rx='10' fill='#333F48'/><icon name='clock' cx='76' cy='82' size='18' color='#FFFFFF'/><text x='76' y='112' font-size='16' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>夜班处置</text><path d='M 144 100 H 192 M 184 93 L 192 100 L 184 107' fill='none' stroke='#A6BBC8' stroke-width='3'/><rect x='200' y='60' width='120' height='80' rx='10' fill='#CB333B'/><icon name='warning' cx='260' cy='82' size='18' color='#FFFFFF'/><text x='260' y='112' font-size='16' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>记录断层</text><path d='M 328 100 H 376 M 368 93 L 376 100 L 368 107' fill='none' stroke='#A6BBC8' stroke-width='3'/><rect x='384' y='60' width='80' height='80' rx='10' fill='#0077C8'/><icon name='sync' cx='424' cy='82' size='18' color='#FFFFFF'/><text x='424' y='112' font-size='16' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>重录</text></svg>"}, "annotations_heading": "关键洞察", "annotations": [{"label": "断点", "text": "夜班临时恢复下班前补录，白班接手不可见"}, {"label": "动作", "text": "先零成本打通跨班记录，再核真实复发"}]},
+    },
+    "custom_svg": {
+        "group": "architecture", "label": "手画原生可编辑 SVG（支持 <icon/> 矢量图标宏）",
+        "purpose": "物理设备拓扑、空间隐喻或定制混合图示直写原生可编辑 SVG，内嵌 <icon/> 矢量宏",
+        "relations": ["custom-diagram", "spatial-metaphor", "physical-schematic", "architecture", "diagram"],
+        "required": [], "optional": ["svg", "svg_path", "heading", "caption", "aspect_ratio", "height", "min_text_pt", "fallback", "strict_shape_bounds", "alt"],
+        "compiler": _b_custom_svg,
+        "example": {"id": "csvg", "block": "custom_svg", "heading": "旧 PLC 物理旁路网关验证拓扑（不中断主产线）", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 250'><rect x='20' y='52' width='220' height='126' rx='8' fill='#F4F6F8' stroke='#333F48' stroke-width='1.5'/><icon name='router' cx='130' cy='86' size='24' color='#333F48' badge-fill='#FFFFFF' badge-pad='6'/><text x='130' y='132' font-size='16' font-weight='700' fill='#333F48' text-anchor='middle'>旧产线 PLC 集群</text><text x='130' y='156' font-size='13' fill='#5A6772' text-anchor='middle'>2 台协议封闭 · 严禁停机</text><line x1='240' y1='115' x2='364' y2='115' stroke='#0077C8' stroke-width='2.5'/><polygon points='372,115 362,109 362,121' fill='#0077C8'/><text x='306' y='100' font-size='13' font-weight='700' fill='#0077C8' text-anchor='middle'>只读串口镜像</text><rect x='374' y='34' width='230' height='162' rx='8' fill='#EBF5FC' stroke='#0077C8' stroke-width='2'/><icon name='shield' cx='489' cy='74' size='26' color='#0077C8' badge-fill='#FFFFFF' badge-pad='7'/><text x='489' y='124' font-size='16' font-weight='700' fill='#0077C8' text-anchor='middle'>旁路验证网关（25 万）</text><text x='489' y='150' font-size='13' fill='#333F48' text-anchor='middle'>单向解析 · 零反控风险</text><text x='489' y='174' font-size='13' font-weight='700' fill='#0077C8' text-anchor='middle'>10 日内完成 40 点位采验</text><line x1='604' y1='115' x2='718' y2='115' stroke='#333F48' stroke-width='2.5'/><polygon points='726,115 716,109 716,121' fill='#333F48'/><rect x='728' y='52' width='212' height='126' rx='8' fill='#333F48'/><icon name='server' cx='834' cy='86' size='24' color='#FFFFFF'/><text x='834' y='132' font-size='16' font-weight='700' fill='#FFFFFF' text-anchor='middle'>集团数据中台</text><text x='834' y='156' font-size='13' fill='#D5E0E8' text-anchor='middle'>过关后放行 120 万整线</text></svg>", "caption": "注：采用 htr-svg-editable-0.2 原生矢量形状组与 <icon/> 宏，导出 PPTX 后每个框线、文字与图标均可独立编辑。"},
     },
     "status_track": {
         "group": "activity", "label": "状态轨道（论证主图示）",
@@ -1145,28 +1308,28 @@ UI_BLOCKS = {
         "example": {"id": "pflow", "block": "process_flow", "nodes": [{"id": "s", "kind": "start", "label": "单据接入"}, {"id": "d1", "kind": "step", "label": "去重哈希", "note": "拦截重复推送"}, {"id": "chk", "kind": "decision", "label": "双口径一致？", "tone": "focus"}, {"id": "ok", "kind": "end", "label": "自动放款"}, {"id": "frz", "kind": "step", "lane": 1, "col": 2, "label": "冻结转财务复核", "tone": "risk", "note": "留白名单特批痕"}], "edges": [{"from": "s", "to": "d1"}, {"from": "d1", "to": "chk"}, {"from": "chk", "to": "ok", "label": "通过", "tone": "focus"}, {"from": "chk", "to": "frz", "label": "异常", "tone": "risk"}]},
     },
     "swimlane_flow": {
-        "group": "diagram", "label": "跨部门泳道图（责任 × 阶段）",
-        "purpose": "以左侧责任泳道与顶部阶段网格定位各方交付动作，并以跨泳道正交箭头标清上下游交接",
+        "group": "diagram", "label": "弹性跨部门泳道图（2–8 阶段 × 2–7 泳道 · 横/纵变式）",
+        "purpose": "2–8 阶段 × 2–7 泳道（含 6×5）弹性排布，支持横/纵双变式与泳道节点图标",
         "relations": ["swimlane", "cross-functional", "diagram"],
-        "required": ["stages", "lanes", "nodes"], "optional": ["heading", "edges", "corner_label", "canvas_width", "alt"],
+        "required": ["stages", "lanes", "nodes"], "optional": ["heading", "edges", "corner_label", "orientation", "auto_icons", "canvas_width", "alt"],
         "compiler": _diagram_block("swimlane_flow"),
-        "example": {"id": "swlane", "block": "swimlane_flow", "stages": ["需求确认", "开发联调", "割接上线"], "lanes": [{"id": "biz", "label": "业务部门"}, {"id": "pm", "label": "项目组"}, {"id": "it", "label": "IT 架构"}], "nodes": [{"id": "n1", "lane": "biz", "stage": 0, "label": "确认合并口径", "tone": "risk"}, {"id": "n2", "lane": "pm", "stage": 0, "label": "冻结规则方案", "tone": "focus"}, {"id": "n3", "lane": "it", "stage": 1, "label": "清洗脚本压测"}, {"id": "n4", "lane": "pm", "stage": 2, "label": "按期执行 ERP 割接", "tone": "focus"}], "edges": [{"from": "n1", "to": "n2", "label": "输入"}, {"from": "n2", "to": "n3"}, {"from": "n3", "to": "n4", "label": "验通"}]},
+        "example": {"id": "swlane", "block": "swimlane_flow", "stages": ["需求确认", "开发联调", "割接上线"], "lanes": [{"id": "biz", "label": "业务部门", "icon": "briefcase"}, {"id": "pm", "label": "项目组", "icon": "target"}, {"id": "it", "label": "IT 架构", "icon": "server"}], "nodes": [{"id": "n1", "lane": "biz", "stage": 0, "label": "确认合并口径", "tone": "risk", "icon": "warning"}, {"id": "n2", "lane": "pm", "stage": 0, "label": "冻结规则方案", "tone": "focus", "icon": "gavel"}, {"id": "n3", "lane": "it", "stage": 1, "label": "清洗脚本压测", "icon": "cpu"}, {"id": "n4", "lane": "pm", "stage": 2, "label": "按期执行 ERP 割接", "tone": "focus", "icon": "cloud-up"}], "edges": [{"from": "n1", "to": "n2", "label": "输入"}, {"from": "n2", "to": "n3"}, {"from": "n3", "to": "n4", "label": "验通"}]},
     },
     "step_sequence": {
-        "group": "diagram", "label": "步序图（编号执行步骤 + 责任与闸门）",
-        "purpose": "以 01–06 编号执行卡、顺次箭头、交付要点与闸门/责任人底条呈现清晰操作步序",
+        "group": "diagram", "label": "弹性步序图（2–10 步 · 自动单行/S 形双行 + 图标）",
+        "purpose": "支持 2–10 编号执行卡（6–10 步自动切换 S 形双行变式）、语义图标、交付要点与责任闸门底条",
         "relations": ["ordered-sequence-or-cycle", "steps", "playbook", "diagram"],
-        "required": ["steps"], "optional": ["heading", "canvas_width", "alt"],
+        "required": ["steps"], "optional": ["heading", "variant", "canvas_width", "alt"],
         "compiler": _diagram_block("step_sequence"),
-        "example": {"id": "sseq", "block": "step_sequence", "steps": [{"title": "口径冻结", "items": ["锁定近12月开票主体", "休眠壳转只读归档"], "owner": "项目赞助人", "gate": "周四 17:00"}, {"title": "白名单报备", "tone": "risk", "items": ["例外多主体上限 ≤15%", "大区提交签字清单"], "owner": "销售大区", "gate": "周五 12:00"}, {"title": "脚本全量压测", "tone": "focus", "items": ["沙箱模拟 4,200 户并表", "校验应收账龄零偏差"], "owner": "IT 架构组", "gate": "下周一"}, {"title": "ERP 正式割接", "items": ["切入前置校验规则", "双轨审计日志留痕"], "owner": "项目组", "gate": "下周三"}]},
+        "example": {"id": "sseq", "block": "step_sequence", "steps": [{"title": "口径冻结", "icon": "lock", "items": ["锁定近12月开票主体", "休眠壳转只读归档"], "owner": "项目赞助人", "gate": "周四 17:00"}, {"title": "白名单报备", "icon": "warning", "tone": "risk", "items": ["例外多主体上限 ≤15%", "大区提交签字清单"], "owner": "销售大区", "gate": "周五 12:00"}, {"title": "脚本全量压测", "icon": "cpu", "tone": "focus", "items": ["沙箱模拟 4,200 户并表", "校验应收账龄零偏差"], "owner": "IT 架构组", "gate": "下周一"}, {"title": "ERP 正式割接", "icon": "cloud-up", "items": ["切入前置校验规则", "双轨审计日志留痕"], "owner": "项目组", "gate": "下周三"}]},
     },
     "sequence_diagram": {
-        "group": "diagram", "label": "时序图（UML 参与者生命线与调用交互）",
-        "purpose": "以 3–5 条生命线、同步实线请求与虚线异步回调呈现跨系统交互时序",
+        "group": "diagram", "label": "弹性时序图（2–7 生命线 × 2–14 消息 + 图标）",
+        "purpose": "2–7 条生命线 + 参与者图标、同步实线请求与虚线异步回调呈现跨系统交互时序",
         "relations": ["sequence", "interaction", "uml", "diagram"],
         "required": ["participants", "messages"], "optional": ["phases", "heading", "canvas_width", "alt"],
         "compiler": _diagram_block("sequence_diagram"),
-        "example": {"id": "seqd", "block": "sequence_diagram", "participants": [{"id": "erp", "label": "业务系统", "role": "发起方"}, {"id": "rule", "label": "前置规则引擎", "role": "校验核", "tone": "focus"}, {"id": "mdm", "label": "客户主库", "role": "权威源"}, {"id": "fin", "label": "财务复核台", "role": "异常兜底"}], "messages": [{"from": "erp", "to": "rule", "label": "推送结算单与开票抬头"}, {"from": "rule", "to": "mdm", "label": "查询一码通与近12月主体"}, {"from": "mdm", "to": "rule", "label": "返回匹配结果/重名标记", "kind": "return"}, {"from": "rule", "to": "rule", "label": "哈希去重 + 规则判定", "kind": "self", "tone": "focus"}, {"from": "rule", "to": "fin", "label": "异常单自动冻结转复核", "tone": "risk"}, {"from": "fin", "to": "erp", "label": "白名单特批回执放行", "kind": "return"}]},
+        "example": {"id": "seqd", "block": "sequence_diagram", "participants": [{"id": "erp", "label": "业务系统", "role": "发起方", "icon": "device-pc"}, {"id": "rule", "label": "前置规则引擎", "role": "校验核", "tone": "focus", "icon": "shield"}, {"id": "mdm", "label": "客户主库", "role": "权威源", "icon": "server"}, {"id": "fin", "label": "财务复核台", "role": "异常兜底", "icon": "receipt"}], "messages": [{"from": "erp", "to": "rule", "label": "推送结算单与开票抬头"}, {"from": "rule", "to": "mdm", "label": "查询一码通与近12月主体"}, {"from": "mdm", "to": "rule", "label": "返回匹配结果/重名标记", "kind": "return"}, {"from": "rule", "to": "rule", "label": "哈希去重 + 规则判定", "kind": "self", "tone": "focus"}, {"from": "rule", "to": "fin", "label": "异常单自动冻结转复核", "tone": "risk"}, {"from": "fin", "to": "erp", "label": "白名单特批回执放行", "kind": "return"}]},
     },
     "fishbone_cause": {
         "group": "diagram", "label": "鱼骨根因分析图（Ishikawa 多维归因）",
@@ -1193,36 +1356,36 @@ UI_BLOCKS = {
         "example": {"id": "tdbr", "block": "template_design", "design": "design.parallel/columns-3", "include_heading": False, "content": {"title": "三项收口保障", "items": [{"title": "口径治理", "body": "近 12 个月开票主体并表，休眠主体只读归档"}, {"title": "系统联调", "body": "清洗脚本压测已收口，接口联调按期推进"}, {"title": "例外兜底", "body": "销售大区周五上午前提交清单走白名单"}]}},
     },
     "house_pillars": {
-        "group": "topology", "label": "房型图 / 战略屋（屋顶 + 支柱 + 地基 + 侧栏）",
-        "purpose": "呈现总目标（屋顶）、核心支柱（2–4 列）、共享地基与可选跨层侧栏",
+        "group": "topology", "label": "弹性战略屋（屋顶 + 2–6 支柱 + 地基 + 侧栏 + 图标）",
+        "purpose": "呈现总目标（屋顶）、核心支柱（2–6 列 + 语义图标）、共享地基与可选跨层侧栏",
         "relations": ["mission-pillars-foundation", "strategy", "topology"],
         "required": ["roof", "pillars", "foundation"], "optional": ["heading", "beam", "side_rail", "canvas_width", "alt"],
         "compiler": _diagram_block("house_pillars"),
-        "example": {"id": "house", "block": "house_pillars", "roof": {"title": "三年供应链降本增效总目标", "subtitle": "履约准时率 ≥ 98% · 错扣率归零"}, "beam": {"title": "统一数据标准 · 规则前置拦截 · 异常分级处置"}, "pillars": [{"title": "主数据统一", "items": ["客户/供应商一码通", "历史重名自动归并"]}, {"title": "风控前置校验", "highlight": True, "items": ["去重哈希拦重推", "双口径比对自动冻结"]}, {"title": "结算敏捷处置", "items": ["异常单定向路由财务", "特批白名单全留痕"]}], "foundation": {"title": "基础设施与系统支撑", "items": ["统一主库", "规则引擎", "审计日志", "权限体系"]}, "side_rail": {"title": "跨层治理", "items": ["数据口径委员会", "季度内审抽查", "SLA 考核机制"]}},
+        "example": {"id": "house", "block": "house_pillars", "roof": {"title": "三年供应链降本增效总目标", "subtitle": "履约准时率 ≥ 98% · 错扣率归零"}, "beam": {"title": "统一数据标准 · 规则前置拦截 · 异常分级处置"}, "pillars": [{"title": "主数据统一", "icon": "server", "items": ["客户/供应商一码通", "历史重名自动归并"]}, {"title": "风控前置校验", "icon": "shield", "highlight": True, "items": ["去重哈希拦重推", "双口径比对自动冻结"]}, {"title": "结算敏捷处置", "icon": "card", "items": ["异常单定向路由财务", "特批白名单全留痕"]}], "foundation": {"title": "基础设施与系统支撑", "items": ["统一主库", "规则引擎", "审计日志", "权限体系"]}, "side_rail": {"title": "跨层治理", "items": ["数据口径委员会", "季度内审抽查", "SLA 考核机制"]}},
     },
     "architecture_frame": {
-        "group": "architecture", "label": "分层架构框架图（多层分组 + 左右贯穿竖栏）",
-        "purpose": "2–5 层技术/业务框架，支持层内子域分组、层间箭头与左右贯穿竖栏",
+        "group": "architecture", "label": "弹性分层架构框架图（2–7 层 + 贯穿竖栏 + 图标）",
+        "purpose": "2–7 层技术/业务框架，支持层内子域分组、语义图标、层间箭头与左右贯穿竖栏",
         "relations": ["ordered-layers", "framework", "topology"],
         "required": ["layers"], "optional": ["heading", "left_rail", "right_rail", "flow_arrows", "canvas_width", "alt"],
         "compiler": _diagram_block("architecture_frame"),
-        "example": {"id": "aframe", "block": "architecture_frame", "left_rail": {"title": "安全合规", "items": ["权限隔离", "审计留痕", "脱敏传输"]}, "right_rail": {"title": "监控运维", "items": ["实时告警", "链路追踪", "容灾切换"]}, "layers": [{"name": "接入与展示层", "modules": ["业务审批门户", "区域财务复核台", "高管看板"]}, {"name": "核心引擎层", "tone": "focus", "groups": [{"title": "实时校验域", "modules": ["去重哈希", "规则比对"]}, {"title": "风控处置域", "modules": ["自动冻结", "白名单路由"]}]}, {"name": "基础数据层", "modules": ["客户主数据", "合同基准库", "ERP 结算明细"]}]},
+        "example": {"id": "aframe", "block": "architecture_frame", "left_rail": {"title": "安全合规", "items": ["权限隔离", "审计留痕", "脱敏传输"]}, "right_rail": {"title": "监控运维", "items": ["实时告警", "链路追踪", "容灾切换"]}, "layers": [{"name": "接入与展示层", "icon": "device-pc", "modules": ["业务审批门户", "区域财务复核台", "高管看板"]}, {"name": "核心引擎层", "icon": "cpu", "tone": "focus", "groups": [{"title": "实时校验域", "modules": ["去重哈希", "规则比对"]}, {"title": "风控处置域", "modules": ["自动冻结", "白名单路由"]}]}, {"name": "基础数据层", "icon": "server", "modules": ["客户主数据", "合同基准库", "ERP 结算明细"]}]},
     },
     "org_chart": {
-        "group": "architecture", "label": "治理组织架构图（实线汇报 + 虚线协同）",
-        "purpose": "呈现顶层决策主体、左右虚线监督/审计顾问与 2–4 个执行工作组的权责汇报边界",
+        "group": "architecture", "label": "弹性组织架构图（2–6 执行组 + 虚线协同 + 图标）",
+        "purpose": "呈现顶层决策主体、左右虚线监督/审计顾问与 2–6 个执行工作组的权责汇报边界",
         "relations": ["org-chart", "governance", "hierarchy", "topology"],
         "required": ["root", "groups"], "optional": ["advisors", "heading", "canvas_width", "alt"],
         "compiler": _diagram_block("org_chart"),
-        "example": {"id": "orgc", "block": "org_chart", "root": {"title": "ERP 割接专项指挥部", "role": "决策层", "owner": "项目赞助人"}, "advisors": [{"title": "财务内审与风控", "role": "虚线合规把关", "side": "right"}], "groups": [{"title": "主数据口径组", "owner": "业务总监", "headcount": "6人", "tone": "focus", "items": ["锁定默认并表规则", "审定白名单上限"]}, {"title": "IT 架构与压测组", "owner": "系统架构师", "headcount": "8人", "items": ["规则引擎前置部署", "沙箱全量接口压测"]}, {"title": "大区推广落地组", "owner": "华东/华南负责人", "headcount": "5人", "items": ["报备 15% 例外清单", "割接首周驻点核对"]}]},
+        "example": {"id": "orgc", "block": "org_chart", "root": {"title": "ERP 割接专项指挥部", "role": "决策层", "owner": "项目赞助人"}, "advisors": [{"title": "财务内审与风控", "role": "虚线合规把关", "side": "right"}], "groups": [{"title": "主数据口径组", "icon": "id-card", "owner": "业务总监", "headcount": "6人", "tone": "focus", "items": ["锁定默认并表规则", "审定白名单上限"]}, {"title": "IT 架构与压测组", "icon": "server", "owner": "系统架构师", "headcount": "8人", "items": ["规则引擎前置部署", "沙箱全量接口压测"]}, {"title": "大区推广落地组", "icon": "globe", "owner": "华东/华南负责人", "headcount": "5人", "items": ["报备 15% 例外清单", "割接首周驻点核对"]}]},
     },
     "mind_map": {
-        "group": "architecture", "label": "双翼思维导图（放射状议题与能力发散）",
-        "purpose": "以居中核心议题向左右双翼展开 4–6 条主干枝与二级子节点，高亮关键突破分支",
+        "group": "architecture", "label": "弹性思维导图（3–8 枝 · 双翼/右展双变式 + 图标）",
+        "purpose": "支持 3–8 条主干枝、双翼平衡（balanced）与单侧右展（right）两种形态及节点图标",
         "relations": ["mind-map", "radial", "issue-tree", "topology"],
-        "required": ["center", "branches"], "optional": ["heading", "canvas_width", "alt"],
+        "required": ["center", "branches"], "optional": ["variant", "heading", "canvas_width", "alt"],
         "compiler": _diagram_block("mind_map"),
-        "example": {"id": "mmap", "block": "mind_map", "center": {"title": "割接零挂账治理", "subtitle": "四项举措"}, "branches": [{"label": "口径收敛", "side": "left", "tone": "focus", "items": ["近12月主体默认并表", "例外白名单上限 15%", "休眠壳自动归档"]}, {"label": "风控拦截", "side": "left", "items": ["去重哈希拦重推", "双口径差异冻结"]}, {"label": "系统压测", "side": "right", "items": ["4,200 户沙箱演练", "账龄零偏差验收"]}, {"label": "组织兜底", "side": "right", "tone": "risk", "items": ["周四锁定拍板", "华东大区驻点复核"]}]},
+        "example": {"id": "mmap", "block": "mind_map", "center": {"title": "割接零挂账治理", "subtitle": "四项举措", "icon": "target"}, "branches": [{"label": "口径收敛", "icon": "merge", "side": "left", "tone": "focus", "items": ["近12月主体默认并表", "例外白名单上限 15%", "休眠壳自动归档"]}, {"label": "风控拦截", "icon": "shield", "side": "left", "items": ["去重哈希拦重推", "双口径差异冻结"]}, {"label": "系统压测", "icon": "cpu", "side": "right", "items": ["4,200 户沙箱演练", "账龄零偏差验收"]}, {"label": "组织兜底", "icon": "team", "side": "right", "tone": "risk", "items": ["周四锁定拍板", "华东大区驻点复核"]}]},
     },
     "tree_diagram": {
         "group": "topology", "label": "树状图（组织治理树 / MECE 拆解树）",
@@ -1273,12 +1436,12 @@ UI_BLOCKS = {
         "example": {"id": "quad", "block": "quadrant_matrix", "x_axis": {"label": "实施可行性", "low": "改造复杂", "high": "4 周可落地"}, "y_axis": {"label": "降损价值", "low": "影响较小", "high": "覆盖高发挂账"}, "quadrants": {"top_left": "二期攻关", "top_right": "一期优先落地", "bottom_left": "暂缓观察", "bottom_right": "顺手优化"}, "focus_quadrant": "top_right", "items": [{"label": "3 个直营大区校验", "x": 82, "y": 86, "tone": "focus", "size": "lg"}, {"label": "去重哈希拦截", "x": 88, "y": 64, "tone": "focus"}, {"label": "2 个代理商 ERP 改造", "x": 28, "y": 72}, {"label": "线下阴阳合同抽查", "x": 22, "y": 38, "tone": "risk"}, {"label": "历史单据归档", "x": 74, "y": 26}]},
     },
     "value_matrix": {
-        "group": "roadmap", "label": "战略方格矩阵（2×2 SWOT / 3×3 九宫格）",
-        "purpose": "以 2×2 或 3×3 离散方格承载 SWOT、BCG、GE 麦肯锡九宫格或风险概率×影响矩阵",
+        "group": "roadmap", "label": "弹性战略方格矩阵（2×2 至 5×5 任意网格）",
+        "purpose": "支持 2×2 SWOT、3×3 九宫格、4×4/5×5 风险热力与能力矩阵（单元格可带语义图标）",
         "relations": ["swot", "nine-box", "matrix", "topology"],
         "required": ["rows", "cols", "cells"], "optional": ["x_axis", "y_axis", "heading", "canvas_width", "alt"],
         "compiler": _diagram_block("value_matrix"),
-        "example": {"id": "vmat", "block": "value_matrix", "x_axis": "执行紧迫度 / 影响面", "y_axis": "业务优先级", "rows": ["高价值", "常规价值"], "cols": ["即时可控", "需跨部协调"], "cells": [{"row": 0, "col": 0, "title": "速赢主攻区", "tone": "focus", "items": ["近12月默认并表", "休眠壳只读归档"]}, {"row": 0, "col": 1, "title": "关键攻坚区", "tone": "risk", "items": ["华东多主体白名单", "旧 PLC 旁路先验"]}, {"row": 1, "col": 0, "title": "顺手标准化", "items": ["审计日志字段对齐", "周报自动出表"]}, {"row": 1, "col": 1, "title": "二期排期观察", "items": ["代理商 ERP 直连", "历史单据归档"]}]},
+        "example": {"id": "vmat", "block": "value_matrix", "x_axis": "执行紧迫度 / 影响面", "y_axis": "业务优先级", "rows": ["高价值", "常规价值"], "cols": ["即时可控", "需跨部协调"], "cells": [{"row": 0, "col": 0, "title": "速赢主攻区", "icon": "bolt", "tone": "focus", "items": ["近12月默认并表", "休眠壳只读归档"]}, {"row": 0, "col": 1, "title": "关键攻坚区", "icon": "flame", "tone": "risk", "items": ["华东多主体白名单", "旧 PLC 旁路先验"]}, {"row": 1, "col": 0, "title": "顺手标准化", "icon": "gear", "items": ["审计日志字段对齐", "周报自动出表"]}, {"row": 1, "col": 1, "title": "二期排期观察", "icon": "calendar", "items": ["代理商 ERP 直连", "历史单据归档"]}]},
     },
     "workstream_roadmap": {
         "group": "activity", "label": "工作流季度/阶段路线图（条线 × 周期跨列）",
@@ -1394,7 +1557,7 @@ BLOCK_SEMANTICS = {
         "logic_relation": "并行要件清单或约束标签集合",
         "when_to_use": ["底部收口 3–6 项并列填报要件、验收前提或范围标签"],
         "when_not_to_use": ["存在因果、先后或层级隶属关系时改用流程/树状图"],
-        "pair_with": ["ui.numbered_list", "ui.icon_step_flow", "ui.architecture_frame"],
+        "pair_with": ["ui.step_sequence", "ui.architecture_frame"],
         "focus_cue": "作背景约束条退居底部，不与主图争色",
     },
     "kpi_strip": {
@@ -1473,6 +1636,13 @@ BLOCK_SEMANTICS = {
         "when_not_to_use": ["两侧皆为复杂拓扑时改用 split 搭配 focus_role=focal/context"],
         "pair_with": ["ui.slide_header", "ui.source_footer"],
         "focus_cue": "左图占 60% 以上，右侧批注只写图中看不出的因果解释，不复述读数",
+    },
+    "custom_svg": {
+        "logic_relation": "手画原生可编辑定制图示（物理硬件拓扑 / 空间隐喻 / 混合架构图，支持 <icon name='...'/> 矢量图标宏）",
+        "when_to_use": ["当 33 种标准拓扑和 68 种 FT 图表都无法不失真地表达真实物理链路、设备架构或空间隐喻时主动激活", "严禁为迁就模板把真实结构阉割成三框文字"],
+        "when_not_to_use": ["标准泳道/时序/甘特/瀑布/漏斗/矩阵/思维导图直接调用参数化弹性积木即可"],
+        "pair_with": ["ui.slide_header", "ui.callout_banner", "左/右辅 ui.composition_bar 或 ui.interval_timeline"],
+        "focus_cue": "用 <icon name='...'/> 嵌入真实矢量图标替代纯文字框；字号 ≥13px（导出 PPTX 严格 ≥9pt），仅 1–2 处核心区着色",
     },
     "template_design": {
         "logic_relation": "历史派生模板资产直通调用（覆盖 42 套 consulting 结构版式）",

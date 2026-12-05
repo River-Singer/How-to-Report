@@ -1,7 +1,8 @@
 {
   "schema": "how-to-report.contact-sheets.v1",
-  "block_count": 44,
+  "block_count": 45,
   "ft_chart_count": 68,
+  "semantic_icon_count": 74,
   "sheets": [
     {
       "id": "sheet-01-skeleton",
@@ -12,7 +13,7 @@
         1780,
         1796
       ],
-      "sha256": "2347d089fbadabb5e382ba4a20137dd05f6353c8099b4cce0a058e7d2f71100f",
+      "sha256": "5a4f51d4bab6380b86d3217f97e6931ae222c036034d902952888659de0252ba",
       "blocks": [
         "ui.slide_header",
         "ui.source_footer",
@@ -31,7 +32,7 @@
         1780,
         1796
       ],
-      "sha256": "e445ba1ba373b9d04b20c6fee838aa4fbdb1da3fd3e7e010c4efca9f8cebb111",
+      "sha256": "6ff11d33ac37aef8afff16e0f50c7537c02198a56a9de33536ddbefc8c3c9d73",
       "blocks": [
         "ui.budget_bridge",
         "ui.evidence_table",
@@ -50,7 +51,7 @@
         1780,
         1796
       ],
-      "sha256": "4112a025dfb3c36a5785bd749dbde21e650f87e384270dc64917c6745f9074f1",
+      "sha256": "1304657f3d2b420c67d0bf7b078470f7b6b006ef05f0761b6177e2e6e223840f",
       "blocks": [
         "ui.status_track",
         "ui.interval_timeline",
@@ -63,20 +64,21 @@
     {
       "id": "sheet-04-architecture-review",
       "group": "architecture",
-      "title": "04 · 系统架构、辐射、组织与思维导图（6 项）",
+      "title": "04 · 系统架构、辐射、组织、导图与手画 SVG（7 项）",
       "path": "assets/design-system/contact-sheets/04-architecture-review-blocks.png",
       "size_px": [
         1780,
-        1796
+        2352
       ],
-      "sha256": "5d0b8bc9e808f303cc0abc1de086fd3e4bfe57527b6a71b867233d98a87f3360",
+      "sha256": "30b373c76737fa4ffe1332499820f2a46d541d6de5c36334f9f3b81e5df37fa3",
       "blocks": [
         "ui.architecture_frame",
         "ui.hub_spoke",
         "ui.input_platform_output",
         "ui.annotated_figure",
         "ui.org_chart",
-        "ui.mind_map"
+        "ui.mind_map",
+        "ui.custom_svg"
       ]
     },
     {
@@ -88,7 +90,7 @@
         1780,
         1796
       ],
-      "sha256": "74a3db68b35e926458800c1fdc4f75526cd5e1ece59a5d81112c7a96c79f48f7",
+      "sha256": "40d961962f0973129e7bae0e477accc07146fec81ce3f4d0605dec519880ffec",
       "blocks": [
         "ui.step_sequence",
         "ui.sequence_diagram",
@@ -107,7 +109,7 @@
         1780,
         1796
       ],
-      "sha256": "9c7fc5c2e545e815e4493bcda8d80dfa750740e86be2471a1c6393432e895aa8",
+      "sha256": "130efd3d6bf21314316b46632c8277ad05699cfc7c5f444f97350bced65cc82d",
       "blocks": [
         "ui.house_pillars",
         "ui.tree_diagram",
@@ -126,7 +128,7 @@
         1780,
         2352
       ],
-      "sha256": "6fad4ac9a5493ed4fc76d1dad4c4c53ee13ae4ee0a1fe7d2b74ec0f27f08d9bc",
+      "sha256": "45924204f3b3a358e34d2ae89e1184be015df7bf257d8027b7530b980cffcc3e",
       "blocks": [
         "ui.composition_bar",
         "ui.funnel_flow",
@@ -247,5 +249,91 @@
         "chart.sunburst"
       ]
     }
-  ]
+  ],
+  "icon_contact_sheet": {
+    "id": "sheet-11-semantic-icons",
+    "title": "11 · 74 个常用语义矢量图标速查（8 大场景 · 原生可编辑路径）",
+    "path": "assets/design-system/contact-sheets/11-semantic-icons-gallery.png",
+    "size_px": [
+      1970,
+      1598
+    ],
+    "sha256": "929972b679adbc20c0a0ac61d54af8b7d9177ca3c21e40e6875cb32540030aeb",
+    "semantic_icons": [
+      "alert-octagon",
+      "arrow-right",
+      "bag",
+      "bank",
+      "bar-chart",
+      "block",
+      "bolt",
+      "briefcase",
+      "building",
+      "bulb",
+      "calendar",
+      "card",
+      "cart",
+      "check",
+      "check-circle",
+      "clock",
+      "cloud",
+      "cloud-check",
+      "cloud-up",
+      "code",
+      "coin",
+      "comment",
+      "compass",
+      "cpu",
+      "cycle",
+      "dashboard",
+      "device-pc",
+      "document",
+      "dollar",
+      "donut-chart",
+      "filter",
+      "flag",
+      "flame",
+      "fork",
+      "gavel",
+      "gear",
+      "globe",
+      "home",
+      "id-card",
+      "info",
+      "key",
+      "layers",
+      "line-chart",
+      "link",
+      "lock",
+      "mail",
+      "map-pin",
+      "merge",
+      "mobile",
+      "network",
+      "person",
+      "pie-chart",
+      "receipt",
+      "router",
+      "school",
+      "search",
+      "server",
+      "shield",
+      "sigma",
+      "sliders",
+      "star",
+      "store",
+      "sync",
+      "tag",
+      "target",
+      "task",
+      "team",
+      "trend-down",
+      "trend-up",
+      "truck",
+      "user-add",
+      "wallet",
+      "warning",
+      "wrench"
+    ]
+  }
 }

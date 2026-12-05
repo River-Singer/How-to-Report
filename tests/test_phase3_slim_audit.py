@@ -172,7 +172,7 @@ class Phase3SlimAuditTests(unittest.TestCase):
         res_disc_all = run_cli("discover", cwd=self.root)
         self.assertEqual(res_disc_all.returncode, 0, res_disc_all.stderr)
         disc_all = json.loads(res_disc_all.stdout)
-        self.assertEqual(disc_all["ui_blocks_count"], 44)
+        self.assertEqual(disc_all["ui_blocks_count"], 45)
         self.assertEqual(len(disc_all["contact_sheets"]), 7)
 
         res_sheets = run_cli("discover", "--sheets", cwd=self.root)

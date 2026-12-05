@@ -28,8 +28,9 @@ sys.path[:0] = [str(SCRIPTS), str(SHARED)]
 
 from presentation_chart_assets import chart_assets, describe_chart_asset
 from presentation_compiler import build_project
+from presentation_icons import SEMANTIC_ICONS, SEMANTIC_ICON_CATEGORIES, render_icon_svg_fragment
 from presentation_library import profile_identity
-from presentation_ui_blocks import CONTACT_SHEETS, FT_CHART_SHEETS, UI_BLOCKS
+from presentation_ui_blocks import CONTACT_SHEETS, FT_CHART_SHEETS, ICON_CONTACT_SHEET, UI_BLOCKS
 
 
 def _load_font(size, bold=False):
@@ -109,8 +110,8 @@ def _compose_sheet(sheet_meta, tile_pngs, dest_path):
         draw.rectangle([x, y, x + 6, y + label_h], fill="#0077C8")
         spec = UI_BLOCKS[key]
         draw.text((x + 16, y + 6), f"ui.{key}  —  {spec['label']}", fill="#1F2933", font=f_id)
-        req = ", ".join(spec["required"]) or "groups | badges"
-        draw.text((x + 16, y + 32), f"required: {req}   |   {spec['purpose'][:46]}", fill="#505050", font=f_desc)
+        req = ", ".join(spec["required"]) or ("svg | svg_path" if key == "custom_svg" else "groups | badges")
+        draw.text((x + 16, y + 32), f"required: {req}   |   {spec['purpose'][:40]}", fill="#505050", font=f_desc)
         # Tile screenshot
         tile = Image.open(tile_pngs[key]).convert("RGB").resize((tile_w, tile_h), Image.Resampling.LANCZOS)
         canvas.paste(tile, (x, y + label_h))
@@ -161,6 +162,77 @@ def _compose_ft_chart_sheet(sheet_meta, chart_recs, tile_pngs, dest_path):
     dest_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(dest_path, format="PNG", optimize=True)
     return canvas.size
+
+
+def _generate_icon_sheet(dest: Path) -> tuple[int, int]:
+    """Render Sheet 11: all 74 curated semantic vector icons grouped by 8 business categories."""
+    from playwright.sync_api import sync_playwright
+    cols = 10
+    cell_w, cell_h = 152, 86
+    pad_x = 28
+    W = pad_x * 2 + cols * cell_w
+    header_h = 84
+
+    by_cat: list[tuple[str, str, list[tuple[str, dict]]]] = []
+    for cat_key, cat_cn in SEMANTIC_ICON_CATEGORIES.items():
+        grp = [(k, m) for k, m in SEMANTIC_ICONS.items() if m["category"] == cat_key]
+        if grp:
+            by_cat.append((cat_key, cat_cn, grp))
+
+    y = header_h + 18
+    body_parts = []
+    for cat_key, cat_cn, grp in by_cat:
+        # Category band heading
+        body_parts.append(f'<rect x="{pad_x}" y="{y}" width="5" height="24" rx="2" fill="#0077C8"/>')
+        body_parts.append(
+            f'<text x="{pad_x + 14}" y="{y + 18}" font-family="Arial, Microsoft YaHei" font-size="16" font-weight="700" fill="#1F2933">'
+            f'{cat_cn}（{cat_key} · {len(grp)} 项）</text>'
+        )
+        y += 32
+        rows = (len(grp) + cols - 1) // cols
+        for idx, (skey, meta) in enumerate(grp):
+            r, c = divmod(idx, cols)
+            x0 = pad_x + c * cell_w
+            y0 = y + r * cell_h
+            body_parts.append(
+                f'<rect x="{x0 + 4}" y="{y0 + 3}" width="{cell_w - 8}" height="{cell_h - 6}" rx="6" fill="#FFFFFF" stroke="#D5DCE4" stroke-width="1"/>'
+            )
+            body_parts.append(
+                render_icon_svg_fragment(skey, cx=x0 + cell_w / 2.0, cy=y0 + 28.0, size=24.0,
+                                         color="#0077C8", badge_fill="#EBF5FC", badge_rx=8.0, badge_pad=6.0)
+            )
+            body_parts.append(
+                f'<text x="{x0 + cell_w / 2.0:.1f}" y="{y0 + 61}" font-family="Arial" font-size="12" font-weight="700" fill="#1F2933" text-anchor="middle">{skey}</text>'
+            )
+            body_parts.append(
+                f'<text x="{x0 + cell_w / 2.0:.1f}" y="{y0 + 76}" font-family="Arial, Microsoft YaHei" font-size="11" fill="#5A6772" text-anchor="middle">{meta["label_cn"]}</text>'
+            )
+        y += rows * cell_h + 16
+
+    H = y + 14
+    svg_parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}">',
+        f'<rect width="{W}" height="{H}" fill="#F6F8FA"/>',
+        f'<rect width="{W}" height="{header_h}" fill="#1E293B"/>',
+        f'<text x="{pad_x}" y="38" font-family="Arial, Microsoft YaHei" font-size="24" font-weight="700" fill="#FFFFFF">'
+        f'HTR 语义矢量图标库 Contact Sheet | {ICON_CONTACT_SHEET["title"]}</text>',
+        f'<text x="{pad_x}" y="66" font-family="Arial, Microsoft YaHei" font-size="13" fill="#CBD5E1">'
+        f'用法：积木字段 icon: "&lt;name&gt;"（亦支持中文关键词如 "风控"）| 手画 SVG 宏 &lt;icon name="&lt;name&gt;" cx="..." cy="..." size="24" color="#0077C8"/&gt; | 源自 847 个原生可编辑矢量图标</text>',
+        *body_parts,
+        "</svg>",
+    ]
+    svg_text = "\n".join(svg_parts)
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            page = browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=1.25)
+            page.set_content(f"<!doctype html><html><body style='margin:0'>{svg_text}</body></html>")
+            page.screenshot(path=str(dest), full_page=True)
+            page.close()
+        finally:
+            browser.close()
+    im = Image.open(dest)
+    return im.size
 
 
 def generate():
@@ -265,16 +337,30 @@ def generate():
                 "charts": [r["id"] for r in bucket],
             })
 
+        icon_dest = PROJECT / "skill-src/how-to-report" / ICON_CONTACT_SHEET["path"]
+        icon_size = _generate_icon_sheet(icon_dest)
+        icon_sheet_entry = {
+            "id": ICON_CONTACT_SHEET["id"],
+            "title": ICON_CONTACT_SHEET["title"],
+            "path": ICON_CONTACT_SHEET["path"],
+            "size_px": list(icon_size),
+            "sha256": hashlib.sha256(icon_dest.read_bytes()).hexdigest(),
+            "semantic_icons": sorted(SEMANTIC_ICONS),
+        }
+
     index_path = OUT_DIR / "index.json"
     index_path.write_text(json.dumps({
         "schema": "how-to-report.contact-sheets.v1",
         "block_count": len(UI_BLOCKS),
         "ft_chart_count": len(all_charts),
+        "semantic_icon_count": len(SEMANTIC_ICONS),
         "sheets": index_entries,
         "ft_chart_sheets": ft_entries,
+        "icon_contact_sheet": icon_sheet_entry,
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({"status": "ok", "ui_blocks": len(UI_BLOCKS), "ft_charts": len(all_charts),
-                      "sheets": len(index_entries), "ft_chart_sheets": len(ft_entries)}, ensure_ascii=False, indent=2))
+                      "semantic_icons": len(SEMANTIC_ICONS), "sheets": len(index_entries),
+                      "ft_chart_sheets": len(ft_entries), "icon_sheet": 1}, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

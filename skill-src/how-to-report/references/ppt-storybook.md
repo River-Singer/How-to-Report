@@ -8,26 +8,27 @@
 
 全局配色的注册色卡、来源、语义角色、对比度与调用方式见[色彩标准](ppt-color-standard.md)。AI通过`palettes [ID]`查询并选择工程级`palette_id`，由engine统一解析；需要套用用户企业 PPTX 母版时使用下方 `Theme Pack`；原生源保真取用保留源色。
 
-## 双轨创作：44 个活跃中层积木（含 29 种原生可编辑拓扑图示 + 68 种 FT 图表 `ui.ft_chart` + 19 套精选模板桥）、原生 `canvas_svg` 与企业母版 Theme Pack
+## 双轨创作：45 个活跃中层积木（29 种弹性拓扑 + 手画 `ui.custom_svg` + 68 种 FT 图表 `ui.ft_chart` + 74 语义图标）、`route` 路由引擎与企业母版 Theme Pack
 
-**分工：主图示/FT 图表承担论证，积木骨架承担版面；同页多拓扑须分整体局部与主次矛盾。** 总规则见[汇报材料通用规范](report-standard.md)第 6–10 条；各图示代表的精确逻辑关系、真实汇报场景、禁用边界及 4 种「整体与局部 · 主次双拓扑」组合范式详见[主次焦点编排与图示逻辑选型](diagram-logic-and-focus.md)。可用 `report_engine.py discover --logic <词>` 或 `discover --charts --category <类>` 按需检索。
+**分工：主图示/FT 图表/手画 SVG 承担论证，积木骨架承担版面；先用 `route` 把抽象思路路由到精准拓扑与弹性变式，严禁阉割维数或单调轮换模板。** 总规则见[汇报材料通用规范](report-standard.md)第 6–10 条；抽象→直观转化、三层弹性变式（如 6×5 泳道、S 形 10 步、5×5 矩阵）、图标与手画 SVG 激活规则详见[主次焦点编排与图示逻辑选型](diagram-logic-and-focus.md)。可用 `report_engine.py route --intent "..."`、`discover --icons`、`discover --logic <词>` 或 `discover --charts --category <类>` 按需检索。
 
-所有主图示积木生成原生可编辑 `canvas_svg`（含步序图 `step_sequence`、UML 时序图 `sequence_diagram`、泳道图 `swimlane_flow`、思维导图 `mind_map`、鱼骨根因 `fishbone_cause`、波特价值链 `porter_value_chain`、治理组织 `org_chart`、金字塔 `pyramid_tiers`、同心圆 `onion_layers`、战略方格矩阵 `value_matrix`、差距桥 `bridge_gap` 等 29 种）。**单拓扑页自动顶部居中（页眉线下 16px 紧贴 + 水平居中，页脚贴底）；双拓扑页保持 16px 顶距 + 非对称 65:35 聚焦**。6 套已被替代的旧积木（`compare_columns`/`layer_stack`/`milestone_band`/`calendar_gantt`/`icon_step_flow`/`numbered_list`）与 23 套旧静态模板已退出现役推荐目录（仅保留兼容编译别名）。
+所有主图示积木生成原生可编辑 `canvas_svg`（含弹性 2–8×2–7 泳道图 `swimlane_flow`、2–10 步 S 形步序图 `step_sequence`、2–7×2–14 UML 时序图 `sequence_diagram`、双翼/右展思维导图 `mind_map`、2×2–5×5 矩阵 `value_matrix`、鱼骨、波特价值链、组织架构、金字塔、同心圆、差距桥等 29 种，及直写原生 SVG + `<icon/>` 宏的 `ui.custom_svg`）。**单拓扑页自动顶部居中（页眉线下 16px 紧贴 + 水平居中，页脚贴底）；双拓扑页保持 16px 顶距 + 非对称 65:35 聚焦**。6 套已被替代的旧积木与 23 套旧静态模板已退出现役推荐目录（仅保留兼容编译别名）。
 
-### 1. Track A：44 个精选 Storybook 积木 + 68 种 FT 图表 + 10 张视觉 Contact Sheets
+### 1. Track A：45 个精选 Storybook 积木 + 68 种 FT 图表 + 74 语义图标 + 11 张视觉 Contact Sheets
 
 | 分组 | 随包视觉总览（Contact Sheet PNG） | 包含资产 |
 |---|---|---|
-| 01 通用骨架与 FT 图表（6） | [01-skeleton-blocks.png](../assets/design-system/contact-sheets/01-skeleton-blocks.png) | `ui.slide_header`, `ui.source_footer`, `ui.callout_banner`, `ui.badge_row`, `ui.kpi_strip`, `ui.ft_chart` |
+| 01 通用骨架与 FT 图表（6） | [01-skeleton-blocks.png](../assets/design-system/contact-sheets/01-skeleton-blocks.png) | `ui.slide_header`, `ui.source_footer`, `ui.callout_banner`（图标）, `ui.badge_row`, `ui.kpi_strip`（1–6 卡+图标+sparkline/progress）, `ui.ft_chart` |
 | 02 立项明细与精选模板（6） | [02-budget-proposal-blocks.png](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) | `ui.budget_bridge`, `ui.evidence_table`, `ui.decision_matrix`, `ui.risk_mitigation_rows`, `ui.stage_table_with_rules`, `ui.template_design`（19 套非重叠版式） |
-| 03 进度甘特与价值链（6） | [03-activity-project-blocks.png](../assets/design-system/contact-sheets/03-activity-project-blocks.png) | `ui.status_track`, `ui.interval_timeline`, `ui.gantt_roadmap`, `ui.workstream_roadmap`, `ui.chevron_flow`, `ui.porter_value_chain` |
-| 04 架构辐射与组织导图（6） | [04-architecture-review-blocks.png](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) | `ui.architecture_frame`, `ui.hub_spoke`, `ui.input_platform_output`, `ui.annotated_figure`, `ui.org_chart`, `ui.mind_map` |
-| 05 步序时序流程泳道归因（6） | [05-argument-diagram-blocks.png](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) | `ui.step_sequence`, `ui.sequence_diagram`, `ui.process_flow`, `ui.swimlane_flow`, `ui.fork_paths`, `ui.fishbone_cause` |
-| 06 战略屋层级圈层循环（6） | [06-topology-architecture-blocks.png](../assets/design-system/contact-sheets/06-topology-architecture-blocks.png) | `ui.house_pillars`, `ui.tree_diagram`, `ui.decision_tree`, `ui.pyramid_tiers`, `ui.onion_layers`, `ui.cycle_loop` |
-| 07 构成漏斗矩阵对比决策（8） | [07-roadmap-value-blocks.png](../assets/design-system/contact-sheets/07-roadmap-value-blocks.png) | `ui.composition_bar`, `ui.funnel_flow`, `ui.quadrant_matrix`, `ui.value_matrix`, `ui.venn_overlap`, `ui.bridge_gap`, `ui.as_is_to_be`, `ui.decision_ask` |
+| 03 进度甘特与价值链（6） | [03-activity-project-blocks.png](../assets/design-system/contact-sheets/03-activity-project-blocks.png) | `ui.status_track`, `ui.interval_timeline`, `ui.gantt_roadmap`（2–18 任务）, `ui.workstream_roadmap`（2–8×2–8）, `ui.chevron_flow`（2–8 阶段）, `ui.porter_value_chain` |
+| 04 架构辐射组织导图与手画 SVG（7） | [04-architecture-review-blocks.png](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) | `ui.architecture_frame`（2–7 层）, `ui.hub_spoke`, `ui.input_platform_output`, `ui.annotated_figure`, `ui.org_chart`（2–6 组）, `ui.mind_map`（3–8 枝双翼/右展）, `ui.custom_svg`（`<icon/>` 宏） |
+| 05 步序时序流程泳道归因（6） | [05-argument-diagram-blocks.png](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) | `ui.step_sequence`（2–10 步 S 形）, `ui.sequence_diagram`（2–7×2–14）, `ui.process_flow`, `ui.swimlane_flow`（2–8×2–7 横/纵）, `ui.fork_paths`, `ui.fishbone_cause`（3–8 骨） |
+| 06 战略屋层级圈层循环（6） | [06-topology-architecture-blocks.png](../assets/design-system/contact-sheets/06-topology-architecture-blocks.png) | `ui.house_pillars`（2–6 支柱）, `ui.tree_diagram`, `ui.decision_tree`, `ui.pyramid_tiers`（3–6 层）, `ui.onion_layers`（2–5 圈）, `ui.cycle_loop`（3–8 阶段） |
+| 07 构成漏斗矩阵对比决策（8） | [07-roadmap-value-blocks.png](../assets/design-system/contact-sheets/07-roadmap-value-blocks.png) | `ui.composition_bar`, `ui.funnel_flow`（3–8 层）, `ui.quadrant_matrix`, `ui.value_matrix`（2×2–5×5）, `ui.venn_overlap`, `ui.bridge_gap`（2–6 杠杆）, `ui.as_is_to_be`, `ui.decision_ask` |
 | 08 FT 图表一（26） | [08-ft-charts-compare-rank.png](../assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) | 偏差（4）/ 相关性（5）/ 排序（7）/ 规模对比（10）共 26 种 FT 图表 |
 | 09 FT 图表二（20） | [09-ft-charts-time-dist.png](../assets/design-system/contact-sheets/09-ft-charts-time-dist.png) | 分布与离散（9）/ 趋势与时序（11）共 20 种 FT 图表 |
 | 10 FT 图表三（22） | [10-ft-charts-part-flow-spatial.png](../assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png) | 构成与占比（11）/ 空间与地理（8）/ 流向与网络（3）共 22 种 FT 图表 |
+| 11 语义矢量图标库（74） | [11-semantic-icons-gallery.png](../assets/design-system/contact-sheets/11-semantic-icons-gallery.png) | 8 大场景 74 个视觉核验语义矢量图标（源自 847 源图标），支持积木 `icon` 字段与 SVG `<icon/>` 宏 |
 
 ```text
 python <Skill>/scripts/report_engine.py ui-blocks --sheets

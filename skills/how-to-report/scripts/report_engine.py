@@ -322,10 +322,16 @@ def parser():
     discover.add_argument("--templates", action="store_true", help="List the 19 active non-overlapping page templates callable via ui.template_design")
     discover.add_argument("--all-templates", action="store_true", help="Include 23 legacy superseded templates alongside the 19 active page templates")
     discover.add_argument("--charts", action="store_true", help="List all 68 FT Visual Vocabulary charts + think-cell capabilities callable via ui.ft_chart")
-    discover.add_argument("--category", default="", help="Filter --charts by FT category (deviation/correlation/ranking/distribution/change-over-time/magnitude/part-to-whole/spatial/flow)")
+    discover.add_argument("--icons", action="store_true", help="List all 74 curated semantic vector icons (8 categories, backed by 847 real PPT icons) usable via icon field or <icon/> macro")
+    discover.add_argument("--category", default="", help="Filter --charts by FT category or --icons by icon category (business/finance/analytics/tech/process/governance/strategy/ops)")
     discover.add_argument("--logic", default="", help="Filter UI blocks by logic relation, usage scenario, or pairing keyword")
     discover.add_argument("--query", default="")
     discover.add_argument("--theme-pack", type=Path)
+    route = commands.add_parser("route", help="[Primary] Route an abstract reporting idea to the right visual topology / FT chart / custom_svg + elastic variants + semantic icons")
+    route.add_argument("--intent", required=True, help="Describe what this slide needs to prove, explain, or compare (including exact dimensions like '6列5行泳道' or '8步流程')")
+    route.add_argument("--data-shape", default="", help="Optional data/logic shape hint (e.g. swimlane/two_dim_share/time_series/correlation/matrix/physical)")
+    route.add_argument("--used", default="", help="Comma-separated list of visual blocks already used on earlier slides to prevent template monotony")
+    route.add_argument("--top-k", type=int, default=4)
     draft = commands.add_parser("draft", help="[Primary] Scaffold a page.blocks author draft, bind a BD Run, or extract a corporate Theme Pack")
     draft.add_argument("--init", action="store_true", help="Scaffold a starter page.blocks author.json")
     draft.add_argument("--output", required=True, type=Path)
@@ -446,6 +452,9 @@ def build_author(source, args, *, asset_root=None):
                                      "over_limit_pages": copy_review["over_limit_pages"],
                                      "voice_flagged_pages": copy_review["voice_flagged_pages"],
                                      "focus_flagged_pages": copy_review["focus_flagged_pages"],
+                                     "visual_flagged_pages": copy_review["visual_flagged_pages"],
+                                     "deck_visual_flags": copy_review["deck_visual_flags"],
+                                     "visual_variety_score": copy_review["visual_variety_score"],
                                      "advice": copy_review["advice"]}
     except (OSError, ValueError, TypeError):
         copy_review = None
@@ -892,7 +901,7 @@ def execute(args):
         }
     if args.command == "discover":
         from presentation_ui_blocks import (
-            CONTACT_SHEETS, FT_CHART_SHEETS, LEGACY_UI_BLOCKS,
+            CONTACT_SHEETS, FT_CHART_SHEETS, ICON_CONTACT_SHEET, LEGACY_UI_BLOCKS,
             SUPERSEDED_TEMPLATE_DESIGNS, VERSION as UI_VERSION, ui_block_catalog,
         )
         if args.theme_pack:
@@ -905,7 +914,11 @@ def execute(args):
             from presentation_library import library
             return library(args.identifier, template_root=args.template)
         if args.sheets:
-            return {"version": UI_VERSION, "contact_sheets": CONTACT_SHEETS, "ft_chart_sheets": FT_CHART_SHEETS}
+            return {"version": UI_VERSION, "contact_sheets": CONTACT_SHEETS, "ft_chart_sheets": FT_CHART_SHEETS,
+                    "icon_contact_sheet": ICON_CONTACT_SHEET}
+        if getattr(args, "icons", False):
+            from presentation_icons import semantic_icon_catalog
+            return semantic_icon_catalog(category=getattr(args, "category", ""), query=args.query)
         if getattr(args, "charts", False):
             from presentation_chart_assets import chart_assets
             from presentation_chart_thinkcell import FT_CATEGORIES_CN
@@ -971,16 +984,22 @@ def execute(args):
             "version": UI_VERSION,
             "ui_blocks_count": len(blocks),
             "ft_charts_count": 68,
+            "semantic_icons_count": 74,
             "active_templates_count": 19,
             "retired_legacy_blocks": sorted(LEGACY_UI_BLOCKS),
             "contact_sheets": CONTACT_SHEETS,
             "ft_chart_sheets": FT_CHART_SHEETS,
+            "icon_contact_sheet": ICON_CONTACT_SHEET,
             "ui_blocks": [{"id": b["id"], "group": b["group"], "label": b["label"],
                            "logic_relation": b["logic_relation"], "required": b["required_fields"]} for b in blocks],
         }
         if lib_hits is not None:
             out["library_matches"] = lib_hits.get("items", [])
         return out
+    if args.command == "route":
+        from presentation_visual_router import route_visual
+        used_list = [x.strip() for x in str(args.used or "").split(",") if x.strip()]
+        return route_visual(args.intent, data_shape=args.data_shape, used_blocks=used_list, top_k=args.top_k)
     if args.command == "draft":
         if args.extract_theme:
             from presentation_theme_pack import extract_theme_pack
@@ -1036,6 +1055,7 @@ def execute(args):
                 budget["over_limit_pages"] = [p for p in budget["over_limit_pages"] if p in set(args.page)]
                 budget["voice_flagged_pages"] = [p for p in budget["voice_flagged_pages"] if p in set(args.page)]
                 budget["focus_flagged_pages"] = [p for p in budget["focus_flagged_pages"] if p in set(args.page)]
+                budget["visual_flagged_pages"] = [p for p in budget["visual_flagged_pages"] if p in set(args.page)]
             result["copy_budget"] = budget
         return result
     if args.command == "refresh":

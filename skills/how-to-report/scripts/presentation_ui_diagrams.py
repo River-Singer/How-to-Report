@@ -154,6 +154,17 @@ class _Svg:
         self.parts.append(f'<circle id="{self._id(tag)}" cx="{cx:.1f}" cy="{cy:.1f}" r="{r}" fill="{fill}"{extra}/>')
         self._grow(cy + r)
 
+    def icon(self, name, cx, cy, size, color, *, badge_fill=None, badge_stroke=None, badge_rx=None, badge_pad=5):
+        attrs = f'name="{escape(str(name))}" cx="{cx:.1f}" cy="{cy:.1f}" size="{size:.1f}" color="{escape(str(color))}"'
+        if badge_fill:
+            attrs += f' badge-fill="{escape(str(badge_fill))}" badge-pad="{badge_pad:.1f}"'
+        if badge_stroke:
+            attrs += f' badge-stroke="{escape(str(badge_stroke))}"'
+        if badge_rx is not None:
+            attrs += f' badge-rx="{badge_rx:.1f}"'
+        self.parts.append(f'<icon id="{self._id("ic")}" {attrs}/>')
+        self._grow(cy + size / 2.0 + (badge_pad if badge_fill else 0))
+
     def text(self, x, y, value, size, fill, *, bold=False, anchor="start", tag="t"):
         weight = ' font-weight="700"' if bold else ""
         self.parts.append(f'<text id="{self._id(tag)}" x="{x:.1f}" y="{y:.1f}" font-family="{FONT}" font-size="{size}"'
@@ -516,10 +527,14 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         vw = text_width(_fmt(src["value"]), value_size, True) + (text_width(src.get("unit", ""), 18 if compact else 20) + 8 if src.get("unit") else 0)
         if vw > src_w - 20:
             value_size = 30 if compact else 40
-    src_h = max(145.0 if compact else 160.0, 30 + len(s_label) * 22 + (62 if has_value else 0) + len(s_detail) * 23 + 16)
+    has_src_icon = bool(src.get("icon"))
+    src_h = max(145.0 if compact else 160.0, (36 if has_src_icon else 0) + 30 + len(s_label) * 22 + (62 if has_value else 0) + len(s_detail) * 23 + 16)
     src_y = max(top, mid - src_h / 2)
     svg.rect(0, src_y, src_w, src_h, colors["surface"], tag="src")
     y = src_y + 30
+    if has_src_icon:
+        svg.icon(src["icon"], src_w / 2, src_y + 28, 22, colors["accent"], badge_fill=colors["white"], badge_stroke=colors["rule"], badge_pad=6)
+        y = src_y + 62
     for line in s_label:
         svg.text(src_w / 2, y, line, sl_sz, colors["muted"], anchor="middle", tag="sl")
         y += 22
@@ -571,8 +586,13 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         else:
             svg.rect(branch_x, py, path_w, h, colors["white"], stroke=stroke, tag="pb")
             title_color = colors["risk"] if tone == "risk" else colors["dark"]
+        p_icon = paths[i].get("icon")
+        tx_offset = 42 if p_icon else 16
+        if p_icon:
+            ic_col = colors["white"] if tone == "recommend" else (colors["risk"] if tone == "risk" else colors["accent"])
+            svg.icon(p_icon, branch_x + 24, py + 22, 18, ic_col)
         for line in title:
-            svg.text(branch_x + 16, py + 22, line, t_sz, title_color, bold=True, tag="pt")
+            svg.text(branch_x + tx_offset, py + 22, line, t_sz, title_color, bold=True, tag="pt")
         if tag:
             tx = branch_x + path_w - 12 - tag_w
             svg.rect(tx, py + 9, tag_w, 24, colors["accent"], rx=4, tag="tg")

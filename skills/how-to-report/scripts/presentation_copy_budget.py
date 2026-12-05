@@ -34,6 +34,7 @@ SKIP_KEYS = frozenset({
     "side", "from_step", "to_step", "aspect_ratio", "legend_position", "label_content",
     "number_format", "decimals", "highlight_tone", "show_values", "show_totals", "show_gridlines",
     "op", "agg", "periods", "series", "show_equation", "bins", "symbol_unit", "bandwidth",
+    "icon_key", "auto_icons", "sparkline", "progress", "target_mark", "caption",
 })
 PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "justify",
                             "design_brief", "background", "page_role"})
@@ -46,11 +47,13 @@ VISUAL_TOPOLOGY_BLOCKS = frozenset({
     "house_pillars", "architecture_frame", "org_chart", "mind_map",
     "tree_diagram", "decision_tree", "pyramid_tiers", "onion_layers", "cycle_loop",
     "quadrant_matrix", "value_matrix", "funnel_flow", "venn_overlap", "bridge_gap",
-    "as_is_to_be", "decision_ask", "ft_chart",
+    "as_is_to_be", "decision_ask", "ft_chart", "custom_svg",
     "budget_bridge", "calendar_gantt",
     "layer_stack", "hub_spoke", "input_platform_output", "template_design",
     "annotated_figure",
 })
+NON_CONTENT_INTENTS = frozenset({"cover", "toc", "chapter", "section", "ending", "closing", "divider"})
+TABLE_ONLY_BLOCKS = frozenset({"evidence_table", "decision_matrix", "risk_mitigation_rows", "stage_table_with_rules"})
 HIGHLIGHT_TONES = frozenset({"focus", "recommend", "risk", "accent"})
 
 # (category, pattern, advice). Patterns run on visible slide copy and on speaker notes.
@@ -134,6 +137,8 @@ def _is_visual_node(node) -> str | None:
     b = node.get("block")
     if isinstance(b, str):
         clean = b.removeprefix("ui.")
+        if clean == "ft_chart" and isinstance(node.get("asset"), str):
+            return f"ui.ft_chart:{node['asset']}"
         if clean in VISUAL_TOPOLOGY_BLOCKS:
             return f"ui.{clean}"
     el = node.get("element")
@@ -142,6 +147,38 @@ def _is_visual_node(node) -> str | None:
     if node.get("type") in {"canvas_svg", "chart"}:
         return node.get("asset") or node.get("type")
     return None
+
+
+def _count_visual_anchors(node) -> tuple[int, int, list[str]]:
+    """Return (icon_count, micro_visual_count, table_blocks) across a page tree."""
+    icons, micros = 0, 0
+    tables: list[str] = []
+
+    def _walk_anchors(cur):
+        nonlocal icons, micros
+        if isinstance(cur, dict):
+            b = str(cur.get("block", "")).removeprefix("ui.")
+            if b in TABLE_ONLY_BLOCKS:
+                tables.append(f"ui.{b}")
+            if isinstance(cur.get("icon"), str) and cur["icon"].strip():
+                icons += 1
+            if isinstance(cur.get("icon_key"), str) and cur["icon_key"].strip():
+                icons += 1
+            if isinstance(cur.get("svg"), str):
+                icons += len(re.findall(r"<icon\b", cur["svg"]))
+            if isinstance(cur.get("sparkline"), list) and len(cur["sparkline"]) >= 3:
+                micros += 1
+            if isinstance(cur.get("progress"), (int, float)) and not isinstance(cur.get("progress"), bool):
+                micros += 1
+            for val in cur.values():
+                if isinstance(val, (dict, list)):
+                    _walk_anchors(val)
+        elif isinstance(cur, list):
+            for it in cur:
+                _walk_anchors(it)
+
+    _walk_anchors(node)
+    return icons, micros, tables
 
 
 def _count_highlighted_in_block(block: dict) -> tuple[int, int]:
@@ -258,20 +295,76 @@ def page_copy(page: dict, base: Path | None = None) -> dict:
     status = "ok" if total <= RECOMMENDED_MAX else ("dense" if total <= LIMIT else "over")
     notes = page.get("notes")
     focus = page_focus_review(page)
+    icon_cnt, micro_cnt, table_blocks = _count_visual_anchors(page)
+    intent = str(page.get("intent") or "").strip().lower()
+    is_content = intent not in NON_CONTENT_INTENTS
+    primary_visual = (focus["visual_blocks"][0] if focus["visual_blocks"]
+                      else (table_blocks[0] if table_blocks else None))
+    v_flags: list[dict] = []
+    if is_content and total >= 90 and focus["visual_count"] == 0 and micro_cnt == 0:
+        v_flags.append({
+            "category": "text_wall_no_visual",
+            "summary": f"正文页含 {total} 字但无任何逻辑拓扑、FT 图表、自定义 SVG 或微图形（去文本墙预警）",
+            "advice": "先运行 `report_engine.py route --intent \"...\"` 把抽象文字转为对应拓扑/图表/ui.custom_svg，或配语义图标与 sparkline",
+        })
     return {
         "page_id": page.get("id"), "visible_chars": total, "svg_chars": svg_chars, "status": status,
         "voice_flags": voice_flags(acc["text"] + acc["svg"]),
         "notes_voice_flags": voice_flags([notes]) if isinstance(notes, str) else [],
         "visual_count": focus["visual_count"],
+        "primary_visual": primary_visual,
+        "icon_count": icon_cnt,
+        "micro_visual_count": micro_cnt,
         "focus_flags": focus["focus_flags"],
+        "visual_flags": v_flags,
     }
 
 
 def copy_budget(document: dict, base: Path | None = None) -> dict:
-    pages = [page_copy(p, base) for p in document.get("pages", []) if isinstance(p, dict)]
+    raw_pages = [p for p in document.get("pages", []) if isinstance(p, dict)]
+    pages = [page_copy(p, base) for p in raw_pages]
+
+    # Deck-level visual rhythm & anti-monotony review
+    deck_visual_flags: list[dict] = []
+    content_visuals: list[tuple[str, str]] = []
+    for raw_p, p in zip(raw_pages, pages):
+        intent = str(raw_p.get("intent") or "").strip().lower()
+        pv = p.get("primary_visual")
+        if intent not in NON_CONTENT_INTENTS and pv:
+            content_visuals.append((str(p.get("page_id") or "?"), pv))
+
+    for (pid1, v1), (pid2, v2) in zip(content_visuals, content_visuals[1:]):
+        if v1 == v2:
+            deck_visual_flags.append({
+                "category": "consecutive_same_visual",
+                "pages": [pid1, pid2],
+                "visual": v1,
+                "summary": f"相邻两页 ({pid1}, {pid2}) 连续复用同一视觉形态 {v1}",
+                "advice": "相邻内容页应切换互补视觉形态（运行 `route --used ...`）以维持视觉节奏",
+            })
+
+    variety_score = None
+    if content_visuals:
+        counts: dict[str, int] = {}
+        for _, v in content_visuals:
+            counts[v] = counts.get(v, 0) + 1
+        variety_score = round(len(counts) / len(content_visuals), 2)
+        if len(content_visuals) >= 4:
+            top_v, top_c = max(counts.items(), key=lambda kv: kv[1])
+            if (top_c >= 3 and top_c / len(content_visuals) >= 0.5) or len(counts) <= 2:
+                deck_visual_flags.append({
+                    "category": "deck_template_monotony",
+                    "dominant_visual": top_v,
+                    "distinct_visuals": len(counts),
+                    "content_slides": len(content_visuals),
+                    "summary": f"整套 {len(content_visuals)} 页正文仅使用 {len(counts)} 种视觉形态（{top_v} 重复 {top_c} 次），存在模板单调轮换",
+                    "advice": "按各页核心逻辑关系用 `report_engine.py route --intent ... --used ...` 匹配专属拓扑、FT 68 图表或 ui.custom_svg",
+                })
+
     over = [p["page_id"] for p in pages if p["status"] == "over"]
     flagged = [p["page_id"] for p in pages if p["voice_flags"] or p["notes_voice_flags"]]
     focus_flagged = [p["page_id"] for p in pages if p.get("focus_flags")]
+    visual_flagged = [p["page_id"] for p in pages if p.get("visual_flags")]
     advice = []
     if over:
         advice.append("split the page or move the argument into a diagram block / canvas_svg with short labels")
@@ -279,14 +372,19 @@ def copy_budget(document: dict, base: Path | None = None) -> dict:
         advice.append("rewrite flagged terms in the written argumentative register (references/report-standard.md)")
     if focus_flagged:
         advice.append("rebalance visual focus: at most 1 focal + 1 context topology per slide, asymmetric ratios, <=2 highlighted nodes (references/diagram-logic-and-focus.md)")
+    if visual_flagged or deck_visual_flags:
+        advice.append("elevate visual intuition and variety: route each slide's logic via `report_engine.py route`, add semantic icons / micro-visuals, and avoid repeating the same template across slides")
     return {
         "standard": "references/report-standard.md",
         "recommended_max": RECOMMENDED_MAX,
         "limit": LIMIT,
-        "scope": "visible slide copy excluding source footers; voice lint also covers speaker notes; focus review checks topology balance; advisory, never blocks build",
+        "scope": "visible slide copy excluding source footers; voice lint also covers speaker notes; focus & visual intuition review checks topology balance, text-wall slides and deck variety; advisory, never blocks build",
         "pages": pages,
         "over_limit_pages": over,
         "voice_flagged_pages": flagged,
         "focus_flagged_pages": focus_flagged,
+        "visual_flagged_pages": visual_flagged,
+        "deck_visual_flags": deck_visual_flags,
+        "visual_variety_score": variety_score,
         "advice": advice or None,
     }

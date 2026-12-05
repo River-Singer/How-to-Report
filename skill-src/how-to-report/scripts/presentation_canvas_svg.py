@@ -243,6 +243,68 @@ def _read_canvas_bytes(item, asset_root=None):
     return _safe_relative_svg(item["svg_path"], asset_root)
 
 
+def _expand_icon_macros(root):
+    """Expand semantic `<icon name="..." cx/cy or x/y size="..." color="..."/>` macros into native vector `<g><path/></g>`."""
+    has_icon = any(_local_tag(el) == "icon" for el in root.iter())
+    if not has_icon:
+        return
+    from presentation_icons import render_icon_svg_fragment
+
+    def _walk(parent):
+        idx = 0
+        while idx < len(parent):
+            child = parent[idx]
+            if _local_tag(child) == "icon":
+                name = child.get("name") or child.get("icon") or child.get("key")
+                if not name:
+                    raise CanvasSvgError(f"{PROFILE}: <icon> requires 'name' attribute (e.g. name='shield' or '风控')")
+                cx_raw, cy_raw = child.get("cx"), child.get("cy")
+                x_raw, y_raw = child.get("x"), child.get("y")
+                size = _parse_number(child.get("size"), 24.0)
+                color = child.get("color") or child.get("fill") or "secondary"
+                opacity_raw = child.get("opacity") or child.get("fill-opacity")
+                opacity = _parse_number(opacity_raw, 1.0) if opacity_raw is not None else None
+                badge_fill = child.get("badge-fill") or child.get("badge_fill")
+                badge_stroke = child.get("badge-stroke") or child.get("badge_stroke")
+                badge_rx_raw = child.get("badge-rx") or child.get("badge_rx")
+                badge_rx = _parse_number(badge_rx_raw, 6.0) if badge_rx_raw is not None else None
+                badge_pad = _parse_number(child.get("badge-pad") or child.get("badge_pad"), 6.0)
+                try:
+                    frag = render_icon_svg_fragment(
+                        name,
+                        cx=_parse_number(cx_raw) if cx_raw is not None else None,
+                        cy=_parse_number(cy_raw) if cy_raw is not None else None,
+                        x=_parse_number(x_raw) if x_raw is not None else None,
+                        y=_parse_number(y_raw) if y_raw is not None else None,
+                        size=size,
+                        color=color,
+                        opacity=opacity,
+                        badge_fill=badge_fill,
+                        badge_stroke=badge_stroke,
+                        badge_rx=badge_rx,
+                        badge_pad=badge_pad,
+                        strict=True,
+                    )
+                except TemplateInputError as exc:
+                    raise CanvasSvgError(f"{PROFILE}: {exc}") from exc
+                replacement = ET.fromstring(frag)
+                for node in replacement.iter():
+                    if "}" not in node.tag:
+                        node.tag = f"{{{SVG_NS}}}{node.tag}"
+                if child.get("id"):
+                    replacement.set("id", child.get("id"))
+                if child.get("transform"):
+                    replacement.set("transform", child.get("transform"))
+                parent.remove(child)
+                parent.insert(idx, replacement)
+                idx += 1
+            else:
+                _walk(child)
+                idx += 1
+
+    _walk(root)
+
+
 def _parse_svg_root(raw):
     if not isinstance(raw, bytes) or not raw:
         raise CanvasSvgError(f"{PROFILE}: empty SVG payload")
@@ -262,6 +324,7 @@ def _parse_svg_root(raw):
     for elem in root.iter():
         if "}" not in elem.tag:
             elem.tag = f"{{{SVG_NS}}}{elem.tag}"
+    _expand_icon_macros(root)
     return root
 
 
@@ -900,6 +963,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
     if len(group) == 0:
         raise CanvasSvgError(f"{page_id}/{item['id']}: canvas_svg produced no drawable native shapes")
 
+    icon_count = sum(1 for el in root.iter() if el.get("data-htr-icon"))
     receipt = {
         "node_id": item["id"],
         "page_id": page_id,
@@ -912,6 +976,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
         "fallback_reasons": [],
         "shape_count": shape_counter[0],
         "text_count": text_counter[0],
+        "icon_count": icon_count,
         "text_box_warnings": text_warnings,
     }
     return group, {}, receipt

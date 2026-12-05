@@ -65,6 +65,13 @@ def _svg_header(w, h, font):
     )
 
 
+def _icon_tag(name, cx, cy, size, color, *, badge_fill=None, badge_pad=5.0):
+    if not name:
+        return ""
+    extra = f' badge-fill="{_esc(badge_fill)}" badge-pad="{badge_pad:.1f}"' if badge_fill else ""
+    return f'<icon name="{_esc(name)}" cx="{cx:.1f}" cy="{cy:.1f}" size="{size:.1f}" color="{_esc(color)}"{extra}/>'
+
+
 def _tone_color(tone, p):
     if tone in {"focus", "recommend", "accent"}:
         return p["accent"]
@@ -85,8 +92,8 @@ def pyramid_tiers_svg(spec, tokens=None, where="pyramid_tiers"):
     """Layered pyramid (3-5 tiers) on left + horizontal leader callouts on right."""
     p = _palette(tokens)
     tiers = spec.get("tiers")
-    if not isinstance(tiers, list) or not 3 <= len(tiers) <= 5:
-        raise TemplateInputError("pyramid_tiers: requires 3..5 tiers")
+    if not isinstance(tiers, list) or not 3 <= len(tiers) <= 6:
+        raise TemplateInputError("pyramid_tiers: requires 3..6 tiers")
     heading = str(spec.get("inner_heading", "")).strip()
     inverted = str(spec.get("direction", "up")).lower() == "down"
     W = int(spec.get("canvas_width") or 1180)
@@ -175,8 +182,8 @@ def onion_layers_svg(spec, tokens=None, where="onion_layers"):
     """Concentric nested onion circles (3-4 layers, outer->inner) + right structured legend cards."""
     p = _palette(tokens)
     layers = spec.get("layers")
-    if not isinstance(layers, list) or not 3 <= len(layers) <= 4:
-        raise TemplateInputError("onion_layers: requires 3..4 layers (outer to inner)")
+    if not isinstance(layers, list) or not 2 <= len(layers) <= 5:
+        raise TemplateInputError("onion_layers: requires 2..5 layers (outer to inner)")
     heading = str(spec.get("inner_heading", "")).strip()
     W = int(spec.get("canvas_width") or 1180)
     n = len(layers)
@@ -270,8 +277,8 @@ def fishbone_cause_svg(spec, tokens=None, where="fishbone_cause"):
     p = _palette(tokens)
     effect = spec.get("effect")
     bones = spec.get("bones")
-    if not effect or not isinstance(bones, list) or not 4 <= len(bones) <= 6:
-        raise TemplateInputError("fishbone_cause: requires effect and 4..6 bones")
+    if not effect or not isinstance(bones, list) or not 3 <= len(bones) <= 8:
+        raise TemplateInputError("fishbone_cause: requires effect and 3..8 bones")
     heading = str(spec.get("inner_heading", "")).strip()
     W = int(spec.get("canvas_width") or 1180)
     top_y = 40 if heading else 14
@@ -369,8 +376,8 @@ def bridge_gap_svg(spec, tokens=None, where="bridge_gap"):
     tgt = spec.get("target")
     levers = spec.get("levers")
     gap_info = spec.get("gap") or {}
-    if not isinstance(cur, dict) or not isinstance(tgt, dict) or not isinstance(levers, list) or not 2 <= len(levers) <= 4:
-        raise TemplateInputError("bridge_gap: requires current, target, and 2..4 levers")
+    if not isinstance(cur, dict) or not isinstance(tgt, dict) or not isinstance(levers, list) or not 2 <= len(levers) <= 6:
+        raise TemplateInputError("bridge_gap: requires current, target, and 2..6 levers")
     heading = str(spec.get("inner_heading", "")).strip()
     W = int(spec.get("canvas_width") or 1180)
     top_y = 40 if heading else 14
@@ -467,8 +474,8 @@ def org_chart_svg(spec, tokens=None, where="org_chart"):
     p = _palette(tokens)
     root = spec.get("root")
     groups = spec.get("groups")
-    if not isinstance(root, dict) or not root.get("title") or not isinstance(groups, list) or not 2 <= len(groups) <= 4:
-        raise TemplateInputError("org_chart: requires root and 2..4 groups")
+    if not isinstance(root, dict) or not root.get("title") or not isinstance(groups, list) or not 2 <= len(groups) <= 6:
+        raise TemplateInputError("org_chart: requires root and 2..6 groups")
     advisors = [a for a in (spec.get("advisors") or []) if isinstance(a, dict) and a.get("title")][:2]
     heading = str(spec.get("inner_heading", "")).strip()
     W = int(spec.get("canvas_width") or 1180)
@@ -534,7 +541,11 @@ def org_chart_svg(spec, tokens=None, where="org_chart"):
         out.append(f'<rect x="{gx:.1f}" y="{grp_y:.1f}" width="{grp_w:.1f}" height="{grp_h:.1f}" rx="6" fill="{gfill}" stroke="{gc if tone else p["border"]}" stroke-width="{"1.8" if tone else "1.1"}"/>')
         out.append(f'<rect x="{gx:.1f}" y="{grp_y:.1f}" width="{grp_w:.1f}" height="38" rx="6" fill="{gc}"/>')
         out.append(f'<rect x="{gx:.1f}" y="{grp_y + 28:.1f}" width="{grp_w:.1f}" height="10" fill="{gc}"/>')
-        out.append(f'<text x="{gcx:.1f}" y="{grp_y + 25:.1f}" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(grp["title"]), grp_w - 20, 15))}</text>')
+        g_icon = grp.get("icon")
+        if g_icon:
+            out.append(_icon_tag(g_icon, gx + 20.0, grp_y + 19.0, 17.0, "#FFFFFF"))
+        t_fs = 14 if n >= 5 else 15
+        out.append(f'<text x="{gcx + (10 if g_icon else 0):.1f}" y="{grp_y + 25:.1f}" text-anchor="middle" font-size="{t_fs}" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(grp["title"]), grp_w - (36 if g_icon else 20), t_fs))}</text>')
         meta = " · ".join(x for x in (str(grp.get("owner", "")).strip(), str(grp.get("headcount", "")).strip()) if x)
         if meta:
             out.append(f'<text x="{gcx:.1f}" y="{grp_y + 58:.1f}" text-anchor="middle" font-size="13" font-weight="600" fill="{gc if tone else p["muted"]}">{_esc(_fit(meta, grp_w - 20, 13))}</text>')
@@ -549,13 +560,13 @@ def org_chart_svg(spec, tokens=None, where="org_chart"):
 
 
 def value_matrix_svg(spec, tokens=None, where="value_matrix"):
-    """Discrete 2x2 (SWOT/BCG) or 3x3 (GE-McKinsey / Risk Heatmap) strategic grid matrix."""
+    """Elastic discrete M x N strategic grid matrix (2x2 SWOT/BCG, 3x3 GE, 4x4/5x5 risk & capability heatmaps)."""
     p = _palette(tokens)
     rows = spec.get("rows")
     cols = spec.get("cols")
     cells = spec.get("cells")
-    if not isinstance(rows, list) or len(rows) not in (2, 3) or not isinstance(cols, list) or len(cols) not in (2, 3):
-        raise TemplateInputError("value_matrix: rows and cols must each have 2 or 3 labels")
+    if not isinstance(rows, list) or not 2 <= len(rows) <= 5 or not isinstance(cols, list) or not 2 <= len(cols) <= 5:
+        raise TemplateInputError("value_matrix: rows and cols must each have 2..5 labels")
     if not isinstance(cells, list) or not cells:
         raise TemplateInputError("value_matrix: requires nonempty cells list")
     heading = str(spec.get("inner_heading", "")).strip()
@@ -566,14 +577,14 @@ def value_matrix_svg(spec, tokens=None, where="value_matrix"):
     x_hdr_h = 24.0 if x_axis else 0.0
     col_hdr_h = 34.0
     y_axis_w = 34.0 if y_axis else 0.0
-    row_hdr_w = 112.0
+    nr, nc = len(rows), len(cols)
+    row_hdr_w = 98.0 if nc >= 4 else 112.0
     grid_x = y_axis_w + row_hdr_w + 10.0
     grid_y = top_y + x_hdr_h + col_hdr_h + 8.0
     grid_w = W - grid_x
-    nr, nc = len(rows), len(cols)
-    cell_gap = 10.0
+    cell_gap = 8.0 if (nr >= 4 or nc >= 4) else 10.0
     cell_w = (grid_w - cell_gap * (nc - 1)) / nc
-    cell_h = 148.0 if nr == 2 else 104.0
+    cell_h = 148.0 if nr == 2 else (104.0 if nr == 3 else (82.0 if nr == 4 else 68.0))
     grid_h = nr * cell_h + (nr - 1) * cell_gap
     H = int(grid_y + grid_h + 16)
 
@@ -627,26 +638,34 @@ def value_matrix_svg(spec, tokens=None, where="value_matrix"):
             if is_hi:
                 out.append(f'<rect x="{cx:.1f}" y="{cy:.1f}" width="{cell_w:.1f}" height="4" rx="2" fill="{c_col}"/>')
             title = str(cell.get("title", "")).strip()
+            c_icon = cell.get("icon")
+            if c_icon:
+                out.append(_icon_tag(c_icon, cx + cell_w - 18.0, cy + 20.0, 15.0, c_col if is_hi else p["muted"]))
             if title:
-                out.append(f'<text x="{cx + 14:.1f}" y="{cy + 26:.1f}" font-size="14" font-weight="700" fill="{c_col if is_hi else p["ink"]}">{_esc(_fit(title, cell_w - 28, 14))}</text>')
-            items = [str(it) for it in (cell.get("items") or [])[:(3 if nr == 2 else 2)]]
-            iy = cy + (48.0 if title else 28.0)
+                t_fs = 13 if (nr >= 4 or nc >= 4) else 14
+                out.append(f'<text x="{cx + 12:.1f}" y="{cy + 24:.1f}" font-size="{t_fs}" font-weight="700" fill="{c_col if is_hi else p["ink"]}">{_esc(_fit(title, cell_w - (38 if c_icon else 24), t_fs))}</text>')
+            max_cell_items = 3 if nr == 2 else (2 if nr == 3 else 1)
+            items = [str(it) for it in (cell.get("items") or [])[:max_cell_items]]
+            iy = cy + (44.0 if title else 26.0)
             for it in items:
-                out.append(f'<circle cx="{cx + 18:.1f}" cy="{iy - 4:.1f}" r="2.8" fill="{c_col if is_hi else p["muted"]}"/>')
-                out.append(f'<text x="{cx + 28:.1f}" y="{iy:.1f}" font-size="13" fill="{p["ink"]}">{_esc(_fit(it, cell_w - 40, 13))}</text>')
-                iy += 24.0
+                out.append(f'<circle cx="{cx + 16:.1f}" cy="{iy - 4:.1f}" r="2.5" fill="{c_col if is_hi else p["muted"]}"/>')
+                out.append(f'<text x="{cx + 25:.1f}" y="{iy:.1f}" font-size="13" fill="{p["ink"]}">{_esc(_fit(it, cell_w - 34, 13))}</text>')
+                iy += 22.0 if nr <= 3 else 18.0
 
     out.append("</svg>")
     return "\n".join(out), W, H
 
 
 def mind_map_svg(spec, tokens=None, where="mind_map"):
-    """Balanced dual-wing mind map / issue radial tree with orthogonal editable connectors."""
+    """Elastic Mind Map: 3-8 branches in 'balanced' (dual-wing) or 'right' (left-to-right tree) variant + icons."""
     p = _palette(tokens)
     center = spec.get("center")
     branches = spec.get("branches")
-    if not center or not isinstance(branches, list) or not 4 <= len(branches) <= 6:
-        raise TemplateInputError("mind_map: requires center and 4..6 branches")
+    if not center or not isinstance(branches, list) or not 3 <= len(branches) <= 8:
+        raise TemplateInputError("mind_map: requires center and 3..8 branches")
+    variant = str(spec.get("variant") or "balanced").strip().lower()
+    if variant not in {"balanced", "right"}:
+        raise TemplateInputError("mind_map: variant must be 'balanced' or 'right'")
     heading = str(spec.get("inner_heading", "")).strip()
     W = int(spec.get("canvas_width") or 1180)
     top_y = 40 if heading else 14
@@ -655,44 +674,56 @@ def mind_map_svg(spec, tokens=None, where="mind_map"):
     for i, b in enumerate(branches):
         if not isinstance(b, dict) or not b.get("label"):
             raise TemplateInputError(f"mind_map.branches[{i}]: requires label")
-        side = str(b.get("side", "")).lower()
-        if side == "left":
-            left_b.append(b)
-        elif side == "right":
+        if variant == "right":
             right_b.append(b)
-        elif len(left_b) <= len(right_b):
-            left_b.append(b)
         else:
-            right_b.append(b)
+            side = str(b.get("side", "")).lower()
+            if side == "left":
+                left_b.append(b)
+            elif side == "right":
+                right_b.append(b)
+            elif len(left_b) <= len(right_b):
+                left_b.append(b)
+            else:
+                right_b.append(b)
 
     rows_max = max(len(left_b), len(right_b), 2)
-    slot_h = 112.0 if rows_max <= 3 else 92.0
-    slot_gap = 14.0
+    slot_h = 112.0 if rows_max <= 3 else (88.0 if rows_max == 4 else (68.0 if rows_max == 5 else (62.0 if rows_max == 6 else 54.0)))
+    slot_gap = 14.0 if rows_max <= 4 else 8.0
     total_h = rows_max * slot_h + (rows_max - 1) * slot_gap
     H = int(top_y + total_h + 18)
     mid_y = top_y + total_h / 2.0
 
-    hub_w, hub_h = 196.0, 92.0
-    hub_x = (W - hub_w) / 2.0
+    hub_w, hub_h = (210.0, 96.0) if variant == "right" else (196.0, 92.0)
+    hub_x = 12.0 if variant == "right" else (W - hub_w) / 2.0
     hub_y = mid_y - hub_h / 2.0
     wing_gap = 52.0
-    br_w = 152.0
+    br_w = 186.0 if variant == "right" else 152.0
     leaf_gap = 28.0
-    leaf_w = max(160.0, hub_x - wing_gap - br_w - leaf_gap - 12.0)
+    if variant == "right":
+        leaf_w = max(240.0, W - (hub_x + hub_w + wing_gap + br_w + leaf_gap) - 16.0)
+    else:
+        leaf_w = max(160.0, hub_x - wing_gap - br_w - leaf_gap - 12.0)
 
     out = [_svg_header(W, H, p["font"])]
     if heading:
         out.append(f'<text x="0" y="24" font-size="16" font-weight="700" fill="{p["ink"]}">{_esc(heading)}</text>')
 
-    # Center hub
+    # Center / root hub
     c_title = center["title"] if isinstance(center, dict) else str(center)
     c_sub = center.get("subtitle", "") if isinstance(center, dict) else ""
+    c_icon = center.get("icon") if isinstance(center, dict) else None
     out.append(f'<rect x="{hub_x:.1f}" y="{hub_y:.1f}" width="{hub_w:.1f}" height="{hub_h:.1f}" rx="12" fill="{p["ink"]}"/>')
-    out.append(f'<text x="{W / 2:.1f}" y="{mid_y - (6 if c_sub else -6):.1f}" text-anchor="middle" font-size="16" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(c_title), hub_w - 20, 16))}</text>')
+    if c_icon:
+        out.append(_icon_tag(c_icon, hub_x + hub_w / 2.0, hub_y + 22.0, 20.0, "#FFFFFF"))
+    title_y = mid_y + (8 if c_icon else (-6 if c_sub else 6))
+    out.append(f'<text x="{hub_x + hub_w / 2:.1f}" y="{title_y:.1f}" text-anchor="middle" font-size="16" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(c_title), hub_w - 20, 16))}</text>')
     if c_sub:
-        out.append(f'<text x="{W / 2:.1f}" y="{mid_y + 18:.1f}" text-anchor="middle" font-size="13" fill="#D5E0E8">{_esc(_fit(str(c_sub), hub_w - 20, 13))}</text>')
+        out.append(f'<text x="{hub_x + hub_w / 2:.1f}" y="{title_y + 22:.1f}" text-anchor="middle" font-size="13" fill="#D5E0E8">{_esc(_fit(str(c_sub), hub_w - 20, 13))}</text>')
 
     def _draw_wing(w_branches, is_left):
+        if not w_branches:
+            return
         cnt = len(w_branches)
         wing_h = cnt * slot_h + (cnt - 1) * slot_gap
         start_y = mid_y - wing_h / 2.0
@@ -709,18 +740,22 @@ def mind_map_svg(spec, tokens=None, where="mind_map"):
             bc = _tone_color(tone, p) if tone in {"focus", "recommend", "risk"} else p["ink"]
             bfill = _tone_fill(tone, p) if tone in {"focus", "recommend", "risk"} else p["surface"]
             bx = (hub_x - wing_gap - br_w) if is_left else (hub_x + hub_w + wing_gap)
-            bh = 44.0
+            bh = 42.0 if rows_max <= 4 else 36.0
             by = by_mid - bh / 2.0
             b_edge_hub = (bx + br_w) if is_left else bx
             out.append(f'<line x1="{spine_x:.1f}" y1="{by_mid:.1f}" x2="{b_edge_hub:.1f}" y2="{by_mid:.1f}" stroke="{bc if tone else p["border"]}" stroke-width="{"2.2" if tone else "1.6"}"/>')
             out.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{br_w:.1f}" height="{bh:.1f}" rx="5" fill="{bc if tone else p["ink"]}"/>')
-            out.append(f'<text x="{bx + br_w / 2:.1f}" y="{by_mid + 5:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(b["label"]), br_w - 16, 14))}</text>')
+            b_icon = b.get("icon")
+            if b_icon:
+                out.append(_icon_tag(b_icon, bx + 18.0, by_mid, 16.0, "#FFFFFF"))
+            out.append(f'<text x="{bx + (br_w + (16 if b_icon else 0)) / 2:.1f}" y="{by_mid + 5:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(b["label"]), br_w - (34 if b_icon else 16), 14))}</text>')
 
-            items = [str(it) for it in (b.get("items") or [])[:3]]
+            max_leaves = 3 if rows_max <= 4 else 2
+            items = [str(it) for it in (b.get("items") or [])[:max_leaves]]
             if not items:
                 continue
-            lh = 28.0
-            lgap = 6.0
+            lh = 26.0 if rows_max <= 4 else 24.0
+            lgap = 5.0
             ltot = len(items) * lh + (len(items) - 1) * lgap
             ly0 = by_mid - ltot / 2.0
             b_edge_out = bx if is_left else (bx + br_w)
@@ -749,10 +784,10 @@ def porter_value_chain_svg(spec, tokens=None, where="porter_value_chain"):
     supports = spec.get("support_activities")
     primaries = spec.get("primary_activities")
     margin = spec.get("outcome") or spec.get("value_arrow") or {"label": "价值 / 利润", "metric": ""}
-    if not isinstance(supports, list) or not 2 <= len(supports) <= 4:
-        raise TemplateInputError("porter_value_chain: requires 2..4 support_activities")
-    if not isinstance(primaries, list) or not 3 <= len(primaries) <= 5:
-        raise TemplateInputError("porter_value_chain: requires 3..5 primary_activities")
+    if not isinstance(supports, list) or not 1 <= len(supports) <= 5:
+        raise TemplateInputError("porter_value_chain: requires 1..5 support_activities")
+    if not isinstance(primaries, list) or not 3 <= len(primaries) <= 7:
+        raise TemplateInputError("porter_value_chain: requires 3..7 primary_activities")
     heading = str(spec.get("inner_heading", "")).strip()
     W = int(spec.get("canvas_width") or 1180)
     top_y = 40 if heading else 14
@@ -842,20 +877,22 @@ def porter_value_chain_svg(spec, tokens=None, where="porter_value_chain"):
 
 
 def step_sequence_svg(spec, tokens=None, where="step_sequence"):
-    """Numbered execution step sequence (步序图): 3-6 steps with step badges, progression arrows, deliverables, owner & gate."""
+    """Elastic numbered step sequence (步序图): 2-10 steps (1-row horizontal for 2-5, 2-row S-flow for 6-10) + icons."""
     p = _palette(tokens)
     steps = spec.get("steps")
-    if not isinstance(steps, list) or not 3 <= len(steps) <= 6:
-        raise TemplateInputError("step_sequence: requires 3..6 steps")
+    if not isinstance(steps, list) or not 2 <= len(steps) <= 10:
+        raise TemplateInputError("step_sequence: requires 2..10 steps")
+    variant = str(spec.get("variant") or "auto").strip().lower()
+    if variant not in {"auto", "horizontal", "serpentine"}:
+        raise TemplateInputError("step_sequence: variant must be auto / horizontal / serpentine")
     heading = str(spec.get("inner_heading", "")).strip()
     W = int(spec.get("canvas_width") or 1180)
     top_y = 40 if heading else 14
     n = len(steps)
 
-    # 3-5 steps: single horizontal row; 6 steps: clean 2x3 S-flow
-    two_rows = (n == 6)
-    cols = 3 if two_rows else n
-    arrow_w = 28.0
+    two_rows = (variant == "serpentine") or (variant == "auto" and n >= 6)
+    cols = ((n + 1) // 2) if two_rows else n
+    arrow_w = 22.0 if cols >= 5 else 28.0
     card_w = (W - arrow_w * (cols - 1)) / cols
     card_h = 158.0 if two_rows else 224.0
     row_gap = 42.0 if two_rows else 0.0
@@ -869,32 +906,37 @@ def step_sequence_svg(spec, tokens=None, where="step_sequence"):
     for idx, st in enumerate(steps):
         if not isinstance(st, dict) or not st.get("title"):
             raise TemplateInputError(f"step_sequence.steps[{idx}]: requires title")
-        r, c_i = (divmod(idx, 3) if two_rows else (0, idx))
+        if two_rows:
+            r = 0 if idx < cols else 1
+            c_i = idx if r == 0 else (idx - cols)
+        else:
+            r, c_i = 0, idx
         x = c_i * (card_w + arrow_w)
         y = top_y + r * (card_h + row_gap)
         tone = st.get("tone")
         sc = _tone_color(tone, p) if tone in {"focus", "recommend", "risk"} else p["ink"]
         sfill = _tone_fill(tone, p) if tone in {"focus", "recommend", "risk"} else "#FFFFFF"
 
-        # Card body + top accent bar
         out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{card_w:.1f}" height="{card_h:.1f}" rx="6" fill="{sfill}" stroke="{sc if tone else p["border"]}" stroke-width="{"1.8" if tone else "1.1"}"/>')
         out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{card_w:.1f}" height="5" rx="2" fill="{sc}"/>')
 
-        # Step number badge + title
         num_str = f"{idx + 1:02d}"
-        out.append(f'<rect x="{x + 14:.1f}" y="{y + 18:.1f}" width="34" height="24" rx="4" fill="{sc}"/>')
-        out.append(f'<text x="{x + 31:.1f}" y="{y + 34.5:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">{num_str}</text>')
-        out.append(f'<text x="{x + 56:.1f}" y="{y + 35:.1f}" font-size="15" font-weight="700" fill="{sc if tone else p["ink"]}">{_esc(_fit(str(st["title"]), card_w - 68, 15))}</text>')
+        out.append(f'<rect x="{x + 12:.1f}" y="{y + 18:.1f}" width="32" height="24" rx="4" fill="{sc}"/>')
+        out.append(f'<text x="{x + 28:.1f}" y="{y + 34.5:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">{num_str}</text>')
+        st_icon = st.get("icon")
+        if st_icon:
+            out.append(_icon_tag(st_icon, x + card_w - 22.0, y + 30.0, 17.0, sc))
+        t_fs = 14 if cols >= 5 else 15
+        t_avail = card_w - (86 if st_icon else 62)
+        out.append(f'<text x="{x + 52:.1f}" y="{y + 35:.1f}" font-size="{t_fs}" font-weight="700" fill="{sc if tone else p["ink"]}">{_esc(_fit(str(st["title"]), max(60.0, t_avail), t_fs))}</text>')
 
-        # Action/deliverable bullets
         items = [str(it) for it in (st.get("items") or [])[:(2 if two_rows else 3)]]
         iy = y + 66.0
         for item in items:
-            out.append(f'<circle cx="{x + 20:.1f}" cy="{iy - 4:.1f}" r="2.6" fill="{sc}"/>')
-            out.append(f'<text x="{x + 30:.1f}" y="{iy:.1f}" font-size="13" fill="{p["ink"]}">{_esc(_fit(item, card_w - 42, 13))}</text>')
+            out.append(f'<circle cx="{x + 18:.1f}" cy="{iy - 4:.1f}" r="2.5" fill="{sc}"/>')
+            out.append(f'<text x="{x + 28:.1f}" y="{iy:.1f}" font-size="13" fill="{p["ink"]}">{_esc(_fit(item, max(60.0, card_w - 38), 13))}</text>')
             iy += 28.0 if not two_rows else 24.0
 
-        # Bottom footer strip: owner + gate/SLA
         owner = str(st.get("owner", "")).strip()
         gate = str(st.get("gate", "")).strip()
         if owner or gate:
@@ -902,21 +944,20 @@ def step_sequence_svg(spec, tokens=None, where="step_sequence"):
             out.append(f'<rect x="{x + 10:.1f}" y="{fy:.1f}" width="{card_w - 20:.1f}" height="24" rx="4" fill="{sc if tone else p["surface"]}"/>')
             foot_txt = " · ".join(v for v in (owner, gate) if v)
             out.append(
-                f'<text x="{x + card_w / 2:.1f}" y="{fy + 16:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="{"#FFFFFF" if tone else p["muted"]}">{_esc(_fit(foot_txt, card_w - 30, 13))}</text>'
+                f'<text x="{x + card_w / 2:.1f}" y="{fy + 16:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="{"#FFFFFF" if tone else p["muted"]}">{_esc(_fit(foot_txt, max(60.0, card_w - 28), 13))}</text>'
             )
 
-        # Horizontal progression arrow to next step in same row
-        if c_i < cols - 1 and idx < n - 1:
-            ax0 = x + card_w + 4.0
-            ax1 = x + card_w + arrow_w - 4.0
+        in_row_last = (c_i == cols - 1) if r == 0 else (idx == n - 1)
+        if not in_row_last and idx < n - 1:
+            ax0 = x + card_w + 3.0
+            ax1 = x + card_w + arrow_w - 3.0
             ay = y + card_h / 2.0
             out.append(f'<line x1="{ax0:.1f}" y1="{ay:.1f}" x2="{ax1 - 6:.1f}" y2="{ay:.1f}" stroke="{p["muted"]}" stroke-width="2"/>')
             out.append(f'<polygon points="{ax1:.1f},{ay:.1f} {ax1 - 8:.1f},{ay - 5:.1f} {ax1 - 8:.1f},{ay + 5:.1f}" fill="{p["muted"]}"/>')
 
-    # Connector from end of row 1 to start of row 2 when 2x3
-    if two_rows:
+    if two_rows and n > cols:
         y_mid_gap = top_y + card_h + row_gap / 2.0
-        x_r1 = 2 * (card_w + arrow_w) + card_w / 2.0
+        x_r1 = (cols - 1) * (card_w + arrow_w) + card_w / 2.0
         x_r2 = card_w / 2.0
         out.append(f'<line x1="{x_r1:.1f}" y1="{top_y + card_h:.1f}" x2="{x_r1:.1f}" y2="{y_mid_gap:.1f}" stroke="{p["muted"]}" stroke-width="1.8" stroke-dasharray="5,3"/>')
         out.append(f'<line x1="{x_r1:.1f}" y1="{y_mid_gap:.1f}" x2="{x_r2:.1f}" y2="{y_mid_gap:.1f}" stroke="{p["muted"]}" stroke-width="1.8" stroke-dasharray="5,3"/>')
@@ -928,20 +969,20 @@ def step_sequence_svg(spec, tokens=None, where="step_sequence"):
 
 
 def sequence_diagram_svg(spec, tokens=None, where="sequence_diagram"):
-    """UML Sequence Diagram (时序图): 3-5 actor/system lifelines + numbered sync/return/self interaction arrows."""
+    """Elastic UML Sequence Diagram (时序图): 2-7 lifelines + 2-14 numbered messages + participant icons."""
     p = _palette(tokens)
     actors = spec.get("participants")
     messages = spec.get("messages")
-    if not isinstance(actors, list) or not 3 <= len(actors) <= 5:
-        raise TemplateInputError("sequence_diagram: requires 3..5 participants")
-    if not isinstance(messages, list) or not 2 <= len(messages) <= 8:
-        raise TemplateInputError("sequence_diagram: requires 2..8 messages")
+    if not isinstance(actors, list) or not 2 <= len(actors) <= 7:
+        raise TemplateInputError("sequence_diagram: requires 2..7 participants")
+    if not isinstance(messages, list) or not 2 <= len(messages) <= 14:
+        raise TemplateInputError("sequence_diagram: requires 2..14 messages")
     heading = str(spec.get("inner_heading", "")).strip()
     W = int(spec.get("canvas_width") or 1180)
     top_y = 40 if heading else 14
 
     n_a = len(actors)
-    actor_w = min(190.0, (W - 40.0) / n_a - 24.0)
+    actor_w = min(190.0, (W - 24.0) / n_a - 14.0)
     actor_h = 54.0
     col_span = (W - actor_w) / max(1, n_a - 1)
     actor_cx = {}
@@ -953,7 +994,7 @@ def sequence_diagram_svg(spec, tokens=None, where="sequence_diagram"):
         actor_ids.append(aid)
         actor_cx[aid] = actor_w / 2.0 + i * col_span
 
-    row_h = 44.0 if len(messages) <= 6 else 38.0
+    row_h = 44.0 if len(messages) <= 6 else (38.0 if len(messages) <= 10 else 33.0)
     msg_top = top_y + actor_h + 26.0
     life_bot = msg_top + len(messages) * row_h + 16.0
     H = int(life_bot + 16)
@@ -962,21 +1003,19 @@ def sequence_diagram_svg(spec, tokens=None, where="sequence_diagram"):
     if heading:
         out.append(f'<text x="0" y="24" font-size="16" font-weight="700" fill="{p["ink"]}">{_esc(heading)}</text>')
 
-    # Optional phase background bands
     for ph in (spec.get("phases") or []):
         if not isinstance(ph, dict):
             continue
         f_s = int(ph.get("from_step", 1)) - 1
         t_s = int(ph.get("to_step", len(messages))) - 1
         if 0 <= f_s <= t_s < len(messages):
-            py0 = msg_top + f_s * row_h - 14.0
-            py1 = msg_top + (t_s + 1) * row_h - 6.0
+            py0 = msg_top + f_s * row_h - 12.0
+            py1 = msg_top + (t_s + 1) * row_h - 5.0
             out.append(f'<rect x="4" y="{py0:.1f}" width="{W - 8:.1f}" height="{py1 - py0:.1f}" rx="4" fill="{p["surface"]}" stroke="{p["border"]}" stroke-width="1" stroke-dasharray="4,3"/>')
             if ph.get("label"):
                 out.append(f'<rect x="4" y="{py0:.1f}" width="110" height="20" rx="3" fill="{p["border"]}"/>')
                 out.append(f'<text x="12" y="{py0 + 14:.1f}" font-size="13" font-weight="700" fill="{p["ink"]}">{_esc(_fit(str(ph["label"]), 96, 13))}</text>')
 
-    # Draw vertical lifelines behind participant headers
     for i, a in enumerate(actors):
         aid = str(a["id"])
         cx = actor_cx[aid]
@@ -985,10 +1024,16 @@ def sequence_diagram_svg(spec, tokens=None, where="sequence_diagram"):
         out.append(f'<line x1="{cx:.1f}" y1="{top_y + actor_h:.1f}" x2="{cx:.1f}" y2="{life_bot:.1f}" stroke="{ac if tone else p["border"]}" stroke-width="1.6" stroke-dasharray="6,4"/>')
         ax = cx - actor_w / 2.0
         out.append(f'<rect x="{ax:.1f}" y="{top_y:.1f}" width="{actor_w:.1f}" height="{actor_h:.1f}" rx="6" fill="{ac}"/>')
+        a_icon = a.get("icon")
         role = str(a.get("role", "")).strip()
-        out.append(f'<text x="{cx:.1f}" y="{top_y + (24 if role else 33):.1f}" text-anchor="middle" font-size="15" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(a["label"]), actor_w - 18, 15))}</text>')
+        if a_icon:
+            out.append(_icon_tag(a_icon, ax + 18.0, top_y + actor_h / 2.0, 17.0, "#FFFFFF"))
+        tx = cx + (10 if a_icon else 0)
+        t_w = actor_w - (34 if a_icon else 16)
+        a_fs = 14 if n_a >= 6 else 15
+        out.append(f'<text x="{tx:.1f}" y="{top_y + (24 if role else 33):.1f}" text-anchor="middle" font-size="{a_fs}" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(a["label"]), max(60.0, t_w), a_fs))}</text>')
         if role:
-            out.append(f'<text x="{cx:.1f}" y="{top_y + 44:.1f}" text-anchor="middle" font-size="13" fill="#DCE6EE">{_esc(_fit(role, actor_w - 18, 13))}</text>')
+            out.append(f'<text x="{tx:.1f}" y="{top_y + 44:.1f}" text-anchor="middle" font-size="13" fill="#DCE6EE">{_esc(_fit(role, max(60.0, t_w), 13))}</text>')
 
     # Draw numbered interaction messages + activation bars
     for idx, msg in enumerate(messages):
