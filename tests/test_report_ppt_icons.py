@@ -49,9 +49,8 @@ class UserIconTests(unittest.TestCase):
 
     def test_all_declared_variants_render_icons_in_reserved_regions_with_stable_layout(self):
         variants = list(self.declared_variants())
-        self.assertEqual(len(variants), 21)
-        self.assertTrue({("hub", "radial", "nodes"), ("process", "cycle", "steps"),
-                         ("hierarchy", "tree", "branches")}.issubset(variants))
+        self.assertEqual(len(variants), 6)
+        self.assertTrue({("parallel", "columns-3", "items"), ("image", "gallery-3", "sections")}.issubset(variants))
         for family, variant, array in variants:
             with self.subTest(family=family, variant=variant):
                 page = self.page(family, variant)
@@ -92,19 +91,19 @@ class UserIconTests(unittest.TestCase):
                     self.render(page)
 
     def test_visible_and_hidden_icons_export_through_same_native_layout(self):
-        representatives = [("parallel", "columns-3"), ("process", "cycle-4"), ("image", "gallery-3"), ("strategy", "house-6"), ("architecture", "layers-4"), ("hub", "ring-5")]
+        representatives = [("parallel", "columns-3"), ("parallel", "rows-3"), ("image", "gallery-3")]
         pages = []
         for family, variant in representatives:
-            pages.extend([self.page(family, variant, family + "-on"), self.page(family, variant, family + "-off", False)])
+            pages.extend([self.page(family, variant, family + "-" + variant + "-on"), self.page(family, variant, family + "-" + variant + "-off", False)])
         with tempfile.TemporaryDirectory() as temporary:
             project = Path(temporary) / "project"
             ppt.build_project({"schema_version": 1, "template_id": "business-blue-v1", "pages": pages}, project)
             runtime.check_project(project, self.tokens)
             output = Path(temporary) / "icons.pptx"
             inspected = runtime.export_project(project, output, self.tokens)
-            self.assertEqual(inspected["counts"], {"slides": 12, "masters": 1, "layouts": 6})
+            self.assertEqual(inspected["counts"], {"slides": 6, "masters": 1, "layouts": 3})
             with ZipFile(output) as package:
-                for index in range(1, 13, 2):
+                for index in range(1, 7, 2):
                     visible = ET.fromstring(package.read(f"ppt/slides/slide{index}.xml"))
                     hidden = ET.fromstring(package.read(f"ppt/slides/slide{index + 1}.xml"))
                     # Native icon paths become editable DrawingML freeform shapes.

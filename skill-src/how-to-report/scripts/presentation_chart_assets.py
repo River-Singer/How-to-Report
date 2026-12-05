@@ -886,7 +886,10 @@ class _Canvas:
         self.add = lambda tag, attrs: svg_node(tag, attrs, self.node)
         self.x, self.y, self.w, self.h = frame(item["frame"], item["id"], renderer.canvas)
         self.node.set("data-pptx-bounds", f"{self.x:g} {self.y:g} {self.w:g} {self.h:g}")
-        self.style = resolve_text_style(renderer.tokens, item.get("role", "dataCaption"))
+        role = item.get("role", "dataCaption")
+        if role == "dataCaption" and "dataCaption" not in renderer.tokens.get("font", {}).get("textStyles", {}):
+            role = "caption"
+        self.style = resolve_text_style(renderer.tokens, role)
         from presentation_palette import palette_style
         self.policy = palette_style(renderer.tokens, "chart")
         self.style["font_size"] = max(self.style["font_size"], self.policy["minimum_font_px"])

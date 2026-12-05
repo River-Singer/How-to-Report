@@ -1,13 +1,13 @@
 """Curated mid-level Storybook UI blocks DSL lowered to presentation_layout.py trees.
 
-Covers the 3 highest-frequency enterprise reporting scenarios plus universal slide skeleton:
-- Skeleton (5): slide_header, source_footer, callout_banner, badge_row, kpi_strip
-- Budget & Proposal (5): budget_bridge, evidence_table, compare_columns, decision_matrix, risk_mitigation_rows
-- Activity & Project Progress (6): stage_table_with_rules, numbered_list, icon_step_flow, calendar_gantt, gantt_roadmap, milestone_band
-- Architecture & Design Review (5): layer_stack, hub_spoke, input_platform_output, annotated_figure, template_design
-- Argument & Flow Diagrams (6): status_track, fork_paths, interval_timeline, composition_bar, process_flow, swimlane_flow
-- Topology & Strategic Structure Diagrams (6): house_pillars, architecture_frame, tree_diagram, decision_tree, cycle_loop, quadrant_matrix
-  (parameterized main visuals generated as native-editable canvas_svg; see presentation_ui_diagrams.py & presentation_ui_topologies.py)
+45 active curated blocks across 7 groups + `split` (horizontal) & `stack` (vertical) composites:
+- Skeleton & Quant Charts (6): slide_header, source_footer, callout_banner, badge_row, kpi_strip, ft_chart (68 FT charts)
+- Budget & Structural Templates (6): budget_bridge, evidence_table, decision_matrix, risk_mitigation_rows, stage_table_with_rules, template_design (19 templates)
+- Activity, Schedule & Value Chain (5): status_track, interval_timeline, gantt_roadmap, workstream_roadmap, chevron_flow, porter_value_chain (6)
+- Architecture, Org & Bespoke SVG (6): architecture_frame, hub_spoke, input_platform_output, annotated_figure, custom_svg, org_chart, mind_map (7)
+- Argument & Flow Diagrams (5): fork_paths, process_flow, swimlane_flow, step_sequence, sequence_diagram, fishbone_cause (6)
+- Topology & Strategic Structure (6): house_pillars, tree_diagram, decision_tree, pyramid_tiers, onion_layers, cycle_loop
+- Roadmap, Conversion, Matrix & Debate (8): composition_bar, quadrant_matrix, value_matrix, funnel_flow, venn_overlap, bridge_gap, as_is_to_be, decision_ask
 
 Every block compiles deterministically to pure geometry-free presentation_layout.py
 nodes, preserving full text measurement, automatic reflow, live fact references, and
@@ -96,34 +96,6 @@ ICON_CONTACT_SHEET = {
     "id": "sheet-11-semantic-icons",
     "title": "11 · 74 个常用语义矢量图标速查（8 大场景 · 原生可编辑路径）",
     "path": "assets/design-system/contact-sheets/11-semantic-icons-gallery.png",
-}
-
-# 23 static template designs superseded by superior parameterized native diagrams or 68 FT charts.
-# Still accepted if explicitly requested by ID for legacy decks, but filtered from default discover --templates.
-SUPERSEDED_TEMPLATE_DESIGNS = {
-    "design.strategy/house-2": "ui.house_pillars",
-    "design.strategy/house-3": "ui.house_pillars",
-    "design.strategy/house-4": "ui.house_pillars",
-    "design.strategy/house-5": "ui.house_pillars",
-    "design.strategy/house-6": "ui.house_pillars",
-    "design.architecture/layers-4": "ui.architecture_frame",
-    "design.architecture/stack-3": "ui.architecture_frame",
-    "design.gantt/annual-12": "ui.gantt_roadmap",
-    "design.gantt/halfyear-6": "ui.gantt_roadmap",
-    "design.timeline/horizontal-4": "ui.interval_timeline",
-    "design.timeline/vertical-3": "ui.interval_timeline",
-    "design.process/horizontal-5": "ui.chevron_flow",
-    "design.process/vertical-3": "ui.step_sequence",
-    "design.process/cycle-4": "ui.cycle_loop",
-    "design.process/cycle": "ui.cycle_loop",
-    "design.hierarchy/tree": "ui.tree_diagram",
-    "design.chart/side": "ui.ft_chart",
-    "design.chart/wide": "ui.ft_chart",
-    "design.chart/pie": "ui.ft_chart",
-    "design.chart/doughnut": "ui.ft_chart",
-    "design.hub/spokes-4": "ui.hub_spoke",
-    "design.hub/ring-5": "ui.onion_layers",
-    "design.hub/radial": "ui.mind_map",
 }
 
 
@@ -533,6 +505,12 @@ def _b_budget_bridge(bid, spec, tokens):
         else:
             note_nodes.append(_text_leaf(f"{bid}--t{idx+1}", str(item), role="body"))
     default_ar = 1.85 if (mode == "side" and note_nodes) else 2.45
+    slot_w = spec.get("_slot_width")
+    slot_h = spec.get("_slot_height")
+    if "aspect_ratio" not in spec and isinstance(slot_w, (int, float)) and isinstance(slot_h, (int, float)):
+        eff_w = float(slot_w) * (1.7 / 2.7 if (mode == "side" and note_nodes) else 1.0)
+        avail_h = max(160.0, float(slot_h) - (36.0 if spec.get("heading") else 0.0))
+        default_ar = max(default_ar, round(eff_w / avail_h, 3))
     chart_leaf = {"id": f"{bid}--chart", "type": "leaf",
                   "aspect_ratio": spec.get("aspect_ratio", default_ar),
                   "element": chart_el}
@@ -581,44 +559,6 @@ def _b_evidence_table(bid, spec, tokens):
         return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), body], gap=12)
     body["id"] = bid
     return body
-
-
-def _b_compare_columns(bid, spec, tokens):
-    cols = spec.get("columns")
-    if not isinstance(cols, list) or not 2 <= len(cols) <= 3:
-        raise TemplateInputError(f"{bid}: compare_columns.columns requires 2..3 columns")
-    palette = _accent_colors(tokens)
-    col_nodes = []
-    for idx, col in enumerate(cols):
-        accent = col.get("accent") or (palette[1] if col.get("highlight") else palette[0])
-        header_bg = accent if col.get("highlight") else _resolve_hex("accentSurface", tokens)
-        header_fg = label_ink(_resolve_hex(header_bg, tokens))
-        header_children = [_text_leaf(f"{bid}--c{idx+1}-h", col["title"], role="heading", style={"color": header_fg})]
-        if col.get("badge"):
-            header_children.append(_text_leaf(f"{bid}--c{idx+1}-badge", col["badge"], role="captionStrong", style={"color": header_fg}))
-        header = _col(f"{bid}--c{idx+1}-head", header_children, gap=4, padding=[16, 12, 16, 12],
-                      surface={"fill": header_bg, "accent": {"kind": "rule", "color": accent, "thickness": 4, "gap": 8}})
-        body_nodes = []
-        for j, item in enumerate(col.get("items", [])):
-            if isinstance(item, dict):
-                runs = []
-                if item.get("label"):
-                    runs.append({"text": f"{item['label']}：", "weight": 700, "color": "secondary" if col.get("highlight") else "primary"})
-                runs.append({"text": item.get("text", "")})
-                body_nodes.append(_text_leaf(f"{bid}--c{idx+1}-i{j+1}", runs, role="body"))
-            else:
-                body_nodes.append(_text_leaf(f"{bid}--c{idx+1}-i{j+1}", f"•  {item}", role="body"))
-        if col.get("verdict"):
-            body_nodes.append(_text_leaf(f"{bid}--c{idx+1}-verdict", col["verdict"], role="bodyStrong",
-                                         style={"color": accent}))
-        body = _col(f"{bid}--c{idx+1}-body", body_nodes, gap=10, padding=[16, 14, 16, 14],
-                    surface={"fill": "accentSurface" if col.get("highlight") else "surface", "stroke": "border", "stroke_width": 1})
-        col_nodes.append(_col(f"{bid}--c{idx+1}", [header, body], gap=0))
-    grid = _grid(f"{bid}--grid", col_nodes, [1] * len(col_nodes), column_gap=spec.get("column_gap", 22), row_gap=14)
-    if spec.get("heading"):
-        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), grid], gap=12)
-    grid["id"] = bid
-    return grid
 
 
 def _b_decision_matrix(bid, spec, tokens):
@@ -682,7 +622,7 @@ def _b_stage_table_with_rules(bid, spec, tokens):
         left_children.append(_text_leaf(f"{bid}--tbl-h", spec["table_heading"], role="heading"))
     left_children.append({"id": f"{bid}--tbl", "type": "leaf", "sizing": "intrinsic", "element": table_el})
     left = _col(f"{bid}--left", left_children, gap=10)
-    right = _b_numbered_list(f"{bid}--right", {
+    right = _rules_list_col(f"{bid}--right", {
         "heading": spec.get("rules_heading", "执行口径与规则"),
         "items": spec["rules"],
         "shaded": True,
@@ -690,10 +630,10 @@ def _b_stage_table_with_rules(bid, spec, tokens):
     return _grid(bid, [left, right], spec.get("ratios", [1.45, 1.0]), column_gap=spec.get("column_gap", 28), row_gap=10)
 
 
-def _b_numbered_list(bid, spec, tokens):
+def _rules_list_col(bid, spec, tokens):
     items = spec.get("items")
     if not isinstance(items, list) or not items:
-        raise TemplateInputError(f"{bid}: numbered_list.items must be a nonempty array")
+        raise TemplateInputError(f"{bid}: rules must be a nonempty array")
     children = []
     if spec.get("heading"):
         children.append(_text_leaf(f"{bid}--heading", spec["heading"], role="heading"))
@@ -731,155 +671,6 @@ def _b_numbered_list(bid, spec, tokens):
         extra["surface"] = {"fill": spec.get("fill", "accentSurface")}
         extra["padding"] = spec.get("padding", [20, 18, 20, 20])
     return _col(bid, children, gap=spec.get("gap", 15), **extra)
-
-
-def _default_step_flow_svg(steps, tokens):
-    """Synthesize a clean native-editable icon+arrow flow SVG when caller does not supply custom SVG."""
-    palette = _accent_colors(tokens)
-    primary = _resolve_hex("primary", tokens)
-    secondary = _resolve_hex("secondary", tokens)
-    border = _resolve_hex("border", tokens)
-    n = len(steps)
-    w, h = 600, 140
-    slot_w = w / n
-    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}">']
-    for i, step in enumerate(steps):
-        cx = slot_w * (i + 0.5)
-        cy = 70
-        fill = palette[i % len(palette)] if i == 0 else secondary
-        # Outer badge circle + inner step numeral
-        parts.append(f'<circle cx="{cx:.1f}" cy="{cy}" r="34" fill="#FFFFFF" stroke="{fill}" stroke-width="4"/>')
-        parts.append(f'<circle cx="{cx:.1f}" cy="{cy}" r="24" fill="{fill}"/>')
-        badge = step.get("badge", f"{i+1:02d}") if isinstance(step, dict) else f"{i+1:02d}"
-        ink = label_ink(_resolve_hex(fill, tokens))
-        parts.append(f'<text x="{cx:.1f}" y="{cy}" font-size="22" font-weight="700" fill="{ink}" text-anchor="middle" dominant-baseline="middle">{badge}</text>')
-        if i + 1 < n:
-            x1 = cx + 44
-            x2 = slot_w * (i + 1.5) - 44
-            if x2 > x1 + 12:
-                parts.append(f'<path d="M {x1:.1f} {cy} H {x2:.1f} M {x2-9:.1f} {cy-7} L {x2:.1f} {cy} L {x2-9:.1f} {cy+7}" fill="none" stroke="{border}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>')
-    parts.append("</svg>")
-    return "\n".join(parts)
-
-
-def _b_icon_step_flow(bid, spec, tokens):
-    steps = spec.get("steps")
-    if not isinstance(steps, list) or not 2 <= len(steps) <= 5:
-        raise TemplateInputError(f"{bid}: icon_step_flow.steps requires 2..5 steps")
-    children = []
-    if spec.get("heading"):
-        children.append(_text_leaf(f"{bid}--heading", spec["heading"], role="heading"))
-    if spec.get("canvas_svg_path"):
-        svg_el = {"type": "canvas_svg", "svg_path": spec["canvas_svg_path"]}
-    elif spec.get("canvas_svg"):
-        svg_el = {"type": "canvas_svg", "svg": spec["canvas_svg"]}
-    else:
-        svg_el = {"type": "canvas_svg", "svg": _default_step_flow_svg(steps, tokens)}
-    art_leaf = {"id": f"{bid}--art", "type": "leaf", "element": svg_el}
-    if "aspect_ratio" in spec:
-        art_leaf["aspect_ratio"] = spec["aspect_ratio"]
-    children.append(art_leaf)
-
-    cap_nodes = []
-    for idx, raw_step in enumerate(steps, 1):
-        if isinstance(raw_step, str):
-            sp = [p.strip() for p in raw_step.split("|")]
-            step = {"title": sp[0], "detail": sp[1]} if len(sp) >= 2 else {"title": sp[0]}
-        elif isinstance(raw_step, list) and raw_step:
-            step = {"title": raw_step[0], "detail": raw_step[1]} if len(raw_step) >= 2 else {"title": raw_step[0]}
-        else:
-            step = raw_step
-        parts = [_text_leaf(f"{bid}--s{idx}-title", step["title"], role="body",
-                            style={"color": "primary", "weight": 700, "align": "center"})]
-        if step.get("detail"):
-            parts.append(_text_leaf(f"{bid}--s{idx}-detail", step["detail"], role="body",
-                                    style={"color": "muted", "align": "center"}))
-        cap_nodes.append(_col(f"{bid}--s{idx}", parts, gap=4))
-    children.append(_grid(f"{bid}--captions", cap_nodes, [1] * len(cap_nodes), column_gap=4, row_gap=10))
-    extra = {}
-    if spec.get("shaded", True):
-        extra["surface"] = {"fill": spec.get("fill", "accentSurface")}
-        extra["padding"] = spec.get("padding", [20, 18, 20, 22])
-    return _col(bid, children, gap=spec.get("gap", 8), **extra)
-
-
-def _b_calendar_gantt(bid, spec, tokens):
-    gantt_leaf = {
-        "id": f"{bid}--gantt", "type": "leaf", "sizing": "intrinsic",
-        "element": {
-            "type": "component", "component": "template-gantt",
-            "variant": spec.get("variant", "annual-12"),
-            "start": spec["start"], "end": spec["end"],
-            "tasks": copy.deepcopy(spec["tasks"]),
-            "show_owner": spec.get("show_owner", True),
-            "show_progress": spec.get("show_progress", True),
-            "role": spec.get("role", "body"),
-        },
-    }
-    children = []
-    if spec.get("heading"):
-        children.append(_text_leaf(f"{bid}--heading", spec["heading"], role="heading"))
-    children.append(gantt_leaf)
-    if spec.get("note"):
-        children.append(_text_leaf(f"{bid}--note", spec["note"], role="caption", style={"color": "muted"}))
-    if len(children) == 1:
-        gantt_leaf["id"] = bid
-        return gantt_leaf
-    return _col(bid, children, gap=12)
-
-
-def _b_milestone_band(bid, spec, tokens):
-    milestones = spec.get("milestones")
-    if not isinstance(milestones, list) or not 2 <= len(milestones) <= 6:
-        raise TemplateInputError(f"{bid}: milestone_band.milestones requires 2..6 items")
-    palette = _accent_colors(tokens)
-    headers, bodies = [], []
-    for idx, m in enumerate(milestones, 1):
-        accent = m.get("accent") or palette[(idx - 1) % len(palette)]
-        fg = label_ink(_resolve_hex(accent, tokens))
-        headers.append(_col(
-            f"{bid}--m{idx}-time",
-            [_text_leaf(f"{bid}--m{idx}-t", m["time"], role="labelStrong", style={"color": fg, "align": "center"})],
-            padding=[12, 10, 12, 10], grow=1, basis=0,
-            surface={"fill": accent, "shape": "rect"},
-        ))
-        detail_parts = [_text_leaf(f"{bid}--m{idx}-title", m["title"], role="bodyStrong", style={"color": "primary"})]
-        if m.get("detail"):
-            detail_parts.append(_text_leaf(f"{bid}--m{idx}-detail", m["detail"], role="body", style={"color": "muted"}))
-        bodies.append(_col(
-            f"{bid}--m{idx}-body", detail_parts, gap=6, padding=[14, 14, 12, 12],
-            surface={"fill": "accentSurface", "accent": {"kind": "rule", "color": accent, "thickness": 3, "gap": 8}},
-        ))
-    seq = {"id": f"{bid}--seq", "type": "row", "gap": 20, "align": "stretch", "connect": "sequence", "children": headers}
-    grid = _grid(f"{bid}--cards", bodies, [1] * len(bodies), column_gap=20, row_gap=12)
-    children = ([_text_leaf(f"{bid}--heading", spec["heading"], role="heading")] if spec.get("heading") else []) + [seq, grid]
-    return _col(bid, children, gap=14)
-
-
-def _b_layer_stack(bid, spec, tokens):
-    layers = spec.get("layers")
-    if not isinstance(layers, list) or not 2 <= len(layers) <= 5:
-        raise TemplateInputError(f"{bid}: layer_stack.layers requires 2..5 layers")
-    palette = _accent_colors(tokens)
-    rows = []
-    for idx, layer in enumerate(layers, 1):
-        accent = layer.get("accent") or palette[(idx - 1) % len(palette)]
-        fg = label_ink(_resolve_hex(accent, tokens))
-        badge_parts = [_text_leaf(f"{bid}--l{idx}-name", layer["name"], role="bodyStrong", style={"color": fg})]
-        if layer.get("summary"):
-            badge_parts.append(_text_leaf(f"{bid}--l{idx}-sum", layer["summary"], role="caption", style={"color": fg}))
-        badge = _col(f"{bid}--l{idx}-badge", badge_parts, gap=4, padding=[14, 12, 14, 12], surface={"fill": accent})
-        mods = layer.get("modules", [])
-        mod_nodes = [
-            _col(f"{bid}--l{idx}-m{j}", [_text_leaf(f"{bid}--l{idx}-m{j}-t", m, role="label", style={"align": "center"})],
-                 padding=[10, 10, 10, 10], surface={"fill": "surface", "stroke": "border", "stroke_width": 1})
-            for j, m in enumerate(mods, 1)
-        ] or [_text_leaf(f"{bid}--l{idx}-empty", "", role="label")]
-        mod_grid = _grid(f"{bid}--l{idx}-mods", mod_nodes, [1] * min(len(mod_nodes), 4), column_gap=12, row_gap=10,
-                         padding=[12, 10, 12, 10], surface={"fill": "accentSurface"})
-        rows.append(_grid(f"{bid}--l{idx}", [badge, mod_grid], [1, 3.2], column_gap=14, row_gap=8))
-    children = ([_text_leaf(f"{bid}--heading", spec["heading"], role="heading")] if spec.get("heading") else []) + rows
-    return _col(bid, children, gap=spec.get("gap", 12))
 
 
 def _b_hub_spoke(bid, spec, tokens):
@@ -1016,13 +807,26 @@ def _diagram_block(kind):
         gen_spec = dict(spec)
         if "canvas_width" not in gen_spec and isinstance(spec.get("_slot_width"), (int, float)):
             gen_spec["canvas_width"] = max(320, min(1180, int(round(spec["_slot_width"]))))
+        if isinstance(spec.get("_slot_height"), (int, float)):
+            gen_spec["_max_height"] = max(140.0, float(spec["_slot_height"]) - (36.0 if spec.get("heading") else 0.0))
         gen_spec["_prefix"] = bid.replace(".", "-").replace(":", "-")
         markup, width, height = gen(gen_spec, _diagram_colors_for(tokens), where=f"{bid} ({kind})")
+        ratio = round(width / height, 4)
         leaf = {
-            "id": f"{bid}--art", "type": "leaf", "aspect_ratio": round(width / height, 4),
+            "id": f"{bid}--art", "type": "leaf", "aspect_ratio": ratio,
             "element": {"type": "canvas_svg", "svg": markup, "fallback": "reject", "min_text_pt": 9.0,
                         "strict_shape_bounds": True, "alt": spec.get("alt") or spec.get("heading") or kind},
         }
+        slot_w = spec.get("_slot_width")
+        slot_h = spec.get("_slot_height")
+        if ("width" not in spec and "height" not in spec
+                and isinstance(slot_w, (int, float)) and isinstance(slot_h, (int, float))):
+            avail_h = max(140.0, float(slot_h) - (36.0 if spec.get("heading") else 0.0))
+            if (float(slot_w) / ratio) > avail_h + 2.0:
+                fit_w = round(min(float(slot_w), avail_h * ratio), 1)
+                if fit_w >= 240.0 and (fit_w / max(float(width), 1.0)) >= 0.88:
+                    leaf["width"] = fit_w
+                    leaf["align_self"] = "center"
         if spec.get("heading"):
             return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), leaf], gap=12)
         leaf["id"] = bid
@@ -1031,17 +835,42 @@ def _diagram_block(kind):
     return compile_block
 
 
+def _has_fact_ref(val):
+    if isinstance(val, dict):
+        if set(val) <= {"ref", "format"} and "ref" in val:
+            return True
+        return any(_has_fact_ref(v) for v in val.values())
+    if isinstance(val, list):
+        return any(_has_fact_ref(v) for v in val)
+    return False
+
+
 def _b_ft_chart(bid, spec, tokens):
     """Bridge all 68 FT Visual Vocabulary charts + think-cell legends/labels/formulas/annotations straight into page.blocks."""
-    from presentation_chart_assets import instantiate_chart_asset
+    from presentation_chart_assets import describe_chart_asset, instantiate_chart_asset
     asset = spec.get("asset")
     data = spec.get("data")
     options = copy.deepcopy(spec.get("options") or {})
     if not isinstance(asset, str) or not isinstance(data, dict):
         raise TemplateInputError(f"{bid} (ft_chart): requires string 'asset' (e.g. 'chart.marimekko') and object 'data'")
-    element = instantiate_chart_asset(asset, copy.deepcopy(data), options)
+    if _has_fact_ref(data):
+        rec = describe_chart_asset(asset)
+        if not rec.get("executable"):
+            raise TemplateInputError(f"{bid} (ft_chart): chart asset {asset!r} is not executable")
+        element = {"type": "chart", "asset": rec["id"], "data": copy.deepcopy(data)}
+        if options:
+            element["options"] = options
+    else:
+        element = instantiate_chart_asset(asset, copy.deepcopy(data), options)
     slot_w = spec.get("_slot_width")
+    slot_h = spec.get("_slot_height")
     default_ratio = 2.55 if (not isinstance(slot_w, (int, float)) or slot_w >= 860) else 1.75
+    if ("aspect_ratio" not in spec and "height" not in spec
+            and isinstance(slot_w, (int, float)) and isinstance(slot_h, (int, float))):
+        avail_h = max(140.0, float(slot_h) - (34.0 if spec.get("heading") else 0.0))
+        fit_ratio = float(slot_w) / avail_h
+        if fit_ratio > default_ratio:
+            default_ratio = round(fit_ratio, 3)
     leaf = {
         "id": f"{bid}--chart",
         "type": "leaf",
@@ -1087,6 +916,18 @@ def _b_custom_svg(bid, spec, tokens):
     else:
         leaf["aspect_ratio"] = 2.4
 
+    slot_w = spec.get("_slot_width")
+    slot_h = spec.get("_slot_height")
+    if ("width" not in spec and "height" not in spec and "aspect_ratio" in leaf
+            and isinstance(slot_w, (int, float)) and isinstance(slot_h, (int, float))):
+        avail_h = max(140.0, float(slot_h) - (34.0 if spec.get("heading") else 0.0) - (26.0 if spec.get("caption") else 0.0))
+        ar = float(leaf["aspect_ratio"])
+        if (float(slot_w) / ar) > avail_h + 2.0:
+            fit_w = round(min(float(slot_w), avail_h * ar), 1)
+            if fit_w >= 240.0:
+                leaf["width"] = fit_w
+                leaf["align_self"] = "center"
+
     children = []
     if spec.get("heading"):
         children.append(_text_leaf(f"{bid}--heading", spec["heading"], role="heading"))
@@ -1100,7 +941,7 @@ def _b_custom_svg(bid, spec, tokens):
 
 
 def _b_template_design(bid, spec, tokens):
-    """Bridge any of the 42 derived template designs (design.<family>/<variant>) straight into page.blocks."""
+    """Bridge any of the 19 active non-overlapping structural page templates (design.<family>/<variant>) into page.blocks."""
     from presentation_template_designs import instantiate_template_design_block
     from presentation_icons import resolve_icon_key
     design_id = spec.get("design")
@@ -1509,17 +1350,6 @@ UI_BLOCKS = {
     },
 }
 
-# Retired superseded legacy blocks kept solely as backward-compatible compiler aliases for historical decks.
-# Hidden from active UI_BLOCKS discovery and Contact Sheets.
-LEGACY_UI_BLOCKS = {
-    "compare_columns": {"superseded_by": "ui.as_is_to_be / ui.fork_paths", "required": ["columns"], "compiler": _b_compare_columns},
-    "layer_stack": {"superseded_by": "ui.architecture_frame", "required": ["layers"], "compiler": _b_layer_stack},
-    "milestone_band": {"superseded_by": "ui.interval_timeline / ui.gantt_roadmap", "required": ["milestones"], "compiler": _b_milestone_band},
-    "calendar_gantt": {"superseded_by": "ui.gantt_roadmap / ui.workstream_roadmap", "required": ["start", "end", "tasks"], "compiler": _b_calendar_gantt},
-    "icon_step_flow": {"superseded_by": "ui.step_sequence / ui.chevron_flow", "required": ["steps"], "compiler": _b_icon_step_flow},
-    "numbered_list": {"superseded_by": "ui.step_sequence / ui.badge_row", "required": ["items"], "compiler": _b_numbered_list},
-}
-
 DIAGRAM_BLOCKS = frozenset({
     "status_track", "fork_paths", "interval_timeline", "composition_bar",
     "process_flow", "swimlane_flow", "step_sequence", "sequence_diagram", "fishbone_cause",
@@ -1530,7 +1360,46 @@ DIAGRAM_BLOCKS = frozenset({
     "as_is_to_be", "decision_ask",
 })
 
-# Structured logic-relationship semantics and Whole-vs-Part focus guidance for all 39 curated blocks.
+# Explicit elastic capacity & variant knobs exposed directly in `discover` so AI never truncates dimensions.
+ELASTIC_VARIANTS = {
+    "kpi_strip": "1..6 卡（1–5 卡单行，6 卡自动 3×2）；每卡支持 icon + sparkline 走势或 progress/target_mark 达标条",
+    "ft_chart": "全量 68 种 FT 图表；支持 legend_position (top|bottom|right|direct|none)、highlight_categories、annotations (diff|cagr|pp|bracket)、reference_lines (target|average|median|linear_trend) 与 formulas 公式条；在 split/stack 中自动按槽宽与剩余高度自适应",
+    "custom_svg": "任意几何/物理拓扑/空间隐喻；支持 <icon name='...'/> 宏嵌入 74 枚语义矢量图标与主题 Token，严守 ≥9pt 导出原生可编辑矢量形状组",
+    "template_design": "19 套精选非重叠结构页模板（cover/toc/chapter/kpi/parallel/comparison/image/ending/matrix），按原型容量强校验；支持 items[].icon 自动映射；需超固定槽位变式时改用弹性 ui.* 积木或 split/stack",
+    "swimlane_flow": "2..8 阶段 × 2..7 泳道（最多 42 节点，支持 6×5）；支持 orientation='horizontal'|'vertical'|'auto' 及 lanes/nodes.icon 或 auto_icons=true",
+    "step_sequence": "2..10 步：2–5 步单行展开，6–10 步自动（或 variant='serpentine'）切 S 形双行带折返箭头；支持每步 icon",
+    "sequence_diagram": "2..7 生命线 × 2..14 消息（sync 实线 / return 虚线 / self 自环）+ phases 背景阶段带 + participants.icon",
+    "process_flow": "2..16 节点、1..28 连线、主干(lane 0) + 异常分支(lane 1)、最多 8 列；菱形判断与回环自动避让",
+    "chevron_flow": "2..8 咬合大箭头阶段（7–8 阶段自动拆双行）+ 阶段 icon + KPI 底条",
+    "porter_value_chain": "1..5 条横向支撑活动 + 3..7 个咬合主活动 + 右侧总产出/利润大箭头",
+    "fishbone_cause": "3..8 根上下主骨（人机料法环等）+ 细分子因汇流向右鱼头问题",
+    "gantt_roadmap": "2..18 任务（自动压行高保 ≥9pt）+ 分组 + progress + baseline_end 延期红段 + status_date 今日线 + milestones + dependencies",
+    "workstream_roadmap": "2..8 条工作流 × 2..8 周期列 + current_period 当前期高亮带 + 阶段 gates",
+    "interval_timeline": "2..8 节点按真实日期/offset 拉距；窄栏（≤560px）自动切竖向紧凑时间轴（支持 orientation='auto'|'horizontal'|'vertical'）",
+    "status_track": "3..10 事项自动分组计数；窄栏（≤560px）自动切竖向全局盘面锚点，适配 split 左辅",
+    "composition_bar": "2..6 构成项严格加总校验；窄栏（≤560px）自动切竖向全局占比锚点，适配 split 左辅",
+    "house_pillars": "2..6 支柱 + 可选 beam 横梁 + side_rail 跨层治理栏 + 支柱 icon",
+    "architecture_frame": "2..7 层 + 层内子域 groups + left_rail/right_rail 左右贯穿竖栏 + flow_arrows + 层头 icon",
+    "org_chart": "1 顶层主体 + 0..2 左右虚线顾问 + 2..6 执行工作组卡片（含人数/负责人/icon）",
+    "mind_map": "3..8 主干枝 + 二级节点；支持 variant='balanced'（居中双翼）与 variant='right'（单侧右展逻辑树）+ icon",
+    "tree_diagram": "支持 direction='top_down'（组织/目标树）与 direction='left_right'（横向 MECE 议题树）",
+    "decision_tree": "2..4 层二元是非判断闸门 + 放行/熔断叶节点（支持窄辅栏自适应）",
+    "pyramid_tiers": "3..6 层金字塔梯形（支持 direction='up'|'down'）+ 右侧引线指标说明卡",
+    "onion_layers": "2..5 层同心圆/洋葱圈层（TAM/SAM/SOM）+ 右侧引线说明卡",
+    "cycle_loop": "3..8 阶段顺时针飞轮 + 中心核 + 外挂说明",
+    "value_matrix": "2×2 至 5×5 任意 M×N 离散网格（SWOT/九宫格/4×4/5×5 风险热力），支持单元格 tone 与 icon",
+    "quadrant_matrix": "连续 0–100 双轴坐标打点 + 气泡 size + focus_quadrant 主攻象限高亮",
+    "funnel_flow": "3..8 层比例梯形漏斗 + 自动计算步进转化率与总转化率",
+    "venn_overlap": "2 集合或 3 集合半透明重叠 + 中心交集标牌",
+    "bridge_gap": "左现状 + 中下红框鸿沟 + 中上 2..6 破局杠杆 + 右目标态",
+    "fork_paths": "现状 + 可选症结 + 2..3 条路径对比与差异结果 + 语义 icon",
+    "as_is_to_be": "As-Is 基线 + 干预动作与虚线假设前提 + To-Be 测算目标 + 底部反方质疑拆驳",
+    "decision_ask": "1..3 项四要件拍板事项 + 0..2 项升级协助条",
+    "budget_bridge": "2..30 步瀑布桥（含 stacked segments 堆叠构成 + brackets 括弧 + comparisons 净差额）+ layout_mode='side'|'stack'",
+    "hub_spoke": "1 中心核 + 2..6 辐射能力卡（自适应列数）+ 语义 icon",
+}
+
+# Structured logic-relationship semantics and Whole-vs-Part focus guidance for all 45 curated blocks.
 BLOCK_SEMANTICS = {
     "slide_header": {
         "logic_relation": "双层页眉锚定（概括主标题定主题 + takeaway 判断副标题，或观点主标题 + 口径副标题）",
@@ -1645,11 +1514,11 @@ BLOCK_SEMANTICS = {
         "focus_cue": "用 <icon name='...'/> 嵌入真实矢量图标替代纯文字框；字号 ≥13px（导出 PPTX 严格 ≥9pt），仅 1–2 处核心区着色",
     },
     "template_design": {
-        "logic_relation": "历史派生模板资产直通调用（覆盖 42 套 consulting 结构版式）",
-        "when_to_use": ["需要矩阵、时间线、多列策略、历史验证版式等 42 套既有设计时原地嵌入 page.blocks"],
-        "when_not_to_use": ["13 个参数化主图示已能更精准表达语义与校验数据时优先用参数化图示"],
+        "logic_relation": "19 套精选非重叠页面版式直通（封面、目录、章节、KPI、并列、对比、图文、结尾、矩阵）",
+        "when_to_use": ["需要封面/目录/章节/图文/结尾等结构页或固定多列/对比版式时原地嵌入 page.blocks"],
+        "when_not_to_use": ["29 个参数化弹性主图示与 68 种 FT 图表已覆盖所有逻辑拓扑与定量图表，优先使用弹性图示避免被固定槽位限制"],
         "pair_with": ["ui.slide_header", "ui.source_footer", "ui.callout_banner"],
-        "focus_cue": "先用 discover --templates 核实容量与关系，严格按内容删减冗余槽位",
+        "focus_cue": "先用 discover --templates 核实容量，超出固定槽位时改用弹性 ui.* 积木或 split/stack",
     },
     "status_track": {
         "logic_relation": "总体状态分布与瓶颈定位（已完成 / 推进中 / 滞后自动分组计数）",
@@ -1867,6 +1736,7 @@ def ui_block_catalog(identifier=None):
             "label": spec["label"],
             "purpose": spec["purpose"],
             "logic_relation": sem["logic_relation"],
+            "elastic_variants": ELASTIC_VARIANTS.get(key),
             "when_to_use": list(sem["when_to_use"]),
             "when_not_to_use": list(sem["when_not_to_use"]),
             "pair_with": list(sem["pair_with"]),
@@ -1921,8 +1791,40 @@ def _apply_focus_role(bid, spec, node, tokens):
     )
 
 
-def lower_ui_block(spec, tokens=None, *, slot_width=None):
-    """Lower a single ui_block or split spec into a geometry-free presentation_layout.py node."""
+def _estimate_block_height(node, slot_width=None):
+    """Conservative height estimate (px) for skeleton/compact blocks so remaining vertical budget fits visual slots."""
+    if not isinstance(node, dict):
+        return 80.0
+    b = str(node.get("block", "")).removeprefix("ui.")
+    if b == "slide_header":
+        h = 62.0
+        if node.get("kicker"):
+            h += 22.0
+        if node.get("takeaway"):
+            h += 42.0
+        if node.get("subtitle"):
+            h += 26.0
+        return h
+    if b == "source_footer":
+        return 28.0
+    if b == "callout_banner":
+        text_len = len(str(node.get("text", "")))
+        eff_w = float(slot_width) if isinstance(slot_width, (int, float)) else 1180.0
+        chars_per_line = max(12.0, (eff_w - 90.0) / 16.0)
+        lines = max(1, int((text_len + chars_per_line - 1) // chars_per_line))
+        return 38.0 + (24.0 if node.get("label") else 0.0) + lines * 24.0
+    if b == "badge_row":
+        return 72.0
+    if b == "kpi_strip":
+        items = node.get("items") or []
+        has_micro = any(isinstance(it, dict) and (it.get("sparkline") or it.get("progress") is not None) for it in items)
+        rows = 2 if len(items) == 6 else 1
+        return rows * (148.0 if has_micro else 122.0) + (34.0 if node.get("heading") else 0.0)
+    return None
+
+
+def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None):
+    """Lower a single ui_block, split (horizontal), or stack (vertical) into a geometry-free layout node."""
     if not isinstance(spec, dict):
         raise TemplateInputError("ui_block specification must be a JSON object")
     bid = _safe_id(spec.get("id"), "ui_block.id")
@@ -1941,22 +1843,56 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None):
         lowered_items = []
         for child, r in zip(items, ratios):
             col_w = usable_w * (float(r) / total_ratio)
+            child_h = slot_height
             if isinstance(child, dict):
                 frole = child.get("focus_role")
                 inner_pad = 28.0 if frole == "context" else (20.0 if frole == "focal" else 0.0)
-                child_w = max(320.0, col_w - inner_pad)
+                child_w = max(240.0, col_w - inner_pad)
+                if isinstance(slot_height, (int, float)) and frole:
+                    v_pad = 24.0 if frole == "context" else 20.0
+                    tag_h = 28.0 if child.get("focus_tag") else 0.0
+                    child_h = max(140.0, float(slot_height) - v_pad - tag_h)
             else:
                 child_w = col_w
-            lowered_items.append(lower_ui_node(child, tokens=tokens, slot_width=child_w))
+            lowered_items.append(lower_ui_node(child, tokens=tokens, slot_width=child_w, slot_height=child_h))
         node = _grid(bid, lowered_items, ratios,
                      column_gap=col_gap,
                      row_gap=spec.get("row_gap", 10))
+        node = _apply_focus_role(bid, spec, node, tokens)
+        return _copy_refs(spec, node)
+
+    if block_name == "stack" or spec.get("type") == "stack":
+        items = spec.get("items")
+        if not isinstance(items, list) or not 2 <= len(items) <= 4:
+            raise TemplateInputError(f"{bid}: stack requires 2..4 items")
+        gap = spec.get("gap", 12)
+        frole = spec.get("focus_role")
+        inner_pad = 28.0 if frole == "context" else (20.0 if frole == "focal" else 0.0)
+        child_w = max(240.0, float(slot_width) - inner_pad) if isinstance(slot_width, (int, float)) else None
+        child_heights = [None] * len(items)
+        if isinstance(slot_height, (int, float)):
+            v_pad = (24.0 if frole == "context" else 20.0) if frole else 0.0
+            tag_h = 28.0 if (frole and spec.get("focus_tag")) else 0.0
+            usable_h = max(160.0, float(slot_height) - v_pad - tag_h - float(gap) * (len(items) - 1))
+            fixed_est = [_estimate_block_height(it, child_w) for it in items]
+            fixed_sum = sum(h for h in fixed_est if h is not None)
+            flex_indices = [i for i, h in enumerate(fixed_est) if h is None]
+            if flex_indices:
+                per_flex = max(140.0, (usable_h - fixed_sum) / len(flex_indices))
+                for i in flex_indices:
+                    child_heights[i] = per_flex
+        lowered_items = [
+            lower_ui_node(ch, tokens=tokens, slot_width=child_w, slot_height=ch_h)
+            for ch, ch_h in zip(items, child_heights)
+        ]
+        node = _col(bid, lowered_items, gap=gap)
+        node = _apply_focus_role(bid, spec, node, tokens)
         return _copy_refs(spec, node)
 
     if not isinstance(block_name, str):
         raise TemplateInputError(f"{bid}: ui_block requires string 'block' name")
     clean = block_name.removeprefix("ui.")
-    entry = UI_BLOCKS.get(clean) or LEGACY_UI_BLOCKS.get(clean)
+    entry = UI_BLOCKS.get(clean)
     if entry is None:
         raise TemplateInputError(f"{bid}: unknown ui_block {block_name!r}; available: {', '.join(sorted(UI_BLOCKS))}")
     for req in entry["required"]:
@@ -1965,20 +1901,22 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None):
     compile_spec = dict(spec)
     if slot_width is not None and "_slot_width" not in compile_spec:
         compile_spec["_slot_width"] = slot_width
+    if slot_height is not None and "_slot_height" not in compile_spec:
+        compile_spec["_slot_height"] = slot_height
     node = entry["compiler"](bid, compile_spec, tokens)
     node = _apply_focus_role(bid, spec, node, tokens)
     return _copy_refs(spec, node)
 
 
-def lower_ui_node(node, tokens=None, *, slot_width=None):
-    """Recursively expand any ui_block or split nodes inside a layout tree."""
+def lower_ui_node(node, tokens=None, *, slot_width=None, slot_height=None):
+    """Recursively expand any ui_block, split, or stack nodes inside a layout tree."""
     if not isinstance(node, dict):
         return node
-    if node.get("type") in {"ui_block", "split"} or ("block" in node and node.get("type") not in {"column", "row", "grid", "overlay", "leaf"}):
-        return lower_ui_block(node, tokens=tokens, slot_width=slot_width)
+    if node.get("type") in {"ui_block", "split", "stack"} or ("block" in node and node.get("type") not in {"column", "row", "grid", "overlay", "leaf"}):
+        return lower_ui_block(node, tokens=tokens, slot_width=slot_width, slot_height=slot_height)
     if "children" in node and isinstance(node["children"], list):
         copied = copy.deepcopy(node)
-        copied["children"] = [lower_ui_node(child, tokens=tokens, slot_width=slot_width) for child in copied["children"]]
+        copied["children"] = [lower_ui_node(child, tokens=tokens, slot_width=slot_width, slot_height=slot_height) for child in copied["children"]]
         return copied
     return copy.deepcopy(node)
 
@@ -1996,7 +1934,7 @@ def page_has_ui_blocks(page):
         cur = stack.pop()
         if not isinstance(cur, dict):
             continue
-        if cur.get("type") in {"ui_block", "split"} or ("block" in cur and cur.get("type") not in {"column", "row", "grid", "overlay", "leaf"}):
+        if cur.get("type") in {"ui_block", "split", "stack"} or ("block" in cur and cur.get("type") not in {"column", "row", "grid", "overlay", "leaf"}):
             return True
         stack.extend(cur.get("children", []))
     return False
@@ -2038,7 +1976,7 @@ def expand_ui_blocks_in_page(page, tokens=None):
         if not isinstance(node, dict):
             return
         b = node.get("block")
-        if isinstance(b, str) and b != "split":
+        if isinstance(b, str) and b not in {"split", "stack"}:
             used_blocks.append(f"ui.{b.removeprefix('ui.')}")
         for child in node.get("items", []):
             _track(child)
@@ -2057,9 +1995,32 @@ def expand_ui_blocks_in_page(page, tokens=None):
         gap = result.pop("gap", 16)
         justify = result.pop("justify", None)
         pad_l = padding[0] if isinstance(padding, list) and len(padding) >= 1 else (padding if isinstance(padding, (int, float)) else 50)
+        pad_t = padding[1] if isinstance(padding, list) and len(padding) >= 2 else pad_l
         pad_r = padding[2] if isinstance(padding, list) and len(padding) >= 3 else pad_l
+        pad_b = padding[3] if isinstance(padding, list) and len(padding) >= 4 else pad_t
         page_inner_w = max(640.0, 1280.0 - float(pad_l) - float(pad_r))
-        children = [lower_ui_node(b, tokens=page_tokens, slot_width=page_inner_w) for b in blocks]
+        page_inner_h = max(420.0, 720.0 - float(pad_t) - float(pad_b))
+        est_heights = [_estimate_block_height(b, page_inner_w) for b in blocks]
+        fixed_h = sum(h for h in est_heights if h is not None)
+        flex_cnt = sum(1 for h in est_heights if h is None)
+        # Propagate remaining vertical budget whenever vertical space is shared across multiple blocks
+        # OR inside composite split/stack layouts so nested charts/timelines fit cleanly without overflow.
+        has_extra_sibling = any(
+            isinstance(b, dict) and str(b.get("block", "")).removeprefix("ui.") not in {"slide_header", "source_footer"}
+            for b, h in zip(blocks, est_heights) if h is not None
+        ) or flex_cnt >= 2 or any(
+            isinstance(b, dict) and (b.get("block") in {"split", "stack"} or b.get("type") in {"split", "stack"})
+            for b in blocks
+        )
+        per_flex_h = (
+            max(180.0, (page_inner_h - fixed_h - float(gap) * max(0, len(blocks) - 1) - 12.0) / max(1, flex_cnt))
+            if (has_extra_sibling and flex_cnt >= 1) else None
+        )
+        children = [
+            lower_ui_node(b, tokens=page_tokens, slot_width=page_inner_w,
+                          slot_height=(per_flex_h if h is None else None))
+            for b, h in zip(blocks, est_heights)
+        ]
         result["kind"] = "layout"
         result["layout_version"] = "0.1"
         has_footer = (

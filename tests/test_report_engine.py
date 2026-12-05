@@ -124,10 +124,10 @@ class ReportEngineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             environment = dict(os.environ, PYTHONIOENCODING="cp936")
             result = subprocess.run(
-                [sys.executable, str(SCRIPTS / "report_engine.py"), "query", "--task", "strategy"],
+                [sys.executable, str(SCRIPTS / "report_engine.py"), "query", "--task", "parallel"],
                 cwd=temporary, env=environment, capture_output=True, encoding="utf-8")
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(json.loads(result.stdout)["candidates"][0]["label"], "战略屋")
+            self.assertEqual(json.loads(result.stdout)["candidates"][0]["label"], "并列事项")
 
     def test_materialized_package_builds_without_checkout_or_sibling(self):
         specification = importlib.util.spec_from_file_location("engine_test_packager", ROOT / "tools/package_skills.py")

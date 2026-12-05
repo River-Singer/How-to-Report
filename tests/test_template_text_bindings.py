@@ -63,12 +63,18 @@ class TemplateTextBindingTests(unittest.TestCase):
 
     def test_fact_patch_updates_template_text_and_native_chart_values(self):
         document = author_document()
-        document["pages"].append({"id": "chart", "kind": "template", "template": {
-            "family": "chart", "content": {
-                "title": "Fixture quantities", "categories": [{"parts": ["Group ", {"ref": "a"}]}, "B"],
-                "series": [{"name": {"parts": ["Series ", {"ref": "b"}]},
-                            "values": [{"ref": "a"}, {"ref": "b"}]}],
-                "conclusions": {"parts": ["Difference ", {"ref": "gap"}]}}}})
+        document["pages"].append({
+            "id": "chart", "kind": "layout", "layout_version": "0.1",
+            "layout": {"id": "c-root", "type": "column", "padding": 40, "gap": 12, "children": [
+                {"id": "c-ttl", "type": "leaf", "element": {"type": "text", "role": "title", "text": {"parts": ["Group ", {"ref": "a"}]}}},
+                {"id": "c-fig", "type": "leaf", "height": 420, "element": {
+                    "type": "chart", "chart_type": "column",
+                    "categories": ["A", "B"],
+                    "series": [{"name": "Series", "values": [{"ref": "a"}, {"ref": "b"}]}],
+                }},
+                {"id": "c-note", "type": "leaf", "element": {"type": "text", "role": "body", "text": {"parts": ["Difference ", {"ref": "gap"}]}}},
+            ]},
+        })
         before = self.base / "before"
         build_project(document, before)
         changed = apply_patch_to_document(document, [{"op": "replace", "path": "/facts/a/value", "value": 14}],
@@ -93,42 +99,6 @@ class TemplateTextBindingTests(unittest.TestCase):
             ns = {"c": "http://schemas.openxmlformats.org/drawingml/2006/chart"}
             values = [node.text for node in chart.findall(".//c:val//c:numCache/c:pt/c:v", ns)]
             self.assertEqual(values, ["14", "5"])
-
-    def test_source_text_nodes_use_additional_property_string_types(self):
-        family = self.catalog["families"]["source-house"]
-        variant = min(family["variants"].values(), key=lambda item: len(item["fields"]))
-        field = next(key for key, definition in variant["fields"].items() if definition["max_length"] >= 8)
-        content = copy.deepcopy(variant["prototype_content"])
-        content["nodes"][field] = {"parts": ["值", {"ref": "a"}]}
-        document = author_document()
-        document["pages"][0]["template"] = {"family": "source-house", "variant": variant["id"], "content": content}
-        target = self.base / "source-node"
-        receipt = build_project(document, target)
-        self.assertIn("值12", svg_texts(target)[0])
-        mapping = receipt["pages"][0]["objects"]
-        binding = next(item for item in mapping if item.get("field") == "nodes." + field)
-        self.assertEqual(binding["source_ref"], variant["fields"][field]["source_ref"])
-
-    def test_source_chart_slots_keep_numeric_arrays(self):
-        family_id, variant = next((family_id, variant)
-                                  for family_id, family in self.catalog["families"].items()
-                                  for variant in family["variants"].values() if variant.get("chart_slots"))
-        content = copy.deepcopy(variant["prototype_content"])
-        chart = next(iter(content["charts"].values()))
-        chart["title"] = {"parts": ["Trend ", {"ref": "a"}]}
-        chart["categories"] = [{"parts": ["A", {"ref": "b"}]}, "B"]
-        chart["series"] = [{"name": {"parts": ["Count ", {"ref": "a"}]},
-                            "values": [{"ref": "a"}, {"ref": "b"}]}]
-        document = author_document()
-        document["pages"][0]["template"] = {"family": family_id, "variant": variant["id"], "content": content}
-        target = self.base / "source-chart"
-        build_project(document, target)
-        svg = next((target / "svg_output").glob("*.svg")).read_text(encoding="utf-8")
-        self.assertIn("Trend 12", svg)
-        self.assertIn("A5", svg)
-        parameters = _template_parameters(document["pages"][0]["template"], self.catalog,
-                                          evaluate_facts(document), "fixture")
-        self.assertEqual(next(iter(parameters["content"]["charts"].values()))["series"][0]["values"], [12, 5])
 
     def test_nontext_metadata_and_structural_arrays_are_preserved(self):
         catalog = copy.deepcopy(self.catalog)

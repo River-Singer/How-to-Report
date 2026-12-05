@@ -32,11 +32,11 @@ class DesignSourceTests(unittest.TestCase):
         (self.assets/"source.md").write_bytes(b"Not the adopted source.\n")
 
     def request(self, mode="measured"):
-        measured = design_catalog("design.chart/side")["example"]["pages"][0]
-        anchored = design_catalog("design.source-house/page-01")["example"]["pages"][0]
+        measured = design_catalog("design.parallel/columns-3")["example"]["pages"][0]
+        second = design_catalog("design.comparison/pairs-2")["example"]["pages"][0]
         return {"design_request_version": "0.1", "project_id": "source-root-test",
                 "sources": [{"id": "s", "revision": 1, "binding": {"kind": "local", "ref": "source.md", "sha256": self.digest}}],
-                "pages": [measured] if mode == "measured" else [anchored] if mode == "anchor" else [measured, anchored]}
+                "pages": [measured] if mode == "measured" else [measured, second]}
 
     def write(self, path, value):
         path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
@@ -48,25 +48,21 @@ class DesignSourceTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0 if success else 1, result.stdout+result.stderr)
         return result
 
-    def test_normal_cli_measured_anchor_mixed_relocated_author_then_build(self):
-        for mode in ("measured", "anchor", "mixed"):
+    def test_normal_cli_measured_relocated_author_then_build(self):
+        for mode in ("measured", "multi"):
             with self.subTest(mode=mode):
                 request = self.request(mode)
                 input_path = self.write(self.inputs/(mode+".json"), request)
                 before = input_path.read_bytes()
                 out = self.outputs/(mode+".json")
                 report = self.outputs/(mode+"-report.json")
-                derived = self.outputs/(mode+"-template")
                 args = ["design-compose", "--input", input_path, "--output", out, "--report", report, "--assets", self.assets]
-                if mode != "measured":
-                    args += ["--output-template", derived]
                 response = json.loads(self.cli(*args).stdout)
                 author = json.loads(out.read_text(encoding="utf-8"))
                 self.assertEqual(author["sources"][0]["binding"], {"kind": "local", "ref": str(self.material.resolve()), "sha256": self.digest})
                 detail = json.loads(report.read_text(encoding="utf-8"))
                 self.assertEqual(detail["preflight"]["source_bindings"]["verified"], 1)
-                if mode != "anchor":
-                    self.assertEqual(detail["methods"]["measured-layout"]["preflight"]["source_bindings"]["verified"], 1)
+                self.assertEqual(detail["methods"]["measured-layout"]["preflight"]["source_bindings"]["verified"], 1)
                 # Execute the returned command, changing only the documented output placeholder.
                 target = self.outputs/(mode+"-built")
                 next_args = [str(target) if str(a) == "NEW_BUILD_DIRECTORY" else a for a in response["next_command"][2:]]
@@ -86,22 +82,20 @@ class DesignSourceTests(unittest.TestCase):
         author = json.loads((self.inputs/"author.json").read_text(encoding="utf-8"))
         self.assertEqual(author["sources"], request["sources"])
 
-    def test_bad_evidence_is_rejected_before_source_template_or_author_creation(self):
+    def test_bad_evidence_is_rejected_before_author_creation(self):
         cases = (("hash", "0"*64, "source.md"), ("parent", self.digest, "../source.md"),
                  ("missing", self.digest, "only-assets.md"))
         (self.assets/"only-assets.md").write_bytes(self.material.read_bytes())
-        for mode in ("anchor", "mixed"):
-            for label, digest, ref in cases:
-                with self.subTest(mode=mode, error=label):
-                    request = self.request(mode)
-                    request["sources"][0]["binding"].update(sha256=digest, ref=ref)
-                    stem = mode+"-"+label
-                    result = self.cli("design-compose", "--input", self.write(self.inputs/(stem+".json"), request),
-                        "--output", self.outputs/(stem+".json"), "--report", self.outputs/(stem+"-report.json"),
-                        "--output-template", self.outputs/(stem+"-template"), "--assets", self.assets, success=False)
-                    self.assertFalse((self.outputs/(stem+".json")).exists())
-                    self.assertFalse((self.outputs/(stem+"-template")).exists())
-                    self.assertIn("SHA-256" if label == "hash" else "parent traversal" if label == "parent" else "only-assets.md", result.stderr)
+        for label, digest, ref in cases:
+            with self.subTest(error=label):
+                request = self.request("measured")
+                request["sources"][0]["binding"].update(sha256=digest, ref=ref)
+                stem = "measured-" + label
+                result = self.cli("design-compose", "--input", self.write(self.inputs/(stem+".json"), request),
+                    "--output", self.outputs/(stem+".json"), "--report", self.outputs/(stem+"-report.json"),
+                    "--assets", self.assets, success=False)
+                self.assertFalse((self.outputs/(stem+".json")).exists())
+                self.assertIn("SHA-256" if label == "hash" else "parent traversal" if label == "parent" else "only-assets.md", result.stderr)
         self.assertEqual(hashlib.sha256(self.material.read_bytes()).hexdigest(), self.digest)
 
     def test_sdk_requires_explicit_source_root_and_rechecks_observed_bytes(self):

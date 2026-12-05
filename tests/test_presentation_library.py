@@ -16,8 +16,8 @@ SOURCE = PROJECT / "skill-src/how-to-report"
 sys.path.insert(0, str(SOURCE / "scripts"))
 from presentation_library import author_atoms, library, profile_identity, profile_path
 from report_ppt import DEFAULT_TEMPLATE, read_json
-from presentation_source_designs import withdrawn_source_designs
-ACTIVE_TEMPLATE_COUNT = 170 - len(withdrawn_source_designs())
+from presentation_template_designs import template_design_catalog
+ACTIVE_TEMPLATE_COUNT = len(template_design_catalog())
 
 
 class LibraryTests(unittest.TestCase):

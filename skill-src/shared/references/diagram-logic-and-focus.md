@@ -30,9 +30,9 @@
 3. **两图必须服务于标题里的同一个主论点**：辅图不是“顺便塞进来的第二个话题”。标题写清唯一主判断，辅图提供全局分量或边界，主图完成核心论证。
 4. **图内 80/20 克制打标（重点不过半）**：单张图示内仅 1–2 处核心节点标 `tone: "focus"` / `"recommend"`（强调蓝）或 `"risk"`（风险红）或 `highlight: true`，其余节点统一黑灰白；超过半数节点标高亮色（且 ≥3 处）会触发 `over_highlighted_nodes` 提醒——**到处都是重点等于没有重点**。
 
-### 3. 四种标准「整体与局部 · 主次双拓扑」组合范式
+### 3. 四种标准「整体与局部 · 主次双拓扑」组合范式（支持 `split` + `stack` 嵌套）
 
-引擎 `split` 会自动把左右列宽传播给子图示：`ui.composition_bar`、`ui.status_track`、`ui.interval_timeline` 在窄栏（≤560px）自动切换为**竖向紧凑模式**（字号始终 ≥14px，导出 PPTX 严格 ≥9pt 且原生可编辑），可直接组成双拓扑页面：
+引擎 `split`（横向 2–4 列）与 `stack`（列内纵向 2–4 块叠加）会自动把**槽宽（`slot_width`）与剩余槽高（`slot_height`）**双双传播给子图示与 `ui.ft_chart`：`ui.composition_bar`、`ui.status_track`、`ui.interval_timeline` 在窄栏（≤560px）自动切换为**竖向紧凑模式**（字号始终 ≥14px，导出 PPTX 严格 ≥9pt 且原生可编辑），可直接组成复杂的“图表 + 拓扑”“KPI + 图表 + 时间轴”或“左主图 + 右 `stack`（横幅 + 时间轴）”单页组合：
 
 | 组合范式 | 布局比例与角色 | 典型搭配（辅图 `context` + 主图 `focal`） | 回答什么问题 |
 |---|---|---|---|
@@ -120,7 +120,7 @@ python -B "<HTR>/scripts/report_engine.py" discover ui.gantt_roadmap
 | `ui.decision_tree` | **多级二元条件判断闸门**（问题节点 → 明确是/否分支 → 放行/暂缓/熔断结论） | ① 分阶段放款闸门；② 线上故障排障分流；③ 灰度发布准入核查；④ **右辅 38% 准入约束**。 | 非“是/否”的多维因素拆解用 `ui.tree_diagram`；单一症结两方案权衡用 `ui.fork_paths`。 | 中间判断节点白底黑框，仅放行结论标 `recommend`、熔断结论标 `risk`。 |
 | `ui.as_is_to_be` | **假设推演与逻辑辩论对照**（As-Is 现状基线 → 干预动作与虚线前提假设 → To-Be 测算目标 + 底部 `rebuttal` 反方质疑与拆驳兜底） | ① 凡需论证“改完后预期提升至 XX%”的假设测算页；② 直面评委反对意见做代价权衡与边界兜底。 | 仅摆现状数据无明确干预假设时，用 `funnel_flow`/`composition_bar`，绝不硬编 To-Be。 | As-Is 深灰+红点卡点，假设前提用虚线明确标识边界，To-Be 蓝顶加“测算”标签，底部深灰条正面拆驳最强反方。 |
 | `ui.decision_ask` | **四要件请求决策与协调升级**（选项/推荐、不决影响、决策方/协助方、截止时点） | ① 汇报末页或首屏收口需拍板选项与跨部门支持事项。 | 纯同步汇报无拍板或协助诉求时不硬凑，用 `ui.interval_timeline` 交代下一步。 | 需决策事项置顶配左蓝竖条突出推荐项与红字不决影响，需协调支持退居下方浅灰区。 |
-| `ui.decision_matrix` / `ui.compare_columns` | **多准则逐项比选 / 并列要点对照** | ① 供应商/技术路线在成本、工期、合规多准则下打分比选（`decision_matrix`）；② 2–3 方案简要对照（`compare_columns`）。 | 有明确因果后果链时优先 `ui.fork_paths`，避免堆文字卡片代替论证图。 | 只高亮唯一推荐列/行，或标出唯一触发否决的红灯单元格。 |
+| `ui.decision_matrix` | **多准则逐项比选矩阵** | ① 供应商/技术路线在成本、工期、合规多准则下逐项核验与否决项对照。 | 有明确因果后果链时优先 `ui.fork_paths` 或 `ui.as_is_to_be`，避免堆文字卡片代替论证图。 | 只高亮唯一推荐列/行，或标出唯一触发否决的红灯单元格。 |
 
 ### 3. 流程流转与跨部门协同（动作顺序、判断回流与责任边界）
 
@@ -134,22 +134,21 @@ python -B "<HTR>/scripts/report_engine.py" discover ui.gantt_roadmap
 | `ui.chevron_flow` | **端到端价值链 / 阶段递进大箭头**（3–6 咬合大箭头 + 下挂关键动作与阶段指标） | ① 核心业务价值链总览（获客→校验→复核→结算）；② 产品/专项端到端递进与各阶段产出指标。 | 需同时展示顶部跨阶段支撑活动与右侧产出总箭头时升级为 `ui.porter_value_chain`。 | 常规大箭头统一深灰递进，仅把本期主攻或瓶颈所在的 1 个大箭头标 `focus`/`risk`。 |
 | `ui.porter_value_chain` | **波特价值链图**（顶部横贯支撑活动 + 底部咬合主价值链 + 右侧总产出/利润大箭头） | ① 端到端全价值链降本增效剖析；② 明确支撑体系与一线核心环节的改造切入点。 | 无需区分支撑活动与基本活动时用简洁版 `ui.chevron_flow`。 | 仅高亮本期改造的 1 条支撑活动与 1 个基本环节，其余保持中性灰黑。 |
 
-### 4. 时间跨度、基线延期与下一步排期（五档时间图示精准区分）
+### 4. 时间跨度、基线延期与下一步排期（四档时间图示精准区分）
 
 | 图示 / 积木 | 代表的逻辑关系 | 典型汇报场景 | 与其余时间图的边界 | 图内焦点打标策略 |
 |---|---|---|---|---|
 | `ui.gantt_roadmap` | **复杂多组甘特路线图**（双层日历 + 分组 + 进度 + 基线延期红段 `+N天` + 基准日竖线 + 里程碑 + 依赖箭头） | ① 跨月/跨季度重大项目进度与延期复盘；② 揭示关键路径延期如何传导至下游上线里程碑。 | 需精确日期、基线延期/进度/依赖时必选本图；仅按季度/阶段看多条线排布用 `workstream_roadmap`；无持续条长用 `interval_timeline`。 | 已完成/常规任务统一深灰，仅基线延期红段与当前推进关键任务（`focus`）着色。 |
-| `ui.workstream_roadmap` | **多条线季度/阶段路线图**（工作流 × Q1–Q4/阶段跨列条 + 当前期高亮带 + 阶段闸门菱形） | ① 年度/三年多条线战略与研发规划（无须精确到日）；② 跨季度呈现 3–5 条工作流协同节奏与闸门。 | 需要精确到日历天的基线延期 `+N天` 与依赖箭头时升级为 `ui.gantt_roadmap`；仅 3–6 条极简日历任务用 `calendar_gantt`。 | 仅高亮 `current_period` 当前所处周期，并把 1–2 个阻塞条标 `risk` 或当期主攻条标 `focus`。 |
-| `ui.calendar_gantt` | **轻量单层日历甘特**（3–6 条简洁任务在连续月份/周的并行跨度） | ① 单期活动或轻量专项的简单排期表（无基线对比与依赖线）。 | 需要展示延期红段、今日线或跨任务依赖时升级为 `ui.gantt_roadmap`。 | 仅阻塞任务标色，其余保持深灰。 |
-| `ui.interval_timeline` | **按真实日期/天数间隔排布的行动时间轴**（节点间距直接编码紧迫度） | ① 汇报结尾“下一步安排”（谁在何时做什么）；② **右辅 34% 纵向时间轴**承接左侧方案的硬死线。 | 需要展示任务持续条长用甘特；只讲阶段概念不讲究真实间隔用 `milestone_band`。 | 仅最紧迫的第 1 个决定性节点设 `emphasis: true`，其余深灰。 |
-| `ui.milestone_band` / `ui.stage_table_with_rules` | **等距关键里程碑带 / 分阶段规则表** | ① 3–5 个标志性门槛接力（`milestone_band`）；② 分阶段工作配合刚性执行规则（`stage_table_with_rules`）。 | 节点时间间隔悬殊且影响紧迫感判断时改用 `interval_timeline`。 | 只高亮当前所处阶段，避免每个节点换一种颜色。 |
+| `ui.workstream_roadmap` | **多条线季度/阶段路线图**（工作流 × Q1–Q4/阶段跨列条 + 当前期高亮带 + 阶段闸门菱形） | ① 年度/三年多条线战略与研发规划（无须精确到日）；② 跨季度呈现 2–8 条工作流协同节奏与闸门。 | 需要精确到日历天的基线延期 `+N天` 与依赖箭头时升级为 `ui.gantt_roadmap`。 | 仅高亮 `current_period` 当前所处周期，并把 1–2 个阻塞条标 `risk` 或当期主攻条标 `focus`。 |
+| `ui.interval_timeline` | **按真实日期/天数间隔排布的行动时间轴**（节点间距直接编码紧迫度） | ① 汇报结尾“下一步安排”（谁在何时做什么）；② **右辅 34% 纵向时间轴**承接左侧方案/图表的硬死线。 | 需要展示任务持续条长用甘特；附带刚性执行口径表时用 `stage_table_with_rules`。 | 仅最紧迫的第 1 个决定性节点设 `emphasis: true`，其余深灰。 |
+| `ui.stage_table_with_rules` | **分阶段交付表 + 刚性规则栏** | ① 专项活动分阶段推进安排并附带硬性执行口径与验收红线。 | 存在跨月并行条长与延期依赖时改用 `ui.gantt_roadmap`。 | 只高亮当前所处阶段，避免每行换色。 |
 
 ### 5. 层级体系、战略架构、循环演进与象限分层（结构与空间拓扑）
 
 | 图示 / 积木 | 代表的逻辑关系 | 典型汇报场景 | 绝不适用 / 易混辨析 | 图内焦点打标策略 |
 |---|---|---|---|---|
 | `ui.house_pillars` | **战略屋 / 房型图**（屋顶总目标 + 可选横梁原则 + 2–4 核心支柱 + 共享地基 + 跨层治理侧栏） | ① 年度/三年战略规划；② 组织治理或供应链降本增效顶层设计蓝图。 | 表达 IT 技术调用层次与子域拆分时改用 `ui.architecture_frame`。 | 屋顶与地基深灰稳重，**仅 1 根最核心支柱**设 `highlight: true`，绝不全亮。 |
-| `ui.architecture_frame` | **2–5 层技术/业务系统架构框架**（层内子域分组 + 层间调用箭头 + 左右安全/运维贯穿竖栏） | ① 系统架构评审；② 平台能力分层边界；③ 说明本期投入切在架构哪一层。 | 仅需极简 3 行平铺层级无分组侧栏时可用 `ui.layer_stack`；纯商业战略蓝图用 `ui.house_pillars`。 | 非改造层统一黑灰白，仅本期重点建设/改造的 1 层标 `tone: "focus"` 或 `"risk"`。 |
+| `ui.architecture_frame` | **2–7 层技术/业务系统架构框架**（层内子域分组 + 层间调用箭头 + 左右安全/运维贯穿竖栏 + 图标） | ① 系统架构评审；② 平台能力分层边界；③ 说明本期投入切在架构哪一层。 | 纯商业战略蓝图用 `ui.house_pillars`；具体物理硬件/产线接线用 `ui.custom_svg`。 | 非改造层统一黑灰白，仅本期重点建设/改造的 1 层标 `tone: "focus"` 或 `"risk"`。 |
 | `ui.tree_diagram` | **层级隶属与 MECE 因子拆解树**（`top_down` 组织/目标树；`left_right` 议题/指标拆解树） | ① 年省停机损失 215 万的 MECE 归因拆解；② 项目治理组织汇报线；③ 故障根因多叉展开。 | 分支代表严格“是/否”条件闸门时改用 `ui.decision_tree`。 | 根节点深色定调，仅决定核心贡献或唯一风险的 1 条枝干着色，其余浅灰。 |
 | `ui.cycle_loop` | **3–6 阶段顺时针持续演进循环**（中心核 + 环路节点 + 对称外挂说明） | ① 数据质量持续治理飞轮；② PDCA 复盘改进机制；③ 业务复购/运营正反馈循环。 | 有明确起点与终点的一次性项目流程用 `ui.process_flow` 或 `ui.gantt_roadmap`。 | 仅把当前卡点或本阶段主攻的 1 个环节标 `focus`/`risk`，其余灰白。 |
 | `ui.quadrant_matrix` | **二维正交坐标定位与优先级四象限**（真实 0–100 坐标 + 象限行动策略） | ① 需求/改造项按“降损价值 × 实施可行性”排序；② 风险“概率 × 影响”定位；③ 客户分层。 | 没有两项清晰的连续维度时不要硬编坐标，改用 `ui.decision_matrix`。 | 仅对 1 个主攻象限设 `focus_quadrant`，优先落地点标 `focus`，红线点标 `risk`。 |
@@ -204,10 +203,10 @@ python -B "<HTR>/scripts/report_engine.py" discover ui.gantt_roadmap
 | **L2｜形态与方向变式** | 同样数据因长宽比或窄辅栏位置需要不同几何形态 | `ui.swimlane_flow` 支持 `orientation: "horizontal"`（多阶段多泳道）与 `"vertical"`（少角色多阶段，泳道做列、阶段做行）及 `"auto"`；`ui.step_sequence` 6–10 步自动（或 `variant: "serpentine"`）切 **S 形双行带折返箭头**；`ui.chevron_flow` 7–8 阶段自动双行；`ui.mind_map` 支持 `"balanced"` 双翼与 `"right"` 单侧逻辑树；`status_track`/`interval_timeline`/`composition_bar` 在窄栏自动切竖排；68 种 `ui.ft_chart` 支持 think-cell 图例位置（`top/bottom/right/direct/none`）、高亮、公式与趋势线变式。 | 方向切换由语义与槽宽决定，不改变任何事实口径。 |
 | **L3｜超边界升级手画原生 SVG（`ui.custom_svg`）** | 33 种标准拓扑无法不失真表达的物理硬件链路、产线旁路、车间/机房布局或定制隐喻 | 在 `page.blocks` 直接写 `{"block": "custom_svg", "svg": "..."}`（或 `svg_path`），并在 SVG 内直接写 `<icon name="router" cx="..." cy="..." size="24" color="secondary"/>` 嵌入真实矢量图标；支持主题色 Token（`primary`/`secondary`/`danger`/`accentSurface`），导出 **100% 原生可编辑 PPT 矢量形状组**。 | 仅用于“标准拓扑确实覆盖不到或会扭曲原意”的页面；仍须遵守 9pt 字号、黑灰白主色与 10–15% 点缀色底线。 |
 
-### 3. 74 个语义矢量图标使用准则（激活 847 源图标资产）
+### 3. 74 枚精选语义矢量图标使用准则
 
 - 命令行检索：`report_engine.py discover --icons [--category business|finance|analytics|tech|process|governance|strategy|ops] [--query 关键词]`，完整视觉图谱见 Sheet 11（`assets/design-system/contact-sheets/11-semantic-icons-gallery.png`）。
 - **两种直通调用方式**：
   1. **积木 `icon` 字段**：直接传英文语义名或中文关键词（如 `"shield"` / `"风控"`、`"router"` / `"网关"`、`"coin"` / `"预算"`、`"server"` / `"数据库"`），支持 `kpi_strip`、`callout_banner`、`swimlane_flow`（及 `auto_icons: true`）、`step_sequence`、`sequence_diagram`、`chevron_flow`、`house_pillars`、`architecture_frame`、`org_chart`、`mind_map`、`hub_spoke`、`fork_paths`、`value_matrix` 与 `template_design`（自动开启 `show_icons`）。
-  2. **手画 SVG `<icon/>` 宏**：在 `ui.custom_svg` 或任何 `canvas_svg` 中直接写 `<icon name="shield" cx="120" cy="80" size="24" color="secondary" badge-fill="accentSurface"/>`，引擎自动展开为原生可编辑 PowerPoint 矢量路径（也可直接传 847 个原始 `ppt-icons-pXX-shape-YY` 键）。
+  2. **手画 SVG `<icon/>` 宏**：在 `ui.custom_svg` 或任何 `canvas_svg` 中直接写 `<icon name="shield" cx="120" cy="80" size="24" color="secondary" badge-fill="accentSurface"/>`，引擎自动展开为原生可编辑 PowerPoint 矢量路径（同时保留 24 枚历史别名兼容）。
 - **克制原则**：图标承担**类别锚点与快速扫读功能**，每个模块/泳道/卡片最多 1 枚，配色随节点语义走（黑灰/强调蓝/风险红），不堆砌无关装饰图标。

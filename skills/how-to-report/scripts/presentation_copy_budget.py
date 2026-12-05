@@ -48,8 +48,7 @@ VISUAL_TOPOLOGY_BLOCKS = frozenset({
     "tree_diagram", "decision_tree", "pyramid_tiers", "onion_layers", "cycle_loop",
     "quadrant_matrix", "value_matrix", "funnel_flow", "venn_overlap", "bridge_gap",
     "as_is_to_be", "decision_ask", "ft_chart", "custom_svg",
-    "budget_bridge", "calendar_gantt",
-    "layer_stack", "hub_spoke", "input_platform_output", "template_design",
+    "budget_bridge", "hub_spoke", "input_platform_output", "template_design",
     "annotated_figure",
 })
 NON_CONTENT_INTENTS = frozenset({"cover", "toc", "chapter", "section", "ending", "closing", "divider"})
@@ -231,12 +230,19 @@ def page_focus_review(page: dict) -> dict:
     visuals: list[str] = []
     flags: list[dict] = []
 
+    def _contains_visual(node) -> bool:
+        if _is_visual_node(node):
+            return True
+        if isinstance(node, dict) and (node.get("block") in {"stack", "split"} or node.get("type") in {"stack", "split"}):
+            return any(_contains_visual(ch) for ch in (node.get("items") or []))
+        return False
+
     def _scan(node):
         if isinstance(node, dict):
             if node.get("block") == "split" or node.get("type") == "split":
                 items = node.get("items") or []
                 ratios = node.get("ratios") or [1] * len(items)
-                vis_children = [it for it in items if _is_visual_node(it)]
+                vis_children = [it for it in items if _contains_visual(it)]
                 if len(vis_children) >= 2 and len(ratios) == len(items):
                     has_role = any(isinstance(it, dict) and it.get("focus_role") in {"focal", "context"} for it in items)
                     min_r, max_r = min(ratios), max(ratios)
@@ -247,6 +253,10 @@ def page_focus_review(page: dict) -> dict:
                             "advice": "按整体与局部/主要矛盾拉开面积比（如 1.85:1）并标注 focus_role='focal'/'context'",
                         })
                 for it in items:
+                    _scan(it)
+                return
+            if node.get("block") == "stack" or node.get("type") == "stack":
+                for it in (node.get("items") or []):
                     _scan(it)
                 return
             v = _is_visual_node(node)

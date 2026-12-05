@@ -115,11 +115,21 @@ class ChartDiscoveryTests(unittest.TestCase):
                 build_project(author, output, geometry_policy="computed")
             self.assertFalse(output.exists())
 
-    def test_template_native_charts_are_counted_from_rendered_payload(self):
-        record = next(r for r in _builtin_records(DEFAULT_TEMPLATE) if r["kind"] == "template" and r.get("family") == "chart")
-        author = record["invocation"]["request"]
+    def test_layout_native_charts_are_counted_from_rendered_payload(self):
+        author = {
+            "schema_version": "0.1", "project_id": "native-chart-count", "revision": 1,
+            "brief": {}, "facts": {}, "sources": [],
+            "pages": [{"id": "p1", "kind": "layout", "layout_version": "0.1", "layout": {
+                "id": "root", "type": "column", "padding": 40, "children": [{
+                    "id": "c1", "type": "leaf", "height": 480, "element": {
+                        "type": "chart", "chart_type": "column",
+                        "categories": ["A", "B"], "series": [{"name": "S", "values": [3, 5]}],
+                    },
+                }],
+            }}],
+        }
         with tempfile.TemporaryDirectory() as temporary:
-            receipt = build_project(author, Path(temporary) / "template", geometry_policy="computed")
+            receipt = build_project(author, Path(temporary) / "native", geometry_policy="computed")
         self.assertEqual(receipt["asset_usage"]["chart_assets"], {})
         self.assertEqual(sum(receipt["asset_usage"]["native_charts"].values()), 1)
         chart = next(item for item in receipt["pages"][0]["objects"] if item.get("chart_source"))

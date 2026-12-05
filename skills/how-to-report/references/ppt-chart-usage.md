@@ -46,7 +46,7 @@ think-cell 的差额箭头可比较选中的水平或柱总额，标注随所连
 | 饼图 pie | scene chart、chart/pie模板 | 一个非负数列，合计大于零，无null，组成项互斥 | 同一个整体由哪些部分组成，少量主要部分占多少 |
 | 环形图 doughnut | scene chart、chart/doughnut模板 | 与pie同数据条件，孔径10–90，默认75，起点12点并顺时针 | 组成关系与一个核心总量或占比共同展示 |
 
-scene图表的categories和series没有统一硬数量上限，仍要满足文字、轴、图例和数据标签的实际容量。当前chart模板接受1–6个类别、1–2个系列，pie/doughnut收窄为1个系列。模板有side、wide、pie、doughnut四种版式，详细字段见[chart家族](../assets/templates/business-blue-v1/docs/families/chart.md)。
+scene图表的categories和series没有统一硬数量上限，仍要满足文字、轴、图例和数据标签的实际容量。全量 68 种量化数据图表均通过 `ui.ft_chart`（`discover --charts`）调用，支持 think-cell 图例位置、数据标识、差异/CAGR/括弧、参考线与公式条；原旧版静态 `design.chart/*` 模板已退役清理。
 
 | 量化组件 | 正常入口 | 必要输入与不变量 | 适用场景及编辑能力 |
 | --- | --- | --- | --- |

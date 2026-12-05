@@ -319,10 +319,9 @@ def parser():
     discover.add_argument("identifier", nargs="?")
     discover.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram", "topology", "roadmap"))
     discover.add_argument("--sheets", action="store_true")
-    discover.add_argument("--templates", action="store_true", help="List the 19 active non-overlapping page templates callable via ui.template_design")
-    discover.add_argument("--all-templates", action="store_true", help="Include 23 legacy superseded templates alongside the 19 active page templates")
+    discover.add_argument("--templates", action="store_true", help="List the 19 active non-overlapping structural page templates callable via ui.template_design")
     discover.add_argument("--charts", action="store_true", help="List all 68 FT Visual Vocabulary charts + think-cell capabilities callable via ui.ft_chart")
-    discover.add_argument("--icons", action="store_true", help="List all 74 curated semantic vector icons (8 categories, backed by 847 real PPT icons) usable via icon field or <icon/> macro")
+    discover.add_argument("--icons", action="store_true", help="List all 74 curated semantic vector icons (8 categories) usable via icon field or <icon/> macro")
     discover.add_argument("--category", default="", help="Filter --charts by FT category or --icons by icon category (business/finance/analytics/tech/process/governance/strategy/ops)")
     discover.add_argument("--logic", default="", help="Filter UI blocks by logic relation, usage scenario, or pairing keyword")
     discover.add_argument("--query", default="")
@@ -901,8 +900,8 @@ def execute(args):
         }
     if args.command == "discover":
         from presentation_ui_blocks import (
-            CONTACT_SHEETS, FT_CHART_SHEETS, ICON_CONTACT_SHEET, LEGACY_UI_BLOCKS,
-            SUPERSEDED_TEMPLATE_DESIGNS, VERSION as UI_VERSION, ui_block_catalog,
+            CONTACT_SHEETS, FT_CHART_SHEETS, ICON_CONTACT_SHEET,
+            VERSION as UI_VERSION, ui_block_catalog,
         )
         if args.theme_pack:
             from presentation_theme_pack import load_theme_pack
@@ -943,22 +942,18 @@ def execute(args):
                     for c in items
                 ],
             }
-        if args.templates or getattr(args, "all_templates", False):
+        if args.templates:
             from presentation_template_designs import template_design_catalog
             items = template_design_catalog(template_root=args.template)
-            include_all = bool(getattr(args, "all_templates", False))
-            if not include_all:
-                items = [t for t in items if t["id"] not in SUPERSEDED_TEMPLATE_DESIGNS]
             if args.query:
                 q = args.query.lower()
                 items = [t for t in items if q in json.dumps(t, ensure_ascii=False).lower()]
             return {
                 "count": len(items),
-                "superseded_filtered": 0 if include_all else len(SUPERSEDED_TEMPLATE_DESIGNS),
                 "usage": "Use inside page.blocks via {\"id\": \"...\", \"block\": \"template_design\", \"design\": \"<id>\", \"content\": {...}}",
+                "variant_guidance": "19 structural templates enforce fixed prototype capacities (cover/toc/chapter/image/ending/parallel/comparison/kpi/matrix). Need elastic multi-dimensional variants (e.g. 6x5 swimlane, 8 steps, 5x5 matrix, 6 KPIs, or composite chart+topology)? Use elastic ui.* blocks + split/stack or ui.custom_svg instead of truncating.",
                 "template_designs": [{"id": t["id"], "family": t["family"], "label": t["label"],
-                                      "relations": t["relations"], "capacity": t["capacity"],
-                                      **({"superseded_by": SUPERSEDED_TEMPLATE_DESIGNS[t["id"]]} if t["id"] in SUPERSEDED_TEMPLATE_DESIGNS else {})}
+                                      "relations": t["relations"], "capacity": t["capacity"]}
                                      for t in items],
             }
         blocks = ui_block_catalog()
@@ -986,12 +981,13 @@ def execute(args):
             "ft_charts_count": 68,
             "semantic_icons_count": 74,
             "active_templates_count": 19,
-            "retired_legacy_blocks": sorted(LEGACY_UI_BLOCKS),
+            "composites": ["split (2..4 horizontal columns with ratios)", "stack (2..4 vertical stacked blocks inside a split column)"],
             "contact_sheets": CONTACT_SHEETS,
             "ft_chart_sheets": FT_CHART_SHEETS,
             "icon_contact_sheet": ICON_CONTACT_SHEET,
             "ui_blocks": [{"id": b["id"], "group": b["group"], "label": b["label"],
-                           "logic_relation": b["logic_relation"], "required": b["required_fields"]} for b in blocks],
+                           "logic_relation": b["logic_relation"], "elastic_variants": b.get("elastic_variants"),
+                           "required": b["required_fields"]} for b in blocks],
         }
         if lib_hits is not None:
             out["library_matches"] = lib_hits.get("items", [])

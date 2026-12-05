@@ -30,39 +30,36 @@ class PresentationAssetTests(unittest.TestCase):
                                                         offset=offset, limit=17)
             identities.add((page["catalog_revision"], page["catalog_sha256"]))
             identifiers.extend(item["id"] for item in page["items"])
-            self.assertEqual(page["total"], 137)
-            self.assertEqual(page["counts"], {"families": 21, "variants": 137})
+            self.assertEqual(page["total"], 19)
+            self.assertEqual(page["counts"], {"families": 9, "variants": 19})
             offset = page["next_offset"]
-        self.assertEqual(len(identifiers), 137)
-        self.assertEqual(len(set(identifiers)), 137)
+        self.assertEqual(len(identifiers), 19)
+        self.assertEqual(len(set(identifiers)), 19)
         self.assertEqual(len(identities), 1)
 
     def test_inventory_families_and_filtered_variants_are_bounded(self):
         families = presentation_assets.inventory_assets(DEFAULT_TEMPLATE, limit=100)
-        self.assertEqual(families["total"], 21)
+        self.assertEqual(families["total"], 9)
         self.assertIsNone(families["next_offset"])
-        self.assertEqual(sum(item["variant_count"] for item in families["items"]), 137)
+        self.assertEqual(sum(item["variant_count"] for item in families["items"]), 19)
         self.assertTrue(all("variants" not in item for item in families["items"]))
-        variants = presentation_assets.inventory_assets(DEFAULT_TEMPLATE, family="source-house",
-                                                        variants=True, offset=20, limit=20)
-        self.assertEqual(variants["total"], 22)
+        variants = presentation_assets.inventory_assets(DEFAULT_TEMPLATE, family="parallel",
+                                                        variants=True, offset=2, limit=2)
+        self.assertEqual(variants["total"], 4)
         self.assertEqual(len(variants["items"]), 2)
-        self.assertTrue(all(item["family"] == "source-house" for item in variants["items"]))
+        self.assertTrue(all(item["family"] == "parallel" for item in variants["items"]))
         self.assertIsNone(variants["next_offset"])
         beyond = presentation_assets.inventory_assets(DEFAULT_TEMPLATE, variants=True, offset=1000)
         self.assertEqual(beyond["items"], [])
         self.assertIsNone(beyond["next_offset"])
 
     def test_chinese_variant_labels_and_scenarios_are_discoverable(self):
-        examples = {"目标与能力支撑": "source-house/page-02",
-                    "运营方法体系": "source-house/page-01",
-                    "平台全景架构": "source-architecture/page-01",
-                    "需要讲清楚平台全景架构和各层关系": "source-architecture/page-01"}
-        for task, expected in examples.items():
+        examples = {"并列事项": "parallel", "问题与方案": "comparison", "能力矩阵": "matrix"}
+        for task, expected_family in examples.items():
             with self.subTest(task=task):
                 result = presentation_assets.query_assets(DEFAULT_TEMPLATE, task, variants=True)
                 candidate = result["candidates"][0]
-                self.assertEqual(candidate["id"], expected)
+                self.assertEqual(candidate["family"], expected_family)
                 self.assertIn("Chinese-bigram", result["match_method"])
                 self.assertTrue(candidate["match_evidence"])
                 for evidence in candidate["match_evidence"]:
@@ -70,17 +67,13 @@ class PresentationAssetTests(unittest.TestCase):
                     self.assertIn("excerpt_truncated", evidence)
 
     def test_variant_summary_exposes_capacity_and_adaptation_without_geometry(self):
-        result = presentation_assets.query_assets(DEFAULT_TEMPLATE, "目标与能力支撑", variants=True)
+        result = presentation_assets.query_assets(DEFAULT_TEMPLATE, "parallel", variants=True)
         candidate = result["candidates"][0]
-        self.assertTrue(candidate["adaptation"]["fixed_source_topology"])
-        self.assertEqual(candidate["adaptation"]["geometry_use"], "qualitative-fixed")
-        self.assertGreater(candidate["content_limits"]["fixed_text_fields"], 0)
+        self.assertIn("capacity", candidate)
         self.assertTrue(Path(candidate["preview"]).is_file())
-        self.assertIn("describe source-house --variant page-02", candidate["detail_command"])
+        self.assertIn("describe parallel --variant", candidate["detail_command"])
         self.assertNotIn("fields", candidate)
         self.assertNotIn("geometry", candidate)
-        strategy = presentation_assets.query_assets(DEFAULT_TEMPLATE, "strategy", variants=True)
-        self.assertEqual(strategy["candidates"][0]["adaptation"]["auto_variant_by_items"]["2"], "house-2")
 
     def test_match_evidence_excerpt_contains_late_hits_and_preserves_source_offsets(self):
         for source, task in (("前文" * 120 + "目标与能力支撑" + "后文" * 120, "目标与能力支撑"),
@@ -99,15 +92,15 @@ class PresentationAssetTests(unittest.TestCase):
                 self.assertEqual(detail["text_excerpt"], source[start:start + len(detail["text_excerpt"])])
 
     def test_legacy_family_query_and_empty_queries_remain_available(self):
-        result = report_engine.query_assets(DEFAULT_TEMPLATE, "strategy", 3)
+        result = report_engine.query_assets(DEFAULT_TEMPLATE, "parallel", 3)
         family = result["candidates"][0]
-        self.assertEqual(family["id"], "strategy")
-        self.assertEqual(family["label"], "战略屋")
+        self.assertEqual(family["id"], "parallel")
+        self.assertEqual(family["label"], "并列事项")
         self.assertIn("variants", family)
         self.assertIn("capacity", family["variants"][0])
         self.assertEqual(result["result_level"], "families")
         empty = report_engine.query_assets(DEFAULT_TEMPLATE, "", 3)
-        self.assertEqual(empty["total_matches"], 21)
+        self.assertEqual(empty["total_matches"], 9)
         self.assertEqual(len(empty["candidates"]), 3)
         self.assertEqual(presentation_assets.query_assets(DEFAULT_TEMPLATE, "unlikely_lexical_token_zzzzz")["candidates"], [])
 
@@ -115,16 +108,16 @@ class PresentationAssetTests(unittest.TestCase):
         root, catalog, tokens = load_template()
         original = presentation_assets.inventory_assets(DEFAULT_TEMPLATE, variants=True)
         changed = copy.deepcopy(catalog)
-        changed["families"]["strategy"]["variants"]["new-shape"] = {
+        changed["families"]["parallel"]["variants"]["new-shape"] = {
             "label": "新增协同编组", "description": "dynamic catalog metadata", "capacity": 7}
         with patch.object(presentation_assets, "load_template", return_value=(root, changed, tokens)):
             result = presentation_assets.query_assets(DEFAULT_TEMPLATE, "新增协同编组", variants=True)
-            self.assertEqual(result["candidates"][0]["id"], "strategy/new-shape")
+            self.assertEqual(result["candidates"][0]["id"], "parallel/new-shape")
             self.assertEqual(result["candidates"][0]["capacity"], 7)
-            self.assertEqual(result["counts"]["variants"], 138)
+            self.assertEqual(result["counts"]["variants"], 20)
             self.assertNotEqual(result["catalog_sha256"], original["catalog_sha256"])
-            page = presentation_assets.inventory_assets(DEFAULT_TEMPLATE, family="strategy", variants=True)
-            self.assertIn("strategy/new-shape", [item["id"] for item in page["items"]])
+            page = presentation_assets.inventory_assets(DEFAULT_TEMPLATE, family="parallel", variants=True)
+            self.assertIn("parallel/new-shape", [item["id"] for item in page["items"]])
 
     def test_invalid_family_and_pagination_fail_explicitly(self):
         with self.assertRaisesRegex(ValueError, "unknown template family"):
@@ -140,18 +133,18 @@ class PresentationAssetTests(unittest.TestCase):
         cli = str(SCRIPTS / "report_engine.py")
         with tempfile.TemporaryDirectory() as folder:
             environment = dict(os.environ, PYTHONIOENCODING="cp936", PYTHONDONTWRITEBYTECODE="1")
-            for arguments in (("inventory", "--variants", "--family", "source-house", "--limit", "3"),
-                              ("query", "--variants", "--task", "运营方法体系", "--limit", "2"),
+            for arguments in (("inventory", "--variants", "--family", "parallel", "--limit", "3"),
+                              ("query", "--variants", "--task", "并列事项", "--limit", "2"),
                               ("capabilities",)):
                 result = subprocess.run([sys.executable, "-B", cli, *arguments], cwd=folder,
                                         env=environment, capture_output=True, text=True, encoding="utf-8")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 data = json.loads(result.stdout)
                 if arguments[0] == "inventory":
-                    self.assertEqual(data["total"], 22)
+                    self.assertEqual(data["total"], 4)
                     self.assertEqual(data["next_offset"], 3)
                 elif arguments[0] == "query":
-                    self.assertEqual(data["candidates"][0]["id"], "source-house/page-01")
+                    self.assertEqual(data["candidates"][0]["family"], "parallel")
                 else:
                     self.assertIn("asset_discovery", data)
                     self.assertIn("--tokens", data["components"]["command"])

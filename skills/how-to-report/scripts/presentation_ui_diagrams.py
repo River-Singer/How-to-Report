@@ -631,26 +631,37 @@ def _interval_timeline_vertical(spec, events, ts, colors, W, where):
     svg = _Svg(W, spec.get("_prefix", "tl"))
     tx = 46.0
     max_tw = max(140.0, W - tx - 8)
+    max_h = spec.get("_max_height")
+    compact = isinstance(max_h, (int, float)) and float(max_h) < 340.0
+    line_step = 19.0 if compact else 22.0
+    ev_gap = 10.0 if compact else 16.0
     blocks = []
     for i, e in enumerate(events):
         if not e.get("label"):
             raise TemplateInputError(f"{where}: events[{i}].label (display time) is required")
-        lines = [("label", l) for l in wrap(e["label"], 16, max_tw, 1, f"{where}.events[{i}].label", bold=True)]
-        lines += [("action", l) for l in wrap(e.get("action", ""), 15, max_tw, 2, f"{where}.events[{i}].action")]
-        lines += [("owner", l) for l in wrap(e.get("owner", ""), 14, max_tw, 1, f"{where}.events[{i}].owner")]
-        bh = len(lines) * 22 + 12
+        lines = [("label", l) for l in wrap(e["label"], 15 if compact else 16, max_tw, 1, f"{where}.events[{i}].label", bold=True)]
+        action_txt = e.get("action", "")
+        owner_txt = e.get("owner", "")
+        if compact and action_txt and owner_txt:
+            lines += [("action", l) for l in wrap(f"{action_txt} · {owner_txt}", 14, max_tw, 2, f"{where}.events[{i}].action")]
+        else:
+            lines += [("action", l) for l in wrap(action_txt, 15, max_tw, 2, f"{where}.events[{i}].action")]
+            lines += [("owner", l) for l in wrap(owner_txt, 14, max_tw, 1, f"{where}.events[{i}].owner")]
+        bh = len(lines) * line_step + (8 if compact else 12)
         blocks.append((e, lines, bh))
     span = ts[-1] - ts[0]
-    total_h = max(320.0, sum(b[2] for b in blocks) + 36.0 * (len(blocks) - 1))
-    y0 = 26.0
-    raw_ys = [y0 + (t - ts[0]) / span * (total_h - 64.0) for t in ts]
+    min_total = min(320.0, max(160.0, float(max_h) - 18.0)) if compact else 320.0
+    gap_pad = 16.0 if compact else 36.0
+    total_h = max(min_total, sum(b[2] for b in blocks) + gap_pad * (len(blocks) - 1))
+    y0 = 18.0 if compact else 26.0
+    raw_ys = [y0 + (t - ts[0]) / span * max(40.0, total_h - (46.0 if compact else 64.0)) for t in ts]
     ys = []
     for i, ry in enumerate(raw_ys):
         if i == 0:
             ys.append(ry)
         else:
             prev_h = blocks[i - 1][2]
-            ys.append(max(ry, ys[-1] + prev_h + 16.0))
+            ys.append(max(ry, ys[-1] + prev_h + ev_gap))
     spine_x = 18.0
     end_y = ys[-1] + blocks[-1][2] + 6.0
     svg.line(spine_x, 12, spine_x, end_y - 10, colors["line"], sw=3, tag="ax")
@@ -660,17 +671,17 @@ def _interval_timeline_vertical(spec, events, ts, colors, W, where):
         emph = bool(e.get("emphasis"))
         node = colors["accent"] if emph else colors["dark"]
         cy = y + 8
-        svg.circle(spine_x, cy, 9, node, tag="nd")
-        svg.line(spine_x + 9, cy, tx - 8, cy, node, sw=1.5, tag="stem")
+        svg.circle(spine_x, cy, 8 if compact else 9, node, tag="nd")
+        svg.line(spine_x + (8 if compact else 9), cy, tx - 8, cy, node, sw=1.5, tag="stem")
         cur_y = y + 8
         for kind, text in lines:
             if kind == "label":
-                svg.text(tx, cur_y, text, 16, colors["accent"] if emph else colors["ink"], bold=True, tag="tl")
+                svg.text(tx, cur_y, text, 15 if compact else 16, colors["accent"] if emph else colors["ink"], bold=True, tag="tl")
             elif kind == "action":
-                svg.text(tx, cur_y, text, 15, colors["dark"], tag="ta")
+                svg.text(tx, cur_y, text, 14 if compact else 15, colors["dark"], tag="ta")
             else:
                 svg.text(tx, cur_y, text, 14, colors["muted"], tag="to")
-            cur_y += 22.0
+            cur_y += line_step
     return svg.markup(bottom_pad=8)
 
 
@@ -763,6 +774,9 @@ def _composition_bar_vertical(spec, parts, values, total, unit, colors, W, where
         top_y = 38.0
     bar_x, bar_w = 0.0, 54.0
     bar_h = max(250.0, len(parts) * 62.0)
+    max_h = spec.get("_max_height")
+    if isinstance(max_h, (int, float)):
+        bar_h = min(bar_h, max(160.0, float(max_h) - top_y - 16.0))
     lbl_x = bar_x + bar_w + 26.0
     max_lw = max(140.0, W - lbl_x - 4)
     ramp = iter(colors["ramp"])

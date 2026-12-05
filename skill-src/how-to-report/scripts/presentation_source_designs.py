@@ -67,7 +67,8 @@ def source_design_catalog(*, template_root=DEFAULT_TEMPLATE):
                                   "minimum_size": "content-dependent; exact envelope and overlap checks at allocated parent frame",
                                   "reference_body_px": [1184,528]},
              "limits": "Fixed node count, relationships and source field capacities; no automatic pagination/reflow."}
-            for fid in SOURCE_FAMILIES for vid, variant in catalog["families"][fid]["variants"].items()
+            for fid in SOURCE_FAMILIES if fid in catalog["families"]
+            for vid, variant in catalog["families"][fid]["variants"].items()
             if not variant.get("derived_source_design") and f"design.{fid}/{vid}" not in withdrawn]
 
 

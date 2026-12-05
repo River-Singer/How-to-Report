@@ -19,14 +19,14 @@ class IndependentIconTests(unittest.TestCase):
         found, offset = [], 0
         while True:
             result = icon_catalog(offset=offset, limit=100)
-            self.assertEqual((result["source_asset_count"], result["legacy_alias_count"]), (847, 24))
+            self.assertEqual((result["source_asset_count"], result["legacy_alias_count"]), (74, 24))
             found.extend(result["items"])
             offset += len(result["items"])
             if offset == result["total"]:
                 break
-        self.assertEqual(len({item["key"] for item in found}), 871)
+        self.assertEqual(len({item["key"] for item in found}), 98)
         source = [item for item in found if item["key"].startswith("ppt-icons-")]
-        self.assertEqual(len({(item["source"]["slide"], item["source"]["shape_id"]) for item in source}), 847)
+        self.assertEqual(len({(item["source"]["slide"], item["source"]["shape_id"]) for item in source}), 74)
         for item in source:
             root = ET.parse(ICON_ROOT / item["file"]).getroot()
             self.assertTrue(root.findall(".//{*}path"))
@@ -40,8 +40,8 @@ class IndependentIconTests(unittest.TestCase):
         result = icon_catalog(query="team", limit=3)
         self.assertTrue(result["items"])
         self.assertTrue(any(item["key"] == "team" for item in result["items"]))
-        item = icon_catalog("ppt-icons-p01-shape-76")
-        self.assertEqual(item["source"]["shape_id"], "76")
+        item = icon_catalog("ppt-icons-p02-shape-38")
+        self.assertEqual(item["source"]["shape_id"], "38")
         self.assertTrue(item["asset"].startswith("assets/"))
         self.assertEqual(icon_catalog(name="team")["key"], "team")
         for values in ({"offset": -1}, {"limit": 0}, {"limit": 101}, {"offset": True}, {"query": "x" * 201}):
@@ -57,7 +57,7 @@ class IndependentIconTests(unittest.TestCase):
         content.update(copy.deepcopy(family["variants"]["columns-3"].get("prototype_content", {})))
         content["items"] = content["items"][:3]
         for item in content["items"]:
-            item["icon_key"] = "ppt-icons-p01-shape-76"
+            item["icon_key"] = "ppt-icons-p02-shape-38"
         document = {"schema_version": 1, "template_id": "business-blue-v1", "pages": [{"id": "source-icons", "family": "parallel", "variant": "columns-3", "content": content}]}
         normalized = ppt.validate_document(document, catalog, root)["pages"][0]
         svg, _, _ = ppt.render_page(normalized, catalog, tokens, root)

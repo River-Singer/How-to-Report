@@ -34,9 +34,8 @@ VISUAL_TRANSLATION_COMPONENTS = frozenset({
     "topology", "evidence-map", "partition", "comparison", "progress-ring", "exploded-layers", "template-gantt",
 })
 VISUAL_TRANSLATION_BLOCKS = frozenset({
-    "ui.budget_bridge", "ui.input_platform_output", "ui.hub_spoke", "ui.layer_stack",
-    "ui.annotated_figure", "ui.icon_step_flow", "ui.milestone_band", "ui.calendar_gantt",
-    "ui.risk_mitigation_rows", "ui.template_design",
+    "ui.budget_bridge", "ui.input_platform_output", "ui.hub_spoke",
+    "ui.annotated_figure", "ui.risk_mitigation_rows", "ui.template_design",
     "ui.status_track", "ui.fork_paths", "ui.interval_timeline", "ui.composition_bar",
     "ui.process_flow", "ui.swimlane_flow", "ui.gantt_roadmap",
     "ui.house_pillars", "ui.architecture_frame", "ui.tree_diagram", "ui.decision_tree",

@@ -176,7 +176,7 @@ class BuiltinRequestTests(unittest.TestCase):
         from report_ppt import load_template, validate_document
         root, catalog, _ = load_template()
         templates = [r for r in self.records if r["kind"] == "template"]
-        self.assertEqual(len(templates), 137)
+        self.assertEqual(len(templates), 19)
         for record in templates:
             with self.subTest(asset=record["id"]):
                 page = copy.deepcopy(record["invocation"]["request"]["pages"][0]["template"])
@@ -187,7 +187,7 @@ class BuiltinRequestTests(unittest.TestCase):
 
     def test_icons_and_components_have_computed_requests_without_literal_frames(self):
         records = [r for r in self.records if r["kind"] in {"icon", "component"}]
-        self.assertEqual(sum(r["kind"] == "icon" for r in records), 871)
+        self.assertEqual(sum(r["kind"] == "icon" for r in records), 98)
         def visit(value):
             if isinstance(value, dict):
                 self.assertNotIn("frame", value)
@@ -197,6 +197,9 @@ class BuiltinRequestTests(unittest.TestCase):
                 for child in value:
                     visit(child)
         for record in records:
+            if record["id"] == "component.source-region" and "invocation" not in record:
+                self.assertTrue(record.get("limitations"))
+                continue
             self.assertEqual(record["invocation"]["mode"], "author")
             visit(record["invocation"]["request"])
         self.assertEqual(sum("invocation" in r for r in self.records if r["kind"] == "recipe"), 7)
@@ -306,7 +309,7 @@ class BuiltinRequestTests(unittest.TestCase):
         from presentation_text_profile import describe_text_profile
         standard = describe_text_profile()
         with tempfile.TemporaryDirectory() as temp:
-            for identifier in ("template.parallel/columns-2", "template.source-circular/page-13"):
+            for identifier in ("template.parallel/columns-2", "template.comparison/pairs-2"):
                 with self.subTest(asset=identifier):
                     record = next(r for r in self.records if r["id"] == identifier)
                     author = record["invocation"]["request"]

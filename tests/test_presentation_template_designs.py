@@ -36,31 +36,17 @@ class TemplateDesignTests(unittest.TestCase):
         return {"design_request_version": "0.1", "project_id": "design-test", "pages": [
             {"id": "sample", "design": f"design.{fid}/{vid}", "content": content, "config": {"show_page_number": False}}]}
 
-    def test_discovery_keeps_all_42_source_identities_and_capacities(self):
+    def test_discovery_keeps_all_19_active_source_identities_and_capacities(self):
         records = template_design_catalog()
-        self.assertEqual(42, len(records))
-        self.assertEqual(17, len({r["family"] for r in records}))
-        self.assertEqual(42, len({r["source_id"] for r in records}))
+        self.assertEqual(19, len(records))
+        self.assertEqual(9, len({r["family"] for r in records}))
+        self.assertEqual(19, len({r["source_id"] for r in records}))
         for record in records:
             self.assertTrue((SOURCE / record["source_prototype"]).is_file())
             self.assertIn("content_schema", record)
             self.assertIn("capacity", record)
         with self.assertRaisesRegex(ValueError, "unsupported"):
             template_design_catalog("design.source-house/p01")
-
-    def test_cycle_arc_and_explanation_share_all_six_colors(self):
-        request = self.request("process", "cycle")
-        original = deepcopy(request)
-        author, report = instantiate_template_design(request)
-        self.assertEqual(request, original)
-        tree = list(walk(author["pages"][0]["layout"]))
-        ring = next(n["element"] for n in tree if n.get("element", {}).get("variant") == "arrow-ring")
-        for i, node in enumerate(ring["nodes"]):
-            rail = next(n for n in tree if n["id"] == f"sample--steps-{i}-group")
-            self.assertEqual(node["fill"], rail["surface"]["accent"]["color"])
-        self.assertEqual(author["pages"][0]["template_design_source"]["content"], original["pages"][0]["content"])
-        self.assertTrue(report["valid"])
-        self.assertTrue(all("frame" not in n for n in tree))
 
     def test_capacity_rejects_without_deleting_or_shrinking(self):
         request = self.request("parallel", "columns-2")
@@ -70,28 +56,6 @@ class TemplateDesignTests(unittest.TestCase):
         self.assertIn("capacity", str(error.exception))
         self.assertFalse(error.exception.report["valid"])
         self.assertEqual(len(request["pages"][0]["content"]["items"]), 3)
-
-    def test_empty_gantt_is_explicit_axis_only_and_original_schema_unchanged(self):
-        author, report = instantiate_template_design(self.request("gantt", "annual-12"))
-        self.assertEqual(report["pages"][0]["empty_state"]["tasks"], 0)
-        self.assertFalse(any("-duration" in n["id"] for n in walk(author["pages"][0]["layout"])))
-        _, catalog, _ = load_template()
-        self.assertEqual(catalog["families"]["gantt"]["content_schema"]["properties"]["tasks"]["minItems"], 1)
-
-    def test_gantt_tracks_follow_inclusive_dates_not_index(self):
-        request = self.request("gantt", "halfyear-6")
-        request["pages"][0]["content"].update(start="2026-01-01", end="2026-01-10", tasks=[
-            {"name": "检查", "start": "2026-01-03", "end": "2026-01-05", "owner": "甲组", "progress": 60}])
-        author, _ = instantiate_template_design(request)
-        from presentation_template_gantt import measure_gantt
-        from presentation_library import profile_path
-        _, _, tokens = load_template(tokens=profile_path("report-14pt"))
-        body = next(n["element"] for n in walk(author["pages"][0]["layout"]) if n.get("element", {}).get("component") == "template-gantt")
-        metrics = measure_gantt(body, {}, tokens, 1160)["metrics"]
-        x, _, width, _ = metrics["plot_frame"]
-        bar_x, _, bar_width, _ = metrics["task_rows"][0]["bar_frame"]
-        self.assertAlmostEqual((bar_x-x)/width, 2/10)
-        self.assertAlmostEqual(bar_width/width, 3/10)
 
     def test_fact_reference_remains_live_in_numeric_metric(self):
         request = self.request("kpi", "cards-3")
@@ -113,22 +77,6 @@ class TemplateDesignTests(unittest.TestCase):
         self.assertEqual(block["layout"]["metadata"]["template_design_source"]["content"], request["content"])
         self.assertEqual(report["geometry"], "not_measured_parent_width")
         self.assertTrue(any(n.get("element", {}).get("text") == request["content"]["source"] for n in walk(block["layout"])))
-
-    def test_hierarchy_uses_true_nested_membership_and_chart_legend_is_external(self):
-        request = self.request("hierarchy", "tree")
-        author, report = instantiate_template_design(request)
-        source = request["pages"][0]["content"]
-        expected = len(source["branches"]) + sum(len(b.get("children", [])) for b in source["branches"])
-        self.assertEqual(len(report["pages"][0]["relationships"]), expected)
-        for i, branch in enumerate(source["branches"]):
-            group = next(n for n in walk(author["pages"][0]["layout"]) if n["id"] == f"sample--branches-{i}-branch")
-            nested = {n["id"] for n in walk(group)}
-            for j in range(len(branch.get("children", []))):
-                self.assertIn(f"sample--branches-{i}-children-{j}-title", nested)
-        author, _ = instantiate_template_design(self.request("chart", "side"))
-        chart = next(n["element"] for n in walk(author["pages"][0]["layout"]) if n.get("element", {}).get("type") == "chart")
-        self.assertFalse(chart["show_legend"])
-        self.assertTrue(any(n["id"] == "sample--series-legend" for n in walk(author["pages"][0]["layout"])))
 
     def test_two_design_blocks_and_registered_chart_fit_one_measured_page(self):
         from presentation_grid_planner import plan_grid_document

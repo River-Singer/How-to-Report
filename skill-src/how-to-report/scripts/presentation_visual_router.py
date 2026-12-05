@@ -32,7 +32,7 @@ ROUTING_RULES: list[dict] = [
             "plc": 5, "网关": 4, "镜像": 4, "设备拓扑": 6, "空间布局": 6, "园区": 4, "现场拓扑": 6,
         },
         "data_shapes": ("spatial_custom", "physical", "bespoke"),
-        "variants": "不限行列形状，直写 viewBox 坐标系 + <icon name='...'/> 嵌入 74 个语义矢量图标（或 847 个源图标），自动按槽位缩放并校验 ≥9pt 导出原生可编辑 PPT 形状组。",
+        "variants": "不限行列形状，直写 viewBox 坐标系 + <icon name='...'/> 嵌入 74 枚语义矢量图标，自动按槽位缩放并校验 ≥9pt 导出原生可编辑 PPT 形状组。",
         "visual_encoding": "用空间位置、连线走向、虚实隔离框与真实语义图标直接还原物理/业务现场，消灭纯文字说明。",
         "anti_pattern": "标准泳道/甘特/漏斗/瀑布/时序图可直接用参数化积木，不必手写 SVG 重复造轮子。",
     },
@@ -575,9 +575,162 @@ ROUTING_RULES: list[dict] = [
     },
 ]
 
+# Dynamic routing keywords covering the remaining 58 FT Visual Vocabulary charts (10 flagship + 58 extra = ALL 68/68 FT charts).
+FT_EXTRA_CHART_KEYWORDS: dict[str, dict] = {
+    "chart.diverging-stacked-bar": {"kw": {"李克特": 12, "五级": 9, "满意度堆叠": 11, "正负堆叠": 11, "赞成反对": 9, "调研态度": 9, "diverging-stacked": 12}, "shapes": ("deviation", "likert")},
+    "chart.spine": {"kw": {"脊柱图": 12, "正反对比": 10, "背靠背": 10, "男女对比": 8, "对称条形": 10, "spine": 11}, "shapes": ("deviation",)},
+    "chart.surplus-deficit-filled-line": {"kw": {"盈余": 10, "赤字": 10, "盈亏填充": 12, "超预算线": 9, "正负面积": 10, "surplus": 11}, "shapes": ("deviation", "time_series")},
+    "chart.column-line": {"kw": {"双轴": 12, "柱线": 12, "柱折": 12, "销量与增速": 11, "规模与增速": 11, "额与率": 10, "组合图": 9, "column-line": 12}, "shapes": ("correlation", "time_series")},
+    "chart.connected-scatterplot": {"kw": {"轨迹散点": 12, "连线散点": 12, "时间轨迹": 10, "演变路径": 9, "connected-scatterplot": 12}, "shapes": ("correlation", "time_series")},
+    "chart.bubble": {"kw": {"气泡图": 12, "三变量": 12, "三个变量": 12, "气泡": 10, "三维散点": 11, "规模气泡": 10, "bubble": 12}, "shapes": ("correlation", "3d_bubble")},
+    "chart.xy-heatmap": {"kw": {"二维热力": 12, "相关热力": 12, "热力图": 10, "热力矩阵": 10, "色阶矩阵": 10, "heatmap": 11}, "shapes": ("correlation", "matrix")},
+    "chart.ordered-bar": {"kw": {"降序条形": 11, "横向排行": 10, "条形排行": 10, "ordered-bar": 12}, "shapes": ("ranking",)},
+    "chart.ordered-column": {"kw": {"降序柱状": 11, "柱状排行": 10, "竖向排行": 10, "ordered-column": 12}, "shapes": ("ranking",)},
+    "chart.ordered-proportional-symbol": {"kw": {"排序气泡": 11, "比例气泡排行": 12, "排序面积圆": 10, "ordered-proportional": 12}, "shapes": ("ranking",)},
+    "chart.dot-strip-plot": {"kw": {"点带": 12, "点带分布": 12, "个体排行": 9, "dot-strip": 12}, "shapes": ("ranking", "distribution")},
+    "chart.bump": {"kw": {"凹凸图": 13, "凹凸": 12, "名次变化": 12, "排名变化": 12, "跨期排名": 12, "位次变化": 11, "排名演进": 11, "bump": 13}, "shapes": ("ranking", "time_series")},
+    "chart.histogram": {"kw": {"直方图": 12, "频数分布": 11, "区间频次": 10, "柱状分布": 9, "histogram": 12}, "shapes": ("distribution",)},
+    "chart.dot-plot": {"kw": {"范围点图": 12, "区间点图": 12, "最高最低": 10, "哑铃图": 11, "区间差": 9, "dot-plot": 12}, "shapes": ("distribution", "ranges")},
+    "chart.barcode-plot": {"kw": {"条码图": 12, "条码密度": 12, "一维密度": 10, "barcode": 12}, "shapes": ("distribution",)},
+    "chart.violin-plot": {"kw": {"小提琴": 13, "核密度": 12, "双峰分布": 10, "概率密度": 10, "violin": 13}, "shapes": ("distribution",)},
+    "chart.population-pyramid": {"kw": {"人口金字塔": 13, "年龄结构": 11, "男女年龄": 11, "双向金字塔": 12, "年龄分布": 10, "population-pyramid": 13}, "shapes": ("distribution",)},
+    "chart.cumulative-curve": {"kw": {"累计分布": 12, "ecdf": 13, "累积曲线": 11, "分位曲线": 10, "cumulative": 11}, "shapes": ("distribution",)},
+    "chart.frequency-polygons": {"kw": {"频数多边形": 13, "折线分布": 10, "多组频数": 10, "frequency-polygons": 13}, "shapes": ("distribution",)},
+    "chart.beeswarm": {"kw": {"蜂群图": 13, "蜂群": 12, "无重叠散点": 11, "个体分布": 9, "beeswarm": 13}, "shapes": ("distribution",)},
+    "chart.column": {"kw": {"竖柱图": 9, "柱状图": 8, "年度对比柱": 9, "单系列柱": 9, "column": 8}, "shapes": ("magnitude", "time_series")},
+    "chart.area": {"kw": {"面积图": 11, "面积趋势": 11, "累计面积": 10, "area": 9}, "shapes": ("time_series",)},
+    "chart.candlestick": {"kw": {"k线": 13, "蜡烛图": 13, "开高低收": 12, "价格波动": 10, "ohlc": 12, "candlestick": 13}, "shapes": ("time_series", "ranges")},
+    "chart.fan-chart": {"kw": {"扇形图": 12, "预测区间": 12, "置信区间": 12, "不确定性预测": 11, "上下界预测": 11, "fan-chart": 13}, "shapes": ("time_series", "forecast")},
+    "chart.calendar-heatmap": {"kw": {"日历热力": 13, "每日活跃": 11, "全年每日": 11, "打卡热力": 11, "日度热力": 11, "calendar-heatmap": 13}, "shapes": ("time_series", "matrix")},
+    "chart.priestley-timeline": {"kw": {"水平跨度时间带": 12, "生命周期跨度": 10, "存续区间": 10, "priestley": 13}, "shapes": ("time_series", "timeline")},
+    "chart.circle-timeline": {"kw": {"气泡时间轴": 13, "事件体量时间": 12, "时间气泡": 11, "circle-timeline": 13}, "shapes": ("time_series", "timeline")},
+    "chart.vertical-timeline": {"kw": {"纵向时间轴": 11, "竖向历史轴": 11, "vertical-timeline": 12}, "shapes": ("time_series", "timeline")},
+    "chart.seismogram": {"kw": {"脉冲图": 12, "振幅图": 12, "地震波": 12, "突发峰值": 10, "seismogram": 13}, "shapes": ("time_series",)},
+    "chart.streamgraph": {"kw": {"河流图": 13, "主题河流": 13, "流图": 10, "品类演变流": 11, "streamgraph": 13}, "shapes": ("time_series",)},
+    "chart.bar": {"kw": {"条形图": 8, "横向对比": 8, "横条": 8, "bar": 7}, "shapes": ("magnitude",)},
+    "chart.paired-column": {"kw": {"分组柱": 11, "并列柱": 11, "双柱对比": 11, "计划与实际柱": 10, "paired-column": 12}, "shapes": ("magnitude",)},
+    "chart.paired-bar": {"kw": {"分组条": 11, "并列条": 11, "双条对比": 11, "paired-bar": 12}, "shapes": ("magnitude",)},
+    "chart.proportional-symbol": {"kw": {"比例面积圆": 12, "面积圆": 11, "圆面积对比": 11, "proportional-symbol": 12}, "shapes": ("magnitude",)},
+    "chart.isotype": {"kw": {"象形图": 13, "人形图标": 12, "人像计数": 11, "isotype": 13}, "shapes": ("magnitude",)},
+    "chart.radar": {"kw": {"雷达图": 13, "蛛网图": 13, "六维": 11, "五维": 10, "多维能力": 12, "能力雷达": 13, "综合评分": 9, "radar": 13}, "shapes": ("magnitude", "radar")},
+    "chart.parallel-coordinates": {"kw": {"平行坐标": 13, "多维参数": 11, "高维特征": 11, "parallel-coordinates": 13}, "shapes": ("magnitude",)},
+    "chart.grouped-symbol": {"kw": {"点阵图": 12, "分组点阵": 12, "单位计数": 10, "grouped-symbol": 12}, "shapes": ("magnitude",)},
+    "chart.pie": {"kw": {"饼图": 10, "饼状图": 10, "简单占比": 8, "pie": 10}, "shapes": ("part_to_whole",)},
+    "chart.doughnut": {"kw": {"环形图": 11, "甜甜圈": 11, "空心环": 10, "doughnut": 11, "donut": 11}, "shapes": ("part_to_whole",)},
+    "chart.treemap": {"kw": {"矩形树图": 13, "树图": 11, "层级占比": 12, "面积树": 11, "treemap": 13}, "shapes": ("part_to_whole", "hierarchy")},
+    "chart.voronoi": {"kw": {"泰森多边形": 13, "不规则面积占比": 11, "voronoi": 13}, "shapes": ("part_to_whole",)},
+    "chart.arc": {"kw": {"议席图": 13, "席位分布": 12, "半圆占比": 12, "arc": 11}, "shapes": ("part_to_whole",)},
+    "chart.gridplot": {"kw": {"华夫图": 13, "百格图": 13, "方格占比": 12, "waffle": 13, "gridplot": 13}, "shapes": ("part_to_whole",)},
+    "chart.venn": {"kw": {"精确计数维恩": 12, "数值集合交集": 11, "定量维恩": 11}, "shapes": ("part_to_whole", "sets")},
+    "chart.waterfall": {"kw": {"ft瀑布": 11, "纯数据瀑布": 10}, "shapes": ("part_to_whole", "flow")},
+    "chart.proportional-stacked-bar": {"kw": {"100%堆叠": 12, "百分比堆叠": 12, "结构占比对比": 11, "归一堆叠": 11, "proportional-stacked": 12}, "shapes": ("part_to_whole",)},
+    "chart.sunburst": {"kw": {"旭日图": 13, "多层环形": 12, "层级圆环": 11, "sunburst": 13}, "shapes": ("part_to_whole", "hierarchy")},
+    "chart.choropleth": {"kw": {"分级填色地图": 14, "填色地图": 13, "地理分布": 12, "各省": 11, "省份": 11, "区域地图": 12, "地图": 10, "全国分布": 11, "choropleth": 14}, "shapes": ("spatial", "map")},
+    "chart.map-proportional-symbol": {"kw": {"地理气泡": 13, "城市气泡": 12, "地图气泡": 13, "网点体量地图": 12}, "shapes": ("spatial", "map")},
+    "chart.flow-map": {"kw": {"迁徙图": 13, "流向地图": 13, "地理流向": 13, "航线图": 12, "物流流向": 11, "flow-map": 13}, "shapes": ("spatial", "flow")},
+    "chart.contour-map": {"kw": {"等值线": 13, "等高线": 13, "空间密度场": 11, "contour": 13}, "shapes": ("spatial",)},
+    "chart.equalised-cartogram": {"kw": {"方块地图": 13, "瓷砖地图": 13, "等面积地图": 13, "cartogram": 12}, "shapes": ("spatial", "map")},
+    "chart.scaled-cartogram": {"kw": {"缩放地图": 13, "变形地理图": 13, "体量变形地图": 12}, "shapes": ("spatial", "map")},
+    "chart.dot-density": {"kw": {"点密度地图": 13, "网点散点地图": 12, "地理事件点": 11, "dot-density": 13}, "shapes": ("spatial", "map")},
+    "chart.map-heatmap": {"kw": {"地理热力": 13, "空间热力": 13, "区域热力图": 12, "map-heatmap": 13}, "shapes": ("spatial", "map")},
+    "chart.chord": {"kw": {"和弦图": 13, "和弦": 12, "双向流向": 12, "互相流动": 11, "跨区互转": 11, "chord": 13}, "shapes": ("flow", "graph")},
+    "chart.network": {"kw": {"关系网络": 12, "网络拓扑图": 12, "权重网络": 12, "节点关联": 11, "图谱": 10, "供应链网络": 11, "network": 12}, "shapes": ("flow", "graph")},
+}
+
+# Structural page template rules (19 active templates via ui.template_design)
+TEMPLATE_ROUTING_RULES: list[dict] = [
+    {
+        "target": "ui.template_design", "template_id": "design.cover/split", "kind": "template_design", "family": "structural_page",
+        "label": "结构页模板 · 封面（design.cover/split 或 design.cover/arrow）",
+        "keywords": {"封面": 14, "首页": 10, "开场封面": 13, "cover": 12},
+        "data_shapes": ("cover",),
+        "variants": "提供 design.cover/split 与 design.cover/arrow 两套变式；绑定企业 Theme Pack 时自动继承深色/浅色封面底色。",
+        "visual_encoding": "清晰区分汇报主题、副标题与汇报人/部门/日期元数据。",
+        "anti_pattern": "仅用于汇报首屏封面，不用于正文论证页。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.toc/grid6", "kind": "template_design", "family": "structural_page",
+        "label": "结构页模板 · 目录（design.toc/grid6 或 design.toc/list4）",
+        "keywords": {"目录": 14, "议程": 12, "章节导览": 12, "大纲页": 11, "toc": 12, "agenda": 11},
+        "data_shapes": ("toc",),
+        "variants": "3–4 章用 design.toc/list4，5–6 章用 design.toc/grid6；每项支持 icon 自动映射。",
+        "visual_encoding": "编号大纲一眼确立全篇逻辑结构。",
+        "anti_pattern": "≤6 页短汇报无需目录页，直接以总览结论开篇。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.chapter/number", "kind": "template_design", "family": "structural_page",
+        "label": "结构页模板 · 章节过渡页（design.chapter/number 或 design.chapter/band）",
+        "keywords": {"章节页": 14, "过渡页": 13, "分节页": 13, "chapter": 12},
+        "data_shapes": ("chapter",),
+        "variants": "提供 design.chapter/number 与 design.chapter/band 两套版式。",
+        "visual_encoding": "大号章节号 + 一句承上启下的过渡说明。",
+        "anti_pattern": "仅在 10 页以上长汇报大章节切换时使用。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.image/hero-right", "kind": "template_design", "family": "structural_page",
+        "label": "结构页模板 · 图文说明/多图画廊（design.image/hero-right 或 gallery-3）",
+        "keywords": {"截图说明": 12, "照片展示": 12, "实景图": 12, "三图画廊": 13, "图文页": 12, "产品图": 11},
+        "data_shapes": ("image",),
+        "variants": "单张大图+左侧要点用 design.image/hero-right；3 张现场图/产品对比用 design.image/gallery-3；带右侧结构化批注也可用 ui.annotated_figure。",
+        "visual_encoding": "真实截图/照片占视觉大头，文字只讲图中看不出的判断。",
+        "anti_pattern": "无真实图片素材时严禁空占位，改用逻辑拓扑或手画 ui.custom_svg。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.ending/thanks", "kind": "template_design", "family": "structural_page",
+        "label": "结构页模板 · 收尾致谢/行动收口（design.ending/thanks 或 actions）",
+        "keywords": {"结束页": 14, "致谢": 14, "封底": 14, "ending": 12},
+        "data_shapes": ("ending",),
+        "variants": "纯致谢封底用 design.ending/thanks；需拍板收口优先用 ui.decision_ask 或 design.ending/actions。",
+        "visual_encoding": "简洁封底，不堆砌废话。",
+        "anti_pattern": "高层例会通常直接以 ui.decision_ask 拍板收尾，不强制加“谢谢观看”。",
+    },
+]
+
+
+def _all_routing_rules() -> list[dict]:
+    """Combine curated topology/flagship FT rules + ALL remaining 58 FT charts + structural templates."""
+    rules = list(ROUTING_RULES) + list(TEMPLATE_ROUTING_RULES)
+    existing_ft = {r.get("ft_asset") for r in ROUTING_RULES if r.get("ft_asset")}
+    from presentation_chart_assets import chart_assets
+    for c in chart_assets():
+        cid = c["id"]
+        if cid in existing_ft:
+            continue
+        extra = FT_EXTRA_CHART_KEYWORDS.get(cid, {})
+        kw = dict(extra.get("kw") or {})
+        # Always include label_cn, English label, and bare slug as searchable signals
+        lbl_cn = c.get("label_cn") or c["label"]
+        kw.setdefault(lbl_cn.split("（")[0].strip(), 11)
+        kw.setdefault(cid.removeprefix("chart."), 11)
+        cats_cn = " / ".join(c.get("categories_cn") or c.get("categories") or [])
+        rules.append({
+            "target": "ui.ft_chart",
+            "ft_asset": cid,
+            "kind": "ft_chart",
+            "family": "quant_compare",
+            "label": f"FT {lbl_cn}（{cid} · {cats_cn}）",
+            "keywords": kw,
+            "data_shapes": tuple(extra.get("shapes") or c.get("categories") or ()),
+            "variants": f"全量 FT {cid}（family={c['family']}），原生支持 think-cell 图例位置（legend_position）、数据标识（show_values/label_content）、重点分类高亮（highlight_categories）、差异/CAGR/括弧、参考线与公式条；在 split/stack 中自动自适应槽宽与高度。",
+            "visual_encoding": f"以 FT {cats_cn} 编码直接呈现量化分布/关系（见 discover --charts --query {cid.removeprefix('chart.')} 获取精确 data schema）。",
+            "anti_pattern": "若无真实定量数值支撑，不要编造数据套图，改用对应逻辑拓扑。",
+        })
+    return rules
+
+
 _DIM_RE = re.compile(r"(\d+)\s*[列阶期步]\s*[×xX*]?\s*(\d+)\s*[行道层组]?")
 _MAT_RE = re.compile(r"(\d+)\s*[×xX*]\s*(\d+)")
 _STEPS_RE = re.compile(r"(\d+)\s*(?:个)?(?:步骤|步|阶段|环节)")
+_PARALLEL_RE = re.compile(r"(\d+)\s*(?:列|个并列|项并列|个维度|张指标|个指标|项对比)")
+_COMBO_CUES = (
+    "左图", "右图", "左侧", "右侧", "左边", "右边", "既要", "又要", "同时展示", "同时呈现",
+    "一方面", "另一方面", "搭配", "配合", "组合", "上总下分", "左总右分", "全局", "局部",
+    "总览+", "上方", "下方", "加一个", "配一个", "再配", "并置",
+)
+_CONTEXT_ANCHORS = {
+    "ui.composition_bar", "ui.status_track", "ui.interval_timeline",
+    "ui.decision_tree", "ui.kpi_strip", "ui.evidence_table",
+}
 
 
 def _detect_dimensions_and_variants(intent: str) -> dict:
@@ -609,7 +762,7 @@ def _detect_dimensions_and_variants(intent: str) -> dict:
             if 2 <= a <= 5 and 2 <= b <= 5:
                 hints.append(f"检测到 {a}×{b} 离散矩阵：`ui.value_matrix` 原生支持 2..5 行 × 2..5 列任意网格，请直接按 {a}×{b} 绘制。")
             else:
-                hints.append(f"检测到 {a}×{b} 超大矩阵：请用 `ui.ft_chart` (chart.heatmap) 呈现高维热力密度，或拆页聚焦关键象限。")
+                hints.append(f"检测到 {a}×{b} 超大矩阵：请用 `ui.ft_chart` (chart.xy-heatmap) 呈现高维热力密度，或拆页聚焦关键象限。")
 
     m_st = _STEPS_RE.search(text)
     if m_st and not ("cols" in detected and any(k in text for k in ("泳道", "swimlane"))):
@@ -620,7 +773,92 @@ def _detect_dimensions_and_variants(intent: str) -> dict:
         elif n > 10:
             hints.append(f"检测到 {n} 步超长链路：建议按里程碑合并为 2 页分期步序图，并在每页顶部交代所处全局段。")
 
+    m_par = _PARALLEL_RE.search(text)
+    if m_par and "cols" not in detected:
+        n = int(m_par.group(1))
+        detected["item_count"] = n
+        if n >= 5:
+            hints.append(
+                f"检测到 {n} 项并列/指标：固定模板 `design.parallel/columns-3`（上限 3）与 `grid-4`（上限 4）不适配此维数，请改用弹性 `ui.kpi_strip`（1–6 卡，6 卡自动 3×2）、`ui.house_pillars`（2–6 支柱）、`ui.mind_map`（3–8 枝）或 `split`+`stack` 组合，严禁强删条目迁就 3 列模板！"
+            )
+
     return {"detected": detected, "variant_hints": hints}
+
+
+def _detect_composition(intent: str, scored: list[tuple]) -> dict | None:
+    """Detect when a slide intent calls for a 1-Focal + 1-Context multi-visual combination (`split` / `stack`)."""
+    text = str(intent or "")
+    has_cue = any(cue in text for cue in _COMBO_CUES)
+    positive = [item for item in scored if item[1] >= 6.0]
+    if len(positive) < 2:
+        return None
+
+    first = positive[0]
+    # Find strongest complementary candidate from a different family (or different target if explicit cue)
+    partner = None
+    for cand in positive[1:]:
+        same_target = (cand[2]["target"] == first[2]["target"] and cand[2].get("ft_asset") == first[2].get("ft_asset"))
+        if same_target:
+            continue
+        diff_family = cand[2]["family"] != first[2]["family"]
+        if diff_family and (has_cue or cand[1] >= 11.0):
+            partner = cand
+            break
+        if has_cue and cand[1] >= 8.0 and cand[2]["target"] != first[2]["target"]:
+            partner = cand
+            break
+    if partner is None:
+        return None
+
+    r1, r2 = first[2], partner[2]
+    # Decide which is context (35% anchor) vs focal (65% main visual)
+    if r1["target"] in _CONTEXT_ANCHORS and r2["target"] not in _CONTEXT_ANCHORS:
+        context_r, focal_r = r1, r2
+        context_left = True
+    elif r2["target"] in _CONTEXT_ANCHORS and r1["target"] not in _CONTEXT_ANCHORS:
+        focal_r, context_r = r1, r2
+        context_left = ("左" in text and any(k in text for k in ("占比", "盘面", "全局", "总盘")))
+    else:
+        focal_r, context_r = r1, r2
+        context_left = False
+
+    def _brief_node(rule: dict, role: str, tag: str, bid: str) -> dict:
+        skel = _starter_skeleton(rule)
+        skel["id"] = bid
+        skel["focus_role"] = role
+        skel["focus_tag"] = tag
+        return skel
+
+    if context_r["target"] == "ui.kpi_strip":
+        return {
+            "mode": "kpi_header_plus_main",
+            "rationale": "顶部 `ui.kpi_strip`（指标+sparkline/进度条）作全局锚，下方主区由主视觉承担论证；引擎自动分配剩余高度防溢出。",
+            "top_context": context_r["target"],
+            "main_focal": focal_r["target"] + (f" ({focal_r['ft_asset']})" if focal_r.get("ft_asset") else ""),
+            "ready_blocks_skeleton": [
+                _starter_skeleton(context_r),
+                _starter_skeleton(focal_r),
+            ],
+        }
+
+    ctx_node = _brief_node(context_r, "context", "全局锚点 / 边界约束", "ctx-vis")
+    foc_node = _brief_node(focal_r, "focal", "主要矛盾 · 核心论证", "foc-vis")
+    items = [ctx_node, foc_node] if context_left else [foc_node, ctx_node]
+    ratios = [1, 1.85] if context_left else [1.85, 1]
+    return {
+        "mode": "asymmetric_split",
+        "ratios": ratios,
+        "focal": focal_r["target"] + (f" ({focal_r['ft_asset']})" if focal_r.get("ft_asset") else ""),
+        "context": context_r["target"] + (f" ({context_r['ft_asset']})" if context_r.get("ft_asset") else ""),
+        "rationale": "检测到双视觉组合诉求：按整体与局部/主次矛盾采用 65:35 非对称 `split`（如需在辅栏上下叠加 `kpi_strip` + `callout_banner`/图示，可直接嵌套 `block: 'stack'`，引擎自动传播槽宽与剩余高度防溢出）。",
+        "ready_split_skeleton": {
+            "id": "main-split",
+            "block": "split",
+            "ratios": ratios,
+            "column_gap": 22,
+            "items": items,
+        },
+    }
 
 
 def _suggest_icons(intent: str, limit: int = 5) -> list[dict]:
@@ -643,6 +881,17 @@ def _suggest_icons(intent: str, limit: int = 5) -> list[dict]:
 
 def _starter_skeleton(rule: dict) -> dict:
     target = rule["target"]
+    if target == "ui.template_design" and rule.get("template_id"):
+        from presentation_template_designs import template_design_catalog
+        rec = template_design_catalog(rule["template_id"])
+        ex_page = (rec.get("example") or {}).get("pages", [{}])[0]
+        return {
+            "id": "main-tpl",
+            "block": "template_design",
+            "design": rule["template_id"],
+            "include_heading": False,
+            "content": copy.deepcopy(ex_page.get("content") or {}),
+        }
     if target == "ui.ft_chart":
         asset = rule["ft_asset"]
         from presentation_chart_assets import describe_chart_asset
@@ -683,7 +932,7 @@ def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | 
     suggested_icons = _suggest_icons(intent, limit=5)
 
     scored = []
-    for rule in ROUTING_RULES:
+    for rule in _all_routing_rules():
         score = 0.0
         matched_kw = []
         for kw, wt in rule["keywords"].items():
@@ -755,6 +1004,7 @@ def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | 
 
     primary = _format_pick(picks[0], include_skeleton=True)
     alternatives = [_format_pick(p, include_skeleton=False) for p in picks[1:]]
+    composition = _detect_composition(intent, scored)
 
     deck_diversity = None
     if used_clean:
@@ -768,15 +1018,17 @@ def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | 
     return {
         "intent": intent,
         "data_shape": shape or "auto",
+        "routable_assets": {"elastic_topologies": 29, "ft_charts": 68, "bespoke_svg": 1, "structural_templates": 19, "semantic_icons": len(SEMANTIC_ICONS)},
         "abstract_to_visual_steps": [
             "1. 剥壳定逻辑：识别论据关系（定量对比 / 跨部流转 / 排期依赖 / 层级架构 / 因果闸门 / 空间隐喻）",
             "2. 拒绝阉割维数：先用参数化弹性变式（如 6×5 泳道、S 形 8 步、4×4 矩阵、纵横切换），超 9pt 极限再拆页或升 ui.custom_svg",
-            "3. 文本四化去墙：数字进图/进 sparkline、角色系统贴语义图标（<icon/> 或 icon 字段）、连词变箭头、重点仅亮 1–2 处",
-            "4. 全 Deck 节奏：相邻两页不重复同一视觉形态，单一内容积木占比 ≤35%",
+            "3. 多图组合不溢不挤：同页最多 1 主 + 1 辅，用 65:35 非对称 split（辅栏支持 stack 纵向叠加）与 focus_role='focal'/'context'",
+            "4. 文本四化与节奏：数字进图/进 sparkline、贴 74 枚语义图标、重点仅亮 1–2 处；相邻页不重复，单积木 ≤35%",
         ],
         "dimension_analysis": dim_info,
         "suggested_icons": suggested_icons,
         "primary_recommendation": primary,
         "alternatives": alternatives,
+        "composition_suggestion": composition,
         "deck_diversity_advice": deck_diversity,
     }

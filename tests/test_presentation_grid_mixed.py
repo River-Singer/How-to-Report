@@ -31,7 +31,7 @@ def request():
         "options": {}}} for name in ("lollipop", "line")]
     icon_text = {"id": "icon-caption", "layout": {"type": "grid", "columns": [{"fr": 1}, {"fr": 20}], "gap": 12,
         "children": [{"id": "icon", "type": "leaf", "aspect_ratio": 1,
-                      "element": {"type": "image", "path": "assets/templates/business-blue-v1/icons/briefcase.svg", "fit": "contain"}},
+                      "element": {"type": "image", "path": "assets/templates/business-blue-v1/icons/ppt-icons-p02-shape-38.svg", "fit": "contain"}},
                      {"id": "caption", "type": "leaf", "element": {"type": "text", "role": "body",
                       "text": "合成数据：循环表达工作顺序，两图分别表达类别数量与顺序变化。"}}]}}
     groups = [{"id": f"group-{i}", "role": "peer", "blocks": [block]}

@@ -491,9 +491,7 @@ class ThinkCellAndTopologiesTests(unittest.TestCase):
         self.assertEqual(payload["count"], 19)
         design_ids = {item["id"] for item in payload["template_designs"]}
         self.assertIn("design.parallel/columns-3", design_ids)
-        res_all = _run_cli("discover", "--all-templates", cwd=self.root)
-        self.assertEqual(res_all.returncode, 0, res_all.stderr)
-        self.assertEqual(json.loads(res_all.stdout)["count"], 42)
+        self.assertNotIn("design.chart/side", design_ids)
 
         doc = self._base_doc("tpl-bridge-e2e", [{
             "id": "p1-tpl", "kind": "layout",

@@ -133,77 +133,6 @@ class TemplateTypographyTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "insets"):
             validate_chart_payload(invalid)
 
-    def test_template_chart_readouts_use_data_caption_with_legacy_fallback(self):
-        for mode, readout_color in (("legacy", None), ("14pt", "#333333"), ("custom", "#7A2450")):
-            with self.subTest(mode=mode), tempfile.TemporaryDirectory(prefix="chart-readout-color-") as temporary:
-                folder = Path(temporary)
-                tokens = copy.deepcopy(self.tokens)
-                tokens["font"]["sizes"].update(body=56 / 3, caption=12)
-                tokens["theme"]["slots"][tokens["color"]["roles"]["text"]] = "#333333"
-                tokens["theme"]["slots"][tokens["color"]["roles"]["textMuted"]] = "#A6A6A6"
-                tokens["font"]["textStyles"] = {"caption": {"color": "textMuted"}}
-                if readout_color is not None:
-                    tokens["font"]["textStyles"]["dataCaption"] = {"base_role": "caption", "color": readout_color}
-                pages = []
-                for variant in ("wide", "pie"):
-                    pages.append({"id": variant, "kind": "template", "template": {
-                        "family": "chart", "variant": variant, "content": {
-                            "title": "Chart colors", "categories": ["Part A", "Part B"],
-                            "series": [{"name": "Series", "values": [25, 75]}],
-                            "conclusions": "Short conclusion"},
-                        "config": {"show_legend": True, "show_data_labels": True}}})
-                author = {"schema_version": "0.1", "project_id": "chart-readout-color", "revision": 1,
-                          "brief": {}, "facts": {}, "sources": [], "pages": pages}
-                source, profile = folder / "author.json", folder / "tokens.json"
-                source.write_text(json.dumps(author), encoding="utf-8")
-                profile.write_text(json.dumps(tokens), encoding="utf-8")
-                output, project = folder / "output.pptx", folder / "project"
-                result = subprocess.run([sys.executable, "-B", str(SCRIPTS / "report_engine.py"), "build",
-                                         "--input", str(source), "--tokens", str(profile),
-                                         "--output", str(project), "--pptx", str(output)],
-                                        cwd=folder, capture_output=True, text=True, encoding="utf-8")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                expected_role = "dataCaption" if readout_color is not None else "caption"
-                expected_legend = readout_color or "#A6A6A6"
-                expected_value = readout_color or "#333333"
-                for number in (1, 2):
-                    svg = ET.parse(next((project / "svg_output").glob(f"{number:02}_*.svg")))
-                    for node in svg.findall(".//{*}text"):
-                        identifier = node.get("id", "")
-                        if (identifier.startswith(("text-series-", "text-value_labels-"))
-                                or number == 2 and identifier.startswith("text-categories-")):
-                            self.assertEqual(node.get("data-htr-text-role"), expected_role)
-                            self.assertEqual(node.get("fill"), expected_legend)
-                with ZipFile(output) as package:
-                    theme = ET.fromstring(package.read("ppt/theme/theme1.xml"))
-                    scheme = {node.tag.rsplit("}", 1)[-1]: node[0].get("val", node[0].get("lastClr"))
-                              for node in theme.find(".//a:clrScheme", NS)}
-
-                    def native_color(properties):
-                        fill = properties.find("a:solidFill", NS)
-                        color = fill[0]
-                        value = color.get("val")
-                        if color.tag.endswith("}schemeClr"):
-                            value = scheme[value]
-                        return "#" + value.upper()
-
-                    charts = [ET.fromstring(package.read(name)) for name in package.namelist()
-                              if name.startswith("ppt/charts/chart") and name.endswith(".xml")]
-                    column = next(chart for chart in charts if chart.find(".//c:barChart", NS) is not None)
-                    legend = column.find(".//c:legend/c:txPr/a:p/a:pPr/a:defRPr", NS)
-                    self.assertEqual(native_color(legend), expected_legend)
-                    labels = column.findall(".//c:dLbls/c:txPr/a:p/a:pPr/a:defRPr", NS)
-                    self.assertTrue(labels)
-                    self.assertEqual({native_color(label) for label in labels}, {expected_value})
-                    slide = ET.fromstring(package.read("ppt/slides/slide2.xml"))
-                    readouts = [shape for shape in slide.findall(".//p:sp", NS)
-                                if "".join(node.text or "" for node in shape.findall(".//a:t", NS))
-                                in {"Part A", "25 · 25.0%"}]
-                    self.assertEqual(len(readouts), 2)
-                    for shape in readouts:
-                        self.assertEqual({native_color(props) for props in shape.findall(".//a:rPr", NS)},
-                                         {expected_legend})
-
     def test_normal_cli_exports_template_scene_and_chart_at_the_same_native_size(self):
         tokens = self.profile()
         tokens["font"]["textStyles"]["chart_label"] = {
@@ -212,9 +141,6 @@ class TemplateTypographyTests(unittest.TestCase):
         tokens["chart"]["axis_role"] = "chart_label"
         template = {"family": "parallel", "variant": "columns-3", "content": {
             "title": "模板文字", "items": [{"title": "工作一", "body": "第一段 123\n第二段 456"}]}}
-        chart = {"family": "chart", "variant": "wide", "content": {
-            "title": "统一图表", "categories": ["A", "B"], "series": [{"name": "数列", "values": [3, 5]}],
-            "conclusions": "同一文字角色使用相同字号。"}, "config": {"show_data_labels": True}}
         scene = {"id": "body-text", "type": "text", "role": "body", "frame": [80, 140, 430, 160],
                  "text": "第一段 123\n第二段 456"}
         chart_item = {"id": "local-chart", "type": "chart", "frame": [80, 150, 1050, 450],
@@ -228,7 +154,6 @@ class TemplateTypographyTests(unittest.TestCase):
         author = {"schema_version": "0.1", "project_id": "typography-fixture", "revision": 1, "brief": {}, "facts": {}, "sources": [],
                   "pages": [{"id": "template", "kind": "template", "template": template},
                             {"id": "scene", "kind": "scene", "elements": [scene]},
-                            {"id": "chart-template", "kind": "template", "template": chart},
                             {"id": "chart-scene", "kind": "scene", "elements": [chart_item]}]}
         with tempfile.TemporaryDirectory(prefix="template-typography-") as temporary:
             folder = Path(temporary)
@@ -249,10 +174,8 @@ class TemplateTypographyTests(unittest.TestCase):
                     self.assertEqual(shape.find(".//a:bodyPr", NS).get("lIns"), "76200")
                 charts = [ET.fromstring(package.read(name)) for name in package.namelist()
                           if name.startswith("ppt/charts/chart") and name.endswith(".xml")]
-                self.assertEqual(len(charts), 2)
-                first, second = charts
-                self.assertEqual(first.find(".//c:catAx/c:txPr/a:p/a:pPr/a:defRPr", NS).get("sz"), "1500")
-                self.assertEqual(first.find(".//c:catAx/c:txPr/a:p/a:pPr/a:lnSpc/a:spcPts", NS).get("val"), "2100")
+                self.assertEqual(len(charts), 1)
+                second = charts[0]
                 self.assertEqual(second.find(".//c:valAx/c:txPr/a:p/a:pPr/a:defRPr", NS).get("sz"), "1800")
                 self.assertEqual(second.find(".//c:legend/c:txPr/a:p/a:pPr/a:defRPr", NS).get("sz"), "1500")
                 labels = second.find(".//c:dLbls/c:txPr/a:p/a:pPr/a:defRPr", NS)

@@ -16,8 +16,8 @@ from presentation_designs import design_catalog, compose_design_document
 from presentation_library import library
 from presentation_storybook import _builtin_records, _design_previews, build_storybook
 from report_ppt import DEFAULT_TEMPLATE, TemplateInputError
-from presentation_source_designs import withdrawn_source_designs
-ACTIVE_DESIGN_COUNT = 170 - len(withdrawn_source_designs())
+from presentation_template_designs import template_design_catalog
+ACTIVE_DESIGN_COUNT = len(template_design_catalog())
 
 
 class DesignEntryTests(unittest.TestCase):
@@ -27,12 +27,12 @@ class DesignEntryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
-    def test_discovery_keeps_originals_and_declares_two_real_methods(self):
+    def test_discovery_keeps_originals_and_declares_measured_method(self):
         records = design_catalog()
         self.assertEqual(len(records), ACTIVE_DESIGN_COUNT)
+        self.assertEqual(ACTIVE_DESIGN_COUNT, 19)
         self.assertEqual(len({r["source_id"] for r in records}), ACTIVE_DESIGN_COUNT)
-        self.assertEqual(sum(r["derivation_method"] == "measured-layout" for r in records), 42)
-        self.assertEqual(sum(r["derivation_method"] == "source-anchor" for r in records), ACTIVE_DESIGN_COUNT - 42)
+        self.assertEqual(sum(r["derivation_method"] == "measured-layout" for r in records), ACTIVE_DESIGN_COUNT)
         found, offset = [], 0
         while True:
             page = library(kind="template-design", limit=100, offset=offset)
@@ -72,32 +72,8 @@ class DesignEntryTests(unittest.TestCase):
             self.assertEqual(declared["field_target_source"], "replay")
             self.assertTrue(any(field["observed"] for field in declared["field_targets"]))
 
-    def test_mixed_source_and_measured_cli_keeps_order_and_uses_derived_template(self):
-        original_catalog = DEFAULT_TEMPLATE / "templates/page-catalog.json"
-        original_hash = hashlib.sha256(original_catalog.read_bytes()).hexdigest()
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            measured = design_catalog("design.parallel/columns-3")["example"]["pages"][0]
-            source = design_catalog("design.source-house/page-01")["example"]["pages"][0]
-            repeated = copy.deepcopy(source)
-            source["id"], repeated["id"] = "source-one", "source-two"
-            request = {"design_request_version": "0.1", "project_id": "mixed-designs", "pages": [source, measured, repeated]}
-            (root / "request.json").write_text(json.dumps(request), encoding="utf-8")
-            result = self.cli(root, "design-compose", "--input", root / "request.json", "--output", root / "author.json",
-                              "--report", root / "report.json", "--output-template", root / "derived")
-            author = json.loads((root / "author.json").read_text(encoding="utf-8"))
-            self.assertEqual([p["id"] for p in author["pages"]], [p["id"] for p in request["pages"]])
-            self.assertNotEqual(author["pages"][0]["template"]["variant"], author["pages"][2]["template"]["variant"])
-            self.assertEqual(Path(result["build_template"]), (root / "derived").resolve())
-            self.cli(root, "--template", root / "derived", "build", "--input", root / "author.json", "--output", root / "built", "--geometry-policy", "computed")
-            receipt = json.loads((root / "built/engine-receipt.json").read_text(encoding="utf-8"))
-            self.assertEqual(receipt["pages"][0]["template_design_sources"][0]["evidence"], "rendered-derived-template")
-        self.assertEqual(hashlib.sha256(original_catalog.read_bytes()).hexdigest(), original_hash)
-
-    def test_source_copy_required_and_unknown_design_fail_without_output(self):
-        request = design_catalog("design.source-house/page-01")["example"]
-        with self.assertRaisesRegex(TemplateInputError, "output-template"):
-            compose_design_document(request)
+    def test_unknown_design_fails_without_output(self):
+        request = design_catalog("design.parallel/columns-3")["example"]
         request["pages"][0]["design"] = "design.missing/nope"
         with self.assertRaisesRegex(TemplateInputError, "unknown"):
             compose_design_document(request)
@@ -107,7 +83,7 @@ class DesignEntryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             blocks = []
-            for number, identifier in enumerate(("design.parallel/columns-2", "design.timeline/vertical-3")):
+            for number, identifier in enumerate(("design.parallel/columns-2", "design.comparison/pairs-2")):
                 request = design_catalog(identifier)["block_request"]
                 request["id"] = "module-" + str(number)
                 input_path = root / f"input-{number}.json"
@@ -128,7 +104,7 @@ class DesignEntryTests(unittest.TestCase):
             receipt = json.loads((root / "built/engine-receipt.json").read_text(encoding="utf-8"))
             self.assertEqual(receipt["page_count"], 1)
             self.assertEqual(receipt["asset_usage"]["chart_assets"], {"chart.column": 1})
-            self.assertEqual(receipt["asset_usage"]["template_designs"], {"design.parallel/columns-2": 1, "design.timeline/vertical-3": 1})
+            self.assertEqual(receipt["asset_usage"]["template_designs"], {"design.parallel/columns-2": 1, "design.comparison/pairs-2": 1})
             self.assertEqual(len(receipt["pages"][0]["template_design_sources"]), 2)
             page = receipt["pages"][0]
             self.assertIn("grid", page)
@@ -149,8 +125,6 @@ class DesignEntryTests(unittest.TestCase):
             build_storybook(None, root / "site", include_builtin=False, extra_records=selected)
             index = json.loads((root / "site/data/index.js").read_text(encoding="utf-8").split("=", 1)[1].rstrip(";\n"))
             self.assertEqual(index["template_designs"]["unique_derivation_sources"], 1)
-        anchored = next(r for r in designed if r["derivation_method"] == "source-anchor")
-        self.assertTrue(anchored["invocation"]["requires_template_copy"])
 
     def test_relocated_complete_package_design_compose_and_build_from_unrelated_cwd(self):
         import importlib.util
@@ -159,7 +133,7 @@ class DesignEntryTests(unittest.TestCase):
         spec.loader.exec_module(packager)
         payload = packager.expected_packages(PROJECT)["how-to-report"]
         for path in ("scripts/presentation_designs.py", "scripts/presentation_template_designs.py", "scripts/presentation_source_designs.py",
-                     "assets/design-system/source-designs.json", "assets/design-system/source-design-icons/cloud-upload.svg"):
+                     "assets/design-system/source-designs.json"):
             self.assertIn(path, payload)
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -170,12 +144,12 @@ class DesignEntryTests(unittest.TestCase):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(raw)
             cli = installed / "scripts/report_engine.py"
-            request = design_catalog("design.source-house/page-01")["example"]
-            measured = design_catalog("design.parallel/columns-2")["example"]["pages"][0]
-            request["pages"].append(measured)
+            request = design_catalog("design.parallel/columns-2")["example"]
+            second = design_catalog("design.comparison/pairs-2")["example"]["pages"][0]
+            request["pages"].append(second)
             (work / "request.json").write_text(json.dumps(request), encoding="utf-8")
-            for args in (("design-compose", "--input", "request.json", "--output", "author.json", "--report", "report.json", "--output-template", "derived"),
-                         ("--template", "derived", "build", "--input", "author.json", "--output", "built", "--geometry-policy", "computed")):
+            for args in (("design-compose", "--input", "request.json", "--output", "author.json", "--report", "report.json"),
+                         ("build", "--input", "author.json", "--output", "built", "--geometry-policy", "computed")):
                 result = subprocess.run([sys.executable, "-B", str(cli), *args], cwd=work, capture_output=True, text=True, encoding="utf-8")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             author = json.loads((work / "author.json").read_text(encoding="utf-8"))
@@ -183,7 +157,6 @@ class DesignEntryTests(unittest.TestCase):
             receipt = json.loads((work / "built/engine-receipt.json").read_text(encoding="utf-8"))
             self.assertEqual(receipt["page_count"], 2)
             self.assertEqual(sum(receipt["asset_usage"]["template_designs"].values()), 2)
-            self.assertIn("assets/design-system/source-designs.json", receipt["data_dependencies"])
 
 
 if __name__ == "__main__":

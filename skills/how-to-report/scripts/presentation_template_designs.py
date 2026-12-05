@@ -1,7 +1,7 @@
-"""Derived, measured designs for the 42 ordinary parameter templates.
+"""Derived, measured designs for the 19 active non-overlapping structural templates.
 
-The old templates, prototypes and source geometry remain immutable. This module
-produces ordinary layout authors, not final frames. Re-instantiation is required
+The active templates and prototypes remain immutable. This module produces
+ordinary layout authors, not final frames. Re-instantiation is required
 after source content changes; every result records the complete source input.
 """
 from __future__ import annotations
@@ -20,17 +20,12 @@ from presentation_palette import describe_palette, label_ink
 
 VERSION = "0.1"
 ALGORITHM = "parameter-design-measured-v1"
-FAMILIES = ("cover", "toc", "chapter", "kpi", "parallel", "comparison", "chart", "timeline", "gantt",
-            "process", "image", "ending", "strategy", "architecture", "matrix", "hub", "hierarchy")
+FAMILIES = ("cover", "toc", "chapter", "kpi", "parallel", "comparison", "image", "ending", "matrix")
 RELATIONS = {"cover": "identity", "toc": "ordered-outline", "chapter": "section-transition", "kpi": "independent-metrics",
-    "parallel": "peer-groups", "comparison": "paired-same-baseline", "chart": "native-quantitative-chart",
-    "timeline": "ordered-time-baseline", "gantt": "inclusive-date-duration", "process": "ordered-sequence-or-cycle",
-    "image": "image-and-explanation", "ending": "closing-or-actions", "strategy": "mission-pillars-foundation",
-    "architecture": "ordered-layers", "matrix": "row-column-lookup", "hub": "center-spokes", "hierarchy": "rooted-tree"}
+    "parallel": "peer-groups", "comparison": "paired-same-baseline", "image": "image-and-explanation",
+    "ending": "closing-or-actions", "matrix": "row-column-lookup"}
 LABELS = {"cover": "封面", "toc": "目录", "chapter": "章节", "kpi": "数值概览", "parallel": "并列内容",
-    "comparison": "同基准比较", "chart": "原生数据图", "timeline": "时间里程碑", "gantt": "日期计划",
-    "process": "流程与闭环", "image": "图像说明", "ending": "收束与行动", "strategy": "目标支撑结构",
-    "architecture": "分层架构", "matrix": "查询矩阵", "hub": "中心辐射", "hierarchy": "树状所属关系"}
+    "comparison": "同基准比较", "image": "图像说明", "ending": "收束与行动", "matrix": "查询矩阵"}
 
 
 class TemplateDesignError(TemplateInputError):
@@ -43,6 +38,8 @@ def template_design_catalog(identifier=None, *, template_root=DEFAULT_TEMPLATE):
     root, catalog, _ = load_template(template_root)
     records = []
     for fid in FAMILIES:
+        if fid not in catalog["families"]:
+            continue
         family = catalog["families"][fid]
         for vid, variant in family["variants"].items():
             if variant.get("renderer") == "source-diagram":

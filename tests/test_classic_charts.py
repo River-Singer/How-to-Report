@@ -100,14 +100,9 @@ class ClassicChartTests(unittest.TestCase):
             asset["id"] = "asset"
             asset["layout"]["children"][1]["element"]["options"]["title"] = "External asset title"
             author["pages"].append(asset)
-            author["pages"].append({"id": "template", "kind": "template", "template": {
-                "family": "chart", "variant": "wide", "content": {
-                    "title": "External template", "categories": ["A", "B"],
-                    "series": [{"name": "Observed", "values": [1, 2]}], "conclusions": "Evidence"},
-                "config": {"show_legend": True}}})
             output = Path(temp) / "custom"
             build_project(author, output, tokens=profile, geometry_policy="computed")
-            for name, expected_text in (("p", "Observed samples"), ("asset", "External asset title"), ("template", "Observed")):
+            for name, expected_text in (("p", "Observed samples"), ("asset", "External asset title")):
                 svg = ET.parse(next((output / "svg_output").glob("*" + name + ".svg"))).getroot()
                 matches = [n for n in svg.findall(".//{*}text") if "".join(n.itertext()).strip() == expected_text]
                 self.assertTrue(matches, (name, ["".join(n.itertext()) for n in svg.findall(".//{*}text")]))
@@ -125,36 +120,11 @@ class ClassicChartTests(unittest.TestCase):
             with ZipFile(target) as archive:
                 charts = [ET.fromstring(archive.read(name)) for name in archive.namelist()
                     if name.startswith("ppt/charts/chart") and name.endswith(".xml")]
-            self.assertEqual(len(charts), 2)
+            self.assertEqual(len(charts), 1)
             for chart in charts:
                 legend = chart.find(".//c:legend/c:txPr/a:p/a:pPr/a:defRPr/a:solidFill/a:srgbClr", ns)
                 self.assertIsNotNone(legend)
                 self.assertEqual(legend.get("val"), "7A2450")
-
-    def test_compact_template_title_unit_and_plot_have_separate_rows(self):
-        import report_ppt as ppt
-        root, catalog, tokens = ppt.load_template()
-        variant = catalog["families"]["source-house"]["variants"]["page-03"]
-        page = {"id": "review", "family": "source-house", "variant": "page-03",
-                "content": copy.deepcopy(variant["prototype_content"])}
-        page["content"]["charts"]["chart_130"].update(title="Quarterly revenue totals", axis_title="Revenue", unit="USD",
-            series=[{"name": "Observed", "values": [1, 3, 2]}], show_data_labels=True)
-        document = ppt.validate_document({"schema_version": 1, "template_id": "business-blue-v1", "pages": [page]}, catalog, root)
-        svg, bindings, _ = ppt.render_page(document["pages"][0], catalog, tokens, root)
-        fields = {b["field"]: b for b in bindings}
-        title = fields["charts.chart_130.title"]
-        unit = fields["charts.chart_130.axis_caption"]
-        self.assertGreaterEqual(title["resolved_style"]["font_size"], 16)
-        self.assertGreaterEqual(unit["frame"][1], title["frame"][1] + title["frame"][3])
-        native = json.loads(ET.fromstring(svg).find(".//{*}metadata").text)
-        self.assertGreaterEqual(native["plot_area"]["y"], unit["frame"][1] + unit["frame"][3])
-        self.assertGreater(native["plot_area"]["height"], 0)
-        self.assertEqual(native["title"]["color"], "#000000")
-        self.assertEqual(native["axis_titles"]["value"], "Revenue（USD）")
-        self.assertEqual(native["series"][0]["values"], [1, 3, 2])
-        data_labels = [b for b in bindings if b["field"].startswith("charts.chart_130.value_labels.")]
-        self.assertEqual([b["text"] for b in data_labels], ["1", "3", "2"])
-        self.assertGreaterEqual(min(b["frame"][1] for b in data_labels), unit["frame"][1] + unit["frame"][3])
 
     def test_embedded_asset_title_and_no_default_grid(self):
         with tempfile.TemporaryDirectory() as temp:

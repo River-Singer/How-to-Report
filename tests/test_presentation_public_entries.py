@@ -29,17 +29,16 @@ class PublicEntriesTests(unittest.TestCase):
                 with self.subTest(identifier=identifier), self.assertRaisesRegex(TemplateInputError, "withdrawn"):
                     library(identifier=identifier)
 
-    def test_context_priority_is_explicit_and_large_topology_is_still_callable(self):
+    def test_context_priority_is_explicit_and_active_designs_are_callable(self):
         daily = library(kind="template-design", scenario="daily-report", limit=100)
         self.assertEqual(daily["scenario"], "daily-report")
+        self.assertEqual(daily["total"], 19)
         self.assertTrue(all(r["selection_priority"]["daily-report"]["rank"] == -1 for r in daily["items"][:10]))
         first_page = library(limit=10)["items"]
         self.assertEqual({r["kind"] for r in first_page}, {"native-page", "template-design", "recipe", "chart"})
         architecture = library(kind="template-design", scenario="architecture", limit=100)
-        self.assertNotEqual([r["id"] for r in daily["items"]], [r["id"] for r in architecture["items"]])
-        large = next(r for r in architecture["items"] if r["topology_complexity"]["large_topology_proxy"])
-        self.assertTrue(library(identifier=large["id"])["executable"])
-        self.assertEqual(large["selection_priority"]["daily-report"]["rank"], 2)
+        self.assertEqual(architecture["total"], 19)
+        self.assertTrue(all(library(identifier=r["id"])["executable"] for r in architecture["items"][:5]))
 
     def test_nested_fixed_rule_uses_normal_layout_but_top_level_still_needs_ratio(self):
         block = {"id": "module", "layout": {"type": "column", "children": [
@@ -60,24 +59,22 @@ class PublicEntriesTests(unittest.TestCase):
         with self.assertRaisesRegex(TemplateInputError, "aspect_ratio"):
             plan_grid_document(request)
 
-    def test_source_region_and_chart_share_page_and_count_design_once(self):
-        request = design_catalog("design.source-circular/page-13")["block_request"]
-        request.update(include_heading=False, aspect_ratio=1.8)
-        request["content"]["nodes"] = {key: "节点" for key in request["content"]["nodes"]}
+    def test_template_design_block_and_chart_share_page_and_count_design_once(self):
+        request = design_catalog("design.parallel/columns-2")["block_request"]
+        request["include_heading"] = False
         block, _ = compose_design_block(request)
-        grid = {"grid_request_version": "0.1", "project_id": "source-chart", "pages": [
-            {"id": "mixed", "title": "Synthetic source and chart", "patterns": ["grid.G02"], "groups": [
-                {"id": "source", "role": "peer", "blocks": [block]},
+        grid = {"grid_request_version": "0.1", "project_id": "design-chart", "pages": [
+            {"id": "mixed", "title": "Synthetic design and chart", "patterns": ["grid.G02"], "groups": [
+                {"id": "design", "role": "peer", "blocks": [block]},
                 {"id": "chart", "role": "peer", "blocks": [describe_chart_asset("chart.line")["grid_block"]]}]}]}
         author, _ = plan_grid_document(grid)
         with tempfile.TemporaryDirectory() as temp:
             receipt = build_project(author, Path(temp) / "built", geometry_policy="computed")
-        self.assertEqual(receipt["asset_usage"]["template_designs"], {"design.source-circular/page-13": 1})
+        self.assertEqual(receipt["asset_usage"]["template_designs"], {"design.parallel/columns-2": 1})
         self.assertEqual(receipt["asset_usage"]["chart_assets"], {"chart.line": 1})
         page = receipt["pages"][0]
         self.assertEqual(page["grid"]["pattern"], "grid.G02")
-        self.assertEqual(page["template_design_sources"][0]["evidence"], "rendered-source-region")
-        self.assertTrue(any(item.get("source_design") and item.get("field") for item in page["objects"]))
+        self.assertTrue(page["template_design_sources"])
 
     def test_copied_declarations_and_foreign_field_targets_do_not_count(self):
         request = design_catalog("design.parallel/columns-2")["block_request"]

@@ -35,8 +35,6 @@ from presentation_copy_budget import copy_budget  # noqa: E402
 from presentation_library import profile_identity  # noqa: E402
 from presentation_ui_blocks import (  # noqa: E402
     FT_CHART_SHEETS,
-    LEGACY_UI_BLOCKS,
-    SUPERSEDED_TEMPLATE_DESIGNS,
     UI_BLOCKS,
     lower_ui_block,
 )
@@ -248,23 +246,19 @@ class FtThinkcellAndTopologiesTests(unittest.TestCase):
         self.assertEqual(covered, {c["id"] for c in chart_assets()})
         self.assertEqual(len(FT_CHART_SHEETS), 3)
 
-        # 3. Legacy cleanup: 6 retired blocks absent from active UI_BLOCKS yet still lower cleanly for legacy decks
-        self.assertEqual(len(LEGACY_UI_BLOCKS), 6)
-        for old_id in LEGACY_UI_BLOCKS:
+        # 3. Legacy cleanup: 6 retired blocks physically removed from UI_BLOCKS and rejected cleanly
+        retired = ("compare_columns", "layer_stack", "milestone_band", "calendar_gantt", "icon_step_flow", "numbered_list")
+        for old_id in retired:
             self.assertNotIn(old_id, UI_BLOCKS)
-        node = lower_ui_block({"id": "old_cmp", "block": "compare_columns",
-                               "columns": [{"title": "A", "items": ["x"]}, {"title": "B", "items": ["y"]}]})
-        self.assertEqual(node["id"], "old_cmp")
+            with self.assertRaises(TemplateInputError):
+                lower_ui_block({"id": f"old_{old_id}", "block": old_id})
 
-        # 4. Template pruning: default discover --templates returns 19 non-overlapping active templates (23 superseded filtered)
+        # 4. Template pruning: discover --templates returns exactly 19 non-overlapping active structural templates
         res_t = subprocess.run([sys.executable, "-X", "utf8", str(ENGINE), "discover", "--templates"],
                                capture_output=True, text=True, check=True)
         tp = json.loads(res_t.stdout)
         self.assertEqual(tp["count"], 19)
-        self.assertEqual(tp["superseded_filtered"], len(SUPERSEDED_TEMPLATE_DESIGNS))
-        res_all = subprocess.run([sys.executable, "-X", "utf8", str(ENGINE), "discover", "--all-templates"],
-                                 capture_output=True, text=True, check=True)
-        self.assertEqual(json.loads(res_all.stdout)["count"], 42)
+        self.assertIn("variant_guidance", tp)
 
 
 if __name__ == "__main__":

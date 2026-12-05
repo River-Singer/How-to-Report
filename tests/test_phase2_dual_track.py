@@ -152,51 +152,48 @@ class Phase2DualTrackTests(unittest.TestCase):
     # ------------------------------------------------------------------
     # 1. Three Historical Contract Defect Fixes
     # ------------------------------------------------------------------
-    def test_bug1_design_chart_connects_68_chart_assets_with_live_facts(self):
-        doc, _ = instantiate_template_design({
-            "design_request_version": "0.1",
-            "project_id": "bug1-charts",
-            "brief": {"audience": "经营班子", "design_profile": profile_identity(), "palette_id": "classic"},
-            "facts": {"base_budget": {"value": 300}},
-            "pages": [
+    def test_bug1_ft_chart_connects_68_chart_assets_with_live_facts(self):
+        doc = self._base_doc(
+            "bug1-charts",
+            [
                 {
-                    "design": "design.chart/side",
-                    "id": "p-wf",
-                    "content": {
-                        "title": "预算增减瀑布桥",
-                        "chart_asset": "chart.waterfall",
-                        "chart_data": {
-                            "unit": "万元",
-                            "steps": [
-                                {"id": "base", "label": "基盘", "kind": "start", "value": {"ref": "base_budget"}},
-                                {"id": "add", "label": "增量", "kind": "delta", "value": 40},
-                                {"id": "tot", "label": "合计", "kind": "total"},
-                            ],
+                    "id": "p-wf", "kind": "layout",
+                    "blocks": [
+                        {"id": "h-wf", "block": "slide_header", "title": "预算增减瀑布桥"},
+                        {
+                            "id": "c-wf", "block": "ft_chart", "asset": "chart.waterfall",
+                            "data": {
+                                "unit": "万元",
+                                "steps": [
+                                    {"id": "base", "label": "基盘", "kind": "start", "value": {"ref": "base_budget"}},
+                                    {"id": "add", "label": "增量", "kind": "delta", "value": 40},
+                                    {"id": "tot", "label": "合计", "kind": "total"},
+                                ],
+                            },
+                            "options": {"title": "预算桥"},
                         },
-                        "chart_options": {"title": "预算桥"},
-                        "conclusions": "存量基盘先过会，增量单列条件核实",
-                    },
+                    ],
                 },
                 {
-                    "design": "design.chart/wide",
-                    "id": "p-lolli",
-                    "content": {
-                        "title": "各区域达成率排序",
-                        "chart_asset": "chart.lollipop",
-                        "chart_data": {
-                            "categories": ["华东", "华南", "华北"],
-                            "series": [{"name": "达成率", "values": [108, 96, 84]}],
+                    "id": "p-lolli", "kind": "layout",
+                    "blocks": [
+                        {"id": "h-lo", "block": "slide_header", "title": "各区域达成率排序"},
+                        {
+                            "id": "c-lo", "block": "ft_chart", "asset": "chart.lollipop",
+                            "data": {
+                                "categories": ["华东", "华南", "华北"],
+                                "series": [{"name": "达成率", "values": [108, 96, 84]}],
+                            },
+                            "options": {"title": "达成率(%)"},
                         },
-                        "chart_options": {"title": "达成率(%)"},
-                        "conclusions": "华东超额完成，华北需补差口",
-                    },
+                    ],
                 },
             ],
-        })
+            facts={"base_budget": {"value": 300}},
+        )
         out = self.root / "bug1_built"
         receipt = build_project(doc, out, geometry_policy="computed")
         self.assertEqual(receipt["asset_usage"]["chart_assets"], {"chart.lollipop": 1, "chart.waterfall": 1})
-        self.assertEqual(receipt["asset_usage"]["template_designs"], {"design.chart/side": 1, "design.chart/wide": 1})
         chk = ppt_runtime.check_project(out, out / "tokens.json")
         self.assertEqual(chk["status"], "pass")
         exp = ppt_runtime.export_project(out, self.root / "bug1.pptx", out / "tokens.json")
@@ -413,12 +410,11 @@ class Phase2DualTrackTests(unittest.TestCase):
                     {"id": "hdr", "block": "slide_header", "kicker": "动员征集 / 党员问题收集表",
                      "title": {"parts": [{"ref": "deadline"}, "，每名党员至少提交 1 条问题或建议"]},
                      "highlight": "至少提交 1 条", "font_size": 32},
-                    {"id": "main", "block": "split", "ratios": [1.0, 1.15], "gap": 24, "items": [
-                        {"id": "steps", "block": "numbered_list", "heading": "怎么交",
-                         "items": ["领表|支部群下载《党员问题收集表》", "填写|对照右侧三视角挑 1 个具体堵点", "报送|月底前交党小组长汇总入库"]},
-                        {"id": "lenses", "block": "icon_step_flow", "heading": "三个切入视角",
-                         "canvas_svg_path": "three-lenses.svg",
-                         "steps": ["一线效率|重复录入断层", "流程接口|审批回流", "客户体验|响应延迟"]},
+                    {"id": "main", "block": "split", "ratios": [1.25, 1.0], "gap": 24, "items": [
+                        {"id": "steps", "block": "step_sequence", "heading": "三步提报流程",
+                         "steps": [{"title": "领表", "items": ["支部群下载收集表"]}, {"title": "填写", "items": ["挑1个具体堵点"], "tone": "focus"}, {"title": "报送", "items": ["月底前汇总入库"]}]},
+                        {"id": "lenses", "block": "custom_svg", "heading": "三个切入视角",
+                         "svg_path": "three-lenses.svg"},
                     ]},
                     {"id": "six", "block": "badge_row", "heading": "填写六项要件",
                      "groups": [{"label": "事实", "items": ["具体场景", "发生环节", "发生频次"]},
@@ -435,7 +431,7 @@ class Phase2DualTrackTests(unittest.TestCase):
         # Even pretty-printed with 1-level block formatting, the page spec is well under 60 lines (vs 556 legacy lines)
         page_spec_lines = sum(1 + len(b) for b in doc["pages"][0]["blocks"])
         self.assertLessEqual(page_spec_lines, 60)
-        self.assertLessEqual(len(json.dumps(doc["pages"][0], ensure_ascii=False, indent=2).splitlines()), 90)
+        self.assertLessEqual(len(json.dumps(doc["pages"][0], ensure_ascii=False, indent=2).splitlines()), 100)
 
         out = self.root / "p2_dsl_built"
         build_project(doc, out, asset_root=self.root, geometry_policy="computed")

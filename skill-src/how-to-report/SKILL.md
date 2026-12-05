@@ -27,8 +27,8 @@ description: 从真实处境与材料澄清主要矛盾、交付明确页数与�
 
 在安装包外建工作目录，用 [report_engine.py](scripts/report_engine.py)（`<HTR>` 换本目录）：
 
-1. `route`：抽象思路→拓扑/68 图表/`ui.custom_svg` 路由、弹性变式、推荐图标，`--used` 防模板轮换。
-2. `discover`：查 45 `ui.*` 积木（`--logic`）、68 FT 图表（`--charts`）、74 语义图标（`--icons`，源自 847 源图标）、11 图谱（`--sheets`）、19 模板（`--templates`）。
+1. `route`：抽象思路→29 弹性拓扑/全量 68 FT 图表/`ui.custom_svg`/多图 `split+stack` 组合与变式，`--used` 防模板轮换。
+2. `discover`：查 45 积木（含 `elastic_variants` 与 `--logic`）、68 FT 图表（`--charts`）、74 语义图标（`--icons`）、11 图谱（`--sheets`）、19 结构模板（`--templates`）。
 3. `draft`：骨架（`--init`）或企业母版 `Theme Pack`（`--extract-theme`）；外链 `.xlsx`/`.csv` 用 `refresh` 刷数。
 4. `measure`：预检溢出、`canvas_svg`（≥9pt）与 `copy_budget`（字数/`voice_flags`/`focus_flags`/`visual_flags` 去文本墙与防单调）。
 5. `build` / `audit`：导出原生可编辑 PPTX、渲染 PNG（`--render-pngs`）并过独立审计 `audit-results.json`。

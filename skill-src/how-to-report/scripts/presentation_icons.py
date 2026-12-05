@@ -159,7 +159,7 @@ def resolve_icon_key(name: str, *, strict: bool = True) -> tuple[str, str, str] 
         src_key = SEMANTIC_ICONS[low]["source_key"]
         return low, src_key, registry[src_key]["file"]
 
-    # 2. Exact raw catalog.json key (all 871 keys supported!)
+    # 2. Exact catalog.json key (74 curated source icons + 24 legacy aliases)
     if raw_name in registry:
         rec = registry[raw_name]
         src_key = rec.get("alias_of") or raw_name
@@ -325,7 +325,7 @@ def semantic_icon_catalog(*, category: str = "", query: str = "") -> dict:
     return {
         "count": len(items),
         "total_semantic_icons": len(SEMANTIC_ICONS),
-        "total_raw_source_icons": 847,
+        "total_raw_source_icons": len(SEMANTIC_ICONS),
         "categories": SEMANTIC_ICON_CATEGORIES,
         "contact_sheet": "assets/design-system/contact-sheets/11-semantic-icons-gallery.png",
         "usage": {
@@ -378,9 +378,9 @@ def icon_catalog(key=None, tokens=None, *, offset=0, limit=20, query="", name=No
     return {"contract_version": "0.1", "source_asset_count": source_count,
             "legacy_alias_count": len(registry) - source_count, "semantic_icon_count": len(SEMANTIC_ICONS),
             "total": len(matches), "offset": offset, "limit": limit, "items": matches[offset:offset + limit],
-            "gallery": "assets/templates/business-blue-v1/icons/gallery.html",
+            "gallery": "assets/design-system/contact-sheets/11-semantic-icons-gallery.png",
             "semantic_contact_sheet": "assets/design-system/contact-sheets/11-semantic-icons-gallery.png",
             "capabilities": {"independent_vector_assets": True, "theme_color": "primary or explicit token/hex",
-                             "semantic_names": f"{len(SEMANTIC_ICONS)} curated semantic names (8 categories) + 24 legacy aliases + 847 raw source keys",
+                             "semantic_names": f"{len(SEMANTIC_ICONS)} curated semantic names (8 categories) + 24 legacy aliases",
                              "arbitrary_scene_icon_leaf": True,
                              "canvas_svg_icon_macro": True}}

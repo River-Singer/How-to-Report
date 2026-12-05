@@ -14,8 +14,8 @@ from presentation_storybook import _builtin_records, build_storybook
 from presentation_grid_planner import grid_pattern_catalog
 from presentation_wireframes import wireframe_catalog
 from report_ppt import DEFAULT_TEMPLATE
-from presentation_source_designs import withdrawn_source_designs
-ACTIVE_TEMPLATE_COUNT = 170 - len(withdrawn_source_designs())
+from presentation_template_designs import template_design_catalog
+ACTIVE_TEMPLATE_COUNT = len(template_design_catalog())
 
 
 @unittest.skipUnless(importlib.util.find_spec("playwright"), "Playwright is required for actual browser search")
@@ -101,12 +101,6 @@ class StorybookSearchTests(unittest.TestCase):
                     expect(page.locator("#command")).to_contain_text("design-block")
                     expect(page.get_by_role("button", name="下载模块请求")).to_be_visible()
                     page.locator("#close-detail").click()
-                    page.locator("#search").fill("design.source-house/page-01")
-                    expect(page.locator("#results")).to_have_text(re.compile(r"^找到 1 项"))
-                    expect(page.locator("#cards")).to_contain_text("template.source-house/page-01")
-                    page.locator("#cards").get_by_role("button", name="查看详情").click()
-                    expect(page.locator("#command")).to_contain_text("--template derived-template build")
-                    page.locator("#close-detail").click()
                     page.locator("#search").fill("DESIGNED-COMPOSITION")
                     expect(page.locator("#results")).to_have_text(re.compile(rf"^找到 {len(expected)} 项"))
                     self.assertEqual(page.locator("#cards article.card").count(), len(expected))
@@ -121,7 +115,7 @@ class StorybookSearchTests(unittest.TestCase):
                     self.assertEqual(found, expected)
                     page.locator("#search").fill("structural-template")
                     expect(page.locator("#results")).to_have_text(re.compile(rf"^找到 {ACTIVE_TEMPLATE_COUNT} 项"))
-                    self.assertEqual(page.locator("#cards article.card").count(), 24)
+                    self.assertEqual(page.locator("#cards article.card").count(), min(24, ACTIVE_TEMPLATE_COUNT))
                     # The narrow index must retain useful selection guidance too.
                     selected = next(r for r in records if r.get("presentation_role") == "designed-composition")
                     guidance = selected["selection_guidance"].split("；")[0]

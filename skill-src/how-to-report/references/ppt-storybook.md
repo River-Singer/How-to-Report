@@ -12,7 +12,7 @@
 
 **分工：主图示/FT 图表/手画 SVG 承担论证，积木骨架承担版面；先用 `route` 把抽象思路路由到精准拓扑与弹性变式，严禁阉割维数或单调轮换模板。** 总规则见[汇报材料通用规范](report-standard.md)第 6–10 条；抽象→直观转化、三层弹性变式（如 6×5 泳道、S 形 10 步、5×5 矩阵）、图标与手画 SVG 激活规则详见[主次焦点编排与图示逻辑选型](diagram-logic-and-focus.md)。可用 `report_engine.py route --intent "..."`、`discover --icons`、`discover --logic <词>` 或 `discover --charts --category <类>` 按需检索。
 
-所有主图示积木生成原生可编辑 `canvas_svg`（含弹性 2–8×2–7 泳道图 `swimlane_flow`、2–10 步 S 形步序图 `step_sequence`、2–7×2–14 UML 时序图 `sequence_diagram`、双翼/右展思维导图 `mind_map`、2×2–5×5 矩阵 `value_matrix`、鱼骨、波特价值链、组织架构、金字塔、同心圆、差距桥等 29 种，及直写原生 SVG + `<icon/>` 宏的 `ui.custom_svg`）。**单拓扑页自动顶部居中（页眉线下 16px 紧贴 + 水平居中，页脚贴底）；双拓扑页保持 16px 顶距 + 非对称 65:35 聚焦**。6 套已被替代的旧积木与 23 套旧静态模板已退出现役推荐目录（仅保留兼容编译别名）。
+所有主图示积木生成原生可编辑 `canvas_svg`（含弹性 2–8×2–7 泳道图 `swimlane_flow`、2–10 步 S 形步序图 `step_sequence`、2–7×2–14 UML 时序图 `sequence_diagram`、双翼/右展思维导图 `mind_map`、2×2–5×5 矩阵 `value_matrix`、鱼骨、波特价值链、组织架构、金字塔、同心圆、差距桥等 29 种，及直写原生 SVG + `<icon/>` 宏的 `ui.custom_svg`），并支持 `split`（横向 2–4 列）与 `stack`（列内纵向 2–4 块）嵌套组合、自动传播槽宽与剩余高度防溢出。**单拓扑页自动顶部居中（页眉线下 16px 紧贴 + 水平居中，页脚贴底）；双拓扑页保持 16px 顶距 + 非对称 65:35 聚焦**。118 套冗余静态模板、797 枚无标/重复旧图标及 6 个被替代的旧积木已物理清理，保持资产包精简高效。
 
 ### 1. Track A：45 个精选 Storybook 积木 + 68 种 FT 图表 + 74 语义图标 + 11 张视觉 Contact Sheets
 
@@ -28,7 +28,7 @@
 | 08 FT 图表一（26） | [08-ft-charts-compare-rank.png](../assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) | 偏差（4）/ 相关性（5）/ 排序（7）/ 规模对比（10）共 26 种 FT 图表 |
 | 09 FT 图表二（20） | [09-ft-charts-time-dist.png](../assets/design-system/contact-sheets/09-ft-charts-time-dist.png) | 分布与离散（9）/ 趋势与时序（11）共 20 种 FT 图表 |
 | 10 FT 图表三（22） | [10-ft-charts-part-flow-spatial.png](../assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png) | 构成与占比（11）/ 空间与地理（8）/ 流向与网络（3）共 22 种 FT 图表 |
-| 11 语义矢量图标库（74） | [11-semantic-icons-gallery.png](../assets/design-system/contact-sheets/11-semantic-icons-gallery.png) | 8 大场景 74 个视觉核验语义矢量图标（源自 847 源图标），支持积木 `icon` 字段与 SVG `<icon/>` 宏 |
+| 11 语义矢量图标库（74） | [11-semantic-icons-gallery.png](../assets/design-system/contact-sheets/11-semantic-icons-gallery.png) | 8 大场景 74 枚精选原生可编辑语义矢量图标（含 24 枚历史别名），支持积木 `icon` 字段与 SVG `<icon/>` 宏 |
 
 ```text
 python <Skill>/scripts/report_engine.py ui-blocks --sheets
@@ -38,7 +38,7 @@ python <Skill>/scripts/report_engine.py ui-blocks ui.budget_bridge
 
 ### 2. Track B：局部原生可编辑 `canvas_svg`（`htr-svg-editable-0.2`）
 
-在任何 `kind: layout` 页面的叶节点中可直接声明 `{"type": "canvas_svg", "svg": "<svg viewBox='...'>...</svg>"}`（或安全相对路径 `"svg_path": "diagrams/flow.svg"`），或在 `ui.icon_step_flow` / `ui.annotated_figure` 中内嵌：
+在任何 `kind: layout` 页面的叶节点中可直接声明 `{"type": "canvas_svg", "svg": "<svg viewBox='...'>...</svg>"}`（或安全相对路径 `"svg_path": "diagrams/flow.svg"`），或在 `ui.custom_svg` / `ui.annotated_figure` 中直接调用（内嵌 `<icon name="..."/>` 矢量图标宏）：
 
 - **零登记仪式**：自动计算 `sha256`、`viewBox` 与 `aspect_ratio`，无需声明 `assets.visual` 的 11 个登记字段。
 - **原生形状导出**：引擎按槽位等比缩放并烘焙仿射变换（含弧线 `A` 转三次贝塞尔与 `dominant-baseline` 归一化），输出 `<g data-pptx-object="group">`，在 PowerPoint 中生成原生可编辑 `<p:grpSp>` 形状组；仅当包含 `filter`/`mask`/`clip-path`/`url(...)` 等不支持特效时自动降级为 `vector_picture_fallback` 并在 `content-diagnostics.json` 记录。
@@ -57,13 +57,13 @@ python <Skill>/scripts/report_engine.py theme-extract --pptx <company-template.p
 
 ### 4. 已打通的派生设计与混排能力
 
-- `design.chart/*`（如 `design.chart/side`、`design.chart/wide`）支持通过 `chart_asset` + `chart_data` + `chart_options` 直接接入 68 种 `chart.*` 算法图。
+- `ui.ft_chart` 直通全部 68 种 FT Visual Vocabulary `chart.*` 算法图与 think-cell 增强，并支持在 `split` / `stack` 中与任意拓扑组合同页排版。
 - `wireframe` 槽位包裹带 `template_design_source` 的 `design-block` 时，父槽分配的根外盒尺寸字段（`grow`/`basis`/`width` 等）不影响模板设计计数校验。
 - `native:business-blue:p0250:page` 已补齐 `inclusive-date-duration` / `schedule-gantt` 关系标签，可通过 `library --relationship inclusive-date-duration` 直接检出。
 
 ## 浏览与取用
 
-派生设计的整页调用与多模块同页组合见[模板派生设计](ppt-template-designs.md)。默认目录先展示用户指定的原生甘特页，日常汇报随后可浏览可执行设计与组合方案。父级排布可按结构层单独筛选。当前137个派生设计保留显式调用入口；同源的137个原结构档案单独筛选，不重复计为独立设计。33个撤下设计及对应原结构资产已从安装包删除，历史备份不参与发现。日常汇报采用daily-report公开偏好，复杂大拓扑低优先；架构或营销任务可显式切换场景。
+派生设计的整页调用与多模块同页组合见[模板派生设计](ppt-template-designs.md)。默认目录先展示用户指定的原生甘特页，日常汇报随后可浏览 19 套精选非重叠结构页模板（封面、目录、章节、KPI、并列、对比、图文、结尾、矩阵）与 45 个 `ui.*` 积木；118 套已被弹性图示与 68 种 FT 图表超越的旧静态模板已从安装包彻底清理。日常汇报采用 daily-report 公开偏好，复杂大拓扑低优先；架构或营销任务可显式切换场景。
 
 ```text
 python <Skill>/scripts/report_engine.py storybook-export --output <new-site>
