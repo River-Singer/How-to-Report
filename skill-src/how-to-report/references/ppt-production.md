@@ -1,6 +1,6 @@
 # PPT 制作与既有模板调用
 
-新稿由 AI 自由组织原子组件。用 `atoms` 获取普通布局树的起点，将同一稿的字号、强调色与段落层级落实到实际文字和对象，沿 computed 构建并并排复看。本文保留了用户指定原模板或已有工程时的参数调用方法。[新稿制作入口](../SKILL.md#制作-pptx)
+新稿默认走 **`page.blocks` 积木轨**：先用 `route` 匹配主图示/FT 图表/手画 SVG，再用 `draft --init` 起步，由 45 个 `ui.*` 积木（自动页脚贴底、黑灰白主色与槽宽/剩余槽高传播）编译为 computed 布局并出图核验。底层 `atoms` 与裸 `layout` 树仅用于引擎扩展或历史兼容，不再作为常规汇报新稿的默认起点。[新稿制作入口](../SKILL.md#制作-pptx)
 
 新稿及实质结构变动先完成[制作前设计评估](ppt-design-preflight.md)：将已成立的内容路线落实为每页任务、材料与数据准备、真实组件选型、栅格读序和容量约束，先廉价核对再成图。可按需从[PPT Storybook](ppt-storybook.md)取用注册模板、原生资产、图标和[68种图表资产](../assets/design-system/chart-assets/README.md)，也可在作者工程中组合布局、图表和文字，由引擎计算几何。下述scene/chart模板的类型限制是原接口兼容合同；新图表按`chart-assets`实时合同使用，输出编辑等级与原生Office Chart分别说明。
 

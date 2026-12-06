@@ -34,7 +34,7 @@
 |---|---|
 | 承接现有内容稿制作 PPT、局部回改或核对制作授权 | [PPT 交接](ppt-handoff.md) · [制作前设计评估](ppt-design-preflight.md) |
 | 单页多拓扑主次焦点编排（整体与局部、主要矛盾）及全图示逻辑关系与使用场景 | [主次焦点与图示逻辑](diagram-logic-and-focus.md) |
-| 查阅 39 个 `ui.*` 积木（含 19 个论证/流程/甘特/拓扑/路线图/As-Is对比/决策卡主图示 + 42 套模板资产桥）、7 张 Contact Sheet | [组件库与积木](ppt-storybook.md) · [浏览与取用](ppt-storybook.md#浏览与取用) · [骨架积木](../assets/design-system/contact-sheets/01-skeleton-blocks.png) · [预算与立项](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [活动与项目](../assets/design-system/contact-sheets/03-activity-project-blocks.png) · [架构与复盘](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [论证与流程图示](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) · [拓扑与战略结构图示](../assets/design-system/contact-sheets/06-topology-architecture-blocks.png) · [路线图、假设对比与决策](../assets/design-system/contact-sheets/07-roadmap-value-blocks.png) |
+| 查阅 45 个 `ui.*` 积木（含 29 种弹性拓扑 + `ui.custom_svg` + 全量 68 种 FT 图表 `ui.ft_chart` + 19 套非重叠结构模板）、74 语义图标与 11 张 Contact Sheets | [组件库与积木](ppt-storybook.md) · [浏览与取用](ppt-storybook.md#浏览与取用) · [骨架积木](../assets/design-system/contact-sheets/01-skeleton-blocks.png) · [立项与模板](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [进度与价值链](../assets/design-system/contact-sheets/03-activity-project-blocks.png) · [架构与导图](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [步序与泳道](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) · [战略与层级](../assets/design-system/contact-sheets/06-topology-architecture-blocks.png) · [构成漏斗矩阵](../assets/design-system/contact-sheets/07-roadmap-value-blocks.png) · [FT图表1](../assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) · [FT图表2](../assets/design-system/contact-sheets/09-ft-charts-time-dist.png) · [FT图表3](../assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png) · [74语义图标](../assets/design-system/contact-sheets/11-semantic-icons-gallery.png) |
 | 复用配方组合、跨页 `facts` 数字联动、自由作者工程或从成品恢复 | [组件系统](ppt-component-system.md) · [作者工程与引擎](ppt-engine.md) · [从成品恢复工作](ppt-engine.md#从成品恢复工作) · [可直接构建的作者工程](../assets/design-system/examples/spatial-comparison/author.json) |
 | 判断用图表还是表格、选图种或查阅 68 种注册图表合同 | [听众任务与表示选择](ppt-data-display.md) · [图表使用场景手册](ppt-chart-usage.md) · [68种注册图表](../assets/design-system/chart-assets/README.md) |
 | 选择主次比例、双栏/三栏对齐线，或同页混排模板模块与图表 | [栅格设计选择](ppt-grid-design.md) · [16种模式详解](ppt-grid-patterns.md) · [计算派生设计与同页组合](ppt-template-designs.md) |
@@ -55,7 +55,7 @@
 
 ## 四、内部 / 兼容 CLI 子命令（向后兼容保留）
 
-日常制作优先使用主入口 5 动词（`discover` / `draft` / `measure` / `build` / `audit`）。以下底层与历史子命令仍在 `scripts/report_engine.py` 中完整保留，按需直调：
+日常制作优先使用主入口 6 动词（`route` / `discover` / `draft` / `measure` / `build` / `audit`）与 `page.blocks` 积木轨。以下底层与历史子命令仍在 `scripts/report_engine.py` 中完整保留，按需直调：
 
 - **资产与模板查询**：`ui-blocks`、`atoms`、`library`、`components`、`layouts`、`recipes`、`template-designs`、`chart-assets`、`grid-compose`、`compose`
 - **母版与原生回写**：`theme-extract`、`native-import`、`native-inspect`、`native-build`

@@ -51,9 +51,13 @@ VISUAL_TOPOLOGY_BLOCKS = frozenset({
     "budget_bridge", "hub_spoke", "input_platform_output", "template_design",
     "annotated_figure",
 })
-NON_CONTENT_INTENTS = frozenset({"cover", "toc", "chapter", "section", "ending", "closing", "divider"})
+NON_CONTENT_INTENTS = frozenset({"cover", "toc", "chapter", "section", "ending", "closing", "divider", "demo"})
 TABLE_ONLY_BLOCKS = frozenset({"evidence_table", "decision_matrix", "risk_mitigation_rows", "stage_table_with_rules"})
 HIGHLIGHT_TONES = frozenset({"focus", "recommend", "risk", "accent"})
+LEGACY_VISUAL_COMPONENTS = frozenset({"topology", "partition", "comparison", "evidence-map", "progress-ring"})
+ACCENT_TEXT_COLORS = frozenset({"secondary", "accent2", "#0077c8", "danger", "accent5", "#cb333b", "positive", "negative"})
+BODY_TEXT_ROLES = frozenset({"", "body", "compactBody"})
+TOP_CRUSHED_MAX_Y = 440.0
 
 # (category, pattern, advice). Patterns run on visible slide copy and on speaker notes.
 VOICE_RULES = (
@@ -141,11 +145,163 @@ def _is_visual_node(node) -> str | None:
         if clean in VISUAL_TOPOLOGY_BLOCKS:
             return f"ui.{clean}"
     el = node.get("element")
-    if isinstance(el, dict) and el.get("type") in {"canvas_svg", "chart"}:
-        return el.get("asset") or el.get("type")
+    if isinstance(el, dict):
+        if el.get("type") in {"canvas_svg", "chart"}:
+            return el.get("asset") or el.get("type")
+        if el.get("type") == "component" and el.get("component") in LEGACY_VISUAL_COMPONENTS:
+            return f"component.{el['component']}"
     if node.get("type") in {"canvas_svg", "chart"}:
         return node.get("asset") or node.get("type")
+    if node.get("type") == "component" and node.get("component") in LEGACY_VISUAL_COMPONENTS:
+        return f"component.{node['component']}"
     return None
+
+
+def _is_content_page(page: dict) -> bool:
+    intent = str(page.get("intent") or "").strip().lower()
+    if intent in NON_CONTENT_INTENTS:
+        return False
+    if not intent:
+        pid = re.sub(r"^(?:p?\d+[_-]*)", "", str(page.get("id") or "").strip().lower())
+        if pid in NON_CONTENT_INTENTS:
+            return False
+    return True
+
+
+def _raw_text_str(value) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return "".join(_raw_text_str(v) for v in value)
+    if isinstance(value, dict):
+        if isinstance(value.get("text"), str):
+            return value["text"]
+        if isinstance(value.get("parts"), list):
+            return _raw_text_str(value["parts"])
+    return ""
+
+
+def _audit_body_color_abuse(page: dict) -> tuple[int, int]:
+    """Return (accent_body_chars, total_body_chars) for manually authored raw text leaves."""
+    accent_chars = 0
+    total_chars = 0
+
+    def _walk_el(cur):
+        nonlocal accent_chars, total_chars
+        if isinstance(cur, dict):
+            if "block" in cur:
+                return
+            el = cur.get("element") if cur.get("type") == "leaf" else None
+            if isinstance(el, dict) and el.get("type") == "text":
+                role = str(el.get("role") or "")
+                if role in BODY_TEXT_ROLES:
+                    style = el.get("style") if isinstance(el.get("style"), dict) else {}
+                    base_clr = str(style.get("color") or "").strip().lower()
+                    runs = el.get("runs")
+                    if isinstance(runs, list):
+                        for run in runs:
+                            if not isinstance(run, dict):
+                                continue
+                            cnt = _count(_raw_text_str(run.get("text", "")))
+                            total_chars += cnt
+                            rclr = str(run.get("color") or base_clr).strip().lower()
+                            if rclr in ACCENT_TEXT_COLORS:
+                                accent_chars += cnt
+                    else:
+                        cnt = _count(_raw_text_str(el.get("text", "")))
+                        total_chars += cnt
+                        if base_clr in ACCENT_TEXT_COLORS:
+                            accent_chars += cnt
+                return
+            for val in cur.values():
+                if isinstance(val, (dict, list)):
+                    _walk_el(val)
+        elif isinstance(cur, list):
+            for it in cur:
+                _walk_el(it)
+
+    if isinstance(page.get("layout"), dict):
+        _walk_el(page["layout"])
+    return accent_chars, total_chars
+
+
+def _has_structured_layout_source(page: dict) -> bool:
+    if "blocks" in page:
+        return True
+    if any(k in page for k in ("wireframe_source", "grid_source", "template_design_source", "recipe_source", "template")):
+        return True
+    layout = page.get("layout")
+    if not isinstance(layout, dict):
+        return True
+    stack = [layout]
+    while stack:
+        cur = stack.pop()
+        if not isinstance(cur, dict):
+            continue
+        if cur.get("type") in {"ui_block", "split", "stack"} or ("block" in cur and cur.get("type") not in {"column", "row", "grid", "overlay", "leaf"}):
+            return True
+        el = cur.get("element")
+        if isinstance(el, dict) and el.get("type") in {"canvas_svg", "chart", "image"}:
+            return True
+        if isinstance(el, dict) and el.get("type") == "component" and el.get("component") == "table":
+            return True
+        stack.extend(cur.get("children") or [])
+    return False
+
+
+def inspect_layout_geometry(layout_pages: list[dict], *, author_pages: dict[str, dict] | None = None) -> dict:
+    """Detect top-crushed / floating-footer pages from solved layout node frames or diagnostics."""
+    by_page: dict[str, dict] = {}
+    crushed_pages: list[str] = []
+    author_map = author_pages or {}
+    for entry in layout_pages or []:
+        if not isinstance(entry, dict):
+            continue
+        pid = str(entry.get("page_id") or entry.get("id") or "")
+        if not pid:
+            continue
+        raw_page = author_map.get(pid, {"id": pid, "intent": entry.get("intent")})
+        is_content = _is_content_page(raw_page)
+        max_y = 0.0
+        nodes = (entry.get("layout") or {}).get("nodes") if isinstance(entry.get("layout"), dict) else None
+        if isinstance(nodes, list):
+            for nd in nodes:
+                if not isinstance(nd, dict) or nd.get("type") != "leaf":
+                    continue
+                fr = nd.get("frame")
+                if isinstance(fr, list) and len(fr) == 4:
+                    w, h = float(fr[2]), float(fr[3])
+                    if w >= 1200.0 and h >= 680.0:
+                        continue
+                    max_y = max(max_y, float(fr[1]) + h)
+        elif isinstance(entry.get("observations"), dict):
+            for tr in entry["observations"].get("text_regions") or []:
+                rect = tr.get("rectangle") if isinstance(tr, dict) else None
+                if isinstance(rect, list) and len(rect) == 4:
+                    max_y = max(max_y, float(rect[1]) + float(rect[3]))
+            for ar in (entry.get("occupancy") or {}).get("allocation_regions") or []:
+                rect = ar.get("rectangle") if isinstance(ar, dict) else None
+                if isinstance(rect, list) and len(rect) == 4:
+                    w, h = float(rect[2]), float(rect[3])
+                    if w >= 1200.0 and h >= 680.0:
+                        continue
+                    max_y = max(max_y, float(rect[1]) + h)
+        flags: list[dict] = []
+        if is_content and max_y > 0.0 and max_y < TOP_CRUSHED_MAX_Y:
+            blank_pct = round((720.0 - max_y) / 720.0 * 100.0, 1)
+            flags.append({
+                "category": "floating_footer_or_top_crushed",
+                "max_bottom_y_px": round(max_y, 1),
+                "bottom_blank_pct": blank_pct,
+                "summary": f"整页内容止于 y={round(max_y)}px/720px，下半屏 {blank_pct}% 空白且页脚悬空",
+                "advice": "改用 page.blocks（slide_header + 主图示积木 + source_footer 自动贴底），或在裸 layout 根节点设 justify='space-between' 避免上挤下空",
+            })
+            crushed_pages.append(pid)
+        by_page[pid] = {
+            "max_bottom_y_px": round(max_y, 1) if max_y > 0 else None,
+            "layout_flags": flags,
+        }
+    return {"by_page": by_page, "layout_crushed_pages": crushed_pages}
 
 
 def _count_visual_anchors(node) -> tuple[int, int, list[str]]:
@@ -306,8 +462,7 @@ def page_copy(page: dict, base: Path | None = None) -> dict:
     notes = page.get("notes")
     focus = page_focus_review(page)
     icon_cnt, micro_cnt, table_blocks = _count_visual_anchors(page)
-    intent = str(page.get("intent") or "").strip().lower()
-    is_content = intent not in NON_CONTENT_INTENTS
+    is_content = _is_content_page(page)
     primary_visual = (focus["visual_blocks"][0] if focus["visual_blocks"]
                       else (table_blocks[0] if table_blocks else None))
     v_flags: list[dict] = []
@@ -316,6 +471,27 @@ def page_copy(page: dict, base: Path | None = None) -> dict:
             "category": "text_wall_no_visual",
             "summary": f"正文页含 {total} 字但无任何逻辑拓扑、FT 图表、自定义 SVG 或微图形（去文本墙预警）",
             "advice": "先运行 `report_engine.py route --intent \"...\"` 把抽象文字转为对应拓扑/图表/ui.custom_svg，或配语义图标与 sparkline",
+        })
+        if not _has_structured_layout_source(page):
+            v_flags.append({
+                "category": "raw_layout_text_only",
+                "summary": "该页直接手写裸 layout 纯文本框而未走 page.blocks 积木轨，易导致版式死板、页脚悬空与色阶失控",
+                "advice": "用 `draft --init` 起步并采用 `page.blocks`（slide_header + 主图示积木 + source_footer）",
+            })
+    elif is_content and "blocks" not in page and any(v == "component.topology" for v in focus["visual_blocks"]):
+        v_flags.append({
+            "category": "legacy_primitive_topology",
+            "summary": "使用了旧版裸 component.topology（默认窄框易断字且无箭头），建议升级为弹性图示积木",
+            "advice": "改用 page.blocks 下的 ui.chevron_flow / ui.step_sequence / ui.gantt_roadmap / ui.swimlane_flow / ui.process_flow",
+        })
+    acc_chars, body_chars = _audit_body_color_abuse(page)
+    if body_chars >= 60 and (acc_chars / body_chars) >= 0.35:
+        v_flags.append({
+            "category": "accent_color_body_abuse",
+            "accent_chars": acc_chars,
+            "body_chars": body_chars,
+            "summary": f"正文 {acc_chars}/{body_chars} 字误用强调色（Classic 中 secondary=#0077C8 是亮蓝而非次要深灰，违反 10–15% 点缀底线）",
+            "advice": "正文保持黑色 text (#000000)，次要文字用 muted / textMuted (#505050)，强调蓝仅限 10–15% 核心重点",
         })
     return {
         "page_id": page.get("id"), "visible_chars": total, "svg_chars": svg_chars, "status": status,
@@ -330,18 +506,48 @@ def page_copy(page: dict, base: Path | None = None) -> dict:
     }
 
 
-def copy_budget(document: dict, base: Path | None = None) -> dict:
+def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[dict] | None = None) -> dict:
     raw_pages = [p for p in document.get("pages", []) if isinstance(p, dict)]
     pages = [page_copy(p, base) for p in raw_pages]
+    author_map = {str(p.get("id") or ""): p for p in raw_pages}
+
+    layout_crushed_pages: list[str] = []
+    if layout_pages:
+        geom = inspect_layout_geometry(layout_pages, author_pages=author_map)
+        layout_crushed_pages = geom["layout_crushed_pages"]
+        for p in pages:
+            info = geom["by_page"].get(str(p.get("page_id") or ""))
+            if info:
+                p["max_bottom_y_px"] = info["max_bottom_y_px"]
+                if info["layout_flags"]:
+                    p["visual_flags"].extend(info["layout_flags"])
 
     # Deck-level visual rhythm & anti-monotony review
     deck_visual_flags: list[dict] = []
     content_visuals: list[tuple[str, str]] = []
+    body_content_pages: list[str] = []
+    text_wall_pages: list[str] = []
     for raw_p, p in zip(raw_pages, pages):
-        intent = str(raw_p.get("intent") or "").strip().lower()
+        pid = str(p.get("page_id") or "?")
         pv = p.get("primary_visual")
-        if intent not in NON_CONTENT_INTENTS and pv:
-            content_visuals.append((str(p.get("page_id") or "?"), pv))
+        if _is_content_page(raw_p):
+            if p["visible_chars"] >= 90 or p["visual_count"] > 0 or p["micro_visual_count"] > 0 or pv:
+                body_content_pages.append(pid)
+            if any(f["category"] == "text_wall_no_visual" for f in p.get("visual_flags", [])):
+                text_wall_pages.append(pid)
+            if pv:
+                content_visuals.append((pid, pv))
+
+    if len(body_content_pages) >= 3 and (len(text_wall_pages) / len(body_content_pages)) >= 0.5:
+        pct = round(100 * len(text_wall_pages) / len(body_content_pages))
+        deck_visual_flags.append({
+            "category": "deck_pure_text_wall",
+            "text_wall_pages": text_wall_pages,
+            "content_slides": len(body_content_pages),
+            "ratio": round(len(text_wall_pages) / len(body_content_pages), 2),
+            "summary": f"整套 {len(body_content_pages)} 页正文中有 {len(text_wall_pages)} 页（{pct}%）为纯文字墙，缺少主图示、FT 图表或微图形",
+            "advice": "改用 page.blocks 积木轨，每页先运行 `report_engine.py route --intent \"...\" --used \"...\"` 匹配 29 弹性拓扑 / 68 FT 图表 / ui.custom_svg",
+        })
 
     for (pid1, v1), (pid2, v2) in zip(content_visuals, content_visuals[1:]):
         if v1 == v2:
@@ -358,7 +564,8 @@ def copy_budget(document: dict, base: Path | None = None) -> dict:
         counts: dict[str, int] = {}
         for _, v in content_visuals:
             counts[v] = counts.get(v, 0) + 1
-        variety_score = round(len(counts) / len(content_visuals), 2)
+        denom = len(content_visuals) + len(text_wall_pages)
+        variety_score = round(len(counts) / max(1, denom), 2)
         if len(content_visuals) >= 4:
             top_v, top_c = max(counts.items(), key=lambda kv: kv[1])
             if (top_c >= 3 and top_c / len(content_visuals) >= 0.5) or len(counts) <= 2:
@@ -370,11 +577,17 @@ def copy_budget(document: dict, base: Path | None = None) -> dict:
                     "summary": f"整套 {len(content_visuals)} 页正文仅使用 {len(counts)} 种视觉形态（{top_v} 重复 {top_c} 次），存在模板单调轮换",
                     "advice": "按各页核心逻辑关系用 `report_engine.py route --intent ... --used ...` 匹配专属拓扑、FT 68 图表或 ui.custom_svg",
                 })
+    elif len(body_content_pages) >= 3:
+        variety_score = 0.0
 
     over = [p["page_id"] for p in pages if p["status"] == "over"]
     flagged = [p["page_id"] for p in pages if p["voice_flags"] or p["notes_voice_flags"]]
     focus_flagged = [p["page_id"] for p in pages if p.get("focus_flags")]
     visual_flagged = [p["page_id"] for p in pages if p.get("visual_flags")]
+    accent_abuse = [
+        p["page_id"] for p in pages
+        if any(f["category"] == "accent_color_body_abuse" for f in p.get("visual_flags", []))
+    ]
     advice = []
     if over:
         advice.append("split the page or move the argument into a diagram block / canvas_svg with short labels")
@@ -382,18 +595,24 @@ def copy_budget(document: dict, base: Path | None = None) -> dict:
         advice.append("rewrite flagged terms in the written argumentative register (references/report-standard.md)")
     if focus_flagged:
         advice.append("rebalance visual focus: at most 1 focal + 1 context topology per slide, asymmetric ratios, <=2 highlighted nodes (references/diagram-logic-and-focus.md)")
+    if accent_abuse:
+        advice.append("fix body text color: Classic 'secondary' (#0077C8) is accent blue; use 'text' (#000000) or 'muted'/'textMuted' (#505050) for body copy")
+    if layout_crushed_pages:
+        advice.append("fix floating footer / top-crushed slides: use page.blocks (auto bottom-pinned source_footer) or justify='space-between'")
     if visual_flagged or deck_visual_flags:
-        advice.append("elevate visual intuition and variety: route each slide's logic via `report_engine.py route`, add semantic icons / micro-visuals, and avoid repeating the same template across slides")
+        advice.append("elevate visual intuition and variety: route each slide's logic via `report_engine.py route`, use page.blocks, add semantic icons / micro-visuals, and avoid repeating the same template across slides")
     return {
         "standard": "references/report-standard.md",
         "recommended_max": RECOMMENDED_MAX,
         "limit": LIMIT,
-        "scope": "visible slide copy excluding source footers; voice lint also covers speaker notes; focus & visual intuition review checks topology balance, text-wall slides and deck variety; advisory, never blocks build",
+        "scope": "visible slide copy excluding source footers; voice lint also covers speaker notes; focus, color & visual intuition review checks topology balance, pure-text decks, accent-blue body abuse, top-crushed layouts and deck variety",
         "pages": pages,
         "over_limit_pages": over,
         "voice_flagged_pages": flagged,
         "focus_flagged_pages": focus_flagged,
         "visual_flagged_pages": visual_flagged,
+        "accent_color_abuse_pages": accent_abuse,
+        "layout_crushed_pages": layout_crushed_pages,
         "deck_visual_flags": deck_visual_flags,
         "visual_variety_score": variety_score,
         "advice": advice or None,

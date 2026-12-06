@@ -285,7 +285,8 @@ def parser():
     build.add_argument("--tokens", type=Path)
     build.add_argument("--pptx", type=Path)
     build.add_argument("--render-pngs", action="store_true", help="Render each SVG slide to PNG under <output>/validation/previews")
-    build.add_argument("--for-audience", action="store_true", help="Build a business report; reject analysis-only editions")
+    build.add_argument("--for-audience", action="store_true", help="Build a business report; reject analysis-only editions and pure-text-wall / accent-color-abuse decks")
+    build.add_argument("--allow-text-wall", action="store_true", help="Explicitly waive the --for-audience pure-text-wall / body-color guardrail (only when user locked pure text)")
     build.add_argument("--geometry-policy", choices=("computed", "legacy-replay"), default="computed")
     patch = commands.choices["patch"]
     patch.add_argument("--patch", required=True, type=Path)
@@ -367,28 +368,49 @@ def parser():
 
 
 def _render_slide_pngs(project: Path):
-    """Best-effort Playwright SVG->PNG rendering into validation/previews/."""
+    """Best-effort SVG->PNG rendering (Playwright preferred, automatic cairosvg fallback) into validation/previews/."""
     svgs = sorted((project / "svg_output").glob("*.svg"))
     preview_dir = project / "validation" / "previews"
     preview_dir.mkdir(parents=True, exist_ok=True)
     rendered = []
+    pw_err = None
     try:
         from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page(viewport={"width": 1280, "height": 720})
+                for idx, svg in enumerate(svgs, 1):
+                    html = f'<!doctype html><html><body style="margin:0;width:1280px;height:720px;overflow:hidden">{svg.read_text(encoding="utf-8")}</body></html>'
+                    page.set_content(html, wait_until="load")
+                    dst = preview_dir / f"slide-{idx:02d}.png"
+                    page.screenshot(path=str(dst))
+                    rendered.append(str(dst))
+            finally:
+                browser.close()
+        return {"status": "ok", "renderer": "playwright", "dir": str(preview_dir), "files": rendered}
     except Exception as exc:
-        return {"status": "unavailable", "reason": str(exc), "dir": str(preview_dir), "files": []}
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch()
-        try:
-            page = browser.new_page(viewport={"width": 1280, "height": 720})
-            for idx, svg in enumerate(svgs, 1):
-                html = f'<!doctype html><html><body style="margin:0;width:1280px;height:720px;overflow:hidden">{svg.read_text(encoding="utf-8")}</body></html>'
-                page.set_content(html, wait_until="load")
-                dst = preview_dir / f"slide-{idx:02d}.png"
-                page.screenshot(path=str(dst))
-                rendered.append(str(dst))
-        finally:
-            browser.close()
-    return {"status": "ok", "dir": str(preview_dir), "files": rendered}
+        pw_err = str(exc)
+        rendered = []
+    try:
+        import cairosvg
+        for idx, svg in enumerate(svgs, 1):
+            dst = preview_dir / f"slide-{idx:02d}.png"
+            cairosvg.svg2png(
+                bytestring=svg.read_bytes(),
+                write_to=str(dst),
+                output_width=1280,
+                output_height=720,
+            )
+            rendered.append(str(dst))
+        return {"status": "ok", "renderer": "cairosvg", "fallback_reason": pw_err, "dir": str(preview_dir), "files": rendered}
+    except Exception as cairo_exc:
+        return {
+            "status": "unavailable",
+            "reason": f"playwright failed ({pw_err}); cairosvg fallback failed ({cairo_exc})",
+            "dir": str(preview_dir),
+            "files": [],
+        }
 
 
 def _import_audit_checklist():
@@ -406,6 +428,28 @@ def build_author(source, args, *, asset_root=None):
         target = external_target(args.pptx)
         if target.exists():
             raise ValueError("PPTX output already exists")
+    authored_pre = read_json(source) if isinstance(source, (str, Path)) else source
+    pre_base = Path(asset_root).resolve() if asset_root else (Path(source).resolve().parent if isinstance(source, (str, Path)) else None)
+    if getattr(args, "for_audience", False) and not getattr(args, "allow_text_wall", False):
+        if isinstance(authored_pre, dict) and isinstance(authored_pre.get("pages"), list):
+            from presentation_copy_budget import copy_budget
+            pre_review = copy_budget(authored_pre, pre_base)
+            pure_wall = [f for f in pre_review.get("deck_visual_flags", []) if f.get("category") == "deck_pure_text_wall"]
+            accent_abuse = pre_review.get("accent_color_abuse_pages", [])
+            blockers = []
+            if pure_wall:
+                blockers.append(
+                    f"pure-text-wall deck rejected: {pure_wall[0]['summary']}. "
+                    f"Switch pages {pure_wall[0]['text_wall_pages']} to page.blocks and run `report_engine.py route --intent \"...\" --used \"...\"` "
+                    f"to add topologies/FT charts/custom_svg (or pass --allow-text-wall ONLY if pure text was explicitly locked by user)"
+                )
+            if accent_abuse:
+                blockers.append(
+                    f"accent-color body text abuse on pages {accent_abuse}: in Classic palette 'secondary' (#0077C8) is bright accent blue, not gray; "
+                    f"use 'text' (#000000) or 'muted'/'textMuted' (#505050) for body copy, or use page.blocks"
+                )
+            if blockers:
+                raise ValueError("; ".join(blockers))
     import presentation_compiler as compiler
     import ppt_runtime
     receipt = compiler.build_project(source, args.output, template_root=args.template,
@@ -443,15 +487,18 @@ def build_author(source, args, *, asset_root=None):
     copy_review = None
     try:
         from presentation_copy_budget import copy_budget
-        authored = read_json(source) if isinstance(source, (str, Path)) else source
+        authored = authored_pre
         if isinstance(authored, dict) and isinstance(authored.get("pages"), list):
-            base = Path(asset_root).resolve() if asset_root else (Path(source).resolve().parent if isinstance(source, (str, Path)) else None)
-            copy_review = copy_budget(authored, base)
+            diag_path = project / "content-diagnostics.json"
+            diag_pages = read_json(diag_path).get("pages", []) if diag_path.is_file() else None
+            copy_review = copy_budget(authored, pre_base, layout_pages=diag_pages)
             result["copy_budget"] = {"standard": copy_review["standard"],
                                      "over_limit_pages": copy_review["over_limit_pages"],
                                      "voice_flagged_pages": copy_review["voice_flagged_pages"],
                                      "focus_flagged_pages": copy_review["focus_flagged_pages"],
                                      "visual_flagged_pages": copy_review["visual_flagged_pages"],
+                                     "accent_color_abuse_pages": copy_review["accent_color_abuse_pages"],
+                                     "layout_crushed_pages": copy_review["layout_crushed_pages"],
                                      "deck_visual_flags": copy_review["deck_visual_flags"],
                                      "visual_variety_score": copy_review["visual_variety_score"],
                                      "advice": copy_review["advice"]}
@@ -767,9 +814,14 @@ def execute(args):
                 "logic_author": "logic-author --run DIR --model SELECTOR [--model SELECTOR ...] --edition EDITION --output NEW_AUTHOR",
                 "report_author": "report-author --run DIR --model SELECTOR [--model SELECTOR ...] --input AUDIENCE_DRAFT --output NEW_AUTHOR",
                 "checkpoint": "checkpoint --pptx FILE [--build-dir DIR] [--author FILE] [--run DIR] [--controller FILE] [--audit-return FILE] [--page ID] [--node ID] [--review pagination|content]",
-                "new_author": {"start": "atoms", "node": "atoms ID", "layout_contract": "layouts [name]",
+                "new_author": {"primary_front_door": ["route", "discover", "draft --init", "measure", "build --for-audience --render-pngs", "audit"],
+                               "preferred_page_format": "page.blocks (45 ui.* blocks, 29 elastic topologies, 68 FT charts via ui.ft_chart, 74 semantic icons, ui.custom_svg, split+stack, automatic bottom-pinned source_footer)",
+                               "start": "draft --init --output author.json",
+                               "route_visuals": "route --intent '<slide argument>' --used '<earlier blocks>'",
+                               "legacy_low_level": "atoms (only for custom engine extensions or legacy compatibility; do NOT hand-author raw text-only layout grids for audience decks)",
+                               "layout_contract": "layouts [name]",
                                "bd_handoff": "Use report-author to bind selected models to your own audience draft. Use logic-author when the requested artifact is a diagram of the analysis.",
-                               "compile": "build --for-audience --input author.json --geometry-policy computed --output built --pptx report.pptx"},
+                               "compile": "build --for-audience --input author.json --geometry-policy computed --output built --pptx report.pptx --render-pngs"},
                 "storybook": {"export": "storybook-export --catalog CATALOG --output NEW_SITE",
                     "native_discovery": "catalog [ID] [--catalog ADDITIONAL_CATALOG] [--kind page|group|atom]",
                     "native_import": "catalog-import --sources SOURCES_JSON --output NEW_CATALOG",
@@ -777,7 +829,7 @@ def execute(args):
                     "chart_discovery": "chart-assets [ID] [--category TYPE] [--executable true]",
                     "palette_discovery": "palettes [ID]; author brief.palette_id or chart request palette_id",
                     "chart_build": "chart-build --request REQUEST_JSON --output NEW_PROJECT [--pptx NEW_PPTX]",
-                    "new_author_rule": "For new pages, use atoms [ID] and layouts [name]. The author chooses content, visual relationships and grouping; build computes their page geometry.",
+                    "new_author_rule": "For new audience decks, author via `route` + `draft --init` + `page.blocks` (45 ui.* blocks / 29 elastic topologies / 68 FT charts / ui.custom_svg). Low-level `atoms` and raw `layout` trees are retained only for custom layout extensions.",
                     "offline_browser": "search, source-region/engine previews, parameter requests; generation via normal CLI"},
                 "native_roundtrip": {
                     "import": "native-import --input SOURCE_PPTX --output NEW_PROJECT [--slides 4]",
@@ -1045,13 +1097,20 @@ def execute(args):
             geometry_policy=args.geometry_policy,
         )
         if isinstance(result, dict):
-            budget = copy_budget(read_json(args.input), (args.assets or args.input.parent).resolve())
+            budget = copy_budget(
+                read_json(args.input),
+                (args.assets or args.input.parent).resolve(),
+                layout_pages=result.get("pages"),
+            )
             if args.page:
-                budget["pages"] = [p for p in budget["pages"] if p["page_id"] in set(args.page)]
-                budget["over_limit_pages"] = [p for p in budget["over_limit_pages"] if p in set(args.page)]
-                budget["voice_flagged_pages"] = [p for p in budget["voice_flagged_pages"] if p in set(args.page)]
-                budget["focus_flagged_pages"] = [p for p in budget["focus_flagged_pages"] if p in set(args.page)]
-                budget["visual_flagged_pages"] = [p for p in budget["visual_flagged_pages"] if p in set(args.page)]
+                selected = set(args.page)
+                budget["pages"] = [p for p in budget["pages"] if p["page_id"] in selected]
+                budget["over_limit_pages"] = [p for p in budget["over_limit_pages"] if p in selected]
+                budget["voice_flagged_pages"] = [p for p in budget["voice_flagged_pages"] if p in selected]
+                budget["focus_flagged_pages"] = [p for p in budget["focus_flagged_pages"] if p in selected]
+                budget["visual_flagged_pages"] = [p for p in budget["visual_flagged_pages"] if p in selected]
+                budget["accent_color_abuse_pages"] = [p for p in budget["accent_color_abuse_pages"] if p in selected]
+                budget["layout_crushed_pages"] = [p for p in budget["layout_crushed_pages"] if p in selected]
             result["copy_budget"] = budget
         return result
     if args.command == "refresh":

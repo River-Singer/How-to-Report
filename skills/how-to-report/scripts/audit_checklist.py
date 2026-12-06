@@ -19,7 +19,7 @@ CORE_OBJECTIVES = (
     ("A2_audience", "听众适配：是否以在场汇报人视角面向约定听众，匹配其权责、背景与阅读/口播方式"),
     ("A3_narrative_voice", "叙事与文体：书面议论体（论点-论据-论证-下一步）、隐性第一人称无“我/您”、无对话腔与口头俗语、无套话与政论腔、单页文字精简"),
     ("A4_argument_facts", "论证与事实口径：主张有依据、数字/分母/单位/归属/未知边界 100% 忠实于原资料"),
-    ("A5_visual_craft", "视觉与版式实查：真看每页渲染 PNG，核黑灰白主色+点缀色克制、主次焦点明确（双拓扑不均分、非重点退居灰阶）、无遮挡/溢出/截断"),
+    ("A5_visual_craft", "视觉与版式实查：真看每页渲染 PNG，核去文本墙与主图示直观表达、黑灰白主色+点缀色克制（禁正文误用强调蓝）、页脚贴底无半屏悬空、主次焦点明确（双拓扑不均分、非重点退居灰阶）、无遮挡/溢出/截断"),
 )
 A8_ID = "A8_cognitive_translation"
 A8_DESC = "认知转换保真（图表/图示/类比/简化模型）：逐页核验 preserved / simplified / omitted，存在关键失真即阻断"
@@ -107,14 +107,68 @@ def _copy_entry(review_pages, pid):
     if not page:
         return None
     strip = lambda flags: [{"category": f["category"], "term": f["term"], "count": f["count"]} for f in flags]
-    return {
+    entry = {
         "visible_chars": page["visible_chars"],
         "copy_level": page["status"],
         "voice_flags": strip(page.get("voice_flags", [])),
         "notes_voice_flags": strip(page.get("notes_voice_flags", [])),
         "visual_count": page.get("visual_count", 0),
+        "icon_count": page.get("icon_count", 0),
+        "micro_visual_count": page.get("micro_visual_count", 0),
         "focus_flags": [{"category": f["category"], "summary": f["summary"]} for f in page.get("focus_flags", [])],
+        "visual_flags": [{"category": f["category"], "summary": f["summary"]} for f in page.get("visual_flags", [])],
     }
+    if page.get("max_bottom_y_px") is not None:
+        entry["max_bottom_y_px"] = page["max_bottom_y_px"]
+    return entry
+
+
+def _auto_compute_copy_review(author: dict, author_dir: Path, diag_pages: list[dict]) -> dict | None:
+    """Compute copy_budget automatically when build_audit_checklist is invoked standalone."""
+    if not isinstance(author, dict) or not isinstance(author.get("pages"), list):
+        return None
+    here = Path(__file__).resolve().parent
+    candidates = [here, here.parents[1] / "how-to-report" / "scripts"]
+    for cand in candidates:
+        if (cand / "presentation_copy_budget.py").is_file() and str(cand) not in sys.path:
+            sys.path.insert(0, str(cand))
+    try:
+        from presentation_copy_budget import copy_budget
+        return copy_budget(author, author_dir, layout_pages=diag_pages)
+    except Exception:
+        return None
+
+
+def _diag_crushed_pages(diag_pages: list[dict], author_pages: dict[str, dict]) -> list[str]:
+    """Dependency-free fallback to detect top-crushed / floating-footer content slides from content-diagnostics.json."""
+    non_content = {"cover", "toc", "chapter", "section", "ending", "closing", "divider", "demo"}
+    crushed = []
+    for entry in diag_pages or []:
+        if not isinstance(entry, dict):
+            continue
+        pid = str(entry.get("page_id") or "")
+        if not pid:
+            continue
+        raw = author_pages.get(pid, {})
+        intent = str(raw.get("intent") or entry.get("intent") or "").strip().lower()
+        if intent in non_content:
+            continue
+        if not intent and pid.lower().lstrip("p0123456789_-") in non_content:
+            continue
+        max_y = 0.0
+        for tr in (entry.get("observations") or {}).get("text_regions") or []:
+            rect = tr.get("rectangle") if isinstance(tr, dict) else None
+            if isinstance(rect, list) and len(rect) == 4:
+                max_y = max(max_y, float(rect[1]) + float(rect[3]))
+        for ar in (entry.get("occupancy") or {}).get("allocation_regions") or []:
+            rect = ar.get("rectangle") if isinstance(ar, dict) else None
+            if isinstance(rect, list) and len(rect) == 4:
+                if float(rect[2]) >= 1200.0 and float(rect[3]) >= 680.0:
+                    continue
+                max_y = max(max_y, float(rect[1]) + float(rect[3]))
+        if 0.0 < max_y < 440.0:
+            crushed.append(pid)
+    return crushed
 
 
 def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_review=None) -> dict:
@@ -131,7 +185,12 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
     diag_by_page = {p.get("page_id"): p for p in diag.get("pages", []) if isinstance(p, dict)}
     author_pages = {p.get("id"): p for p in author.get("pages", []) if isinstance(p, dict)}
 
-    prev_root = Path(preview_dir).resolve() if preview_dir else (root / "previews")
+    if copy_review is None and author:
+        copy_review = _auto_compute_copy_review(author, author_path.parent, diag.get("pages", []))
+
+    prev_root = Path(preview_dir).resolve() if preview_dir else (root / "validation" / "previews")
+    if not prev_root.is_dir():
+        prev_root = root / "previews"
     review_pages = {p.get("page_id"): p for p in (copy_review or {}).get("pages", []) if isinstance(p, dict)}
     pages_out = []
     a8_pages = []
@@ -196,6 +255,20 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         checklist["copy_over_limit_pages"] = list(copy_review.get("over_limit_pages", []))
         checklist["voice_flagged_pages"] = list(copy_review.get("voice_flagged_pages", []))
         checklist["focus_flagged_pages"] = list(copy_review.get("focus_flagged_pages", []))
+        checklist["visual_flagged_pages"] = list(copy_review.get("visual_flagged_pages", []))
+        checklist["accent_color_abuse_pages"] = list(copy_review.get("accent_color_abuse_pages", []))
+        checklist["layout_crushed_pages"] = list(copy_review.get("layout_crushed_pages", []))
+        checklist["deck_visual_flags"] = [
+            {"category": f["category"], "summary": f["summary"]}
+            for f in copy_review.get("deck_visual_flags", [])
+            if isinstance(f, dict) and "category" in f
+        ]
+        if copy_review.get("visual_variety_score") is not None:
+            checklist["visual_variety_ratio"] = copy_review["visual_variety_score"]
+    else:
+        crushed = _diag_crushed_pages(diag.get("pages", []), author_pages)
+        if crushed:
+            checklist["layout_crushed_pages"] = crushed
     return validate_audit_checklist(checklist)
 
 
@@ -344,7 +417,32 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
             raise AuditValidationError(f"additional_checks[{idx}] requires string id")
         _scan_findings(f"additional:{chk['id']}", chk.get("findings", []))
 
-    if unresolved_p0 or a8_distortions or failed_core or unviewed:
+    # 5. Cross-check severe machine-observed visual blockers recorded in checklist so A5 cannot rubber-stamp pass
+    objective_visual_blockers = []
+    deck_vflags = checklist.get("deck_visual_flags", [])
+    if isinstance(deck_vflags, list):
+        for df in deck_vflags:
+            if isinstance(df, dict) and df.get("category") == "deck_pure_text_wall":
+                objective_visual_blockers.append({
+                    "category": "deck_pure_text_wall",
+                    "summary": df.get("summary", "deck is predominantly pure text walls without visual diagrams"),
+                })
+    accent_abuse_pages = checklist.get("accent_color_abuse_pages", [])
+    if isinstance(accent_abuse_pages, list) and accent_abuse_pages:
+        objective_visual_blockers.append({
+            "category": "accent_color_body_abuse",
+            "pages": accent_abuse_pages,
+            "summary": f"body copy painted in accent blue/danger on pages {accent_abuse_pages}",
+        })
+    crushed_pages = checklist.get("layout_crushed_pages", [])
+    if isinstance(crushed_pages, list) and len(crushed_pages) >= 3 and len(crushed_pages) >= len(expected_pages) * 0.45:
+        objective_visual_blockers.append({
+            "category": "floating_footer_or_top_crushed",
+            "pages": crushed_pages,
+            "summary": f"{len(crushed_pages)}/{len(expected_pages)} pages top-crushed with floating footer and empty lower half",
+        })
+
+    if unresolved_p0 or a8_distortions or failed_core or unviewed or objective_visual_blockers:
         computed_gate = "blocked"
     elif unresolved_p1 or conditional_core:
         computed_gate = "conditional"
@@ -375,6 +473,7 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
         "unresolved_p1": unresolved_p1,
         "unresolved_p2": unresolved_p2,
         "a8_critical_distortions": a8_distortions,
+        "objective_visual_blockers": objective_visual_blockers,
         "additional_checks_count": len(additional),
     }
 

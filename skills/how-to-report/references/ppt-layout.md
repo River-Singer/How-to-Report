@@ -1,4 +1,6 @@
-# PPT计算排版与拓扑
+# PPT计算排版与底层布局合同
+
+> **新稿优先走 `page.blocks` 积木轨（见 [SKILL.md](../SKILL.md#制作-pptx) 与 [积木手册](ppt-storybook.md)）**：先 `route` 选主视觉、再用 `draft --init` 组织 `slide_header` + 29 弹性拓扑 / 68 FT 图表 / `ui.custom_svg` + `source_footer`（自动页脚贴底与黑灰白主色）。本文件记录底层 `kind=layout` 求解器合同，供引擎扩展、定制容器与历史兼容使用；**严禁用手写裸 `column`/`grid` 纯文本框替代主图示**。
 
 先完成页面的业务问题、证据与关系，再选择布局。`kind=layout`保留作者布局树，每次正常build按当前facts、profile和文字重新计算空间。AI填写容器、顺序、间距、尺寸约束及内容，叶元素不用填写frame。既有scene及template继续使用自己的合同。[作者工程](ppt-engine.md)、[组件系统](ppt-component-system.md)
 
@@ -43,7 +45,7 @@ python <Skill>/scripts/report_engine.py build --input <author.json> --output <ne
 
 ### 全稿的字阶、颜色与间距
 
-绑定 `report-14pt` 时，微软雅黑的主标题 `title` 为 22.4 pt、小标题 `heading` 为 16.8 pt、正文 `body` 为 14 pt、来源 `caption` 为 9 pt。正文颜色 `text` 为黑色 `#000000`，次要文字 `textMuted` 为深灰 `#505050`。Classic 的 `primary` 为深蓝灰 `#333F48`，`secondary` 为蓝色 `#0077C8`。相同业务含义跨页沿用其颜色，关键文字可用字重强调。[文字 profile](../assets/design-profiles/report-14pt.json) · [Classic 色卡](../assets/design-system/palettes.json)
+绑定 `report-14pt` 时，微软雅黑的主标题 `title` 为 22.4 pt、小标题 `heading` 为 16.8 pt、正文 `body` 为 14 pt、来源 `caption` 为 9 pt。正文颜色 `text` 为黑色 `#000000`，次要文字 `muted` / `textMuted` 为深灰 `#505050`。Classic 的 `primary` 为深蓝灰 `#333F48`，**`secondary` 为高饱和强调蓝 `#0077C8`（切勿把正文段落写成 `color: "secondary"`，次要灰文字必须用 `muted` / `textMuted`！）**。裸写 `layout` 含页脚时必须在根 `column` 设 `justify: "space-between"`，避免页脚悬空在半屏。相同业务含义跨页沿用其颜色，关键文字可用字重强调。[文字 profile](../assets/design-profiles/report-14pt.json) · [Classic 色卡](../assets/design-system/palettes.json)
 
 该 profile 的 `spacing.xs/sm/md/lg/xl` 依次是 8、12、16、24、32 SVG px。给容器的 `gap` 或 `padding` 填对应数值，例如同组条目留 8 px，相邻两组留 24 px。沿实际阅读任务选择层次，用当前容器宽度测量换行和所需高度。表格与图表另沿各自组件的可读字号及内边距。[表格测排](ppt-tables.md) · [图表使用](ppt-chart-usage.md)
 
@@ -114,7 +116,9 @@ python scripts/report_engine.py build --input author.json --output build --geome
 
 预检通过只说明这次已执行的几何/文字检查通过，不代表全稿内容正确、完成 PowerPoint 成图验收或自动分页。最终交付仍走正常 computed build 与目标软件复核。
 
-## 计算拓扑
+## 底层计算拓扑（旧兼容原语；新稿请用 29 种弹性 `ui.*` 图示）
+
+> **注意**：日常汇报的阶段推进、流程图、甘特、架构、组织图、思维导图等请直接使用 `page.blocks` 下的 29 种弹性 `ui.*` 积木（如 `ui.chevron_flow`、`ui.step_sequence`、`ui.gantt_roadmap`、`ui.swimlane_flow`、`ui.process_flow`），避免使用本节旧版 `component: "topology"`（其默认 `node_width ≤ 160px` 且 `arrow: False`，中文阶段卡易断字且无箭头）。
 
 使用`type: "component", component: "topology"`，在scene中声明frame，或放进layout叶让求解器提供frame。`layout`选择tree、layered、radial、cycle或arch，nodes和edges保存参数化节点及关系。拓扑根据文字及可用空间计算原生形状、标签和同group连接器，继承当前tokens。树核父子关系，layered计算有向层级，radial/cycle按圆周分配，arch按椭圆弧计算。
 

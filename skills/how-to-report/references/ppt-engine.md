@@ -10,7 +10,7 @@
 
 需要独立复核时，将要查的业务问题和对应位置随生成侧计划冻结。协调者先收回只看交付正文的初读，再把计划和原资料交给审查方；修订后保留上一版未决及审查者补项，逐项复看。独立读者能否得到正确判断，由实际审查和使用证据回答。[审查交接与新版复验](audit-handoff.md)
 
-新稿用 `atoms` 发现独立的文字、表格、图表、形状、图片和布局容器。制作 AI 为每页自由组织 `kind: layout` 树，沿 `build --geometry-policy computed` 构建。需要专用图表时查 `chart-assets`。需要沿用原有整页或重放既有工程时，另有下述模板、组合和 scene 的接口。[原子组件及计算排版](ppt-layout.md) · [既有资产与预览](ppt-storybook.md)
+新稿默认走 **`route` → `discover` → `draft --init` → `page.blocks`**（45 个中层 `ui.*` 积木、29 弹性拓扑、68 种 FT 图表 `ui.ft_chart`、74 语义图标、手画 `ui.custom_svg` 与 `split`+`stack` 组合，引擎自动完成页脚贴底与黑灰白克制），沿 `build --for-audience --geometry-policy computed --render-pngs` 构建。底层 `atoms` 与手写裸 `kind: layout` 树仅保留给自定义布局扩展或历史兼容，**不得用来堆砌纯文本框替代主图示**。[主次焦点与选型](diagram-logic-and-focus.md) · [积木与 Storybook](ppt-storybook.md) · [底层布局合同](ppt-layout.md)
 
 模板设计使用`designs`发现、`design-compose`生成正常作者工程；可执行模块使用`design-block`生成可混合进父栅格的layout子树。源锚点派生的`--output-template`及后续全局`--template`、内容变更重算和来源计数见[模板派生设计](ppt-template-designs.md)。
 
@@ -31,15 +31,14 @@ AI 通过 `library` 查询对象、局部组件、完整模板及推荐组合；
 
 ## 制作顺序
 
-先沿[生成主线](reporting-method.md)确定页面任务和证据。从 `atoms` 的最小作者工程出发，编辑每页的组件与父容器，构建并查看实际成图。图表或独立图片的专业合同按需查询。
+先沿[生成主线](reporting-method.md)确定页面任务和证据。每页先运行 `route` 匹配主视觉与弹性变式，用 `draft --init` 起草 `page.blocks` 作者工程，过 `measure` 核溢出、`canvas_svg` ≥9pt 与 `copy_budget`（去文本墙、正文色阶与页脚贴底），再 `build --for-audience --render-pngs` 出图并过独立 `audit`。底层 `atoms` 仅在扩展自定义布局容器时使用。
 
 ```text
-python <Skill>/scripts/report_engine.py capabilities
-python <Skill>/scripts/report_engine.py atoms
-python <Skill>/scripts/report_engine.py atoms rich-text
-python <Skill>/scripts/report_engine.py validate --input <author.json>
-python <Skill>/scripts/report_engine.py facts --input <author.json>
-python <Skill>/scripts/report_engine.py build --input <author.json> --geometry-policy computed --output <new-project> --pptx <new.pptx>
+python <Skill>/scripts/report_engine.py route --intent "<本页核心逻辑>" --used "<前页积木>"
+python <Skill>/scripts/report_engine.py discover --icons
+python <Skill>/scripts/report_engine.py draft --init --output <author.json>
+python <Skill>/scripts/report_engine.py measure --input <author.json>
+python <Skill>/scripts/report_engine.py build --for-audience --input <author.json> --geometry-policy computed --output <new-project> --pptx <new.pptx> --render-pngs
 ```
 
 资产查询按已登记元数据匹配，候选详情和原型用于确认关系、容量和来源。真实内容进入候选后再测量和查看目标页面。制作技术与检查边界沿[PPT制作](ppt-production.md)，图种、数据条件、FT九类图样及可复制调用见[图表使用场景手册](ppt-chart-usage.md)。

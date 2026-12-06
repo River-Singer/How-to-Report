@@ -2,7 +2,7 @@
 
 完整新稿、实质改页任务、合页/拆页/改序、替换表达方式或重组素材时，在参数绑定和批量成图前执行。本方法是现有C到PPT制作的交接步骤，复用当前brief、页面安排或作者工程；不另建一套内容规划，不机械产出三套方案，也不增加用户确认门槛。沿有效自主授权作出选择，只有超出授权的实质决定才交回协调者。
 
-内容路线给出主张、依据和前后承接。制作 AI 从最能解释本页关系的对象开始，在普通布局树里组织独立可编辑的文字、表格、图表、形状与局部插图。引擎按真实内容测排。可比较既有设计的读序和空间安排，直接取本页需要的部分。[组件与容器](ppt-layout.md)
+内容路线给出主张、依据和前后承接。制作 AI 先用 `report_engine.py route --intent "..." --used "..."` 把每页核心逻辑映射到最直观的主图示（29 弹性拓扑 / 68 FT 图表 / `ui.custom_svg`），并在 `page.blocks` 中配齐页眉、主视觉与自动贴底页脚，避免退化成纯文本栏。引擎按真实内容测排。[主次焦点与选型](diagram-logic-and-focus.md) · [积木与 Storybook](ppt-storybook.md)
 
 制作接手的是同一场汇报。把题签、图表标题、行动区和口播连起来读，确认发言主体、听众、业务时点与上游一致。原表单面向谁填写，与会者拿它判断什么，可能是两回事。应把后者变成这一页的主张，前者保留为说明依据。[听众表达](audience-copy.md)
 
@@ -59,19 +59,18 @@
 
 未解决的分析、关系或不支持输入阻止相应页进入正式成图；独立成立的页可继续。授权草稿和缺图占位按已知边界交付，不把待补标成设计完成。可以开始成图只表示所选方案有依据、有实际入口且初步容量可行；好看、叙事成立、实际PowerPoint可读仍由最终审核确认。纯颜色或错字修改保留未受影响的设计判断，字数/字体改变影响容量时只重测相关部分。
 
-## 既有可执行示例：只表达先后的紧凑顺序带
+## 阶段与时间线的现代积木首选（替代旧版裸 `component.topology`）
 
-这是保留的合成顺序关系样例，不含真实业务结论，也不作为当前时间／进度页的默认选择；需要真实日期比例先使用上文甘特／里程碑合同。[作者工程](../assets/design-system/examples/design-preflight-timeline.json)保留了一个简短设计说明，正文为四个日期与事件。正常调用：
+表达四阶段推进、里程碑死线或跨月排期时，**新稿直接使用 `page.blocks` 下的专用弹性图示积木**（不再退回旧版 `component.topology` `layered` 裸方框）：
+- **端到端阶段递进（含时间跨度与阶段动作）**：`ui.chevron_flow`（2–8 阶段咬合大箭头）或 `ui.step_sequence`（2–10 步编号步序 + 责任/时限闸门）。
+- **精确日历跨度与基线延期**：`ui.gantt_roadmap`（2–18 任务双层日历甘特）或 `ui.workstream_roadmap`（多条线季度/阶段路线图）。
+- **单点截止死线与下一步安排**：`ui.interval_timeline`（按真实天数比例拉距，宽栏横排、窄辅栏自动竖排）。
 
 ```text
-python <Skill>/scripts/report_engine.py library --query timeline --executable true
-python <Skill>/scripts/report_engine.py library template.timeline/horizontal-4
-python <Skill>/scripts/report_engine.py library component.topology
-python <Skill>/scripts/report_engine.py components topology
-python <Skill>/scripts/report_engine.py validate --input <Skill>/assets/design-system/examples/design-preflight-timeline.json
-python <Skill>/scripts/report_engine.py build --input <Skill>/assets/design-system/examples/design-preflight-timeline.json --output <new-project> --geometry-policy computed
+python <Skill>/scripts/report_engine.py route --intent "四阶段推进计划与三个关键截止节点"
+python <Skill>/scripts/report_engine.py discover ui.chevron_flow
+python <Skill>/scripts/report_engine.py discover ui.gantt_roadmap
+python <Skill>/scripts/report_engine.py discover ui.interval_timeline
 ```
 
-选型过程：真实四点整页模板是`template.timeline/horizontal-4`，但它不是局部紧凑variant；`vertical-3`容量为三点，不可偷删第四事件。`chart.vertical-timeline`当前输入要求start/end/value，不能给只有日期事件的材料编造持续时间或数量。示例改用已注册`component.topology`的layered右向线性链，明确三条边仅表示时间先后，关闭箭头，保留全部日期事件。节点及原生连线由引擎计算，等距不代表时长；这是同一组件的参数实例，不宣称新增了timeline组件或compact variant。
-
-外层column按标题→顺序带→必要范围说明阅读，顺序带预算112px、节点宽度220px、统一body角色；这些是可重算约束，不是最终坐标。实际长标签需重测，不能把样例容量直接套成所有事件都能放下。若必须让日期与事件使用不同字阶、在节点下展开长说明或按真实日期间隔定位，先查可用完整模板或另行实现受测试的专用组件，不在此示例接口上谎称已支持。导出后仍核日期对应、节点顺序、文字和连接线。
+历史回归兼容样例 [design-preflight-timeline.json](../assets/design-system/examples/design-preflight-timeline.json) 仅作为底层 `component.topology` 的接口测试样本保留，不作为日常汇报时间/阶段页的推荐做法。

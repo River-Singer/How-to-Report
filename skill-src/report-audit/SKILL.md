@@ -23,7 +23,7 @@ description: 独立审查汇报方案、成稿与PPT是否回答本次问题，�
 
 审阅 HTR 计算成稿（含 `<built>/validation/audit-checklist.json`）时，严格采用轻量双文件结构，**不建五阶段快照，不凑 13 项官僚目标**：
 1. **读入 `audit-checklist.json`**：确认作者未预填 pass/fail，核对全部页面覆盖列表及触发 `A8` 的页面（含图表、`canvas_svg`、拓扑或架构图）。
-2. **盲读正文 + 真看渲染 PNG**：先在干净上下文独立初读正文，再看每页渲染 PNG（记录 `auditor.viewed_png_pages`），逐项复核 **5 核心目标**（`A1_goal` 汇报目标、`A2_audience` 听众适配、`A3_narrative_voice` 叙事连贯与去 AI 味、`A4_argument_facts` 论证与事实口径、`A5_visual_craft` 视觉主次、整体与局部焦点及色阶克制）。单页若含多个逻辑拓扑或复核图示选型是否匹配逻辑关系，对照[主次焦点与图示逻辑](references/diagram-logic-and-focus.md)核验 `copy_review.focus_flags`（禁止双图 50/50 均分、禁止单页 ≥3 拓扑、禁止图内过半节点标重点色）。
+2. **盲读正文 + 真看渲染 PNG**：先在干净上下文独立初读正文，再看每页渲染 PNG（记录 `auditor.viewed_png_pages`），逐项复核 **5 核心目标**（`A1_goal` 汇报目标、`A2_audience` 听众适配、`A3_narrative_voice` 叙事连贯与去 AI 味、`A4_argument_facts` 论证与事实口径、`A5_visual_craft` 视觉直观度、主次焦点、页脚贴底与色阶克制）。对照[主次焦点与图示逻辑](references/diagram-logic-and-focus.md)逐项核验 `audit-checklist.json` 中的 `visual_flagged_pages`、`deck_visual_flags`、`accent_color_abuse_pages`、`layout_crushed_pages` 与 `focus_flags`：**若存在整套纯文字墙（`deck_pure_text_wall`）、正文大面积误涂强调蓝（`accent_color_body_abuse`）、半屏页脚悬空（`floating_footer_or_top_crushed`）、双图均分或单页 ≥3 拓扑，必须判 P0 / `blocked`，严禁以“逐字保真旧稿”为由在 `A5_visual_craft` 放水给 `pass`**（校验脚本也会硬阻断此类虚报 `pass`）。
 3. **A8 认知转换保真**：对每张触发 `A8` 的页面，如实列出 `preserved` / `simplified` / `omitted` 并判定 `critical_distortion`（bool）；存在关键失真或未决 P0 时必须将 `gate_status` 标为 `blocked`。
 4. **写出 `audit-results.json` 并校验**：SHA-256 绑定 `checklist_sha256`、`input_sha256` 与 `pptx_sha256`，允许追加 `additional_checks`，用包内 `scripts/audit_checklist.py verify --checklist ... --results ... --build-dir ... --pptx ...` 核验门禁。
 

@@ -960,16 +960,22 @@ def _b_template_design(bid, spec, tokens):
                         entry["icon_key"] = src_key
                     if entry.get("icon_key"):
                         has_any_icon = True
+    from report_ppt import load_template as _load_tpl
+    _, _tpl_cat, _ = _load_tpl()
+    _fam = design_id.removeprefix("design.").split("/", 1)[0]
+    _allowed_cfg = set(_tpl_cat.get("families", {}).get(_fam, {}).get("config_fields", []))
     cfg = copy.deepcopy(spec.get("config") or {})
-    cfg.setdefault("show_page_number", False)
-    cfg.setdefault("show_icons", has_any_icon)
+    if "show_page_number" in _allowed_cfg:
+        cfg.setdefault("show_page_number", False)
+    if "show_icons" in _allowed_cfg:
+        cfg.setdefault("show_icons", has_any_icon)
     req = {
         "design_block_version": "0.1",
         "id": bid,
         "design": design_id,
         "content": content,
         "config": cfg,
-        "include_heading": bool(spec.get("include_heading", False)),
+        "include_heading": bool(spec.get("include_heading", _fam in {"cover", "ending", "chapter"})),
     }
     if isinstance(tokens, dict) and isinstance(tokens.get("color", {}).get("palette", {}).get("id"), str):
         req["brief"] = {"palette_id": tokens["color"]["palette"]["id"]}

@@ -22,9 +22,10 @@
 
 ## 三、工具如何守住本规范
 
-- `report_engine.py measure` 与 `build` 输出 `copy_budget`：逐页字数（`visible_chars`、`over_limit_pages`）、文体检查（`voice_flags` 与 `notes_voice_flags`）、焦点与主次平衡检查（`focus_flags`），以及**视觉直观度与防模板单调检查**（`visual_flags` 预警纯文字墙 `text_wall_no_visual`、`deck_visual_flags` 预警相邻复用 `consecutive_same_visual` 与整套单调 `deck_template_monotony`，并统计 `icon_count`、`micro_visual_count` 与 `visual_variety_score`）。命中项必须改写，确属原文引用时在备注中说明。
-- `build` 自动生成的 `validation/audit-checklist.json` 附带每页 `copy_review`（含 `visual_count` 与 `focus_flags`），独立审计据此复核 `A3_narrative_voice`（文体）与 `A5_visual_craft`（页面与主次焦点）。
-- 论证主图示积木在生成阶段即校验：标签过长直接报错要求缩短，不缩小字号、不截断事实；构成条的部分之和必须等于合计；双拓扑分栏自动向下传递真实槽宽，窄辅栏自动切换竖向紧凑排布保 ≥9pt。
+- 新稿一律优先走 `draft --init` + `page.blocks` 积木轨（自动页脚贴底、黑灰白主色与槽宽/剩余高度传播），不手写裸 `kind: "layout"` 纯文本框；Classic 色卡中 `secondary`（`#0077C8`）是高饱和强调蓝而非次要深灰，次要灰文字必须用 `muted` / `textMuted`（`#505050`）。
+- `report_engine.py measure` 与 `build` 输出 `copy_budget`：逐页字数（`visible_chars`、`over_limit_pages`）、文体检查（`voice_flags` 与 `notes_voice_flags`）、焦点平衡（`focus_flags`）、视觉直观度与防单调（`visual_flags` 预警 `text_wall_no_visual`、`raw_layout_text_only`、`accent_color_body_abuse` 与 `floating_footer_or_top_crushed`；`deck_visual_flags` 预警 `deck_pure_text_wall`、`consecutive_same_visual` 与 `deck_template_monotony`）。其中 `build --for-audience` 对 **整套纯文本墙（≥50% 正文页无视觉）** 与 **正文大面积误涂强调蓝** 实施硬阻断，需改用主图示与正确字色后重建。
+- `build` 自动生成的 `validation/audit-checklist.json`（及独立 `audit` 命令）完整透传 `copy_review`（含 `visual_flags`、`accent_color_abuse_pages`、`layout_crushed_pages`、`deck_visual_flags` 与 `focus_flags`）；`audit_checklist.py verify` 对严重客观视觉缺陷自动执行硬阻断，禁止自报 `A5_visual_craft: pass` 绕过门禁。
+- 论证主图示积木在生成阶段即校验：标签过长直接报错要求缩短，不缩小字号、不截断事实；构成条的部分之和必须等于合计；双拓扑分栏自动向下传递真实槽宽与剩余槽高，窄辅栏自动切换竖向紧凑排布保 ≥9pt。
 
 ## 四、出稿前五问
 
