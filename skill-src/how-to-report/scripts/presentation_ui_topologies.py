@@ -67,6 +67,18 @@ def _tone_style(tone, colors):
     return colors["white"], colors["dark"], colors["dark"]
 
 
+def _with_prefix(prefix: str, text, alt_prefixes: tuple[str, ...] = ()) -> str:
+    """Attach a built-in Chinese label prefix idempotently (never renders '建议：建议 A：')."""
+    s = str(text or "").strip()
+    if not s:
+        return prefix
+    checks = (prefix, prefix.replace("：", ":"), *alt_prefixes)
+    for chk in checks:
+        if chk and s.startswith(chk):
+            return s
+    return f"{prefix}{s}"
+
+
 def _badge_pill(svg: _Svg, cx, cy, label, bg, fg, *, size=13, stroke=None, tag="pill"):
     tw = text_width(label, size, True)
     pw = tw + 16
@@ -106,6 +118,21 @@ def process_flow_svg(spec, colors, where="process_flow"):
         for j, e in enumerate(edges):
             if e.get("from") not in by_id or e.get("to") not in by_id:
                 raise TemplateInputError(f"{where}: edges[{j}] references unknown node ID")
+        if not spec.get("allow_orphan"):
+            in_deg = {nid: 0 for nid in by_id}
+            out_deg = {nid: 0 for nid in by_id}
+            for e in edges:
+                out_deg[e["from"]] += 1
+                in_deg[e["to"]] += 1
+            orphans = [nid for nid in by_id if in_deg[nid] == 0 and out_deg[nid] == 0]
+            if orphans:
+                raise TemplateInputError(f"{where}: disconnected orphan node(s) {orphans} have no edges (add edges or set allow_orphan=true)")
+            bad_end = [nid for nid, n in by_id.items() if n["kind"] == "end" and in_deg[nid] == 0]
+            if bad_end:
+                raise TemplateInputError(f"{where}: end node(s) {bad_end} have no incoming edge (broken flow link)")
+            bad_start = [nid for nid, n in by_id.items() if n["kind"] == "start" and out_deg[nid] == 0]
+            if bad_start:
+                raise TemplateInputError(f"{where}: start node(s) {bad_start} have no outgoing edge (broken flow link)")
 
     # Assign horizontal column slot: lane 0 flows sequentially; lane 1 aligns under its source (or explicit col).
     main_nodes = [n for n in by_id.values() if n["lane"] == 0]
@@ -297,20 +324,29 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
     svg = _Svg(W, spec.get("_prefix", "sw"))
 
     if orient == "horizontal":
-        header_w = 116.0 if ultra else (130.0 if dense else 152.0)
+        has_groups = any(bool(ln.get("group")) for ln in lanes)
+        group_w = (64.0 if ultra else 72.0) if has_groups else 0.0
+        dept_w = 104.0 if (has_groups and ultra) else (112.0 if has_groups else (116.0 if ultra else (130.0 if dense else 152.0)))
+        header_w = group_w + dept_w
         stage_h = 36.0 if dense else 42.0
         lane_h = 58.0 if n_ln >= 7 else (66.0 if n_ln == 6 else (76.0 if n_ln == 5 else (90.0 if n_ln == 4 else 104.0)))
         col_w = (W - header_w) / n_st
         hdr_fs = 13.5 if ultra else (14.0 if dense else 15.0)
-        lane_fs = 13.5 if ultra else (14.5 if dense else 16.0)
+        lane_fs = 13.5 if ultra else (14.0 if (dense or has_groups) else 15.5)
         node_fs = 13.0 if ultra else (13.5 if dense else 15.0)
         note_fs = 13.0 if dense else 14.0
         pad_x = 6.0 if ultra else (9.0 if dense else 16.0)
         pad_y = 6.0 if ultra else (9.0 if dense else 14.0)
 
-        # Top stage headers
-        svg.rect(0, 0, header_w, stage_h, colors["dark"], rx=0, tag="ch")
-        svg.text(header_w / 2, stage_h / 2, spec.get("corner_label", "责任 / 阶段"), hdr_fs, colors["white"], bold=True, anchor="middle", tag="cht")
+        # Top stage headers (strictly orthogonal: Entity | Dept on left when grouped, pure Stages on top)
+        if has_groups:
+            svg.rect(0, 0, group_w, stage_h, colors["dark"], rx=0, tag="gh")
+            svg.text(group_w / 2, stage_h / 2, spec.get("group_header", "主体"), hdr_fs, colors["white"], bold=True, anchor="middle", tag="ght")
+            svg.rect(group_w + 1, 0, dept_w - 1, stage_h, colors["dark"], rx=0, tag="ch")
+            svg.text(group_w + dept_w / 2, stage_h / 2, spec.get("lane_header", "部门/角色"), hdr_fs, colors["white"], bold=True, anchor="middle", tag="cht")
+        else:
+            svg.rect(0, 0, header_w, stage_h, colors["dark"], rx=0, tag="ch")
+            svg.text(header_w / 2, stage_h / 2, spec.get("corner_label", "主体 / 阶段"), hdr_fs, colors["white"], bold=True, anchor="middle", tag="cht")
         for j, st in enumerate(stages):
             sx = header_w + j * col_w
             st_l = _fit_sw_lines(st, hdr_fs, col_w - 12, 1, f"{where}.stages[{j}]", bold=True)[0]
@@ -318,32 +354,68 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
             svg.rect(sx + 2, 0, col_w - 2, stage_h, bg, rx=0, tag="sh")
             svg.text(sx + col_w / 2, stage_h / 2, st_l, hdr_fs, colors["white"], bold=True, anchor="middle", tag="sht")
 
-        # Swimlane bands
+        # Optional Level-1 Entity Group column (merges consecutive lanes sharing the same group)
+        if has_groups:
+            runs = []
+            for i, ln in enumerate(lanes):
+                gname = str(ln.get("group") or "")
+                gsub = str(ln.get("group_sub") or "")
+                gtone = str(ln.get("group_tone") or ln.get("tone") or "neutral")
+                if runs and runs[-1]["name"] == gname and gname:
+                    runs[-1]["end"] = i
+                else:
+                    runs.append({"name": gname, "sub": gsub, "tone": gtone, "start": i, "end": i})
+            for r_idx, run in enumerate(runs):
+                gy = stage_h + run["start"] * lane_h
+                gh = (run["end"] - run["start"] + 1) * lane_h
+                if run["tone"] == "risk":
+                    gbg, gbar, gfg = colors["risk_soft"], colors["risk"], colors["risk"]
+                elif run["tone"] == "focus":
+                    gbg, gbar, gfg = _tint(colors["accent"], 0.88), colors["accent"], colors["accent"]
+                else:
+                    gbg, gbar, gfg = ("#E8EEF4" if r_idx % 2 == 1 else "#EEF2F6"), colors["dark"], colors["ink"]
+                svg.rect(0, gy, group_w, gh, gbg, stroke=colors["rule"], sw=1, rx=0, tag="gc")
+                svg.rect(0, gy, 4.5, gh, gbar, rx=0, tag="gbar")
+                if run["name"]:
+                    glbls = _fit_sw_lines(run["name"], lane_fs, group_w - 12, 2, f"{where}.group[{r_idx}]", bold=True)
+                    gsubs = _fit_sw_lines(run["sub"], 12.5, group_w - 10, 1, f"{where}.group_sub[{r_idx}]") if (run["sub"] and gh >= 64) else []
+                    step_g = 17
+                    gty = gy + gh / 2 - (len(glbls) + len(gsubs) - 1) * (step_g / 2)
+                    for gl in glbls:
+                        svg.text(group_w / 2 + 2, gty, gl, lane_fs, gfg, bold=True, anchor="middle", tag="gt")
+                        gty += step_g
+                    for gs in gsubs:
+                        svg.text(group_w / 2 + 2, gty, gs, 12.5, colors["muted"] if run["tone"] == "neutral" else gfg, anchor="middle", tag="gs")
+                        gty += 15
+
+        # Swimlane bands (Level-2 Department/Role headers + cell lanes)
         for i, ln in enumerate(lanes):
             ly = stage_h + i * lane_h
             band_bg = colors["white"] if i % 2 == 0 else "#F7F8F9"
             svg.rect(header_w, ly, W - header_w, lane_h, band_bg, rx=0, tag="lb")
-            svg.rect(0, ly, header_w, lane_h, colors["surface"], stroke=colors["rule"], sw=1, rx=0, tag="lh")
-            svg.rect(0, ly, 5, lane_h, colors["accent"] if ln.get("tone") == "focus" else (colors["dark"] if i == 0 else colors["muted"]), rx=0, tag="lbar")
+            svg.rect(group_w, ly, dept_w, lane_h, colors["surface"], stroke=colors["rule"], sw=1, rx=0, tag="lh")
+            if not has_groups:
+                svg.rect(0, ly, 5, lane_h, colors["accent"] if ln.get("tone") == "focus" else (colors["risk"] if ln.get("tone") == "risk" else (colors["dark"] if i == 0 else colors["muted"])), rx=0, tag="lbar")
             ln_icon = ln.get("icon") or (infer_fn(ln["label"] + " " + str(ln.get("role", ""))) if infer_fn else None)
             ic_shift = 0.0
             if ln_icon:
-                ic_sz = 16.0 if dense else 19.0
-                svg.icon(ln_icon, 20.0, ly + lane_h / 2, ic_sz, colors["accent"] if ln.get("tone") == "focus" else colors["dark"])
-                ic_shift = 12.0
-            lbl_avail = header_w - 18 - (22 if ln_icon else 0)
+                ic_sz = 15.0 if (dense or has_groups) else 19.0
+                svg.icon(ln_icon, group_w + 16.0, ly + lane_h / 2, ic_sz, colors["accent"] if ln.get("tone") == "focus" else (colors["risk"] if ln.get("tone") == "risk" else colors["dark"]))
+                ic_shift = 11.0
+            lbl_avail = dept_w - 14 - (20 if ln_icon else 0)
             lbls = _fit_sw_lines(ln["label"], lane_fs, lbl_avail, 2 if not ultra else 1, f"{where}.lanes[{i}].label", bold=True)
             role = _fit_sw_lines(ln["role"], note_fs, lbl_avail, 1, f"{where}.lanes[{i}].role") if (ln.get("role") and lane_h >= 66) else []
             step_lh = 17 if dense else 20
             ty = ly + lane_h / 2 - (len(lbls) + len(role) - 1) * (step_lh / 2)
-            lx_text = (header_w + 18) / 2 + ic_shift * 0.45 if ln_icon else (header_w / 2 + 2)
+            lx_text = group_w + (dept_w + 16) / 2 + ic_shift * 0.4 if ln_icon else (group_w + dept_w / 2 + (0 if has_groups else 2))
             for l in lbls:
                 svg.text(lx_text, ty, l, lane_fs, colors["ink"], bold=True, anchor="middle", tag="lt")
                 ty += step_lh
             for l in role:
                 svg.text(lx_text, ty, l, note_fs, colors["muted"], anchor="middle", tag="lr")
                 ty += 15
-            svg.line(0, ly + lane_h, W, ly + lane_h, colors["rule"], sw=1, tag="hdiv")
+            div_x0 = group_w if (has_groups and i + 1 < n_ln and lanes[i + 1].get("group") == ln.get("group") and ln.get("group")) else 0
+            svg.line(div_x0, ly + lane_h, W, ly + lane_h, colors["rule"], sw=1, tag="hdiv")
 
         total_h = stage_h + n_ln * lane_h
         for j in range(1, n_st):
@@ -398,7 +470,18 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
             boxes[nid] = (nx, ny, nw, nh, li, si)
 
         # Orthogonal connectors across stages / lanes
-        for j, e in enumerate(spec.get("edges") or []):
+        sw_edges = spec.get("edges") or []
+        if sw_edges and not spec.get("allow_orphan"):
+            sw_deg = {nid: 0 for nid in boxes}
+            for j, e in enumerate(sw_edges):
+                if e.get("from") not in boxes or e.get("to") not in boxes:
+                    raise TemplateInputError(f"{where}: edges[{j}] references unknown node")
+                sw_deg[e["from"]] += 1
+                sw_deg[e["to"]] += 1
+            sw_orphans = [nid for nid, deg in sw_deg.items() if deg == 0]
+            if sw_orphans:
+                raise TemplateInputError(f"{where}: disconnected orphan node(s) {sw_orphans} have no edges (connect them or set allow_orphan=true)")
+        for j, e in enumerate(sw_edges):
             if e.get("from") not in boxes or e.get("to") not in boxes:
                 raise TemplateInputError(f"{where}: edges[{j}] references unknown node")
             ax, ay, aw, ah, al, as_ = boxes[e["from"]]
@@ -436,6 +519,43 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
                     lx, ly = (acx + bcx) / 2, by + bh + 13
             if e.get("label"):
                 _badge_pill(svg, lx, ly, e["label"], colors["white"], ecol, size=13 if dense else 14)
+
+        # Optional decoupled bottom System / Tool Carrier Strip (strictly separated outside actor rows)
+        sys_strip = spec.get("system_strip")
+        if isinstance(sys_strip, dict) and isinstance(sys_strip.get("items"), list) and sys_strip["items"]:
+            s_items = sys_strip["items"][:4]
+            sy = total_h
+            sh = 58.0
+            svg.line(0, sy, W, sy, colors["dark"], sw=1.8, tag="ssep")
+            svg.rect(0, sy, header_w, sh, colors["dark"], rx=0, tag="slh")
+            stitle = _fit_sw_lines(str(sys_strip.get("title") or "承载系统 / 工具"), 13.0, header_w - 14, 1, f"{where}.system_strip.title", bold=True)[0]
+            ssub = str(sys_strip.get("subtitle") or "IT 载体（非组织）")
+            svg.text(header_w / 2, sy + 22.0, stitle, 13.0, colors["white"], bold=True, anchor="middle", tag="slht")
+            svg.text(header_w / 2, sy + 41.0, _fit_sw_lines(ssub, 12.5, header_w - 12, 1, f"{where}.system_strip.sub")[0], 12.5, "#CBD5E1", anchor="middle", tag="slhs")
+            svg.rect(header_w, sy, W - header_w, sh, "#F1F5F9", rx=0, tag="slb")
+            gap_s = 12.0
+            area_w = W - header_w - 24.0
+            card_w = (area_w - gap_s * (len(s_items) - 1)) / len(s_items)
+            for idx_s, sit in enumerate(s_items):
+                sx0 = header_w + 12.0 + idx_s * (card_w + gap_s)
+                if isinstance(sit, str):
+                    sit = {"title": sit}
+                stone = str(sit.get("tone") or "neutral")
+                if stone == "focus":
+                    sbg, sbd, stfg, sdfg = colors["accent"], colors["accent"], colors["white"], "#E0F2FE"
+                elif stone == "risk":
+                    sbg, sbd, stfg, sdfg = colors["white"], colors["risk"], colors["risk"], colors["muted"]
+                else:
+                    sbg, sbd, stfg, sdfg = colors["white"], colors["rule"], colors["ink"], colors["muted"]
+                svg.rect(sx0, sy + 9.0, card_w, sh - 18.0, sbg, stroke=sbd, sw=1.3, rx=5, tag="scard")
+                s_t = _fit_sw_lines(str(sit.get("title") or ""), 13.0, card_w - 18, 1, f"{where}.system_strip[{idx_s}].title", bold=True)[0]
+                if sit.get("detail"):
+                    s_d = _fit_sw_lines(str(sit["detail"]), 12.5, card_w - 18, 1, f"{where}.system_strip[{idx_s}].detail")[0]
+                    svg.text(sx0 + card_w / 2, sy + 23.0, s_t, 13.0, stfg, bold=True, anchor="middle", tag="sct")
+                    svg.text(sx0 + card_w / 2, sy + 40.0, s_d, 12.5, sdfg, anchor="middle", tag="scd")
+                else:
+                    svg.text(sx0 + card_w / 2, sy + sh / 2, s_t, 13.0, stfg, bold=True, anchor="middle", tag="sct")
+            svg.rect(0, sy, W, sh, "none", stroke=colors["rule"], sw=1, rx=0, tag="souter")
         return svg.markup(bottom_pad=10)
 
     # Vertical orientation variant: lanes = columns across top, stages = rows down left!
@@ -2037,7 +2157,7 @@ def as_is_to_be_svg(spec, colors, where="as_is_to_be"):
     # Explicit Premises dashed box (strictly separates assumptions from verified facts)
     cy = cy + act_h + 14.0
     svg.rect(x_mid, cy, mid_w, prm_h, _tint(colors["accent"], 0.93), stroke=colors["accent"], sw=1.4, dash="6 4", rx=5, tag="pb")
-    svg.text(x_mid + 12, cy + 18, str(assump.get("premises_title") or "前提假设（测算边界）"), 14, colors["accent"], bold=True, tag="pt")
+    svg.text(x_mid + 12, cy + 18, str(assump.get("premises_title") or "前提假设与边界"), 14, colors["accent"], bold=True, tag="pt")
     ty = cy + 38.0
     for pl in prm_lines:
         svg.circle(x_mid + 16, ty, 3, colors["accent"], tag="pd")
@@ -2079,8 +2199,8 @@ def as_is_to_be_svg(spec, colors, where="as_is_to_be"):
     reb = spec.get("rebuttal")
     if isinstance(reb, dict) and reb.get("concern") and reb.get("response"):
         ry = card_h + 16.0
-        c_txt = f"反方质疑：{reb['concern']}"
-        r_txt = f"事实拆驳与兜底：{reb['response']}"
+        c_txt = _with_prefix("反方质疑：", reb["concern"], ("质疑：", "质疑:"))
+        r_txt = _with_prefix("事实拆驳与兜底：", reb["response"], ("拆驳：", "拆驳:", "回应：", "回应:"))
         half_w = W * 0.42
         c_lines = wrap(c_txt, 14, half_w - 28, 2, f"{where}.rebuttal.concern", bold=True)
         r_lines = wrap(r_txt, 14, W - half_w - 34, 2, f"{where}.rebuttal.response")
@@ -2131,7 +2251,8 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
                 raise TemplateInputError(f"{where}: decisions[{i}].{req} is required")
         t_lines = wrap(d["topic"], 16, c1_w - 36, 2, f"{where}.decisions[{i}].topic", bold=True)
         opt_lines = [wrap(o, 14, c1_w - 42, 2, f"{where}.decisions[{i}].options[{k}]") for k, o in enumerate((d.get("options") or [])[:2])]
-        rec_lines = wrap(f"建议：{d['recommendation']}", 14, c1_w - 38, 2, f"{where}.decisions[{i}].recommendation", bold=True)
+        rec_txt = _with_prefix("建议：", d["recommendation"], ("建议 ", "建议A", "建议B", "建议C", "推荐：", "推荐:"))
+        rec_lines = wrap(rec_txt, 14, c1_w - 38, 2, f"{where}.decisions[{i}].recommendation", bold=True)
         imp_lines = wrap(d["impact"], 14, c2_w - 28, 3, f"{where}.decisions[{i}].impact")
         own_lines = wrap(d["owner"], 15, c3_w - 28, 1, f"{where}.decisions[{i}].owner", bold=True)
         ddl_lines = wrap(d["deadline"], 14, c3_w - 28, 1, f"{where}.decisions[{i}].deadline", bold=True)
@@ -2185,8 +2306,8 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
             for req in ("blocker", "ask", "owner", "deadline"):
                 if not s.get(req):
                     raise TemplateInputError(f"{where}: supports[{j}].{req} is required")
-            blk = wrap(f"阻塞：{s['blocker']}", 14, c1_w - 28, 2, f"{where}.supports[{j}].blocker")
-            ask = wrap(f"需协助：{s['ask']}", 14, c2_w - 24, 2, f"{where}.supports[{j}].ask", bold=True)
+            blk = wrap(_with_prefix("阻塞：", s["blocker"], ("卡点：", "卡点:")), 14, c1_w - 28, 2, f"{where}.supports[{j}].blocker")
+            ask = wrap(_with_prefix("需协助：", s["ask"], ("协助：", "协助:")), 14, c2_w - 24, 2, f"{where}.supports[{j}].ask", bold=True)
             rh = max(len(blk) * 20, len(ask) * 20, 44.0) + 22
             svg.rect(0, y, W, rh, colors["white"], stroke=colors["rule"], sw=1, rx=0, tag="sr")
             svg.rect(0, y, 5, rh, colors["muted"], rx=0, tag="sbar")

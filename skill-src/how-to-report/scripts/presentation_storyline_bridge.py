@@ -82,9 +82,9 @@ def storyline_template(project_id: str = "new-report", audience: str = "决策�
             {
                 "id": "cover",
                 "role": "cover",
+                "kicker": "核心议题决策汇报",
                 "title": "专项议题推进与决策汇报",
                 "topic": "聚焦主要矛盾 · 明确取舍与落地",
-                "subtitle": "核心议题决策汇报",
                 "author": "汇报主体",
                 "department": "所属部门",
                 "date": "2026-12-06",
@@ -376,6 +376,9 @@ def _route_single_page(page: dict, used_blocks: list[str]) -> dict:
     pid = _slug(page["id"], "slide")
     role = str(page.get("role") or "argument").strip().lower()
     if role == "cover":
+        # Note: in design.cover/split, visual hero (36pt) is `subtitle` while `title` is the 18pt top eyebrow above the rule.
+        hero_title = str(page.get("title") or "专项汇报")
+        eyebrow = str(page.get("kicker") or page.get("subtitle") or "专项推进汇报")
         return {
             "page_id": page["id"],
             "role": role,
@@ -387,9 +390,9 @@ def _route_single_page(page: dict, used_blocks: list[str]) -> dict:
                 "block": "template_design",
                 "design": "design.cover/split",
                 "content": {
-                    "title": str(page.get("title") or "专项汇报"),
+                    "title": eyebrow,
                     "topic": str(page.get("topic") or "核心判断与推进方案"),
-                    "subtitle": str(page.get("subtitle") or page.get("claim") or "阶段推进汇报"),
+                    "subtitle": hero_title,
                     "author": str(page.get("author") or ""),
                     "department": str(page.get("department") or ""),
                     "date": str(page.get("date") or ""),
@@ -627,7 +630,11 @@ def _starter_notes(page: dict) -> str:
         parts.append(counter.rstrip("。") + "。")
     if not parts:
         title = str(page.get("title") or "").strip()
-        parts.append(f"本页聚焦{title}，请据实补充核心事实、因果依据与边界说明。")
+        role = str(page.get("role") or "").strip().lower()
+        if role == "cover":
+            parts.append(f"本次汇报围绕「{title}」展开，重点交代核心结论、关键依据与待确定事项。")
+        else:
+            parts.append(f"本页聚焦「{title}」，呈现核心事实、关键依据与适用边界。")
     return "".join(parts)
 
 

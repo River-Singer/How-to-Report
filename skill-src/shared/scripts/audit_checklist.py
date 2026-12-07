@@ -10,6 +10,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 
 CHECKLIST_SCHEMA = "how-to-report.audit-checklist.v1"
@@ -19,7 +20,7 @@ CORE_OBJECTIVES = (
     ("A2_audience", "听众适配：是否以在场汇报人视角面向约定听众，匹配其权责、背景与阅读/口播方式"),
     ("A3_narrative_voice", "叙事与文体：书面议论体（论点-论据-论证-下一步）、隐性第一人称无“我/您”、无对话腔与口头俗语、无套话与政论腔、单页文字精简"),
     ("A4_argument_facts", "论证与事实口径：主张有依据、数字/分母/单位/归属/未知边界 100% 忠实于原资料"),
-    ("A5_visual_craft", "视觉与版式实查：真看每页渲染 PNG，核去文本墙与主图示直观表达、黑灰白主色+点缀色克制（禁正文误用强调蓝）、页脚贴底无半屏悬空、主次焦点明确（双拓扑不均分、非重点退居灰阶）、无遮挡/溢出/截断"),
+    ("A5_visual_craft", "视觉与版式实查：真看每页渲染 PNG，核去文本墙与主图示直观表达、二维泳道/矩阵正交分类纯度、黑灰白主色+点缀色克制（禁正文误用强调蓝）、页脚贴底无半屏悬空、主次焦点明确（双拓扑不均分、非重点退居灰阶）、无遮挡/溢出/截断"),
 )
 A8_ID = "A8_cognitive_translation"
 A8_DESC = "认知转换保真（图表/图示/类比/简化模型）：逐页核验 preserved / simplified / omitted，存在关键失真即阻断"
@@ -320,10 +321,27 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
     auditor = results.get("auditor")
     if not isinstance(auditor, dict):
         raise AuditValidationError("audit-results.auditor object is required")
-    if auditor.get("context") != "isolated_clean":
-        raise AuditValidationError("audit-results.auditor.context must be 'isolated_clean'")
-    if auditor.get("blind_first_read") is not True:
-        raise AuditValidationError("audit-results.auditor.blind_first_read must be true")
+    ctx = auditor.get("context")
+    if ctx not in {"isolated_clean", "constrained_host_self_check"}:
+        raise AuditValidationError("audit-results.auditor.context must be 'isolated_clean' (or 'constrained_host_self_check' when host lacks subagent isolation)")
+    independent_audit_verified = (ctx == "isolated_clean")
+    self_audit_pat = re.compile(
+        r"同一上下文|同会话自审|非物理隔离|无真正子代理|无子代理隔离|same[\s_-]*context|not\s+physically\s+isolated|self[\s_-]*audit",
+        re.IGNORECASE,
+    )
+    method_text = str(auditor.get("method") or "")
+    extra_notes = " ".join(
+        str(c.get("note") or "")
+        for c in (results.get("additional_checks") or [])
+        if isinstance(c, dict)
+    )
+    if independent_audit_verified and self_audit_pat.search(method_text + " " + extra_notes):
+        raise AuditValidationError(
+            "audit-results claims auditor.context='isolated_clean' while method/notes disclose same-context self-audit; "
+            "either run a genuinely isolated clean-context subagent or declare context='constrained_host_self_check'"
+        )
+    if independent_audit_verified and auditor.get("blind_first_read") is not True:
+        raise AuditValidationError("audit-results.auditor.blind_first_read must be true when context='isolated_clean'")
 
     # 3. Complete page coverage check (no silently skipped pages!)
     expected_pages = [p["page_id"] for p in checklist["pages"]]
@@ -403,6 +421,18 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
         missing_a8 = [pid for pid in triggered_a8 if pid not in checked_ids]
         if missing_a8:
             raise AuditValidationError(f"{A8_ID}.page_checks missing triggered pages: {missing_a8}")
+        # Reject multi-page copy-paste boilerplate A8 checks (>=4 pages sharing identical >=18-char preserved tuple)
+        if len(page_checks) >= 4:
+            sig_counts: dict[tuple[str, ...], int] = {}
+            for pc in page_checks:
+                sig = tuple(str(x).strip() for x in pc.get("preserved", []) if str(x).strip())
+                if len("".join(sig)) >= 18:
+                    sig_counts[sig] = sig_counts.get(sig, 0) + 1
+            if sig_counts and max(sig_counts.values()) >= max(4, int(len(page_checks) * 0.75 + 0.999)):
+                raise AuditValidationError(
+                    f"{A8_ID}.page_checks contains boilerplate copy-pasted 'preserved' lists across >=75% of pages; "
+                    "document page-specific preserved/simplified/omitted facts"
+                )
         _scan_findings(A8_ID, a8.get("findings", []))
         if a8["status"] == "fail":
             failed_core.append(A8_ID)
@@ -444,7 +474,7 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
 
     if unresolved_p0 or a8_distortions or failed_core or unviewed or objective_visual_blockers:
         computed_gate = "blocked"
-    elif unresolved_p1 or conditional_core:
+    elif unresolved_p1 or conditional_core or not independent_audit_verified:
         computed_gate = "conditional"
     else:
         computed_gate = "pass"
@@ -462,6 +492,7 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
     return {
         "valid": True,
         "gate_status": computed_gate,
+        "independent_audit_verified": independent_audit_verified,
         "project_id": checklist["project_id"],
         "revision": checklist["revision"],
         "checklist_sha256": checklist_file_sha,

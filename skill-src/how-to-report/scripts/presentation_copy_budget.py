@@ -71,6 +71,8 @@ VOICE_RULES = (
      "空壳套话：还原成具体对象、动作、卡点和结果"),
     ("coaching_narration", re.compile(r"建议汇报人|此处(?:建议|需要)?强调|讲法提示|本页要|汇报时可以|\bui\.[a-z_]+\b"),
      "作者旁白或内部组件 ID（如 ui.xxx）不得进入听众页面"),
+    ("draft_placeholder", re.compile(r"请据实补充|请替换为真实|待补充完整|\bTODO[:：\s]|TBD_PLACEHOLDER"),
+     "脚手架草稿占位句未替换：不得残留进正式听众页面或演讲备注"),
 )
 
 

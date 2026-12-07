@@ -143,6 +143,7 @@ class VisualIntuitionIconsAndVariantsTests(unittest.TestCase):
                      "edges": [
                          {"from": "a1", "to": "a2"}, {"from": "a2", "to": "a3", "tone": "risk"},
                          {"from": "a3", "to": "a4"}, {"from": "a4", "to": "a5", "tone": "focus"},
+                         {"from": "a5", "to": "a6"}, {"from": "a6", "to": "a8"},
                          {"from": "a5", "to": "a7", "tone": "focus"}, {"from": "a7", "to": "a8"},
                          {"from": "a8", "to": "a9"},
                      ]},
