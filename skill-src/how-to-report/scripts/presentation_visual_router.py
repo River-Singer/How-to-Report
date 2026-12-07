@@ -43,7 +43,7 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "泳道": 9, "跨部门": 7, "交接": 6, "权责": 5, "流转": 5, "协同": 4, "分工": 5,
             "谁在什么时候": 7, "部门": 4, "角色": 4, "复核": 3, "审批流": 6, "工单": 4,
-            "多阶段": 4, "行列": 5, "swimlane": 9,
+            "多阶段": 4, "行列": 5, "swimlane": 9, "非正式网络": 6, "制度空转": 6, "跨层级": 7, "基层执行": 6, "三层联动": 6,
         },
         "data_shapes": ("swimlane", "cross_functional", "flow"),
         "variants": "弹性支持 2–8 阶段 × 2–7 泳道（最多 42 节点，6 列 5 行直接画，严禁阉割成 3×3）；少泳道多阶段（如 3 部门 × 7 阶段）设 orientation='vertical' 转为纵泳道；支持 lanes[].icon / nodes[].icon 或 auto_icons=true。",
@@ -81,6 +81,7 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "流程图": 8, "判断": 5, "分支": 5, "回环": 6, "退回": 5, "驳回": 6, "异常处理": 5,
             "菱形": 6, "闭环流程": 5, "条件流转": 7, "process": 6,
+            "排队": 8, "瓶颈": 7, "利用率": 7, "toc": 8, "阻塞环节": 7, "在制品": 7, "松耦合": 6,
         },
         "data_shapes": ("flow", "branching"),
         "variants": "支持 2–16 节点、1–28 连线、主干(lane 0) + 异常分支(lane 1)、最多 8 列，菱形判断节点与回环总线自动避让。",
@@ -118,6 +119,7 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "甘特": 9, "排期": 7, "延期": 7, "基线": 7, "关键路径": 7, "工期": 6, "依赖": 5,
             "进度计划": 7, "里程碑": 5, "滞后": 5, "双层日历": 6, "gantt": 9,
+            "cpm": 8, "浮动时间": 7, "赶工": 7, "多路径汇聚": 7,
         },
         "data_shapes": ("time_schedule", "gantt"),
         "variants": "弹性支持 2–18 条任务（自动压缩行高保证 ≥9pt）、任务分组、进度填充、baseline_end 延期红段、status_date 今日线与前后置依赖折线。",
@@ -203,6 +205,7 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "树状图": 9, "mece": 8, "指标拆解": 7, "因子拆解": 7, "归因树": 7, "目录树": 6,
             "分解": 5, "拆解树": 8, "tree": 7,
+            "杜邦": 9, "roic": 8, "成本动因": 8, "必要条件": 7, "充分条件": 7, "三问": 7, "逻辑树": 8, "问题树": 8,
         },
         "data_shapes": ("tree", "hierarchy"),
         "variants": "支持 direction='top_down'（指标/治理树）与 direction='left_right'（横向议题树）双变式。",
@@ -276,6 +279,7 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "分岔": 8, "两条路": 7, "不处理会怎样": 8, "方案对比": 6, "路径对比": 7,
             "如果不": 6, "后果": 5, "权衡": 5, "利弊": 5, "二选一": 6, "fork": 8,
+            "激励相容": 7, "囚徒困境": 7, "逆向选择": 7, "委托代理": 6, "外部性": 6, "破立": 7, "机会成本": 6, "不做代价": 8,
         },
         "data_shapes": ("alternatives", "cause_effect"),
         "variants": "支持 2–3 条路径、可选症结虚线框 cause、source/paths 语义图标，红/蓝清晰拉开反面风险与推荐路径。",
@@ -337,6 +341,7 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "swot": 9, "九宫格": 9, "矩阵": 7, "bcg": 8, "ge矩阵": 8, "风险矩阵": 8,
             "热力格": 7, "能力矩阵": 7, "方格": 7, "4x4": 8, "3x3": 8, "2x2": 7, "5x5": 8,
+            "收益矩阵": 9, "博弈矩阵": 9, "纳什": 8, "激励矩阵": 8, "策略组合": 7, "payoff": 8,
         },
         "data_shapes": ("matrix", "grid"),
         "variants": "弹性支持 2×2、2×3、3×3、3×4、4×4、5×5 任意 M×N 离散网格（绝不强压成 2×2），每格支持 tone 高亮与语义图标。",
@@ -362,6 +367,7 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "as is": 9, "as-is": 9, "to be": 9, "to-be": 9, "假设": 8, "测算": 7, "预期": 6,
             "如果按建议": 8, "反驳": 8, "质疑": 7, "反方": 8, "对比论证": 8, "改善前后": 7,
+            "立靶": 8, "拆驳": 8, "钢人": 8, "steelman": 8, "让步": 7, "破立结合": 8, "沉没成本": 6, "交易成本": 6,
         },
         "data_shapes": ("before_after", "hypothesis"),
         "variants": "左现状基线 + 中间干预动作与透明假设前提 + 右测算目标（带增量徽章）+ 底部反方质疑与拆驳兜底条。",
@@ -422,6 +428,7 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "瀑布": 9, "预算": 7, "增减": 8, "期初": 7, "期末": 7, "净节省": 8, "利润桥": 9,
             "成本桥": 9, "变动拆解": 8, "立项金额": 6, "waterfall": 9, "bridge": 6,
+            "现金流桥": 9, "利润现金": 9, "三表": 8, "权责": 7, "应收占款": 8, "经营杠杆": 7, "毛利桥": 9, "盈亏平衡": 7,
         },
         "data_shapes": ("waterfall", "delta_bridge"),
         "variants": "支持 stacked segments（首尾堆叠构成）、brackets 跨列括弧、comparisons 多级净差额与 Excel/CSV `refresh` 动态刷数。",
@@ -459,6 +466,7 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "散点": 9, "相关": 8, "回归": 9, "趋势线": 8, "r2": 8, "相关性": 8, "线性关系": 8,
             "双变量": 7, "离群": 7, "正相关": 8, "负相关": 8, "scatter": 9,
+            "混杂因子": 8, "因果推断": 7, "边际递减": 7, "弹性": 6, "r²": 8,
         },
         "data_shapes": ("correlation", "xy_scatter"),
         "variants": "原生支持 point_labels、reference_lines: [{type: 'linear_trend', show_equation: true}]（自动计算 OLS y=ax+b 与 R²）及 formulas（r_squared/mean）。",
@@ -471,6 +479,7 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "坡度": 9, "两期对比": 9, "前后变化": 8, "去年今年": 7, "跃迁": 7, "排名变化": 7,
             "升降": 6, "slope": 9, "q1到q4": 6,
+            "辛普森": 9, "分层反转": 9, "双重差分": 8, "did": 8, "对照组": 7,
         },
         "data_shapes": ("two_period", "ranking_change"),
         "variants": "左右两轴直连多主体起止点，斜率直观暴露谁冲得最快、谁掉队最狠，支持 highlight_categories。",
@@ -543,6 +552,7 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "分布": 8, "离散": 8, "箱线": 9, "中位数": 8, "分位": 8, "方差": 7, "稳定性": 7,
             "耗时分布": 8, "极值": 7, "boxplot": 9, "histogram": 7,
+            "均值陷阱": 9, "偏态": 8, "长尾": 8, "p95": 8, "p90": 8, "四分位": 8, "回归均值": 7,
         },
         "data_shapes": ("distribution", "spread"),
         "variants": "并排展示多组数据的中位数、IQR 四分位箱与极值须线（单组频率分布可选 chart.histogram 或 chart.dot-plot）。",

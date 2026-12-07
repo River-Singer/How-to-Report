@@ -11,10 +11,8 @@ BD 的唯一主目标不是铺开所有分析维度，而是**用最少的关键
 
 启动先读[BD工作过程](knowledge/business-discovery/workflow.md)与[认知质量合同](knowledge/business-discovery/contracts/cognitive-quality-contract.md)；跨会话接续用[状态CLI](references/business-discovery-state.md)或[知识加载工具](knowledge/business-discovery/loader.md)取回当前 `context_ref`、`frame_ref`、`focus_refs`、`next_refs` 及未决 `open_fork`。
 
-1. **第一步 · 锁死委托尺度（`mandate_scale`）**：若输入尚未说清**谁做决定、决定什么、范围是整体项目还是单项变更、最小通过/否决门槛在哪**，第 1 轮只问 **1–2 个定界问题**（`role: "scoping"`），绝不提前展开局部工时、功能或流程细节。
-2. **第二步 · 先立工作假说，再提反事实分岔问题**：委托尺度明确后，先在底稿写入 `kind: "contradiction_frame"`（明确标为 `working_hypothesis`，不冒充已证实定论），写清候选主要矛盾、为何支配其余问题、至少 2 个导向不同决策后果的竞争解释，以及关键证伪观察。随后每轮面向用户交付：
-   - **3 行当前主矛盾工作假说**（明确标注“待验证假说”，方便用户立刻纠偏；仅在用户显式要求 `question_only` 时省略假说摘要与图）；
-   - **1–3 个关键分岔问题**（及依赖图）：每条公开问题必须写明 **答 A / 答 B 如何翻转终点判断或剪掉下游支线**（`record.fork_gate.decision_flip`）。凡不翻转结论也不剪枝的局部细节，降级为 `deferred_detail` 留底稿，**禁止塞进首轮公开提问**。
+1. **第一步 · 锚定汇报目标与委托尺度（`mandate_scale`）**：先看清本场希望听众产生什么变化（拍板决策 / 进度催分工 / 复盘改机制 / 跨部要支持 / 高层建共识）以及谁做决定、范围边界与最小通过/否决门槛。尺度不清时，第 1 轮只问 **1–2 个定界问题**（`role: "scoping"`），不提前铺开局部细节。
+2. **第二步 · 立假说、借对症透镜、只提翻转目标的分岔问**：目标与尺度明确后，在底稿立可证伪的 `contradiction_frame` 工作假说（明标待验证）；内部可自由调用 13 科透镜穿透机制，但对外只守三条硬规矩：**① 不翻转本场汇报核心判断或听众动作的细节直接剪掉（`deferred_detail` 留底稿）；② 材料能核的自己核、分析自己做，只问用户独有的现实与取舍；③ 问法与切入角度放开自由发挥**，默认给「3 行待验证工作假说 + 1–3 个带翻转后果的关键分岔问题」（`question_only` 模式仅发问句）。
 3. **条件化收束（`open_fork`，拒绝审讯死循环）**：当用户回复“不知道 / 还没核实”时，不反复追逼，立即将该关键未知锁为 `record.open_fork`（写清“若查实 A → 结论 X；若查实 B → 结论 Y”+ 最小取证清单：找谁问、查什么记录）交 HTR 写入条件化正文；当剩余未知不再翻转核心决策，或连续 2 轮无新翻盘分岔时，主动建议切入 HTR 成稿。
 
 ## 真实调查纪律与程序门控
@@ -28,6 +26,7 @@ BD 的唯一主目标不是铺开所有分析维度，而是**用最少的关键
 下列专题**不是必须逐项走完的清单**，仅在主漏斗遇到对应认识难点时按需读取（完整目录见[体系索引](knowledge/business-discovery/index.md)）：
 
 - **区分工作假说与实证主导关系**：[主要矛盾](knowledge/business-discovery/philosophy/principal-contradiction.md) · [整体与部分](knowledge/business-discovery/philosophy/whole-part.md)
+- **按认识瓶颈精准选 1–2 枚多学科透镜（哲学/逻辑/运筹/博弈/经济/社会/马哲/毛概/会计/统计/人文/议论文/汇报）**：[多学科透镜总览](knowledge/business-discovery/disciplines/README.md)（可 `discovery_context.py search --query "..."` 检索，禁平铺提问）
 - **已有明确行动承诺需反推成立条件**：[反向推导与证明义务](knowledge/business-discovery/contracts/proof-obligation-and-backward-reasoning.md)
 - **产品/投资立项拆解需求、方案与投入必要性**：[产品发现](knowledge/business-discovery/contracts/product-discovery-contract.md)
 - **会前冷读检验缺口**：[受众走查](knowledge/business-discovery/operators/stakeholder-viewpoint-review.md)

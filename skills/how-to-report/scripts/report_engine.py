@@ -327,13 +327,17 @@ def parser():
     discover.add_argument("--logic", default="", help="Filter UI blocks by logic relation, usage scenario, or pairing keyword")
     discover.add_argument("--query", default="")
     discover.add_argument("--theme-pack", type=Path)
-    route = commands.add_parser("route", help="[Primary] Route an abstract reporting idea to the right visual topology / FT chart / custom_svg + elastic variants + semantic icons")
-    route.add_argument("--intent", required=True, help="Describe what this slide needs to prove, explain, or compare (including exact dimensions like '6列5行泳道' or '8步流程')")
+    route = commands.add_parser("route", help="[Primary] Route an abstract reporting idea (or full storyline.json) to visual topologies / FT charts / custom_svg + elastic variants")
+    route.add_argument("--intent", default="", help="Describe what one slide needs to prove, explain, or compare (including exact dimensions like '6列5行泳道')")
+    route.add_argument("--storyline", type=Path, help="Audit and plan whole-deck anti-monotony visual routing from a storyline.json file")
     route.add_argument("--data-shape", default="", help="Optional data/logic shape hint (e.g. swimlane/two_dim_share/time_series/correlation/matrix/physical)")
     route.add_argument("--used", default="", help="Comma-separated list of visual blocks already used on earlier slides to prevent template monotony")
     route.add_argument("--top-k", type=int, default=4)
-    draft = commands.add_parser("draft", help="[Primary] Scaffold a page.blocks author draft, bind a BD Run, or extract a corporate Theme Pack")
-    draft.add_argument("--init", action="store_true", help="Scaffold a starter page.blocks author.json")
+    draft = commands.add_parser("draft", help="[Primary] Scaffold a page.blocks author draft, compile storyline.json -> author.json, bind a BD Run, or extract a corporate Theme Pack")
+    draft.add_argument("--init", action="store_true", help="Scaffold a visual starter page.blocks author.json")
+    draft.add_argument("--storyline-template", action="store_true", help="Scaffold an editable storyline.json blueprint (cover -> summary -> diagnosis -> debate -> decision)")
+    draft.add_argument("--storyline", type=Path, help="Compile a storyline.json blueprint into a measure-ready page.blocks author.json with anti-monotony visual routing")
+    draft.add_argument("--report", type=Path, help="Optional output path for the storyline-to-author bridge report JSON")
     draft.add_argument("--output", required=True, type=Path)
     draft.add_argument("--project-id", default="new-report")
     draft.add_argument("--audience", default="决策班子")
@@ -814,10 +818,11 @@ def execute(args):
                 "logic_author": "logic-author --run DIR --model SELECTOR [--model SELECTOR ...] --edition EDITION --output NEW_AUTHOR",
                 "report_author": "report-author --run DIR --model SELECTOR [--model SELECTOR ...] --input AUDIENCE_DRAFT --output NEW_AUTHOR",
                 "checkpoint": "checkpoint --pptx FILE [--build-dir DIR] [--author FILE] [--run DIR] [--controller FILE] [--audit-return FILE] [--page ID] [--node ID] [--review pagination|content]",
-                "new_author": {"primary_front_door": ["route", "discover", "draft --init", "measure", "build --for-audience --render-pngs", "audit"],
+                "new_author": {"primary_front_door": ["route", "discover", "draft --storyline", "draft --init", "measure", "build --for-audience --render-pngs", "audit"],
                                "preferred_page_format": "page.blocks (45 ui.* blocks, 29 elastic topologies, 68 FT charts via ui.ft_chart, 74 semantic icons, ui.custom_svg, split+stack, automatic bottom-pinned source_footer)",
                                "start": "draft --init --output author.json",
-                               "route_visuals": "route --intent '<slide argument>' --used '<earlier blocks>'",
+                               "storyline_bridge": "draft --storyline-template --output storyline.json -> route --storyline storyline.json -> draft --storyline storyline.json --output author.json",
+                               "route_visuals": "route --intent '<slide argument>' --used '<earlier blocks>' (or route --storyline storyline.json for whole-deck planning)",
                                "legacy_low_level": "atoms (only for custom engine extensions or legacy compatibility; do NOT hand-author raw text-only layout grids for audience decks)",
                                "layout_contract": "layouts [name]",
                                "bd_handoff": "Use report-author to bind selected models to your own audience draft. Use logic-author when the requested artifact is a diagram of the analysis.",
@@ -1045,10 +1050,40 @@ def execute(args):
             out["library_matches"] = lib_hits.get("items", [])
         return out
     if args.command == "route":
+        if getattr(args, "storyline", None):
+            from presentation_storyline_bridge import plan_storyline
+            result = plan_storyline(read_json(args.storyline))
+            result.pop("_compiled_plans", None)
+            return result
+        if not str(args.intent or "").strip():
+            raise ValueError("route requires either --intent '...' or --storyline storyline.json")
         from presentation_visual_router import route_visual
         used_list = [x.strip() for x in str(args.used or "").split(",") if x.strip()]
         return route_visual(args.intent, data_shape=args.data_shape, used_blocks=used_list, top_k=args.top_k)
     if args.command == "draft":
+        if getattr(args, "storyline_template", False):
+            from presentation_storyline_bridge import storyline_template
+            tpl = storyline_template(project_id=args.project_id, audience=args.audience)
+            path = write_new_json(args.output, tpl)
+            return {"mode": "storyline_template", "valid": True, "output": str(path), "page_count": len(tpl["pages"])}
+        if getattr(args, "storyline", None):
+            from presentation_storyline_bridge import compile_storyline_to_author
+            author, report = compile_storyline_to_author(read_json(args.storyline), theme_pack=args.theme_pack)
+            path = write_new_json(args.output, author)
+            report_path = write_new_json(args.report, report) if getattr(args, "report", None) else None
+            out = {
+                "mode": "storyline_compiled_author",
+                "valid": True,
+                "output": str(path),
+                "page_count": len(author["pages"]),
+                "storyline_audit": report["storyline_audit"],
+                "deck_visual_summary": report["deck_visual_summary"],
+                "pages": report["pages"],
+                "next_steps": report["next_steps"],
+            }
+            if report_path:
+                out["report_output"] = str(report_path)
+            return out
         if args.extract_theme:
             from presentation_theme_pack import extract_theme_pack
             pack, manifest = extract_theme_pack(
@@ -1077,17 +1112,27 @@ def execute(args):
                 "schema_version": "0.1", "project_id": args.project_id, "revision": 1,
                 "brief": brief, "sources": [], "facts": {},
                 "pages": [{
-                    "id": "p1-overview", "kind": "layout", "intent": "summary", "job": "交代本场核心结论与关键依据",
+                    "id": "p1-overview", "kind": "layout", "intent": "summary",
+                    "padding": [50, 26, 50, 22], "gap": 12,
+                    "job": "交代本场核心结论、关键指标快照与状态卡点",
+                    "notes": "请用书面口播交代核心结论、关键依据、卡点影响与本场需定事项。",
                     "blocks": [
-                        {"id": "hdr", "block": "slide_header", "kicker": "汇报主题", "title": "先写一句听众能直接带走的判断"},
-                        {"id": "ban", "block": "callout_banner", "label": "核心依据", "text": "用实事和数字撑住上面这句判断，不写空话。"},
-                        {"id": "ft", "block": "source_footer", "text": "来源：请替换为真实材料出处。"},
+                        {"id": "hdr", "block": "slide_header", "kicker": "汇报主题", "title": "当前盘面与判断",
+                         "takeaway": "先写核心判断", "takeaway_highlight": "核心判断"},
+                        {"id": "kpi", "block": "kpi_strip", "items": [
+                            {"label": "核心指标", "value": "85%", "unit": "达成", "highlight": True},
+                            {"label": "剩余窗口", "value": "2", "unit": "工作日"},
+                            {"label": "唯一卡点", "value": "1", "unit": "项滞后"},
+                        ]},
+                        {"id": "ban", "block": "callout_banner", "label": "核心依据",
+                         "text": "请换为真实事实与主图示（多页用 draft --storyline）。"},
+                        {"id": "ft", "block": "source_footer", "text": "来源：真实出处。"},
                     ],
                 }],
             }
             path = write_new_json(args.output, starter)
             return {"mode": "scaffold", "valid": True, "output": str(path), "page_count": 1}
-        raise ValueError("draft requires one of --init, --run, or --extract-theme")
+        raise ValueError("draft requires one of --init, --storyline, --storyline-template, --run, or --extract-theme")
     if args.command == "measure":
         from presentation_preflight import preflight_document
         from presentation_copy_budget import copy_budget

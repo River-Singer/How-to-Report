@@ -42,6 +42,15 @@
 
 [管理会计与成本分析](applications/management-accounting.md)具体处理相关成本、活动动因、预算和估算；[采购经济性](applications/procurement-economics.md)进一步研究交付模式、报价与合同边界；[IT服务管理](applications/it-service-management.md)辨别服务活动、固定保障及事件、问题和变更。服务概念不以采购结论为前提，成本计量也不能替代价值实现、劳动关系和后果分配的研究。
 
+## 多学科深度透镜（13 科按需选刀）
+
+当单一职能视角难以穿透复杂矛盾时，沿[多学科透镜总览](disciplines/README.md)按当前认识瓶颈精准选 1–2 把透镜（严禁首轮平铺 13 科发问），亦可用 `discovery_context.py search --query "..."` 按需检索：
+
+- **哲学、逻辑与方法论深化**：[哲学、科学哲学与价值边界](disciplines/philosophy-science-and-value.md) · [逻辑学与论证谬误甄别](disciplines/logic-and-fallacies.md) · [马哲辩证法与系统联动深化](disciplines/marxist-dialectics-deepening.md) · [毛概战略统筹与调查研究深化](disciplines/mao-methodology-deepening.md)
+- **定量、约束与财务穿透**：[运筹学：约束、瓶颈与排队](disciplines/operations-research.md) · [会计学：三表钩稽与口径审计](disciplines/accounting-financial-lens.md) · [统计学与因果推断陷阱](disciplines/statistics-and-causality.md)
+- **激励、组织与人文语境**：[博弈论与激励机制设计](disciplines/game-theory-and-incentives.md) · [微观、制度与行为经济学](disciplines/economics-and-behavioral.md) · [社会学与组织制度分析](disciplines/sociology-and-organization.md) · [人文视野：历史脉络、人性与伦理](disciplines/humanities-and-human-context.md)
+- **说理与高风险表达桥接**：[议论文写作方法与说理骨架](disciplines/argumentative-writing-craft.md) · [汇报学：高风险沟通与认知场域](disciplines/executive-reporting-craft.md)
+
 这些文稿是理论与业务之间的桥梁，包含可操作的分析责任，尚非完整财务、劳动法、审计或采购手册。具体专业规则应记录适用地区、制度主体、版本、有效时间及本次材料，不能由行业关键词猜测。缺口先定位到概念、方法、专业知识或本次背景，再更新对应资源；不把一次案例答案升格为一般规律。
 
 ## 实践模式与能力改进

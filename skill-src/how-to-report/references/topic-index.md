@@ -15,8 +15,9 @@
 
 | 当前难点 | 对应资料 |
 |---|---|
-| 业务对象、成因、机制不清，或需开展两步主矛盾聚焦研究 | [BD工作过程](../knowledge/business-discovery/workflow.md) · [认知质量合同](../knowledge/business-discovery/contracts/cognitive-quality-contract.md) · [BD知识索引](../knowledge/business-discovery/index.md) |
+| 业务对象、成因、机制不清，或需开展两步主矛盾聚焦研究与多学科诊断 | [BD工作过程](../knowledge/business-discovery/workflow.md) · [认知质量合同](../knowledge/business-discovery/contracts/cognitive-quality-contract.md) · [13 科多学科透镜](../knowledge/business-discovery/disciplines/README.md) · [BD知识索引](../knowledge/business-discovery/index.md) |
 | 从 BD 产物接入汇报正文、核对引用或生成带引文逻辑图 | [BD 与 HTR 交接操作](bd-htr-handoff.md) · [正式稿与逻辑图的交接操作](bd-logic-pages.md) |
+| 从已整理的汇报思路一键桥接到防单调、零文本墙的 `page.blocks` PPT | [思路→PPT 桥接协议](storyline-to-ppt-bridge.md) |
 | 合理目标解释会改变主线，或材料出现新机会 | [目标发现](goal-discovery.md) |
 | 新完整汇报须确认真实角色、决定/否决权限与受托利益 | [职责索引](stakeholder-roles.md) |
 | 组织听众理解顺序、论证支持关系与删合取舍 | [生成与修订方法](reporting-method.md) · [受众到成页的交接](audience-handoff.md) |

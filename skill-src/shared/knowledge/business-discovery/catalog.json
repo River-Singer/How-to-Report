@@ -840,7 +840,8 @@
         "procurement-economics",
         "it-service-management",
         "argumentation-framework",
-        "claim-evidence-reasoning"
+        "claim-evidence-reasoning",
+        "discipline-lenses-index"
       ]
     },
     {
@@ -852,6 +853,216 @@
       "related": [
         "decision-readiness",
         "bd-htr-context-handoff"
+      ]
+    },
+    {
+      "id": "discipline-lenses-index",
+      "path": "disciplines/README.md",
+      "title": "多学科透镜总览（13 科按需选刀）",
+      "summary": "按当前认识瓶颈在 13 个学科透镜中精准选 1–2 把手术刀，严禁首轮平铺提问。",
+      "requires": [],
+      "related": [
+        "domain-reasoning",
+        "discipline-philosophy-science-value",
+        "discipline-logic-fallacies",
+        "discipline-operations-research",
+        "discipline-game-theory",
+        "discipline-economics-behavioral",
+        "discipline-sociology-org",
+        "discipline-marxist-deepening",
+        "discipline-mao-methodology",
+        "discipline-accounting-financial",
+        "discipline-statistics-causality",
+        "discipline-humanities-context",
+        "discipline-argumentative-writing",
+        "discipline-executive-reporting"
+      ]
+    },
+    {
+      "id": "discipline-philosophy-science-value",
+      "path": "disciplines/philosophy-science-and-value.md",
+      "title": "哲学、科学哲学与价值边界",
+      "summary": "切分实然事实与应然价值权重、建立可证伪检验、识别旧范式反常与奥卡姆简约原则。",
+      "requires": [],
+      "related": [
+        "discipline-lenses-index",
+        "discipline-logic-fallacies",
+        "discipline-marxist-deepening",
+        "phenomenon-essence",
+        "practice-knowledge"
+      ]
+    },
+    {
+      "id": "discipline-logic-fallacies",
+      "path": "disciplines/logic-and-fallacies.md",
+      "title": "逻辑学与论证谬误甄别",
+      "summary": "核验必要/充分/逆否条件、演绎/归纳/溯因边界、MECE 划分公理与高频非形式谬误。",
+      "requires": [],
+      "related": [
+        "discipline-lenses-index",
+        "argumentation-framework",
+        "method-evidence-argument",
+        "discipline-statistics-causality",
+        "discipline-argumentative-writing"
+      ]
+    },
+    {
+      "id": "discipline-operations-research",
+      "path": "disciplines/operations-research.md",
+      "title": "运筹学：约束、瓶颈、排队与关键路径",
+      "summary": "以目标函数、紧约束/影子价格、TOC 瓶颈、排队非线性与 CPM 关键路径诊断产能与排期。",
+      "requires": [],
+      "related": [
+        "discipline-lenses-index",
+        "whole-part",
+        "it-service-management",
+        "management-accounting",
+        "discipline-game-theory",
+        "discipline-statistics-causality"
+      ]
+    },
+    {
+      "id": "discipline-game-theory",
+      "path": "disciplines/game-theory-and-incentives.md",
+      "title": "博弈论与激励机制设计",
+      "summary": "用纳什均衡、委托代理、逆向选择/道德风险、信号传递与激励相容穿透制度空转与多方博弈。",
+      "requires": [],
+      "related": [
+        "discipline-lenses-index",
+        "procurement-economics",
+        "labor-relations",
+        "discipline-economics-behavioral",
+        "discipline-sociology-org"
+      ]
+    },
+    {
+      "id": "discipline-economics-behavioral",
+      "path": "disciplines/economics-and-behavioral.md",
+      "title": "微观、制度与行为经济学",
+      "summary": "补齐边际分析、机会成本、交易成本与资产专用性、外部性转嫁及沉没成本/规划谬误纠偏。",
+      "requires": [],
+      "related": [
+        "discipline-lenses-index",
+        "economics-finance",
+        "management-accounting",
+        "procurement-economics",
+        "discipline-accounting-financial",
+        "discipline-game-theory"
+      ]
+    },
+    {
+      "id": "discipline-sociology-org",
+      "path": "disciplines/sociology-and-organization.md",
+      "title": "社会学与组织制度分析",
+      "summary": "辨识正式结构与非正式网络、制度同构与松耦合仪式性合规、基层变通与预期之外的后果。",
+      "requires": [],
+      "related": [
+        "discipline-lenses-index",
+        "enterprise-management",
+        "labor-relations",
+        "mass-line",
+        "discipline-humanities-context",
+        "reporting-context-discovery"
+      ]
+    },
+    {
+      "id": "discipline-marxist-deepening",
+      "path": "disciplines/marxist-dialectics-deepening.md",
+      "title": "马哲辩证法与系统联动深化",
+      "summary": "深化内外因转化、必然与偶然、可能与现实、内容与形式、三层结构脱节及资本周转再生产诊断。",
+      "requires": [],
+      "related": [
+        "discipline-lenses-index",
+        "principal-contradiction",
+        "historical-materialism",
+        "use-value-value",
+        "discipline-mao-methodology",
+        "discipline-accounting-financial"
+      ]
+    },
+    {
+      "id": "discipline-mao-methodology",
+      "path": "disciplines/mao-methodology-deepening.md",
+      "title": "毛概战略统筹与调查研究深化",
+      "summary": "提炼全局关节点、阶段论与主动权、解剖麻雀典型调研、两类矛盾边界及弹钢琴节奏统筹。",
+      "requires": [],
+      "related": [
+        "discipline-lenses-index",
+        "investigation",
+        "mass-line",
+        "practice-knowledge",
+        "discipline-marxist-deepening",
+        "discipline-operations-research"
+      ]
+    },
+    {
+      "id": "discipline-accounting-financial",
+      "path": "disciplines/accounting-financial-lens.md",
+      "title": "会计学：三表钩稽、权责口径与财务穿透",
+      "summary": "核查利润表与现金流背离、权责与收付实现制、杜邦/ROIC/经营杠杆及跨期与分摊口径污染。",
+      "requires": [],
+      "related": [
+        "discipline-lenses-index",
+        "management-accounting",
+        "economics-finance",
+        "discipline-economics-behavioral",
+        "discipline-statistics-causality"
+      ]
+    },
+    {
+      "id": "discipline-statistics-causality",
+      "path": "disciplines/statistics-and-causality.md",
+      "title": "统计学与因果推断陷阱",
+      "summary": "拦截均值陷阱、分母偷换、辛普森悖论、幸存者偏差、回归均值与相关冒充因果，守住区间诚实。",
+      "requires": [],
+      "related": [
+        "discipline-lenses-index",
+        "method-comparison",
+        "method-evidence-argument",
+        "discipline-accounting-financial",
+        "discipline-operations-research"
+      ]
+    },
+    {
+      "id": "discipline-humanities-context",
+      "path": "disciplines/humanities-and-human-context.md",
+      "title": "人文视野：历史脉络、人性尊严与伦理边界",
+      "summary": "引入历史路径依赖、人的主体性与心理安全、语境去傲慢化、具象锚点与长期伦理红线核查。",
+      "requires": [],
+      "related": [
+        "discipline-lenses-index",
+        "discipline-sociology-org",
+        "labor-relations",
+        "discipline-philosophy-science-value",
+        "discipline-executive-reporting"
+      ]
+    },
+    {
+      "id": "discipline-argumentative-writing",
+      "path": "disciplines/argumentative-writing-craft.md",
+      "title": "议论文写作方法与说理骨架",
+      "summary": "锻造可反驳中心论点、选用并列/层进/对比/破立谋篇、构造最强反方拆驳并拦截说明文流水账。",
+      "requires": [],
+      "related": [
+        "discipline-lenses-index",
+        "discipline-logic-fallacies",
+        "argumentation-framework",
+        "discipline-executive-reporting",
+        "claim-evidence-reasoning"
+      ]
+    },
+    {
+      "id": "discipline-executive-reporting",
+      "path": "disciplines/executive-reporting-craft.md",
+      "title": "汇报学：高风险沟通、受众认知与决策场域",
+      "summary": "按四类汇报场域与三层阅读路径重组决策价值，权衡结论先行与渐进铺垫，预演四类高压质询。",
+      "requires": [],
+      "related": [
+        "discipline-lenses-index",
+        "reporting-context-discovery",
+        "managing-up",
+        "operator-stakeholder-viewpoint-review",
+        "discipline-argumentative-writing"
       ]
     }
   ]
