@@ -275,7 +275,7 @@ ROUTING_RULES: list[dict] = [
         "data_shapes": ("multi_dim_compare", "comparison", "benchmark"),
         "variants": "支持 2–5 个对象卡片 × 2–7 个维度行；单元格内嵌 5 点视觉评分（score）与语义状态胶囊（tag+tone），并对推荐/目标对象施以整列浅蓝高亮。",
         "visual_encoding": "横向一眼扫清各对象在同一维度下的强弱与状态，纵向读透单一对象完整画像。",
-        "anti_pattern": "仅有 2 方案前后假设测算辩论用 ui.as_is_to_be；纯核算明细账用 ui.evidence_table。",
+        "anti_pattern": "仅用于平行对象/方案的多维优劣横评（每行须是单一纯维度）；凡属「IF 触发情形 → THEN 处置与边界 → 审批归属」条件分级分流规则必须改用 ui.triage_flow；纯核算明细账用 ui.evidence_table。",
     },
     {
         "target": "ui.relationship_matrix", "kind": "ui_block", "family": "comparison_matrix",
@@ -288,6 +288,19 @@ ROUTING_RULES: list[dict] = [
         "variants": "支持 2–6 行 × 2–6 列非对称或 N×N 对称关联方阵（对角线 tone='self' 自动退灰），单元格以实/虚线语义胶囊区分已连通、确认待建、内部协作与暂不参与。",
         "visual_encoding": "以紧凑矩阵穷尽所有主体/系统间的两两交互边界，防遗漏隐性接口。",
         "anti_pattern": "需要直观呈现空间拓扑和宿主嵌套关系时优先用 ui.entity_topology。",
+    },
+    {
+        "target": "ui.form_template", "kind": "ui_block", "family": "verbatim_artifact",
+        "label": "原生可编辑申请表 / 审批单模板（真实单据样式 · 载体保真）",
+        "keywords": {
+            "申请单": 11, "申请表": 11, "审批单": 10, "审批表": 10, "表单模板": 11, "飞书审批": 9,
+            "登记表": 9, "签核表": 9, "照搬表单": 12, "申请表样式": 12, "form_template": 12,
+            "application form": 11, "approval form": 10, "form template": 11, "sign-off sheet": 9,
+        },
+        "data_shapes": ("form_template", "application_form", "verbatim_form"),
+        "variants": "支持双栏/单栏真实企业单据样式（单据头、分节条、输入框、复选框组、虚线子选项+红标校注、多行输入区与嵌套签核/用量表），保留原稿全部字段而不强行抽象。",
+        "visual_encoding": "以真实审批表单视觉样式直接呈现可上线填报结构，仅必填项标蓝、原稿错漏项标红提示校对。",
+        "anti_pattern": "制度条文、跨部门流程步骤与方案论证必须转译为 swimlane_flow / dimension_compare / fork_paths 等图示，切勿借表单样式偷懒搬字。",
     },
     {
         "target": "ui.input_platform_output", "kind": "ui_block", "family": "structure_hierarchy",
@@ -329,16 +342,32 @@ ROUTING_RULES: list[dict] = [
         "anti_pattern": "有“假设前提 + 反方质疑拆驳”的测算辩论改用 ui.as_is_to_be；有多级是非条件闸门改用 ui.decision_tree。",
     },
     {
+        "target": "ui.triage_flow", "kind": "ui_block", "family": "causal_decision",
+        "label": "条件分级分流图（2–6 条互斥规则轨：触发情形 → 处置与边界 → 审批收口聚合）",
+        "keywords": {
+            "分级处置": 11, "分类处置": 11, "分级分流": 11, "条件分流": 11, "分流规则": 10,
+            "按情形": 9, "四类情形": 10, "三类情形": 9, "触发情形": 10, "触发条件": 9,
+            "处置策略": 9, "配额处置": 10, "审批权限": 8, "审批层级": 9, "审批收口": 10,
+            "升级审批": 9, "分级授权": 9, "故障分级": 9, "工单分级": 9, "例外处理": 8,
+            "triage": 11, "triage_flow": 12, "routing rule": 10, "tiered handling": 10,
+            "tiered approval": 10, "escalation tier": 10, "trigger condition": 9, "disposal policy": 10,
+        },
+        "data_shapes": ("triage_rules", "tiered_routing", "if_then_rules"),
+        "variants": "弹性支持 2–6 条互斥规则轨（左触发情形 → 中处置方案与时效边界 → 右审批收口），相邻同审批方自动竖向合并收束，天然兼容顶部 kpi_strip 组合与企业模板安全边距。",
+        "visual_encoding": "左→右定向箭头严格编码 IF→THEN→Approver 因果流向，右栏归口合并一眼区分常规内审与红线升级。",
+        "anti_pattern": "严禁将此类条件分级分流规则硬塞进平行对象横评矩阵 ui.dimension_compare；若仅有二元是非级联判断用 ui.decision_tree；多部门跨阶段交接流程用 ui.swimlane_flow。",
+    },
+    {
         "target": "ui.decision_tree", "kind": "ui_block", "family": "causal_decision",
         "label": "是非条件决策树（2–4 层二元闸门）",
         "keywords": {
             "决策树": 9, "二叉树": 9, "是非": 7, "闸门": 7, "准入条件": 7, "放行": 6,
-            "熔断": 6, "排障": 6, "如果通过": 6, "分流规则": 7, "decision_tree": 9,
+            "熔断": 6, "排障": 6, "如果通过": 6, "decision_tree": 9,
         },
         "data_shapes": ("decision_tree", "rules"),
         "variants": "2–4 层二元判断节点 + 明确“是/否”分支连线 + 放行/熔断结论叶节点（可放右辅 38% 承接左主架构/预算）。",
         "visual_encoding": "把模糊的口头“看情况”固化为可执行的条件放行与止损熔断开关。",
-        "anti_pattern": "非二元条件的方案多维打分用 ui.decision_matrix。",
+        "anti_pattern": "3–6 条互斥情形的差异化处置与审批分流用 ui.triage_flow；多准则方案打分用 ui.decision_matrix。",
     },
     # --- 6. Conversion, Overlap, Quadrant, Matrix, Gap Bridge ---
     {

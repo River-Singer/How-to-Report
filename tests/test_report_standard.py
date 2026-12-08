@@ -118,7 +118,7 @@ class ReportStandardTests(unittest.TestCase):
             "tree_diagram", "decision_tree", "pyramid_tiers", "onion_layers", "cycle_loop",
             "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix",
             "funnel_flow", "venn_overlap", "bridge_gap",
-            "as_is_to_be", "decision_ask",
+            "as_is_to_be", "decision_ask", "form_template", "triage_flow",
         }
         self.assertEqual(DIAGRAM_BLOCKS, expected_diagrams)
         for name in DIAGRAM_BLOCKS:

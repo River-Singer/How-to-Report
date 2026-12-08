@@ -52,9 +52,9 @@ CONTACT_SHEETS = {
     },
     "diagram": {
         "id": "sheet-05-argument-diagrams",
-        "title": "05 · 步序、时序、流程、泳道与归因图示（6 项）",
+        "title": "05 · 步序、时序、流程、泳道、条件分流与归因图示（7 项）",
         "path": "assets/design-system/contact-sheets/05-argument-diagram-blocks.png",
-        "blocks": ["step_sequence", "sequence_diagram", "process_flow", "swimlane_flow", "fork_paths", "fishbone_cause"],
+        "blocks": ["step_sequence", "sequence_diagram", "process_flow", "swimlane_flow", "fork_paths", "triage_flow", "fishbone_cause"],
     },
     "topology": {
         "id": "sheet-06-topology-architecture",
@@ -64,9 +64,9 @@ CONTACT_SHEETS = {
     },
     "roadmap": {
         "id": "sheet-07-roadmap-value",
-        "title": "07 · 构成、漏斗、多维对比、关联矩阵、假设辩论与分级决策（10 项）",
+        "title": "07 · 构成、漏斗、多维对比、关联矩阵、假设辩论、分级决策与标准申请表（11 项）",
         "path": "assets/design-system/contact-sheets/07-roadmap-value-blocks.png",
-        "blocks": ["composition_bar", "funnel_flow", "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix", "venn_overlap", "bridge_gap", "as_is_to_be", "decision_ask"],
+        "blocks": ["composition_bar", "funnel_flow", "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix", "venn_overlap", "bridge_gap", "as_is_to_be", "decision_ask", "form_template"],
     },
 }
 
@@ -1391,6 +1391,22 @@ UI_BLOCKS = {
         "compiler": _diagram_block("relationship_matrix"),
         "example": {"id": "rmat", "block": "relationship_matrix", "corner_label": "主体 \\ 关联方", "rows": [{"label": "母公司"}, {"label": "子公司", "tone": "focus"}, {"label": "合作方 A"}, {"label": "技术中心 B"}], "columns": ["母公司", "子公司", "合作方 A", "技术中心 B"], "cells": [[{"tone": "self"}, {"label": "确认待建", "tone": "focus", "style": "dashed"}, {"label": "已连通", "tone": "success"}, {"label": "已连通", "tone": "success"}], [{"label": "确认待建", "tone": "focus", "style": "dashed"}, {"tone": "self"}, {"label": "确认待建", "tone": "focus", "style": "dashed"}, {"label": "暂不参与", "tone": "muted", "style": "dashed"}], [{"label": "已连通", "tone": "success"}, {"label": "确认待建", "tone": "focus", "style": "dashed"}, {"tone": "self"}, {"label": "—", "tone": "muted"}], [{"label": "已连通", "tone": "success"}, {"label": "暂不参与", "tone": "muted", "style": "dashed"}, {"label": "—", "tone": "muted"}, {"tone": "self"}]], "legend": [{"label": "已连通", "tone": "success"}, {"label": "确认待建关联", "tone": "focus"}, {"label": "未关联/不参与", "tone": "muted"}]},
     },
+    "form_template": {
+        "group": "roadmap", "label": "标准申请表 / 审批单模板（原样照搬 · 真实单据样式）",
+        "purpose": "以企业审批单/申请表真实单据形态原样承载需直接落地的表单模板（支持双栏/单栏、输入框、复选框、选项条+红标勘误、文本域与审批签核表），严禁把可落地表单硬拆成抽象概念图",
+        "relations": ["verbatim-artifact", "application-form", "approval-form", "checklist", "form"],
+        "required": ["form_title", "sections"], "optional": ["badge", "icon", "columns", "left_ratio", "footer_note", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("form_template"),
+        "example": {"id": "frm", "block": "form_template", "form_title": "AI 点数限额调整申请单", "badge": "可直接配置为飞书审批", "columns": 2, "sections": [{"title": "一、基本信息", "column": "left", "items": [{"kind": "fields", "fields": [{"label": "申请人：", "value": "姓名 / 工号 / 部门", "weight": 1.4}, {"label": "申请日期：", "value": "YYYY-MM-DD", "weight": 1.0}]}, {"kind": "checkboxes", "label": "紧急程度：", "options": [{"label": "普通（3个工作日）"}, {"label": "紧急（24h，须R1审批）", "tone": "risk"}]}]}, {"title": "二、申请类型（单选）", "column": "left", "items": [{"kind": "checkboxes", "options": [{"label": "个人限额提升（豆包工作 / 豆包工作伙伴）"}]}, {"kind": "checkboxes", "options": [{"label": "多维表格 AI 限额提升"}, {"label": "新增 AI 员工"}]}, {"kind": "option_bar", "label": "临时增额：", "options": [{"label": "3,000"}, {"label": "5,000"}, {"label": "10,000点"}], "note": "当月有效次月回收", "note_tone": "focus"}]}, {"title": "三、申请理由（必填）", "column": "right", "items": [{"kind": "textarea", "label": "（1）具体业务场景", "placeholder": "如：客服工单自动分类、销售拜访纪要批量生成", "height": 46}, {"kind": "textarea", "label": "（2）预期收益 / 必要性", "placeholder": "说明带来的效率或业务价值", "height": 46}]}, {"title": "四、审批流程", "column": "right", "items": [{"kind": "table", "headers": ["审批节点", "审批意见"], "col_weights": [0.46, 0.54], "rows": [[{"text": "部门经理 R2", "sub": "紧急须 R1 审批"}, {"checkboxes": [{"label": "同意"}, {"label": "拒绝"}]}], [{"text": "AI 治理组", "bold": True}, {"checkboxes": [{"label": "同意"}, {"label": "调整为__点"}, {"label": "拒绝"}]}]]}]}]},
+    },
+    "triage_flow": {
+        "group": "diagram", "label": "条件分级分流图（2–6 条互斥规则轨：触发情形 → 处置与边界 → 审批收口聚合）",
+        "purpose": "以左→右因果箭头直观呈现多类互斥情形的差异化处置与时效边界，并自动将同类审批归口竖向合并收束，一眼区分常规内审与跨部门红线升级（严禁把条件分流硬塞进横评矩阵 dimension_compare）",
+        "relations": ["triage", "routing", "classification-rules", "escalation", "if-then"],
+        "required": ["tracks"], "optional": ["trigger_header", "action_header", "approver_header", "merge_approvers", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("triage_flow"),
+        "example": {"id": "trgf", "block": "triage_flow", "trigger_header": "触发情形", "action_header": "配额处置与时效边界", "approver_header": "审批收口", "tracks": [{"code": "A", "trigger": "一次性临时活动", "condition": "专项工作等短期突发需求", "action": "3K / 5K / 10K 临时加量包", "boundary": "当月有效 · 次月自动回收", "approver": "AI 治理组", "approver_note": "常规内部审批通道", "tone": "focus"}, {"code": "B", "trigger": "持续性业务增长", "condition": "连续 2 个月用量超 80%", "action": "永久上调个人月配额", "boundary": "长期生效 · 待补周期复核机制", "approver": "AI 治理组"}, {"code": "C", "trigger": "新增 AI 员工", "condition": "新设岗位级自动化代理", "action": "按 5,000 点/个核发配额", "boundary": "须附业务 ROI 说明", "approver": "AI 治理组"}, {"code": "D", "trigger": "企业额度池不足", "condition": "整体额度触顶需扩容", "action": "采购豆包企业用量套餐", "boundary": "对接客户经理发起采购", "approver": "IT + 财务 + 采购", "approver_note": "跨部门三方联合审批", "tone": "risk"}]},
+    },
 }
 
 DIAGRAM_BLOCKS = frozenset({
@@ -1401,6 +1417,7 @@ DIAGRAM_BLOCKS = frozenset({
     "tree_diagram", "decision_tree", "pyramid_tiers", "onion_layers", "cycle_loop",
     "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix",
     "funnel_flow", "venn_overlap", "bridge_gap", "as_is_to_be", "decision_ask",
+    "form_template", "triage_flow",
 })
 
 # Explicit elastic capacity & variant knobs exposed directly in `discover` so AI never truncates dimensions.
@@ -1441,6 +1458,8 @@ ELASTIC_VARIANTS = {
     "entity_topology": "2..8 个组织/系统主体（支持宿主内嵌 1..4 个子单元 children）+ 0..16 条颜色/虚实线语义正交连线（自动直连/90°圆角折线 + 居中状态胶囊 + 底部图例），严禁照搬白板红蓝大圈",
     "dimension_compare": "2..5 个对比对象 × 2..7 个维度；顶部对象投影卡片支持 icon/tag/focus 整列高亮，单元格支持 5 点评分（score 1..5）与语义状态胶囊",
     "relationship_matrix": "2..6 行 × 2..6 列两两关联/依赖/RACI 矩阵；支持对称方阵对角线自反（tone='self'）、实/虚线语义状态胶囊与底部图例",
+    "form_template": "单栏或双栏企业审批单/申请表（1..10 分区），原生支持输入框 fields、复选框 checkboxes、选项条+红标勘误 option_bar、文本域 textarea、内嵌复选签核表 table 与底部校对条 footer_note；页级自动适用 verbatim_exempt 保真豁免字数红线",
+    "triage_flow": "2..6 条互斥条件分流规则轨（触发情形 → 处置方案与时效边界 → 审批/结果收口），相邻同审批方自动竖向合并收口，内置 _max_height 自适应可与顶部 kpi_strip 组合",
     "budget_bridge": "2..30 步瀑布桥（含 stacked segments 堆叠构成 + brackets 括弧 + comparisons 净差额）+ layout_mode='side'|'stack'",
     "hub_spoke": "1 中心核 + 2..6 辐射能力卡（自适应列数）+ 语义 icon",
 }
@@ -1772,9 +1791,9 @@ BLOCK_SEMANTICS = {
     "dimension_compare": {
         "logic_relation": "多对象 × 多维度结构化横向对比（顶部投影对象卡 + 5 点评分 + 语义状态胶囊 + 焦点列高亮）",
         "when_to_use": ["横向对比 2–5 条产品线、车型平台、运营模式、组织架构或供应商在 3–7 个维度上的差异", "比纯文字明细表更直观地揭示多维优劣与治理差异"],
-        "when_not_to_use": ["纯大批量精确核算账目仍用 ui.evidence_table；需展示两两交互关系时改用 ui.relationship_matrix"],
+        "when_not_to_use": ["严禁用于「IF 触发情形 → THEN 处置与时效 → 审批归属」条件分级分流规则（必须改用 ui.triage_flow）", "严禁在行内用管道符 | 拼凑多轴复合假维度（如把时效+前提+审批方塞进同一行）或让首行复述列标题；纯核算账目用 ui.evidence_table"],
         "pair_with": ["左主 ui.entity_topology", "后页 ui.decision_ask"],
-        "focus_cue": "仅对目标/推荐的 1 列主体设 tone='focus' 施以浅蓝底洗色，其余对象保持中性白灰",
+        "focus_cue": "每行/每列必须是单一纯粹维度（格即交汇）；仅对目标/推荐的 1 列主体设 tone='focus' 施以浅蓝底洗色，其余对象保持中性白灰",
     },
     "relationship_matrix": {
         "logic_relation": "多事物两两关联 / 依赖 / 协作边界映射矩阵（支持 N×N 对称实体矩阵与 M×N 交叉依赖表）",
@@ -1782,6 +1801,20 @@ BLOCK_SEMANTICS = {
         "when_not_to_use": ["需要空间方位与内嵌隶属感时优先用 ui.entity_topology；连续坐标定位用 ui.quadrant_matrix"],
         "pair_with": ["前页 ui.entity_topology（左图看拓扑，后页或右辅看全量两两矩阵）", "ui.decision_ask"],
         "focus_cue": "对称方阵对角线设 tone='self' 退灰，仅突出需要新建或存在断层的关联格（focus 蓝 / risk 红）",
+    },
+    "form_template": {
+        "logic_relation": "原生载体保真照搬（将可直接落地的审批表单、申请单模板、签核清单元素按真实企业单据样式原样呈现）",
+        "when_to_use": ["原资料包含明确可落地使用的申请表单/审批单模板（如飞书审批单、ITSM 提单、准入检查单）且听众需要按此核验字段或直接照单实施", "需要完整保留原字段、选项、填报说明与签核项，并原地标红草稿笔误/待定口径"],
+        "when_not_to_use": ["纯制度说明、限额分级、跨角色流程交接、利弊权衡或定量对比必须转为直观图示（如 dimension_compare/swimlane_flow/fork_paths），严禁滥用表单或表格照搬政策正文"],
+        "pair_with": ["前页 ui.swimlane_flow（先用正交泳道讲清谁在何时审批，再原样展示填报表单）", "ui.slide_header", "ui.source_footer"],
+        "focus_cue": "深灰顶栏定单据边界，全部常规字段保持黑灰白可读单据样式，仅对紧急升级选项或原稿笔误/待定项用 10% 以内风险红标出",
+    },
+    "triage_flow": {
+        "logic_relation": "多分支条件分级分流（IF 触发情形 → THEN 处置动作与时效边界 → 审批/归口聚合）",
+        "when_to_use": ["按 A/B/C/D 等互斥申请情形、故障等级、客户分层或例外场景执行差异化处置与分级审批", "需要直观区分“哪些情形留在常规内审收口、哪类情形触发红线升级审批”"],
+        "when_not_to_use": ["评估平行竞品/方案/产品线的多维优劣横评用 ui.dimension_compare；仅有二元是/否级联判断用 ui.decision_tree；多角色跨阶段交接流程用 ui.swimlane_flow"],
+        "pair_with": ["上辅 ui.kpi_strip（顶部给基准限额/规模快照，下方展开超限四类分级分流）", "后页 ui.swimlane_flow"],
+        "focus_cue": "常规内审规则轨保持黑灰白，右栏自动合并共享审批方；仅高亮 1 条最常见/推荐通道（focus 蓝）与 1 条红线升级通道（risk 红）",
     },
 }
 

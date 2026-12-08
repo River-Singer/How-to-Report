@@ -534,6 +534,8 @@ def build_author(source, args, *, asset_root=None):
                                      "accent_color_abuse_pages": copy_review["accent_color_abuse_pages"],
                                      "layout_crushed_pages": copy_review["layout_crushed_pages"],
                                      "void_flagged_pages": copy_review["void_flagged_pages"],
+                                     "crowding_flagged_pages": copy_review["crowding_flagged_pages"],
+                                     "orthogonality_flagged_pages": copy_review["orthogonality_flagged_pages"],
                                      "deck_visual_flags": copy_review["deck_visual_flags"],
                                      "visual_variety_score": copy_review["visual_variety_score"],
                                      "advice": copy_review["advice"]}
@@ -1214,6 +1216,8 @@ def execute(args):
                 budget["accent_color_abuse_pages"] = [p for p in budget["accent_color_abuse_pages"] if p in selected]
                 budget["layout_crushed_pages"] = [p for p in budget["layout_crushed_pages"] if p in selected]
                 budget["void_flagged_pages"] = [p for p in budget["void_flagged_pages"] if p in selected]
+                budget["crowding_flagged_pages"] = [p for p in budget["crowding_flagged_pages"] if p in selected]
+                budget["orthogonality_flagged_pages"] = [p for p in budget["orthogonality_flagged_pages"] if p in selected]
             result["copy_budget"] = budget
         return result
     if args.command == "refresh":

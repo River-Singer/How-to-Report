@@ -711,15 +711,16 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                 px, py = args[idx_a], args[idx_a + 1]
                 record_ink(px, py, px, py)
 
-    # Track recent enclosing box shapes in each group scope: list of (left, top, right, bottom, shape_id)
+    # Track recent enclosing box shapes & rounded pill badges in each group scope
     slot_tolerance = 2.5
+    pill_min_vgap = 5.0
 
     def next_child_id(tag_name, orig_id=None):
         shape_counter[0] += 1
         suffix = re.sub(r"[^A-Za-z0-9_.-]+", "-", orig_id) if orig_id else f"{tag_name}-{shape_counter[0]}"
         return f"{item['id']}--{suffix}-{shape_counter[0]}"
 
-    def visit(node, parent_matrix, inherited, parent_opacity, sibling_boxes):
+    def visit(node, parent_matrix, inherited, parent_opacity, sibling_boxes, pill_boxes):
         tag = _local_tag(node)
         if tag in {"defs", "symbol", "title", "desc"}:
             return
@@ -733,8 +734,9 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             # Avoid double-applying group opacity on children
             child_style = {k: v for k, v in style.items() if k != "opacity"}
             local_boxes = []
+            local_pills = []
             for child in node:
-                visit(child, m, child_style, child_opacity, local_boxes)
+                visit(child, m, child_style, child_opacity, local_boxes, local_pills)
             return
 
         a, b, c, d, e, f = m
@@ -765,7 +767,13 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                     if abs(a * rx - d * ry) > 1e-4:
                         attrs["ry"] = _fmt(d * ry)
                 ET.SubElement(group, f"{{{SVG_NS}}}rect", attrs)
-                sibling_boxes.append((nx, ny, nx + nw, ny + nh, node.get("id") or cid))
+                box_id = node.get("id") or cid
+                sibling_boxes.append((nx, ny, nx + nw, ny + nh, box_id))
+                # Track rounded pill/badge shapes (raw 14..34px or scaled 14..52px tall, rx>=3, pill-like aspect)
+                scaled_rx = a * rx
+                is_pill_h = (14.0 <= nh <= 52.0) and (12.0 <= h <= 38.0)
+                if is_pill_h and scaled_rx >= 3.0 and nw < fw * 0.65 and nw >= max(24.0, nh * 1.15):
+                    pill_boxes.append((nx, ny, nx + nw, ny + nh, box_id))
                 record_ink(nx, ny, nx + nw, ny + nh, is_rect=True)
             else:
                 cmds = _rect_to_path_commands(x, y, w, h, rx, ry, helpers["PathCommand"])
@@ -949,6 +957,26 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                                 )
                         break
 
+                # Detect pill/badge bottom edge touching or crowding horizontally overlapping <text> directly below it
+                t_x1, t_x2 = tbox["x"], tbox["x"] + tbox["width"]
+                t_top, t_bot = tbox["top"], tbox["bottom"]
+                t_mid_y = (t_top + t_bot) / 2.0
+                for px1, py1, px2, py2, pill_id in reversed(pill_boxes):
+                    # Text sits below the pill (not inside the pill itself) and overlaps horizontally
+                    if t_mid_y > py2 and (min(px2, t_x2) - max(px1, t_x1)) > 4.0:
+                        v_gap = t_top - py2
+                        eff_min_gap = pill_min_vgap * max(1.0, scale)
+                        if -max(8.0, 6.0 * scale) <= v_gap < eff_min_gap:
+                            text_warnings.append({
+                                "code": "canvas_svg_pill_text_crowding",
+                                "pill_shape_id": pill_id,
+                                "svg_text_id": node.get("id") or cid,
+                                "text_excerpt": full_text[:40],
+                                "gap_px": round(v_gap, 2),
+                                "min_recommended_gap_px": 8.0,
+                            })
+                            break
+
             # Emit clean native <text> element (no scale/matrix transform!)
             fill_color, fill_rgb_alpha = _normalize_color(style.get("fill", "#000000"), tokens)
             local_op = _parse_number(style.get("opacity"), 1.0)
@@ -1007,7 +1035,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                             sub = ET.SubElement(line_sp, f"{{{SVG_NS}}}tspan", r_attrs)
                             sub.text = run["text"]
 
-    visit(root, fit_matrix, {}, 1.0, [])
+    visit(root, fit_matrix, {}, 1.0, [], [])
     if len(group) == 0:
         raise CanvasSvgError(f"{page_id}/{item['id']}: canvas_svg produced no drawable native shapes")
 

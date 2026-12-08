@@ -541,7 +541,7 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
         # Optional decoupled bottom System / Tool Carrier Strip (strictly separated outside actor rows)
         sys_strip = spec.get("system_strip")
         if isinstance(sys_strip, dict) and isinstance(sys_strip.get("items"), list) and sys_strip["items"]:
-            s_items = sys_strip["items"][:4]
+            s_items = sys_strip["items"][:6]
             sy = total_h
             sh = 58.0
             svg.line(0, sy, W, sy, colors["dark"], sw=1.8, tag="ssep")
@@ -553,11 +553,20 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
             svg.rect(header_w, sy, W - header_w, sh, "#F1F5F9", rx=0, tag="slb")
             gap_s = 12.0
             area_w = W - header_w - 24.0
-            card_w = (area_w - gap_s * (len(s_items) - 1)) / len(s_items)
+            default_card_w = (area_w - gap_s * (len(s_items) - 1)) / len(s_items)
+            stage_span_w = (W - header_w) / max(1, n_st)
             for idx_s, sit in enumerate(s_items):
-                sx0 = header_w + 12.0 + idx_s * (card_w + gap_s)
                 if isinstance(sit, str):
                     sit = {"title": sit}
+                if isinstance(sit.get("start_stage"), (int, float)) and not isinstance(sit.get("start_stage"), bool):
+                    st0 = max(0, min(n_st - 1, int(sit["start_stage"])))
+                    raw_end = sit.get("end_stage", st0)
+                    st1 = max(st0, min(n_st - 1, int(raw_end)))
+                    sx0 = header_w + st0 * stage_span_w + 5.0
+                    card_w = (st1 - st0 + 1) * stage_span_w - 10.0
+                else:
+                    sx0 = header_w + 12.0 + idx_s * (default_card_w + gap_s)
+                    card_w = default_card_w
                 stone = str(sit.get("tone") or "neutral")
                 if stone == "focus":
                     sbg, sbd, stfg, sdfg = colors["accent"], colors["accent"], colors["white"], "#E0F2FE"
@@ -566,9 +575,9 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
                 else:
                     sbg, sbd, stfg, sdfg = colors["white"], colors["rule"], colors["ink"], colors["muted"]
                 svg.rect(sx0, sy + 9.0, card_w, sh - 18.0, sbg, stroke=sbd, sw=1.3, rx=5, tag="scard")
-                s_t = _fit_sw_lines(str(sit.get("title") or ""), 13.0, card_w - 18, 1, f"{where}.system_strip[{idx_s}].title", bold=True)[0]
+                s_t = _fit_sw_lines(str(sit.get("title") or ""), 13.0, card_w - 14, 1, f"{where}.system_strip[{idx_s}].title", bold=True)[0]
                 if sit.get("detail"):
-                    s_d = _fit_sw_lines(str(sit["detail"]), 12.5, card_w - 18, 1, f"{where}.system_strip[{idx_s}].detail")[0]
+                    s_d = _fit_sw_lines(str(sit["detail"]), 12.5, card_w - 14, 1, f"{where}.system_strip[{idx_s}].detail")[0]
                     svg.text(sx0 + card_w / 2, sy + 23.0, s_t, 13.0, stfg, bold=True, anchor="middle", tag="sct")
                     svg.text(sx0 + card_w / 2, sy + 40.0, s_d, 12.5, sdfg, anchor="middle", tag="scd")
                 else:

@@ -1,9 +1,11 @@
-"""Multi-entity relationship topologies & multi-dimensional comparison blocks (v0.33.0).
+"""Multi-entity relationship topologies, multi-dimensional comparison, triage routing & verbatim form blocks (v0.35.0).
 
-Three high-reuse executive consulting templates compiled to native htr-svg-editable-0.2:
+Five high-reuse executive consulting templates compiled to native htr-svg-editable-0.2:
   1. entity_topology_svg      - 多主体关系拓扑图 (2-8 entities + nested sub-units + color/dash-coded orthogonal connectors + auto legend; zero clunky whiteboard circles)
-  2. dimension_compare_svg    - 多维多对象对比图 (2-5 entities x 3-7 dimensions with elevated header cards, 5-dot scores & semantic badges)
+  2. dimension_compare_svg    - 多维多对象对比图 (2-5 entities x 2-7 dimensions with elevated header cards, 5-dot scores & semantic badges; >=9px pill-to-text clearance)
   3. relationship_matrix_svg  - 多事物关联/依赖矩阵 (2-6 x 2-6 pairwise link/RACI/interface matrix with semantic status pills & diagonal handling)
+  4. form_template_svg        - 原生可编辑申请表/审批单模板 (dual/single-column realistic enterprise approval form with checkboxes, input fields, textareas, nested tables & red calibration tags)
+  5. triage_flow_svg          - 条件分级分流图 (2-6 mutually exclusive IF Trigger -> THEN Action & Boundary -> Approval Convergence tracks with automatic contiguous approver merging)
 """
 from __future__ import annotations
 
@@ -486,7 +488,7 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
             score = obj.get("score")
             has_score = isinstance(score, (int, float)) and not isinstance(score, bool) and 0 <= float(score) <= 5
             lines = wrap(txt, 13.0, max(76.0, col_w - 24.0), 2, f"{where}.dimensions[{r_idx}].cells[{c_idx}]") if txt else []
-            need_h = 16.0 + (26.0 if (tag or has_score) else 0.0) + len(lines) * 18.0 + 10.0
+            need_h = 16.0 + (36.0 if (tag or has_score) else 0.0) + len(lines) * 18.0 + 10.0
             max_ch = max(max_ch, need_h)
             parsed_cells.append((obj, tag, has_score, float(score) if has_score else 0.0, lines))
         rows_parsed.append(({"label": dim_lbl, **dim}, parsed_cells, max_ch))
@@ -521,7 +523,7 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
         else:
             tx = ex + 14.0
         tag_str = str(ent.get("tag") or ent.get("badge") or "").strip()
-        avail_name_w = col_w - (tx - ex) - (min(96.0, text_width(tag_str, 13.0, True) + 22.0) if tag_str else 14.0)
+        avail_name_w = col_w - (tx - ex) - (min(98.0, text_width(tag_str, 13.0, True) + 28.0) + 12.0 if tag_str else 14.0)
         out.append(f'<text x="{tx:.1f}" y="33" font-size="15" font-weight="700" fill="{tcol if tone == "focus" else p["ink"]}">{_esc(_fit(ent_name, max(60.0, avail_name_w), 15, True))}</text>')
         if tag_str:
             tw = min(98.0, text_width(tag_str, 13.0, True) + 18.0)
@@ -563,7 +565,8 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
                     for d_i in range(5):
                         dc = (p["accent"] if (is_ent_focus or ctone == "focus") else (p["risk"] if ctone == "risk" else p["dark"])) if d_i < filled else "#DCE3EA"
                         out.append(f'<circle cx="{dx0 + d_i * 13.0 + 5.0:.1f}" cy="{cy + 5.0:.1f}" r="4.5" fill="{dc}"/>')
-                cy += 24.0
+                # Reserve >=9px clean vertical clearance between pill bottom (y+30) and 13px text top (baseline y+51 -> top ~y+39)
+                cy += 34.0
             else:
                 cy = y + (rh - 4.0) / 2.0 - (len(lines) - 1) * 9.0 + 4.0
 
@@ -683,8 +686,574 @@ def relationship_matrix_svg(spec, colors=None, where="relationship_matrix"):
     return "\n".join(out), W, H
 
 
+# ============================================================================
+# 4. form_template (原生可编辑申请表 / 审批单模板: 真实单据样式照搬)
+# ============================================================================
+
+def _form_checkbox(x: float, y: float, size: float, stroke: str, sw: float = 1.3) -> str:
+    return f'<rect x="{x:.1f}" y="{y:.1f}" width="{size:.1f}" height="{size:.1f}" rx="1.5" fill="#FFFFFF" stroke="{stroke}" stroke-width="{sw:.1f}"/>'
+
+
+def form_template_svg(spec, colors=None, where="form_template"):
+    """Render an authentic enterprise application / approval form card in native htr-svg-editable-0.2 SVG.
+
+    Designed for verbatim executable artifacts (Feishu Approval / ITSM forms, sign-off sheets, checklists)
+    that must preserve exact fields, checkboxes, embedded tables, and calibration callouts rather than
+    being over-abstracted into generic conceptual diagrams.
+    """
+    p = _pal(colors)
+    title = str(spec.get("form_title") or spec.get("title") or "").strip()
+    if not title:
+        raise TemplateInputError(f"{where}: form_title is required")
+    sections = spec.get("sections")
+    if not isinstance(sections, list) or not 1 <= len(sections) <= 10:
+        raise TemplateInputError(f"{where}: sections requires 1..10 items")
+
+    W = max(720, min(1180, int(spec.get("canvas_width") or 1180)))
+    columns = int(spec.get("columns") or 2)
+    if columns not in (1, 2):
+        raise TemplateInputError(f"{where}: columns must be 1 or 2")
+    badge = str(spec.get("badge") or "").strip()
+    icon = str(spec.get("icon") or "document").strip()
+    pad_x = 16.0
+    col_gap = 24.0
+    fs_body = 13.5
+    fs_small = 13.0
+
+    # Split sections across columns
+    left_secs, right_secs = [], []
+    if columns == 1:
+        left_secs = list(sections)
+    else:
+        for idx_s, sec in enumerate(sections):
+            if not isinstance(sec, dict):
+                raise TemplateInputError(f"{where}.sections[{idx_s}]: must be an object")
+            col_hint = str(sec.get("column") or "").strip().lower()
+            if col_hint == "right":
+                right_secs.append(sec)
+            elif col_hint == "left":
+                left_secs.append(sec)
+            elif idx_s < (len(sections) + 1) // 2:
+                left_secs.append(sec)
+            else:
+                right_secs.append(sec)
+        if not left_secs or not right_secs:
+            mid = max(1, (len(sections) + 1) // 2)
+            left_secs, right_secs = list(sections[:mid]), list(sections[mid:])
+
+    left_ratio = float(spec.get("left_ratio") or 0.515)
+    left_ratio = max(0.38, min(0.62, left_ratio))
+    if columns == 1:
+        col_specs = [(pad_x, W - 2 * pad_x, left_secs)]
+        div_x = None
+    else:
+        usable = W - 2 * pad_x - col_gap
+        lw = round(usable * left_ratio, 1)
+        rw = round(usable - lw, 1)
+        col_specs = [(pad_x, lw, left_secs), (pad_x + lw + col_gap, rw, right_secs)]
+        div_x = pad_x + lw + col_gap / 2.0
+
+    footer_note = str(spec.get("footer_note") or "").strip()
+
+    def _layout_metrics(compact: bool) -> dict:
+        if compact:
+            return {
+                "hdr_h": 38.0, "top_pad": 8.0, "sec_hdr_h": 23.0, "sec_gap": 6.0,
+                "sec_after": 4.0, "item_gap": 4.0, "field_h": 28.0, "cb_box_h": 28.0,
+                "cb_plain_h": 22.0, "opt_h": 31.0, "ta_lbl_h": 20.0, "ta_cap": 38.0,
+                "tbl_hdr_h": 26.0, "tbl_row_h": 30.0, "tbl_sub_h": 39.0,
+                "foot_h": 28.0, "bot_pad": 10.0,
+            }
+        return {
+            "hdr_h": 44.0, "top_pad": 12.0, "sec_hdr_h": 26.0, "sec_gap": 10.0,
+            "sec_after": 6.0, "item_gap": 6.0, "field_h": 32.0, "cb_box_h": 34.0,
+            "cb_plain_h": 26.0, "opt_h": 36.0, "ta_lbl_h": 24.0, "ta_cap": 999.0,
+            "tbl_hdr_h": 30.0, "tbl_row_h": 36.0, "tbl_sub_h": 44.0,
+            "foot_h": 34.0, "bot_pad": 16.0,
+        }
+
+    def _estimate_item_h(it: dict, m: dict) -> float:
+        kind = str(it.get("kind") or "checkboxes").strip().lower()
+        if kind == "fields":
+            return m["field_h"]
+        if kind == "checkboxes":
+            return m["cb_box_h"] if it.get("boxed") or it.get("label") else m["cb_plain_h"]
+        if kind == "option_bar":
+            return m["opt_h"]
+        if kind == "textarea":
+            return m["ta_lbl_h"] + min(float(it.get("height") or 50.0), m["ta_cap"])
+        if kind == "table":
+            rows = it.get("rows") or []
+            rh = m["tbl_hdr_h"]
+            for row in rows:
+                has_sub = any(isinstance(c, dict) and c.get("sub") for c in (row if isinstance(row, list) else []))
+                rh += m["tbl_sub_h"] if has_sub else m["tbl_row_h"]
+            return rh
+        return m["cb_plain_h"]
+
+    def _measure_total_h(m: dict) -> int:
+        def _mcol(secs: list[dict]) -> float:
+            y = m["hdr_h"] + m["top_pad"]
+            for s_i, sec in enumerate(secs):
+                if s_i > 0:
+                    y += m["sec_gap"]
+                y += m["sec_hdr_h"] + m["sec_after"]
+                items = sec.get("items") or []
+                for it_i, it in enumerate(items):
+                    if it_i > 0:
+                        y += m["item_gap"]
+                    y += _estimate_item_h(it, m)
+            return y
+        h_val = int(round(max(_mcol(secs) for _, _, secs in col_specs) + m["bot_pad"]))
+        if footer_note:
+            h_val += int(m["foot_h"])
+        return h_val
+
+    m = _layout_metrics(compact=False)
+    H = _measure_total_h(m)
+    max_h = spec.get("_max_height")
+    target_max_h = float(max_h) if isinstance(max_h, (int, float)) else 476.0
+    if H > target_max_h + 4.0:
+        m = _layout_metrics(compact=True)
+        H = _measure_total_h(m)
+
+    hdr_h = m["hdr_h"]
+    sec_hdr_h = m["sec_hdr_h"]
+
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="{_esc(p["font"])}">']
+    # Outer card
+    out.append(f'<rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="6" fill="{p["white"]}" stroke="{p["dark"]}" stroke-width="1.5"/>')
+    # Top bar
+    out.append(f'<rect x="1" y="1" width="{W - 2}" height="{hdr_h:.1f}" rx="5" fill="{p["dark"]}"/>')
+    out.append(f'<rect x="1" y="{hdr_h - 7:.1f}" width="{W - 2}" height="8" fill="{p["dark"]}"/>')
+    tx_hdr = 20.0
+    if icon:
+        out.append(_icon_tag(icon, 26.0, hdr_h / 2.0 + 1.0, 18.0, p["white"]))
+        tx_hdr = 46.0
+    bw = 0.0
+    if badge:
+        bw = min(260.0, max(120.0, text_width(badge, 13.5, True) + 32.0))
+        bx = W - 16.0 - bw
+        by_badge = (hdr_h - 24.0) / 2.0
+        out.append(f'<rect x="{bx:.1f}" y="{by_badge:.1f}" width="{bw:.1f}" height="24" rx="4" fill="{p["accent"]}"/>')
+        out.append(f'<text x="{bx + bw / 2.0:.1f}" y="{by_badge + 16.5:.1f}" font-size="13.5" font-weight="700" fill="{p["white"]}" text-anchor="middle">{_esc(_fit(badge, bw - 16.0, 13.5, True))}</text>')
+    title_max_w = W - tx_hdr - (bw + 32.0 if bw else 24.0)
+    out.append(f'<text x="{tx_hdr:.1f}" y="{hdr_h / 2.0 + 6.0:.1f}" font-size="16" font-weight="700" fill="{p["white"]}">{_esc(_fit(title, max(120.0, title_max_w), 16.0, True))}</text>')
+
+    body_bottom_y = H - (int(m["foot_h"]) + 8 if footer_note else 10)
+    if div_x is not None:
+        out.append(f'<line x1="{div_x:.1f}" y1="{hdr_h + 8:.1f}" x2="{div_x:.1f}" y2="{body_bottom_y:.1f}" stroke="{p["border"]}" stroke-width="1"/>')
+
+    # Render each column
+    for cx0, cw, secs in col_specs:
+        y = hdr_h + m["top_pad"]
+        for s_i, sec in enumerate(secs):
+            if s_i > 0:
+                y += m["sec_gap"]
+            stitle = str(sec.get("title") or "").strip()
+            stone = str(sec.get("tone") or "neutral").lower()
+            scol, ssoft, _ = _tone_triplet(stone, p)
+            bar_bg = ssoft if stone != "neutral" else "#F2F2F2"
+            bar_fg = scol if stone != "neutral" else p["dark"]
+            out.append(f'<rect x="{cx0:.1f}" y="{y:.1f}" width="{cw:.1f}" height="{sec_hdr_h:.1f}" rx="2" fill="{bar_bg}"/>')
+            out.append(f'<rect x="{cx0:.1f}" y="{y:.1f}" width="4" height="{sec_hdr_h:.1f}" fill="{bar_fg}"/>')
+            out.append(f'<text x="{cx0 + 12.0:.1f}" y="{y + sec_hdr_h * 0.69:.1f}" font-size="14" font-weight="700" fill="{bar_fg}">{_esc(_fit(stitle, cw - 24.0, 14.0, True))}</text>')
+            y += sec_hdr_h + m["sec_after"]
+
+            items = sec.get("items") or []
+            for it_i, it in enumerate(items):
+                if it_i > 0:
+                    y += m["item_gap"]
+                kind = str(it.get("kind") or "checkboxes").strip().lower()
+
+                if kind == "fields":
+                    fields = it.get("fields") or []
+                    if not fields:
+                        continue
+                    fh = m["field_h"]
+                    weights = [max(0.4, float((f.get("weight") if isinstance(f, dict) else 1.0) or 1.0)) for f in fields]
+                    fgap = 6.0
+                    tot_w = sum(weights)
+                    fx = cx0
+                    for f_obj, fw_rel in zip(fields, weights):
+                        flbl = str(f_obj.get("label") if isinstance(f_obj, dict) else f_obj)
+                        fval = str(f_obj.get("value") or "") if isinstance(f_obj, dict) else ""
+                        fw_px = (cw - fgap * (len(fields) - 1)) * (fw_rel / tot_w)
+                        out.append(f'<rect x="{fx:.1f}" y="{y:.1f}" width="{fw_px:.1f}" height="{fh:.1f}" rx="2" fill="{p["white"]}" stroke="{p["border"]}" stroke-width="1"/>')
+                        disp = f"{flbl} {fval}".strip() if fval else flbl
+                        out.append(f'<text x="{fx + 8.0:.1f}" y="{y + fh / 2.0 + 4.5:.1f}" font-size="{fs_small}" fill="{p["muted"]}">{_esc(_fit(disp, fw_px - 16.0, fs_small))}</text>')
+                        fx += fw_px + fgap
+                    y += fh
+
+                elif kind == "checkboxes":
+                    opts = it.get("options") or []
+                    row_lbl = str(it.get("label") or "").strip()
+                    boxed = bool(it.get("boxed") or row_lbl)
+                    rh = m["cb_box_h"] if boxed else m["cb_plain_h"]
+                    if boxed:
+                        out.append(f'<rect x="{cx0:.1f}" y="{y:.1f}" width="{cw:.1f}" height="{rh:.1f}" rx="2" fill="#FAFAFA" stroke="{p["border"]}" stroke-width="1"/>')
+                    ox = cx0 + 8.0
+                    ty_base = y + rh / 2.0 + 4.5
+                    cb_y = ty_base - 11.0
+                    if row_lbl:
+                        out.append(f'<text x="{ox:.1f}" y="{ty_base:.1f}" font-size="{fs_small}" font-weight="700" fill="{p["dark"]}">{_esc(row_lbl)}</text>')
+                        ox += text_width(row_lbl, fs_small, True) + 10.0
+                    rem_w = max(80.0, cx0 + cw - ox - 8.0)
+                    per_opt_max = rem_w / max(1, len(opts))
+                    for o_idx, opt in enumerate(opts):
+                        o_obj = opt if isinstance(opt, dict) else {"label": str(opt)}
+                        olbl = str(o_obj.get("label") or "")
+                        otone = str(o_obj.get("tone") or "neutral").lower()
+                        ocol, _, _ = _tone_triplet(otone, p)
+                        cb_stroke = ocol if otone != "neutral" else p["dark"]
+                        out.append(_form_checkbox(ox, cb_y, 11.5, cb_stroke, 1.4 if otone != "neutral" else 1.2))
+                        is_last = (o_idx == len(opts) - 1)
+                        max_lbl_w = max(48.0, (cx0 + cw - (ox + 18.0) - 8.0) if is_last else (per_opt_max - 20.0))
+                        fitted = _fit(olbl, max_lbl_w, fs_body)
+                        txt_fill = ocol if otone == "risk" else p["ink"]
+                        out.append(f'<text x="{ox + 18.0:.1f}" y="{ty_base:.1f}" font-size="{fs_body}" fill="{txt_fill}">{_esc(fitted)}</text>')
+                        nat_step = text_width(fitted, fs_body) + 30.0
+                        step_w = max(nat_step, per_opt_max) if (len(opts) == 2 and not row_lbl and not is_last) else nat_step
+                        ox += step_w
+                    y += rh
+
+                elif kind == "option_bar":
+                    rh = m["opt_h"]
+                    out.append(f'<rect x="{cx0 + 4.0:.1f}" y="{y:.1f}" width="{cw - 8.0:.1f}" height="{rh:.1f}" rx="3" fill="#F8FAFC" stroke="{p["border"]}" stroke-width="1" stroke-dasharray="4 3"/>')
+                    ox = cx0 + 12.0
+                    ty_base = y + rh / 2.0 + 4.5
+                    cb_y = ty_base - 11.0
+                    bar_lbl = str(it.get("label") or "").strip()
+                    if bar_lbl:
+                        out.append(f'<text x="{ox:.1f}" y="{ty_base:.1f}" font-size="{fs_small}" font-weight="700" fill="{p["dark"]}">{_esc(bar_lbl)}</text>')
+                        ox += text_width(bar_lbl, fs_small, True) * 1.12 + 14.0
+                    note_txt = str(it.get("note") or "").strip()
+                    note_w = 0.0
+                    if note_txt:
+                        ntone = str(it.get("note_tone") or "risk").lower()
+                        ncol, nsoft, _ = _tone_triplet(ntone, p)
+                        note_w = min(cw * 0.40, max(120.0, text_width(note_txt, fs_small, False) + 34.0))
+                        nx = cx0 + cw - 12.0 - note_w
+                        nbh = min(24.0, rh - 8.0)
+                        nby = y + (rh - nbh) / 2.0
+                        out.append(f'<rect x="{nx:.1f}" y="{nby:.1f}" width="{note_w:.1f}" height="{nbh:.1f}" rx="3" fill="{nsoft}" stroke="{ncol}" stroke-width="1"/>')
+                        out.append(f'<text x="{nx + note_w / 2.0:.1f}" y="{nby + nbh / 2.0 + 4.5:.1f}" font-size="{fs_small}" fill="{ncol}" text-anchor="middle">{_esc(_fit(note_txt, note_w - 16.0, fs_small))}</text>')
+                    opts = it.get("options") or []
+                    opt_limit_x = cx0 + cw - 14.0 - (note_w + 8.0 if note_w else 0.0)
+                    opt_pad = 22.0 if len(opts) >= 4 else 28.0
+                    for opt in opts:
+                        o_obj = opt if isinstance(opt, dict) else {"label": str(opt)}
+                        olbl = str(o_obj.get("label") or "")
+                        otone = str(o_obj.get("tone") or "neutral").lower()
+                        ocol, _, _ = _tone_triplet(otone, p)
+                        if ox + 30.0 > opt_limit_x:
+                            break
+                        out.append(_form_checkbox(ox, cb_y, 11.0, ocol if otone != "neutral" else p["dark"], 1.3))
+                        fw_o = max(30.0, opt_limit_x - (ox + 15.0))
+                        fitted = _fit(olbl, fw_o, fs_small, otone == "risk")
+                        fw_attr = ' font-weight="700"' if otone == "risk" else ""
+                        out.append(f'<text x="{ox + 15.0:.1f}" y="{ty_base:.1f}" font-size="{fs_small}"{fw_attr} fill="{ocol if otone == "risk" else p["ink"]}">{_esc(fitted)}</text>')
+                        ox += text_width(fitted, fs_small, otone == "risk") * 1.06 + opt_pad
+                    y += rh
+
+                elif kind == "textarea":
+                    lbl = str(it.get("label") or "").strip()
+                    ph = str(it.get("placeholder") or "").strip()
+                    th = min(float(it.get("height") or 50.0), m["ta_cap"])
+                    ta_lh = m["ta_lbl_h"]
+                    out.append(f'<text x="{cx0:.1f}" y="{y + ta_lh - 6.0:.1f}" font-size="{fs_body}" font-weight="700" fill="{p["dark"]}">{_esc(_fit(lbl, cw - 8.0, fs_body, True))}</text>')
+                    by = y + ta_lh
+                    out.append(f'<rect x="{cx0:.1f}" y="{by:.1f}" width="{cw:.1f}" height="{th:.1f}" rx="3" fill="#FAFAFA" stroke="{p["border"]}" stroke-width="1"/>')
+                    if ph:
+                        ph_fill = p["muted"] if not it.get("muted", False) else p["light_muted"]
+                        max_lns = max(2, int((th - 8.0) // 17.0))
+                        ph_lines = wrap(ph, fs_small, cw - 24.0, max_lns, f"{where}.textarea.placeholder")
+                        py_t = by + (th / 2.0 + 4.5 if len(ph_lines) == 1 else 16.5)
+                        for pl in ph_lines:
+                            out.append(f'<text x="{cx0 + 12.0:.1f}" y="{py_t:.1f}" font-size="{fs_small}" fill="{ph_fill}">{_esc(pl)}</text>')
+                            py_t += 16.5
+                    y += ta_lh + th
+
+                elif kind == "table":
+                    headers = it.get("headers") or []
+                    rows = it.get("rows") or []
+                    n_c = max(len(headers), max((len(r) for r in rows if isinstance(r, list)), default=0))
+                    if n_c == 0:
+                        continue
+                    cweights = it.get("col_weights") or [1.0] * n_c
+                    if len(cweights) != n_c:
+                        cweights = [1.0] * n_c
+                    wsum = sum(max(0.2, float(w)) for w in cweights)
+                    col_ws = [cw * (max(0.2, float(w)) / wsum) for w in cweights]
+                    col_xs = [cx0]
+                    for w_c in col_ws[:-1]:
+                        col_xs.append(col_xs[-1] + w_c)
+                    ty0 = y
+                    thdr = m["tbl_hdr_h"]
+                    # Header
+                    out.append(f'<rect x="{cx0:.1f}" y="{y:.1f}" width="{cw:.1f}" height="{thdr:.1f}" fill="{p["dark"]}"/>')
+                    for ci, htxt in enumerate(headers[:n_c]):
+                        out.append(f'<text x="{col_xs[ci] + 10.0:.1f}" y="{y + thdr / 2.0 + 4.5:.1f}" font-size="{fs_small}" font-weight="700" fill="{p["white"]}">{_esc(_fit(htxt, col_ws[ci] - 18.0, fs_small, True))}</text>')
+                    y += thdr
+                    for ri, row in enumerate(rows):
+                        r_cells = row if isinstance(row, list) else []
+                        has_sub = any(isinstance(c, dict) and c.get("sub") for c in r_cells)
+                        rh = m["tbl_sub_h"] if has_sub else m["tbl_row_h"]
+                        rbg = p["white"] if ri % 2 == 0 else "#F8F9FA"
+                        out.append(f'<rect x="{cx0:.1f}" y="{y:.1f}" width="{cw:.1f}" height="{rh:.1f}" fill="{rbg}" stroke="{p["border"]}" stroke-width="1"/>')
+                        for ci in range(min(n_c, len(r_cells))):
+                            cell = r_cells[ci]
+                            cell_x = col_xs[ci]
+                            cell_w = col_ws[ci]
+                            if isinstance(cell, dict) and isinstance(cell.get("checkboxes"), list):
+                                cbs = cell["checkboxes"]
+                                ox = cell_x + 10.0
+                                ty_c = y + rh / 2.0 + 4.5
+                                cb_pad = 26.0 if len(cbs) >= 3 else 30.0
+                                for copt in cbs:
+                                    co = copt if isinstance(copt, dict) else {"label": str(copt)}
+                                    clbl = str(co.get("label") or "")
+                                    ctone = str(co.get("tone") or "neutral").lower()
+                                    ccol, _, _ = _tone_triplet(ctone, p)
+                                    if ox + 22.0 > cell_x + cell_w - 6.0:
+                                        break
+                                    out.append(_form_checkbox(ox, ty_c - 10.5, 10.5, ccol if ctone != "neutral" else p["dark"], 1.3))
+                                    avail_c = max(24.0, (cell_x + cell_w - 8.0) - (ox + 15.0))
+                                    fit_c = _fit(clbl, avail_c, fs_small)
+                                    out.append(f'<text x="{ox + 15.0:.1f}" y="{ty_c:.1f}" font-size="{fs_small}" fill="{p["ink"]}">{_esc(fit_c)}</text>')
+                                    ox += text_width(fit_c, fs_small) * 1.12 + cb_pad
+                            elif isinstance(cell, dict):
+                                ctxt = str(cell.get("text") or "")
+                                csub = str(cell.get("sub") or "")
+                                ctone = str(cell.get("tone") or "neutral").lower()
+                                ccol_t, _, _ = _tone_triplet(ctone, p)
+                                cfill = ccol_t if ctone in {"risk", "focus"} else (p["light_muted"] if cell.get("muted") else p["ink"])
+                                fweight = ' font-weight="700"' if (cell.get("bold") or csub or ctone == "risk") else ""
+                                if csub:
+                                    out.append(f'<text x="{cell_x + 10.0:.1f}" y="{y + rh * 0.41:.1f}" font-size="{fs_small}"{fweight} fill="{cfill}">{_esc(_fit(ctxt, cell_w - 18.0, fs_small, True))}</text>')
+                                    out.append(f'<text x="{cell_x + 10.0:.1f}" y="{y + rh * 0.82:.1f}" font-size="{fs_small}" fill="{p["muted"]}">{_esc(_fit(csub, cell_w - 18.0, fs_small))}</text>')
+                                else:
+                                    out.append(f'<text x="{cell_x + 10.0:.1f}" y="{y + rh / 2.0 + 4.5:.1f}" font-size="{fs_small}"{fweight} fill="{cfill}">{_esc(_fit(ctxt, cell_w - 18.0, fs_small, bool(fweight)))}</text>')
+                            else:
+                                ctxt = str(cell or "")
+                                if ctxt:
+                                    out.append(f'<text x="{cell_x + 10.0:.1f}" y="{y + rh / 2.0 + 4.5:.1f}" font-size="{fs_small}" fill="{p["ink"]}">{_esc(_fit(ctxt, cell_w - 18.0, fs_small))}</text>')
+                        y += rh
+                    for cx_div in col_xs[1:]:
+                        out.append(f'<line x1="{cx_div:.1f}" y1="{ty0:.1f}" x2="{cx_div:.1f}" y2="{y:.1f}" stroke="{p["border"]}" stroke-width="1"/>')
+
+    if footer_note:
+        fh_bar = min(26.0, m["foot_h"] - 4.0)
+        fy_bar = H - fh_bar - 8.0
+        out.append(f'<rect x="{pad_x:.1f}" y="{fy_bar:.1f}" width="{W - 2 * pad_x:.1f}" height="{fh_bar:.1f}" rx="3" fill="#F2F2F2" stroke="{p["border"]}" stroke-width="1"/>')
+        out.append(_icon_tag("warning", pad_x + 16.0, fy_bar + fh_bar / 2.0, 14.0, p["risk"]))
+        out.append(f'<text x="{pad_x + 30.0:.1f}" y="{fy_bar + fh_bar / 2.0 + 4.5:.1f}" font-size="{fs_small}" fill="{p["dark"]}">{_esc(_fit(footer_note, W - 2 * pad_x - 42.0, fs_small))}</text>')
+
+    out.append("</svg>")
+    return "\n".join(out), W, H
+
+
+# ============================================================================
+# 5. triage_flow (条件分级分流图: IF 触发情形 -> THEN 处置方案与边界 -> 审批收口聚合)
+# ============================================================================
+
+def _triage_arrow(x1: float, y: float, x2: float, color: str, sw: float = 1.8) -> str:
+    tip = x2 - 1.0
+    base = tip - 7.5
+    return (
+        f'<line x1="{x1:.1f}" y1="{y:.1f}" x2="{base:.1f}" y2="{y:.1f}" stroke="{color}" stroke-width="{sw:.1f}"/>'
+        f'<polygon points="{tip:.1f},{y:.1f} {base:.1f},{y - 4.2:.1f} {base:.1f},{y + 4.2:.1f}" fill="{color}"/>'
+    )
+
+
+def triage_flow_svg(spec, colors=None, where="triage_flow"):
+    """Multi-branch conditional triage / routing flow (2-6 tracks: Trigger -> Action & Boundary -> Approver).
+
+    Use for mutually exclusive IF-THEN policy/governance/escalation routing rules (never shoehorn these into
+    multi-object benchmark matrices like dimension_compare). Contiguous tracks sharing the same approver
+    automatically converge into one unified right-side approval block.
+    """
+    p = _pal(colors)
+    tracks = spec.get("tracks")
+    if not isinstance(tracks, list) or not 2 <= len(tracks) <= 6:
+        raise TemplateInputError(f"{where}: tracks requires 2..6 items")
+
+    n = len(tracks)
+    W = max(720, min(1180, int(spec.get("canvas_width") or 1180)))
+    trig_hdr = str(spec.get("trigger_header") or "触发情形").strip()
+    act_hdr = str(spec.get("action_header") or "处置方案与边界").strip()
+    app_hdr = str(spec.get("approver_header") or "审批收口").strip()
+    merge_approvers = bool(spec.get("merge_approvers", True))
+
+    gap_a = 42.0
+    usable = W - 2.0 * gap_a
+    w_trig = round(usable * 0.31, 1)
+    w_act = round(usable * 0.43, 1)
+    w_app = round(usable - w_trig - w_act, 1)
+    x_trig = 0.0
+    x_act = w_trig + gap_a
+    x_app = x_act + w_act + gap_a
+
+    hdr_h = 34.0
+    top_gap = 10.0
+    row_gap = 10.0
+    row_h = 72.0 if n <= 4 else (64.0 if n == 5 else 58.0)
+    H = int(round(hdr_h + top_gap + n * row_h + (n - 1) * row_gap + 4.0))
+
+    max_h = spec.get("_max_height")
+    if isinstance(max_h, (int, float)) and H > float(max_h) + 2.0:
+        hdr_h = 30.0
+        top_gap = 8.0
+        row_gap = 8.0
+        avail_rows = float(max_h) - hdr_h - top_gap - row_gap * (n - 1) - 4.0
+        row_h = max(54.0, min(row_h, avail_rows / n))
+        H = int(round(hdr_h + top_gap + n * row_h + (n - 1) * row_gap + 4.0))
+
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="{_esc(p["font"])}">']
+
+    # Column header strip (strictly 3 pure orthogonal causal stages)
+    hdr_defs = [
+        (x_trig, w_trig, trig_hdr, p["dark"]),
+        (x_act, w_act, act_hdr, p["dark"]),
+        (x_app, w_app, app_hdr, p["header"]),
+    ]
+    for hx, hw, htxt, hfill in hdr_defs:
+        out.append(f'<rect x="{hx:.1f}" y="0" width="{hw:.1f}" height="{hdr_h:.1f}" rx="5" fill="{hfill}"/>')
+        out.append(f'<text x="{hx + 14.0:.1f}" y="{hdr_h / 2.0 + 5.0:.1f}" font-size="14" font-weight="700" fill="{p["white"]}">{_esc(_fit(htxt, hw - 28.0, 14.0, True))}</text>')
+    # Subtle stage-progression arrows between column headers
+    out.append(_triage_arrow(x_trig + w_trig + 7.0, hdr_h / 2.0, x_act - 7.0, p["muted"], 1.5))
+    out.append(_triage_arrow(x_act + w_act + 7.0, hdr_h / 2.0, x_app - 7.0, p["muted"], 1.5))
+
+    row_ys = [hdr_h + top_gap + i * (row_h + row_gap) for i in range(n)]
+
+    # Render Trigger -> Arrow -> Action -> Arrow for each track
+    for idx, tr in enumerate(tracks):
+        if not isinstance(tr, dict):
+            raise TemplateInputError(f"{where}.tracks[{idx}]: must be an object")
+        trigger = str(tr.get("trigger") or "").strip()
+        action = str(tr.get("action") or "").strip()
+        approver = str(tr.get("approver") or "").strip()
+        if not trigger or not action or not approver:
+            raise TemplateInputError(f"{where}.tracks[{idx}]: trigger, action, and approver are required")
+        condition = str(tr.get("condition") or "").strip()
+        boundary = str(tr.get("boundary") or "").strip()
+        code = str(tr.get("code") or "").strip()
+        icon = str(tr.get("icon") or "").strip()
+        tone = str(tr.get("tone") or "neutral").lower()
+        tcol, tsoft, tmid = _tone_triplet(tone, p)
+        ry = row_ys[idx]
+        ymid = ry + row_h / 2.0
+
+        # 1. Trigger card
+        card_bg = tsoft if tone in {"focus", "risk"} else p["white"]
+        card_stroke = tmid if tone in {"focus", "risk"} else p["border"]
+        out.append(f'<rect x="{x_trig:.1f}" y="{ry:.1f}" width="{w_trig:.1f}" height="{row_h:.1f}" rx="6" fill="{card_bg}" stroke="{card_stroke}" stroke-width="{"1.4" if tone in {"focus", "risk"} else "1.0"}"/>')
+        out.append(f'<rect x="{x_trig:.1f}" y="{ry:.1f}" width="4.5" height="{row_h:.1f}" rx="2" fill="{tcol}"/>')
+
+        tx = x_trig + 14.0
+        if code:
+            bsz = 26.0
+            bx = x_trig + 12.0
+            by = ymid - bsz / 2.0
+            b_fill = tcol if tone in {"focus", "risk"} else p["surface"]
+            b_ink = p["white"] if tone in {"focus", "risk"} else p["dark"]
+            b_stroke = tcol if tone in {"focus", "risk"} else p["border"]
+            out.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bsz:.1f}" height="{bsz:.1f}" rx="5" fill="{b_fill}" stroke="{b_stroke}" stroke-width="1"/>')
+            out.append(f'<text x="{bx + bsz / 2.0:.1f}" y="{ymid + 5.0:.1f}" font-size="13.5" font-weight="700" fill="{b_ink}" text-anchor="middle">{_esc(_fit(code, bsz - 4.0, 13.5, True))}</text>')
+            tx = bx + bsz + 10.0
+        elif icon:
+            out.append(_icon_tag(icon, x_trig + 26.0, ymid, 16.0, tcol, badge_fill=tsoft if tone != "neutral" else p["surface"]))
+            tx = x_trig + 48.0
+
+        trig_avail = max(80.0, x_trig + w_trig - tx - 12.0)
+        if condition:
+            y_top = ry + row_h * 0.40
+            y_bot = ry + row_h * 0.76
+            out.append(f'<text x="{tx:.1f}" y="{y_top:.1f}" font-size="14.5" font-weight="700" fill="{tcol if tone in {"focus", "risk"} else p["ink"]}">{_esc(_fit(trigger, trig_avail, 14.5, True))}</text>')
+            out.append(f'<text x="{tx:.1f}" y="{y_bot:.1f}" font-size="13" fill="{p["muted"]}">{_esc(_fit(condition, trig_avail, 13.0))}</text>')
+        else:
+            out.append(f'<text x="{tx:.1f}" y="{ymid + 5.0:.1f}" font-size="14.5" font-weight="700" fill="{tcol if tone in {"focus", "risk"} else p["ink"]}">{_esc(_fit(trigger, trig_avail, 14.5, True))}</text>')
+
+        # Arrow 1: Trigger -> Action
+        arr_col = tcol if tone in {"focus", "risk"} else "#7B8794"
+        out.append(_triage_arrow(x_trig + w_trig + 3.0, ymid, x_act - 3.0, arr_col, 1.8))
+
+        # 2. Action & Boundary card
+        act_bg = p["white"] if tone != "risk" else "#FFF8F8"
+        out.append(f'<rect x="{x_act:.1f}" y="{ry:.1f}" width="{w_act:.1f}" height="{row_h:.1f}" rx="6" fill="{act_bg}" stroke="{card_stroke}" stroke-width="{"1.4" if tone in {"focus", "risk"} else "1.0"}"/>')
+        ax = x_act + 14.0
+        act_avail = max(100.0, w_act - 28.0)
+        if boundary:
+            y_top = ry + row_h * 0.40
+            y_bot = ry + row_h * 0.76
+            out.append(f'<text x="{ax:.1f}" y="{y_top:.1f}" font-size="14.5" font-weight="700" fill="{tcol if tone == "risk" else p["ink"]}">{_esc(_fit(action, act_avail, 14.5, True))}</text>')
+            out.append(f'<text x="{ax:.1f}" y="{y_bot:.1f}" font-size="13" fill="{p["muted"]}">{_esc(_fit(boundary, act_avail, 13.0))}</text>')
+        else:
+            out.append(f'<text x="{ax:.1f}" y="{ymid + 5.0:.1f}" font-size="14.5" font-weight="700" fill="{tcol if tone == "risk" else p["ink"]}">{_esc(_fit(action, act_avail, 14.5, True))}</text>')
+
+        # Arrow 2: Action -> Approver convergence block
+        out.append(_triage_arrow(x_act + w_act + 3.0, ymid, x_app - 3.0, arr_col, 1.8))
+
+    # 3. Right column: group contiguous tracks with identical approver (or keep separate)
+    spans: list[tuple[int, int]] = []
+    i = 0
+    while i < n:
+        j = i
+        if merge_approvers:
+            app_key = str(tracks[i].get("approver") or "").strip().lower()
+            while j + 1 < n and str(tracks[j + 1].get("approver") or "").strip().lower() == app_key:
+                j += 1
+        spans.append((i, j))
+        i = j + 1
+
+    for s0, s1 in spans:
+        span_tracks = tracks[s0:s1 + 1]
+        approver_lbl = str(span_tracks[0].get("approver") or "").strip()
+        notes = [str(t.get("approver_note") or "").strip() for t in span_tracks if str(t.get("approver_note") or "").strip()]
+        approver_note = notes[0] if notes else ""
+        has_risk = any(str(t.get("tone") or "").lower() == "risk" for t in span_tracks)
+        span_tone = "risk" if has_risk else "neutral"
+        scol, ssoft, smid = _tone_triplet(span_tone, p)
+
+        sy0 = row_ys[s0]
+        sy1 = row_ys[s1] + row_h
+        sh = sy1 - sy0
+        symid = sy0 + sh / 2.0
+
+        sp_bg = ssoft if has_risk else p["surface"]
+        sp_stroke = smid if has_risk else p["border"]
+        out.append(f'<rect x="{x_app:.1f}" y="{sy0:.1f}" width="{w_app:.1f}" height="{sh:.1f}" rx="7" fill="{sp_bg}" stroke="{sp_stroke}" stroke-width="{"1.5" if has_risk else "1.1"}"/>')
+        out.append(f'<rect x="{x_app:.1f}" y="{sy0:.1f}" width="{w_app:.1f}" height="4" rx="2" fill="{scol}"/>')
+
+        app_avail = max(100.0, w_app - 28.0)
+        app_lines = wrap(approver_lbl, 15.0, app_avail, 2, f"{where}.approver", bold=True)
+        note_lines = wrap(approver_note, 13.0, app_avail, 2, f"{where}.approver_note") if approver_note else []
+        codes_str = " · ".join(str(t.get("code") or "").strip() for t in span_tracks if str(t.get("code") or "").strip())
+        show_codes = (s1 > s0) and bool(codes_str)
+
+        block_h = len(app_lines) * 20.0 + (len(note_lines) * 18.0 + 6.0 if note_lines else 0.0) + (22.0 if show_codes else 0.0)
+        cur_y = symid - block_h / 2.0 + 14.0
+        cx_app = x_app + w_app / 2.0
+        if show_codes:
+            out.append(f'<text x="{cx_app:.1f}" y="{cur_y:.1f}" font-size="13" font-weight="700" fill="{p["muted"]}" text-anchor="middle">{_esc(_fit(codes_str, app_avail, 13.0, True))}</text>')
+            cur_y += 22.0
+        for al in app_lines:
+            out.append(f'<text x="{cx_app:.1f}" y="{cur_y:.1f}" font-size="15" font-weight="700" fill="{scol if has_risk else p["dark"]}" text-anchor="middle">{_esc(al)}</text>')
+            cur_y += 20.0
+        if note_lines:
+            cur_y += 4.0
+            for nl in note_lines:
+                out.append(f'<text x="{cx_app:.1f}" y="{cur_y:.1f}" font-size="13" fill="{p["muted"]}" text-anchor="middle">{_esc(nl)}</text>')
+                cur_y += 18.0
+
+    out.append("</svg>")
+    return "\n".join(out), W, H
+
+
 RELATION_TOPOLOGY_GENERATORS = {
     "entity_topology": entity_topology_svg,
     "dimension_compare": dimension_compare_svg,
     "relationship_matrix": relationship_matrix_svg,
+    "form_template": form_template_svg,
+    "triage_flow": triage_flow_svg,
 }

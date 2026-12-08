@@ -37,9 +37,11 @@ SKIP_KEYS = frozenset({
     "icon_key", "auto_icons", "sparkline", "progress", "target_mark", "caption",
     "priority", "category", "tier", "section",
     "route", "bidirectional", "header_tone", "dashed", "score", "weight",
+    "column", "left_ratio", "boxed", "muted", "bold", "col_weights", "note_tone", "verbatim_artifact",
+    "merge_approvers", "code", "start_stage", "end_stage",
 })
 PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "justify",
-                            "design_brief", "background", "page_role", "section"})
+                            "design_brief", "background", "page_role", "section", "verbatim_artifact"})
 FOOTER_BLOCKS = frozenset({"source_footer"})
 
 VISUAL_TOPOLOGY_BLOCKS = frozenset({
@@ -48,12 +50,13 @@ VISUAL_TOPOLOGY_BLOCKS = frozenset({
     "gantt_roadmap", "workstream_roadmap", "chevron_flow", "porter_value_chain",
     "house_pillars", "architecture_frame", "entity_topology", "org_chart", "mind_map",
     "tree_diagram", "decision_tree", "pyramid_tiers", "onion_layers", "cycle_loop",
-    "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix",
-    "funnel_flow", "venn_overlap", "bridge_gap",
+    "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix", "form_template",
+    "triage_flow", "funnel_flow", "venn_overlap", "bridge_gap",
     "as_is_to_be", "decision_ask", "ft_chart", "custom_svg",
     "budget_bridge", "hub_spoke", "input_platform_output", "template_design",
     "annotated_figure",
 })
+VERBATIM_ARTIFACT_BLOCKS = frozenset({"form_template"})
 NON_CONTENT_INTENTS = frozenset({"cover", "toc", "chapter", "section", "ending", "closing", "divider", "demo"})
 TABLE_ONLY_BLOCKS = frozenset({"evidence_table", "decision_matrix", "risk_mitigation_rows", "stage_table_with_rules"})
 HIGHLIGHT_TONES = frozenset({"focus", "recommend", "risk", "accent"})
@@ -410,10 +413,11 @@ def _has_structured_layout_source(page: dict) -> bool:
 
 
 def inspect_layout_geometry(layout_pages: list[dict], *, author_pages: dict[str, dict] | None = None) -> dict:
-    """Detect top-crushed / floating-footer pages and intra-card horizontal dead voids from solved layout/render diagnostics."""
+    """Detect top-crushed / floating-footer pages, intra-card horizontal voids, and pill-to-text vertical crowding."""
     by_page: dict[str, dict] = {}
     crushed_pages: list[str] = []
     void_pages: list[str] = []
+    crowding_pages: list[str] = []
     author_map = author_pages or {}
     for entry in layout_pages or []:
         if not isinstance(entry, dict):
@@ -460,9 +464,27 @@ def inspect_layout_geometry(layout_pages: list[dict], *, author_pages: dict[str,
             crushed_pages.append(pid)
         if is_content:
             page_has_void = False
+            page_has_crowding = False
             for csvg in entry.get("canvas_svgs") or []:
                 if not isinstance(csvg, dict):
                     continue
+                nid = str(csvg.get("node_id") or "canvas_svg")
+                crowd_warns = [
+                    w for w in (csvg.get("text_box_warnings") or [])
+                    if isinstance(w, dict) and w.get("code") == "canvas_svg_pill_text_crowding"
+                ]
+                if crowd_warns:
+                    min_gap = min(float(w.get("gap_px", 0.0)) for w in crowd_warns)
+                    sample = str(crowd_warns[0].get("text_excerpt") or "")
+                    flags.append({
+                        "category": "pill_text_vertical_crowding",
+                        "node_id": nid,
+                        "count": len(crowd_warns),
+                        "min_gap_px": round(min_gap, 2),
+                        "summary": f"容器 {nid} 内存在 {len(crowd_warns)} 处胶囊/徽标底边与下方正文垂直净距不足（最小 {min_gap:.1f}px < 5px，示例「{sample}」）",
+                        "advice": "增大胶囊底边到下方正文字顶垂直净距至 ≥8px（或将状态胶囊移至列头/改为行内并排）",
+                    })
+                    page_has_crowding = True
                 sf = csvg.get("slot_frame")
                 ink_w = csvg.get("ink_width_ratio")
                 side_v = csvg.get("max_side_void_ratio")
@@ -472,7 +494,6 @@ def inspect_layout_geometry(layout_pages: list[dict], *, author_pages: dict[str,
                 if fw < INTRA_CARD_VOID_MIN_W or fh < INTRA_CARD_VOID_MIN_H:
                     continue
                 if (ink_w < INTRA_CARD_MIN_INK_W and side_v >= INTRA_CARD_MAX_SIDE_VOID) or ink_w < INTRA_CARD_SEVERE_INK_W:
-                    nid = str(csvg.get("node_id") or "canvas_svg")
                     flags.append({
                         "category": "intra_card_horizontal_void",
                         "node_id": nid,
@@ -484,11 +505,106 @@ def inspect_layout_geometry(layout_pages: list[dict], *, author_pages: dict[str,
                     page_has_void = True
             if page_has_void:
                 void_pages.append(pid)
+            if page_has_crowding:
+                crowding_pages.append(pid)
         by_page[pid] = {
             "max_bottom_y_px": round(max_y, 1) if max_y > 0 else None,
             "layout_flags": flags,
         }
-    return {"by_page": by_page, "layout_crushed_pages": crushed_pages, "void_flagged_pages": void_pages}
+    return {
+        "by_page": by_page,
+        "layout_crushed_pages": crushed_pages,
+        "void_flagged_pages": void_pages,
+        "crowding_flagged_pages": crowding_pages,
+    }
+
+
+_COMPOUND_DIM_LABEL_RE = re.compile(
+    r"(?:(?:边界|时效|期限|条件|前提|范围|阈值).{0,2}(?:审批|权限|责任|归口|对接))"
+    r"|(?:(?:审批|权限|责任).{0,2}(?:边界|时效|条件|范围))"
+    r"|(?:(?:条件|触发).{0,2}(?:处置|方案|动作))"
+    r"|(?:(?:validity|boundary|trigger|condition)\s*[/&+]\s*(?:approv|owner|action))"
+    r"|(?:(?:approv|owner)\s*[/&+]\s*(?:validity|boundary|trigger|condition))",
+    re.IGNORECASE,
+)
+_ENTITY_PREFIX_RE = re.compile(r"^(?:[A-Za-z0-9]{1,2}[\.\)、:：\s-]+|[①②③④⑤⑥⑦⑧⑨⑩]\s*)")
+
+
+def _norm_compare_token(text: str) -> str:
+    s = _ENTITY_PREFIX_RE.sub("", str(text or "").strip())
+    return re.sub(r"[\s·•\-_/()（）【】\[\]：:，,。.;；]+", "", s).lower()
+
+
+def _audit_matrix_orthogonality(page: dict) -> list[dict]:
+    """Check 2D matrices (dimension_compare / decision_matrix) for compound multi-axis rows or header-echoing triage misuse."""
+    flags: list[dict] = []
+
+    def _walk_m(node):
+        if isinstance(node, list):
+            for it in node:
+                _walk_m(it)
+            return
+        if not isinstance(node, dict):
+            return
+        b = str(node.get("block", "")).removeprefix("ui.")
+        bid = str(node.get("id") or b or "matrix")
+        if b == "dimension_compare":
+            entities = node.get("entities") or []
+            dims = node.get("dimensions") or []
+            ent_norms = [
+                _norm_compare_token(e.get("name") if isinstance(e, dict) else str(e))
+                for e in entities
+            ]
+            for r_idx, dim in enumerate(dims):
+                if not isinstance(dim, dict):
+                    continue
+                row_lbl = str(dim.get("label") or "").strip()
+                cells = dim.get("cells") or []
+                cell_texts = [
+                    str((c.get("text") if isinstance(c, dict) else c) or "").strip()
+                    for c in cells
+                ]
+                non_empty = [t for t in cell_texts if t]
+                pipe_hits = [t for t in non_empty if ("|" in t or "｜" in t)]
+                compound_lbl = bool(_COMPOUND_DIM_LABEL_RE.search(row_lbl))
+                if compound_lbl or (len(non_empty) >= 2 and len(pipe_hits) >= 2 and len(pipe_hits) * 2 >= len(non_empty)):
+                    flags.append({
+                        "category": "matrix_compound_dimension",
+                        "node_id": bid,
+                        "row_label": row_lbl,
+                        "summary": f"对比矩阵 {bid} 第 {r_idx + 1} 行「{row_lbl}」疑似拼凑多轴复合假维度（含 {len(pipe_hits)}/{len(non_empty)} 格以「｜」强拼无关概念或行标混轴），破坏行列正交",
+                        "advice": "每行必须保持单一纯粹维度（禁把时效/前提/对接人/审批方用｜塞进同一行）；若表达「触发情形→处置→审批」条件分流，请改用 ui.triage_flow",
+                    })
+                # Check if row cells largely echo the column entity names (signal that triage rules were forced into dimension_compare)
+                if len(ent_norms) >= 2 and len(cell_texts) >= 2:
+                    echo_hits = 0
+                    comparable = 0
+                    for en, ct in zip(ent_norms, cell_texts):
+                        cn = _norm_compare_token(ct)
+                        if not en or not cn:
+                            continue
+                        comparable += 1
+                        short_len = min(len(en), len(cn))
+                        if short_len >= 3 and (en in cn or cn in en):
+                            echo_hits += 1
+                        elif len(en) >= 3 and len(cn) >= 3:
+                            overlap = sum(1 for ch in set(en) if ch in cn)
+                            if overlap / max(1, min(len(set(en)), len(set(cn)))) >= 0.75:
+                                echo_hits += 1
+                    if comparable >= 2 and echo_hits >= 2 and echo_hits * 2 >= comparable:
+                        flags.append({
+                            "category": "matrix_row_echoes_header",
+                            "node_id": bid,
+                            "row_label": row_lbl,
+                            "summary": f"对比矩阵 {bid} 第 {r_idx + 1} 行「{row_lbl}」有 {echo_hits}/{comparable} 格直接复述列标题，说明强行将「条件→处置→审批」分流规则套入了横评矩阵",
+                            "advice": "严禁靠删行或拼凑复合行掩盖冗余；请改用条件分级分流图 ui.triage_flow（触发情形 → 处置方案与边界 → 审批收口）",
+                        })
+        for val in node.values():
+            if isinstance(val, (dict, list)):
+                _walk_m(val)
+
+    _walk_m(page.get("blocks") or page.get("layout"))
+    return flags
 
 
 def _count_visual_anchors(node) -> tuple[int, int, list[str]]:
@@ -653,9 +769,15 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
             _walk(value, base, acc)
     svg_chars = sum(_count(t) for t in acc["svg"])
     total = sum(_count(t) for t in acc["text"]) + svg_chars
-    status = "ok" if total <= RECOMMENDED_MAX else ("dense" if total <= LIMIT else "over")
     notes = page.get("notes")
     focus = page_focus_review(page)
+    is_verbatim = bool(page.get("verbatim_artifact")) or any(
+        v.removeprefix("ui.") in VERBATIM_ARTIFACT_BLOCKS for v in focus["visual_blocks"]
+    )
+    if is_verbatim and total > LIMIT:
+        status = "verbatim_exempt"
+    else:
+        status = "ok" if total <= RECOMMENDED_MAX else ("dense" if total <= LIMIT else "over")
     icon_cnt, micro_cnt, table_blocks = _count_visual_anchors(page)
     is_content = _is_content_page(page)
     primary_visual = (focus["visual_blocks"][0] if focus["visual_blocks"]
@@ -688,11 +810,13 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
             "summary": f"正文 {acc_chars}/{body_chars} 字误用强调色（Classic 中 secondary=#0077C8 是亮蓝而非次要深灰，违反 10–15% 点缀底线）",
             "advice": "正文保持黑色 text (#000000)，次要文字用 muted / textMuted (#505050)，强调蓝仅限 10–15% 核心重点",
         })
+    v_flags.extend(_audit_matrix_orthogonality(page))
     body_voice = voice_flags(acc["text"] + acc["svg"], preserved_terms=preserved_terms)
     footer_leaks = voice_flags(acc["footer"], categories=FOOTER_LEAK_CATEGORIES)
     return {
         "page_id": page.get("id"), "section": _page_section_label(page),
         "visible_chars": total, "svg_chars": svg_chars, "status": status,
+        "verbatim_artifact": is_verbatim,
         "voice_flags": _merge_voice_flags(body_voice, footer_leaks),
         "notes_voice_flags": voice_flags([notes], preserved_terms=preserved_terms) if isinstance(notes, str) else [],
         "visual_count": focus["visual_count"],
@@ -713,10 +837,12 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
 
     layout_crushed_pages: list[str] = []
     void_flagged_pages: list[str] = []
+    crowding_flagged_pages: list[str] = []
     if layout_pages:
         geom = inspect_layout_geometry(layout_pages, author_pages=author_map)
         layout_crushed_pages = geom["layout_crushed_pages"]
         void_flagged_pages = geom["void_flagged_pages"]
+        crowding_flagged_pages = geom["crowding_flagged_pages"]
         for p in pages:
             info = geom["by_page"].get(str(p.get("page_id") or ""))
             if info:
@@ -790,6 +916,10 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         p["page_id"] for p in pages
         if any(f["category"] == "accent_color_body_abuse" for f in p.get("visual_flags", []))
     ]
+    orthogonality_flagged = [
+        p["page_id"] for p in pages
+        if any(f["category"] in {"matrix_compound_dimension", "matrix_row_echoes_header"} for f in p.get("visual_flags", []))
+    ]
     advice = []
     if over:
         advice.append("split the page or move the argument into a diagram block / canvas_svg with short labels")
@@ -803,6 +933,10 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         advice.append("fix floating footer / top-crushed slides: use page.blocks (auto bottom-pinned source_footer) or justify='space-between'")
     if void_flagged_pages:
         advice.append("fix intra-card horizontal void slides: fill card width cleanly or switch to a horizontal bar/chart suited to the card aspect ratio")
+    if crowding_flagged_pages:
+        advice.append("fix pill-to-text vertical crowding slides: ensure >=8px clearance between badge/pill bottom and text top below it")
+    if orthogonality_flagged:
+        advice.append("fix matrix axis orthogonality: keep every row a single pure dimension (no pipe-spliced compound rows like '边界审批'); switch IF-THEN routing/triage rules from ui.dimension_compare to ui.triage_flow")
     if visual_flagged or deck_visual_flags:
         advice.append("elevate visual intuition and variety: route each slide's logic via `report_engine.py route`, use page.blocks, add semantic icons / micro-visuals, and avoid repeating the same template across slides")
     main_page_count = sum(1 for p in pages if p.get("section") != "backup")
@@ -811,7 +945,7 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         "standard": "references/report-standard.md",
         "recommended_max": RECOMMENDED_MAX,
         "limit": LIMIT,
-        "scope": "visible slide copy excluding source footers; voice lint also covers speaker notes and internal-jargon leaks in footers; focus, color & visual intuition review checks topology balance, pure-text decks, accent-blue body abuse, top-crushed layouts, intra-card horizontal voids and deck variety",
+        "scope": "visible slide copy excluding source footers; voice lint also covers speaker notes and internal-jargon leaks in footers; focus, color & visual intuition review checks topology balance, pure-text decks, accent-blue body abuse, top-crushed layouts, intra-card horizontal voids, pill-to-text vertical crowding, 2D matrix axis orthogonality and deck variety",
         "main_page_count": main_page_count,
         "backup_page_count": backup_page_count,
         "pages": pages,
@@ -822,6 +956,8 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         "accent_color_abuse_pages": accent_abuse,
         "layout_crushed_pages": layout_crushed_pages,
         "void_flagged_pages": void_flagged_pages,
+        "crowding_flagged_pages": crowding_flagged_pages,
+        "orthogonality_flagged_pages": orthogonality_flagged,
         "deck_visual_flags": deck_visual_flags,
         "visual_variety_score": variety_score,
         "advice": advice or None,
