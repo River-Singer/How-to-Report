@@ -841,11 +841,26 @@ def load_theme_pack(spec, base_dir=None):
     return pack, pack_dir
 
 
-def apply_theme_pack(tokens, spec, base_dir=None):
+def _apply_confidentiality_level(bar_text, level):
+    """Auto-check matching confidentiality checkbox (e.g. 'C1' -> '☑ C1-Internal') when level is declared."""
+    if not isinstance(bar_text, str) or not bar_text.strip() or not isinstance(level, str) or not level.strip():
+        return bar_text
+    lvl = level.strip()
+    pat = re.compile(r"[☐☑■](\s*" + re.escape(lvl) + r"(?=[\s\-·_/]|$))", re.IGNORECASE)
+    if not pat.search(bar_text):
+        return bar_text
+    reset = re.sub(r"[☑■](?=\s*[A-Za-z0-9\u4e00-\u9fff])", "☐", bar_text)
+    return pat.sub(r"☑\1", reset, count=1)
+
+
+def apply_theme_pack(tokens, spec, base_dir=None, *, confidentiality_level=None):
     """Apply a corporate Theme Pack to tokens, overriding Classic palette/fonts/canvas while preserving 14pt/9pt floor."""
     if spec is None:
         return tokens
     pack, pack_dir = load_theme_pack(spec, base_dir=base_dir)
+    eff_conf_level = confidentiality_level
+    if eff_conf_level is None and isinstance(spec, dict):
+        eff_conf_level = spec.get("confidentiality_level")
     result = copy.deepcopy(tokens)
     slots = {k: _norm_hex(v) for k, v in pack["theme_slots"].items()}
     result["theme"]["slots"].update(slots)
@@ -889,6 +904,10 @@ def apply_theme_pack(tokens, spec, base_dir=None):
             if _norm_hex(bg_spec.get("fallback_color")):
                 allowed_bgs.add(_norm_hex(bg_spec["fallback_color"]).upper())
 
+    chrome_out = copy.deepcopy(pack.get("chrome", {}))
+    if eff_conf_level and chrome_out.get("confidentiality_bar"):
+        chrome_out["confidentiality_bar"] = _apply_confidentiality_level(chrome_out["confidentiality_bar"], str(eff_conf_level))
+
     result["theme_pack"] = {
         "schema": SCHEMA,
         "id": pack["id"],
@@ -900,7 +919,7 @@ def apply_theme_pack(tokens, spec, base_dir=None):
         "allow_gradient_background": allow_gradient_bg,
         "allow_image_background": allow_image_bg,
         "role_backgrounds": role_bgs,
-        "chrome": copy.deepcopy(pack.get("chrome", {})),
+        "chrome": chrome_out,
         "body_guardrails": {
             "preserve_report_14pt_sizes": True,
             "minimum_annotation_pt": 9.0,

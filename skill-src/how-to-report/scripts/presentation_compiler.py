@@ -262,7 +262,12 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
     theme_pack_spec = data.get("brief", {}).get("theme_pack")
     if theme_pack_spec is not None:
         from presentation_theme_pack import apply_theme_pack
-        values = apply_theme_pack(values, theme_pack_spec, base_dir=assets_root or (source.parent if source else None))
+        values = apply_theme_pack(
+            values,
+            theme_pack_spec,
+            base_dir=assets_root or (source.parent if source else None),
+            confidentiality_level=data.get("brief", {}).get("confidentiality_level"),
+        )
     from presentation_ui_blocks import expand_ui_blocks_in_document
     authored_data = data
     authored_hash = fingerprint(authored_data)

@@ -1,6 +1,6 @@
 {
   "files": {
-    "SKILL.md": "61e249f462b05399bbbc1c7c47d49c950bdfa9506011a98211ade42744dc2cc9",
+    "SKILL.md": "e4a9bde04a72a18d81e7592a7bff6df9bf49d88d99428d541d6141fbb4d201c8",
     "THIRD_PARTY_NOTICES.md": "d01c84ffbb6efbf6f4364a3d948079b7b31ca8e6ddc0e2e9a177dfb1c972e9b5",
     "assets/audit-run/audit.md": "47c7a46b6cc45ac8f3d4ff5d37cb948cfd80791090ff5f2e260e06c92e895206",
     "assets/audit-run/run.json": "e9c794a10c2e1b885a1c40626b39df5639ad6ebd38f4c5eb215851cdddf4fbe1",
@@ -202,7 +202,7 @@
     "references/business-discovery-graph.md": "9caac7d3f5541965d28534fdf95bc2808a4abb7b5adfc5abc4977f61f1c99a4a",
     "references/business-discovery-state.md": "722c20456c2c3da805fae1ad26e3a29a4b2c1eb4f5daecff9cf93b0f8d524071",
     "references/content-decisions.md": "ed4609610d3cec04fd00a2aba27b464df026d1a589876680c301cfc02be7961a",
-    "references/diagram-logic-and-focus.md": "6786b2d211fd8dc12f84a67ada1a7c87e20e371db59dd560587cd4c82f852166",
+    "references/diagram-logic-and-focus.md": "2e8c46df411aad56b332fe6ff10ea285b88ebce9351439eb6441bbfcfd12819c",
     "references/directed-challenge.md": "c390c1c86fbdcaafdba282a07d016023370d607445c330fafb8d27a35f796113",
     "references/evidence-handoff.md": "5b6e47d7e8650f29d230bf8ecf18b17c6b44df0ab2e5ff8cecfdd3a812b05095",
     "references/goal-discovery.md": "0fbe2803fb2c16fb2712d7e9771b758c1f339bdfddcbd953fa1596db1417b98e",
@@ -266,7 +266,7 @@
     "references/semantic-structuring.md": "2277c38d27aacabce182844e1c50003ebabd2e8f6e44e6916a7ec8b719009b92",
     "references/stakeholder-roles.md": "3efd61803965731327b474cac02f7c81e09bb5670b35cebc380885643f1a1d58",
     "references/workspace-contract.md": "764d0b3227c28db420edaa4d1cb6e34137731741bb32ee68f22f63fd0614cb21",
-    "scripts/audit_checklist.py": "eba482b1f86e5bf47df21c81ce20bf086dc10eb86eaa3e37d01e5e28bf6e95e1",
+    "scripts/audit_checklist.py": "9478fb0c8b56e6ec65e308398715263176a7d79af78c1e92c7cd993b5aaa73a5",
     "scripts/audit_handoff.py": "601af6bee40707ea358b8724b022c708eae672e2ed7f918239ea0760c93446ff",
     "scripts/audit_run.py": "f9ee80383370caf996f554687ebfe761966fe4d9ab81e3cb0cc367912dff3b36",
     "scripts/discovery_context.py": "d6d24a568f368ed4bf5033634663d012cf82633aea899186eb86e19e18241bf8",

@@ -20,7 +20,7 @@ CORE_OBJECTIVES = (
     ("A2_audience", "听众适配：是否以在场汇报人视角面向约定听众，匹配其权责、背景与阅读/口播方式"),
     ("A3_narrative_voice", "叙事与文体：书面议论体（论点-论据-论证-下一步）、隐性第一人称无“我/您”、无对话腔与口头俗语、无套话与政论腔、单页文字精简"),
     ("A4_argument_facts", "论证与事实口径：主张有依据、数字/分母/单位/归属/未知边界 100% 忠实于原资料"),
-    ("A5_visual_craft", "视觉与版式实查：真看每页渲染 PNG，核去文本墙与主图示直观表达、二维泳道/矩阵正交分类纯度、决策/资源请示页采用重要性分级视觉结构（禁平权表格）、黑灰白主色+点缀色克制（禁正文误用强调蓝）、页脚贴底无半屏悬空、主次焦点明确（双拓扑不均分、非重点退居灰阶）、无遮挡/溢出/截断"),
+    ("A5_visual_craft", "视觉与版式实查：真看每页渲染 PNG，核去文本墙与主图示直观表达、卡内无大面积单侧死空（intra_card_horizontal_void）、二维泳道/矩阵正交分类纯度、决策/资源请示页采用重要性分级视觉结构（禁平权表格）、黑灰白主色+点缀色克制（禁正文误用强调蓝）、页脚贴底无半屏悬空、主次焦点明确（双拓扑不均分、非重点退居灰阶）、无遮挡/溢出/截断"),
 )
 A8_ID = "A8_cognitive_translation"
 A8_DESC = "认知转换保真（图表/图示/类比/简化模型）：逐页核验 preserved / simplified / omitted，存在关键失真即阻断"
@@ -269,6 +269,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         checklist["visual_flagged_pages"] = list(copy_review.get("visual_flagged_pages", []))
         checklist["accent_color_abuse_pages"] = list(copy_review.get("accent_color_abuse_pages", []))
         checklist["layout_crushed_pages"] = list(copy_review.get("layout_crushed_pages", []))
+        checklist["void_flagged_pages"] = list(copy_review.get("void_flagged_pages", []))
         checklist["deck_visual_flags"] = [
             {"category": f["category"], "summary": f["summary"]}
             for f in copy_review.get("deck_visual_flags", [])

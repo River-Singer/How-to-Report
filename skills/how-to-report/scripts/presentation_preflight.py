@@ -60,7 +60,12 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
         values = apply_palette(values, data["brief"]["palette_id"])
     if data.get("brief", {}).get("theme_pack") is not None:
         from presentation_theme_pack import apply_theme_pack
-        values = apply_theme_pack(values, data["brief"]["theme_pack"], base_dir=asset_root or source_root or (source.parent if source else None))
+        values = apply_theme_pack(
+            values,
+            data["brief"]["theme_pack"],
+            base_dir=asset_root or source_root or (source.parent if source else None),
+            confidentiality_level=data.get("brief", {}).get("confidentiality_level"),
+        )
     from presentation_ui_blocks import expand_ui_blocks_in_document
     authored_hash = fingerprint(data)
     data, _ = expand_ui_blocks_in_document(data, tokens=values)
@@ -117,8 +122,9 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                 valid = validate_template(wrapper, catalog, root)["pages"][0]
                 svg, _, _ = render_page(valid, catalog, values, root, index, assets)
             else:
-                svg, _, _ = SceneRenderer(expanded, values, assets, resolve_text, resolve_value, facts, visual_assets=visual_snapshot,
+                svg, mapping, _ = SceneRenderer(expanded, values, assets, resolve_text, resolve_value, facts, visual_assets=visual_snapshot,
                                           literal_list_markers=geometry_policy == "computed").render()
+                result["canvas_svgs"] = [copy.deepcopy(m["canvas_svg"]) for m in mapping if "canvas_svg" in m]
             validate_profile_text_floor(data, page, svg, geometry_policy)
             timings[stage] = (perf_counter()-stage_started)*1000
             if page_observer is not None:

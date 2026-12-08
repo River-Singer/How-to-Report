@@ -41,9 +41,9 @@ ROUTING_RULES: list[dict] = [
         "target": "ui.swimlane_flow", "kind": "ui_block", "family": "process_interaction",
         "label": "弹性跨部门泳道图（2–8 阶段 × 2–7 泳道）",
         "keywords": {
-            "泳道": 9, "跨部门": 7, "交接": 6, "权责": 5, "流转": 5, "协同": 4, "分工": 5,
-            "谁在什么时候": 7, "部门": 4, "角色": 4, "复核": 3, "审批流": 6, "工单": 4,
-            "多阶段": 4, "行列": 5, "swimlane": 9, "非正式网络": 6, "制度空转": 6, "跨层级": 7, "基层执行": 6, "三层联动": 6,
+            "泳道": 9, "跨部门": 7, "交接": 6, "权责": 5, "流转": 5, "协同": 2, "分工": 5,
+            "谁在什么时候": 7, "部门": 1.5, "角色": 1.5, "复核": 1.5, "审批流": 6, "工单": 4,
+            "多阶段": 2, "行列": 5, "swimlane": 9, "非正式网络": 6, "制度空转": 6, "跨层级": 7, "基层执行": 6, "三层联动": 6,
         },
         "data_shapes": ("swimlane", "cross_functional", "flow"),
         "variants": "弹性支持 2–8 阶段 × 2–7 泳道（最多 42 节点，6 列 5 行直接画，严禁阉割成 3×3）；少泳道多阶段（如 3 部门 × 7 阶段）设 orientation='vertical' 转为纵泳道；支持 lanes[].icon / nodes[].icon 或 auto_icons=true。",
@@ -57,6 +57,7 @@ ROUTING_RULES: list[dict] = [
             "时序": 9, "接口": 6, "调用": 6, "回调": 6, "异步": 5, "同步": 4, "报文": 5,
             "系统交互": 7, "协议": 5, "请求": 4, "响应": 4, "生命线": 8, "uml": 8, "sequence": 9,
             "推送": 4, "校验返回": 5, "微服务": 5, "鉴权": 5,
+            "审批流转时序": 8, "系统对接": 7, "数据回传": 7, "接口调用": 8, "消息交互": 8,
         },
         "data_shapes": ("sequence", "interaction"),
         "variants": "弹性支持 2–7 个参与者生命线 × 2–14 条编号消息（sync 实线 / return 虚线 / self 自环），支持 phases 背景阶段带与 participants[].icon。",
@@ -132,6 +133,7 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "路线图": 8, "季度": 6, "工作流": 6, "条线": 6, "中长期": 6, "年度规划": 6,
             "阶段闸门": 6, "并行推进": 5, "roadmap": 8, "q1": 5, "q2": 5,
+            "年度节奏": 8, "推进计划": 7, "分季度": 8, "多线并行": 8, "全年排期": 7, "三阶段推进": 7,
         },
         "data_shapes": ("roadmap", "workstream"),
         "variants": "弹性支持 2–8 个周期列（季度/月份/版本）× 2–8 条工作流，支持 current_period 当前期高亮带与底部阶段闸门。",
@@ -155,8 +157,8 @@ ROUTING_RULES: list[dict] = [
         "target": "ui.house_pillars", "kind": "ui_block", "family": "structure_hierarchy",
         "label": "弹性战略屋（屋顶 + 2–6 支柱 + 地基 + 侧栏）",
         "keywords": {
-            "战略屋": 9, "房型图": 9, "支柱": 7, "顶层目标": 7, "底座": 5, "地基": 6,
-            "三大抓手": 6, "体系框架": 6, "治理体系": 5, "战略规划": 6, "house": 8,
+            "战略屋": 9, "房型图": 9, "支柱": 7, "顶层目标": 7, "底座": 2.5, "地基": 6,
+            "三大抓手": 6, "体系框架": 3, "治理体系": 2.5, "战略规划": 3.5, "house": 8,
         },
         "data_shapes": ("strategy_house", "pillars"),
         "variants": "弹性支持 2–6 根支柱、可选横梁 beam、右侧跨层治理栏 side_rail 及支柱语义图标。",
@@ -230,6 +232,7 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "同心圆": 9, "洋葱": 9, "圈层": 8, "tam": 8, "sam": 8, "som": 8, "渗透": 6,
             "核心圈": 7, "外延": 6, "护城河": 6, "生态圈": 6, "范围递进": 6,
+            "核心与外延": 8, "由内向外": 8, "目标客群范围": 7, "试点到全量": 7, "分层渗透": 7,
         },
         "data_shapes": ("concentric", "scope"),
         "variants": "弹性支持 2–5 层底切同心圆 + 右侧引线指标说明卡。",
@@ -241,7 +244,7 @@ ROUTING_RULES: list[dict] = [
         "label": "中心核心 + 外围辐射图（2–6 辐射能力 + 图标）",
         "keywords": {
             "辐射": 7, "中心化": 6, "中枢": 6, "共享底座": 6, "一对多": 6, "多端协同": 6,
-            "生态赋能": 5, "hub": 7,
+            "生态赋能": 5, "hub": 7, "一核多端": 8, "中心辐射": 8, "平台对外": 7, "多场景复用": 7,
         },
         "data_shapes": ("hub_spoke",),
         "variants": "2–6 个外围辐射卡片自适应排布，每个辐射端支持 semantic icon。",
@@ -291,7 +294,7 @@ ROUTING_RULES: list[dict] = [
         "label": "输入 → 共享平台 → 输出三段式",
         "keywords": {
             "输入输出": 8, "黑盒": 5, "加工": 5, "数据管道": 6, "生产链路": 7, "采集加工交付": 7,
-            "三段式": 6, "ipo": 7,
+            "三段式": 6, "ipo": 7, "材料输入": 7, "加工转化": 7, "产出物": 6, "数据进出": 7, "输入到产出": 8,
         },
         "data_shapes": ("ipo", "pipeline"),
         "variants": "左输入、中多模块处理平台、右交付产物，带原生序列箭头。",
@@ -305,6 +308,7 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "鱼骨": 9, "根因": 8, "溯源": 8, "归因分析": 7, "为什么": 5, "多因一果": 8,
             "人机料法环": 9, "病灶": 6, "复盘原因": 7, "ishikawa": 9, "fishbone": 9,
+            "为什么卡壳": 8, "问题出在哪": 7, "失灵原因": 8, "深层原因": 7, "症结剖析": 7,
         },
         "data_shapes": ("root_cause", "fishbone"),
         "variants": "弹性支持 3–8 根上下斜向主骨汇向右侧鱼头问题指标，首要主因主骨标红凸显。",
@@ -354,7 +358,7 @@ ROUTING_RULES: list[dict] = [
         "label": "交集维恩图（2–3 集合重合定位）",
         "keywords": {
             "维恩": 9, "交集": 9, "重合": 8, "叠加": 6, "共同": 5, "多约束": 6, "甜蜜点": 7,
-            "三要素": 6, "venn": 9,
+            "三要素": 6, "venn": 9, "三者兼具": 8, "同时满足": 7, "交叉地带": 8, "共性交集": 8, "平衡点": 6,
         },
         "data_shapes": ("sets", "overlap"),
         "variants": "支持 2 集合或 3 集合半透明叠加 + 中心高亮落脚点徽章。",
@@ -391,7 +395,7 @@ ROUTING_RULES: list[dict] = [
         "label": "差距弥合桥图（现状 → 红标鸿沟 + 2–6 破局杠杆 → 目标）",
         "keywords": {
             "差距": 8, "鸿沟": 9, "弥合": 8, "破局": 7, "杠杆": 7, "从现状到目标": 8,
-            "gap": 8, "短板": 6, "跨越": 6,
+            "gap": 8, "短板": 6, "跨越": 6, "现状与目标": 7, "差在哪": 7, "补齐短板": 7, "如何跨越": 7, "能力缺口": 7, "瓶颈突破": 6,
         },
         "data_shapes": ("gap", "bridge"),
         "variants": "左现状卡 → 中央红标鸿沟 + 上方 2–6 根跨越杠杆卡 → 右目标卡。",
@@ -541,7 +545,7 @@ ROUTING_RULES: list[dict] = [
         "label": "FT 子弹达标图（chart.bullet · 实际值 vs 目标线与优中差区间）",
         "keywords": {
             "子弹图": 9, "达标": 8, "目标达成": 9, "kpi达成": 9, "完成率": 7, "考核": 6,
-            "预算执行": 7, "bullet": 9, "目标线": 7,
+            "预算执行": 7, "bullet": 9, "目标线": 7, "进度达标": 8, "目标对比实际": 9, "指标完成情况": 8,
         },
         "data_shapes": ("target_vs_actual", "kpi_progress"),
         "variants": "内置目标竖线、实际实心条与背景定性区间（差/中/优），一页浓缩多条业务线考核实况。",
@@ -565,7 +569,7 @@ ROUTING_RULES: list[dict] = [
         "label": "FT 棒棒糖排序图（chart.lollipop · 清爽长名单排名对比）",
         "keywords": {
             "排名": 8, "排行": 8, "top": 7, "倒数": 7, "大区对比": 7, "门店排名": 8,
-            "长名单": 7, "棒棒糖": 9, "lollipop": 9, "排序": 7,
+            "长名单": 7, "棒棒糖": 9, "lollipop": 9, "排序": 7, "各部门得分": 8, "各单位排名": 9,
         },
         "data_shapes": ("ranking", "categories"),
         "variants": "细茎 + 圆点消除粗条墨水感，支持 highlight_categories 高亮首位/末位异常与 average/target 参考线。",
@@ -632,7 +636,7 @@ FT_EXTRA_CHART_KEYWORDS: dict[str, dict] = {
     "chart.connected-scatterplot": {"kw": {"轨迹散点": 12, "连线散点": 12, "时间轨迹": 10, "演变路径": 9, "connected-scatterplot": 12}, "shapes": ("correlation", "time_series")},
     "chart.bubble": {"kw": {"气泡图": 12, "三变量": 12, "三个变量": 12, "气泡": 10, "三维散点": 11, "规模气泡": 10, "bubble": 12}, "shapes": ("correlation", "3d_bubble")},
     "chart.xy-heatmap": {"kw": {"二维热力": 12, "相关热力": 12, "热力图": 10, "热力矩阵": 10, "色阶矩阵": 10, "heatmap": 11}, "shapes": ("correlation", "matrix")},
-    "chart.ordered-bar": {"kw": {"降序条形": 11, "横向排行": 10, "条形排行": 10, "ordered-bar": 12}, "shapes": ("ranking",)},
+    "chart.ordered-bar": {"kw": {"降序条形": 11, "横向排行": 10, "条形排行": 10, "ordered-bar": 12, "权重排序": 11, "分值排行": 11, "评分高低": 10, "得分排名": 11, "百分制权重": 12, "权重对比": 10, "高低排序": 10}, "shapes": ("ranking",)},
     "chart.ordered-column": {"kw": {"降序柱状": 11, "柱状排行": 10, "竖向排行": 10, "ordered-column": 12}, "shapes": ("ranking",)},
     "chart.ordered-proportional-symbol": {"kw": {"排序气泡": 11, "比例气泡排行": 12, "排序面积圆": 10, "ordered-proportional": 12}, "shapes": ("ranking",)},
     "chart.dot-strip-plot": {"kw": {"点带": 12, "点带分布": 12, "个体排行": 9, "dot-strip": 12}, "shapes": ("ranking", "distribution")},
@@ -660,7 +664,7 @@ FT_EXTRA_CHART_KEYWORDS: dict[str, dict] = {
     "chart.paired-bar": {"kw": {"分组条": 11, "并列条": 11, "双条对比": 11, "paired-bar": 12}, "shapes": ("magnitude",)},
     "chart.proportional-symbol": {"kw": {"比例面积圆": 12, "面积圆": 11, "圆面积对比": 11, "proportional-symbol": 12}, "shapes": ("magnitude",)},
     "chart.isotype": {"kw": {"象形图": 13, "人形图标": 12, "人像计数": 11, "isotype": 13}, "shapes": ("magnitude",)},
-    "chart.radar": {"kw": {"雷达图": 13, "蛛网图": 13, "六维": 11, "五维": 10, "多维能力": 12, "能力雷达": 13, "综合评分": 9, "radar": 13}, "shapes": ("magnitude", "radar")},
+    "chart.radar": {"kw": {"雷达图": 13, "蛛网图": 13, "六维": 11, "五维": 10, "多维能力": 12, "能力雷达": 13, "综合评分": 9, "radar": 13, "多维评分": 11, "综合能力对比": 11, "均衡性对比": 10}, "shapes": ("magnitude", "radar")},
     "chart.parallel-coordinates": {"kw": {"平行坐标": 13, "多维参数": 11, "高维特征": 11, "parallel-coordinates": 13}, "shapes": ("magnitude",)},
     "chart.grouped-symbol": {"kw": {"点阵图": 12, "分组点阵": 12, "单位计数": 10, "grouped-symbol": 12}, "shapes": ("magnitude",)},
     "chart.pie": {"kw": {"饼图": 10, "饼状图": 10, "简单占比": 8, "pie": 10}, "shapes": ("part_to_whole",)},
@@ -685,52 +689,178 @@ FT_EXTRA_CHART_KEYWORDS: dict[str, dict] = {
     "chart.network": {"kw": {"关系网络": 12, "网络拓扑图": 12, "权重网络": 12, "节点关联": 11, "图谱": 10, "供应链网络": 11, "network": 12}, "shapes": ("flow", "graph")},
 }
 
-# Structural page template rules (19 active templates via ui.template_design)
+# Structural & layout page template rules (ALL 19/19 active templates via ui.template_design)
 TEMPLATE_ROUTING_RULES: list[dict] = [
     {
         "target": "ui.template_design", "template_id": "design.cover/split", "kind": "template_design", "family": "structural_page",
-        "label": "结构页模板 · 封面（design.cover/split 或 design.cover/arrow）",
-        "keywords": {"封面": 14, "首页": 10, "开场封面": 13, "cover": 12},
+        "label": "结构页模板 · 分栏封面（design.cover/split）",
+        "keywords": {"封面": 14, "首页": 10, "开场封面": 13, "cover": 12, "cover/split": 14},
         "data_shapes": ("cover",),
-        "variants": "提供 design.cover/split 与 design.cover/arrow 两套变式；绑定企业 Theme Pack 时自动继承深色/浅色封面底色。",
+        "variants": "经典左右分栏封面（subtitle 为 36pt 主视觉大标题，title 为 18pt 眉标）；绑定企业 Theme Pack 时自动继承封面底色。",
         "visual_encoding": "清晰区分汇报主题、副标题与汇报人/部门/日期元数据。",
         "anti_pattern": "仅用于汇报首屏封面，不用于正文论证页。",
     },
     {
+        "target": "ui.template_design", "template_id": "design.cover/arrow", "kind": "template_design", "family": "structural_page",
+        "label": "结构页模板 · 方向箭头封面（design.cover/arrow）",
+        "keywords": {"方向封面": 14, "箭头封面": 14, "推进封面": 11, "cover/arrow": 14},
+        "data_shapes": ("cover_arrow",),
+        "variants": "带右侧大箭头方向标识的封面变式，适合变革/转型/年度推进汇报首屏。",
+        "visual_encoding": "横向箭头强化推进方向感与行动导向。",
+        "anti_pattern": "仅用于汇报首屏封面，不用于正文论证页。",
+    },
+    {
         "target": "ui.template_design", "template_id": "design.toc/grid6", "kind": "template_design", "family": "structural_page",
-        "label": "结构页模板 · 目录（design.toc/grid6 或 design.toc/list4）",
-        "keywords": {"目录": 14, "议程": 12, "章节导览": 12, "大纲页": 11, "toc": 12, "agenda": 11},
+        "label": "结构页模板 · 六格目录（design.toc/grid6）",
+        "keywords": {"目录": 14, "议程": 12, "章节导览": 12, "大纲页": 11, "toc": 12, "agenda": 11, "六章目录": 14, "toc/grid6": 14},
         "data_shapes": ("toc",),
-        "variants": "3–4 章用 design.toc/list4，5–6 章用 design.toc/grid6；每项支持 icon 自动映射。",
-        "visual_encoding": "编号大纲一眼确立全篇逻辑结构。",
-        "anti_pattern": "≤6 页短汇报无需目录页，直接以总览结论开篇。",
+        "variants": "适合 5–6 章长汇报的网格式目录导览，每项支持语义图标自动映射。",
+        "visual_encoding": "编号网格一眼确立全篇章节结构。",
+        "anti_pattern": "≤6 页短汇报无需目录页；3–4 章改用 design.toc/list4。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.toc/list4", "kind": "template_design", "family": "structural_page",
+        "label": "结构页模板 · 四项列表目录（design.toc/list4）",
+        "keywords": {"四章目录": 14, "三章目录": 14, "精简目录": 13, "列表目录": 13, "toc/list4": 14},
+        "data_shapes": ("toc_short",),
+        "variants": "适合 3–4 章汇报的纵向条带目录，左标题右导读更清爽。",
+        "visual_encoding": "纵向编排让 3–4 个核心章节各自保有充分导读空间。",
+        "anti_pattern": "5–6 章改用 design.toc/grid6；短汇报直接结论开篇。",
     },
     {
         "target": "ui.template_design", "template_id": "design.chapter/number", "kind": "template_design", "family": "structural_page",
-        "label": "结构页模板 · 章节过渡页（design.chapter/number 或 design.chapter/band）",
-        "keywords": {"章节页": 14, "过渡页": 13, "分节页": 13, "chapter": 12},
+        "label": "结构页模板 · 大号章节过渡页（design.chapter/number）",
+        "keywords": {"章节页": 14, "过渡页": 13, "分节页": 13, "chapter": 12, "chapter/number": 14},
         "data_shapes": ("chapter",),
-        "variants": "提供 design.chapter/number 与 design.chapter/band 两套版式。",
-        "visual_encoding": "大号章节号 + 一句承上启下的过渡说明。",
-        "anti_pattern": "仅在 10 页以上长汇报大章节切换时使用。",
+        "variants": "左大号章节数字 + 右承上启下说明，适合长汇报正文大章切换。",
+        "visual_encoding": "大号章节号瞬间建立节奏停顿与主题切换。",
+        "anti_pattern": "仅在 10 页以上长汇报大章节切换时使用；Backup 分隔改用 design.chapter/band。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.chapter/band", "kind": "template_design", "family": "structural_page",
+        "label": "结构页模板 · 横带分节/Backup 分隔页（design.chapter/band）",
+        "keywords": {"横带过渡": 14, "备查分隔": 14, "backup分隔": 14, "附录分隔": 13, "备查页分隔": 14, "chapter/band": 14},
+        "data_shapes": ("divider", "backup_divider"),
+        "variants": "上主题横带 + 下说明文，专用于正片结束后的 Backup 备查组分隔或简洁章节过场。",
+        "visual_encoding": "高对比色条干净切分正片与 Backup 备查边界。",
+        "anti_pattern": "正文小节无需频繁插入分隔页。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.kpi/strip-4", "kind": "template_design", "family": "structural_page",
+        "label": "版式模板 · 四项指标横条概览（design.kpi/strip-4）",
+        "keywords": {"四指标横条": 14, "四项指标概览": 13, "四个核心数": 12, "kpi横条": 12, "kpi/strip-4": 14},
+        "data_shapes": ("kpi_4",),
+        "variants": "4 项核心指标横向单排 + 底部汇总判断句，适合季度/年度 4 指标速览。",
+        "visual_encoding": "等宽 4 列大数字 + 统一底总结句，1 秒扫清核心盘面。",
+        "anti_pattern": "指标 ≥5 个或需要 sparkline/进度条时改用弹性 ui.kpi_strip。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.kpi/cards-3", "kind": "template_design", "family": "structural_page",
+        "label": "版式模板 · 三指标大卡概览（design.kpi/cards-3）",
+        "keywords": {"三指标卡": 14, "三张指标卡": 14, "三大核心数": 12, "kpi/cards-3": 14},
+        "data_shapes": ("kpi_3",),
+        "variants": "3 张大号 KPI 主卡 + 底部汇总判断句，留白舒展适合高管首屏定调。",
+        "visual_encoding": "三张大卡聚焦 3 个最关键经营指标，避免数字泛滥。",
+        "anti_pattern": "需要 4–6 指标或趋势微图时改用 ui.kpi_strip。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.parallel/columns-2", "kind": "template_design", "family": "structural_page",
+        "label": "版式模板 · 双栏并列概览（design.parallel/columns-2）",
+        "keywords": {"两列并列": 14, "双栏并列": 13, "两项并列": 12, "左右两块": 11, "parallel/columns-2": 14},
+        "data_shapes": ("parallel_2",),
+        "variants": "2 列等宽带顶线卡片，适合两大核心抓手、双轮驱动或两板块并行说明。",
+        "visual_encoding": "左右双栏清晰隔离两条并行主线，避免挤成单段文字墙。",
+        "anti_pattern": "需要假设对比与反方拆驳时改用 ui.as_is_to_be；有因果分岔用 ui.fork_paths。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.parallel/columns-3", "kind": "template_design", "family": "structural_page",
+        "label": "版式模板 · 三列并列概览（design.parallel/columns-3）",
+        "keywords": {"三列并列": 14, "三项并列": 13, "三栏概览": 13, "三项重点": 12, "三大任务": 11, "三驾马车": 11, "parallel/columns-3": 14},
+        "data_shapes": ("parallel_3",),
+        "variants": "3 列带图标与顶色线并列卡片，适合三项独立并列方案/重点举措总览（无屋顶/地基依赖关系时替代房型图）。",
+        "visual_encoding": "三栏平行展开，天然区分三项平级重点而不强行套战略屋隐喻。",
+        "anti_pattern": "存在顶层统一目标+共享底座时用 ui.house_pillars；条目 ≥4 时改用 grid-4 或弹性积木。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.parallel/rows-3", "kind": "template_design", "family": "structural_page",
+        "label": "版式模板 · 三行横带并列（design.parallel/rows-3）",
+        "keywords": {"三行并列": 14, "三条横带": 13, "三行要点": 12, "横排三项": 12, "parallel/rows-3": 14},
+        "data_shapes": ("parallel_rows_3",),
+        "variants": "3 条左标题块+右展开说明的横向条带，适合文字略丰、强调逐条横向阅读的 3 项举措。",
+        "visual_encoding": "左标签底纹锁主题、右宽栏展细则，比三竖列更适合长句中文要点。",
+        "anti_pattern": "有严格上下层级调用关系时改用 ui.architecture_frame。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.parallel/grid-4", "kind": "template_design", "family": "structural_page",
+        "label": "版式模板 · 2×2 四宫格并列（design.parallel/grid-4）",
+        "keywords": {"四宫格": 14, "四块并列": 13, "2x2并列": 13, "四大板块": 12, "四项举措": 11, "parallel/grid-4": 14},
+        "data_shapes": ("parallel_4",),
+        "variants": "2×2 四格并列卡片（支持 icon），适合四大板块/四项重点任务概览。",
+        "visual_encoding": "四格均衡排布避免四竖列过窄断行。",
+        "anti_pattern": "存在二维连续坐标时用 ui.quadrant_matrix；条目 ≥5 时改用 ui.mind_map 或 ui.house_pillars。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.comparison/pairs-2", "kind": "template_design", "family": "structural_page",
+        "label": "版式模板 · 双组同基准对比（design.comparison/pairs-2）",
+        "keywords": {"两组对照": 14, "双组对比": 13, "正反两项": 12, "前后两组": 12, "comparison/pairs-2": 14},
+        "data_shapes": ("compare_pairs_2",),
+        "variants": "左右双表头 + 2 组同行基准对比，适合简明的 A/B 或新旧两条核心差异对照。",
+        "visual_encoding": "同行强对齐直出差异，比纯文字描述快 3 倍。",
+        "anti_pattern": "超过 2 个对象或需 5 点评分时用 ui.dimension_compare；有反方质疑辩论用 ui.as_is_to_be。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.comparison/pairs-3", "kind": "template_design", "family": "structural_page",
+        "label": "版式模板 · 三组同基准对比（design.comparison/pairs-3）",
+        "keywords": {"三组对照": 14, "三项逐条对比": 14, "三组对比": 13, "同基准三组": 13, "comparison/pairs-3": 14},
+        "data_shapes": ("compare_pairs_3",),
+        "variants": "左右双栏 + 3 组逐条同口径对比，适合旧机制 vs 新机制 3 维度清晰对照。",
+        "visual_encoding": "三组并行逐条比对，直观暴露制度或方案切换带来的三处关键变化。",
+        "anti_pattern": "≥3 个方案多维横向打分改用 ui.dimension_compare。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.matrix/grid-4x3", "kind": "template_design", "family": "structural_page",
+        "label": "版式模板 · 4×3 标准查询矩阵（design.matrix/grid-4x3）",
+        "keywords": {"4x3查询矩阵": 14, "查询矩阵": 13, "四行三列矩阵": 13, "对照查询表": 11, "matrix/grid-4x3": 14},
+        "data_shapes": ("matrix_4x3",),
+        "variants": "固定 4 行 × 3 列结构化网格，适合规章速查、四类场景 × 三项口径对照。",
+        "visual_encoding": "行头+列头正交交叉，一眼查到对应格规则。",
+        "anti_pattern": "需要任意 M×N 网格或语义状态胶囊时改用 ui.value_matrix 或 ui.relationship_matrix。",
     },
     {
         "target": "ui.template_design", "template_id": "design.image/hero-right", "kind": "template_design", "family": "structural_page",
-        "label": "结构页模板 · 图文说明/多图画廊（design.image/hero-right 或 gallery-3）",
-        "keywords": {"截图说明": 12, "照片展示": 12, "实景图": 12, "三图画廊": 13, "图文页": 12, "产品图": 11},
+        "label": "结构页模板 · 单图右置图文页（design.image/hero-right）",
+        "keywords": {"截图说明": 12, "照片展示": 12, "实景图": 12, "图文页": 12, "产品图": 11, "image/hero-right": 14},
         "data_shapes": ("image",),
-        "variants": "单张大图+左侧要点用 design.image/hero-right；3 张现场图/产品对比用 design.image/gallery-3；带右侧结构化批注也可用 ui.annotated_figure。",
+        "variants": "左侧精炼要点 + 右侧单张大图；带右侧结构化编号批注也可用 ui.annotated_figure。",
         "visual_encoding": "真实截图/照片占视觉大头，文字只讲图中看不出的判断。",
-        "anti_pattern": "无真实图片素材时严禁空占位，改用逻辑拓扑或手画 ui.custom_svg。",
+        "anti_pattern": "无真实图片素材时严禁空占位，改用逻辑拓扑或手画 ui.custom_svg；3 张图改用 design.image/gallery-3。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.image/gallery-3", "kind": "template_design", "family": "structural_page",
+        "label": "结构页模板 · 三图并列画廊（design.image/gallery-3）",
+        "keywords": {"三图画廊": 14, "三张现场图": 14, "多图对比展示": 13, "三张照片": 13, "image/gallery-3": 14},
+        "data_shapes": ("image_gallery",),
+        "variants": "3 张实景图/产品截图横向等宽并排 + 图下短标题与说明。",
+        "visual_encoding": "三图同屏横向对比，直观展示多现场/多阶段实物变化。",
+        "anti_pattern": "无真实图片素材时严禁空占位。",
     },
     {
         "target": "ui.template_design", "template_id": "design.ending/thanks", "kind": "template_design", "family": "structural_page",
-        "label": "结构页模板 · 收尾致谢/行动收口（design.ending/thanks 或 actions）",
-        "keywords": {"结束页": 14, "致谢": 14, "封底": 14, "ending": 12},
+        "label": "结构页模板 · 简洁致谢封底（design.ending/thanks）",
+        "keywords": {"结束页": 14, "致谢": 14, "封底": 14, "ending": 12, "ending/thanks": 14},
         "data_shapes": ("ending",),
-        "variants": "纯致谢封底用 design.ending/thanks；需拍板收口优先用 ui.decision_ask 或 design.ending/actions。",
+        "variants": "纯致谢封底，绑定企业 Theme Pack 时自动继承企业 Closing 视觉。",
         "visual_encoding": "简洁封底，不堆砌废话。",
-        "anti_pattern": "高层例会通常直接以 ui.decision_ask 拍板收尾，不强制加“谢谢观看”。",
+        "anti_pattern": "高层例会通常直接以 ui.decision_ask 或 design.ending/actions 行动收口。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.ending/actions", "kind": "template_design", "family": "structural_page",
+        "label": "结构页模板 · 行动清单收口页（design.ending/actions）",
+        "keywords": {"行动收口": 14, "下一步行动页": 13, "责任人行动清单": 12, "ending/actions": 14},
+        "data_shapes": ("ending_actions",),
+        "variants": "收束总结 + 最多 4 条带责任人（owner）与日期（date）的落地行动清单。",
+        "visual_encoding": "散会即执行的责任人+死线收口，杜绝空洞致谢。",
+        "anti_pattern": "存在未决选项待高层拍板时优先用 ui.decision_ask。",
     },
 ]
 
@@ -964,6 +1094,18 @@ def _starter_skeleton(rule: dict) -> dict:
     return {"id": "main-vis", "block": clean}
 
 
+_ASCII_KW_RE = re.compile(r"^[a-z0-9_.\-/ ]+$")
+
+
+def _kw_matches(kw: str, low: str) -> bool:
+    k = kw.casefold()
+    if k not in low:
+        return False
+    if _ASCII_KW_RE.match(k):
+        return bool(re.search(rf"(?<![a-z]){re.escape(k)}(?![a-z])", low))
+    return True
+
+
 def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | None = None, top_k: int = 4) -> dict:
     """Translate an abstract reporting idea into concrete topology/chart/custom_svg recommendations + variants + icons."""
     if not isinstance(intent, str) or not intent.strip():
@@ -984,7 +1126,7 @@ def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | 
         score = 0.0
         matched_kw = []
         for kw, wt in rule["keywords"].items():
-            if kw.casefold() in low:
+            if _kw_matches(kw, low):
                 score += wt
                 matched_kw.append(kw)
         if shape and shape in rule.get("data_shapes", ()):
@@ -1003,7 +1145,7 @@ def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | 
             score += 5.0
 
         # Anti-monotony deck rhythm penalty
-        rule_key = rule.get("ft_asset") or rule["target"].removeprefix("ui.")
+        rule_key = rule.get("template_id") or rule.get("ft_asset") or rule["target"].removeprefix("ui.")
         base_key = rule["target"].removeprefix("ui.")
         rep_penalty = 0.0
         rep_note = None
@@ -1018,12 +1160,22 @@ def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | 
         final_score = score - rep_penalty
         scored.append((final_score, score, rule, matched_kw, rep_note))
 
-    scored.sort(key=lambda x: (-x[0], -x[1], x[2]["target"]))
+    scored.sort(key=lambda x: (-x[0], -x[1], x[2]["target"], x[2].get("template_id") or x[2].get("ft_asset") or ""))
 
-    # If zero keywords matched, provide balanced structural fallback (never silently fall back to plain table!)
+    # If zero keywords matched, rotate balanced fallback pool away from already-used blocks
     if scored[0][1] <= 0:
-        fallback_order = ["ui.fork_paths", "ui.step_sequence", "ui.house_pillars", "ui.custom_svg"]
-        picks = [item for item in scored if item[2]["target"] in fallback_order][:top_k]
+        fallback_pool = [
+            "ui.fork_paths", "ui.bridge_gap", "ui.step_sequence",
+            "ui.dimension_compare", "ui.house_pillars", "ui.onion_layers", "ui.custom_svg",
+        ]
+        pool_idx = {t: idx for idx, t in enumerate(fallback_pool)}
+        cand_items = [item for item in scored if item[2]["target"] in pool_idx]
+        cand_items.sort(key=lambda it: (
+            used_counts.get(it[2]["target"].removeprefix("ui."), 0),
+            1 if prev_block == it[2]["target"].removeprefix("ui.") else 0,
+            pool_idx[it[2]["target"]],
+        ))
+        picks = cand_items[:top_k]
     else:
         picks = scored[:max(1, min(top_k, len(scored)))]
 
@@ -1044,6 +1196,8 @@ def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | 
             "pair_with": sem.get("pair_with", []),
             "anti_pattern": rule["anti_pattern"],
         }
+        if rule.get("template_id"):
+            out["template_id"] = rule["template_id"]
         if rnote:
             out["diversity_warning"] = rnote
         if include_skeleton:

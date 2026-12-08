@@ -1227,7 +1227,7 @@ UI_BLOCKS = {
         "group": "architecture", "label": "弹性分层架构框架图（2–7 层 + 贯穿竖栏 + 图标）",
         "purpose": "2–7 层技术/业务框架，支持层内子域分组、语义图标、层间箭头与左右贯穿竖栏",
         "relations": ["ordered-layers", "framework", "topology"],
-        "required": ["layers"], "optional": ["heading", "left_rail", "right_rail", "flow_arrows", "canvas_width", "alt"],
+        "required": ["layers"], "optional": ["heading", "left_rail", "right_rail", "flow_arrows", "arrow_direction", "canvas_width", "alt"],
         "compiler": _diagram_block("architecture_frame"),
         "example": {"id": "aframe", "block": "architecture_frame", "left_rail": {"title": "安全合规", "items": ["权限隔离", "审计留痕", "脱敏传输"]}, "right_rail": {"title": "监控运维", "items": ["实时告警", "链路追踪", "容灾切换"]}, "layers": [{"name": "接入与展示层", "icon": "device-pc", "modules": ["业务审批门户", "区域财务复核台", "高管看板"]}, {"name": "核心引擎层", "icon": "cpu", "tone": "focus", "groups": [{"title": "实时校验域", "modules": ["去重哈希", "规则比对"]}, {"title": "风控处置域", "modules": ["自动冻结", "白名单路由"]}]}, {"name": "基础数据层", "icon": "server", "modules": ["客户主数据", "合同基准库", "ERP 结算明细"]}]},
     },
@@ -2091,9 +2091,10 @@ def expand_ui_blocks_in_page(page, tokens=None):
             isinstance(b, dict) and (b.get("block") in {"split", "stack"} or b.get("type") in {"split", "stack"})
             for b in blocks
         )
+        tight_vertical = (float(pad_t) + float(pad_b)) > 68.0
         per_flex_h = (
             max(180.0, (page_inner_h - fixed_h - float(gap) * max(0, len(blocks) - 1) - 12.0) / max(1, flex_cnt))
-            if (has_extra_sibling and flex_cnt >= 1) else None
+            if ((has_extra_sibling or tight_vertical) and flex_cnt >= 1) else None
         )
         children = [
             lower_ui_node(b, tokens=page_tokens, slot_width=page_inner_w,

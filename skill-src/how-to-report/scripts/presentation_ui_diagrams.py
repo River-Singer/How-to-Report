@@ -60,10 +60,24 @@ def _greedy(tokens, size, max_w, bold):
 
 
 def wrap(text, size, max_w, max_lines, where, bold=False):
-    """Wrap into at most max_lines balanced lines; never truncate facts."""
+    """Wrap into at most max_lines balanced lines; honors explicit newlines and never truncates facts."""
     text = str(text).strip()
     if not text:
         return []
+    if "\n" in text:
+        out = []
+        for seg in text.split("\n"):
+            seg = seg.strip()
+            if not seg:
+                continue
+            rem = max_lines - len(out)
+            if rem <= 0:
+                raise TemplateInputError(
+                    f"{where}: {text!r} needs more than {max_lines} line(s) at {size}px within {int(max_w)}px; "
+                    "diagram labels must be short phrases - shorten the text or move detail into speaker notes"
+                )
+            out.extend(wrap(seg, size, max_w, rem, where, bold=bold))
+        return out
     tokens = re.findall(r"[A-Za-z0-9.,:%+\-/#]+|\s+|.", text)
     lines = _greedy(tokens, size, max_w, bold)
     if len(lines) > 1:
@@ -771,50 +785,139 @@ def _composition_bar_vertical(spec, parts, values, total, unit, colors, W, where
     if spec.get("show_total", True):
         tot_txt = f"{spec.get('total_label', '合计')} {_fmt(total if not total.is_integer() else int(total))}{unit}"
         svg.text(0, 16, tot_txt, 17, colors["dark"], bold=True, tag="tot")
-        top_y = 38.0
-    bar_x, bar_w = 0.0, 54.0
+        svg.line(0, 30, W, 30, colors["rule"], sw=1.0, tag="trule")
+        top_y = 40.0
+
+    # Scale bar width with container width and span right-hand callout rows across full card width
+    bar_x = 0.0
+    bar_w = round(min(92.0, max(58.0, W * 0.24)), 1)
+    gap_leader = 20.0 if W >= 340 else 16.0
+    lbl_x = bar_x + bar_w + gap_leader
+    callout_w = max(140.0, W - lbl_x - 2.0)
+
     bar_h = max(250.0, len(parts) * 62.0)
     max_h = spec.get("_max_height")
+    max_bar_h = None
     if isinstance(max_h, (int, float)):
-        bar_h = min(bar_h, max(160.0, float(max_h) - top_y - 16.0))
-    lbl_x = bar_x + bar_w + 26.0
-    max_lw = max(140.0, W - lbl_x - 4)
+        max_bar_h = max(160.0, float(max_h) - top_y - 16.0)
+        bar_h = min(bar_h, max_bar_h)
+
     ramp = iter(colors["ramp"])
-    cy = top_y
     metas = []
+    # Pre-plan callout content & heights so small slices never push labels below the bar bottom
     for i, (p, v) in enumerate(zip(parts, values)):
-        sh = bar_h * v / total
         tone = p.get("tone", "neutral")
         fill = colors["accent"] if tone == "focus" else colors["risk"] if tone == "risk" else next(ramp, colors["surface"])
-        svg.rect(bar_x, cy, bar_w, max(sh, 3.0), fill, stroke=colors["white"], sw=1.5, rx=0, tag="seg")
         pct = round(v / total * 100, 1)
         pct_txt = f"{pct:g}%"
-        if sh >= 24.0:
-            svg.text(bar_x + bar_w / 2, cy + sh / 2, pct_txt, 14, _ink(fill), bold=True, anchor="middle", tag="sv")
         val_txt = f"{_fmt(int(v) if v.is_integer() else v)}{unit}"
-        lbl_lines = wrap(p["label"], 15, max_lw, 2, f"{where}.parts[{i}].label", bold=(tone in {"focus", "risk"}))
-        metas.append((cy + sh / 2, tone, fill, lbl_lines, f"{val_txt} · {pct_txt}"))
+        sub = f"{val_txt} · {pct_txt}"
+        detail = str(p.get("detail") or p.get("note") or "").strip()
+
+        val_w = text_width(sub, 13.5, True) + 12.0
+        inline_w = callout_w - val_w - 24.0
+        use_inline = False
+        lbl_lines = None
+        det_lines = []
+        if not detail and inline_w >= 86.0:
+            try:
+                cand = wrap(p["label"], 15, inline_w, 2, f"{where}.parts[{i}].label", bold=True)
+                if len(cand) == 1:
+                    lbl_lines = cand
+                    use_inline = True
+            except TemplateInputError:
+                pass
+        if lbl_lines is None:
+            lbl_lines = wrap(p["label"], 15, max(100.0, callout_w - 24.0), 2, f"{where}.parts[{i}].label", bold=True)
+        if detail:
+            det_lines = wrap(detail, 13.5, max(100.0, callout_w - 24.0), 1, f"{where}.parts[{i}].detail")
+
+        if use_inline:
+            card_h = 38.0
+        else:
+            card_h = max(44.0, len(lbl_lines) * 19.0 + (18.0 if det_lines else 0.0) + 22.0)
+        metas.append({
+            "v": v, "tone": tone, "fill": fill, "pct_txt": pct_txt,
+            "lbl_lines": lbl_lines, "sub": sub, "det_lines": det_lines,
+            "use_inline": use_inline, "card_h": card_h,
+        })
+
+    row_gap = 6.0
+    min_stack_h = sum(m["card_h"] for m in metas) + row_gap * max(0, len(metas) - 1)
+    if min_stack_h > bar_h:
+        if max_bar_h is not None:
+            bar_h = min(max_bar_h, min_stack_h)
+        else:
+            bar_h = min_stack_h
+        if min_stack_h > bar_h and len(metas) > 1:
+            row_gap = max(3.5, (bar_h - sum(m["card_h"] for m in metas)) / (len(metas) - 1))
+
+    # Draw stacked vertical bar segments
+    cy = top_y
+    for m in metas:
+        sh = bar_h * m["v"] / total
+        m["mid_y"] = cy + sh / 2.0
+        svg.rect(bar_x, cy, bar_w, max(sh, 3.0), m["fill"], stroke=colors["white"], sw=1.5, rx=0, tag="seg")
+        if sh >= 22.0:
+            svg.text(bar_x + bar_w / 2.0, cy + sh / 2.0, m["pct_txt"], 14, _ink(m["fill"]), bold=True, anchor="middle", tag="sv")
         cy += sh
 
-    # Place right-hand callout labels with minimum vertical separation so short slices never collide
-    placed_y = []
-    for i, (mid_y, tone, fill, lbl_lines, sub) in enumerate(metas):
-        need_h = len(lbl_lines) * 20 + 22
-        ly = mid_y
+    # Two-pass non-overlapping placement clamped strictly within [top_y, top_y + bar_h]
+    n = len(metas)
+    ys = []
+    for i, m in enumerate(metas):
+        hh = m["card_h"] / 2.0
+        ly = max(m["mid_y"], top_y + hh)
         if i > 0:
-            prev_y, prev_h = placed_y[-1]
-            ly = max(ly, prev_y + (prev_h + need_h) / 2 + 8)
-        placed_y.append((ly, need_h))
+            ly = max(ly, ys[-1] + metas[i - 1]["card_h"] / 2.0 + hh + row_gap)
+        ys.append(ly)
+
+    max_bot = top_y + bar_h
+    if n > 0 and ys[-1] + metas[-1]["card_h"] / 2.0 > max_bot:
+        ys[-1] = max_bot - metas[-1]["card_h"] / 2.0
+        for i in range(n - 2, -1, -1):
+            lim = ys[i + 1] - (metas[i]["card_h"] + metas[i + 1]["card_h"]) / 2.0 - row_gap
+            ys[i] = min(ys[i], lim)
+        top_deficit = (top_y + metas[0]["card_h"] / 2.0) - ys[0]
+        if top_deficit > 0:
+            ys = [y + top_deficit for y in ys]
+
+    # Draw leader elbows and full-width right-hand callout rows
+    for m, ly in zip(metas, ys):
+        tone = m["tone"]
+        fill = m["fill"]
+        ch = m["card_h"]
+        cy0 = ly - ch / 2.0
         ink = colors["accent"] if tone == "focus" else (colors["risk"] if tone == "risk" else colors["dark"])
         line_c = ink if tone in {"focus", "risk"} else colors["line"]
-        elbow_x = bar_x + bar_w + 10.0
-        svg.path(f"M{bar_x + bar_w:.1f} {mid_y:.1f} H{elbow_x:.1f} V{ly:.1f} H{lbl_x - 6:.1f}", line_c, sw=1.5, tag="ld")
-        svg.circle(lbl_x - 6, ly, 3, ink, tag="dot")
-        ty = ly - (len(lbl_lines) * 20 + 18) / 2 + 10
-        for ln in lbl_lines:
-            svg.text(lbl_x, ty, ln, 15, ink, bold=(tone in {"focus", "risk"} or True), tag="pl")
-            ty += 20
-        svg.text(lbl_x, ty, sub, 14, colors["muted"], tag="ps")
+        card_bg = _tint(colors["accent"], 0.92) if tone == "focus" else (colors["risk_soft"] if tone == "risk" else colors["white"])
+        card_bd = ink if tone in {"focus", "risk"} else colors["rule"]
+
+        elbow_x = bar_x + bar_w + gap_leader * 0.48
+        if abs(ly - m["mid_y"]) <= 1.5:
+            svg.line(bar_x + bar_w, m["mid_y"], lbl_x - 2.0, m["mid_y"], line_c, sw=1.5, tag="ld")
+        else:
+            svg.path(f"M{bar_x + bar_w:.1f} {m['mid_y']:.1f} H{elbow_x:.1f} V{ly:.1f} H{lbl_x - 2.0:.1f}", line_c, sw=1.5, tag="ld")
+        svg.circle(lbl_x - 2.0, ly, 2.8, ink, tag="dot")
+
+        svg.rect(lbl_x, cy0, callout_w, ch, card_bg, stroke=card_bd, sw=1.2 if tone in {"focus", "risk"} else 0.9, rx=4, tag="pc")
+        svg.rect(lbl_x, cy0, 4.0, ch, fill, rx=0, tag="pb")
+
+        if m["use_inline"]:
+            svg.text(lbl_x + 12.0, ly, m["lbl_lines"][0], 15, ink, bold=True, tag="pl")
+            svg.text(lbl_x + callout_w - 10.0, ly, m["sub"], 14, ink if tone in {"focus", "risk"} else colors["muted"], bold=(tone in {"focus", "risk"}), anchor="end", tag="ps")
+        else:
+            total_lines = len(m["lbl_lines"]) + 1 + len(m["det_lines"])
+            step = 18.0
+            ty = ly - (total_lines - 1) * (step / 2.0)
+            for ln in m["lbl_lines"]:
+                svg.text(lbl_x + 12.0, ty, ln, 15, ink, bold=True, tag="pl")
+                ty += step
+            svg.text(lbl_x + 12.0, ty, m["sub"], 13.5, ink if tone in {"focus", "risk"} else colors["muted"], bold=(tone in {"focus", "risk"}), tag="ps")
+            ty += step
+            for ln in m["det_lines"]:
+                svg.text(lbl_x + 12.0, ty, ln, 13.5, colors["muted"], tag="pd")
+                ty += 16.0
     return svg.markup(bottom_pad=8)
 
 

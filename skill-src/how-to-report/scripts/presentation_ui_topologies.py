@@ -329,6 +329,9 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
         dept_w = 104.0 if (has_groups and ultra) else (112.0 if has_groups else (116.0 if ultra else (130.0 if dense else 152.0)))
         header_w = group_w + dept_w
         stage_h = 36.0 if dense else 42.0
+        sys_strip = spec.get("system_strip")
+        has_sys = isinstance(sys_strip, dict) and isinstance(sys_strip.get("items"), list) and bool(sys_strip["items"])
+        sys_h = 58.0 if has_sys else 0.0
         lane_h = 58.0 if n_ln >= 7 else (66.0 if n_ln == 6 else (76.0 if n_ln == 5 else (90.0 if n_ln == 4 else 104.0)))
         col_w = (W - header_w) / n_st
         hdr_fs = 13.5 if ultra else (14.0 if dense else 15.0)
@@ -337,6 +340,13 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
         note_fs = 13.0 if dense else 14.0
         pad_x = 6.0 if ultra else (9.0 if dense else 16.0)
         pad_y = 6.0 if ultra else (9.0 if dense else 14.0)
+        max_h = spec.get("_max_height")
+        if isinstance(max_h, (int, float)) and max_h > 0:
+            avail_lanes_h = float(max_h) - stage_h - sys_h - 12.0
+            if n_ln * lane_h > avail_lanes_h:
+                lane_h = max(54.0, round(avail_lanes_h / n_ln, 1))
+                if lane_h < 70.0:
+                    pad_y = min(pad_y, 6.0)
 
         # Top stage headers (strictly orthogonal: Entity | Dept on left when grouped, pure Stages on top)
         if has_groups:
@@ -495,7 +505,15 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
                 _arrow_tip(svg, bx, bcy, "right", ecol, size=ah_sz)
                 lx, ly = (ax + aw + bx) / 2, acy - 13
             elif as_ == bs_ and bl != al:
-                if bl > al:
+                lo_l, hi_l = (al, bl) if al < bl else (bl, al)
+                has_blocker = any((mid_l, as_) in cell_occupancy for mid_l in range(lo_l + 1, hi_l))
+                if has_blocker:
+                    col_right = header_w + (as_ + 1) * col_w
+                    gx = min(col_right - 2.5, max(ax + aw, bx + bw) + max(4.0, pad_x * 0.55))
+                    svg.path(f"M{ax + aw:.1f} {acy:.1f} H{gx:.1f} V{bcy:.1f} H{bx + bw + ah_sz:.1f}", ecol, sw=1.8 if dense else 2.0, tag="ed")
+                    _arrow_tip(svg, bx + bw, bcy, "left", ecol, size=ah_sz)
+                    lx, ly = gx - 24, (acy + bcy) / 2
+                elif bl > al:
                     svg.line(acx, ay + ah, bcx, by - ah_sz, ecol, sw=1.8 if dense else 2.0, tag="ed")
                     _arrow_tip(svg, bcx, by, "down", ecol, size=ah_sz)
                     lx, ly = acx + 30, (ay + ah + by) / 2
@@ -1067,8 +1085,12 @@ def architecture_frame_svg(spec, colors, where="architecture_frame"):
         raise TemplateInputError(f"{where}: insufficient width for architecture_frame")
 
     svg = _Svg(W, spec.get("_prefix", "af"))
-    label_w = 148.0 if mid_w >= 620 else 118.0
-    flow_arrows = bool(spec.get("flow_arrows", True))
+    label_w = 156.0 if mid_w >= 620 else 124.0
+    raw_flow = spec.get("flow_arrows", True)
+    arrow_dir = str(spec.get("arrow_direction") or ("down" if raw_flow else "none")).strip().lower()
+    if arrow_dir not in {"down", "up", "none"}:
+        raise TemplateInputError(f"{where}: arrow_direction must be 'down', 'up', or 'none'")
+    flow_arrows = bool(raw_flow) and arrow_dir != "none"
     layer_gap = 22.0 if flow_arrows else 12.0
     y = 0.0
 
@@ -1086,12 +1108,12 @@ def architecture_frame_svg(spec, colors, where="architecture_frame"):
         l_bg = colors["accent"] if tone == "focus" else (colors["dark"] if tone in {"dark", "neutral"} else colors["muted"])
         svg.rect(mid_x, y, label_w, lh, l_bg, rx=6, tag="ll")
         l_icon = layer.get("icon")
-        l_avail = label_w - (36 if l_icon else 18)
+        l_avail = label_w - (44 if l_icon else 24)
         nlines = _fit_sw_lines(layer["name"], 15 if len(layers) >= 6 else 16, l_avail, 2 if len(layers) <= 5 else 1, f"{where}.layers[{i}].name", bold=True)
         sub = _fit_sw_lines(layer["subtitle"], 13.5, l_avail, 1, f"{where}.layers[{i}].subtitle") if (layer.get("subtitle") and lh >= 64) else []
         if l_icon:
             svg.icon(l_icon, mid_x + 20, y + lh / 2, 18, _ink(l_bg))
-        lx_txt = mid_x + (label_w + 18) / 2 if l_icon else (mid_x + label_w / 2)
+        lx_txt = mid_x + (label_w + 22) / 2 if l_icon else (mid_x + label_w / 2)
         ty = y + lh / 2 - (len(nlines) + len(sub) - 1) * 9.5
         for ln in nlines:
             svg.text(lx_txt, ty, ln, 15 if len(layers) >= 6 else 16, _ink(l_bg), bold=True, anchor="middle", tag="lnt")
@@ -1124,9 +1146,11 @@ def architecture_frame_svg(spec, colors, where="architecture_frame"):
                         svg.rect(mx, y + 40, mw, lh - 56, colors["surface"], rx=3, tag="gm")
                         svg.text(mx + mw / 2, y + 40 + (lh - 56) / 2, ml, 14, colors["dark"], anchor="middle", tag="gmt")
         else:
-            mw = (bw - 20 - 10 * (len(mods) - 1)) / len(mods)
+            seq_mods = bool(layer.get("sequential_modules")) and len(mods) >= 2
+            mod_gap = 22.0 if seq_mods else 10.0
+            mw = (bw - 20 - mod_gap * (len(mods) - 1)) / len(mods)
             for m_i, m in enumerate(mods):
-                mx = bx + 10 + m_i * (mw + 10)
+                mx = bx + 10 + m_i * (mw + mod_gap)
                 mtitle = m["title"] if isinstance(m, dict) else str(m)
                 mdet = m.get("detail") if isinstance(m, dict) else None
                 mtone = m.get("tone", "neutral") if isinstance(m, dict) else "neutral"
@@ -1141,11 +1165,20 @@ def architecture_frame_svg(spec, colors, where="architecture_frame"):
                 for ln in dlines:
                     svg.text(mx + mw / 2, mty, ln, 14, colors["white"] if mfill == colors["dark"] else colors["muted"], anchor="middle", tag="md")
                     mty += 16
+                if seq_mods and m_i + 1 < len(mods):
+                    ax1 = mx + mw + 2.0
+                    ax2 = mx + mw + mod_gap - 3.0
+                    svg.line(ax1, y + lh / 2, ax2 - 4.0, y + lh / 2, colors["accent"] if tone == "focus" else colors["soft"], sw=1.8, tag="ma")
+                    _arrow_tip(svg, ax2, y + lh / 2, "right", colors["accent"] if tone == "focus" else colors["soft"], size=5.0, tag="mah")
 
         if flow_arrows and i + 1 < len(layers):
             acx = bx + bw / 2
-            svg.line(acx, y + lh + 2, acx, y + lh + layer_gap - 6, colors["soft"], sw=2, tag="fa")
-            _arrow_tip(svg, acx, y + lh + layer_gap - 1, "down", colors["soft"], size=5.5)
+            if arrow_dir == "up":
+                svg.line(acx, y + lh + layer_gap - 2, acx, y + lh + 6, colors["soft"], sw=2, tag="fa")
+                _arrow_tip(svg, acx, y + lh + 1, "up", colors["soft"], size=5.5)
+            else:
+                svg.line(acx, y + lh + 2, acx, y + lh + layer_gap - 6, colors["soft"], sw=2, tag="fa")
+                _arrow_tip(svg, acx, y + lh + layer_gap - 1, "down", colors["soft"], size=5.5)
         y += lh + (layer_gap if i + 1 < len(layers) else 0)
 
     total_h = y
@@ -1427,8 +1460,8 @@ def cycle_loop_svg(spec, colors, where="cycle_loop"):
     svg = _Svg(W, spec.get("_prefix", "cy"))
 
     cx, cy = W / 2, H / 2
-    ring_r = 152.0
-    node_r = 46.0
+    ring_r = 150.0
+    node_r = 50.0
     hub_r = 70.0
     n = len(stages)
 
@@ -1468,8 +1501,9 @@ def cycle_loop_svg(spec, colors, where="cycle_loop"):
         svg.text(cx, ty, l, 14, "#D9E2EC", anchor="middle", tag="hs")
         ty += 18
 
-    # Stage nodes + symmetric external callouts
+    # Stage nodes + symmetric external callouts (strictly 2+2 for 4 stages, 3+3 for 6 stages)
     card_w = 290.0
+    side_cards = {"left": [], "right": []}
     for i, st in enumerate(stages):
         if not st.get("title"):
             raise TemplateInputError(f"{where}: stages[{i}].title is required")
@@ -1482,29 +1516,51 @@ def cycle_loop_svg(spec, colors, where="cycle_loop"):
         fg = _ink(fill)
         svg.circle(nx, ny, node_r, fill, stroke=stroke, sw=2.5, tag="sn")
         badge = st.get("badge", f"0{i + 1}")
-        svg.text(nx, ny - 14, badge, 14, fg if fill != colors["white"] else colors["accent"], bold=True, anchor="middle", tag="sb")
-        tlines = wrap(st["title"], 14, node_r * 1.65, 2, f"{where}.stages[{i}].title", bold=True)
+        svg.text(nx, ny - 15, badge, 14, fg if fill != colors["white"] else colors["accent"], bold=True, anchor="middle", tag="sb")
+        tlines = wrap(st["title"], 14, node_r * 1.72, 2, f"{where}.stages[{i}].title", bold=True)
         tty = ny + (8 if len(tlines) == 1 else 2)
         for l in tlines:
             svg.text(nx, tty, l, 14, fg, bold=True, anchor="middle", tag="st")
             tty += 17
 
         if st.get("detail"):
-            dlines = wrap(st["detail"], 14, card_w - 24, 2, f"{where}.stages[{i}].detail")
+            dlines = wrap(st["detail"], 14, card_w - 42, 2, f"{where}.stages[{i}].detail")
             ch = len(dlines) * 20 + 22
-            # Put left-half stages on left, right-half (and top) on right, bottom on left if needed
-            on_right = math.cos(ang) >= -0.05
+            # Right half + top (12 o'clock) on right; left half + bottom (6 o'clock) on left for exact symmetry
+            on_right = (math.cos(ang) > 0.05) or (abs(math.cos(ang)) <= 0.05 and math.sin(ang) < 0)
+            desired_y = min(max(12.0, ny - ch / 2), H - ch - 12.0)
+            side_cards["right" if on_right else "left"].append({
+                "nx": nx, "ny": ny, "ch": ch, "y": desired_y, "on_right": on_right,
+                "stroke": stroke, "dlines": dlines,
+            })
+
+    for side_list in side_cards.values():
+        if not side_list:
+            continue
+        side_list.sort(key=lambda c: c["y"])
+        gap_c = 10.0
+        for idx_c in range(1, len(side_list)):
+            prev = side_list[idx_c - 1]
+            cur = side_list[idx_c]
+            cur["y"] = max(cur["y"], prev["y"] + prev["ch"] + gap_c)
+        if side_list[-1]["y"] + side_list[-1]["ch"] > H - 10.0:
+            side_list[-1]["y"] = H - 10.0 - side_list[-1]["ch"]
+            for idx_c in range(len(side_list) - 2, -1, -1):
+                nxt = side_list[idx_c + 1]
+                side_list[idx_c]["y"] = min(side_list[idx_c]["y"], nxt["y"] - side_list[idx_c]["ch"] - gap_c)
+        for c in side_list:
+            on_right = c["on_right"]
             card_x = W - card_w if on_right else 0.0
-            card_y = min(max(12.0, ny - ch / 2), H - ch - 12.0)
+            card_y = c["y"]
+            ch = c["ch"]
             svg.rect(card_x, card_y, card_w, ch, colors["surface"], stroke=colors["rule"], sw=1, rx=6, tag="sc")
             bar_x = card_x if on_right else card_x + card_w - 4
-            svg.rect(bar_x, card_y, 4, ch, stroke, rx=0, tag="scb")
-            # Leader line
-            lx1 = nx + (node_r + 2 if on_right else -(node_r + 2))
+            svg.rect(bar_x, card_y, 4, ch, c["stroke"], rx=0, tag="scb")
+            lx1 = c["nx"] + (node_r + 2 if on_right else -(node_r + 2))
             lx2 = card_x if on_right else card_x + card_w
-            svg.line(lx1, ny, lx2, card_y + ch / 2, colors["line"], sw=1.4, dash="3 3", tag="sl")
-            dty = card_y + ch / 2 - (len(dlines) - 1) * 10
-            for l in dlines:
+            svg.line(lx1, c["ny"], lx2, card_y + ch / 2, colors["line"], sw=1.4, dash="3 3", tag="sl")
+            dty = card_y + ch / 2 - (len(c["dlines"]) - 1) * 10
+            for l in c["dlines"]:
                 svg.text(card_x + 14, dty, l, 14, colors["dark"], tag="sdt")
                 dty += 20
     svg._grow(H)

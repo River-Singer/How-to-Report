@@ -685,6 +685,32 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
     shape_counter = [0]
     text_counter = [0]
     text_warnings = []
+    # Track visual ink bounding box inside slot (ignoring full-canvas backgrounds & thin full-width dividers)
+    ink = [float("inf"), float("inf"), float("-inf"), float("-inf")]
+
+    def record_ink(x1, y1, x2, y2, *, is_rect=False, is_line=False):
+        lx1, lx2 = (x1, x2) if x1 <= x2 else (x2, x1)
+        ly1, ly2 = (y1, y2) if y1 <= y2 else (y2, y1)
+        if is_rect and (lx2 - lx1) >= fw * 0.90 and (ly2 - ly1) >= fh * 0.90:
+            return
+        if is_line and (ly2 - ly1) <= 2.5 and (lx2 - lx1) >= fw * 0.85:
+            return
+        if lx1 < ink[0]:
+            ink[0] = lx1
+        if ly1 < ink[1]:
+            ink[1] = ly1
+        if lx2 > ink[2]:
+            ink[2] = lx2
+        if ly2 > ink[3]:
+            ink[3] = ly2
+
+    def record_path_ink(cmds):
+        for cmd in cmds:
+            args = cmd.args
+            for idx_a in range(0, len(args) - 1, 2):
+                px, py = args[idx_a], args[idx_a + 1]
+                record_ink(px, py, px, py)
+
     # Track recent enclosing box shapes in each group scope: list of (left, top, right, bottom, shape_id)
     slot_tolerance = 2.5
 
@@ -740,11 +766,13 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                         attrs["ry"] = _fmt(d * ry)
                 ET.SubElement(group, f"{{{SVG_NS}}}rect", attrs)
                 sibling_boxes.append((nx, ny, nx + nw, ny + nh, node.get("id") or cid))
+                record_ink(nx, ny, nx + nw, ny + nh, is_rect=True)
             else:
                 cmds = _rect_to_path_commands(x, y, w, h, rx, ry, helpers["PathCommand"])
                 transformed = helpers["transform_path_commands"](cmds, m)
                 attrs["d"] = _commands_to_d(transformed)
                 ET.SubElement(group, f"{{{SVG_NS}}}path", attrs)
+                record_path_ink(transformed)
             return
 
         if tag in {"circle", "ellipse"}:
@@ -765,11 +793,13 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                     attrs.update({"cx": _fmt(ncx), "cy": _fmt(ncy), "rx": _fmt(nrx), "ry": _fmt(nry)})
                     ET.SubElement(group, f"{{{SVG_NS}}}ellipse", attrs)
                 sibling_boxes.append((ncx - nrx, ncy - nry, ncx + nrx, ncy + nry, node.get("id") or cid))
+                record_ink(ncx - nrx, ncy - nry, ncx + nrx, ncy + nry)
             else:
                 cmds = _ellipse_to_path_commands(cx, cy, rx, ry, helpers["PathCommand"])
                 transformed = helpers["transform_path_commands"](cmds, m)
                 attrs["d"] = _commands_to_d(transformed)
                 ET.SubElement(group, f"{{{SVG_NS}}}path", attrs)
+                record_path_ink(transformed)
             return
 
         if tag == "line":
@@ -778,6 +808,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             attrs = {"id": cid, "x1": _fmt(x1), "y1": _fmt(y1), "x2": _fmt(x2), "y2": _fmt(y2)}
             _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, is_line=True)
             ET.SubElement(group, f"{{{SVG_NS}}}line", attrs)
+            record_ink(x1, y1, x2, y2, is_line=True)
             return
 
         if tag in {"polyline", "polygon"}:
@@ -786,6 +817,8 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             attrs = {"id": cid, "points": " ".join(f"{_fmt(px)},{_fmt(py)}" for px, py in tpts)}
             _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, is_line=(tag == "polyline"))
             ET.SubElement(group, f"{{{SVG_NS}}}{tag}", attrs)
+            for px, py in tpts:
+                record_ink(px, py, px, py)
             return
 
         if tag == "path":
@@ -799,6 +832,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             attrs = {"id": cid, "d": _commands_to_d(transformed)}
             _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens)
             ET.SubElement(group, f"{{{SVG_NS}}}path", attrs)
+            record_path_ink(transformed)
             return
 
         if tag == "text":
@@ -863,6 +897,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                 x=first_tx, baseline_y=first_ty, size=scaled_size,
                 lines=len(lines), dy=dy_px, width=max_w, anchor=anchor,
             )
+            record_ink(tbox["x"], tbox["top"], tbox["x"] + tbox["width"], tbox["bottom"])
 
             # Slot overflow check (axis-aligned text)
             if abs(rot_deg) < 1e-3:
@@ -991,5 +1026,19 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
         "text_count": text_counter[0],
         "icon_count": icon_count,
         "text_box_warnings": text_warnings,
+        "slot_frame": [round(fx, 1), round(fy, 1), round(fw, 1), round(fh, 1)],
     }
+    if ink[2] > ink[0] and fw > 0 and fh > 0:
+        clamped_x1 = max(fx, min(fx + fw, ink[0]))
+        clamped_x2 = max(fx, min(fx + fw, ink[2]))
+        clamped_y1 = max(fy, min(fy + fh, ink[1]))
+        clamped_y2 = max(fy, min(fy + fh, ink[3]))
+        ink_w = max(0.0, clamped_x2 - clamped_x1)
+        ink_h = max(0.0, clamped_y2 - clamped_y1)
+        left_void = max(0.0, clamped_x1 - fx)
+        right_void = max(0.0, (fx + fw) - clamped_x2)
+        receipt["ink_bounds"] = [round(clamped_x1, 1), round(clamped_y1, 1), round(clamped_x2, 1), round(clamped_y2, 1)]
+        receipt["ink_width_ratio"] = round(ink_w / fw, 3)
+        receipt["ink_height_ratio"] = round(ink_h / fh, 3)
+        receipt["max_side_void_ratio"] = round(max(left_void, right_void) / fw, 3)
     return group, {}, receipt

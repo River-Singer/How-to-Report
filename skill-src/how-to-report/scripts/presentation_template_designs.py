@@ -135,7 +135,8 @@ class _Page:
         return self.colors[index % len(self.colors)]
 
     def rail(self, path, children, index=0, kind="rail", **extra):
-        return _column(self.ident(path), children, padding=[18, 12, 8, 12],
+        pad = extra.pop("padding", [18, 12, 8, 12])
+        return _column(self.ident(path), children, padding=pad,
             surface={"fill": "none", "accent": {"kind": kind, "color": self.color(index), "thickness": 4, "gap": 12}}, **extra)
 
     def icon(self, path, key):
@@ -211,7 +212,7 @@ class _Page:
             number = self.text("chapter_number", c["chapter_number"], "hero", color=self.color(0))
             detail = self.text("description", c.get("description", ""), "heading")
             if vid == "band":
-                return _column(self.ident("chapter-band"), [self.rail("chapter-number-band", [number], kind="rule"), detail], gap=36)
+                return _column(self.ident("chapter-band"), [self.rail("chapter-number-band", [number], kind="rule", padding=[0, 14, 0, 8]), detail], gap=36)
             return self.rail("chapter-band", [_grid(self.ident("chapter"), [number, detail], [1, 4], gap=48)], kind="rule")
         if fid in {"parallel", "toc", "architecture"}:
             field = "layers" if fid == "architecture" else "items"

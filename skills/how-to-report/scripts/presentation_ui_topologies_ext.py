@@ -690,6 +690,13 @@ def mind_map_svg(spec, tokens=None, where="mind_map"):
     rows_max = max(len(left_b), len(right_b), 2)
     slot_h = 112.0 if rows_max <= 3 else (88.0 if rows_max == 4 else (68.0 if rows_max == 5 else (62.0 if rows_max == 6 else 54.0)))
     slot_gap = 14.0 if rows_max <= 4 else 8.0
+    max_h = spec.get("_max_height")
+    if isinstance(max_h, (int, float)) and max_h > 0:
+        avail_h = float(max_h) - top_y - 18.0
+        if rows_max * slot_h + (rows_max - 1) * slot_gap > avail_h:
+            slot_gap = min(slot_gap, 10.0)
+            min_slot = 84.0 if rows_max <= 3 else 54.0
+            slot_h = max(min_slot, round((avail_h - (rows_max - 1) * slot_gap) / rows_max, 1))
     total_h = rows_max * slot_h + (rows_max - 1) * slot_gap
     H = int(top_y + total_h + 18)
     mid_y = top_y + total_h / 2.0
@@ -719,7 +726,7 @@ def mind_map_svg(spec, tokens=None, where="mind_map"):
     title_y = mid_y + (8 if c_icon else (-6 if c_sub else 6))
     out.append(f'<text x="{hub_x + hub_w / 2:.1f}" y="{title_y:.1f}" text-anchor="middle" font-size="16" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(c_title), hub_w - 20, 16))}</text>')
     if c_sub:
-        out.append(f'<text x="{hub_x + hub_w / 2:.1f}" y="{title_y + 22:.1f}" text-anchor="middle" font-size="13" fill="#D5E0E8">{_esc(_fit(str(c_sub), hub_w - 20, 13))}</text>')
+        out.append(f'<text x="{hub_x + hub_w / 2:.1f}" y="{title_y + 22:.1f}" text-anchor="middle" font-size="13.5" fill="#D5E0E8">{_esc(_fit(str(c_sub), hub_w - 20, 13.5))}</text>')
 
     def _draw_wing(w_branches, is_left):
         if not w_branches:
@@ -754,8 +761,8 @@ def mind_map_svg(spec, tokens=None, where="mind_map"):
             items = [str(it) for it in (b.get("items") or [])[:max_leaves]]
             if not items:
                 continue
-            lh = 26.0 if rows_max <= 4 else 24.0
-            lgap = 5.0
+            lh = 24.0 if (rows_max > 4 or slot_h < 96.0) else 26.0
+            lgap = 4.0 if slot_h < 96.0 else 5.0
             ltot = len(items) * lh + (len(items) - 1) * lgap
             ly0 = by_mid - ltot / 2.0
             b_edge_out = bx if is_left else (bx + br_w)
@@ -770,7 +777,7 @@ def mind_map_svg(spec, tokens=None, where="mind_map"):
                 l_edge = (lx + leaf_w) if is_left else lx
                 out.append(f'<line x1="{l_spine:.1f}" y1="{lm:.1f}" x2="{l_edge:.1f}" y2="{lm:.1f}" stroke="{bc if tone else p["border"]}" stroke-width="1.2"/>')
                 out.append(f'<rect x="{lx:.1f}" y="{ly:.1f}" width="{leaf_w:.1f}" height="{lh:.1f}" rx="4" fill="{bfill}" stroke="{bc if tone else p["border"]}" stroke-width="{"1.4" if tone else "0.9"}"/>')
-                out.append(f'<text x="{lx + 10:.1f}" y="{lm + 4.5:.1f}" font-size="13" fill="{p["ink"]}">{_esc(_fit(item, leaf_w - 20, 13))}</text>')
+                out.append(f'<text x="{lx + 10:.1f}" y="{lm + 4.5:.1f}" font-size="13.5" fill="{p["ink"]}">{_esc(_fit(item, leaf_w - 20, 13.5))}</text>')
 
     _draw_wing(left_b, True)
     _draw_wing(right_b, False)

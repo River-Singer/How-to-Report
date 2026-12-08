@@ -319,10 +319,24 @@ def _reid_block(block: dict, prefix: str) -> dict:
 
 
 def _skeleton_for_token(token: str, block_id: str) -> tuple[dict, str, str]:
-    """Resolve an explicit visual token (ui block, chart.*, or ft_chart:chart.*) into a valid starter block."""
+    """Resolve an explicit visual token (ui block, design.*, chart.*, or ft_chart:chart.*) into a valid starter block."""
     raw = str(token or "").strip()
     if not raw:
         raise ValueError("empty visual token")
+    if raw.startswith("template_design:"):
+        raw = raw.split(":", 1)[1].strip()
+    if raw.startswith("design."):
+        from presentation_template_designs import template_design_catalog
+        rec = template_design_catalog(raw)
+        ex_page = (rec.get("example") or {}).get("pages", [{}])[0]
+        blk = {
+            "id": block_id,
+            "block": "template_design",
+            "design": raw,
+            "include_heading": False,
+            "content": copy.deepcopy(ex_page.get("content") or {}),
+        }
+        return blk, f"template_design:{raw}", f"模板版式 ({raw})"
     if raw.startswith("ft_chart:"):
         raw = raw.split(":", 1)[1].strip()
     if raw.startswith("chart."):
@@ -536,6 +550,36 @@ def _route_single_page(page: dict, used_blocks: list[str]) -> dict:
                 "suggested_icons": sec_route.get("suggested_icons", []),
             }
         blk, key, label = _skeleton_for_token(vhint, f"{pid}-vis")
+        hint_intent = "；".join(
+            p for p in (
+                str(page.get("logic_relation") or "").strip(),
+                str(page.get("title") or "").strip(),
+                str(page.get("claim") or "").strip(),
+                str(page.get("evidence_summary") or "").strip(),
+            ) if p
+        )
+        alt_tokens: list[str] = []
+        hint_icons: list[dict] = []
+        if hint_intent:
+            alt_route = route_visual(
+                hint_intent,
+                data_shape=str(page.get("data_shape") or "").strip(),
+                used_blocks=[*used_blocks, key],
+                top_k=4,
+            )
+            hint_icons = alt_route.get("suggested_icons", [])
+            cand_list = [alt_route["primary_recommendation"], *alt_route.get("alternatives", [])]
+            seen_alt = {key, key.removeprefix("ui."), key.removeprefix("template_design:")}
+            for cand in cand_list:
+                tok = cand.get("template_id") or cand.get("ft_asset") or cand["target"]
+                norm = tok.removeprefix("ui.")
+                if tok in seen_alt or norm in seen_alt:
+                    continue
+                seen_alt.add(tok)
+                seen_alt.add(norm)
+                alt_tokens.append(tok)
+                if len(alt_tokens) >= 3:
+                    break
         return {
             "page_id": page["id"],
             "role": role,
@@ -543,9 +587,9 @@ def _route_single_page(page: dict, used_blocks: list[str]) -> dict:
             "visual_keys": [key],
             "visual_label": label,
             "block": blk,
-            "alternatives": [],
+            "alternatives": alt_tokens,
             "dimension_analysis": None,
-            "suggested_icons": [],
+            "suggested_icons": hint_icons,
         }
 
     # 3. Auto-route from logic_relation + claim + evidence_summary + role bias
@@ -572,7 +616,7 @@ def _route_single_page(page: dict, used_blocks: list[str]) -> dict:
         top_k=3,
     )
     primary = routed["primary_recommendation"]
-    primary_tok = primary.get("ft_asset") or primary["target"]
+    primary_tok = primary.get("template_id") or primary.get("ft_asset") or primary["target"]
 
     # Guard: if auto-routed pick is a pure-text skeleton/callout (unlikely) or if role has strong default
     if primary_tok.removeprefix("ui.") in {"callout_banner", "badge_row"} and role in ROLE_DEFAULT_HINTS:
@@ -584,7 +628,7 @@ def _route_single_page(page: dict, used_blocks: list[str]) -> dict:
         else:
             sec_route = route_visual(sec_logic, used_blocks=[*used_blocks, primary_tok], top_k=2)
             sec_pick = sec_route["primary_recommendation"]
-            sec_tok = sec_pick.get("ft_asset") or sec_pick["target"]
+            sec_tok = sec_pick.get("template_id") or sec_pick.get("ft_asset") or sec_pick["target"]
         blk, keys, label = _build_split_combo(primary_tok, sec_tok, pid, page)
         mode = "auto_routed_split"
     else:
@@ -603,7 +647,7 @@ def _route_single_page(page: dict, used_blocks: list[str]) -> dict:
         "elastic_variants": primary.get("elastic_variants"),
         "focus_cue": primary.get("focus_cue"),
         "alternatives": [
-            a.get("ft_asset") or a["target"] for a in routed.get("alternatives", [])
+            a.get("template_id") or a.get("ft_asset") or a["target"] for a in routed.get("alternatives", [])
         ],
         "dimension_analysis": routed.get("dimension_analysis"),
         "suggested_icons": routed.get("suggested_icons", []),

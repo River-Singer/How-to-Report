@@ -61,6 +61,12 @@ LEGACY_VISUAL_COMPONENTS = frozenset({"topology", "partition", "comparison", "ev
 ACCENT_TEXT_COLORS = frozenset({"secondary", "accent2", "#0077c8", "danger", "accent5", "#cb333b", "positive", "negative"})
 BODY_TEXT_ROLES = frozenset({"", "body", "compactBody"})
 TOP_CRUSHED_MAX_Y = 440.0
+INTRA_CARD_VOID_MIN_W = 260.0
+INTRA_CARD_VOID_MIN_H = 160.0
+INTRA_CARD_MIN_INK_W = 0.55
+INTRA_CARD_MAX_SIDE_VOID = 0.36
+INTRA_CARD_SEVERE_INK_W = 0.42
+FOOTER_LEAK_CATEGORIES = frozenset({"coaching_narration", "draft_placeholder"})
 
 # (category, pattern, advice). Patterns run on visible slide copy and on speaker notes.
 VOICE_RULES = (
@@ -71,9 +77,9 @@ VOICE_RULES = (
     ("colloquial", re.compile(r"掰开|拍胸脯|说白了|搞定|搞失真|整明白|咋|啥|口子|虚火|行不行|好不好|[吧呢啊嘛哈](?=[，。！？,.!?\s]|$)"),
      "用平实书面语替换口头俗语与语气词"),
     ("empty_slogan", re.compile(r"赋能|闭环|抓手|底座|态势良好|总体向好|持续夯实|有序推进|显著提升|有效支撑|走深走实|展望未来|综上所述|具有重要意义|提质增效|凝心聚力"),
-     "空壳套话：还原成具体对象、动作、卡点和结果"),
-    ("coaching_narration", re.compile(r"建议汇报人|此处(?:建议|需要)?强调|讲法提示|本页要|汇报时可以|\bui\.[a-z_]+\b"),
-     "作者旁白或内部组件 ID（如 ui.xxx）不得进入听众页面"),
+     "空壳套话：还原成具体对象、动作、卡点和结果（若为原资料正式专有名词，可在 brief.preserved_terms 显式登记豁免）"),
+    ("coaching_narration", re.compile(r"建议汇报人|此处(?:建议|需要)?强调|讲法提示|本页要|汇报时可以|\bui\.[a-z_]+\b|\b(?:open_fork|steelman|focus_role|canvas_svg)\b|纵轴为纯组织|横轴为纯阶段"),
+     "作者旁白、内部方法词或组件 ID（如 ui.xxx / open_fork / 纵轴为纯组织）不得进入听众页面或页脚"),
     ("draft_placeholder", re.compile(r"请据实补充|请替换为真实|待补充完整|\bTODO[:：\s]|TBD_PLACEHOLDER"),
      "脚手架草稿占位句未替换：不得残留进正式听众页面或演讲备注"),
 )
@@ -105,9 +111,28 @@ def _svg_texts(element: dict, base: Path | None) -> list[str]:
     return ["".join(node.itertext()) for node in root.iter() if node.tag.rsplit("}", 1)[-1] == "text"]
 
 
+def _collect_strings(node, out: list[str]) -> None:
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in SKIP_KEYS:
+                continue
+            if isinstance(value, str):
+                out.append(value)
+            else:
+                _collect_strings(value, out)
+    elif isinstance(node, list):
+        for item in node:
+            if isinstance(item, str):
+                out.append(item)
+            else:
+                _collect_strings(item, out)
+
+
 def _walk(node, base: Path | None, acc: dict) -> None:
     if isinstance(node, dict):
         if node.get("block") in FOOTER_BLOCKS:
+            # Footer copy is excluded from visible_chars budget, but still checked for internal jargon / placeholder leaks.
+            _collect_strings(node, acc.setdefault("footer", []))
             return
         if node.get("type") == "canvas_svg":
             acc["svg"].extend(_svg_texts(node, base))
@@ -127,16 +152,130 @@ def _walk(node, base: Path | None, acc: dict) -> None:
                 _walk(item, base, acc)
 
 
-def voice_flags(texts) -> list[dict]:
+def _mask_preserved(text: str, preserved_terms: list[str]) -> str:
+    masked = text
+    for term in preserved_terms:
+        if term and term in masked:
+            masked = masked.replace(term, " " * len(term))
+    return masked
+
+
+def voice_flags(texts, *, preserved_terms: list[str] | None = None, categories: frozenset[str] | set[str] | None = None) -> list[dict]:
     found = {}
+    cleaned_terms = sorted({str(t).strip() for t in (preserved_terms or []) if str(t).strip()}, key=len, reverse=True)
     for text in texts:
         for category, pattern, advice in VOICE_RULES:
-            for match in pattern.finditer(text):
+            if categories is not None and category not in categories:
+                continue
+            target = _mask_preserved(text, cleaned_terms) if (category == "empty_slogan" and cleaned_terms) else text
+            for match in pattern.finditer(target):
                 key = (category, match.group(0))
                 entry = found.setdefault(key, {"category": category, "term": match.group(0),
                                                "count": 0, "advice": advice, "example": text[:60]})
                 entry["count"] += 1
     return list(found.values())
+
+
+def _merge_voice_flags(primary: list[dict], extra: list[dict]) -> list[dict]:
+    if not extra:
+        return primary
+    merged = {(f["category"], f["term"]): dict(f) for f in primary}
+    for f in extra:
+        key = (f["category"], f["term"])
+        if key in merged:
+            merged[key]["count"] += f["count"]
+        else:
+            merged[key] = dict(f)
+    return list(merged.values())
+
+
+def inspect_svg_ink_balance(svg_markup: str) -> dict | None:
+    """Lightweight static SVG horizontal ink balance check for standalone unit/inline inspection."""
+    if not isinstance(svg_markup, str) or "<svg" not in svg_markup:
+        return None
+    try:
+        root = ElementTree.fromstring(svg_markup)
+    except ElementTree.ParseError:
+        return None
+    vb = root.get("viewBox")
+    if not vb:
+        return None
+    parts = [float(p) for p in re.findall(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)", vb)]
+    if len(parts) != 4 or parts[2] <= 0 or parts[3] <= 0:
+        return None
+    vx, vy, vw, vh = parts
+    min_x, max_x = float("inf"), float("-inf")
+
+    def _rec_x(x1: float, x2: float) -> None:
+        nonlocal min_x, max_x
+        lo, hi = (x1, x2) if x1 <= x2 else (x2, x1)
+        min_x = min(min_x, lo)
+        max_x = max(max_x, hi)
+
+    for el in root.iter():
+        tag = el.tag.rsplit("}", 1)[-1]
+        if tag == "rect":
+            try:
+                rx = float(el.get("x") or 0.0)
+                rw = float(el.get("width") or 0.0)
+                rh = float(el.get("height") or 0.0)
+            except ValueError:
+                continue
+            if rw <= 0 or rh <= 0:
+                continue
+            if rw >= vw * 0.90 and rh >= vh * 0.90:
+                continue
+            _rec_x(rx, rx + rw)
+        elif tag in {"circle", "ellipse"}:
+            try:
+                cx = float(el.get("cx") or 0.0)
+                r = float(el.get("r") or el.get("rx") or 0.0)
+            except ValueError:
+                continue
+            if r > 0:
+                _rec_x(cx - r, cx + r)
+        elif tag == "line":
+            try:
+                x1, y1 = float(el.get("x1") or 0.0), float(el.get("y1") or 0.0)
+                x2, y2 = float(el.get("x2") or 0.0), float(el.get("y2") or 0.0)
+            except ValueError:
+                continue
+            if abs(y2 - y1) <= 2.5 and abs(x2 - x1) >= vw * 0.85:
+                continue
+            _rec_x(x1, x2)
+        elif tag == "text":
+            txt = "".join(el.itertext()).strip()
+            if not txt:
+                continue
+            try:
+                tx = float(el.get("x") or 0.0)
+                fs = float(re.sub(r"[^0-9.]+", "", el.get("font-size") or "14") or 14.0)
+            except ValueError:
+                continue
+            est_w = sum(fs * (1.02 if ord(ch) > 127 else 0.56) for ch in txt)
+            anc = (el.get("text-anchor") or "start").strip()
+            if anc == "middle":
+                _rec_x(tx - est_w / 2.0, tx + est_w / 2.0)
+            elif anc == "end":
+                _rec_x(tx - est_w, tx)
+            else:
+                _rec_x(tx, tx + est_w)
+    if max_x <= min_x:
+        return None
+    cx1 = max(vx, min(vx + vw, min_x))
+    cx2 = max(vx, min(vx + vw, max_x))
+    ink_w_ratio = round(max(0.0, cx2 - cx1) / vw, 3)
+    max_side_void = round(max(cx1 - vx, (vx + vw) - cx2) / vw, 3)
+    return {
+        "viewBox": [vx, vy, vw, vh],
+        "ink_width_ratio": ink_w_ratio,
+        "max_side_void_ratio": max_side_void,
+        "has_horizontal_void": (
+            vw >= INTRA_CARD_VOID_MIN_W and vh >= INTRA_CARD_VOID_MIN_H
+            and ((ink_w_ratio < INTRA_CARD_MIN_INK_W and max_side_void >= INTRA_CARD_MAX_SIDE_VOID)
+                 or ink_w_ratio < INTRA_CARD_SEVERE_INK_W)
+        ),
+    }
 
 
 def _is_visual_node(node) -> str | None:
@@ -271,9 +410,10 @@ def _has_structured_layout_source(page: dict) -> bool:
 
 
 def inspect_layout_geometry(layout_pages: list[dict], *, author_pages: dict[str, dict] | None = None) -> dict:
-    """Detect top-crushed / floating-footer pages from solved layout node frames or diagnostics."""
+    """Detect top-crushed / floating-footer pages and intra-card horizontal dead voids from solved layout/render diagnostics."""
     by_page: dict[str, dict] = {}
     crushed_pages: list[str] = []
+    void_pages: list[str] = []
     author_map = author_pages or {}
     for entry in layout_pages or []:
         if not isinstance(entry, dict):
@@ -318,11 +458,37 @@ def inspect_layout_geometry(layout_pages: list[dict], *, author_pages: dict[str,
                 "advice": "改用 page.blocks（slide_header + 主图示积木 + source_footer 自动贴底），或在裸 layout 根节点设 justify='space-between' 避免上挤下空",
             })
             crushed_pages.append(pid)
+        if is_content:
+            page_has_void = False
+            for csvg in entry.get("canvas_svgs") or []:
+                if not isinstance(csvg, dict):
+                    continue
+                sf = csvg.get("slot_frame")
+                ink_w = csvg.get("ink_width_ratio")
+                side_v = csvg.get("max_side_void_ratio")
+                if not (isinstance(sf, list) and len(sf) == 4 and isinstance(ink_w, (int, float)) and isinstance(side_v, (int, float))):
+                    continue
+                fw, fh = float(sf[2]), float(sf[3])
+                if fw < INTRA_CARD_VOID_MIN_W or fh < INTRA_CARD_VOID_MIN_H:
+                    continue
+                if (ink_w < INTRA_CARD_MIN_INK_W and side_v >= INTRA_CARD_MAX_SIDE_VOID) or ink_w < INTRA_CARD_SEVERE_INK_W:
+                    nid = str(csvg.get("node_id") or "canvas_svg")
+                    flags.append({
+                        "category": "intra_card_horizontal_void",
+                        "node_id": nid,
+                        "ink_width_ratio": round(float(ink_w), 3),
+                        "max_side_void_ratio": round(float(side_v), 3),
+                        "summary": f"容器 {nid} 内图示横向仅占 {round(float(ink_w) * 100)}%（单侧留白 {round(float(side_v) * 100)}%），存在大片卡内死空",
+                        "advice": "横向居中并撑满容器卡片、补足右侧指标说明列，或改换更匹配该长宽比的水平条图/拓扑（如 ui.ft_chart: chart.ordered-bar）",
+                    })
+                    page_has_void = True
+            if page_has_void:
+                void_pages.append(pid)
         by_page[pid] = {
             "max_bottom_y_px": round(max_y, 1) if max_y > 0 else None,
             "layout_flags": flags,
         }
-    return {"by_page": by_page, "layout_crushed_pages": crushed_pages}
+    return {"by_page": by_page, "layout_crushed_pages": crushed_pages, "void_flagged_pages": void_pages}
 
 
 def _count_visual_anchors(node) -> tuple[int, int, list[str]]:
@@ -475,8 +641,8 @@ def page_focus_review(page: dict) -> dict:
     return {"visual_blocks": visuals, "visual_count": len(visuals), "focus_flags": flags}
 
 
-def page_copy(page: dict, base: Path | None = None) -> dict:
-    acc = {"text": [], "svg": []}
+def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str] | None = None) -> dict:
+    acc = {"text": [], "svg": [], "footer": []}
     for key, value in page.items():
         if key in PAGE_SKIP_KEYS:
             continue
@@ -522,11 +688,13 @@ def page_copy(page: dict, base: Path | None = None) -> dict:
             "summary": f"正文 {acc_chars}/{body_chars} 字误用强调色（Classic 中 secondary=#0077C8 是亮蓝而非次要深灰，违反 10–15% 点缀底线）",
             "advice": "正文保持黑色 text (#000000)，次要文字用 muted / textMuted (#505050)，强调蓝仅限 10–15% 核心重点",
         })
+    body_voice = voice_flags(acc["text"] + acc["svg"], preserved_terms=preserved_terms)
+    footer_leaks = voice_flags(acc["footer"], categories=FOOTER_LEAK_CATEGORIES)
     return {
         "page_id": page.get("id"), "section": _page_section_label(page),
         "visible_chars": total, "svg_chars": svg_chars, "status": status,
-        "voice_flags": voice_flags(acc["text"] + acc["svg"]),
-        "notes_voice_flags": voice_flags([notes]) if isinstance(notes, str) else [],
+        "voice_flags": _merge_voice_flags(body_voice, footer_leaks),
+        "notes_voice_flags": voice_flags([notes], preserved_terms=preserved_terms) if isinstance(notes, str) else [],
         "visual_count": focus["visual_count"],
         "primary_visual": primary_visual,
         "icon_count": icon_cnt,
@@ -538,13 +706,17 @@ def page_copy(page: dict, base: Path | None = None) -> dict:
 
 def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[dict] | None = None) -> dict:
     raw_pages = [p for p in document.get("pages", []) if isinstance(p, dict)]
-    pages = [page_copy(p, base) for p in raw_pages]
+    brief = document.get("brief") if isinstance(document.get("brief"), dict) else {}
+    preserved_terms = [str(t).strip() for t in (brief.get("preserved_terms") or []) if str(t).strip()]
+    pages = [page_copy(p, base, preserved_terms=preserved_terms) for p in raw_pages]
     author_map = {str(p.get("id") or ""): p for p in raw_pages}
 
     layout_crushed_pages: list[str] = []
+    void_flagged_pages: list[str] = []
     if layout_pages:
         geom = inspect_layout_geometry(layout_pages, author_pages=author_map)
         layout_crushed_pages = geom["layout_crushed_pages"]
+        void_flagged_pages = geom["void_flagged_pages"]
         for p in pages:
             info = geom["by_page"].get(str(p.get("page_id") or ""))
             if info:
@@ -629,6 +801,8 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         advice.append("fix body text color: Classic 'secondary' (#0077C8) is accent blue; use 'text' (#000000) or 'muted'/'textMuted' (#505050) for body copy")
     if layout_crushed_pages:
         advice.append("fix floating footer / top-crushed slides: use page.blocks (auto bottom-pinned source_footer) or justify='space-between'")
+    if void_flagged_pages:
+        advice.append("fix intra-card horizontal void slides: fill card width cleanly or switch to a horizontal bar/chart suited to the card aspect ratio")
     if visual_flagged or deck_visual_flags:
         advice.append("elevate visual intuition and variety: route each slide's logic via `report_engine.py route`, use page.blocks, add semantic icons / micro-visuals, and avoid repeating the same template across slides")
     main_page_count = sum(1 for p in pages if p.get("section") != "backup")
@@ -637,7 +811,7 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         "standard": "references/report-standard.md",
         "recommended_max": RECOMMENDED_MAX,
         "limit": LIMIT,
-        "scope": "visible slide copy excluding source footers; voice lint also covers speaker notes; focus, color & visual intuition review checks topology balance, pure-text decks, accent-blue body abuse, top-crushed layouts and deck variety",
+        "scope": "visible slide copy excluding source footers; voice lint also covers speaker notes and internal-jargon leaks in footers; focus, color & visual intuition review checks topology balance, pure-text decks, accent-blue body abuse, top-crushed layouts, intra-card horizontal voids and deck variety",
         "main_page_count": main_page_count,
         "backup_page_count": backup_page_count,
         "pages": pages,
@@ -647,6 +821,7 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         "visual_flagged_pages": visual_flagged,
         "accent_color_abuse_pages": accent_abuse,
         "layout_crushed_pages": layout_crushed_pages,
+        "void_flagged_pages": void_flagged_pages,
         "deck_visual_flags": deck_visual_flags,
         "visual_variety_score": variety_score,
         "advice": advice or None,
