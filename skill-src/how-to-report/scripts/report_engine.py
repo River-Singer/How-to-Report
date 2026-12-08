@@ -315,12 +315,17 @@ def parser():
     theme_extract.add_argument("--id")
     theme_extract.add_argument("--label")
     theme_extract.add_argument("--confidentiality")
+    theme_extract.add_argument("--aliases", default="", help="Comma-separated enterprise names/aliases for natural-language matching")
+    theme_extract.add_argument("--scenarios", default="", help="Comma-separated reporting scenarios this template serves")
+    tpl_cmd = commands.add_parser("templates", help="[Primary] List or resolve installed enterprise/scenario PPT Theme Packs under assets/enterprise-templates/")
+    tpl_cmd.add_argument("--query", default="", help="Optional enterprise name, alias, or scenario keyword to resolve")
     # --- Phase 3: 5 Primary Front-Door CLI Verbs (discover / draft / measure / build / audit) ---
     discover = commands.add_parser("discover", help="[Primary] Discover curated UI blocks, Contact Sheets, 68 FT charts + think-cell features, 19 active page templates, or Theme Packs")
     discover.add_argument("identifier", nargs="?")
     discover.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram", "topology", "roadmap"))
     discover.add_argument("--sheets", action="store_true")
     discover.add_argument("--templates", action="store_true", help="List the 19 active non-overlapping structural page templates callable via ui.template_design")
+    discover.add_argument("--enterprise-templates", action="store_true", help="List installed enterprise/scenario PPT Theme Packs under assets/enterprise-templates/")
     discover.add_argument("--charts", action="store_true", help="List all 68 FT Visual Vocabulary charts + think-cell capabilities callable via ui.ft_chart")
     discover.add_argument("--icons", action="store_true", help="List all 74 curated semantic vector icons (8 categories) usable via icon field or <icon/> macro")
     discover.add_argument("--category", default="", help="Filter --charts by FT category or --icons by icon category (business/finance/analytics/tech/process/governance/strategy/ops)")
@@ -351,6 +356,8 @@ def parser():
     draft.add_argument("--id")
     draft.add_argument("--label")
     draft.add_argument("--confidentiality")
+    draft.add_argument("--aliases", default="", help="Comma-separated enterprise aliases for --extract-theme")
+    draft.add_argument("--scenarios", default="", help="Comma-separated reporting scenarios for --extract-theme")
     measure = commands.add_parser("measure", help="[Primary] Fast read-only layout, canvas_svg 9pt, and overflow preflight")
     measure.add_argument("--input", required=True, type=Path)
     measure.add_argument("--page", action="append", default=[])
@@ -371,6 +378,27 @@ def parser():
     return result
 
 
+def _inline_svg_relative_images(svg_text: str, svg_dir: Path) -> str:
+    """Inline relative local image hrefs as base64 data URIs ONLY for Playwright HTML preview snapshots."""
+    import base64
+    import mimetypes
+    import re as _re
+
+    def _sub(match):
+        attr, quote, href = match.group(1), match.group(2), match.group(3)
+        if not href or href.startswith(("data:", "http://", "https://", "file://", "#")):
+            return match.group(0)
+        cand = (svg_dir / href).resolve()
+        if not cand.is_file():
+            return match.group(0)
+        mime, _ = mimetypes.guess_type(str(cand))
+        mime = mime or ("image/svg+xml" if cand.suffix.lower() == ".svg" else "image/png")
+        b64 = base64.b64encode(cand.read_bytes()).decode("ascii")
+        return f'{attr}={quote}data:{mime};base64,{b64}{quote}'
+
+    return _re.sub(r'((?:xlink:)?href)=(["\'])([^"\']+)\2', _sub, svg_text)
+
+
 def _render_slide_pngs(project: Path):
     """Best-effort SVG->PNG rendering (Playwright preferred, automatic cairosvg fallback) into validation/previews/."""
     svgs = sorted((project / "svg_output").glob("*.svg"))
@@ -385,7 +413,8 @@ def _render_slide_pngs(project: Path):
             try:
                 page = browser.new_page(viewport={"width": 1280, "height": 720})
                 for idx, svg in enumerate(svgs, 1):
-                    html = f'<!doctype html><html><body style="margin:0;width:1280px;height:720px;overflow:hidden">{svg.read_text(encoding="utf-8")}</body></html>'
+                    inlined = _inline_svg_relative_images(svg.read_text(encoding="utf-8"), svg.parent)
+                    html = f'<!doctype html><html><body style="margin:0;width:1280px;height:720px;overflow:hidden">{inlined}</body></html>'
                     page.set_content(html, wait_until="load")
                     dst = preview_dir / f"slide-{idx:02d}.png"
                     page.screenshot(path=str(dst))
@@ -400,8 +429,9 @@ def _render_slide_pngs(project: Path):
         import cairosvg
         for idx, svg in enumerate(svgs, 1):
             dst = preview_dir / f"slide-{idx:02d}.png"
+            inlined = _inline_svg_relative_images(svg.read_text(encoding="utf-8"), svg.parent).encode("utf-8")
             cairosvg.svg2png(
-                bytestring=svg.read_bytes(),
+                bytestring=inlined,
                 write_to=str(dst),
                 output_width=1280,
                 output_height=720,
@@ -940,14 +970,19 @@ def execute(args):
         return {"version": UI_VERSION, "count": len(blocks), "contact_sheets": CONTACT_SHEETS, "blocks": blocks}
     if args.command == "theme-extract":
         from presentation_theme_pack import extract_theme_pack
+        aliases = [a.strip() for a in str(getattr(args, "aliases", "") or "").split(",") if a.strip()]
+        scenarios = [s.strip() for s in str(getattr(args, "scenarios", "") or "").split(",") if s.strip()]
         pack, manifest = extract_theme_pack(
             args.pptx, args.output,
             pack_id=args.id, label=args.label, confidentiality=args.confidentiality,
+            aliases=aliases or None, scenarios=scenarios or None,
         )
         return {
             "manifest": str(manifest),
             "id": pack["id"],
             "label": pack["label"],
+            "aliases": pack.get("aliases", []),
+            "scenarios": pack.get("scenarios", []),
             "source_pptx": pack["source_pptx"],
             "theme_slots": pack["theme_slots"],
             "fonts": pack["fonts"],
@@ -955,11 +990,28 @@ def execute(args):
             "chrome": pack["chrome"],
             "body_guardrails": pack["body_guardrails"],
         }
+    if args.command == "templates":
+        from presentation_theme_pack import ENTERPRISE_TEMPLATES_DIR, list_enterprise_templates, resolve_enterprise_template
+        items = list_enterprise_templates()
+        query = str(getattr(args, "query", "") or "").strip()
+        resolved = resolve_enterprise_template(query) if query else None
+        return {
+            "templates_dir": str(ENTERPRISE_TEMPLATES_DIR),
+            "count": len(items),
+            "query": query or None,
+            "matched_path": str(resolved) if resolved else None,
+            "templates": items,
+            "usage": "在 storyline.json 或 author.json 的 brief.theme_pack 中直接填模板 ID 或中文别名（如 \"<企业名>\"）即可自动套用；若目录为空，可用 `draft --extract-theme <企业模板.pptx> --output <dir> --aliases \"...\"` 提取并放入 assets/enterprise-templates/<id>/。",
+        }
     if args.command == "discover":
         from presentation_ui_blocks import (
             CONTACT_SHEETS, FT_CHART_SHEETS, ICON_CONTACT_SHEET,
             VERSION as UI_VERSION, ui_block_catalog,
         )
+        if getattr(args, "enterprise_templates", False):
+            from presentation_theme_pack import ENTERPRISE_TEMPLATES_DIR, list_enterprise_templates
+            items = list_enterprise_templates()
+            return {"templates_dir": str(ENTERPRISE_TEMPLATES_DIR), "count": len(items), "templates": items}
         if args.theme_pack:
             from presentation_theme_pack import load_theme_pack
             pack, pack_dir = load_theme_pack(str(args.theme_pack))
@@ -1086,11 +1138,15 @@ def execute(args):
             return out
         if args.extract_theme:
             from presentation_theme_pack import extract_theme_pack
+            aliases = [a.strip() for a in str(getattr(args, "aliases", "") or "").split(",") if a.strip()]
+            scenarios = [s.strip() for s in str(getattr(args, "scenarios", "") or "").split(",") if s.strip()]
             pack, manifest = extract_theme_pack(
                 args.extract_theme, args.output,
                 pack_id=args.id, label=args.label, confidentiality=args.confidentiality,
+                aliases=aliases or None, scenarios=scenarios or None,
             )
             return {"mode": "theme_pack", "manifest": str(manifest), "id": pack["id"], "label": pack["label"],
+                    "aliases": pack.get("aliases", []), "scenarios": pack.get("scenarios", []),
                     "theme_slots": pack["theme_slots"], "fonts": pack["fonts"], "role_backgrounds": pack["role_backgrounds"]}
         if args.run:
             if not args.model or not args.input:

@@ -138,8 +138,13 @@ class SceneRenderer:
         return result
 
     def _theme_page_role(self):
+        raw = str(self.page.get("page_role") or "").strip().lower()
+        if raw == "backup":
+            return "content"
+        if raw:
+            return raw
         intent = self.page.get("intent")
-        return self.page.get("page_role") or ("cover" if intent == "cover" else "closing" if intent in {"ending", "closing"} else "content")
+        return "cover" if intent == "cover" else "closing" if intent in {"ending", "closing"} else "content"
 
     def _render_theme_pack_chrome(self, root, width, height):
         theme_pack = self.tokens.get("theme_pack")
@@ -151,7 +156,9 @@ class SceneRenderer:
         svg_node("rect", {"id": "engine-background", "x": 0, "y": 0, "width": width, "height": height,
                           "fill": base_bg, "data-pptx-layer": "master"}, root)
 
-        role_bg = theme_pack.get("role_backgrounds", {}).get(role) or {"kind": "solid", "color": base_bg}
+        role_bgs = theme_pack.get("role_backgrounds", {})
+        bg_key = role if role in role_bgs else ("content" if role == "divider" else role)
+        role_bg = role_bgs.get(bg_key) or {"kind": "solid", "color": base_bg}
         bg_kind = role_bg.get("kind", "solid")
         pack_dir = Path(theme_pack["pack_dir"]) if theme_pack.get("pack_dir") else None
 
@@ -182,28 +189,42 @@ class SceneRenderer:
                                   "fill": fill_hex, "data-pptx-layer": "layout"}, root)
 
         chrome = theme_pack.get("chrome") or {}
-        if role not in chrome.get("show_on_roles", ["content"]):
+        show_roles = set(chrome.get("show_on_roles", ["content"]))
+        show_chrome = (role in show_roles) or (role == "divider" and "content" in show_roles)
+
+        # Render per-role corporate logo (supports Cover top-right, Content top-right, Closing centered logo!)
+        role_logos = chrome.get("role_logos") or {}
+        logo = role_logos.get(role) or (role_logos.get("content") if role == "divider" else None)
+        if logo is None and show_chrome:
+            logo = chrome.get("logo")
+        if isinstance(logo, dict) and logo.get("path") and pack_dir is not None and (pack_dir / logo["path"]).is_file():
+            raw = (pack_dir / logo["path"]).read_bytes()
+            rel = f"images/theme-logo-{hashlib.sha256(raw).hexdigest()[:20]}{Path(logo['path']).suffix.lower()}"
+            self.assets[rel] = raw
+            lx, ly, lw, lh = logo.get("frame", [width - 148, 12, 100, 28])
+            svg_node("image", {"id": f"theme-logo-{role}", "x": lx, "y": ly, "width": lw, "height": lh,
+                               "href": "../" + rel, "preserveAspectRatio": "xMidYMid meet", "data-pptx-layer": "layout"}, root)
+
+        if not show_chrome:
             return role
         hbar = chrome.get("header_bar")
         if isinstance(hbar, dict) and hbar.get("enabled"):
             svg_node("rect", {"id": "theme-header-bar", "x": 0, "y": 0, "width": width,
                               "height": float(hbar.get("height", 4)), "fill": self.color(hbar.get("color", "primary")),
                               "data-pptx-layer": "layout"}, root)
-        logo = chrome.get("logo")
-        if isinstance(logo, dict) and logo.get("path") and pack_dir is not None and (pack_dir / logo["path"]).is_file():
-            raw = (pack_dir / logo["path"]).read_bytes()
-            rel = f"images/theme-logo-{hashlib.sha256(raw).hexdigest()[:20]}{Path(logo['path']).suffix.lower()}"
-            self.assets[rel] = raw
-            lx, ly, lw, lh = logo.get("frame", [width - 148, 12, 100, 28])
-            svg_node("image", {"id": "theme-logo", "x": lx, "y": ly, "width": lw, "height": lh,
-                               "href": "../" + rel, "preserveAspectRatio": "xMidYMid meet", "data-pptx-layer": "layout"}, root)
         conf_text = chrome.get("confidentiality_bar")
         foot_text = chrome.get("footer_text")
         family = self.tokens.get("font", {}).get("families", {}).get("body", "Microsoft YaHei")
         if conf_text:
-            node = svg_node("text", {"id": "theme-confidentiality", "x": width - 48, "y": height - 10,
-                                     "font-size": 12, "font-family": family, "font-weight": 400,
-                                     "fill": self.color("textMuted"), "text-anchor": "end", "data-pptx-layer": "layout"}, root)
+            cstyle = chrome.get("confidentiality_style") if isinstance(chrome.get("confidentiality_style"), dict) else {}
+            cx = cstyle.get("x", width - 48)
+            cy = cstyle.get("y", height - 10)
+            calign = cstyle.get("align", "end")
+            csize = max(12, float(cstyle.get("font_size", 12)))
+            ccolor = self.color(cstyle["color"]) if cstyle.get("color") else self.color("textMuted")
+            node = svg_node("text", {"id": "theme-confidentiality", "x": cx, "y": cy,
+                                     "font-size": csize, "font-family": family, "font-weight": 400,
+                                     "fill": ccolor, "text-anchor": calign, "data-pptx-layer": "layout"}, root)
             node.text = str(conf_text)
         if foot_text and foot_text != conf_text:
             node = svg_node("text", {"id": "theme-footer-text", "x": 48, "y": height - 10,

@@ -8,11 +8,10 @@ description: 从真实处境与材料澄清主要矛盾、交付明确页数与�
 ## 1. 汇报材料通用规范（先读，不可回退）
 
 一切交付材料遵守[汇报材料通用规范](references/report-standard.md)十条，冲突时以它为准：
-- **书面议论体**：按论点总结—论据—逻辑辩论（立靶拆驳、代价权衡与边界）—下一步安排组织；页眉默认**概括主标题（4–10 字）+ 判断副标题（`takeaway`）**，高层页可用观点主标题+口径副标题，禁未展开假设进大标题；推演用 **As-Is vs To-Be**；隐性第一人称无“我/我们”，禁“请您/您看”与套话，请求写四要件；事实保真。细则见[书面议论体](references/audience-copy.md)。
-- **一页一论点、一主视觉、少字**：论证关系画成主图示（占版面一半以上），单页可见文字 ≤200 字；积木只做骨架与查阅。
-- 仅用户明确要汇报辅导时讲怎么汇报。
+- **书面议论体与详略分流**：按论点—论据—逻辑辩论（立靶拆驳、边界让步）—下一步安排组织；页眉默认**概括主标题（4–10 字）+ 判断副标题（`takeaway`）**；推演用 **As-Is vs To-Be**；隐性第一人称无“我/您”与套话；事实保真。**详略分级**：主片只留推进决策链的高密度页，定义/背景/细项标 `section:"backup"` 下沉末尾 Backup 组；**决策/资源请示按 P0→P1→协调分级（`decision_ask`），禁平权表**。见[书面议论体](references/audience-copy.md)。
+- **一页一论点、一主视觉、少字**：论证关系画成主图示（占版面过半），可见文字 ≤200 字；仅明确要求辅导时讲怎么汇报。
 
-默认交《汇报方案.md》（安排、页数与逐页内容）。业务未明按内嵌 [BD 工作过程](knowledge/business-discovery/workflow.md) + [认知质量合同](knowledge/business-discovery/contracts/cognitive-quality-contract.md) 锚定汇报目标与尺度，立假说并按需借[13 科透镜](knowledge/business-discovery/disciplines/README.md)（1–2 枚，禁平铺）；**HTR 按汇报目标分流提问：无关项直接忽视，可自查/收窄/挂 `open_fork` 的自行吸收并直接出材料做 PPT，仅真阻塞项向用户要最小输入（附默认兜底）**；局部修订用 `revise`。
+默认交《汇报方案.md》。业务未明按内嵌 [BD 工作过程](knowledge/business-discovery/workflow.md) + [认知质量合同](knowledge/business-discovery/contracts/cognitive-quality-contract.md) 锚定目标，立假说并借[13 科透镜](knowledge/business-discovery/disciplines/README.md)（1–2 枚）；**HTR 按目标分流提问：无关项忽视，可自查/挂 `open_fork` 的吸收并直出 PPT，仅真阻塞项问用户（附默认兜底）**；局部修订用 `revise`。
 
 ## 2. 硬底线（Hard）与四级规则
 
@@ -39,8 +38,7 @@ python -B "<HTR>/scripts/report_engine.py" measure --input author.json
 python -B "<HTR>/scripts/report_engine.py" build --for-audience --input author.json --output built --pptx report.pptx --render-pngs
 ```
 
-- **弹性图示、图标与手画 SVG**：45 积木含 29 弹性拓扑（`swimlane_flow` 2–8×2–7、`step_sequence` 2–10 步 S 形、`value_matrix` 2×2–5×5 等，禁阉割维数）、`ui.ft_chart`（68 图表+think-cell 标注/CAGR/公式）、`ui.custom_svg`（原生 SVG + `<icon/>` 宏）；`kpi_strip` 支持图标+`sparkline`/`progress`。图谱：[01](assets/design-system/contact-sheets/01-skeleton-blocks.png)·[02](assets/design-system/contact-sheets/02-budget-proposal-blocks.png)·[03](assets/design-system/contact-sheets/03-activity-project-blocks.png)·[04](assets/design-system/contact-sheets/04-architecture-review-blocks.png)·[05](assets/design-system/contact-sheets/05-argument-diagram-blocks.png)·[06](assets/design-system/contact-sheets/06-topology-architecture-blocks.png)·[07](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)·[FT1](assets/design-system/contact-sheets/08-ft-charts-compare-rank.png)·[2](assets/design-system/contact-sheets/09-ft-charts-time-dist.png)·[3](assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png)·[图标](assets/design-system/contact-sheets/11-semantic-icons-gallery.png)。**单拓扑顶部居中；双拓扑 65:35（`focus_role`）**，见[选型与变式](references/diagram-logic-and-focus.md)。
-- **企业母版**：先 `draft --extract-theme`，在 `brief.theme_pack` 绑定。
+- **弹性图示与企业模板库**：45 积木含 29 弹性拓扑（`swimlane_flow` 2–8×2–7、`step_sequence` 2–10 步、`value_matrix` 2×2–5×5、`decision_ask` 分级卡）、`ui.ft_chart`（68 图表）、`ui.custom_svg`（+`<icon/>`）；`kpi_strip` 含图标+微图。图谱：[01](assets/design-system/contact-sheets/01-skeleton-blocks.png)·[02](assets/design-system/contact-sheets/02-budget-proposal-blocks.png)·[03](assets/design-system/contact-sheets/03-activity-project-blocks.png)·[04](assets/design-system/contact-sheets/04-architecture-review-blocks.png)·[05](assets/design-system/contact-sheets/05-argument-diagram-blocks.png)·[06](assets/design-system/contact-sheets/06-topology-architecture-blocks.png)·[07](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)·[FT1](assets/design-system/contact-sheets/08-ft-charts-compare-rank.png)·[2](assets/design-system/contact-sheets/09-ft-charts-time-dist.png)·[3](assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png)·[图标](assets/design-system/contact-sheets/11-semantic-icons-gallery.png)。**单拓扑顶居中；双拓扑 65:35**，见[选型](references/diagram-logic-and-focus.md)。**企业专属模板**：说“做某企业模板 PPT”时先跑 `templates --query "<企业名>"`（扫 `assets/enterprise-templates/`），命中写 `brief.theme_pack` 别名/ID；未内置则 `draft --extract-theme` 抽取。
 
 ## 4. 按需专题
 

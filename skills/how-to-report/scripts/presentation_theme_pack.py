@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import io
 import json
 import posixpath
 from pathlib import Path, PureWindowsPath
@@ -28,6 +29,7 @@ from presentation_palette import classic_style, contrast_ratio, label_ink
 from report_ppt import TemplateInputError
 
 SCHEMA = "how-to-report.theme-pack.v1"
+ENTERPRISE_TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "assets" / "enterprise-templates"
 THEME_SLOTS = (
     "dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3",
     "accent4", "accent5", "accent6", "hlink", "folHlink",
@@ -140,6 +142,7 @@ def _parse_theme_xml(xml_bytes):
                     slots[slot_name] = found
 
     fonts = {"title": "Microsoft YaHei", "body": "Microsoft YaHei", "latin": "Microsoft YaHei"}
+    latin_only_names = {"calibri", "arial", "helvetica", "times new roman", "segoe ui", "cambria", "tahoma", "verdana", "georgia", "consolas"}
     font_scheme = root.find("a:themeElements/a:fontScheme", NS)
     if font_scheme is not None:
         def _pick_font(group_tag):
@@ -150,8 +153,8 @@ def _parse_theme_xml(xml_bytes):
             lat = grp.find("a:latin", NS)
             ea_tf = (ea.get("typeface") or "").strip() if ea is not None else ""
             lat_tf = (lat.get("typeface") or "").strip() if lat is not None else ""
-            # Ignore Office theme placeholder indirections like +mj-ea
-            if ea_tf.startswith("+"):
+            # Ignore Office theme placeholder indirections (+mj-ea) and Latin-only names misfiled in <a:ea>
+            if ea_tf.startswith("+") or ea_tf.lower() in latin_only_names:
                 ea_tf = ""
             if lat_tf.startswith("+"):
                 lat_tf = ""
@@ -159,57 +162,133 @@ def _parse_theme_xml(xml_bytes):
 
         maj_ea, maj_lat = _pick_font("majorFont")
         min_ea, min_lat = _pick_font("minorFont")
-        fonts["title"] = maj_ea or maj_lat or fonts["title"]
-        fonts["body"] = min_ea or min_lat or fonts["body"]
+        # If corporate theme leaves East-Asian font empty (common in global templates), keep Microsoft YaHei for CJK clarity.
+        fonts["title"] = maj_ea or "Microsoft YaHei"
+        fonts["body"] = min_ea or "Microsoft YaHei"
         fonts["latin"] = min_lat or maj_lat or fonts["body"]
     return scheme_name, slots, fonts
 
 
-def _extract_bg(xml_root, part_path, zf, slots, assets_out, role_tag):
-    bg = xml_root.find("p:cSld/p:bg", NS)
-    if bg is None:
+def _composite_alpha_on_white(raw_bytes: bytes, alpha_ratio: float) -> tuple[bytes, str, float | None]:
+    """Composite a semi-transparent watermark image onto solid white so SVG/PNG/PPTX match identically."""
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(raw_bytes)).convert("RGBA")
+        if alpha_ratio < 0.995:
+            r, g, b, a = im.split()
+            a = a.point(lambda px: round(px * alpha_ratio))
+            im = Image.merge("RGBA", (r, g, b, a))
+        white = Image.new("RGBA", im.size, (255, 255, 255, 255))
+        merged = Image.alpha_composite(white, im).convert("RGB")
+        # Compute mean perceived luminance (0..255) to distinguish light watermark vs dark hero bg
+        small = merged.resize((64, 36))
+        pixels = list(small.get_flattened_data() if hasattr(small, "get_flattened_data") else small.getdata())
+        mean_luma = sum(0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2] for p in pixels) / max(1, len(pixels))
+        buf = io.BytesIO()
+        merged.save(buf, format="PNG", optimize=True)
+        return buf.getvalue(), ".png", round(mean_luma, 1)
+    except Exception:
+        return raw_bytes, ".png", None
+
+
+def _measure_image_luma(raw_bytes: bytes) -> float | None:
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(raw_bytes)).convert("RGB").resize((64, 36))
+        pixels = list(im.get_flattened_data() if hasattr(im, "get_flattened_data") else im.getdata())
+        return round(sum(0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2] for p in pixels) / max(1, len(pixels)), 1)
+    except Exception:
         return None
-    bg_pr = bg.find("p:bgPr", NS)
-    if bg_pr is not None:
-        solid = bg_pr.find("a:solidFill", NS)
-        if solid is not None:
-            color = _resolve_color_node(solid, slots)
+
+
+def _extract_bg(xml_root, part_path, zf, slots, assets_out, role_tag, canvas_emu=None):
+    bg = xml_root.find("p:cSld/p:bg", NS)
+    if bg is not None:
+        bg_pr = bg.find("p:bgPr", NS)
+        if bg_pr is not None:
+            solid = bg_pr.find("a:solidFill", NS)
+            if solid is not None:
+                color = _resolve_color_node(solid, slots)
+                if color:
+                    return {"kind": "solid", "color": color}
+            grad = bg_pr.find("a:gradFill", NS)
+            if grad is not None:
+                stops = []
+                for gs in grad.findall("a:gsLst/a:gs", NS):
+                    pos = int(gs.get("pos", "0")) / 100000.0
+                    c = _resolve_color_node(gs, slots)
+                    if c:
+                        stops.append({"offset": round(max(0.0, min(1.0, pos)), 4), "color": c})
+                if len(stops) >= 2:
+                    lin = grad.find("a:lin", NS)
+                    ang = (int(lin.get("ang", "0")) / 60000.0) if lin is not None and lin.get("ang") else 0.0
+                    return {"kind": "gradient", "angle_deg": round(ang % 360.0, 2), "stops": stops, "fallback_color": stops[0]["color"]}
+            blip_fill = bg_pr.find("a:blipFill", NS)
+            if blip_fill is not None:
+                blip = blip_fill.find("a:blip", NS)
+                rid = blip.get(f"{{{NS['r']}}}embed") if blip is not None else None
+                rels = _read_rels(zf, part_path)
+                if rid and rid in rels and rels[rid]["target"] in zf.namelist():
+                    media_part = rels[rid]["target"]
+                    raw = zf.read(media_part)
+                    ext = Path(media_part).suffix.lower() or ".png"
+                    if ext in {".png", ".jpg", ".jpeg", ".bmp", ".gif"}:
+                        alpha_el = blip.find("a:alphaModFix", NS)
+                        alpha_ratio = (int(alpha_el.get("amt", "100000")) / 100000.0) if alpha_el is not None else 1.0
+                        luma = _measure_image_luma(raw)
+                        if alpha_ratio < 0.995:
+                            raw, ext, luma = _composite_alpha_on_white(raw, alpha_ratio)
+                        rel_asset = f"assets/bg-{role_tag}{ext}"
+                        assets_out[rel_asset] = raw
+                        fallback = "#FFFFFF" if (luma is None or luma >= 145.0) else "#111827"
+                        out = {"kind": "image", "path": rel_asset, "sha256": hashlib.sha256(raw).hexdigest(), "fallback_color": fallback}
+                        if luma is not None and (alpha_ratio < 0.995 or luma >= 215.0):
+                            out["is_light_watermark"] = True
+                        return out
+        bg_ref = bg.find("p:bgRef", NS)
+        if bg_ref is not None:
+            color = _resolve_color_node(bg_ref, slots)
             if color:
                 return {"kind": "solid", "color": color}
-        grad = bg_pr.find("a:gradFill", NS)
-        if grad is not None:
-            stops = []
-            for gs in grad.findall("a:gsLst/a:gs", NS):
-                pos = int(gs.get("pos", "0")) / 100000.0
-                c = _resolve_color_node(gs, slots)
-                if c:
-                    stops.append({"offset": round(max(0.0, min(1.0, pos)), 4), "color": c})
-            if len(stops) >= 2:
-                lin = grad.find("a:lin", NS)
-                ang = (int(lin.get("ang", "0")) / 60000.0) if lin is not None and lin.get("ang") else 0.0
-                return {"kind": "gradient", "angle_deg": round(ang % 360.0, 2), "stops": stops, "fallback_color": stops[0]["color"]}
-        blip_fill = bg_pr.find("a:blipFill", NS)
-        if blip_fill is not None:
-            blip = blip_fill.find("a:blip", NS)
-            rid = blip.get(f"{{{NS['r']}}}embed") if blip is not None else None
-            rels = _read_rels(zf, part_path)
-            if rid and rid in rels and rels[rid]["target"] in zf.namelist():
-                media_part = rels[rid]["target"]
-                raw = zf.read(media_part)
-                ext = Path(media_part).suffix.lower() or ".png"
-                if ext in {".png", ".jpg", ".jpeg", ".bmp", ".gif"}:
-                    rel_asset = f"assets/bg-{role_tag}{ext}"
+
+    # Also detect full-bleed <p:pic> background artwork (>=90% width & >=90% height), common in corporate masters/layouts.
+    if canvas_emu:
+        cw_emu, ch_emu = canvas_emu
+        rels = _read_rels(zf, part_path)
+        for pic in xml_root.findall("p:cSld/p:spTree/p:pic", NS):
+            xfrm = pic.find("p:spPr/a:xfrm", NS)
+            blip = pic.find("p:blipFill/a:blip", NS)
+            if xfrm is None or blip is None:
+                continue
+            off, ext_el = xfrm.find("a:off", NS), xfrm.find("a:ext", NS)
+            if off is None or ext_el is None:
+                continue
+            pw = int(ext_el.get("cx", "0"))
+            ph = int(ext_el.get("cy", "0"))
+            if cw_emu > 0 and ch_emu > 0 and pw >= cw_emu * 0.90 and ph >= ch_emu * 0.90:
+                rid = blip.get(f"{{{NS['r']}}}embed")
+                if rid and rid in rels and rels[rid]["target"] in zf.namelist():
+                    media_part = rels[rid]["target"]
+                    suffix = Path(media_part).suffix.lower() or ".png"
+                    if suffix not in {".png", ".jpg", ".jpeg", ".bmp", ".gif"}:
+                        continue
+                    raw = zf.read(media_part)
+                    alpha_el = blip.find("a:alphaModFix", NS)
+                    alpha_ratio = (int(alpha_el.get("amt", "100000")) / 100000.0) if alpha_el is not None else 1.0
+                    luma = _measure_image_luma(raw)
+                    if alpha_ratio < 0.995:
+                        raw, suffix, luma = _composite_alpha_on_white(raw, alpha_ratio)
+                    rel_asset = f"assets/bg-{role_tag}{suffix}"
                     assets_out[rel_asset] = raw
-                    return {"kind": "image", "path": rel_asset, "sha256": hashlib.sha256(raw).hexdigest(), "fallback_color": slots["lt1"]}
-    bg_ref = bg.find("p:bgRef", NS)
-    if bg_ref is not None:
-        color = _resolve_color_node(bg_ref, slots)
-        if color:
-            return {"kind": "solid", "color": color}
+                    fallback = "#FFFFFF" if (luma is None or luma >= 145.0) else "#111827"
+                    out = {"kind": "image", "path": rel_asset, "sha256": hashlib.sha256(raw).hexdigest(), "fallback_color": fallback}
+                    if luma is not None and (alpha_ratio < 0.995 or luma >= 215.0):
+                        out["is_light_watermark"] = True
+                    return out
     return None
 
 
-def _extract_logo_and_chrome(xml_root, part_path, zf, canvas_emu, assets_out):
+def _extract_logo_and_chrome(xml_root, part_path, zf, canvas_emu, assets_out, *, slots=None, logo_tag="logo"):
     cw_emu, ch_emu = canvas_emu
     sx = 1280.0 / cw_emu if cw_emu else (1.0 / 9525.0)
     sy = 720.0 / ch_emu if ch_emu else (1.0 / 9525.0)
@@ -227,15 +306,17 @@ def _extract_logo_and_chrome(xml_root, part_path, zf, canvas_emu, assets_out):
             continue
         x, y = int(off.get("x", "0")) * sx, int(off.get("y", "0")) * sy
         w, h = int(ext.get("cx", "0")) * sx, int(ext.get("cy", "0")) * sy
-        # Heuristic: Logo is a compact image (<=30% width, <=20% height, non-zero)
-        if 12 <= w <= 384 and 10 <= h <= 144:
+        # Skip full-bleed background artwork; accept compact brand logos (including centered closing logos up to 460x200)
+        if w >= 1150 and h >= 640:
+            continue
+        if 12 <= w <= 460 and 10 <= h <= 200:
             rid = blip.get(f"{{{NS['r']}}}embed")
             if rid and rid in rels and rels[rid]["target"] in zf.namelist():
                 media_part = rels[rid]["target"]
                 suffix = Path(media_part).suffix.lower()
                 if suffix in {".png", ".jpg", ".jpeg", ".svg"}:
                     raw = zf.read(media_part)
-                    rel_asset = f"assets/logo{suffix}"
+                    rel_asset = f"assets/{logo_tag}{suffix}"
                     assets_out[rel_asset] = raw
                     logo = {
                         "path": rel_asset,
@@ -246,20 +327,53 @@ def _extract_logo_and_chrome(xml_root, part_path, zf, canvas_emu, assets_out):
 
     for sp in xml_root.findall("p:cSld/p:spTree/p:sp", NS):
         text = "".join(t.text or "" for t in sp.findall(".//a:t", NS)).strip()
-        if not text or len(text) > 120:
+        if not text or len(text) > 140:
+            continue
+        # Ignore invisible shapes (alpha=0) or PowerPoint slide-number placeholders
+        if sp.find("p:nvSpPr/p:nvPr/p:ph[@type='sldNum']", NS) is not None:
             continue
         xfrm = sp.find("p:spPr/a:xfrm", NS)
-        y_px = None
-        if xfrm is not None and xfrm.find("a:off", NS) is not None:
-            y_px = int(xfrm.find("a:off", NS).get("y", "0")) * sy
+        x_px = y_px = w_px = h_px = None
+        if xfrm is not None:
+            off_el = xfrm.find("a:off", NS)
+            ext_el = xfrm.find("a:ext", NS)
+            if off_el is not None:
+                x_px = int(off_el.get("x", "0")) * sx
+                y_px = int(off_el.get("y", "0")) * sy
+            if ext_el is not None:
+                w_px = int(ext_el.get("cx", "0")) * sx
+                h_px = int(ext_el.get("cy", "0")) * sy
         is_bottom = (y_px is not None and y_px >= 610)
         is_conf = any(hint in text.lower() for hint in CONFIDENTIAL_HINTS)
         if is_conf or is_bottom:
-            footer_candidates.append((is_conf, text))
+            style_meta = None
+            if x_px is not None and y_px is not None:
+                text_color = None
+                if slots:
+                    for rpr in (*sp.findall(".//a:rPr", NS), *sp.findall(".//a:defRPr", NS)):
+                        sf = rpr.find("a:solidFill", NS)
+                        if sf is not None:
+                            c = _resolve_color_node(sf, slots)
+                            if c:
+                                text_color = c
+                                break
+                align = "start" if x_px < 480 else ("middle" if x_px < 760 else "end")
+                anchor_x = x_px if align == "start" else ((x_px + (w_px or 0.0) / 2.0) if align == "middle" else min(1244.0, x_px + (w_px or 0.0)))
+                baseline_y = round(min(708.0, y_px + (h_px * 0.65 if h_px else 14.0)), 1)
+                style_meta = {
+                    "x": round(anchor_x, 1),
+                    "y": baseline_y,
+                    "top_y": round(y_px, 1),
+                    "align": align,
+                    "font_size": 12,
+                }
+                if text_color:
+                    style_meta["color"] = text_color
+            footer_candidates.append((is_conf, text, style_meta))
 
-    confidentiality = next((txt for is_conf, txt in footer_candidates if is_conf), None)
-    footer_text = next((txt for is_conf, txt in footer_candidates if not is_conf), None)
-    return logo, confidentiality, footer_text
+    conf_hit = next(((txt, meta) for is_conf, txt, meta in footer_candidates if is_conf), (None, None))
+    foot_hit = next((txt for is_conf, txt, _ in footer_candidates if not is_conf), None)
+    return logo, conf_hit[0], foot_hit, conf_hit[1]
 
 
 def _is_neutral_dark(hex_color):
@@ -273,15 +387,43 @@ def _is_neutral_dark(hex_color):
     return s <= 0.28 and l <= 0.36 and contrast_ratio(norm, "#FFFFFF") >= 6.0
 
 
+def _is_chromatic_brand(hex_color):
+    """True when hex_color is a saturated brand accent (not neutral gray/charcoal/white)."""
+    import colorsys
+    norm = _norm_hex(hex_color)
+    if not norm:
+        return False
+    r, g, b = (int(norm[i:i + 2], 16) / 255.0 for i in (1, 3, 5))
+    _, l, s = colorsys.rgb_to_hls(r, g, b)
+    return s > 0.28 and 0.14 <= l <= 0.78
+
+
+def _pick_brand_accent(slots):
+    """Pick the primary corporate brand accent (skipping neutral charcoal accent1 if accent2 is chromatic)."""
+    a1 = slots["accent1"]
+    if _is_chromatic_brand(a1) or not _is_neutral_dark(a1):
+        return a1
+    for key in ("accent2", "accent3", "accent6", "accent5", "accent4"):
+        cand = slots.get(key)
+        if cand and _is_chromatic_brand(cand):
+            return cand
+    return a1
+
+
 def _build_corporate_palette(pack_id, slots, content_bg="#FFFFFF"):
     """Keep black/gray/white as structural primary and use corporate brand slots as disciplined accents."""
     content_bg = _norm_hex(content_bg, "#FFFFFF")
     on_light = contrast_ratio("#000000", content_bg) >= 4.5
     text_ink = slots["dk1"] if contrast_ratio(slots["dk1"], content_bg) >= 7.0 else label_ink(content_bg)
     muted_ink = slots["dk2"] if (_is_neutral_dark(slots["dk2"]) and contrast_ratio(slots["dk2"], content_bg) >= 4.5) else ("#505050" if on_light else "#D1D5DB")
-    # Structural primary stays dark charcoal (#333F48 or neutral dk2) per tokens.json restraint.
-    primary_structural = slots["dk2"] if (on_light and _is_neutral_dark(slots["dk2"]) and contrast_ratio(slots["dk2"], content_bg) >= 7.0) else ("#333F48" if on_light else "#F8FAFC")
-    brand_accent = slots["accent1"]
+    # Structural primary stays dark charcoal (#333F48 or neutral dk2/accent1) per tokens.json restraint.
+    if on_light and _is_neutral_dark(slots["dk2"]) and contrast_ratio(slots["dk2"], content_bg) >= 7.0:
+        primary_structural = slots["dk2"]
+    elif on_light and _is_neutral_dark(slots["accent1"]) and contrast_ratio(slots["accent1"], content_bg) >= 7.0:
+        primary_structural = slots["accent1"]
+    else:
+        primary_structural = "#333F48" if on_light else "#F8FAFC"
+    brand_accent = _pick_brand_accent(slots)
     accent_surface = "#F2F2F2" if on_light else _blend_hex(content_bg, "#FFFFFF", 0.10)
     border_neutral = "#A6BBC8" if on_light else _blend_hex(content_bg, "#FFFFFF", 0.25)
     roles = {
@@ -333,7 +475,7 @@ def _build_corporate_palette(pack_id, slots, content_bg="#FFFFFF"):
     }
 
 
-def extract_theme_pack(pptx_path, output_dir, *, pack_id=None, label=None, confidentiality=None):
+def extract_theme_pack(pptx_path, output_dir, *, pack_id=None, label=None, confidentiality=None, aliases=None, scenarios=None):
     """Extract a portable Theme Pack bundle (theme-pack.json + assets/) from a corporate PPTX."""
     from report_ppt import external_target
     pptx_file = Path(pptx_path).resolve()
@@ -350,6 +492,8 @@ def extract_theme_pack(pptx_path, output_dir, *, pack_id=None, label=None, confi
         slug = f"theme-{slug}" if re.match(r"^[0-9][a-z0-9_-]*$", slug) else "corporate-theme"
 
     extracted_assets = {}
+    role_logos = {}
+    conf_style = None
     try:
         with ZipFile(pptx_file) as zf:
             names = set(zf.namelist())
@@ -357,6 +501,7 @@ def extract_theme_pack(pptx_path, output_dir, *, pack_id=None, label=None, confi
             sld_sz = pres.find("p:sldSz", NS)
             cw_emu = int(sld_sz.get("cx", str(1280 * 9525))) if sld_sz is not None else 1280 * 9525
             ch_emu = int(sld_sz.get("cy", str(720 * 9525))) if sld_sz is not None else 720 * 9525
+            canvas_emu = (cw_emu, ch_emu)
 
             # Locate master1 & its theme
             master_part = "ppt/slideMasters/slideMaster1.xml"
@@ -370,15 +515,87 @@ def extract_theme_pack(pptx_path, output_dir, *, pack_id=None, label=None, confi
             scheme_name, slots, fonts = _parse_theme_xml(zf.read(theme_part))
             master_xml = ET.fromstring(zf.read(master_part))
 
-            master_bg = _extract_bg(master_xml, master_part, zf, slots, extracted_assets, "master")
-            logo, found_conf, found_footer = _extract_logo_and_chrome(
-                master_xml, master_part, zf, (cw_emu, ch_emu), extracted_assets
+            master_bg = _extract_bg(master_xml, master_part, zf, slots, extracted_assets, "content", canvas_emu=canvas_emu)
+            logo, found_conf, found_footer, conf_style = _extract_logo_and_chrome(
+                master_xml, master_part, zf, canvas_emu, extracted_assets, slots=slots, logo_tag="logo"
             )
 
-            # Inspect layouts belonging to this master (via master_rels) for cover / content / closing backgrounds
             cover_bg = None
             content_bg = None
             closing_bg = None
+
+            # 1. Inspect concrete template slides first (standard 3-slide corporate templates: Cover / Content / Closing)
+            pres_rels = _read_rels(zf, "ppt/presentation.xml")
+            ordered_slides = []
+            for s_el in pres.findall("p:sldIdLst/p:sldId", NS):
+                rid = s_el.get(f"{{{NS['r']}}}id")
+                if rid and rid in pres_rels and pres_rels[rid]["target"] in names:
+                    ordered_slides.append(pres_rels[rid]["target"])
+            if not ordered_slides:
+                ordered_slides = sorted(
+                    (n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
+                    key=lambda s: int(re.search(r"(\d+)\.xml$", s).group(1)),
+                )
+
+            def _slide_layout_part(spart):
+                srels = _read_rels(zf, spart)
+                return next((r["target"] for r in srels.values() if r["type"].endswith("/slideLayout") and r["target"] in names), None)
+
+            if ordered_slides:
+                # Slide 1 -> Cover (check slide XML and its referenced slideLayout)
+                s1 = ordered_slides[0]
+                s1_xml = ET.fromstring(zf.read(s1))
+                l1 = _slide_layout_part(s1)
+                l1_xml = ET.fromstring(zf.read(l1)) if l1 else None
+                cover_bg = _extract_bg(s1_xml, s1, zf, slots, extracted_assets, "cover", canvas_emu=canvas_emu)
+                if cover_bg is None and l1_xml is not None:
+                    cover_bg = _extract_bg(l1_xml, l1, zf, slots, extracted_assets, "cover", canvas_emu=canvas_emu)
+                c_logo = None
+                if l1_xml is not None:
+                    c_logo, _, _, _ = _extract_logo_and_chrome(l1_xml, l1, zf, canvas_emu, extracted_assets, slots=slots, logo_tag="logo-cover")
+                if c_logo is None:
+                    c_logo, _, _, _ = _extract_logo_and_chrome(s1_xml, s1, zf, canvas_emu, extracted_assets, slots=slots, logo_tag="logo-cover")
+                if c_logo is not None:
+                    role_logos["cover"] = c_logo
+
+                # Middle Slide (Slide 2) -> Content (if >= 2 slides)
+                if len(ordered_slides) >= 2:
+                    s2 = ordered_slides[1]
+                    s2_xml = ET.fromstring(zf.read(s2))
+                    l2 = _slide_layout_part(s2)
+                    l2_xml = ET.fromstring(zf.read(l2)) if l2 else None
+                    content_bg = _extract_bg(s2_xml, s2, zf, slots, extracted_assets, "content", canvas_emu=canvas_emu)
+                    if content_bg is None and l2_xml is not None:
+                        content_bg = _extract_bg(l2_xml, l2, zf, slots, extracted_assets, "content", canvas_emu=canvas_emu)
+                    if l2_xml is not None:
+                        l2_logo, l2_conf, l2_foot, l2_cstyle = _extract_logo_and_chrome(
+                            l2_xml, l2, zf, canvas_emu, extracted_assets, slots=slots, logo_tag="logo-content"
+                        )
+                        if l2_logo:
+                            logo = logo or l2_logo
+                            role_logos["content"] = l2_logo
+                        found_conf = found_conf or l2_conf
+                        found_footer = found_footer or l2_foot
+                        conf_style = conf_style or l2_cstyle
+
+                # Last Slide -> Closing (when >= 3 slides, or distinct layout from Slide 1)
+                if len(ordered_slides) >= 3:
+                    sl = ordered_slides[-1]
+                    sl_xml = ET.fromstring(zf.read(sl))
+                    ll = _slide_layout_part(sl)
+                    ll_xml = ET.fromstring(zf.read(ll)) if ll else None
+                    closing_bg = _extract_bg(sl_xml, sl, zf, slots, extracted_assets, "closing", canvas_emu=canvas_emu)
+                    if closing_bg is None and ll_xml is not None:
+                        closing_bg = _extract_bg(ll_xml, ll, zf, slots, extracted_assets, "closing", canvas_emu=canvas_emu)
+                    cl_logo = None
+                    if ll_xml is not None:
+                        cl_logo, _, _, _ = _extract_logo_and_chrome(ll_xml, ll, zf, canvas_emu, extracted_assets, slots=slots, logo_tag="logo-closing")
+                    if cl_logo is None:
+                        cl_logo, _, _, _ = _extract_logo_and_chrome(sl_xml, sl, zf, canvas_emu, extracted_assets, slots=slots, logo_tag="logo-closing")
+                    if cl_logo is not None:
+                        role_logos["closing"] = cl_logo
+
+            # 2. Layout-name scan fallback (for layout-only .pptx/.potx or 2-slide templates)
             master_layouts = sorted(
                 (r["target"] for r in master_rels.values() if r["type"].endswith("/slideLayout") and r["target"] in names),
                 key=lambda s: int(re.search(r"(\d+)\.xml$", s).group(1)) if re.search(r"(\d+)\.xml$", s) else 0,
@@ -391,46 +608,73 @@ def extract_theme_pack(pptx_path, output_dir, *, pack_id=None, label=None, confi
                 lname = (c_sld.get("name") or "").lower() if c_sld is not None else ""
                 if ltype == "title" or any(k in lname for k in ("cover", "title", "封面", "标题幻灯片", "标题与副标题")):
                     if cover_bg is None:
-                        cover_bg = _extract_bg(lxml, lp, zf, slots, extracted_assets, "cover")
+                        cover_bg = _extract_bg(lxml, lp, zf, slots, extracted_assets, "cover", canvas_emu=canvas_emu)
                 elif any(k in lname for k in ("end", "closing", "thanks", "封底", "结束")):
                     if closing_bg is None:
-                        closing_bg = _extract_bg(lxml, lp, zf, slots, extracted_assets, "closing")
+                        closing_bg = _extract_bg(lxml, lp, zf, slots, extracted_assets, "closing", canvas_emu=canvas_emu)
                 elif ltype in {"obj", "tx", "blank"} or any(k in lname for k in ("content", "body", "正文", "内容")):
-                    cand = _extract_bg(lxml, lp, zf, slots, extracted_assets, "content")
+                    cand = _extract_bg(lxml, lp, zf, slots, extracted_assets, "content", canvas_emu=canvas_emu)
                     if cand is not None and content_bg is None:
                         content_bg = cand
                 if logo is None or found_conf is None:
-                    l_logo, l_conf, l_foot = _extract_logo_and_chrome(
-                        lxml, lp, zf, (cw_emu, ch_emu), extracted_assets
+                    l_logo, l_conf, l_foot, l_cstyle = _extract_logo_and_chrome(
+                        lxml, lp, zf, canvas_emu, extracted_assets, slots=slots, logo_tag="logo"
                     )
                     logo = logo or l_logo
                     found_conf = found_conf or l_conf
                     found_footer = found_footer or l_foot
+                    conf_style = conf_style or l_cstyle
 
-            # Inspect slide1 & last slide as fallback for cover/closing backgrounds
-            slide_parts = sorted(
-                (n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
-                key=lambda s: int(re.search(r"(\d+)\.xml$", s).group(1)),
-            )
-            if slide_parts and cover_bg is None:
-                cover_bg = _extract_bg(ET.fromstring(zf.read(slide_parts[0])), slide_parts[0], zf, slots, extracted_assets, "cover")
-            if len(slide_parts) >= 2 and closing_bg is None:
-                closing_bg = _extract_bg(ET.fromstring(zf.read(slide_parts[-1])), slide_parts[-1], zf, slots, extracted_assets, "closing")
+            if logo is not None and "content" not in role_logos:
+                role_logos["content"] = logo
     except (BadZipFile, KeyError, IndexError, ET.ParseError) as exc:
         raise TemplateInputError(f"failed to extract theme pack from PPTX {pptx_path}: {exc}") from exc
 
     resolved_content_bg = content_bg or master_bg or {"kind": "solid", "color": slots["lt1"]}
     if resolved_content_bg["kind"] != "solid":
-        # Keep body content slides solid for data/card clarity per Locked vs Preference contract.
-        resolved_content_bg = {"kind": "solid", "color": resolved_content_bg.get("fallback_color", slots["lt1"])}
-    resolved_cover_bg = cover_bg or {"kind": "solid", "color": slots["accent1"]}
+        # Preserve authentic light corporate watermark image backgrounds; flatten dark/gradient bgs to solid for legibility.
+        if not (resolved_content_bg["kind"] == "image" and resolved_content_bg.get("is_light_watermark")):
+            resolved_content_bg = {"kind": "solid", "color": resolved_content_bg.get("fallback_color", slots["lt1"])}
+    brand_accent = _pick_brand_accent(slots)
+    resolved_cover_bg = cover_bg or {"kind": "solid", "color": brand_accent}
     resolved_closing_bg = closing_bg or copy.deepcopy(resolved_cover_bg)
 
-    palette = _build_corporate_palette(slug, slots, resolved_content_bg["color"])
+    content_base_hex = resolved_content_bg.get("color") or resolved_content_bg.get("fallback_color") or slots["lt1"]
+    palette = _build_corporate_palette(slug, slots, content_base_hex)
+
+    # Compute safe layout padding & header right-clearance from extracted corporate chrome geometry
+    safe_padding = [50, 28, 50, 28]
+    if conf_style and isinstance(conf_style.get("top_y"), (int, float)) and conf_style["top_y"] < 695:
+        safe_padding[3] = max(36, round(720.0 - float(conf_style["top_y"]) + 14.0))
+    header_right_clearance = 0
+    content_logo = role_logos.get("content") or logo
+    if isinstance(content_logo, dict) and isinstance(content_logo.get("frame"), list) and len(content_logo["frame"]) == 4:
+        lx, ly, lw, lh = content_logo["frame"]
+        if lx >= 860 and ly <= 90:
+            header_right_clearance = max(0, round(1280.0 - lx + 18.0))
+
+    chrome_obj = {
+        "logo": content_logo,
+        "role_logos": role_logos,
+        "header_bar": {"enabled": resolved_content_bg["kind"] == "solid", "color": brand_accent, "height": 4},
+        "footer_text": found_footer,
+        "confidentiality_bar": confidentiality if confidentiality is not None else found_conf,
+        "show_on_roles": ["content"],
+        "safe_padding": safe_padding,
+        "header_right_clearance": header_right_clearance,
+    }
+    if conf_style and chrome_obj["confidentiality_bar"]:
+        chrome_obj["confidentiality_style"] = conf_style
+
+    norm_aliases = [str(a).strip() for a in (aliases or []) if str(a).strip()]
+    norm_scenarios = [str(s).strip() for s in (scenarios or ["通用汇报", "管理层审议", "项目评审"]) if str(s).strip()]
+
     pack = {
         "schema": SCHEMA,
         "id": slug,
         "label": label or f"{scheme_name} ({pptx_file.stem})",
+        "aliases": norm_aliases,
+        "scenarios": norm_scenarios,
         "source_pptx": {
             "name": pptx_file.name,
             "sha256": source_sha,
@@ -444,13 +688,7 @@ def extract_theme_pack(pptx_path, output_dir, *, pack_id=None, label=None, confi
             "content": resolved_content_bg,
             "closing": resolved_closing_bg,
         },
-        "chrome": {
-            "logo": logo,
-            "header_bar": {"enabled": True, "color": slots["accent1"], "height": 4},
-            "footer_text": found_footer,
-            "confidentiality_bar": confidentiality if confidentiality is not None else found_conf,
-            "show_on_roles": ["content"],
-        },
+        "chrome": chrome_obj,
         "body_guardrails": {
             "preserve_report_14pt_sizes": True,
             "minimum_annotation_pt": 9.0,
@@ -468,6 +706,69 @@ def extract_theme_pack(pptx_path, output_dir, *, pack_id=None, label=None, confi
     return pack, manifest_path
 
 
+def list_enterprise_templates(extra_dirs=None) -> list[dict]:
+    """List all installed enterprise/scenario Theme Packs under assets/enterprise-templates/."""
+    roots = [ENTERPRISE_TEMPLATES_DIR]
+    for d in extra_dirs or []:
+        if d:
+            roots.append(Path(d).resolve())
+    found: list[dict] = []
+    seen_ids: set[str] = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for child in sorted(root.iterdir(), key=lambda p: p.name.lower()):
+            if not child.is_dir():
+                continue
+            manifest = child / "theme-pack.json"
+            if not manifest.is_file():
+                continue
+            try:
+                pack = json.loads(manifest.read_text(encoding="utf-8"))
+                validate_theme_pack(pack)
+            except Exception:
+                continue
+            pid = pack["id"]
+            if pid in seen_ids:
+                continue
+            seen_ids.add(pid)
+            chrome = pack.get("chrome") or {}
+            found.append({
+                "id": pid,
+                "label": pack.get("label", pid),
+                "aliases": list(pack.get("aliases") or []),
+                "scenarios": list(pack.get("scenarios") or []),
+                "roles": sorted((pack.get("role_backgrounds") or {}).keys()),
+                "has_logo": bool(chrome.get("logo") or chrome.get("role_logos")),
+                "confidentiality_bar": chrome.get("confidentiality_bar"),
+                "path": str(manifest),
+            })
+    return found
+
+
+def resolve_enterprise_template(query: str, extra_dirs=None) -> Path | None:
+    """Resolve an enterprise template ID or natural-language alias (e.g. '示例企业' / 'ACME') to theme-pack.json."""
+    q = str(query or "").strip()
+    if not q:
+        return None
+    q_low = q.lower()
+    templates = list_enterprise_templates(extra_dirs=extra_dirs)
+    # Pass 1: exact ID or exact alias
+    for item in templates:
+        if item["id"].lower() == q_low:
+            return Path(item["path"])
+        if any(a.lower() == q_low for a in item["aliases"]):
+            return Path(item["path"])
+    # Pass 2: alias or label substring match (bidirectional for phrases like '示例企业模板')
+    for item in templates:
+        candidates = [item["id"], item["label"], *item["aliases"]]
+        for cand in candidates:
+            cl = cand.lower()
+            if cl and (q_low in cl or cl in q_low):
+                return Path(item["path"])
+    return None
+
+
 def _resolve_pack_path(raw_path, base_dir):
     if not isinstance(raw_path, str) or not raw_path.strip():
         raise TemplateInputError("brief.theme_pack path must be a nonempty string")
@@ -475,11 +776,23 @@ def _resolve_pack_path(raw_path, base_dir):
     if p.is_absolute():
         resolved = p.resolve(strict=True)
     else:
-        if PureWindowsPath(raw_path).drive or ".." in p.parts:
-            raise TemplateInputError("brief.theme_pack relative path cannot traverse outside base_dir")
-        if base_dir is None:
-            raise TemplateInputError("relative brief.theme_pack requires asset_root or source_root")
-        resolved = (Path(base_dir).resolve() / p).resolve(strict=True)
+        # Try explicit relative path inside base_dir first; fall back to built-in enterprise template registry!
+        if not (PureWindowsPath(raw_path).drive or ".." in p.parts) and base_dir is not None:
+            cand = Path(base_dir).resolve() / p
+            if cand.exists():
+                resolved = cand.resolve(strict=True)
+            else:
+                reg = resolve_enterprise_template(raw_path)
+                if reg is not None:
+                    return reg
+                raise TemplateInputError(f"theme pack file or enterprise template not found: {raw_path}")
+        else:
+            reg = resolve_enterprise_template(raw_path)
+            if reg is not None:
+                return reg
+            if PureWindowsPath(raw_path).drive or ".." in p.parts:
+                raise TemplateInputError("brief.theme_pack relative path cannot traverse outside base_dir")
+            raise TemplateInputError(f"theme pack file or enterprise template not found: {raw_path}")
     if resolved.is_dir():
         resolved = resolved / "theme-pack.json"
     if not resolved.is_file():

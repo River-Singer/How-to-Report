@@ -197,10 +197,10 @@ def _page_on_dark(tokens):
 
 def _b_slide_header(bid, spec, tokens):
     on_dark = _page_on_dark(tokens)
-    children = []
+    top_children = []
     if spec.get("kicker"):
         kicker_color = spec.get("kicker_color", "#E2EEFF" if on_dark else "muted")
-        children.append(_text_leaf(
+        top_children.append(_text_leaf(
             f"{bid}--kicker", spec["kicker"], role="labelStrong",
             style={"color": kicker_color, "weight": 700, "font_size": spec.get("kicker_size", 13)},
         ))
@@ -214,12 +214,21 @@ def _b_slide_header(bid, spec, tokens):
     else:
         title_style["color"] = "primary"
     default_hi = "#FFE066" if on_dark else "secondary"
-    children.append(_text_leaf(
+    top_children.append(_text_leaf(
         f"{bid}--title", spec["title"], role="title",
         style=title_style,
         highlight=spec.get("highlight"),
         highlight_color=spec.get("highlight_color", default_hi),
     ))
+    logo_clear = 0
+    if isinstance(tokens, dict) and isinstance(tokens.get("theme_pack"), dict):
+        if tokens.get("_page_role", "content") not in {"cover", "closing"}:
+            logo_clear = int(tokens["theme_pack"].get("chrome", {}).get("header_right_clearance") or 0)
+    children = []
+    if logo_clear > 0:
+        children.append(_col(f"{bid}--top", top_children, gap=spec.get("gap", 6), padding=[0, 0, logo_clear, 0]))
+    else:
+        children.extend(top_children)
     if spec.get("takeaway"):
         tk_color = spec.get("takeaway_color", "#FFFFFF" if on_dark else "primary")
         tk_leaf = _text_leaf(
@@ -977,8 +986,12 @@ def _b_template_design(bid, spec, tokens):
         "config": cfg,
         "include_heading": bool(spec.get("include_heading", _fam in {"cover", "ending", "chapter"})),
     }
-    if isinstance(tokens, dict) and isinstance(tokens.get("color", {}).get("palette", {}).get("id"), str):
-        req["brief"] = {"palette_id": tokens["color"]["palette"]["id"]}
+    if isinstance(tokens, dict) and isinstance(tokens.get("color", {}).get("palette"), dict):
+        pal = tokens["color"]["palette"]
+        if isinstance(pal.get("categorical"), list) and pal["categorical"]:
+            req["palette_categorical"] = list(pal["categorical"])
+        elif pal.get("id") == "classic":
+            req["brief"] = {"palette_id": "classic"}
     block, _ = instantiate_template_design_block(req)
     subtree = block["layout"]
     subtree["id"] = bid
@@ -1347,12 +1360,12 @@ UI_BLOCKS = {
         "example": {"id": "astb", "block": "as_is_to_be", "as_is": {"title": "As-Is · 现状", "metric": "36.2%", "metric_label": "1,520 / 4,200 家", "points": ["1,180 家重名卡核验", "逐户确认超 3 周", "覆盖率不足四成"]}, "assumptions": {"actions": ["近12月开票主体并表", "休眠壳只读归档"], "premises": ["85% 适用默认规则", "例外 ≤15% 周五报备"]}, "to_be": {"title": "To-Be · 测算", "tag": "测算", "metric": "74%–80%", "delta": "+38~44 pct", "metric_label": "3,100–3,350 家", "points": ["核验率升至约 88%", "缩至 5 工作日内", "如期下周三割接"]}, "rebuttal": {"concern": "默认并表会否错账？", "response": "抽样 85% 为改名/休眠；15% 例外白名单复核，不误割接。"}},
     },
     "decision_ask": {
-        "group": "roadmap", "label": "需决策事项与需协调支持卡（四要件）",
-        "purpose": "按书面议论体四要件呈现需拍板选项、不决影响、责任方/截止点及升级协助项",
+        "group": "roadmap", "label": "分级焦点决策与资源请示卡（P0 主拍板 → P1 配套授权 → 底部协调条）",
+        "purpose": "去平权表格化，按重要性分级呈现 P0 首要拍板主焦点卡（含红框不决后果）、P1 配套授权次卡与底部轻量协调条",
         "relations": ["decision-ask", "escalation", "next-steps", "diagram"],
-        "required": ["decisions"], "optional": ["supports", "decision_header", "support_header", "heading", "canvas_width", "alt"],
+        "required": ["decisions"], "optional": ["supports", "variant", "decision_header", "support_header", "heading", "canvas_width", "alt"],
         "compiler": _diagram_block("decision_ask"),
-        "example": {"id": "dask", "block": "decision_ask", "decisions": [{"topic": "华东客户默认并表口径", "options": ["A：逐户确认（顺延 2 周）", "B：默认并表+例外白名单"], "recommendation": "采纳 B，例外上限 15%", "impact": "阻塞 4/06 压测与割接", "owner": "项目赞助人", "deadline": "周四 17:00"}, {"topic": "旧 PLC 旁路先验预算", "recommendation": "先放行 25 万先验费，过关再放二期 450 万", "impact": "无验证硬改存停机风险", "owner": "预算评审会", "deadline": "周五 12:00"}], "supports": [{"blocker": "旧 PLC 缺协议文档（滞后 5 天）", "ask": "协调厂商开放 4h 只读抓取窗口", "owner": "采购设备部", "deadline": "周五前"}]},
+        "example": {"id": "dask", "block": "decision_ask", "decisions": [{"priority": "P0", "category": "首要拍板", "topic": "华东客户默认并表口径", "options": ["A：逐户确认（顺延 2 周）", "B：默认并表+例外白名单"], "recommendation": "采纳 B，例外上限 15%", "resource": "需大区 2 日内提供例外名单", "impact": "阻塞 4/06 压测与割接，全盘顺延 2 周", "owner": "项目赞助人", "deadline": "周四 17:00"}, {"priority": "P1", "category": "预算授权", "topic": "旧 PLC 旁路先验预算", "recommendation": "先放行 25 万先验费，过关再放二期 450 万", "impact": "无验证硬改存停机风险", "owner": "预算评审会", "deadline": "周五 12:00"}], "supports": [{"blocker": "旧 PLC 缺协议文档（滞后 5 天）", "ask": "协调厂商开放 4h 只读抓取窗口", "owner": "采购设备部", "deadline": "周五前"}]},
     },
 }
 
@@ -1400,7 +1413,7 @@ ELASTIC_VARIANTS = {
     "bridge_gap": "左现状 + 中下红框鸿沟 + 中上 2..6 破局杠杆 + 右目标态",
     "fork_paths": "现状 + 可选症结 + 2..3 条路径对比与差异结果 + 语义 icon",
     "as_is_to_be": "As-Is 基线 + 干预动作与虚线假设前提 + To-Be 测算目标 + 底部反方质疑拆驳",
-    "decision_ask": "1..3 项四要件拍板事项 + 0..2 项升级协助条",
+    "decision_ask": "默认 variant='tiered' 重要性分级布局（1 项 P0 首要拍板主焦点卡 + 0..3 项 P1/P2 配套授权次卡 + 0..2 项底部轻量协调条；支持 priority/category/resource）；决策与资源请示场景禁用平权表格",
     "budget_bridge": "2..30 步瀑布桥（含 stacked segments 堆叠构成 + brackets 括弧 + comparisons 净差额）+ layout_mode='side'|'stack'",
     "hub_spoke": "1 中心核 + 2..6 辐射能力卡（自适应列数）+ 语义 icon",
 }
@@ -1646,11 +1659,11 @@ BLOCK_SEMANTICS = {
         "focus_cue": "As-Is 沉稳深灰+红点卡点，中间前提假设必须虚线标明边界，To-Be 蓝顶加‘测算’标",
     },
     "decision_ask": {
-        "logic_relation": "结构化四要件请求决策与协调升级（选项/建议、不决影响、决策方/协助方、截止时点）",
-        "when_to_use": ["项目例会/立项评审/运营复盘的末页或首屏，明确交代需拍板与需跨部门协助的事项"],
-        "when_not_to_use": ["纯同步汇报无任何拍板或协助诉求时不硬凑决策页，改用 ui.interval_timeline 收口下一步"],
+        "logic_relation": "重要性分级决策与资源请示（P0 首要拍板主焦点卡 → P1 配套授权次卡 → 底部轻量协调条，天然打破平权表格错觉）",
+        "when_to_use": ["需领导拍板、审批预算/人力/跨部门资源的汇报核心页或末页，突出最重要的一项 P0 决策及其不决后果"],
+        "when_not_to_use": ["纯同步汇报无任何拍板或资源诉求时不硬凑决策页；需领导拍板/要资源时严禁用平权 evidence_table 或 variant='table'"],
         "pair_with": ["前页 ui.as_is_to_be 或 ui.fork_paths"],
-        "focus_cue": "需决策事项置顶配左蓝竖条突出推荐项与红字不决影响，需协调支持退居下方浅灰区",
+        "focus_cue": "P0 首要拍板占顶部主焦点（62:38 决策建议 + 红框不决后果）；P1 次级授权退居下方灰底次卡；协调支持压缩在页底细条",
     },
     "step_sequence": {
         "logic_relation": "编号线性/S形执行步序（01–06 步骤 + 顺次箭头 + 交付要点 + 责任与时点闸门）",
@@ -1950,23 +1963,29 @@ def _effective_page_tokens(page, tokens):
     if not isinstance(tokens, dict):
         return tokens
     bg_hex = None
+    raw_role = str(page.get("page_role") or "").strip().lower()
+    intent = page.get("intent")
+    if raw_role == "backup":
+        role = "content"
+    elif raw_role:
+        role = raw_role
+    else:
+        role = "cover" if intent == "cover" else "closing" if intent in {"ending", "closing"} else "content"
     if isinstance(page.get("background"), str):
         bg_hex = _resolve_hex(page["background"], tokens)
     elif isinstance(tokens.get("theme_pack"), dict):
-        intent = page.get("intent")
-        role = page.get("page_role") or ("cover" if intent == "cover" else "closing" if intent in {"ending", "closing"} else "content")
-        role_bg = tokens["theme_pack"].get("role_backgrounds", {}).get(role) or {}
+        role_bgs = tokens["theme_pack"].get("role_backgrounds", {})
+        role_bg = role_bgs.get(role) or (role_bgs.get("content") if role == "divider" else {}) or {}
         raw = role_bg.get("color") or role_bg.get("fallback_color") or tokens.get("canvas", {}).get("background", "#FFFFFF")
         bg_hex = _resolve_hex(raw, tokens)
-    if not bg_hex:
-        return tokens
-    from presentation_palette import contrast_ratio
-    on_dark = contrast_ratio("#FFFFFF", bg_hex) > contrast_ratio("#000000", bg_hex)
-    if not on_dark:
-        return tokens
     scoped = dict(tokens)
-    scoped["_page_on_dark"] = True
-    scoped["_page_bg_hex"] = bg_hex
+    scoped["_page_role"] = role
+    if bg_hex:
+        from presentation_palette import contrast_ratio
+        on_dark = contrast_ratio("#FFFFFF", bg_hex) > contrast_ratio("#000000", bg_hex)
+        if on_dark:
+            scoped["_page_on_dark"] = True
+            scoped["_page_bg_hex"] = bg_hex
     return scoped
 
 
@@ -1997,7 +2016,13 @@ def expand_ui_blocks_in_page(page, tokens=None):
             raise TemplateInputError(f"{result.get('id', 'page')}: page.blocks must be a nonempty array")
         for b in blocks:
             _track(b)
-        padding = result.pop("padding", [50, 34, 50, 28])
+        default_pad = [50, 34, 50, 28]
+        if (isinstance(page_tokens, dict) and isinstance(page_tokens.get("theme_pack"), dict)
+                and page_tokens.get("_page_role", "content") not in {"cover", "closing"}):
+            sp = page_tokens["theme_pack"].get("chrome", {}).get("safe_padding")
+            if isinstance(sp, list) and len(sp) == 4:
+                default_pad = list(sp)
+        padding = result.pop("padding", default_pad)
         gap = result.pop("gap", 16)
         justify = result.pop("justify", None)
         pad_l = padding[0] if isinstance(padding, list) and len(padding) >= 1 else (padding if isinstance(padding, (int, float)) else 50)

@@ -35,9 +35,10 @@ SKIP_KEYS = frozenset({
     "number_format", "decimals", "highlight_tone", "show_values", "show_totals", "show_gridlines",
     "op", "agg", "periods", "series", "show_equation", "bins", "symbol_unit", "bandwidth",
     "icon_key", "auto_icons", "sparkline", "progress", "target_mark", "caption",
+    "priority", "category", "tier", "section",
 })
 PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "justify",
-                            "design_brief", "background", "page_role"})
+                            "design_brief", "background", "page_role", "section"})
 FOOTER_BLOCKS = frozenset({"source_footer"})
 
 VISUAL_TOPOLOGY_BLOCKS = frozenset({
@@ -160,6 +161,9 @@ def _is_visual_node(node) -> str | None:
 
 
 def _is_content_page(page: dict) -> bool:
+    page_role = str(page.get("page_role") or "").strip().lower()
+    if page_role in {"cover", "closing", "divider"}:
+        return False
     intent = str(page.get("intent") or "").strip().lower()
     if intent in NON_CONTENT_INTENTS:
         return False
@@ -168,6 +172,19 @@ def _is_content_page(page: dict) -> bool:
         if pid in NON_CONTENT_INTENTS:
             return False
     return True
+
+
+def _page_section_label(page: dict) -> str:
+    sec = str(page.get("section") or "").strip().lower()
+    if sec in {"backup", "appendix"}:
+        return "backup"
+    if sec == "main":
+        return "main"
+    if str(page.get("page_role") or "").strip().lower() in {"backup", "divider"}:
+        return "backup"
+    if str(page.get("intent") or "").strip().lower() == "appendix":
+        return "backup"
+    return "main"
 
 
 def _raw_text_str(value) -> str:
@@ -420,6 +437,14 @@ def page_focus_review(page: dict) -> dict:
             v = _is_visual_node(node)
             if v:
                 visuals.append(v)
+                if v == "ui.decision_ask" and str(node.get("variant") or "tiered").strip().lower() == "table":
+                    decs = node.get("decisions") or []
+                    if isinstance(decs, list) and len(decs) >= 2:
+                        flags.append({
+                            "category": "flat_table_for_tiered_decision",
+                            "summary": "decision_ask 在多事项拍板/资源请示场景下使用了平权表格 variant='table'",
+                            "advice": "决策与资源请示具有明确重要性分级，请改用默认分级卡片布局（variant='tiered'：P0 首要拍板主焦点卡 → P1 配套授权次卡 → 底部轻量协调条）",
+                        })
                 hi, tot = _count_highlighted_in_block(node)
                 if tot >= 4 and hi >= 3 and (hi / tot) > 0.5:
                     flags.append({
@@ -496,7 +521,8 @@ def page_copy(page: dict, base: Path | None = None) -> dict:
             "advice": "正文保持黑色 text (#000000)，次要文字用 muted / textMuted (#505050)，强调蓝仅限 10–15% 核心重点",
         })
     return {
-        "page_id": page.get("id"), "visible_chars": total, "svg_chars": svg_chars, "status": status,
+        "page_id": page.get("id"), "section": _page_section_label(page),
+        "visible_chars": total, "svg_chars": svg_chars, "status": status,
         "voice_flags": voice_flags(acc["text"] + acc["svg"]),
         "notes_voice_flags": voice_flags([notes]) if isinstance(notes, str) else [],
         "visual_count": focus["visual_count"],
@@ -603,11 +629,15 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         advice.append("fix floating footer / top-crushed slides: use page.blocks (auto bottom-pinned source_footer) or justify='space-between'")
     if visual_flagged or deck_visual_flags:
         advice.append("elevate visual intuition and variety: route each slide's logic via `report_engine.py route`, use page.blocks, add semantic icons / micro-visuals, and avoid repeating the same template across slides")
+    main_page_count = sum(1 for p in pages if p.get("section") != "backup")
+    backup_page_count = sum(1 for p in pages if p.get("section") == "backup")
     return {
         "standard": "references/report-standard.md",
         "recommended_max": RECOMMENDED_MAX,
         "limit": LIMIT,
         "scope": "visible slide copy excluding source footers; voice lint also covers speaker notes; focus, color & visual intuition review checks topology balance, pure-text decks, accent-blue body abuse, top-crushed layouts and deck variety",
+        "main_page_count": main_page_count,
+        "backup_page_count": backup_page_count,
         "pages": pages,
         "over_limit_pages": over,
         "voice_flagged_pages": flagged,

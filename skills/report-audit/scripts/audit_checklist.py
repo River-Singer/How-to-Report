@@ -16,11 +16,11 @@ import sys
 CHECKLIST_SCHEMA = "how-to-report.audit-checklist.v1"
 RESULTS_SCHEMA = "how-to-report.audit-results.v1"
 CORE_OBJECTIVES = (
-    ("A1_goal", "汇报目标：正文是否直接回答本场核心决策/沟通问题，未偷换窄题或偏离委托"),
+    ("A1_goal", "汇报目标与详略：正文主片是否直击本场核心决策/沟通问题、未偷换窄题，且非主线说明文/背景定义/细项明细已下沉至末尾 Backup 备查组"),
     ("A2_audience", "听众适配：是否以在场汇报人视角面向约定听众，匹配其权责、背景与阅读/口播方式"),
     ("A3_narrative_voice", "叙事与文体：书面议论体（论点-论据-论证-下一步）、隐性第一人称无“我/您”、无对话腔与口头俗语、无套话与政论腔、单页文字精简"),
     ("A4_argument_facts", "论证与事实口径：主张有依据、数字/分母/单位/归属/未知边界 100% 忠实于原资料"),
-    ("A5_visual_craft", "视觉与版式实查：真看每页渲染 PNG，核去文本墙与主图示直观表达、二维泳道/矩阵正交分类纯度、黑灰白主色+点缀色克制（禁正文误用强调蓝）、页脚贴底无半屏悬空、主次焦点明确（双拓扑不均分、非重点退居灰阶）、无遮挡/溢出/截断"),
+    ("A5_visual_craft", "视觉与版式实查：真看每页渲染 PNG，核去文本墙与主图示直观表达、二维泳道/矩阵正交分类纯度、决策/资源请示页采用重要性分级视觉结构（禁平权表格）、黑灰白主色+点缀色克制（禁正文误用强调蓝）、页脚贴底无半屏悬空、主次焦点明确（双拓扑不均分、非重点退居灰阶）、无遮挡/溢出/截断"),
 )
 A8_ID = "A8_cognitive_translation"
 A8_DESC = "认知转换保真（图表/图示/类比/简化模型）：逐页核验 preserved / simplified / omitted，存在关键失真即阻断"
@@ -212,9 +212,16 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         if has_translation:
             a8_pages.append(pid)
 
+        raw_sec = str(a_page.get("section") or "").strip().lower()
+        page_section = "backup" if (
+            raw_sec in {"backup", "appendix"}
+            or str(a_page.get("page_role") or "").strip().lower() in {"backup", "divider"}
+            or str(a_page.get("intent") or "").strip().lower() == "appendix"
+        ) else "main"
         page_entry = {
             "page_index": idx,
             "page_id": pid,
+            "section": page_section,
             "job": a_page.get("job") or a_page.get("title") or "",
             "svg_ref": svg_rel,
             "png_preview_ref": png_ref,
@@ -246,6 +253,8 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         "receipt_sha256": file_sha256(receipt_path),
         "pptx_sha256": file_sha256(pptx_path) if pptx_path and Path(pptx_path).is_file() else None,
         "page_count": len(pages_out),
+        "main_page_count": sum(1 for p in pages_out if p.get("section") != "backup"),
+        "backup_page_count": sum(1 for p in pages_out if p.get("section") == "backup"),
         "pages": pages_out,
         "objectives": objectives,
         "a8_triggered_pages": a8_pages,

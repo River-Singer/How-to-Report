@@ -9,3 +9,7 @@ __pycache__/
 /docs/*
 !/docs/architecture-baseline.md
 /verification/
+
+# Private corporate/enterprise PPT templates stay local or in private release bundles — NEVER commit to Git.
+/skill-src/how-to-report/assets/enterprise-templates/*/
+/skills/how-to-report/assets/enterprise-templates/*/

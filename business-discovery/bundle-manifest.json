@@ -89,7 +89,7 @@
     "knowledge/business-discovery/workflow.md": "7755b03af4ae7eae18563f05e1942e3cbd150798b982096e3f028ea3819632a3",
     "references/business-discovery-graph.md": "9caac7d3f5541965d28534fdf95bc2808a4abb7b5adfc5abc4977f61f1c99a4a",
     "references/business-discovery-state.md": "722c20456c2c3da805fae1ad26e3a29a4b2c1eb4f5daecff9cf93b0f8d524071",
-    "references/report-standard.md": "0c1d06dc3067dd2e25c2e9064a4bb79f900b47ef914c499c2520c0c38496811e",
+    "references/report-standard.md": "760972e1e4542d973bb87aa58cb615534ef63ba07f1bded68a48b2e246d86005",
     "scripts/discovery_context.py": "d6d24a568f368ed4bf5033634663d012cf82633aea899186eb86e19e18241bf8",
     "scripts/discovery_feedback.py": "ca98857111035d3a5620f4869182eb8077ffe8ab6f1cc3ce794fadd49a6b8a1f",
     "scripts/discovery_graph.py": "500e307436f1f41e816d6962480073ddf61e540aced4a230411b9b2e171f0d28",

@@ -46,6 +46,8 @@ python -B "<HTR>/scripts/report_engine.py" build --for-audience --render-pngs --
 | 字段 | 职责 | 映射到 `author.json` / 审计项 |
 |---|---|---|
 | `role` | `cover` / `summary` / `diagnosis` / `argument` / `evidence` / `debate` / `plan` / `decision` / `ending` / `appendix` | 自动映射页型、封面/收束模板与默认逻辑偏置 |
+| `section` | `main`（默认）或 `backup`（`role='appendix'` 自动归入 `backup`） | 自动详略分流：主片直击决策链；非主线定义/背景/细项标 `backup` 自动归组于末尾 `backup-divider` 之后并带 `BACKUP ·` 眉标（主片放说明文将触发 `expository_page_in_main_consider_backup` 预警） |
+| `theme_pack`（顶层） | 可选企业模板 ID、中文别名（如 `"<企业名>"`）或 `theme-pack.json` 路径 | 先运行 `report_engine.py templates` 发现已安装企业模板；写入后自动绑定封面/正文/封底母版、Logo 与安全边距 |
 | `kicker` / `title` | 导航眉标 + 概括主标题（4–10 字） | `slide_header.kicker` / `title` |
 | `claim` / `claim_highlight` | **一句话核心判断**（必须含立场/数字/因果） | `slide_header.takeaway` / `takeaway_highlight`（缺失触发 `missing_claim_takeaway`） |
 | `evidence_summary` | 核心事实与口径摘要 | 参与视觉路由 + 合成书面口播 `notes` |

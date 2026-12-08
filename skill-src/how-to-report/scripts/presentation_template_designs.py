@@ -664,8 +664,11 @@ def instantiate_template_design_block(request, *, template_root=DEFAULT_TEMPLATE
         facts = evaluate_facts({"facts": copy.deepcopy(request.get("facts", {}))})
         normalized = _normalized_design(identifier, fid, vid, content, request.get("config", {}), facts, catalog, root)
         palette_id = request.get("brief", {}).get("palette_id", "classic")
+        categorical = request.get("palette_categorical")
+        if not (isinstance(categorical, list) and categorical):
+            categorical = describe_palette(palette_id)["categorical"]
         builder = _Page({"id": identifier}, normalized["content"] if fid == "gantt" else content,
-            normalized["config"], catalog["families"][fid]["variants"][vid], describe_palette(palette_id)["categorical"], asset_root, root)
+            normalized["config"], catalog["families"][fid]["variants"][vid], categorical, asset_root, root)
         subtree, _ = _design_layout(builder, fid, vid, content, include_heading=request.get("include_heading", True))
         provenance = builder.provenance(record, content, request.get("config", {}))
         subtree["metadata"] = {"template_design_source": provenance}

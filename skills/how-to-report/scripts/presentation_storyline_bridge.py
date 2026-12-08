@@ -62,6 +62,23 @@ JUDGMENT_SIGNALS = (
     "降", "升", "省", "增", "减", "卡在", "滞后", "主因", "根因", "瓶颈", "胜出", "优于",
     "不可", "决定", "拍板", "确定", "明确", "锁定", "关键", "并非", "而是", "%", "万", "亿", "天", "工作日", "≤", "≥",
 )
+VALID_SECTIONS = {"main", "backup"}
+EXPOSITORY_SIGNALS = (
+    "概念边界", "边界与定义", "名词解释", "术语定义", "背景介绍", "背景说明", "主体边界",
+    "主体定义", "四主体", "三概念", "组织介绍", "基本概念", "基础口径", "口径定义",
+    "附录", "备查", "历史沿革",
+)
+
+
+def _page_section(page: dict) -> str:
+    """Resolve logical deck section: 'main' (decision-critical) vs 'backup' (Q&A / reference)."""
+    raw = str(page.get("section") or "").strip().lower()
+    if raw in {"backup", "appendix"}:
+        return "backup"
+    if raw == "main":
+        return "main"
+    role = str(page.get("role") or "argument").strip().lower()
+    return "backup" if role == "appendix" else "main"
 
 
 def _slug(value: str, fallback: str) -> str:
@@ -164,6 +181,9 @@ def _validate_storyline_shape(storyline: dict) -> list[str]:
         role = str(page.get("role") or "argument").strip().lower()
         if role not in VALID_ROLES:
             errors.append(f"pages[{idx}] ({pid}): unsupported role {role!r}; choose from {sorted(VALID_ROLES)}")
+        raw_sec = str(page.get("section") or "").strip().lower()
+        if raw_sec and raw_sec not in {"main", "backup", "appendix"}:
+            errors.append(f"pages[{idx}] ({pid}): unsupported section {raw_sec!r}; choose from ['backup', 'main']")
         title = page.get("title")
         if not isinstance(title, str) or not title.strip():
             errors.append(f"pages[{idx}] ({pid}): nonempty title is required")
@@ -193,17 +213,29 @@ def audit_storyline(storyline: dict) -> dict:
         })
 
     content_pages = [p for p in pages if str(p.get("role") or "argument").strip().lower() not in {"cover", "ending"}]
+    main_content_pages = [p for p in content_pages if _page_section(p) == "main"]
+    backup_pages = [p for p in content_pages if _page_section(p) == "backup"]
     roles = {str(p.get("role") or "argument").strip().lower() for p in pages}
     has_counter = any(str(p.get("counter_argument") or "").strip() for p in content_pages) or ("debate" in roles)
 
     for page in content_pages:
         pid = page["id"]
         role = str(page.get("role") or "argument").strip().lower()
+        section = _page_section(page)
         title = str(page.get("title") or "").strip()
         claim = str(page.get("claim") or "").strip()
         source = str(page.get("source") or "").strip()
         logic = str(page.get("logic_relation") or "").strip()
         vhint = str(page.get("visual_hint") or "").strip()
+
+        if section == "main" and role not in {"decision", "debate", "summary"}:
+            expository_blob = f"{title} {page.get('kicker') or ''} {logic}"
+            if any(sig in expository_blob for sig in EXPOSITORY_SIGNALS):
+                warnings.append({
+                    "code": "expository_page_in_main_consider_backup",
+                    "page_id": pid,
+                    "message": "该页偏概念解释/主体定义/背景说明文，非主汇报拍板必经页；建议标 section='backup' 下沉至末尾 Backup 备查组，保持主片高信息密度。",
+                })
 
         if not claim:
             warnings.append({
@@ -258,11 +290,20 @@ def audit_storyline(storyline: dict) -> dict:
             "message": "全稿未设 role='debate' 页或 counter_argument（最强反方质疑与边界），易陷入“只摆论据的说明文病”。",
         })
 
+    if len(main_content_pages) >= 7 and not backup_pages:
+        warnings.append({
+            "code": "main_deck_too_long_consider_backup",
+            "page_id": "_deck",
+            "message": f"主片正文已达 {len(main_content_pages)} 页且未分出 Backup 备查组；请复核详略，将概念定义、背景铺垫与细项明细标 section='backup' 移至末尾。",
+        })
+
     return {
         "valid": True,
         "errors": [],
         "warnings": warnings,
         "content_page_count": len(content_pages),
+        "main_page_count": len(main_content_pages),
+        "backup_page_count": len(backup_pages),
         "has_decision_page": "decision" in roles,
         "has_counter_argument": has_counter,
     }
@@ -582,6 +623,7 @@ def plan_storyline(storyline: dict) -> dict:
 
     for page in storyline["pages"]:
         entry = _route_single_page(page, used_blocks)
+        entry["section"] = _page_section(page)
         plans.append(entry)
         role = entry["role"]
         if role not in {"cover", "ending"}:
@@ -603,6 +645,8 @@ def plan_storyline(storyline: dict) -> dict:
         "deck_visual_summary": {
             "total_pages": len(plans),
             "content_pages": audit["content_page_count"],
+            "main_pages": audit["main_page_count"],
+            "backup_pages": audit["backup_page_count"],
             "distinct_visuals": distinct,
             "visual_variety_ratio": variety_ratio,
             "used_sequence": used_blocks,
@@ -656,30 +700,30 @@ def compile_storyline_to_author(storyline: dict, *, theme_pack: str | None = Non
     else:
         brief["palette_id"] = str(storyline.get("palette_id") or "classic")
 
-    author_pages: list[dict] = []
-    for raw_page, routed in zip(storyline["pages"], plan["_compiled_plans"]):
+    cover_pages: list[dict] = []
+    main_pages: list[dict] = []
+    backup_author_pages: list[dict] = []
+    ending_pages: list[dict] = []
+
+    def _build_content_page(raw_page: dict, routed: dict, *, is_backup: bool) -> dict:
         pid = raw_page["id"]
         slug = _slug(pid, "slide")
         role = routed["role"]
-        if role in {"cover", "ending"}:
-            author_pages.append({
-                "id": pid,
-                "kind": "layout",
-                "intent": ROLE_INTENT_MAP[role],
-                "justify": "center",
-                "job": str(raw_page.get("job") or ("交代汇报主题、范围与当前时点" if role == "cover" else "简洁收束后续动作与时点")),
-                "notes": _starter_notes(raw_page),
-                "blocks": [routed["block"]],
-            })
-            continue
-
         hdr: dict = {
             "id": f"{slug}-hdr",
             "block": "slide_header",
             "title": str(raw_page["title"]),
         }
-        if raw_page.get("kicker"):
-            hdr["kicker"] = str(raw_page["kicker"])
+        raw_kicker = str(raw_page.get("kicker") or "").strip()
+        if is_backup:
+            if not raw_kicker:
+                hdr["kicker"] = "BACKUP · 备查材料"
+            elif not raw_kicker.upper().startswith("BACKUP"):
+                hdr["kicker"] = f"BACKUP · {raw_kicker}"
+            else:
+                hdr["kicker"] = raw_kicker
+        elif raw_kicker:
+            hdr["kicker"] = raw_kicker
         if raw_page.get("claim"):
             hdr["takeaway"] = str(raw_page["claim"])
         if raw_page.get("claim_highlight"):
@@ -696,14 +740,97 @@ def compile_storyline_to_author(storyline: dict, *, theme_pack: str | None = Non
             "block": "source_footer",
             "text": src_text,
         }
-        author_pages.append({
+        out_page = {
             "id": pid,
             "kind": "layout",
-            "intent": ROLE_INTENT_MAP.get(role, "analysis"),
+            "intent": "appendix" if is_backup else ROLE_INTENT_MAP.get(role, "analysis"),
+            "section": "backup" if is_backup else "main",
             "job": str(raw_page.get("job") or raw_page.get("logic_relation") or raw_page.get("claim") or raw_page["title"]),
             "notes": _starter_notes(raw_page),
             "blocks": [hdr, routed["block"], footer],
-        })
+        }
+        if is_backup:
+            out_page["page_role"] = "backup"
+        return out_page
+
+    for raw_page, routed in zip(storyline["pages"], plan["_compiled_plans"]):
+        pid = raw_page["id"]
+        role = routed["role"]
+        section = routed.get("section", _page_section(raw_page))
+        if role == "cover":
+            cover_pages.append({
+                "id": pid,
+                "kind": "layout",
+                "intent": ROLE_INTENT_MAP[role],
+                "page_role": "cover",
+                "section": "main",
+                "justify": "center",
+                "job": str(raw_page.get("job") or "交代汇报主题、范围与当前时点"),
+                "notes": _starter_notes(raw_page),
+                "blocks": [routed["block"]],
+            })
+        elif role == "ending":
+            if raw_page.get("brand_closing"):
+                ending_pages.append({
+                    "id": pid,
+                    "kind": "layout",
+                    "intent": "section",
+                    "page_role": "closing",
+                    "section": "main",
+                    "justify": "end",
+                    "padding": [50, 26, 50, 56],
+                    "job": str(raw_page.get("job") or "企业母版品牌封底"),
+                    "notes": _starter_notes(raw_page),
+                    "blocks": [{
+                        "id": f"{_slug(pid, 'closing')}-meta",
+                        "block": "source_footer",
+                        "text": str(raw_page.get("footer_text") or " ".join(
+                            x for x in (raw_page.get("department"), raw_page.get("date")) if x
+                        ) or str(raw_page.get("title") or "")),
+                    }],
+                })
+            else:
+                ending_pages.append({
+                    "id": pid,
+                    "kind": "layout",
+                    "intent": ROLE_INTENT_MAP[role],
+                    "page_role": "closing",
+                    "section": "main",
+                    "justify": "center",
+                    "job": str(raw_page.get("job") or "简洁收束后续动作与时点"),
+                    "notes": _starter_notes(raw_page),
+                    "blocks": [routed["block"]],
+                })
+        elif section == "backup":
+            backup_author_pages.append(_build_content_page(raw_page, routed, is_backup=True))
+        else:
+            main_pages.append(_build_content_page(raw_page, routed, is_backup=False))
+
+    author_pages: list[dict] = [*cover_pages, *main_pages]
+    if backup_author_pages:
+        backup_divider = {
+            "id": "backup-divider",
+            "kind": "layout",
+            "intent": "section",
+            "page_role": "divider",
+            "section": "backup",
+            "justify": "center",
+            "job": "主片结束，转入 Backup 备查材料区（供问答核查与口径追溯）",
+            "notes": "以下为备查材料，主汇报无需逐页展开，仅在问答或深挖口径细节时按需翻阅。",
+            "blocks": [{
+                "id": "backup-divider-tpl",
+                "block": "template_design",
+                "design": "design.chapter/band",
+                "content": {
+                    "chapter_number": "BACKUP",
+                    "title": str(storyline.get("backup_title") or "备查材料 · 详略分流"),
+                    "description": str(storyline.get("backup_subtitle") or "概念边界、背景铺垫与细项核查材料下沉至此，供问答与追溯使用"),
+                },
+            }],
+        }
+        author_pages.append(backup_divider)
+        author_pages.extend(backup_author_pages)
+    author_pages.extend(ending_pages)
 
     author = {
         "schema_version": "0.1",
