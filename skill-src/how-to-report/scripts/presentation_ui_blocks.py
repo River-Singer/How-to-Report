@@ -46,9 +46,9 @@ CONTACT_SHEETS = {
     },
     "architecture": {
         "id": "sheet-04-architecture-review",
-        "title": "04 · 系统架构、辐射、组织、导图与手画 SVG（7 项）",
+        "title": "04 · 系统架构、实体拓扑、辐射、组织、导图与手画 SVG（8 项）",
         "path": "assets/design-system/contact-sheets/04-architecture-review-blocks.png",
-        "blocks": ["architecture_frame", "hub_spoke", "input_platform_output", "annotated_figure", "org_chart", "mind_map", "custom_svg"],
+        "blocks": ["architecture_frame", "entity_topology", "hub_spoke", "input_platform_output", "annotated_figure", "org_chart", "mind_map", "custom_svg"],
     },
     "diagram": {
         "id": "sheet-05-argument-diagrams",
@@ -64,9 +64,9 @@ CONTACT_SHEETS = {
     },
     "roadmap": {
         "id": "sheet-07-roadmap-value",
-        "title": "07 · 构成、漏斗、矩阵、交集、假设对比与决策（8 项）",
+        "title": "07 · 构成、漏斗、多维对比、关联矩阵、假设辩论与分级决策（10 项）",
         "path": "assets/design-system/contact-sheets/07-roadmap-value-blocks.png",
-        "blocks": ["composition_bar", "funnel_flow", "quadrant_matrix", "value_matrix", "venn_overlap", "bridge_gap", "as_is_to_be", "decision_ask"],
+        "blocks": ["composition_bar", "funnel_flow", "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix", "venn_overlap", "bridge_gap", "as_is_to_be", "decision_ask"],
     },
 }
 
@@ -1367,16 +1367,40 @@ UI_BLOCKS = {
         "compiler": _diagram_block("decision_ask"),
         "example": {"id": "dask", "block": "decision_ask", "decisions": [{"priority": "P0", "category": "首要拍板", "topic": "华东客户默认并表口径", "options": ["A：逐户确认（顺延 2 周）", "B：默认并表+例外白名单"], "recommendation": "采纳 B，例外上限 15%", "resource": "需大区 2 日内提供例外名单", "impact": "阻塞 4/06 压测与割接，全盘顺延 2 周", "owner": "项目赞助人", "deadline": "周四 17:00"}, {"priority": "P1", "category": "预算授权", "topic": "旧 PLC 旁路先验预算", "recommendation": "先放行 25 万先验费，过关再放二期 450 万", "impact": "无验证硬改存停机风险", "owner": "预算评审会", "deadline": "周五 12:00"}], "supports": [{"blocker": "旧 PLC 缺协议文档（滞后 5 天）", "ask": "协调厂商开放 4h 只读抓取窗口", "owner": "采购设备部", "deadline": "周五前"}]},
     },
+    "entity_topology": {
+        "group": "architecture", "label": "多主体关系拓扑图（2–8 实体 + 嵌套子单元 + 颜色/线型正交连线）",
+        "purpose": "以现代投影卡片与颜色+虚实线正交连线呈现跨主体协同、母子公司拆分、系统集成与 AS-IS/TO-BE 关联边界（严禁照搬白板红蓝手绘大圈）",
+        "relations": ["entity-network", "relationship", "topology", "architecture"],
+        "required": ["nodes"], "optional": ["edges", "title", "status_badge", "header_tone", "legend", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("entity_topology"),
+        "example": {"id": "etop", "block": "entity_topology", "title": "跨主体协同拓扑 · 目标态", "status_badge": "双主体分离", "header_tone": "focus", "nodes": [{"id": "hq", "label": "母公司主机厂", "tone": "host", "icon": "building", "col": 1, "row": 0, "children": [{"label": "研发线", "sublabel": "E-line"}, {"label": "成本控", "sublabel": "CE"}]}, {"id": "sub", "label": "独立子公司", "tone": "focus", "subtitle": "独立法人主体 2", "detail": "完成流程与系统解耦", "col": 0, "row": 1}, {"id": "p1", "label": "研发合作方 A", "icon": "briefcase", "subtitle": "联合车型平台", "col": 1, "row": 2}, {"id": "p2", "label": "技术中心 B", "icon": "globe", "subtitle": "全球架构输入", "col": 2, "row": 0}, {"id": "p3", "label": "兄弟合资方 C", "icon": "users", "tone": "muted", "subtitle": "潜在共享范围", "col": 2, "row": 2}], "edges": [{"from": "hq", "to": "p2", "label": "已连通", "tone": "neutral", "style": "solid"}, {"from": "hq", "to": "p1", "label": "已连通", "tone": "neutral", "style": "solid"}, {"from": "hq", "to": "p3", "label": "潜在未连", "tone": "muted", "style": "dashed"}, {"from": "hq", "to": "sub", "label": "确认待建", "tone": "focus", "style": "dashed", "route": "elbow_v"}, {"from": "sub", "to": "p1", "label": "确认待建", "tone": "focus", "style": "dashed", "route": "elbow_v"}]},
+    },
+    "dimension_compare": {
+        "group": "roadmap", "label": "多维多对象对比矩阵（2–5 对象 × 2–7 维度 · 5 点评分与状态胶囊）",
+        "purpose": "横向并列多个产品线、主体、运营模式或供应商，按统一维度叠加 5 点视觉评分与语义徽标，一目了然揭示结构差异",
+        "relations": ["multi-dimension", "comparison", "benchmark", "matrix"],
+        "required": ["entities", "dimensions"], "optional": ["corner_label", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("dimension_compare"),
+        "example": {"id": "dcmp", "block": "dimension_compare", "corner_label": "对比维度", "entities": [{"name": "车型线 A", "tag": "合资共创", "subtitle": "本地供应链主导", "icon": "briefcase"}, {"name": "车型线 B", "tag": "全球平台", "subtitle": "集团标准架构", "icon": "globe"}, {"name": "车型线 C", "tag": "独立协同", "subtitle": "跨双主体协同", "icon": "building", "tone": "focus"}], "dimensions": [{"label": "主要合作方", "cells": [{"text": "主机厂研发 + 合作方 A"}, {"text": "主机厂研发 + 技术中心"}, {"tag": "三方协同", "tone": "focus", "text": "主机厂 + 子公司 + 合作方 A"}]}, {"label": "本地化自由度", "cells": [{"score": 5, "text": "完全本地定义"}, {"score": 3, "text": "受全球平台约束"}, {"score": 4, "text": "架构共享、体验定制"}]}, {"label": "双主体拆分影响", "cells": [{"tag": "无直接影响", "tone": "success", "text": "沿用既有单主体通道"}, {"tag": "无影响", "tone": "success", "text": "子公司不参与该平台"}, {"tag": "须建关联接口", "tone": "focus", "text": "全面转关联方协同"}]}]},
+    },
+    "relationship_matrix": {
+        "group": "roadmap", "label": "多事物两两关联 / 依赖映射矩阵（2–6 行 × 2–6 列 · 语义状态胶囊）",
+        "purpose": "以行列矩阵清晰标注多主体、多系统或多项目之间的两两关联性质（已连通 / 待建关联 / 内部协作 / 潜在未连），支持对称方阵自反降噪",
+        "relations": ["association-matrix", "dependency", "raci", "matrix"],
+        "required": ["rows", "columns", "cells"], "optional": ["corner_label", "legend", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("relationship_matrix"),
+        "example": {"id": "rmat", "block": "relationship_matrix", "corner_label": "主体 \\ 关联方", "rows": [{"label": "母公司"}, {"label": "子公司", "tone": "focus"}, {"label": "合作方 A"}, {"label": "技术中心 B"}], "columns": ["母公司", "子公司", "合作方 A", "技术中心 B"], "cells": [[{"tone": "self"}, {"label": "确认待建", "tone": "focus", "style": "dashed"}, {"label": "已连通", "tone": "success"}, {"label": "已连通", "tone": "success"}], [{"label": "确认待建", "tone": "focus", "style": "dashed"}, {"tone": "self"}, {"label": "确认待建", "tone": "focus", "style": "dashed"}, {"label": "暂不参与", "tone": "muted", "style": "dashed"}], [{"label": "已连通", "tone": "success"}, {"label": "确认待建", "tone": "focus", "style": "dashed"}, {"tone": "self"}, {"label": "—", "tone": "muted"}], [{"label": "已连通", "tone": "success"}, {"label": "暂不参与", "tone": "muted", "style": "dashed"}, {"label": "—", "tone": "muted"}, {"tone": "self"}]], "legend": [{"label": "已连通", "tone": "success"}, {"label": "确认待建关联", "tone": "focus"}, {"label": "未关联/不参与", "tone": "muted"}]},
+    },
 }
 
 DIAGRAM_BLOCKS = frozenset({
     "status_track", "fork_paths", "interval_timeline", "composition_bar",
     "process_flow", "swimlane_flow", "step_sequence", "sequence_diagram", "fishbone_cause",
     "gantt_roadmap", "workstream_roadmap", "chevron_flow", "porter_value_chain",
-    "house_pillars", "architecture_frame", "org_chart", "mind_map",
+    "house_pillars", "architecture_frame", "entity_topology", "org_chart", "mind_map",
     "tree_diagram", "decision_tree", "pyramid_tiers", "onion_layers", "cycle_loop",
-    "quadrant_matrix", "value_matrix", "funnel_flow", "venn_overlap", "bridge_gap",
-    "as_is_to_be", "decision_ask",
+    "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix",
+    "funnel_flow", "venn_overlap", "bridge_gap", "as_is_to_be", "decision_ask",
 })
 
 # Explicit elastic capacity & variant knobs exposed directly in `discover` so AI never truncates dimensions.
@@ -1414,6 +1438,9 @@ ELASTIC_VARIANTS = {
     "fork_paths": "现状 + 可选症结 + 2..3 条路径对比与差异结果 + 语义 icon",
     "as_is_to_be": "As-Is 基线 + 干预动作与虚线假设前提 + To-Be 测算目标 + 底部反方质疑拆驳",
     "decision_ask": "默认 variant='tiered' 重要性分级布局（1 项 P0 首要拍板主焦点卡 + 0..3 项 P1/P2 配套授权次卡 + 0..2 项底部轻量协调条；支持 priority/category/resource）；决策与资源请示场景禁用平权表格",
+    "entity_topology": "2..8 个组织/系统主体（支持宿主内嵌 1..4 个子单元 children）+ 0..16 条颜色/虚实线语义正交连线（自动直连/90°圆角折线 + 居中状态胶囊 + 底部图例），严禁照搬白板红蓝大圈",
+    "dimension_compare": "2..5 个对比对象 × 2..7 个维度；顶部对象投影卡片支持 icon/tag/focus 整列高亮，单元格支持 5 点评分（score 1..5）与语义状态胶囊",
+    "relationship_matrix": "2..6 行 × 2..6 列两两关联/依赖/RACI 矩阵；支持对称方阵对角线自反（tone='self'）、实/虚线语义状态胶囊与底部图例",
     "budget_bridge": "2..30 步瀑布桥（含 stacked segments 堆叠构成 + brackets 括弧 + comparisons 净差额）+ layout_mode='side'|'stack'",
     "hub_spoke": "1 中心核 + 2..6 辐射能力卡（自适应列数）+ 语义 icon",
 }
@@ -1734,6 +1761,27 @@ BLOCK_SEMANTICS = {
         "when_not_to_use": ["需要显式列明假设前提边界与反方拆驳辩论时改用 ui.as_is_to_be"],
         "pair_with": ["前页 ui.fishbone_cause", "后页 ui.gantt_roadmap"],
         "focus_cue": "左现状深灰、中下断层虚线红框、中上仅高亮最核心 1 项破局举措、右目标强调蓝",
+    },
+    "entity_topology": {
+        "logic_relation": "多主体/多系统网状关系拓扑（宿主内嵌子单元 + 颜色/线型语义正交连线 + 居中状态胶囊，彻底取代白板红蓝手绘大圈）",
+        "when_to_use": ["跨主体/母子公司/合资伙伴间的单主体 vs 双主体联络拓扑", "多系统集成与边界演进（已连通 / 确认待建 / 潜在未连）"],
+        "when_not_to_use": ["只有单中心一对多辐射时用 ui.hub_spoke；按固定先后流程阶段交接时用 ui.swimlane_flow"],
+        "pair_with": ["右辅 ui.dimension_compare", "后页 ui.relationship_matrix", "ui.as_is_to_be"],
+        "focus_cue": "用箭头颜色编码归属/范围（红=特定机制范围，蓝=新增待建，深灰=常规活跃）、用线型编码状态（实线=已连，虚线=潜在或待建），严禁在图上叠画粗笨大圆圈",
+    },
+    "dimension_compare": {
+        "logic_relation": "多对象 × 多维度结构化横向对比（顶部投影对象卡 + 5 点评分 + 语义状态胶囊 + 焦点列高亮）",
+        "when_to_use": ["横向对比 2–5 条产品线、车型平台、运营模式、组织架构或供应商在 3–7 个维度上的差异", "比纯文字明细表更直观地揭示多维优劣与治理差异"],
+        "when_not_to_use": ["纯大批量精确核算账目仍用 ui.evidence_table；需展示两两交互关系时改用 ui.relationship_matrix"],
+        "pair_with": ["左主 ui.entity_topology", "后页 ui.decision_ask"],
+        "focus_cue": "仅对目标/推荐的 1 列主体设 tone='focus' 施以浅蓝底洗色，其余对象保持中性白灰",
+    },
+    "relationship_matrix": {
+        "logic_relation": "多事物两两关联 / 依赖 / 协作边界映射矩阵（支持 N×N 对称实体矩阵与 M×N 交叉依赖表）",
+        "when_to_use": ["清晰盘点 3–6 个主体/系统之间两两属于内部协作、关联方协作、确认待建还是暂不参与", "跨主体 RACI 与接口边界总览"],
+        "when_not_to_use": ["需要空间方位与内嵌隶属感时优先用 ui.entity_topology；连续坐标定位用 ui.quadrant_matrix"],
+        "pair_with": ["前页 ui.entity_topology（左图看拓扑，后页或右辅看全量两两矩阵）", "ui.decision_ask"],
+        "focus_cue": "对称方阵对角线设 tone='self' 退灰，仅突出需要新建或存在断层的关联格（focus 蓝 / risk 红）",
     },
 }
 

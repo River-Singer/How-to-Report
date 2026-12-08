@@ -260,6 +260,19 @@ def _expand_icon_macros(root):
                     raise CanvasSvgError(f"{PROFILE}: <icon> requires 'name' attribute (e.g. name='shield' or '风控')")
                 cx_raw, cy_raw = child.get("cx"), child.get("cy")
                 x_raw, y_raw = child.get("x"), child.get("y")
+                anchor = (child.get("anchor") or "center").strip().lower()
+                # Bugfix (v0.33.0): center-anchor <icon/> by default even when authors write x/y
+                # (e.g. matching a backing <circle cx/cy>), unless anchor="top-left" is explicitly requested.
+                if anchor in {"top-left", "topleft", "tl", "start"}:
+                    eff_cx = _parse_number(cx_raw) if cx_raw is not None else None
+                    eff_cy = _parse_number(cy_raw) if cy_raw is not None else None
+                    eff_x = _parse_number(x_raw) if x_raw is not None else None
+                    eff_y = _parse_number(y_raw) if y_raw is not None else None
+                else:
+                    eff_cx = _parse_number(cx_raw if cx_raw is not None else x_raw) if (cx_raw is not None or x_raw is not None) else None
+                    eff_cy = _parse_number(cy_raw if cy_raw is not None else y_raw) if (cy_raw is not None or y_raw is not None) else None
+                    eff_x = None
+                    eff_y = None
                 size = _parse_number(child.get("size"), 24.0)
                 color = child.get("color") or child.get("fill") or "secondary"
                 opacity_raw = child.get("opacity") or child.get("fill-opacity")
@@ -272,10 +285,10 @@ def _expand_icon_macros(root):
                 try:
                     frag = render_icon_svg_fragment(
                         name,
-                        cx=_parse_number(cx_raw) if cx_raw is not None else None,
-                        cy=_parse_number(cy_raw) if cy_raw is not None else None,
-                        x=_parse_number(x_raw) if x_raw is not None else None,
-                        y=_parse_number(y_raw) if y_raw is not None else None,
+                        cx=eff_cx,
+                        cy=eff_cy,
+                        x=eff_x,
+                        y=eff_y,
                         size=size,
                         color=color,
                         opacity=opacity,

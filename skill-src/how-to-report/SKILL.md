@@ -27,7 +27,7 @@ description: 从真实处境与材料澄清主要矛盾、交付明确页数与�
 包外建工作目录，用 [report_engine.py](scripts/report_engine.py)（`<HTR>` 换本目录；**规矩锁出口，路径给自由**：可走 `storyline.json` 脚手架，亦可直写 `page.blocks`/`ui.custom_svg` 自由创作）：
 
 1. `route`：单页（`--intent`）或整套（`--storyline storyline.json`）匹配图示/图表并防单调。
-2. `discover`：查 45 积木（`--logic`）、68 图表（`--charts`）、74 图标（`--icons`）、11 图谱（`--sheets`）、19 模板（`--templates`）。
+2. `discover`：查 48 积木（`--logic`）、68 图表（`--charts`）、74 图标（`--icons`）、11 图谱（`--sheets`）、19 模板（`--templates`）。
 3. `draft`：`--storyline` 整套编译（或 `--storyline-template`/`--init`）建 `page.blocks` 自动贴底；`--extract-theme` 抽母版；`refresh` 刷表。
 4. `measure`：预检溢出、`canvas_svg`（≥9pt）与 `copy_budget`（字数/语态/焦点/纯文本墙/蓝字/悬空页脚）。
 5. `build` / `audit`：导 PPTX、渲 PNG（`--render-pngs`，自动回退 cairosvg）并过独立审计 `audit-results.json`。
@@ -38,7 +38,7 @@ python -B "<HTR>/scripts/report_engine.py" measure --input author.json
 python -B "<HTR>/scripts/report_engine.py" build --for-audience --input author.json --output built --pptx report.pptx --render-pngs
 ```
 
-- **弹性图示与企业模板库**：45 积木含 29 弹性拓扑（`swimlane_flow` 2–8×2–7、`step_sequence` 2–10 步、`value_matrix` 2×2–5×5、`decision_ask` 分级卡）、`ui.ft_chart`（68 图表）、`ui.custom_svg`（+`<icon/>`）；`kpi_strip` 含图标+微图。图谱：[01](assets/design-system/contact-sheets/01-skeleton-blocks.png)·[02](assets/design-system/contact-sheets/02-budget-proposal-blocks.png)·[03](assets/design-system/contact-sheets/03-activity-project-blocks.png)·[04](assets/design-system/contact-sheets/04-architecture-review-blocks.png)·[05](assets/design-system/contact-sheets/05-argument-diagram-blocks.png)·[06](assets/design-system/contact-sheets/06-topology-architecture-blocks.png)·[07](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)·[FT1](assets/design-system/contact-sheets/08-ft-charts-compare-rank.png)·[2](assets/design-system/contact-sheets/09-ft-charts-time-dist.png)·[3](assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png)·[图标](assets/design-system/contact-sheets/11-semantic-icons-gallery.png)。**单拓扑顶居中；双拓扑 65:35**，见[选型](references/diagram-logic-and-focus.md)。**企业专属模板**：说“做某企业模板 PPT”时先跑 `templates --query "<企业名>"`（扫 `assets/enterprise-templates/`），命中写 `brief.theme_pack` 别名/ID；未内置则 `draft --extract-theme` 抽取。
+- **弹性图示与企业模板库**：48 积木含 32 弹性拓扑（`swimlane_flow`、`entity_topology` 禁草图手画圈、`dimension_compare`、`relationship_matrix`、`decision_ask` 分级卡）、`ui.ft_chart`（68 图表）、`ui.custom_svg`（+`<icon/>`）；`kpi_strip` 含图标+微图。图谱：[01](assets/design-system/contact-sheets/01-skeleton-blocks.png)·[02](assets/design-system/contact-sheets/02-budget-proposal-blocks.png)·[03](assets/design-system/contact-sheets/03-activity-project-blocks.png)·[04](assets/design-system/contact-sheets/04-architecture-review-blocks.png)·[05](assets/design-system/contact-sheets/05-argument-diagram-blocks.png)·[06](assets/design-system/contact-sheets/06-topology-architecture-blocks.png)·[07](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)·[FT1](assets/design-system/contact-sheets/08-ft-charts-compare-rank.png)·[2](assets/design-system/contact-sheets/09-ft-charts-time-dist.png)·[3](assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png)·[图标](assets/design-system/contact-sheets/11-semantic-icons-gallery.png)。**单拓扑顶居中；双拓扑 65:35**，见[选型](references/diagram-logic-and-focus.md)。**企业专属模板**：说“做某企业模板 PPT”时先跑 `templates --query "<企业名>"`（扫 `assets/enterprise-templates/`），命中写 `brief.theme_pack`；未内置则 `draft --extract-theme` 抽取。
 
 ## 4. 按需专题
 

@@ -1081,6 +1081,8 @@ def sequence_diagram_svg(spec, tokens=None, where="sequence_diagram"):
     return "\n".join(out), W, H
 
 
+from presentation_ui_relations import RELATION_TOPOLOGY_GENERATORS
+
 EXT_TOPOLOGY_GENERATORS = {
     "pyramid_tiers": pyramid_tiers_svg,
     "onion_layers": onion_layers_svg,
@@ -1092,4 +1094,5 @@ EXT_TOPOLOGY_GENERATORS = {
     "porter_value_chain": porter_value_chain_svg,
     "step_sequence": step_sequence_svg,
     "sequence_diagram": sequence_diagram_svg,
+    **RELATION_TOPOLOGY_GENERATORS,
 }

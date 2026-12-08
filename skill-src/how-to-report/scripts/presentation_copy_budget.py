@@ -36,6 +36,7 @@ SKIP_KEYS = frozenset({
     "op", "agg", "periods", "series", "show_equation", "bins", "symbol_unit", "bandwidth",
     "icon_key", "auto_icons", "sparkline", "progress", "target_mark", "caption",
     "priority", "category", "tier", "section",
+    "route", "bidirectional", "header_tone", "dashed", "score", "weight",
 })
 PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "justify",
                             "design_brief", "background", "page_role", "section"})
@@ -45,9 +46,10 @@ VISUAL_TOPOLOGY_BLOCKS = frozenset({
     "status_track", "fork_paths", "interval_timeline", "composition_bar",
     "process_flow", "swimlane_flow", "step_sequence", "sequence_diagram", "fishbone_cause",
     "gantt_roadmap", "workstream_roadmap", "chevron_flow", "porter_value_chain",
-    "house_pillars", "architecture_frame", "org_chart", "mind_map",
+    "house_pillars", "architecture_frame", "entity_topology", "org_chart", "mind_map",
     "tree_diagram", "decision_tree", "pyramid_tiers", "onion_layers", "cycle_loop",
-    "quadrant_matrix", "value_matrix", "funnel_flow", "venn_overlap", "bridge_gap",
+    "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix",
+    "funnel_flow", "venn_overlap", "bridge_gap",
     "as_is_to_be", "decision_ask", "ft_chart", "custom_svg",
     "budget_bridge", "hub_spoke", "input_platform_output", "template_design",
     "annotated_figure",

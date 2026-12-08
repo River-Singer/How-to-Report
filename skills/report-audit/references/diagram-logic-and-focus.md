@@ -90,6 +90,7 @@
 | 辅图里的常规项每条写三行长解释，抢过主图文字量 | 辅区喧宾夺主，挤压主区版面 | 辅图只保留短名与数值/状态，全部因果展开留给主图 |
 | 需领导拍板/要资源页用平权明细表（每行等高等框） | 表格暗示所有事项同等重要，掩盖首要拍板与不决后果 | 改用 `ui.decision_ask` 默认分级布局（顶部 P0 主焦点卡 + 红框后果 → 中部灰底 P1 次卡 → 底部轻量协调条） |
 | 把概念定义/主体边界/历史背景塞进主片前两页 | 说明文稀释主线密度、拖慢进入核心判断的节奏 | 标 `section: "backup"` 下沉至末尾 Backup 备查组，主片只保留决策必经链 |
+| 照搬白板/草图里的手画红蓝大圈或杂乱斜线 | 把草图临时圈注误当正式视觉语言，版面粗糙凌乱 | 改用 `ui.entity_topology`（或 `ui.custom_svg`），以**箭头颜色 + 实/虚线型 + 正交圆角折线 + 状态胶囊**替代手画圆圈 |
 
 ---
 
@@ -167,7 +168,10 @@ python -B "<HTR>/scripts/report_engine.py" discover ui.gantt_roadmap
 | `ui.onion_layers` | **同心圆 / 洋葱圈层图**（3–4 层嵌套同心圆由外向内聚焦 + 右侧引线卡） | ① TAM/SAM/SOM 市场空间圈层；② 纵深防御安全边界；③ 核心能力到外围生态。 | 多条件独立重叠交集用 `ui.venn_overlap`。 | 外圈浅灰递增，视觉焦点牢牢锁定最内层实色核心圈。 |
 | `ui.value_matrix` | **2×2 / 3×3 战略方格矩阵**（SWOT / BCG 四格或 GE 麦肯锡九宫格 / 风险热力 9 格） | ① SWOT 态势梳理；② 业务组合九宫格；③ 风险概率×影响离散 9 格分级。 | 实体带有精确 0–100 连续二维坐标时改用 `ui.quadrant_matrix`。 | 仅对 1–2 个核心行动格（速赢/攻坚）施以浅底与顶条强调，其余留白退后。 |
 | `ui.bridge_gap` | **差距弥合桥图（Gap Analysis）**（左现状 → 中下红框核心断层 + 中上 2–4 项破局举措 → 右目标态） | ① 年度经营差距分析与破局蓝图；② 数字化转型跨越断层路径。 | 需显式列明假设前提边界与反方拆驳辩论时改用 `ui.as_is_to_be`。 | 左深灰、中下虚线红框、中上仅高亮最核心 1 项破局举措、右目标强调蓝。 |
-| `ui.hub_spoke` / `ui.input_platform_output` / `ui.template_design` | **单中心辐射 / 输入-平台-输出 / 19 套精选非重叠页面模板直通** | ① 单中心服务多周边系统（`hub_spoke`）；② 三段转换机制（`input_platform_output`）；③ 复用封面/目录/章节/图文/多列等 19 套非重叠版式（`template_design`，先跑 `discover --templates`；其余 23 套旧版静态图已由参数化主图示替代）。 | 29 个参数化主图示与 68 种 FT 图表优先使用。 | 保持中心/平台主色沉稳，仅突出 1–2 个关键接口或受控模块。 |
+| `ui.entity_topology` | **多主体关系拓扑图**（2–8 个主体节点 + 嵌套内部单元 `children` + 颜色/实虚线型编码的正交连线 + 语义状态胶囊 + 自动图例） | ① 多公司/多子公司/多系统互联架构（含单主体 vs 双主体拆分对比）；② 外部合作伙伴网络与接口状态图（已关联/潜在未关联/待建确认）。 | 仅有严格先后审批顺序时用 `ui.swimlane_flow`；**严禁照搬草图手画红蓝大圈，须用箭头色系+线型+胶囊表达语义**。 | 常规实体黑灰白，仅把核心拆分主体或待建关键连线标蓝（`focus`）、风险/核心机制连线标红（`risk`）。 |
+| `ui.dimension_compare` | **多事物 × 多维度视觉对比图**（2–5 个对象列 × 2–7 个评估维度行 + 独立抬升主体顶卡 + 5 点可视化评分点阵 + 语义状态胶囊） | ① 多方案/多产品/多车型/多系统跨维度横评对比；② 供应商能力、组织模式或架构优劣势可视化对照。 | 需要严格财务加总复算时改用 `ui.evidence_table`；仅有二元因果路径对照时用 `ui.fork_paths`。 | 仅把唯一推荐/胜出事物列标 `header_tone: "focus"`，其余列黑灰白退居对照。 |
+| `ui.relationship_matrix` | **多主体成对关联 / 依赖 / RACI 矩阵**（2–6 行 × 2–6 列成对关系格 + 对角线自反留白 + 实/虚胶囊与图例） | ① 多主体间两两联络机制与关联边界（内部/关联方/未关联）；② 跨系统成对接口依赖矩阵或部门 RACI 权责矩阵。 | 需要直观展示空间嵌套与连线走向时优先 `ui.entity_topology`；离散 2×2/3×3 策略定位用 `ui.value_matrix`。 | 对角线统一浅灰 `self`，仅高亮关键新增/待建/高风险接口格（1–2 处标蓝或标红）。 |
+| `ui.hub_spoke` / `ui.input_platform_output` / `ui.template_design` | **单中心辐射 / 输入-平台-输出 / 19 套精选非重叠页面模板直通** | ① 单中心服务多周边系统（`hub_spoke`）；② 三段转换机制（`input_platform_output`）；③ 复用封面/目录/章节/图文/多列等 19 套非重叠版式（`template_design`，先跑 `discover --templates`；其余 23 套旧版静态图已由参数化主图示替代）。 | 32 个参数化主图示与 68 种 FT 图表优先使用。 | 保持中心/平台主色沉稳，仅突出 1–2 个关键接口或受控模块。 |
 
 ### 6. 骨架与精确查阅（严禁替代主论证图示）
 
@@ -190,7 +194,7 @@ python -B "<HTR>/scripts/report_engine.py" discover ui.gantt_roadmap
    - **定量对比/构成/趋势/回归/流向** → 进入 **68 种 FT 图表**（如双维占比 `chart.marimekko`、两期跃迁 `chart.slope`、达标 `chart.bullet`、正负偏差 `chart.diverging-bar`、线性回归 `chart.scatterplot` + OLS、守恒流向 `chart.sankey`、堆叠+CAGR+公式 `chart.stacked-column-bar`、起止增减 `ui.budget_bridge`）。
    - **步骤/交接/系统交互/价值流** → 线性步序 `ui.step_sequence`；跨部门交接 `ui.swimlane_flow`；系统接口时序 `ui.sequence_diagram`；条件回环 `ui.process_flow`；端到端阶段 `ui.chevron_flow`；支撑+主活动价值链 `ui.porter_value_chain`。
    - **时间排期/延期归因/多线协同** → 单点死线 `ui.interval_timeline`；带基线延期红段与依赖 `ui.gantt_roadmap`；跨季多条线 `ui.workstream_roadmap`。
-   - **结构/层级/组织/圈层/发散** → 战略蓝图 `ui.house_pillars`；技术分层 `ui.architecture_frame`；组织汇报线 `ui.org_chart`；放射拆解 `ui.mind_map` / `ui.tree_diagram`；分级金字塔 `ui.pyramid_tiers`；渗透圈层 `ui.onion_layers`；中心辐射 `ui.hub_spoke`；三段加工 `ui.input_platform_output`。
+   - **结构/层级/组织/多主体网络/圈层/发散** → 多主体关联网络 `ui.entity_topology`（严禁复制草图手画圆圈）；成对关联/依赖矩阵 `ui.relationship_matrix`；多事物多维视觉横评 `ui.dimension_compare`；战略蓝图 `ui.house_pillars`；技术分层 `ui.architecture_frame`；组织汇报线 `ui.org_chart`；放射拆解 `ui.mind_map` / `ui.tree_diagram`；分级金字塔 `ui.pyramid_tiers`；渗透圈层 `ui.onion_layers`；中心辐射 `ui.hub_spoke`；三段加工 `ui.input_platform_output`。
    - **根因溯源/路径分岔/是非闸门** → 多因溯源 `ui.fishbone_cause`；不处理 vs 建议 `ui.fork_paths`；多级是非闸门 `ui.decision_tree`。
    - **转化/重合/优先级/离散矩阵/差距桥** → 递减流失 `ui.funnel_flow`；条件交集 `ui.venn_overlap`；连续坐标象限 `ui.quadrant_matrix`；离散网格 `ui.value_matrix`；现状→鸿沟→杠杆→目标 `ui.bridge_gap`。
    - **假设辩论/拍板决策/大盘健康/飞轮** → `ui.as_is_to_be` / `ui.decision_ask` / `ui.status_track` / `ui.cycle_loop`。
@@ -207,14 +211,14 @@ python -B "<HTR>/scripts/report_engine.py" discover ui.gantt_roadmap
 
 | 变式层级 | 解决什么问题 | 引擎原生支持的弹性变式示例 | 边界与兜底原则 |
 |---|---|---|---|
-| **L1｜参数化维数弹性** | 真实业务维度高于常规示例（如 **6 列 5 行泳道**、**8 步流程**、**4×4 风险矩阵**） | `ui.swimlane_flow` 支持 **2–8 阶段 × 2–7 泳道（最多 42 节点）** 自动缩放列宽、行高与字号；`ui.step_sequence` 支持 **2–10 步**；`ui.sequence_diagram` 支持 **2–7 生命线 × 2–14 消息**；`ui.value_matrix` 支持 **2×2 至 5×5 任意网格**；`ui.gantt_roadmap` 支持 **2–18 任务**；`ui.workstream_roadmap` 支持 **2–8 条线 × 2–8 周期**；`ui.house_pillars` **2–6 支柱**；`ui.architecture_frame` **2–7 层**；`ui.org_chart` **2–6 组**；`ui.mind_map` **3–8 枝**；`ui.kpi_strip` **1–6 卡（6 卡自动 3×2）**。 | 所有弹性变式均由 `canvas_svg` 实测字号严守 **≥9pt 物理底线**；若真实规模超过单页可读极限（如 10×8 泳道），须**拆分为“全局总览页 + 局部展开页”**，严禁静默删减原资料行列。 |
+| **L1｜参数化维数弹性** | 真实业务维度高于常规示例（如 **6 列 5 行泳道**、**8 步流程**、**4×4 风险矩阵**、**多主体拓扑与多维横评**） | `ui.swimlane_flow` 支持 **2–8 阶段 × 2–7 泳道（最多 42 节点）** 自动缩放列宽、行高与字号；`ui.entity_topology` 支持 **2–8 主体（含嵌套内部单元）**；`ui.dimension_compare` 支持 **2–5 事物 × 2–7 维度**；`ui.relationship_matrix` 支持 **2–6 × 2–6 成对关系矩阵**；`ui.step_sequence` 支持 **2–10 步**；`ui.sequence_diagram` 支持 **2–7 生命线 × 2–14 消息**；`ui.value_matrix` 支持 **2×2 至 5×5 任意网格**；`ui.gantt_roadmap` 支持 **2–18 任务**；`ui.workstream_roadmap` 支持 **2–8 条线 × 2–8 周期**；`ui.house_pillars` **2–6 支柱**；`ui.architecture_frame` **2–7 层**；`ui.org_chart` **2–6 组**；`ui.mind_map` **3–8 枝**；`ui.kpi_strip` **1–6 卡（6 卡自动 3×2）**。 | 所有弹性变式均由 `canvas_svg` 实测字号严守 **≥9pt 物理底线**；若真实规模超过单页可读极限（如 10×8 泳道），须**拆分为“全局总览页 + 局部展开页”**，严禁静默删减原资料行列。 |
 | **L2｜形态与方向变式** | 同样数据因长宽比或窄辅栏位置需要不同几何形态 | `ui.swimlane_flow` 支持 `orientation: "horizontal"`（多阶段多泳道）与 `"vertical"`（少角色多阶段，泳道做列、阶段做行）及 `"auto"`；`ui.step_sequence` 6–10 步自动（或 `variant: "serpentine"`）切 **S 形双行带折返箭头**；`ui.chevron_flow` 7–8 阶段自动双行；`ui.mind_map` 支持 `"balanced"` 双翼与 `"right"` 单侧逻辑树；`status_track`/`interval_timeline`/`composition_bar` 在窄栏自动切竖排；68 种 `ui.ft_chart` 支持 think-cell 图例位置（`top/bottom/right/direct/none`）、高亮、公式与趋势线变式。 | 方向切换由语义与槽宽决定，不改变任何事实口径。 |
-| **L3｜超边界升级手画原生 SVG（`ui.custom_svg`）** | 33 种标准拓扑无法不失真表达的物理硬件链路、产线旁路、车间/机房布局或定制隐喻 | 在 `page.blocks` 直接写 `{"block": "custom_svg", "svg": "..."}`（或 `svg_path`），并在 SVG 内直接写 `<icon name="router" cx="..." cy="..." size="24" color="secondary"/>` 嵌入真实矢量图标；支持主题色 Token（`primary`/`secondary`/`danger`/`accentSurface`），导出 **100% 原生可编辑 PPT 矢量形状组**。 | 仅用于“标准拓扑确实覆盖不到或会扭曲原意”的页面；仍须遵守 9pt 字号、黑灰白主色与 10–15% 点缀色底线。 |
+| **L3｜超边界升级手画原生 SVG（`ui.custom_svg`）** | 32 种参数化拓扑无法不失真表达的物理硬件链路、产线旁路、车间/机房布局或定制隐喻 | 在 `page.blocks` 直接写 `{"block": "custom_svg", "svg": "..."}`（或 `svg_path`），并在 SVG 内直接写 `<icon name="router" cx="..." cy="..." size="24" color="secondary"/>` 嵌入真实矢量图标；支持主题色 Token（`primary`/`secondary`/`danger`/`accentSurface`），导出 **100% 原生可编辑 PPT 矢量形状组**。 | 仅用于“标准拓扑确实覆盖不到或会扭曲原意”的页面；仍须遵守 9pt 字号、黑灰白主色与 10–15% 点缀色底线。 |
 
 ### 3. 74 枚精选语义矢量图标使用准则
 
 - 命令行检索：`report_engine.py discover --icons [--category business|finance|analytics|tech|process|governance|strategy|ops] [--query 关键词]`，完整视觉图谱见 Sheet 11（`assets/design-system/contact-sheets/11-semantic-icons-gallery.png`）。
 - **两种直通调用方式**：
   1. **积木 `icon` 字段**：直接传英文语义名或中文关键词（如 `"shield"` / `"风控"`、`"router"` / `"网关"`、`"coin"` / `"预算"`、`"server"` / `"数据库"`），支持 `kpi_strip`、`callout_banner`、`swimlane_flow`（及 `auto_icons: true`）、`step_sequence`、`sequence_diagram`、`chevron_flow`、`house_pillars`、`architecture_frame`、`org_chart`、`mind_map`、`hub_spoke`、`fork_paths`、`value_matrix` 与 `template_design`（自动开启 `show_icons`）。
-  2. **手画 SVG `<icon/>` 宏**：在 `ui.custom_svg` 或任何 `canvas_svg` 中直接写 `<icon name="shield" cx="120" cy="80" size="24" color="secondary" badge-fill="accentSurface"/>`，引擎自动展开为原生可编辑 PowerPoint 矢量路径（同时保留 24 枚历史别名兼容）。
+  2. **手画 SVG `<icon/>` 宏**：在 `ui.custom_svg` 或任何 `canvas_svg` 中直接写 `<icon name="shield" cx="120" cy="80" size="24" color="secondary" badge-fill="accentSurface"/>`，引擎自动展开为原生可编辑 PowerPoint 矢量路径（同时保留 24 枚历史别名兼容）。**居中对齐保障（v0.33.0 修复）**：`<icon/>` 默认按中心锚点居中（推荐显式写 `cx`/`cy` 或使用 `badge-fill` 自动绘制同心圆底托；即使误写 `x`/`y` 也会默认按中心对齐，杜绝图标向右下偏移出底圆，仅显式声明 `anchor="top-left"` 时按左上角定位）。
 - **克制原则**：图标承担**类别锚点与快速扫读功能**，每个模块/泳道/卡片最多 1 枚，配色随节点语义走（黑灰/强调蓝/风险红），不堆砌无关装饰图标。
