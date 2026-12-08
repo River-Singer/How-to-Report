@@ -5,9 +5,12 @@ __pycache__/
 /.profiles/
 
 # Keep legacy development notes and bulk verification outputs local.
-# Regression tests (/tests/) and the canonical architecture baseline are tracked in Git.
+# Regression tests (/tests/), the canonical architecture baseline, and formal math/VSC/PLE research reports are tracked in Git.
 /docs/*
 !/docs/architecture-baseline.md
+!/docs/research/
+/docs/research/*
+!/docs/research/20261209-math-vsc-ple/
 /verification/
 
 # Private corporate/enterprise PPT templates stay local or in private release bundles — NEVER commit to Git.
