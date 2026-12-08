@@ -1135,10 +1135,40 @@ def _kw_matches(kw: str, low: str) -> bool:
     return True
 
 
-def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | None = None, top_k: int = 4) -> dict:
-    """Translate an abstract reporting idea into concrete topology/chart/custom_svg recommendations + variants + icons."""
+def route_visual(
+    intent: str,
+    *,
+    data_shape: str = "",
+    used_blocks: list[str] | None = None,
+    top_k: int = 4,
+    features: dict | None = None,
+    audience_profile: str | dict | None = None,
+    bd_context: dict | None = None,
+    comparison_group_id: str | None = None,
+    prev_comparison_group: str | None = None,
+) -> dict:
+    """Translate an abstract reporting idea into concrete topology/chart/custom_svg recommendations + variants + icons.
+
+    Integrates Visual Semantic Compiler (VSC v0.36.0):
+    - Non-compensatory Kleene 3-valued hard gates when `features` are provided (blocked assets cannot win).
+    - Extensible `audience_profile` & `bd_context` modulation slots with [-1, 1] clamp & neutral zero fallback.
+    - Scale-invariant Nested Logit family probabilities (immune to Red Bus / Blue Bus IIA dilution).
+    - M05 feature-error-box dominance certification & cross-slide `comparison_group_id` repetition exemption.
+    """
     if not isinstance(intent, str) or not intent.strip():
         raise ValueError("route requires a nonempty --intent describing what this slide needs to prove or explain")
+    from presentation_semantic_compiler import (
+        certify_m05_dominance,
+        compute_nested_family_probabilities,
+        evaluate_asset_gates,
+        load_asset_registry,
+        load_visual_policy,
+        normalize_audience_profile,
+        normalize_bd_context,
+        resolve_asset_profile,
+        score_asset_utility,
+    )
+
     low = intent.casefold()
     shape = (data_shape or "").strip().lower()
     used_clean = [u.strip().removeprefix("ui.") for u in (used_blocks or []) if u and u.strip()]
@@ -1147,11 +1177,66 @@ def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | 
     for u in used_clean:
         used_counts[u] = used_counts.get(u, 0) + 1
 
+    policy = load_visual_policy()
+    registry = load_asset_registry()
+    scoring_model = policy.get("scoring_model") or {}
+    aud_info = normalize_audience_profile(audience_profile, scoring_model=scoring_model)
+    bd_info = normalize_bd_context(bd_context)
+
+    eff_group = (comparison_group_id or bd_info.get("comparison_group_id") or "").strip() or None
+    prev_group = (prev_comparison_group or "").strip() or None
+    series_exempt = bool(bd_info.get("series_consistency")) or bool(eff_group and prev_group and eff_group == prev_group)
+
+    # Combine clamped audience + BD context vectors into [-1, 1]^3
+    eff_ctx = [
+        max(-1.0, min(1.0, float(aud_info["vector"][i]) + float(bd_info["vector"][i])))
+        for i in range(3)
+    ]
+    ctx_active = any(abs(v) > 1e-9 for v in eff_ctx)
+    has_features = isinstance(features, dict) and bool(features)
+
     dim_info = _detect_dimensions_and_variants(intent)
     suggested_icons = _suggest_icons(intent, limit=5)
 
     scored = []
-    for rule in _all_routing_rules():
+    blocked_candidates: list[dict] = []
+    not_assessable_summary: list[dict] = []
+    warned_alternatives: dict[str, int] = {}
+
+    # Pre-scan gates so alternatives suggested by triggered warnings can receive a clean semantic boost
+    rules_all = _all_routing_rules()
+    gates_cache: list[dict] = []
+    for rule in rules_all:
+        target_id = rule.get("template_id") or rule.get("ft_asset") or rule["target"]
+        gate = evaluate_asset_gates(target_id, features if has_features else None, policy=policy)
+        if rule.get("ft_asset") and not gate["blocked_rules"] and not gate["warning_rules"]:
+            base_gate = evaluate_asset_gates(rule["target"], features if has_features else None, policy=policy)
+            if base_gate["is_blocked"] or base_gate["warning_rules"]:
+                gate = base_gate
+        gates_cache.append(gate)
+        if has_features:
+            for wr in gate["warning_rules"]:
+                for alt in wr.get("alternatives") or []:
+                    warned_alternatives[alt] = warned_alternatives.get(alt, 0) + 1
+
+    for rule, gate in zip(rules_all, gates_cache):
+        target_id = rule.get("template_id") or rule.get("ft_asset") or rule["target"]
+
+        if has_features and gate["is_blocked"]:
+            blocked_candidates.append({
+                "target": rule["target"],
+                "ft_asset": rule.get("ft_asset"),
+                "template_id": rule.get("template_id"),
+                "blocked_rules": gate["blocked_rules"],
+            })
+            continue
+
+        if has_features and gate["gate_status"] == "not_assessable" and gate["missing_evidence_fields"]:
+            not_assessable_summary.append({
+                "target": target_id,
+                "missing_evidence_fields": gate["missing_evidence_fields"],
+            })
+
         score = 0.0
         matched_kw = []
         for kw, wt in rule["keywords"].items():
@@ -1173,51 +1258,96 @@ def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | 
         if det.get("step_count") and rule["target"] == "ui.step_sequence":
             score += 5.0
 
-        # Anti-monotony deck rhythm penalty
+        # Anti-monotony deck rhythm penalty (with series-consistency exemption for isomorphic groups)
         rule_key = rule.get("template_id") or rule.get("ft_asset") or rule["target"].removeprefix("ui.")
         base_key = rule["target"].removeprefix("ui.")
         rep_penalty = 0.0
         rep_note = None
-        if prev_block and (prev_block == rule_key or (rule["kind"] == "ui_block" and prev_block == base_key)):
-            rep_penalty += 5.5
-            rep_note = f"上一页刚用过 {prev_block}，为避免视觉疲劳已降低权重"
-        cnt = used_counts.get(rule_key, 0) + (used_counts.get(base_key, 0) if rule["kind"] == "ui_block" and rule_key != base_key else 0)
-        if cnt >= 2:
-            rep_penalty += 3.0 * cnt
-            rep_note = f"本套汇报已使用 {cnt} 次 {rule_key}，建议换用互补形态"
+        if not series_exempt:
+            if prev_block and (prev_block == rule_key or (rule["kind"] == "ui_block" and prev_block == base_key)):
+                rep_penalty += 5.5
+                rep_note = f"上一页刚用过 {prev_block}，为避免视觉疲劳已降低权重"
+            cnt = used_counts.get(rule_key, 0) + (used_counts.get(base_key, 0) if rule["kind"] == "ui_block" and rule_key != base_key else 0)
+            if cnt >= 2:
+                rep_penalty += 3.0 * cnt
+                rep_note = f"本套汇报已使用 {cnt} 次 {rule_key}，建议换用互补形态"
+        elif prev_block and (prev_block == rule_key or (rule["kind"] == "ui_block" and prev_block == base_key)):
+            rep_note = f"同构比较组（{eff_group or 'series_consistency'}）已豁免相邻页复用惩罚，保持跨页视觉口径一致"
 
-        final_score = score - rep_penalty
-        scored.append((final_score, score, rule, matched_kw, rep_note))
+        # Soft semantic compiler utility, warning demotion, and policy-suggested alternative boost
+        profile = resolve_asset_profile(target_id, fallback_family=rule["family"], registry=registry)
+        warn_cnt = len(gate["warning_rules"]) if has_features else 0
+        base_u, _ = score_asset_utility(profile["capability_phi"], [0.0, 0.0, 0.0], warning_count=warn_cnt, scoring_model=scoring_model)
+        ctx_u, eff_w = score_asset_utility(profile["capability_phi"], eff_ctx, warning_count=warn_cnt, scoring_model=scoring_model)
+        ctx_delta = (ctx_u - base_u) if ctx_active else 0.0
+        warn_score_pen = 8.5 * warn_cnt if has_features else 0.0
+        alt_boost = 3.0 if (has_features and score > 0 and warned_alternatives.get(target_id, 0) > 0 and warn_cnt == 0) else 0.0
+        vsc_mod = (2.5 * ctx_delta) if ctx_active else 0.0
 
-    scored.sort(key=lambda x: (-x[0], -x[1], x[2]["target"], x[2].get("template_id") or x[2].get("ft_asset") or ""))
+        final_score = score - rep_penalty - warn_score_pen + alt_boost + vsc_mod
+        scored.append((final_score, score, rule, matched_kw, rep_note, gate, profile, ctx_u, eff_w))
 
-    # If zero keywords matched, rotate balanced fallback pool away from already-used blocks
+    if not scored:
+        raise ValueError("all candidate visual assets were blocked by hard semantic policy gates")
+
+    scored.sort(key=lambda x: (-x[0], -x[1], -x[7], x[2]["target"], x[2].get("template_id") or x[2].get("ft_asset") or ""))
+
+    # If zero keywords matched, rotate clean low-precondition fallback pool (excluding strong-semantic shells)
     if scored[0][1] <= 0:
         fallback_pool = [
-            "ui.fork_paths", "ui.bridge_gap", "ui.step_sequence",
-            "ui.dimension_compare", "ui.house_pillars", "ui.onion_layers", "ui.custom_svg",
+            "ui.step_sequence", "ui.bridge_gap", "ui.kpi_strip",
+            "ui.evidence_table", "ui.onion_layers", "ui.custom_svg",
         ]
         pool_idx = {t: idx for idx, t in enumerate(fallback_pool)}
         cand_items = [item for item in scored if item[2]["target"] in pool_idx]
-        cand_items.sort(key=lambda it: (
-            used_counts.get(it[2]["target"].removeprefix("ui."), 0),
-            1 if prev_block == it[2]["target"].removeprefix("ui.") else 0,
-            pool_idx[it[2]["target"]],
-        ))
-        picks = cand_items[:top_k]
+        if cand_items:
+            cand_items.sort(key=lambda it: (
+                used_counts.get(it[2]["target"].removeprefix("ui."), 0),
+                1 if (not series_exempt and prev_block == it[2]["target"].removeprefix("ui.")) else 0,
+                -it[7] if ctx_active else 0.0,
+                pool_idx[it[2]["target"]],
+            ))
+            picks = cand_items[:top_k]
+        else:
+            picks = scored[:max(1, min(top_k, len(scored)))]
     else:
         picks = scored[:max(1, min(top_k, len(scored)))]
 
+    # Compute IIA-proof Nested Logit probabilities over top shortlist & M05 error-box dominance
+    shortlist_for_nest = [
+        {
+            "id": it[2].get("template_id") or it[2].get("ft_asset") or it[2]["target"],
+            "family": it[6]["family"],
+            "utility": it[7] + 0.15 * max(0.0, it[0]),
+        }
+        for it in picks
+    ]
+    nested_probs = compute_nested_family_probabilities(
+        shortlist_for_nest,
+        tau=float(scoring_model.get("family_nested_tau", 0.5)),
+        temperature=float(scoring_model.get("temperature", 1.0)),
+    )
+    eff_w_ref = picks[0][8]
+    u1 = picks[0][7] + 0.15 * max(0.0, picks[0][0])
+    u2 = (picks[1][7] + 0.15 * max(0.0, picks[1][0])) if len(picks) >= 2 else None
+    m05_dom = certify_m05_dominance(
+        u1, u2, eff_w_ref, feature_error_b=float(scoring_model.get("m05_feature_error_b", 0.04))
+    )
+
     def _format_pick(entry, include_skeleton: bool) -> dict:
-        fscore, raw_score, rule, mkw, rnote = entry
+        fscore, raw_score, rule, mkw, rnote, gate, profile, ctx_u, _ = entry
         clean = rule["target"].removeprefix("ui.")
         sem = BLOCK_SEMANTICS.get(clean, {})
+        item_key = rule.get("template_id") or rule.get("ft_asset") or rule["target"]
         out = {
             "target": rule["target"],
             "ft_asset": rule.get("ft_asset"),
             "family": rule["family"],
             "label": rule["label"],
             "score": round(fscore, 1),
+            "vsc_utility": round(ctx_u, 4),
+            "nested_probability": nested_probs["item_probabilities"].get(item_key),
+            "gate_status": gate["gate_status"],
             "matched_signals": mkw,
             "visual_encoding": rule["visual_encoding"],
             "elastic_variants": rule["variants"],
@@ -1225,6 +1355,10 @@ def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | 
             "pair_with": sem.get("pair_with", []),
             "anti_pattern": rule["anti_pattern"],
         }
+        if has_features and gate["warning_rules"]:
+            out["policy_warnings"] = gate["warning_rules"]
+        if has_features and gate["review_rules"]:
+            out["policy_reviews"] = gate["review_rules"]
         if rule.get("template_id"):
             out["template_id"] = rule["template_id"]
         if rnote:
@@ -1235,10 +1369,10 @@ def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | 
 
     primary = _format_pick(picks[0], include_skeleton=True)
     alternatives = [_format_pick(p, include_skeleton=False) for p in picks[1:]]
-    composition = _detect_composition(intent, scored)
+    composition = _detect_composition(intent, [(it[0], it[1], it[2], it[3], it[4]) for it in scored])
 
     deck_diversity = None
-    if used_clean:
+    if used_clean and not series_exempt:
         distinct = len(set(used_clean))
         if len(used_clean) >= 3 and distinct <= 2:
             deck_diversity = (
@@ -1254,7 +1388,7 @@ def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | 
             "1. 剥壳定逻辑：识别论据关系（定量对比 / 跨部流转 / 排期依赖 / 层级架构 / 因果闸门 / 空间隐喻）",
             "2. 拒绝阉割维数：先用参数化弹性变式（如 6×5 泳道、S 形 8 步、4×4 矩阵、纵横切换），超 9pt 极限再拆页或升 ui.custom_svg",
             "3. 多图组合不溢不挤：同页最多 1 主 + 1 辅，用 65:35 非对称 split（辅栏支持 stack 纵向叠加）与 focus_role='focal'/'context'",
-            "4. 文本四化与节奏：数字进图/进 sparkline、贴 74 枚语义图标、重点仅亮 1–2 处；相邻页不重复，单积木 ≤35%",
+            "4. 文本四化与节奏：数字进图/进 sparkline、贴 74 枚语义图标、重点仅亮 1–2 处；相邻页不重复（同构比较组豁免），单积木 ≤35%",
         ],
         "dimension_analysis": dim_info,
         "suggested_icons": suggested_icons,
@@ -1262,4 +1396,17 @@ def route_visual(intent: str, *, data_shape: str = "", used_blocks: list[str] | 
         "alternatives": alternatives,
         "composition_suggestion": composition,
         "deck_diversity_advice": deck_diversity,
+        "semantic_compiler": {
+            "version": "0.36.0",
+            "feasible_count": len(scored),
+            "blocked_candidates": blocked_candidates,
+            "not_assessable_summary": not_assessable_summary[:8],
+            "family_probabilities": nested_probs["family_probabilities"],
+            "audience_profile": aud_info,
+            "bd_context": bd_info,
+            "effective_context_vector": [round(v, 4) for v in eff_ctx],
+            "m05_dominance": m05_dom,
+            "series_consistency_exempt": series_exempt,
+            "comparison_group_id": eff_group,
+        },
     }

@@ -1,0 +1,3424 @@
+{
+  "schema": "htr.visual-asset-registry.v1",
+  "version": "0.36.0",
+  "status": "active_runtime_registry",
+  "extensibility_policy": "Dynamic introspection fallback synthesizes neutral contracts for any newly added runtime UI_BLOCKS or CHARTS not yet registered here.",
+  "tier_meaning": {
+    "1": "default discovery shortlist when admissible; not observed enterprise frequency",
+    "2": "specialist/task-specific",
+    "3": "explicit task justification and readability review required; not blanket ban"
+  },
+  "counts": {
+    "ui_block": 50,
+    "page_template": 19,
+    "ft_chart": 68
+  },
+  "chart_tier_counts": {
+    "1": 17,
+    "2": 27,
+    "3": 24
+  },
+  "capability_dimensions": [
+    "semantic_fit",
+    "scan_clarity",
+    "precision_lookup",
+    "compactness",
+    "decor_redundancy"
+  ],
+  "assets": [
+    {
+      "id": "ui.step_sequence",
+      "asset_type": "ui_block",
+      "relations": [
+        "sequence",
+        "ownership"
+      ],
+      "task": "trace_steps",
+      "tier": 1,
+      "when": "单主路径的动作与交付、每步责任；多人亦可",
+      "avoid": "不可把条件、并行、消息往返压成直链",
+      "alternatives": [
+        "process_flow",
+        "swimlane_flow",
+        "chevron_flow"
+      ],
+      "change": "解除单部门限制；责任底条成为正式映射",
+      "family": "process_interaction",
+      "capability_phi": [
+        0.92,
+        0.92,
+        0.68,
+        0.92,
+        0.05
+      ]
+    },
+    {
+      "id": "ui.process_flow",
+      "asset_type": "ui_block",
+      "relations": [
+        "condition",
+        "sequence",
+        "feedback"
+      ],
+      "task": "trace_branch",
+      "tier": 1,
+      "when": "活动先后、条件分支、回退或并发控制",
+      "avoid": "不得把未经证明的因果、消息返回或假设当控制流",
+      "alternatives": [
+        "step_sequence",
+        "triage_flow",
+        "sequence_diagram"
+      ],
+      "change": "支持明确 XOR/AND/OR 类型；简单链仅降优先",
+      "family": "process_interaction",
+      "capability_phi": [
+        0.88,
+        0.78,
+        0.76,
+        0.76,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.swimlane_flow",
+      "asset_type": "ui_block",
+      "relations": [
+        "ownership",
+        "sequence",
+        "handoff"
+      ],
+      "task": "locate_responsibility",
+      "tier": 1,
+      "when": "责任×阶段本身是查阅维度，或真实分工/返工/并发必须同屏看",
+      "avoid": "仅多人线性 SOP 且无责任阶段交叉查询，默认不推荐",
+      "alternatives": [
+        "step_sequence",
+        "process_flow",
+        "sequence_diagram"
+      ],
+      "change": "取消跨部门自动准入；启用稀疏诊断",
+      "family": "process_interaction",
+      "capability_phi": [
+        0.86,
+        0.62,
+        0.95,
+        0.52,
+        0.18
+      ]
+    },
+    {
+      "id": "ui.sequence_diagram",
+      "asset_type": "ui_block",
+      "relations": [
+        "message",
+        "temporal_order"
+      ],
+      "task": "trace_messages",
+      "tier": 2,
+      "when": "消息发送/接收、审批反馈、调用/回执顺序",
+      "avoid": "没有显式消息不能将每个活动伪装为消息；纵向次序不等于时长",
+      "alternatives": [
+        "process_flow",
+        "swimlane_flow"
+      ],
+      "change": "扩大业务审批词汇；明确返回≠异步",
+      "family": "process_interaction",
+      "capability_phi": [
+        0.9,
+        0.68,
+        0.94,
+        0.68,
+        0.08
+      ]
+    },
+    {
+      "id": "ui.triage_flow",
+      "asset_type": "ui_block",
+      "relations": [
+        "condition",
+        "classification"
+      ],
+      "task": "lookup_rule",
+      "tier": 1,
+      "when": "互斥且已核验的情形到处置/SLA/审批映射",
+      "avoid": "有重叠或优先顺序未知、复杂逐级条件，不画互斥平轨",
+      "alternatives": [
+        "decision_tree",
+        "process_flow",
+        "evidence_table"
+      ],
+      "change": "候选基线新增；核验穷尽/优先/默认分支",
+      "family": "causal_decision",
+      "capability_phi": [
+        0.94,
+        0.88,
+        0.78,
+        0.86,
+        0.05
+      ]
+    },
+    {
+      "id": "ui.fishbone_cause",
+      "asset_type": "ui_block",
+      "relations": [
+        "causal_hypothesis",
+        "hierarchy"
+      ],
+      "task": "diagnose_causes",
+      "tier": 2,
+      "when": "多类潜在/已证原因汇向同一结果；状态显式",
+      "avoid": "不能把头脑风暴当已证根因，不能表达行动序列",
+      "alternatives": [
+        "tree_diagram",
+        "fork_paths"
+      ],
+      "change": "增加证据状态与待证标识",
+      "family": "causal_decision",
+      "capability_phi": [
+        0.88,
+        0.74,
+        0.78,
+        0.72,
+        0.12
+      ]
+    },
+    {
+      "id": "ui.status_track",
+      "asset_type": "ui_block",
+      "relations": [
+        "classification",
+        "status"
+      ],
+      "task": "locate_exception",
+      "tier": 1,
+      "when": "离散状态、同一统计时点的项目盘面",
+      "avoid": "不能以完成数量证明进度或工期；无统一状态定义不得合计",
+      "alternatives": [
+        "gantt_roadmap",
+        "kpi_strip"
+      ],
+      "change": "状态字典、口径、as_of",
+      "family": "structural_utility",
+      "capability_phi": [
+        0.78,
+        0.78,
+        0.74,
+        0.78,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.interval_timeline",
+      "asset_type": "ui_block",
+      "relations": [
+        "temporal_order",
+        "time_point"
+      ],
+      "task": "read_milestones",
+      "tier": 1,
+      "when": "真实单点日期、间隔对判断有用",
+      "avoid": "无日期时不假造间距；不把单点画成持续条",
+      "alternatives": [
+        "step_sequence",
+        "gantt_roadmap"
+      ],
+      "change": "区分真实比例与仅顺序",
+      "family": "schedule_plan",
+      "capability_phi": [
+        0.88,
+        0.9,
+        0.72,
+        0.88,
+        0.06
+      ]
+    },
+    {
+      "id": "ui.gantt_roadmap",
+      "asset_type": "ui_block",
+      "relations": [
+        "time_interval",
+        "dependency"
+      ],
+      "task": "assess_schedule",
+      "tier": 1,
+      "when": "真实任务区间、基线/预测/依赖及延期",
+      "avoid": "只知道里程碑不造起止；箭头不证明关键路径",
+      "alternatives": [
+        "interval_timeline",
+        "workstream_roadmap",
+        "component.table.gantt"
+      ],
+      "change": "关键路径另行计算；分离预测与实际",
+      "family": "schedule_plan",
+      "capability_phi": [
+        0.92,
+        0.76,
+        0.92,
+        0.74,
+        0.08
+      ]
+    },
+    {
+      "id": "ui.workstream_roadmap",
+      "asset_type": "ui_block",
+      "relations": [
+        "time_bucket",
+        "parallel",
+        "dependency"
+      ],
+      "task": "plan_portfolio",
+      "tier": 1,
+      "when": "多条工作流×季度等粗粒度周期、闸门",
+      "avoid": "不得暗示未知日级起止和依赖",
+      "alternatives": [
+        "gantt_roadmap",
+        "interval_timeline"
+      ],
+      "change": "周期类型与日期精度",
+      "family": "schedule_plan",
+      "capability_phi": [
+        0.88,
+        0.82,
+        0.82,
+        0.8,
+        0.08
+      ]
+    },
+    {
+      "id": "ui.chevron_flow",
+      "asset_type": "ui_block",
+      "relations": [
+        "sequence",
+        "phase"
+      ],
+      "task": "understand_stages",
+      "tier": 1,
+      "when": "宏观有序阶段/生命周期、价值推进",
+      "avoid": "条件分支、精确时长、任意并列事项",
+      "alternatives": [
+        "step_sequence",
+        "porter_value_chain",
+        "process_flow"
+      ],
+      "change": "仅表达阶段非精确时间",
+      "family": "process_interaction",
+      "capability_phi": [
+        0.84,
+        0.88,
+        0.56,
+        0.86,
+        0.12
+      ]
+    },
+    {
+      "id": "ui.porter_value_chain",
+      "asset_type": "ui_block",
+      "relations": [
+        "sequence",
+        "support"
+      ],
+      "task": "locate_value_activity",
+      "tier": 2,
+      "when": "明确主活动链与横贯支撑活动的价值关系",
+      "avoid": "没有横贯支撑或只是系统技术层",
+      "alternatives": [
+        "chevron_flow",
+        "architecture_frame"
+      ],
+      "change": "支持映射需有来源",
+      "family": "process_interaction",
+      "capability_phi": [
+        0.86,
+        0.74,
+        0.78,
+        0.72,
+        0.14
+      ]
+    },
+    {
+      "id": "ui.composition_bar",
+      "asset_type": "ui_block",
+      "relations": [
+        "part_whole"
+      ],
+      "task": "read_share",
+      "tier": 1,
+      "when": "同口径互斥且穷尽构成，或有明确其他项",
+      "avoid": "重叠成员、异单位、无分母、净变动",
+      "alternatives": [
+        "chart.proportional-stacked-bar",
+        "budget_bridge",
+        "kpi_strip"
+      ],
+      "change": "统一构成不变量",
+      "family": "structural_utility",
+      "capability_phi": [
+        0.78,
+        0.78,
+        0.74,
+        0.78,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.house_pillars",
+      "asset_type": "ui_block",
+      "relations": [
+        "goal_realization",
+        "shared_foundation"
+      ],
+      "task": "understand_strategy",
+      "tier": 2,
+      "when": "同一个可核目标、每个支柱贡献及真实共同基础均存在",
+      "avoid": "仅有目标口号/并列抓手、技术分层、虚构共享地基",
+      "alternatives": [
+        "design.parallel/columns-3",
+        "architecture_frame",
+        "ui.capability_map(proposed)"
+      ],
+      "change": "从默认池移除；逐支柱关系核验",
+      "family": "structure_hierarchy",
+      "capability_phi": [
+        0.84,
+        0.8,
+        0.62,
+        0.78,
+        0.22
+      ]
+    },
+    {
+      "id": "ui.architecture_frame",
+      "asset_type": "ui_block",
+      "relations": [
+        "layer_dependency",
+        "containment"
+      ],
+      "task": "understand_layers",
+      "tier": 1,
+      "when": "明确同层域及跨层依赖，贯穿栏有跨层作用",
+      "avoid": "仅并列能力、双中台互联、组织层级不宜假装技术栈",
+      "alternatives": [
+        "entity_topology",
+        "input_platform_output",
+        "ui.capability_map(proposed)"
+      ],
+      "change": "边需类型化；支持/调用/数据不能同箭头",
+      "family": "structure_hierarchy",
+      "capability_phi": [
+        0.9,
+        0.76,
+        0.84,
+        0.74,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.org_chart",
+      "asset_type": "ui_block",
+      "relations": [
+        "authority",
+        "delegation"
+      ],
+      "task": "locate_authority",
+      "tier": 1,
+      "when": "真实汇报线、决策权、监督/顾问关系",
+      "avoid": "非正式协作不画实线管理关系；不能当指标树",
+      "alternatives": [
+        "tree_diagram",
+        "relationship_matrix"
+      ],
+      "change": "分实线管理、虚线监督、协作",
+      "family": "structure_hierarchy",
+      "capability_phi": [
+        0.9,
+        0.82,
+        0.86,
+        0.8,
+        0.08
+      ]
+    },
+    {
+      "id": "ui.hub_spoke",
+      "asset_type": "ui_block",
+      "relations": [
+        "hub_service",
+        "interaction"
+      ],
+      "task": "understand_shared_hub",
+      "tier": 2,
+      "when": "单共享核与多个端点的真实服务/交换关系",
+      "avoid": "外围互联是关键、多中心、阶段序列",
+      "alternatives": [
+        "entity_topology",
+        "input_platform_output"
+      ],
+      "change": "中心不是仅视觉焦点",
+      "family": "structure_hierarchy",
+      "capability_phi": [
+        0.82,
+        0.82,
+        0.6,
+        0.78,
+        0.18
+      ]
+    },
+    {
+      "id": "ui.input_platform_output",
+      "asset_type": "ui_block",
+      "relations": [
+        "transformation",
+        "flow"
+      ],
+      "task": "understand_transform",
+      "tier": 1,
+      "when": "真实输入、转换模块、输出的有向链",
+      "avoid": "并列域没有输入输出；需要详细分支/消息时",
+      "alternatives": [
+        "process_flow",
+        "sequence_diagram",
+        "architecture_frame"
+      ],
+      "change": "显式接口与转换责任",
+      "family": "structural_utility",
+      "capability_phi": [
+        0.78,
+        0.78,
+        0.74,
+        0.78,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.entity_topology",
+      "asset_type": "ui_block",
+      "relations": [
+        "interaction",
+        "containment",
+        "dependency"
+      ],
+      "task": "trace_integration",
+      "tier": 1,
+      "when": "实体边界、具体关联或接口网络，可含嵌套",
+      "avoid": "无依据的连线，定量流向或所有对偶精确查找",
+      "alternatives": [
+        "hub_spoke",
+        "relationship_matrix",
+        "chart.network"
+      ],
+      "change": "强制边语义/状态；多域端口布局",
+      "family": "structure_hierarchy",
+      "capability_phi": [
+        0.9,
+        0.74,
+        0.88,
+        0.72,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.tree_diagram",
+      "asset_type": "ui_block",
+      "relations": [
+        "hierarchy",
+        "decomposition"
+      ],
+      "task": "decompose",
+      "tier": 1,
+      "when": "父子层级或定量可核拆解",
+      "avoid": "不自动宣称 MECE/可加总；分支不是判断或汇报线",
+      "alternatives": [
+        "decision_tree",
+        "org_chart",
+        "mind_map"
+      ],
+      "change": "按 contains/decomposes 分类，和校验可加性",
+      "family": "structure_hierarchy",
+      "capability_phi": [
+        0.88,
+        0.8,
+        0.82,
+        0.78,
+        0.08
+      ]
+    },
+    {
+      "id": "ui.decision_tree",
+      "asset_type": "ui_block",
+      "relations": [
+        "condition",
+        "sequence"
+      ],
+      "task": "evaluate_gate",
+      "tier": 2,
+      "when": "有序条件判断路径，节点决策、叶结果",
+      "avoid": "并发、回环、多平行情形无顺序",
+      "alternatives": [
+        "triage_flow",
+        "process_flow",
+        "tree_diagram"
+      ],
+      "change": "检查分支完备/排他/未知，不设伪概率",
+      "family": "causal_decision",
+      "capability_phi": [
+        0.9,
+        0.78,
+        0.84,
+        0.76,
+        0.08
+      ]
+    },
+    {
+      "id": "ui.pyramid_tiers",
+      "asset_type": "ui_block",
+      "relations": [
+        "ordinal",
+        "hierarchy",
+        "support"
+      ],
+      "task": "read_levels",
+      "tier": 2,
+      "when": "明确等级/优先层/依赖支撑，层序方向说明",
+      "avoid": "层宽不能被理解为数量；无等级的并列",
+      "alternatives": [
+        "funnel_flow",
+        "tree_diagram",
+        "design.parallel/grid-4"
+      ],
+      "change": "明确不按面积定量",
+      "family": "structure_hierarchy",
+      "capability_phi": [
+        0.82,
+        0.86,
+        0.56,
+        0.82,
+        0.18
+      ]
+    },
+    {
+      "id": "ui.onion_layers",
+      "asset_type": "ui_block",
+      "relations": [
+        "nested_sets",
+        "defense_depth"
+      ],
+      "task": "understand_nested_scope",
+      "tier": 2,
+      "when": "集合真包含或明确内外防御边界",
+      "avoid": "不包含的能力拼成圈、同心表示优先但无依据",
+      "alternatives": [
+        "venn_overlap",
+        "architecture_frame"
+      ],
+      "change": "圈面积不自动代表量；防御层不是市场子集",
+      "family": "structure_hierarchy",
+      "capability_phi": [
+        0.84,
+        0.84,
+        0.58,
+        0.8,
+        0.16
+      ]
+    },
+    {
+      "id": "ui.mind_map",
+      "asset_type": "ui_block",
+      "relations": [
+        "association",
+        "classification"
+      ],
+      "task": "explore_topics",
+      "tier": 2,
+      "when": "发散、无固定时序的主题关联",
+      "avoid": "流程、权责、因果、严格加总",
+      "alternatives": [
+        "tree_diagram",
+        "step_sequence"
+      ],
+      "change": "默认头脑风暴，不冒充正式 MECE",
+      "family": "structure_hierarchy",
+      "capability_phi": [
+        0.8,
+        0.76,
+        0.58,
+        0.7,
+        0.2
+      ]
+    },
+    {
+      "id": "ui.fork_paths",
+      "asset_type": "ui_block",
+      "relations": [
+        "counterfactual",
+        "condition",
+        "causal_hypothesis"
+      ],
+      "task": "compare_consequences",
+      "tier": 1,
+      "when": "同一基线/症结下相互区分的行动路径与后果",
+      "avoid": "不把并发执行画为互斥；未知后果标未知",
+      "alternatives": [
+        "as_is_to_be",
+        "process_flow"
+      ],
+      "change": "明确 BAU/假设/条件/反证",
+      "family": "causal_decision",
+      "capability_phi": [
+        0.86,
+        0.84,
+        0.7,
+        0.82,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.cycle_loop",
+      "asset_type": "ui_block",
+      "relations": [
+        "feedback",
+        "sequence"
+      ],
+      "task": "explain_feedback",
+      "tier": 2,
+      "when": "有证据的重复/反馈更新机制",
+      "avoid": "一次性流程；闭环箭头无证据",
+      "alternatives": [
+        "step_sequence",
+        "process_flow"
+      ],
+      "change": "反馈边要求来源，正反馈需证机制",
+      "family": "causal_decision",
+      "capability_phi": [
+        0.84,
+        0.82,
+        0.6,
+        0.8,
+        0.16
+      ]
+    },
+    {
+      "id": "ui.quadrant_matrix",
+      "asset_type": "ui_block",
+      "relations": [
+        "continuous_xy",
+        "comparison"
+      ],
+      "task": "locate_tradeoff",
+      "tier": 2,
+      "when": "两个已定义连续或可解释定量轴、明确切分阈值",
+      "avoid": "仅有定性判断不编坐标、面积无量不扩泡",
+      "alternatives": [
+        "value_matrix",
+        "decision_matrix",
+        "chart.scatterplot"
+      ],
+      "change": "保留原单位；0-100 转换有依据",
+      "family": "comparison_matrix",
+      "capability_phi": [
+        0.88,
+        0.86,
+        0.74,
+        0.84,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.value_matrix",
+      "asset_type": "ui_block",
+      "relations": [
+        "cross_classification",
+        "ordinal",
+        "strategic_game"
+      ],
+      "task": "classify_cell",
+      "tier": 2,
+      "when": "行列为两独立语义轴，格为交集类别/风险/收益",
+      "avoid": "不能把选项×多准则冒充二维空间；无收益不叫博弈",
+      "alternatives": [
+        "quadrant_matrix",
+        "dimension_compare",
+        "decision_matrix"
+      ],
+      "change": "声明轴域、格语义；博弈需双方收益",
+      "family": "comparison_matrix",
+      "capability_phi": [
+        0.86,
+        0.76,
+        0.88,
+        0.78,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.funnel_flow",
+      "asset_type": "ui_block",
+      "relations": [
+        "subset_sequence",
+        "part_whole"
+      ],
+      "task": "locate_attrition",
+      "tier": 1,
+      "when": "同队列嵌套阶段、计数非增、时间窗同一",
+      "avoid": "独立阶段流量、扩容/补录、不同 cohort",
+      "alternatives": [
+        "chart.bar",
+        "composition_bar",
+        "chart.sankey"
+      ],
+      "change": "队列一致性+非增；不单凭单调",
+      "family": "conversion_funnel",
+      "capability_phi": [
+        0.86,
+        0.88,
+        0.72,
+        0.84,
+        0.12
+      ]
+    },
+    {
+      "id": "ui.venn_overlap",
+      "asset_type": "ui_block",
+      "relations": [
+        "set_overlap"
+      ],
+      "task": "explain_overlap",
+      "tier": 2,
+      "when": "定性2-3集合及真实重叠关系",
+      "avoid": "无交集证据或量化面积承诺不实",
+      "alternatives": [
+        "onion_layers",
+        "chart.venn"
+      ],
+      "change": "定性面积不代表计数",
+      "family": "structural_utility",
+      "capability_phi": [
+        0.78,
+        0.78,
+        0.74,
+        0.78,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.bridge_gap",
+      "asset_type": "ui_block",
+      "relations": [
+        "gap",
+        "intervention"
+      ],
+      "task": "explain_gap",
+      "tier": 1,
+      "when": "现状与明确目标间差距及对策杠杆",
+      "avoid": "无目标；假设测算未标；金额加总桥",
+      "alternatives": [
+        "as_is_to_be",
+        "budget_bridge"
+      ],
+      "change": "不自动声称杠杆兑现",
+      "family": "comparison_matrix",
+      "capability_phi": [
+        0.86,
+        0.88,
+        0.72,
+        0.84,
+        0.08
+      ]
+    },
+    {
+      "id": "ui.as_is_to_be",
+      "asset_type": "ui_block",
+      "relations": [
+        "counterfactual",
+        "intervention",
+        "gap"
+      ],
+      "task": "compare_consequences",
+      "tier": 1,
+      "when": "现状、干预、成立条件、反方证据和目标测算",
+      "avoid": "未来状态冒充已实现，虚构数值/对照",
+      "alternatives": [
+        "bridge_gap",
+        "design.comparison/pairs-3"
+      ],
+      "change": "引用条件与反证、状态分离",
+      "family": "comparison_matrix",
+      "capability_phi": [
+        0.86,
+        0.88,
+        0.74,
+        0.84,
+        0.08
+      ]
+    },
+    {
+      "id": "ui.decision_ask",
+      "asset_type": "ui_block",
+      "relations": [
+        "decision",
+        "priority",
+        "action"
+      ],
+      "task": "decide",
+      "tier": 1,
+      "when": "实际有权听众需明确拍板/协调；条件及不决后果有据",
+      "avoid": "纯同步，不虚构决策权/后果；等权表摊平主要事项",
+      "alternatives": [
+        "design.ending/actions",
+        "decision_matrix"
+      ],
+      "change": "支持决策权、未决前提、P0主次",
+      "family": "decision_action",
+      "capability_phi": [
+        0.92,
+        0.9,
+        0.84,
+        0.86,
+        0.06
+      ]
+    },
+    {
+      "id": "ui.dimension_compare",
+      "asset_type": "ui_block",
+      "relations": [
+        "comparison",
+        "multi_attribute"
+      ],
+      "task": "compare_options",
+      "tier": 1,
+      "when": "同类对象×同一可比准则，每格同语义",
+      "avoid": "IF-THEN分流、复合行、没有评分尺的5点评分",
+      "alternatives": [
+        "decision_matrix",
+        "triage_flow",
+        "evidence_table"
+      ],
+      "change": "声明准则单位/量尺；拒绝伪分数",
+      "family": "comparison_matrix",
+      "capability_phi": [
+        0.88,
+        0.78,
+        0.9,
+        0.76,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.relationship_matrix",
+      "asset_type": "ui_block",
+      "relations": [
+        "binary_relation",
+        "ownership"
+      ],
+      "task": "lookup_pair",
+      "tier": 1,
+      "when": "实体×实体的连接，或任务×角色的RACI",
+      "avoid": "混轴；空白未知误作无关系；对角仅同域自关系",
+      "alternatives": [
+        "entity_topology",
+        "dimension_compare"
+      ],
+      "change": "允许矩形二部关系；非方阵禁自动灰对角",
+      "family": "comparison_matrix",
+      "capability_phi": [
+        0.9,
+        0.66,
+        0.96,
+        0.74,
+        0.08
+      ]
+    },
+    {
+      "id": "ui.form_template",
+      "asset_type": "ui_block",
+      "relations": [
+        "artifact",
+        "field_structure"
+      ],
+      "task": "execute_form",
+      "tier": 1,
+      "when": "真实可填报/签核单据，逐字段保真",
+      "avoid": "制度正文换壳、虚构审批字段",
+      "alternatives": [
+        "evidence_table",
+        "stage_table_with_rules"
+      ],
+      "change": "保留原样豁免与来源",
+      "family": "verbatim_artifact",
+      "capability_phi": [
+        0.98,
+        0.8,
+        0.98,
+        0.86,
+        0.02
+      ]
+    },
+    {
+      "id": "ui.budget_bridge",
+      "asset_type": "ui_block",
+      "relations": [
+        "additive_change",
+        "gap"
+      ],
+      "task": "reconcile_change",
+      "tier": 1,
+      "when": "期初+有符号贡献=期末，同口径与残差可追溯",
+      "avoid": "不加总的因素、单期构成、把代数贡献称为因果",
+      "alternatives": [
+        "chart.waterfall",
+        "composition_bar"
+      ],
+      "change": "对账容差由单位精度决定",
+      "family": "financial_value",
+      "capability_phi": [
+        0.92,
+        0.84,
+        0.9,
+        0.82,
+        0.06
+      ]
+    },
+    {
+      "id": "ui.evidence_table",
+      "asset_type": "ui_block",
+      "relations": [
+        "lookup",
+        "record"
+      ],
+      "task": "lookup_exact",
+      "tier": 1,
+      "when": "精确明细、交叉核对、对账、属性表",
+      "avoid": "要解释关系却只留表；但查阅型表不应强制配图",
+      "alternatives": [
+        "chart.bar",
+        "decision_matrix",
+        "component.table"
+      ],
+      "change": "按听众任务，而非禁表",
+      "family": "comparison_matrix",
+      "capability_phi": [
+        0.84,
+        0.6,
+        0.96,
+        0.72,
+        0.06
+      ]
+    },
+    {
+      "id": "ui.decision_matrix",
+      "asset_type": "ui_block",
+      "relations": [
+        "multi_criteria",
+        "veto",
+        "comparison"
+      ],
+      "task": "decide",
+      "tier": 1,
+      "when": "方案×准则，阈值/否决/权重和证据显式",
+      "avoid": "未授权权重、用平均分抵消红线、条件处置表",
+      "alternatives": [
+        "dimension_compare",
+        "value_matrix",
+        "triage_flow"
+      ],
+      "change": "非补偿硬门槛；敏感性分析",
+      "family": "comparison_matrix",
+      "capability_phi": [
+        0.82,
+        0.76,
+        0.82,
+        0.76,
+        0.12
+      ]
+    },
+    {
+      "id": "ui.risk_mitigation_rows",
+      "asset_type": "ui_block",
+      "relations": [
+        "risk_response",
+        "action"
+      ],
+      "task": "act_on_risk",
+      "tier": 1,
+      "when": "每项真实风险、影响、措施、责任绑定",
+      "avoid": "将假设风险称事实、充当根因论证",
+      "alternatives": [
+        "fork_paths",
+        "decision_ask"
+      ],
+      "change": "触发条件和残余风险可追溯",
+      "family": "structural_utility",
+      "capability_phi": [
+        0.78,
+        0.78,
+        0.74,
+        0.78,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.stage_table_with_rules",
+      "asset_type": "ui_block",
+      "relations": [
+        "phase",
+        "acceptance",
+        "lookup"
+      ],
+      "task": "execute_checklist",
+      "tier": 1,
+      "when": "阶段交付与刚性验收规则并置",
+      "avoid": "需要真实时距/依赖，不宜以行号代时间",
+      "alternatives": [
+        "gantt_roadmap",
+        "component.table.gantt"
+      ],
+      "change": "规则和记录分开",
+      "family": "structural_utility",
+      "capability_phi": [
+        0.78,
+        0.78,
+        0.74,
+        0.78,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.slide_header",
+      "asset_type": "ui_block",
+      "relations": [
+        "message"
+      ],
+      "task": "orient",
+      "tier": 1,
+      "when": "页主题、判断与适用口径",
+      "avoid": "未证主张写成事实",
+      "alternatives": [
+        "none"
+      ],
+      "change": "骨架，退出主图候选",
+      "family": "process_interaction",
+      "capability_phi": [
+        0.82,
+        0.78,
+        0.74,
+        0.76,
+        0.12
+      ]
+    },
+    {
+      "id": "ui.source_footer",
+      "asset_type": "ui_block",
+      "relations": [
+        "provenance"
+      ],
+      "task": "verify_source",
+      "tier": 1,
+      "when": "来源、统计口径、版本",
+      "avoid": "隐藏可改变决策的限制",
+      "alternatives": [
+        "none"
+      ],
+      "change": "骨架，退出主图候选",
+      "family": "structural_utility",
+      "capability_phi": [
+        0.78,
+        0.78,
+        0.74,
+        0.78,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.callout_banner",
+      "asset_type": "ui_block",
+      "relations": [
+        "emphasis",
+        "qualification"
+      ],
+      "task": "highlight_condition",
+      "tier": 1,
+      "when": "单一重要约束或动作",
+      "avoid": "堆叠替代论证",
+      "alternatives": [
+        "none"
+      ],
+      "change": "标注，不计独立图拓扑",
+      "family": "structural_utility",
+      "capability_phi": [
+        0.78,
+        0.78,
+        0.74,
+        0.78,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.badge_row",
+      "asset_type": "ui_block",
+      "relations": [
+        "parallel",
+        "metadata"
+      ],
+      "task": "orient",
+      "tier": 1,
+      "when": "并列范围/要件标签",
+      "avoid": "暗示顺序/因果",
+      "alternatives": [
+        "step_sequence"
+      ],
+      "change": "标注，不计独立图拓扑",
+      "family": "structural_utility",
+      "capability_phi": [
+        0.78,
+        0.78,
+        0.74,
+        0.78,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.kpi_strip",
+      "asset_type": "ui_block",
+      "relations": [
+        "snapshot",
+        "comparison"
+      ],
+      "task": "read_snapshot",
+      "tier": 1,
+      "when": "少量独立指标或明确单项状态与目标",
+      "avoid": "不同口径聚合；真正趋势/排名却只有卡片",
+      "alternatives": [
+        "chart.bullet",
+        "composition_bar",
+        "chart.line"
+      ],
+      "change": "目标基准+as_of；sparkline有数据",
+      "family": "kpi_metric",
+      "capability_phi": [
+        0.88,
+        0.95,
+        0.8,
+        0.94,
+        0.04
+      ]
+    },
+    {
+      "id": "ui.annotated_figure",
+      "asset_type": "ui_block",
+      "relations": [
+        "evidence",
+        "annotation"
+      ],
+      "task": "inspect_evidence",
+      "tier": 1,
+      "when": "原图/截图/图表与可追溯批注",
+      "avoid": "两独立论点；批注与对象脱离",
+      "alternatives": [
+        "split+stack"
+      ],
+      "change": "配对锚点与对象ID",
+      "family": "structural_utility",
+      "capability_phi": [
+        0.78,
+        0.78,
+        0.74,
+        0.78,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.ft_chart",
+      "asset_type": "ui_block",
+      "relations": [
+        "numeric_encoding"
+      ],
+      "task": "explain_pattern",
+      "tier": 1,
+      "when": "按 chart.* 专项准入后路由",
+      "avoid": "直接以桥接积木ID当具体图型",
+      "alternatives": [
+        "chart.*"
+      ],
+      "change": "转发入口，不参加资产竞争",
+      "family": "structural_utility",
+      "capability_phi": [
+        0.78,
+        0.78,
+        0.74,
+        0.78,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.template_design",
+      "asset_type": "ui_block",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "compose_page",
+      "tier": 1,
+      "when": "依据语义媒体选择后匹配版式",
+      "avoid": "用版式代替语义决策",
+      "alternatives": [
+        "design.*"
+      ],
+      "change": "转发入口，不参加资产竞争",
+      "family": "structural_utility",
+      "capability_phi": [
+        0.78,
+        0.78,
+        0.74,
+        0.78,
+        0.1
+      ]
+    },
+    {
+      "id": "ui.custom_svg",
+      "asset_type": "ui_block",
+      "relations": [
+        "custom",
+        "spatial"
+      ],
+      "task": "express_uncovered_relation",
+      "tier": 2,
+      "when": "合法标准积木不能保真或任务需原创，提供对象/关系映射",
+      "avoid": "绕过数据、字体、来源或审计规则",
+      "alternatives": [
+        "existing eligible assets"
+      ],
+      "change": "开放创作通道，不作为失败静默兜底",
+      "family": "bespoke_spatial",
+      "capability_phi": [
+        0.86,
+        0.84,
+        0.8,
+        0.82,
+        0.08
+      ]
+    },
+    {
+      "id": "design.cover/split",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "orient",
+      "tier": null,
+      "when": "封面有正式主题与身份",
+      "avoid": "不要表达核心因果",
+      "alternatives": [],
+      "change": "保留",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.cover/arrow",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "orient",
+      "tier": null,
+      "when": "变革主题的封面；箭头为装饰且不暗示未证变化",
+      "avoid": "无方向意图时优先普通封面",
+      "alternatives": [],
+      "change": "保留",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.toc/grid6",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "navigate",
+      "tier": null,
+      "when": "5–6章、确有导航需要",
+      "avoid": "短稿不凑目录",
+      "alternatives": [],
+      "change": "保留",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.toc/list4",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "navigate",
+      "tier": null,
+      "when": "3–4章、确有导航需要",
+      "avoid": "不为模板容量拆章节",
+      "alternatives": [],
+      "change": "保留",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.chapter/number",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "navigate",
+      "tier": null,
+      "when": "章节分隔确有切换价值",
+      "avoid": "短稿冗余",
+      "alternatives": [],
+      "change": "保留",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.chapter/band",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "navigate",
+      "tier": null,
+      "when": "正文/Backup边界",
+      "avoid": "不能代替正文结论",
+      "alternatives": [],
+      "change": "保留",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.kpi/strip-4",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "read_snapshot",
+      "tier": null,
+      "when": "固定4项同语义快照及判断",
+      "avoid": "需要复杂比较或变量数量变化",
+      "alternatives": [],
+      "change": "保留旧ID，作为kpi_strip的外观预设",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.kpi/cards-3",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "read_snapshot",
+      "tier": null,
+      "when": "固定3项快照",
+      "avoid": "与独立并列动作混淆",
+      "alternatives": [],
+      "change": "保留旧ID，作为kpi_strip的外观预设",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.parallel/columns-2",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "read_parallel",
+      "tier": null,
+      "when": "2项真正并列，可同级阅读",
+      "avoid": "无同级关系或主辅双图",
+      "alternatives": [],
+      "change": "保留，作为组合预设",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.parallel/columns-3",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "read_parallel",
+      "tier": null,
+      "when": "3项真正并列",
+      "avoid": "不要补屋顶或地基",
+      "alternatives": [],
+      "change": "保留，作为组合预设",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.parallel/rows-3",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "read_parallel",
+      "tier": null,
+      "when": "3项独立且解释较多，适合横向阅读",
+      "avoid": "非并列或强因果",
+      "alternatives": [],
+      "change": "保留，作为组合预设",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.parallel/grid-4",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "read_parallel",
+      "tier": null,
+      "when": "4项等价并列",
+      "avoid": "不是连续坐标/二维交叉格",
+      "alternatives": [],
+      "change": "保留，作为组合预设",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.comparison/pairs-2",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "compare_options",
+      "tier": null,
+      "when": "2对象2同行单一维度的快比",
+      "avoid": "复杂准则与条件分流",
+      "alternatives": [],
+      "change": "保留为dimension_compare的简版/投影",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.comparison/pairs-3",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "compare_options",
+      "tier": null,
+      "when": "2对象3同行可比维度",
+      "avoid": "伪造同轴与同基准",
+      "alternatives": [],
+      "change": "保留为dimension_compare的简版/投影",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.matrix/grid-4x3",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "lookup_exact",
+      "tier": null,
+      "when": "固定正交行列查阅",
+      "avoid": "不要用来画条件处置链",
+      "alternatives": [],
+      "change": "保留为表格/矩阵外观预设",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.image/hero-right",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "inspect_evidence",
+      "tier": null,
+      "when": "一张原图与证据标注",
+      "avoid": "截图装饰替代实际证据",
+      "alternatives": [],
+      "change": "保留",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.image/gallery-3",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "compare_visual_samples",
+      "tier": null,
+      "when": "三个同口径实物样本，必要标签",
+      "avoid": "无比较标准、不同尺度暗示差异",
+      "alternatives": [],
+      "change": "保留",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.ending/thanks",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "close",
+      "tier": null,
+      "when": "正式封底",
+      "avoid": "替代未完成的决策收口",
+      "alternatives": [],
+      "change": "保留",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "design.ending/actions",
+      "asset_type": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "execute_checklist",
+      "tier": null,
+      "when": "已确认行动人、时点、交付",
+      "avoid": "未拍板事项伪装为承诺",
+      "alternatives": [],
+      "change": "保留；未决用decision_ask",
+      "family": "page_template",
+      "capability_phi": [
+        0.8,
+        0.82,
+        0.7,
+        0.8,
+        0.12
+      ]
+    },
+    {
+      "id": "chart.diverging-bar",
+      "asset_type": "ft_chart",
+      "relations": [
+        "deviation"
+      ],
+      "task": "compare_delta",
+      "tier": 1,
+      "when": "带符号偏差，相对同一零/目标基线",
+      "avoid": "混基准或把正负当好坏",
+      "alternatives": [
+        "bar",
+        "bullet"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.diverging-stacked-bar",
+      "asset_type": "ft_chart",
+      "relations": [
+        "deviation",
+        "composition"
+      ],
+      "task": "compare_sentiment",
+      "tier": 2,
+      "when": "有序正中负类别，中心与分母一致",
+      "avoid": "不对称类别或负数表示数量本身",
+      "alternatives": [
+        "proportional-stacked-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.spine",
+      "asset_type": "ft_chart",
+      "relations": [
+        "composition",
+        "contrast"
+      ],
+      "task": "compare_two_parts",
+      "tier": 2,
+      "when": "同分母的两对立部分或两个方向份额",
+      "avoid": "两边并非相斥或需三类以上",
+      "alternatives": [
+        "paired-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.surplus-deficit-filled-line",
+      "asset_type": "ft_chart",
+      "relations": [
+        "deviation",
+        "time_series"
+      ],
+      "task": "compare_gap_over_time",
+      "tier": 2,
+      "when": "同单位同时间对齐的两序列或基线，着色差额",
+      "avoid": "异单位、错期、交叉未处理",
+      "alternatives": [
+        "line",
+        "diverging-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.scatterplot",
+      "asset_type": "ft_chart",
+      "relations": [
+        "association"
+      ],
+      "task": "inspect_association",
+      "tier": 1,
+      "when": "成对数值观测、同粒度，展示关联/离群",
+      "avoid": "从相关或OLS直接推出因果",
+      "alternatives": [
+        "xy-heatmap"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.column-line",
+      "asset_type": "ft_chart",
+      "relations": [
+        "time_series",
+        "association"
+      ],
+      "task": "compare_magnitude_rate",
+      "tier": 3,
+      "when": "量与率有清楚关系且双轴单位显著",
+      "avoid": "通过任意缩放制造相关；可用分面时优先分面",
+      "alternatives": [
+        "small_multiples(proposed)",
+        "line"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.connected-scatterplot",
+      "asset_type": "ft_chart",
+      "relations": [
+        "association",
+        "temporal_order"
+      ],
+      "task": "trace_trajectory",
+      "tier": 2,
+      "when": "同一对象成对变量按真实时间排序",
+      "avoid": "无时间或顺序不确定、线暗示插值",
+      "alternatives": [
+        "scatterplot",
+        "line"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.bubble",
+      "asset_type": "ft_chart",
+      "relations": [
+        "association",
+        "magnitude"
+      ],
+      "task": "inspect_three_variables",
+      "tier": 3,
+      "when": "第三个非负量映射面积，读者只需大致量级",
+      "avoid": "半径线性映射、精确排序/重叠严重",
+      "alternatives": [
+        "scatterplot+table"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.xy-heatmap",
+      "asset_type": "ft_chart",
+      "relations": [
+        "cross_classification",
+        "association"
+      ],
+      "task": "locate_hotspots",
+      "tier": 1,
+      "when": "两个类型稳定轴，每格同指标和色标",
+      "avoid": "缺值=零、细微精确差异用颜色",
+      "alternatives": [
+        "evidence_table",
+        "scatterplot"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.ordered-bar",
+      "asset_type": "ft_chart",
+      "relations": [
+        "ranking"
+      ],
+      "task": "rank",
+      "tier": 1,
+      "when": "单指标横向排序，长标签",
+      "avoid": "混单位/排序破坏天然顺序",
+      "alternatives": [
+        "bar",
+        "ordered-column"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.ordered-column",
+      "asset_type": "ft_chart",
+      "relations": [
+        "ranking"
+      ],
+      "task": "rank",
+      "tier": 2,
+      "when": "短标签、少类横向排列的排名",
+      "avoid": "长标签密集；时间轴不排序",
+      "alternatives": [
+        "ordered-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.ordered-proportional-symbol",
+      "asset_type": "ft_chart",
+      "relations": [
+        "ranking",
+        "magnitude"
+      ],
+      "task": "rank_approximate",
+      "tier": 3,
+      "when": "量级跨度大，面积编码且精读不重要",
+      "avoid": "以圆直径编码、接近量值精排",
+      "alternatives": [
+        "ordered-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.dot-strip-plot",
+      "asset_type": "ft_chart",
+      "relations": [
+        "distribution",
+        "ranking"
+      ],
+      "task": "inspect_individuals",
+      "tier": 2,
+      "when": "小中样本个体点、分组离散分布",
+      "avoid": "点重叠掩盖频数、只拿均值冒充分布",
+      "alternatives": [
+        "beeswarm",
+        "boxplot"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.slope",
+      "asset_type": "ft_chart",
+      "relations": [
+        "paired_change",
+        "ranking"
+      ],
+      "task": "compare_endpoints",
+      "tier": 1,
+      "when": "同对象2期或少数离散点，比较方向与相对位置",
+      "avoid": "中间路径重要却只截两端、线重叠难读",
+      "alternatives": [
+        "paired-bar",
+        "line",
+        "dot-plot"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.lollipop",
+      "asset_type": "ft_chart",
+      "relations": [
+        "ranking",
+        "magnitude"
+      ],
+      "task": "rank",
+      "tier": 2,
+      "when": "单指标精简排行，位置可读",
+      "avoid": "用装饰圆面积表达另一量或堆叠",
+      "alternatives": [
+        "ordered-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.bump",
+      "asset_type": "ft_chart",
+      "relations": [
+        "ranking",
+        "time_series"
+      ],
+      "task": "rank_change",
+      "tier": 2,
+      "when": "跨期相同对象的名次、并列处理明确",
+      "avoid": "把名次当金额或忽略样本变化",
+      "alternatives": [
+        "line",
+        "slope"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.histogram",
+      "asset_type": "ft_chart",
+      "relations": [
+        "distribution"
+      ],
+      "task": "inspect_distribution",
+      "tier": 1,
+      "when": "原始连续数值分箱，揭示偏态/峰",
+      "avoid": "分类柱图误当直方，变宽箱用频数高度",
+      "alternatives": [
+        "boxplot",
+        "beeswarm"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.dot-plot",
+      "asset_type": "ft_chart",
+      "relations": [
+        "range",
+        "paired_change"
+      ],
+      "task": "compare_range",
+      "tier": 1,
+      "when": "同尺度端点/范围，明确低高或前后身份",
+      "avoid": "min/max冒充置信区间；无配对冒充变化",
+      "alternatives": [
+        "paired-bar",
+        "slope"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.barcode-plot",
+      "asset_type": "ft_chart",
+      "relations": [
+        "distribution"
+      ],
+      "task": "inspect_individuals",
+      "tier": 3,
+      "when": "个体位置、稀疏且离群点有任务价值",
+      "avoid": "大量重叠无法读频数",
+      "alternatives": [
+        "histogram",
+        "beeswarm"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.boxplot",
+      "asset_type": "ft_chart",
+      "relations": [
+        "distribution"
+      ],
+      "task": "compare_distribution",
+      "tier": 1,
+      "when": "多个可比组的中位数、四分位与离群；说明须定义",
+      "avoid": "样本不足、箱须冒充置信区间",
+      "alternatives": [
+        "beeswarm",
+        "histogram"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.violin-plot",
+      "asset_type": "ft_chart",
+      "relations": [
+        "distribution"
+      ],
+      "task": "compare_density",
+      "tier": 3,
+      "when": "足够数据、核密度带宽已记录，关心多峰",
+      "avoid": "小样本密度幻觉、无读图能力",
+      "alternatives": [
+        "boxplot",
+        "beeswarm"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.population-pyramid",
+      "asset_type": "ft_chart",
+      "relations": [
+        "distribution",
+        "contrast"
+      ],
+      "task": "compare_two_distributions",
+      "tier": 2,
+      "when": "两组共享分箱与尺度的镜像人口/结构分布",
+      "avoid": "独立尺度/类别非对应",
+      "alternatives": [
+        "paired-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.cumulative-curve",
+      "asset_type": "ft_chart",
+      "relations": [
+        "distribution"
+      ],
+      "task": "read_threshold",
+      "tier": 2,
+      "when": "阈值以下累计比例/频数，关心分位与SLA",
+      "avoid": "累计比例当单点概率",
+      "alternatives": [
+        "histogram",
+        "boxplot"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.frequency-polygons",
+      "asset_type": "ft_chart",
+      "relations": [
+        "distribution"
+      ],
+      "task": "compare_density",
+      "tier": 2,
+      "when": "同箱边界多组频数或归一密度对照",
+      "avoid": "不同分箱/总体，混频数与密度",
+      "alternatives": [
+        "histogram",
+        "boxplot"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.beeswarm",
+      "asset_type": "ft_chart",
+      "relations": [
+        "distribution"
+      ],
+      "task": "inspect_individuals",
+      "tier": 2,
+      "when": "显示个体，避免重叠，横向抖动无额外量义",
+      "avoid": "样本过多/抖动被当第二变量",
+      "alternatives": [
+        "boxplot",
+        "histogram"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.line",
+      "asset_type": "ft_chart",
+      "relations": [
+        "time_series"
+      ],
+      "task": "explain_trend",
+      "tier": 1,
+      "when": "时间或有序连续轴，同指标粒度，处理缺测",
+      "avoid": "只有1点；两点声称持续趋势；伪插值",
+      "alternatives": [
+        "slope",
+        "column"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.column",
+      "asset_type": "ft_chart",
+      "relations": [
+        "magnitude",
+        "time_series"
+      ],
+      "task": "compare_values",
+      "tier": 1,
+      "when": "少量类别或离散期间，零基线",
+      "avoid": "类别过密、截断柱基、无可比单位",
+      "alternatives": [
+        "bar",
+        "line"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.area",
+      "asset_type": "ft_chart",
+      "relations": [
+        "time_series",
+        "magnitude"
+      ],
+      "task": "explain_total",
+      "tier": 2,
+      "when": "非负总量随时间变化，面积基线有意义",
+      "avoid": "需精确比较多组/负值、累计与时点混用",
+      "alternatives": [
+        "line",
+        "stacked-column-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.candlestick",
+      "asset_type": "ft_chart",
+      "relations": [
+        "range",
+        "time_series"
+      ],
+      "task": "inspect_ohlc",
+      "tier": 3,
+      "when": "明确开/高/低/收或同义区间，顺序有效",
+      "avoid": "普通上下限伪装K线",
+      "alternatives": [
+        "dot-plot",
+        "fan-chart"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.fan-chart",
+      "asset_type": "ft_chart",
+      "relations": [
+        "uncertainty",
+        "time_series"
+      ],
+      "task": "read_forecast_uncertainty",
+      "tier": 2,
+      "when": "真实多分位/预测区间，期间与概率含义显式",
+      "avoid": "把情景随意涂成概率，区间交叉",
+      "alternatives": [
+        "line",
+        "scenario table"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.calendar-heatmap",
+      "asset_type": "ft_chart",
+      "relations": [
+        "time_series",
+        "periodicity"
+      ],
+      "task": "locate_calendar_pattern",
+      "tier": 2,
+      "when": "真实日历日与周期性任务",
+      "avoid": "缺失日涂零；精读数值",
+      "alternatives": [
+        "line",
+        "evidence_table"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.priestley-timeline",
+      "asset_type": "ft_chart",
+      "relations": [
+        "time_interval"
+      ],
+      "task": "compare_duration",
+      "tier": 2,
+      "when": "真实区间，强调重叠与跨度而非工程依赖",
+      "avoid": "虚构起止或关键路径",
+      "alternatives": [
+        "gantt_roadmap",
+        "component.table.gantt"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.circle-timeline",
+      "asset_type": "ft_chart",
+      "relations": [
+        "time_point",
+        "magnitude"
+      ],
+      "task": "locate_events",
+      "tier": 3,
+      "when": "离散事件日期与非负规模，面积可解",
+      "avoid": "只有日期，无规模；遮挡或精读",
+      "alternatives": [
+        "interval_timeline",
+        "column"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.vertical-timeline",
+      "asset_type": "ft_chart",
+      "relations": [
+        "time_interval"
+      ],
+      "task": "compare_duration",
+      "tier": 2,
+      "when": "附件合同的纵向区间表示，真实起止（具体字段核代码）",
+      "avoid": "单点日期强填时长或数值",
+      "alternatives": [
+        "interval_timeline",
+        "priestley-timeline"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.seismogram",
+      "asset_type": "ft_chart",
+      "relations": [
+        "time_series",
+        "magnitude"
+      ],
+      "task": "locate_pulses",
+      "tier": 3,
+      "when": "真实脉冲幅度与时间，零基线",
+      "avoid": "用振幅暗示无据波动",
+      "alternatives": [
+        "column",
+        "line"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.streamgraph",
+      "asset_type": "ft_chart",
+      "relations": [
+        "composition",
+        "time_series"
+      ],
+      "task": "see_composition_pattern",
+      "tier": 3,
+      "when": "多类别非负时间构成的总体形态、无需精确差额",
+      "avoid": "基线移动导致误读、领导要精确对比",
+      "alternatives": [
+        "stacked-column-bar",
+        "small_multiples(proposed)"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.bar",
+      "asset_type": "ft_chart",
+      "relations": [
+        "magnitude"
+      ],
+      "task": "compare_values",
+      "tier": 1,
+      "when": "类别数值大小，长标签与共同零基线",
+      "avoid": "混单位，截断长度，时序乱序",
+      "alternatives": [
+        "column",
+        "ordered-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.paired-column",
+      "asset_type": "ft_chart",
+      "relations": [
+        "comparison",
+        "paired_change"
+      ],
+      "task": "compare_values",
+      "tier": 1,
+      "when": "同类别少系列同单位并排，短标签",
+      "avoid": "系列密集、不可比口径",
+      "alternatives": [
+        "paired-bar",
+        "small_multiples(proposed)"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.paired-bar",
+      "asset_type": "ft_chart",
+      "relations": [
+        "comparison",
+        "paired_change"
+      ],
+      "task": "compare_values",
+      "tier": 1,
+      "when": "同类对象/基线多系列，长标签",
+      "avoid": "强行并排不同单位或不配对",
+      "alternatives": [
+        "paired-column",
+        "dot-plot"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.marimekko",
+      "asset_type": "ft_chart",
+      "relations": [
+        "joint_distribution",
+        "part_whole"
+      ],
+      "task": "read_joint_share",
+      "tier": 3,
+      "when": "同总体二维交叉计数，面积与宽度编码真实",
+      "avoid": "单维构成、两轴分母无关、精确读数",
+      "alternatives": [
+        "proportional-stacked-bar",
+        "xy-heatmap"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.proportional-symbol",
+      "asset_type": "ft_chart",
+      "relations": [
+        "magnitude"
+      ],
+      "task": "compare_approximate",
+      "tier": 3,
+      "when": "同口径非负量、面积粗比较",
+      "avoid": "半径线性、细差精排",
+      "alternatives": [
+        "bar",
+        "ordered-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.isotype",
+      "asset_type": "ft_chart",
+      "relations": [
+        "magnitude"
+      ],
+      "task": "read_count",
+      "tier": 2,
+      "when": "简单整数/比例图标，同单位、余数表达一致",
+      "avoid": "图标尺度误导，图标人物被误作实际人数",
+      "alternatives": [
+        "bar",
+        "gridplot"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.radar",
+      "asset_type": "ft_chart",
+      "relations": [
+        "multi_attribute"
+      ],
+      "task": "inspect_profile",
+      "tier": 3,
+      "when": "有一致归一尺、同方向，探索轮廓且对象少",
+      "avoid": "轴单位混合、任意轴序造成面积优劣",
+      "alternatives": [
+        "bullet",
+        "dimension_compare",
+        "small_multiples(proposed)"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.parallel-coordinates",
+      "asset_type": "ft_chart",
+      "relations": [
+        "multi_attribute"
+      ],
+      "task": "inspect_profile",
+      "tier": 3,
+      "when": "多变量探索、量尺和归一化明确",
+      "avoid": "精确排行、轴序误导/遮线",
+      "alternatives": [
+        "xy-heatmap",
+        "dimension_compare"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.bullet",
+      "asset_type": "ft_chart",
+      "relations": [
+        "target_gap"
+      ],
+      "task": "assess_target",
+      "tier": 1,
+      "when": "实际/目标/明确阈值，共尺度",
+      "avoid": "凭空目标或好坏区间",
+      "alternatives": [
+        "diverging-bar",
+        "kpi_strip"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.grouped-symbol",
+      "asset_type": "ft_chart",
+      "relations": [
+        "magnitude",
+        "classification"
+      ],
+      "task": "read_count",
+      "tier": 3,
+      "when": "少量离散单位图标计数、组别明确",
+      "avoid": "重复符号负担，量级不可数",
+      "alternatives": [
+        "bar",
+        "isotype"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.stacked-column-bar",
+      "asset_type": "ft_chart",
+      "relations": [
+        "part_whole",
+        "magnitude"
+      ],
+      "task": "read_composition",
+      "tier": 1,
+      "when": "互斥同口径构成与总量、多期/组",
+      "avoid": "负项混堆/非加总，精细跨组子项比较困难",
+      "alternatives": [
+        "proportional-stacked-bar",
+        "paired-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.proportional-stacked-bar",
+      "asset_type": "ft_chart",
+      "relations": [
+        "part_whole",
+        "comparison"
+      ],
+      "task": "compare_share",
+      "tier": 1,
+      "when": "各组共同定义的100%分母，份额对比",
+      "avoid": "掩盖总量差异，未知/重复分类",
+      "alternatives": [
+        "stacked-column-bar",
+        "composition_bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.pie",
+      "asset_type": "ft_chart",
+      "relations": [
+        "part_whole"
+      ],
+      "task": "read_rough_share",
+      "tier": 3,
+      "when": "单期互斥穷尽少量类别，关心大致主份额",
+      "avoid": "多类别近值、负数、两期比较",
+      "alternatives": [
+        "composition_bar",
+        "ordered-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.doughnut",
+      "asset_type": "ft_chart",
+      "relations": [
+        "part_whole"
+      ],
+      "task": "read_rough_share",
+      "tier": 3,
+      "when": "同 pie，中心读数与分母一致",
+      "avoid": "多环错分母，中心数字替代证据",
+      "alternatives": [
+        "composition_bar",
+        "progress-ring"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.treemap",
+      "asset_type": "ft_chart",
+      "relations": [
+        "hierarchy",
+        "part_whole"
+      ],
+      "task": "locate_largest_part",
+      "tier": 2,
+      "when": "非负层级可加总面积，粗比较多类别",
+      "avoid": "小面积精确差、层级重复计数",
+      "alternatives": [
+        "ordered-bar",
+        "tree_diagram"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.sunburst",
+      "asset_type": "ft_chart",
+      "relations": [
+        "hierarchy",
+        "part_whole"
+      ],
+      "task": "read_hierarchy_share",
+      "tier": 3,
+      "when": "明确多层可加总结构、熟悉读者",
+      "avoid": "深层小扇区、跨环精确比较",
+      "alternatives": [
+        "treemap",
+        "tree_diagram"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.voronoi",
+      "asset_type": "ft_chart",
+      "relations": [
+        "partition",
+        "spatial"
+      ],
+      "task": "inspect_regions",
+      "tier": 3,
+      "when": "真实空间种子/定义的Voronoi分区，或实现确有面积合同",
+      "avoid": "将任意区域面积当份额；没有种子/权重定义",
+      "alternatives": [
+        "treemap",
+        "map-heatmap"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.arc",
+      "asset_type": "ft_chart",
+      "relations": [
+        "part_whole"
+      ],
+      "task": "read_seats",
+      "tier": 3,
+      "when": "席位/阈值语境、总量和顺序明确",
+      "avoid": "普通份额用半圆而无议席含义",
+      "alternatives": [
+        "composition_bar",
+        "bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.gridplot",
+      "asset_type": "ft_chart",
+      "relations": [
+        "part_whole"
+      ],
+      "task": "read_rough_share",
+      "tier": 2,
+      "when": "共同分母、固定格代表份额与舍入声明",
+      "avoid": "多分母/高精度误读",
+      "alternatives": [
+        "composition_bar",
+        "pie"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.venn",
+      "asset_type": "ft_chart",
+      "relations": [
+        "set_overlap"
+      ],
+      "task": "read_set_counts",
+      "tier": 2,
+      "when": "真实集合交叠计数，交集一致性核验",
+      "avoid": "未证明图面面积成比例，不声称比例；缺集合计数",
+      "alternatives": [
+        "venn_overlap",
+        "evidence_table"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.waterfall",
+      "asset_type": "ft_chart",
+      "relations": [
+        "additive_change",
+        "deviation"
+      ],
+      "task": "reconcile_change",
+      "tier": 1,
+      "when": "同口径起终点与有符号可加贡献",
+      "avoid": "贡献不守恒、顺序被错误理解为因果",
+      "alternatives": [
+        "budget_bridge",
+        "diverging-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.88,
+        0.88,
+        0.86,
+        0.84,
+        0.06
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.choropleth",
+      "asset_type": "ft_chart",
+      "relations": [
+        "geographic_rate"
+      ],
+      "task": "locate_spatial_pattern",
+      "tier": 2,
+      "when": "区域标准化率/密度、地理分布对判断重要",
+      "avoid": "直接按绝对总量填色、面积偏置",
+      "alternatives": [
+        "map-proportional-symbol",
+        "ordered-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.map-proportional-symbol",
+      "asset_type": "ft_chart",
+      "relations": [
+        "geographic_magnitude"
+      ],
+      "task": "locate_spatial_pattern",
+      "tier": 2,
+      "when": "真实地理点/区域锚及非负绝对量，面积编码",
+      "avoid": "精确区域排行或点重叠",
+      "alternatives": [
+        "ordered-bar",
+        "choropleth"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.flow-map",
+      "asset_type": "ft_chart",
+      "relations": [
+        "spatial_flow"
+      ],
+      "task": "trace_geographic_flow",
+      "tier": 2,
+      "when": "起终地理位置与有据方向，若宽度编码需权重",
+      "avoid": "位置不重要、无真实流量",
+      "alternatives": [
+        "sankey",
+        "entity_topology"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.contour-map",
+      "asset_type": "ft_chart",
+      "relations": [
+        "spatial_field"
+      ],
+      "task": "inspect_field",
+      "tier": 3,
+      "when": "有空间连续场测量与插值方法",
+      "avoid": "稀疏类别点插值出不存在的连续面",
+      "alternatives": [
+        "map-heatmap",
+        "scatterplot"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.equalised-cartogram",
+      "asset_type": "ft_chart",
+      "relations": [
+        "geographic_rate"
+      ],
+      "task": "compare_regions",
+      "tier": 3,
+      "when": "等面积地区单元，读者熟悉空间近似",
+      "avoid": "需要真实地图边界/距离",
+      "alternatives": [
+        "choropleth",
+        "ordered-bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.scaled-cartogram",
+      "asset_type": "ft_chart",
+      "relations": [
+        "geographic_magnitude"
+      ],
+      "task": "compare_regions",
+      "tier": 3,
+      "when": "区域面积编码且变形明示",
+      "avoid": "用户依赖真实地理距离或精确量",
+      "alternatives": [
+        "map-proportional-symbol",
+        "bar"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.dot-density",
+      "asset_type": "ft_chart",
+      "relations": [
+        "spatial_distribution"
+      ],
+      "task": "inspect_spatial_density",
+      "tier": 3,
+      "when": "已定义每点代表量、位置是实测或标明模拟",
+      "avoid": "随机点暗示个体真实位置",
+      "alternatives": [
+        "choropleth",
+        "map-heatmap"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.map-heatmap",
+      "asset_type": "ft_chart",
+      "relations": [
+        "spatial_field"
+      ],
+      "task": "locate_hotspots",
+      "tier": 2,
+      "when": "空间网格或定义的密度/强度，尺度明确",
+      "avoid": "插值/带宽不明，缺值涂零",
+      "alternatives": [
+        "xy-heatmap",
+        "choropleth"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.sankey",
+      "asset_type": "ft_chart",
+      "relations": [
+        "weighted_flow"
+      ],
+      "task": "trace_flow",
+      "tier": 2,
+      "when": "定量流量、同单位，节点守恒或显式外源/损耗",
+      "avoid": "仅定性流程、口径混合、无权重",
+      "alternatives": [
+        "process_flow",
+        "chart.waterfall"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.chord",
+      "asset_type": "ft_chart",
+      "relations": [
+        "weighted_relation"
+      ],
+      "task": "inspect_pair_flows",
+      "tier": 3,
+      "when": "成对可计量关系、多对多且读者需要整体结构",
+      "avoid": "密边难比、把双向边当互斥流、无权重",
+      "alternatives": [
+        "relationship_matrix",
+        "chart.sankey"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.74,
+        0.56,
+        0.7,
+        0.62,
+        0.34
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "chart.network",
+      "asset_type": "ft_chart",
+      "relations": [
+        "weighted_relation",
+        "interaction"
+      ],
+      "task": "trace_network",
+      "tier": 2,
+      "when": "节点边关系明确，权重有据才映射大小",
+      "avoid": "布局位置暗示不存在距离/因果，关系过密",
+      "alternatives": [
+        "entity_topology",
+        "relationship_matrix"
+      ],
+      "change": "保留渲染能力；按任务及数据合同准入，Tier仅为默认检索顺序",
+      "family": "ft_chart",
+      "capability_phi": [
+        0.82,
+        0.74,
+        0.82,
+        0.74,
+        0.14
+      ],
+      "ibcs_capable": true
+    }
+  ]
+}

@@ -1,0 +1,1464 @@
+{
+  "schema": "htr.visual-policy.v1",
+  "version": "0.36.0",
+  "status": "active_runtime_policy",
+  "evaluation": "Kleene three-valued T/F/U; require: false blocks formal selection/approval, unknown => not_assessable; warn_when/review_when: true triggers, unknown => unassessed; no automatic fact inference. Missing inputs and JSON null -> U. Type mismatches => U. Rules apply only when target scope explicitly applies; adapter must compute applicability and not silently omit applicable rules. For generic @page rules, known not-applicable claim can be encoded via explicit true satisfied-or-not-applicable flag after verified classification. Values must carry source/derivation in real adapter; prototype only accepts declared features.",
+  "scoring_model": {
+    "schema": "htr.vsc-scoring-model.v1",
+    "calibration_source": "docs/research/20261209-math-vsc-ple/solve_and_validate_htr_models.py",
+    "capability_dimensions": [
+      "semantic_fit",
+      "scan_clarity",
+      "precision_lookup",
+      "compactness",
+      "decor_redundancy"
+    ],
+    "context_dimensions": [
+      "time_pressure",
+      "audit_precision",
+      "risk_governance"
+    ],
+    "theta0": [
+      1.8739,
+      0.8574,
+      0.8703,
+      0.7058,
+      -1.1109
+    ],
+    "W_context": [
+      [
+        0.0988,
+        0.2473,
+        -0.3427,
+        0.4242,
+        -0.105
+      ],
+      [
+        -0.0405,
+        -0.4651,
+        0.6839,
+        -0.1542,
+        -0.0651
+      ],
+      [
+        0.2516,
+        0.0622,
+        0.0906,
+        -0.0163,
+        -0.1849
+      ]
+    ],
+    "family_nested_tau": 0.5,
+    "temperature": 1.0,
+    "warn_penalty": 0.45,
+    "m05_feature_error_b": 0.04,
+    "series_consistency_bonus": 0.15,
+    "audience_presets": {
+      "neutral": {
+        "time_pressure": 0.0,
+        "audit_precision": 0.0,
+        "risk_governance": 0.0
+      },
+      "executive_c_suite": {
+        "time_pressure": 0.9,
+        "audit_precision": -0.7,
+        "risk_governance": 0.45
+      },
+      "it_finance_reviewer": {
+        "time_pressure": -0.35,
+        "audit_precision": 0.9,
+        "risk_governance": 0.85
+      },
+      "technical_peer": {
+        "time_pressure": -0.2,
+        "audit_precision": 0.65,
+        "risk_governance": 0.3
+      },
+      "cross_functional_alignment": {
+        "time_pressure": 0.35,
+        "audit_precision": 0.2,
+        "risk_governance": 0.55
+      }
+    },
+    "extended_dimension_projection": {
+      "tabular_affinity": [
+        0.0,
+        0.65,
+        0.15
+      ],
+      "abstraction_preference": [
+        0.45,
+        -0.55,
+        0.0
+      ],
+      "narrative_skepticism": [
+        -0.15,
+        0.45,
+        0.6
+      ]
+    }
+  },
+  "rules": [
+    {
+      "id": "FLOW-01",
+      "targets": [
+        "ui.swimlane_flow"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "ge",
+            "field": "role_count",
+            "value": 2
+          },
+          {
+            "op": "ge",
+            "field": "stage_count",
+            "value": 2
+          },
+          {
+            "op": "eq",
+            "field": "lane_axis_typed",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "activity_assignment_verified",
+            "value": true
+          }
+        ]
+      },
+      "reason": "泳道需真实职责轴×阶段轴及活动归属。",
+      "alternatives": [
+        "ui.step_sequence",
+        "ui.process_flow"
+      ],
+      "evidence": "semantic",
+      "provenance": "BPMN + HTR contract"
+    },
+    {
+      "id": "FLOW-02",
+      "targets": [
+        "ui.swimlane_flow"
+      ],
+      "kind": "warn_when",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "strict_chain",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "lane_query_required",
+            "value": false
+          },
+          {
+            "op": "eq",
+            "field": "nested_lanes_material",
+            "value": false
+          },
+          {
+            "op": "eq",
+            "field": "concurrent_stage_count",
+            "value": 0
+          },
+          {
+            "op": "eq",
+            "field": "return_edge_count",
+            "value": 0
+          },
+          {
+            "op": "lt",
+            "field": "lane_occupancy",
+            "value": 0.35
+          }
+        ]
+      },
+      "reason": "稀疏线性楼梯且无责任交叉查询；责任底条可能足够。",
+      "alternatives": [
+        "ui.step_sequence"
+      ],
+      "evidence": "computed_graph+semantic",
+      "provenance": "HTR initial heuristic; 0.35 requires calibration"
+    },
+    {
+      "id": "FLOW-03",
+      "targets": [
+        "ui.step_sequence",
+        "ui.chevron_flow"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "material_control_flow_preserved",
+        "value": true
+      },
+      "reason": "关键分支、并发、回返不能在顺序压缩中消失。",
+      "alternatives": [
+        "ui.process_flow",
+        "ui.swimlane_flow"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "FLOW-04",
+      "targets": [
+        "ui.sequence_diagram"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "message_endpoints_verified",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "message_order_verified",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "message_type_verified",
+            "value": true
+          }
+        ]
+      },
+      "reason": "消息端点、顺序及消息类型有据；未知类型不伪造。",
+      "alternatives": [
+        "ui.process_flow",
+        "ui.swimlane_flow"
+      ],
+      "evidence": "semantic",
+      "provenance": "UML concepts + HTR contract"
+    },
+    {
+      "id": "FLOW-05",
+      "targets": [
+        "ui.triage_flow"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "rule_mapping_verified",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "rule_conflicts_resolved",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "rule_coverage_disclosed",
+            "value": true
+          }
+        ]
+      },
+      "reason": "条件/处置/收口映射真实，互斥或优先策略明确，覆盖/缺省状态可见。",
+      "alternatives": [
+        "ui.decision_tree",
+        "ui.process_flow",
+        "ui.evidence_table"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "FLOW-06",
+      "targets": [
+        "ui.process_flow"
+      ],
+      "kind": "warn_when",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "strict_chain",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "control_flow_is_primary",
+            "value": false
+          }
+        ]
+      },
+      "reason": "仅单链且无控制流分析任务；步序图可能更直接。",
+      "alternatives": [
+        "ui.step_sequence"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "FLOW-07",
+      "targets": [
+        "ui.decision_tree"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "ordered_decisions_verified",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "material_control_flow_preserved",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "decision_leaves_defined",
+            "value": true
+          }
+        ]
+      },
+      "reason": "逐级条件与叶结果明确且不丢关键分支。",
+      "alternatives": [
+        "ui.triage_flow",
+        "ui.process_flow"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "FLOW-08",
+      "targets": [
+        "ui.cycle_loop"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "feedback_verified_or_labeled_hypothesis",
+        "value": true
+      },
+      "reason": "回到前序/下一轮的真实反馈或显式假说必不可少；一次性过程不闭环。",
+      "alternatives": [
+        "ui.step_sequence",
+        "ui.process_flow"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "FLOW-09",
+      "targets": [
+        "ui.mind_map"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "no_required_order_or_control_flow",
+        "value": true
+      },
+      "reason": "发散图不表达必需顺序/控制流。",
+      "alternatives": [
+        "ui.step_sequence",
+        "ui.process_flow",
+        "ui.tree_diagram"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "ARCH-01",
+      "targets": [
+        "ui.house_pillars"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "goal_grounded",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "pillar_goal_links_grounded",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "shared_foundation_grounded",
+            "value": true
+          }
+        ]
+      },
+      "reason": "目标、所有支柱贡献及真实共同基础均有依据；不能用泛化口号补全。",
+      "alternatives": [
+        "design.parallel/columns-3",
+        "ui.architecture_frame"
+      ],
+      "evidence": "semantic",
+      "provenance": "Gentner + HTR semantic contract"
+    },
+    {
+      "id": "ARCH-02",
+      "targets": [
+        "ui.house_pillars"
+      ],
+      "kind": "review_when",
+      "predicate": {
+        "op": "eq",
+        "field": "generic_shell_terms_present",
+        "value": true
+      },
+      "reason": "空泛屋顶/地基词只触发人工核证，不因词语直接判错。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "ARCH-03",
+      "targets": [
+        "ui.architecture_frame"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "layer_semantics_grounded",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "material_dependency_types_preserved",
+            "value": true
+          }
+        ]
+      },
+      "reason": "同一抽象层及必要依赖类型真实。",
+      "alternatives": [
+        "ui.entity_topology",
+        "ui.input_platform_output"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "ARCH-04",
+      "targets": [
+        "ui.hub_spoke"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "shared_center_grounded",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "material_peripheral_links_absent_or_preserved",
+            "value": true
+          }
+        ]
+      },
+      "reason": "中心服务与端点真实；不能抹去关键外围互联。",
+      "alternatives": [
+        "ui.entity_topology"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "ARCH-05",
+      "targets": [
+        "ui.org_chart"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "authority_edges_grounded",
+        "value": true
+      },
+      "reason": "实线汇报与监督权限不能从一般协作推断。",
+      "alternatives": [
+        "ui.tree_diagram",
+        "ui.relationship_matrix"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "ARCH-06",
+      "targets": [
+        "ui.onion_layers"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "nested_scope_or_defense_layers_grounded",
+        "value": true
+      },
+      "reason": "真实包含或纵深防御的层次；独立交叠改集合图。",
+      "alternatives": [
+        "ui.venn_overlap",
+        "ui.architecture_frame"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "ARCH-07",
+      "targets": [
+        "ui.porter_value_chain"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "ordered_primary_activities_grounded",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "crosscutting_support_grounded",
+            "value": true
+          }
+        ]
+      },
+      "reason": "波特视图需要主活动与支撑活动。",
+      "alternatives": [
+        "ui.chevron_flow"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "MATRIX-01",
+      "targets": [
+        "ui.dimension_compare",
+        "ui.decision_matrix",
+        "ui.value_matrix",
+        "ui.relationship_matrix",
+        "design.matrix/grid-4x3"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "axes_typed",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "cell_intersection_semantics_valid",
+            "value": true
+          }
+        ]
+      },
+      "reason": "同轴同质、格即交汇；每行比较口径一致。",
+      "alternatives": [
+        "ui.evidence_table",
+        "ui.triage_flow"
+      ],
+      "evidence": "schema+semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "MATRIX-02",
+      "targets": [
+        "ui.dimension_compare"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "comparable_objects_by_criterion",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "not_condition_action_routing",
+            "value": true
+          }
+        ]
+      },
+      "reason": "同类对象×同一准则，不是IF-THEN-审批的规则链。",
+      "alternatives": [
+        "ui.triage_flow",
+        "ui.decision_matrix"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "MATRIX-03",
+      "targets": [
+        "ui.dimension_compare",
+        "ui.decision_matrix"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "score_scale_grounded_or_not_used",
+        "value": true
+      },
+      "reason": "使用评分则量尺/证据必须真实；未知不得默认中间分。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "MATRIX-04",
+      "targets": [
+        "ui.decision_matrix"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "veto_constraints_respected",
+        "value": true
+      },
+      "reason": "否决项不能被加权总分补偿。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "ELECTRE inspiration + HTR"
+    },
+    {
+      "id": "MATRIX-05",
+      "targets": [
+        "ui.quadrant_matrix"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "continuous_coordinates_grounded",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "thresholds_grounded",
+            "value": true
+          }
+        ]
+      },
+      "reason": "连续坐标及切分规则必须真实；定性等级改离散矩阵。",
+      "alternatives": [
+        "ui.value_matrix"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "MATRIX-06",
+      "targets": [
+        "ui.relationship_matrix"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "diagonal_semantics_valid_or_not_used",
+        "value": true
+      },
+      "reason": "对角特殊处理仅对真实同域自关系适用。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-01",
+      "targets": [
+        "ui.funnel_flow"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "cohort_comparable",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "nested_subset_verified",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "nonnegative_counts",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "counts_nonincreasing",
+            "value": true
+          }
+        ]
+      },
+      "reason": "同队列嵌套且非增计数；非增本身不证明嵌套。",
+      "alternatives": [
+        "chart.bar",
+        "chart.sankey"
+      ],
+      "evidence": "computed_values+semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-02",
+      "targets": [
+        "ui.composition_bar",
+        "chart.pie",
+        "chart.doughnut",
+        "chart.proportional-stacked-bar",
+        "chart.stacked-column-bar",
+        "chart.gridplot"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "parts_nonnegative",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "parts_disjoint",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "denominator_grounded",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "parts_reconcile",
+            "value": true
+          }
+        ]
+      },
+      "reason": "构成真实互斥、同分母、数值可对账；其他项显式登记。",
+      "alternatives": [
+        "chart.bar",
+        "ui.kpi_strip"
+      ],
+      "evidence": "computed_values+semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-03",
+      "targets": [
+        "chart.pie",
+        "chart.doughnut"
+      ],
+      "kind": "warn_when",
+      "predicate": {
+        "op": "gt",
+        "field": "category_count",
+        "value": 5
+      },
+      "reason": "多类别圆形份额精读风险；>5为初始启发而非标准。",
+      "alternatives": [
+        "chart.ordered-bar",
+        "ui.composition_bar"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR initial heuristic; 5 requires calibration"
+    },
+    {
+      "id": "DATA-04",
+      "targets": [
+        "chart.marimekko"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "joint_distribution_verified",
+        "value": true
+      },
+      "reason": "面积×宽度须对应真实二维联合构成。",
+      "alternatives": [
+        "ui.composition_bar",
+        "chart.xy-heatmap"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-05",
+      "targets": [
+        "ui.budget_bridge",
+        "chart.waterfall"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "same_unit_scope",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "additive_bridge_reconciles",
+            "value": true
+          }
+        ]
+      },
+      "reason": "期初+贡献=期末；不能把不加总因子当金额归因。",
+      "alternatives": [
+        "chart.diverging-bar",
+        "ui.composition_bar"
+      ],
+      "evidence": "computed_values+semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-06",
+      "targets": [
+        "chart.line"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "ge",
+            "field": "time_observation_count",
+            "value": 2
+          },
+          {
+            "op": "eq",
+            "field": "time_axis_semantics_valid",
+            "value": true
+          }
+        ]
+      },
+      "reason": "至少两个真实观测才可形成线；真实时间尺度或明确离散顺序。",
+      "alternatives": [
+        "ui.kpi_strip",
+        "chart.column"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-07",
+      "targets": [
+        "@page"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "any",
+        "args": [
+          {
+            "op": "eq",
+            "field": "claims_sustained_trend",
+            "value": false
+          },
+          {
+            "op": "all",
+            "args": [
+              {
+                "op": "ge",
+                "field": "time_observation_count",
+                "value": 3
+              },
+              {
+                "op": "eq",
+                "field": "sustained_trend_evidence_sufficient",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "reason": "两点不能证明持续趋势；三点以上仍须核充分性。",
+      "alternatives": [
+        "chart.slope"
+      ],
+      "evidence": "computed_values+semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-08",
+      "targets": [
+        "ui.gantt_roadmap",
+        "component.table.gantt",
+        "chart.priestley-timeline",
+        "chart.vertical-timeline"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "material_intervals_grounded",
+        "value": true
+      },
+      "reason": "持续条须由真实起止或有据区间给出；仅单点日期改里程碑。",
+      "alternatives": [
+        "ui.interval_timeline"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-09",
+      "targets": [
+        "chart.bar",
+        "chart.column",
+        "chart.ordered-bar",
+        "chart.ordered-column",
+        "chart.paired-bar",
+        "chart.paired-column"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "bar_zero_baseline",
+        "value": true
+      },
+      "reason": "条/柱长度需共同零基线。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "Graphical perception + FT guidance"
+    },
+    {
+      "id": "DATA-10",
+      "targets": [
+        "chart.scatterplot",
+        "chart.bubble",
+        "chart.connected-scatterplot",
+        "chart.column-line"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "association_not_overclaimed_as_causality",
+        "value": true
+      },
+      "reason": "关联/先后不证明因果；若有独立因果证据需另行绑定。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-11",
+      "targets": [
+        "chart.sankey"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "flow_weight_units_comparable",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "flow_conservation_or_external_flows_verified",
+            "value": true
+          }
+        ]
+      },
+      "reason": "流量边权及单位真实，源汇/损耗明示并守恒。",
+      "alternatives": [
+        "ui.process_flow",
+        "ui.entity_topology"
+      ],
+      "evidence": "computed_values+semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-12",
+      "targets": [
+        "chart.histogram"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "bin_width_and_frequency_encoding_valid",
+        "value": true
+      },
+      "reason": "连续数值分箱；变宽箱频率密度正确。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-13",
+      "targets": [
+        "chart.boxplot",
+        "chart.violin-plot",
+        "chart.histogram",
+        "chart.beeswarm"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "sample_or_valid_summary_grounded",
+        "value": true
+      },
+      "reason": "原始样本或合法统计摘要必须可追溯；不能从均值捏造分布。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-14",
+      "targets": [
+        "chart.bubble",
+        "chart.proportional-symbol",
+        "chart.ordered-proportional-symbol",
+        "chart.map-proportional-symbol",
+        "chart.circle-timeline"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "area_encoding_valid",
+        "value": true
+      },
+      "reason": "面积编码必须按面积而非直径表示量。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-15",
+      "targets": [
+        "chart.choropleth"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "region_standardized_measure",
+        "value": true
+      },
+      "reason": "地区填色需有适用的标准化测量，不默认绝对总量。",
+      "alternatives": [
+        "chart.map-proportional-symbol",
+        "chart.ordered-bar"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-16",
+      "targets": [
+        "chart.radar"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "normalized_scale_grounded",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "axis_direction_defined",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "no_unjustified_area_ranking",
+            "value": true
+          }
+        ]
+      },
+      "reason": "雷达量尺与方向统一；面积不作综合优劣。",
+      "alternatives": [
+        "ui.dimension_compare",
+        "chart.bullet"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-17",
+      "targets": [
+        "chart.column-line"
+      ],
+      "kind": "review_when",
+      "predicate": {
+        "op": "eq",
+        "field": "dual_axis_used",
+        "value": true
+      },
+      "reason": "需明确双单位及比例尺，验证非虚假相关，优先比较共享或分离视图。",
+      "alternatives": [
+        "chart.line"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-18",
+      "targets": [
+        "chart.fan-chart"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "forecast_interval_meaning_grounded",
+        "value": true
+      },
+      "reason": "真实预测区间及含义明确，不把方案情景变成概率。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-19",
+      "targets": [
+        "@page"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "missing_values_not_zero_imputed_without_basis",
+        "value": true
+      },
+      "reason": "未知与零不得混同。",
+      "alternatives": [],
+      "evidence": "data+render",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-20",
+      "targets": [
+        "@page"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "scenario_statuses_preserved",
+        "value": true
+      },
+      "reason": "计划、实际、预测、假设与批准状态不可互换。",
+      "alternatives": [],
+      "evidence": "semantic+render",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-21",
+      "targets": [
+        "@page"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "relative_deltas_valid_or_omitted",
+        "value": true
+      },
+      "reason": "零分母或不可解释基准不得报告相对增幅。",
+      "alternatives": [],
+      "evidence": "computed_values",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-22",
+      "targets": [
+        "@page"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "material_qualifications_visible",
+        "value": true
+      },
+      "reason": "关键限制须在实际使用场景可见，不能藏脚注或Backup。",
+      "alternatives": [],
+      "evidence": "semantic+render",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DATA-23",
+      "targets": [
+        "ui.as_is_to_be",
+        "ui.fork_paths"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "counterfactual_status_preserved",
+        "value": true
+      },
+      "reason": "干预/BAU与后果身份有据；未知或假设须明确。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "TASK-01",
+      "targets": [
+        "ui.form_template"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "real_executable_form_grounded",
+        "value": true
+      },
+      "reason": "原样单据需真实字段与执行用途。",
+      "alternatives": [
+        "ui.evidence_table",
+        "ui.stage_table_with_rules"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "TASK-02",
+      "targets": [
+        "ui.decision_ask"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "decision_required",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "authority_grounded",
+            "value": true
+          }
+        ]
+      },
+      "reason": "确有待决事项与真实授权听众；不虚构拍板。",
+      "alternatives": [
+        "design.ending/actions"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "TASK-03",
+      "targets": [
+        "ui.custom_svg"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "custom_mapping_available",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "no_standard_fit_or_authorized_creative_choice",
+            "value": true
+          }
+        ]
+      },
+      "reason": "原创自由仍要关系映射、真实来源与适用性说明。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "PAIR-01",
+      "targets": [
+        "@pair"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "shared_claim_grounded",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "secondary_distinct_answer",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "join_scope_valid",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "scale_resolution_valid",
+            "value": true
+          }
+        ]
+      },
+      "reason": "辅图须提供新的必要认识、与主图同主张且联接/尺度正确。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "PAIR-02",
+      "targets": [
+        "@pair"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "ge",
+            "field": "focal_fraction",
+            "value": 0.6
+          },
+          {
+            "op": "le",
+            "field": "focal_fraction",
+            "value": 0.7
+          }
+        ]
+      },
+      "reason": "双独立主辅视图遵循现有60–70:30–40；同视图分面不适用。",
+      "alternatives": [],
+      "evidence": "measured_layout",
+      "provenance": "user HTR policy"
+    },
+    {
+      "id": "DECK-01",
+      "targets": [
+        "@deck"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "required_claims_and_dependencies_covered",
+        "value": true
+      },
+      "reason": "整稿必要问题、证据及前提有可追溯覆盖。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DECK-02",
+      "targets": [
+        "@deck"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "comparison_group_encoding_consistent",
+        "value": true
+      },
+      "reason": "同构比较同单位须共享尺度/语法；例外明示。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DECK-03",
+      "targets": [
+        "@deck"
+      ],
+      "kind": "warn_when",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "eq",
+            "field": "adjacent_same_visual",
+            "value": true
+          },
+          {
+            "op": "eq",
+            "field": "same_comparison_group",
+            "value": false
+          },
+          {
+            "op": "eq",
+            "field": "page_tasks_distinct",
+            "value": true
+          }
+        ]
+      },
+      "reason": "不同任务连续同图型才提示检查；一致比较不惩罚。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "DECK-04",
+      "targets": [
+        "@deck"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "eq",
+        "field": "main_material_unknowns_disclosed",
+        "value": true
+      },
+      "reason": "Main 不得隐藏影响判断的未知与未决。",
+      "alternatives": [],
+      "evidence": "semantic",
+      "provenance": "HTR proposal"
+    },
+    {
+      "id": "VERB-01",
+      "targets": [
+        "ui.card_grid",
+        "ui.process_flow",
+        "ui.dimension_compare",
+        "ui.house_pillars",
+        "ui.step_sequence",
+        "ui.swimlane_flow"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "not",
+        "arg": {
+          "op": "eq",
+          "field": "verbatim_carrier",
+          "value": true
+        }
+      },
+      "reason": "明确要求原样照搬可上线单据/审批表单（verbatim_carrier=true）时，禁止概念抽象化改写，必须使用 ui.form_template。",
+      "alternatives": [
+        "ui.form_template"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR v0.35/v0.36 verbatim carrier iron law"
+    }
+  ]
+}

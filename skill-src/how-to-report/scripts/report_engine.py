@@ -338,6 +338,11 @@ def parser():
     route.add_argument("--data-shape", default="", help="Optional data/logic shape hint (e.g. swimlane/two_dim_share/time_series/correlation/matrix/physical)")
     route.add_argument("--used", default="", help="Comma-separated list of visual blocks already used on earlier slides to prevent template monotony")
     route.add_argument("--top-k", type=int, default=4)
+    route.add_argument("--features-json", default="", help="Optional JSON string or path providing Kleene 3-valued semantic features for VSC hard gates")
+    route.add_argument("--audience-json", default="", help="Optional audience preset name, JSON string, or path for audience_profile modulation")
+    route.add_argument("--bd-context-json", default="", help="Optional JSON string or path providing upstream BD context vector")
+    route.add_argument("--comparison-group", default="", help="Optional comparison_group_id for cross-slide isomorphic series consistency exemption")
+    route.add_argument("--prev-comparison-group", default="", help="Previous slide's comparison_group_id for cross-slide consistency check")
     draft = commands.add_parser("draft", help="[Primary] Scaffold a page.blocks author draft, compile storyline.json -> author.json, bind a BD Run, or extract a corporate Theme Pack")
     draft.add_argument("--init", action="store_true", help="Scaffold a visual starter page.blocks author.json")
     draft.add_argument("--storyline-template", action="store_true", help="Scaffold an editable storyline.json blueprint (cover -> summary -> diagnosis -> debate -> decision)")
@@ -1114,7 +1119,29 @@ def execute(args):
             raise ValueError("route requires either --intent '...' or --storyline storyline.json")
         from presentation_visual_router import route_visual
         used_list = [x.strip() for x in str(args.used or "").split(",") if x.strip()]
-        return route_visual(args.intent, data_shape=args.data_shape, used_blocks=used_list, top_k=args.top_k)
+
+        def _parse_opt_json(raw_val, allow_plain_str=False):
+            s = str(raw_val or "").strip()
+            if not s:
+                return None
+            p = Path(s)
+            if p.is_file():
+                return json.loads(p.read_text(encoding="utf-8"))
+            if s.startswith("{") or s.startswith("["):
+                return json.loads(s)
+            return s if allow_plain_str else json.loads(s)
+
+        return route_visual(
+            args.intent,
+            data_shape=args.data_shape,
+            used_blocks=used_list,
+            top_k=args.top_k,
+            features=_parse_opt_json(getattr(args, "features_json", "")),
+            audience_profile=_parse_opt_json(getattr(args, "audience_json", ""), allow_plain_str=True),
+            bd_context=_parse_opt_json(getattr(args, "bd_context_json", "")),
+            comparison_group_id=getattr(args, "comparison_group", "") or None,
+            prev_comparison_group=getattr(args, "prev_comparison_group", "") or None,
+        )
     if args.command == "draft":
         if getattr(args, "storyline_template", False):
             from presentation_storyline_bridge import storyline_template
@@ -1218,6 +1245,7 @@ def execute(args):
                 budget["void_flagged_pages"] = [p for p in budget["void_flagged_pages"] if p in selected]
                 budget["crowding_flagged_pages"] = [p for p in budget["crowding_flagged_pages"] if p in selected]
                 budget["orthogonality_flagged_pages"] = [p for p in budget["orthogonality_flagged_pages"] if p in selected]
+                budget["archetype_flagged_pages"] = [p for p in budget["archetype_flagged_pages"] if p in selected]
             result["copy_budget"] = budget
         return result
     if args.command == "refresh":

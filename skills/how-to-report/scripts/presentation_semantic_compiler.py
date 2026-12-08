@@ -1,0 +1,768 @@
+"""Visual Semantic Compiler (VSC) for How-to-Report (HTR v0.36.0+).
+
+Implements the "Extensible Headroom + Deterministic Hard Fallback" architecture:
+1. Kleene strong three-valued logic (True / False / Unknown -> None) for non-compensatory
+   hard semantic feasibility gates (never silently treats Unknown as Pass).
+2. Declarative asset registry (`visual-asset-registry.json`) and policy (`visual-policy.json`)
+   with automatic runtime introspection fallback so adding or removing UI blocks / FT charts
+   never breaks routing or compilation.
+3. Extensible `audience_profile` and `bd_context` modulation slots with strict [-1, +1]
+   polytope clamping, confidence shrinkage toward neutral baseline, and K1/K2-solved weights.
+4. Scale-invariant Hierarchical Nested Logit (Log-Mean-Exp inclusive value) to eliminate
+   Red Bus / Blue Bus (IIA) family dilution as visual asset libraries evolve.
+5. M05 feature-error-box dominance certification (`certified_strict_dominance` / `author_discretion_tie`).
+6. Graph-theoretic structural archetype audits for live `author.json` decks:
+   - `swimlane_sparse_diagonal` (L>=3, S>=4, occupancy<0.35, strict_chain, P=0, R=0)
+   - `house_pillars_generic_shell` (missing/buzzword foundation or sequential/IT-layer pillars)
+   - `chart_misuse_advisory` (non-monotonic funnel or pie > 6 slices)
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+import json
+import math
+from pathlib import Path
+import re
+from typing import Any
+
+DESIGN_SYSTEM_DIR = Path(__file__).resolve().parents[1] / "assets" / "design-system"
+REGISTRY_PATH = DESIGN_SYSTEM_DIR / "visual-asset-registry.json"
+POLICY_PATH = DESIGN_SYSTEM_DIR / "visual-policy.json"
+
+DEFAULT_PHI = [0.75, 0.70, 0.70, 0.70, 0.15]
+DEFAULT_SCORING_MODEL = {
+    "theta0": [1.8739, 0.8574, 0.8703, 0.7058, -1.1109],
+    "W_context": [
+        [0.0988, 0.2473, -0.3427, 0.4242, -0.1050],
+        [-0.0405, -0.4651, 0.6839, -0.1542, -0.0651],
+        [0.2516, 0.0622, 0.0906, -0.0163, -0.1849],
+    ],
+    "family_nested_tau": 0.5,
+    "temperature": 1.0,
+    "warn_penalty": 0.45,
+    "m05_feature_error_b": 0.04,
+    "series_consistency_bonus": 0.15,
+    "audience_presets": {
+        "neutral": {"time_pressure": 0.0, "audit_precision": 0.0, "risk_governance": 0.0},
+        "executive_c_suite": {"time_pressure": 0.90, "audit_precision": -0.70, "risk_governance": 0.45},
+        "it_finance_reviewer": {"time_pressure": -0.35, "audit_precision": 0.90, "risk_governance": 0.85},
+        "technical_peer": {"time_pressure": -0.20, "audit_precision": 0.65, "risk_governance": 0.30},
+        "cross_functional_alignment": {"time_pressure": 0.35, "audit_precision": 0.20, "risk_governance": 0.55},
+    },
+    "extended_dimension_projection": {
+        "tabular_affinity": [0.0, 0.65, 0.15],
+        "abstraction_preference": [0.45, -0.55, 0.0],
+        "narrative_skepticism": [-0.15, 0.45, 0.60],
+    },
+}
+
+_GENERIC_FOUNDATION_TERMS = (
+    "组织保障", "文化底座", "文化保障", "基础支撑", "基础设施", "人才保障",
+    "制度保障", "技术底座", "平台支撑", "通用底座", "organization", "culture",
+    "foundation", "governance", "support",
+)
+_SEQUENTIAL_PILLAR_RE = re.compile(
+    r"^(?:第?[一二三四五六七八九十\d]+[步阶段期]|step\s*\d+|phase\s*\d+|stage\s*\d+)",
+    re.IGNORECASE,
+)
+_IT_LAYER_PILLAR_RE = re.compile(
+    r"(?:接入层|展现层|展示层|应用层|服务层|业务层|中台层|数据层|存储层|基础设施层|物理层|"
+    r"presentation\s*layer|application\s*layer|data\s*layer|infra(?:structure)?\s*layer)",
+    re.IGNORECASE,
+)
+
+
+# ---------------------------------------------------------------------------
+# 1. Registry & Policy Loading + Dynamic Runtime Introspection Fallback
+# ---------------------------------------------------------------------------
+
+@lru_cache(maxsize=2)
+def load_asset_registry(path: str | None = None) -> dict[str, Any]:
+    target = Path(path) if path else REGISTRY_PATH
+    if not target.is_file():
+        return {"schema": "htr.visual-asset-registry.v1", "assets": [], "by_id": {}}
+    data = json.loads(target.read_text(encoding="utf-8"))
+    by_id = {a["id"]: a for a in data.get("assets", []) if isinstance(a, dict) and a.get("id")}
+    data["by_id"] = by_id
+    return data
+
+
+@lru_cache(maxsize=2)
+def load_visual_policy(path: str | None = None) -> dict[str, Any]:
+    target = Path(path) if path else POLICY_PATH
+    if not target.is_file():
+        return {"schema": "htr.visual-policy.v1", "rules": [], "scoring_model": DEFAULT_SCORING_MODEL, "by_target": {}}
+    data = json.loads(target.read_text(encoding="utf-8"))
+    by_target: dict[str, list[dict[str, Any]]] = {}
+    for rule in data.get("rules", []):
+        for t in rule.get("targets", []):
+            by_target.setdefault(t, []).append(rule)
+    data["by_target"] = by_target
+    data.setdefault("scoring_model", DEFAULT_SCORING_MODEL)
+    return data
+
+
+def clear_compiler_caches() -> None:
+    load_asset_registry.cache_clear()
+    load_visual_policy.cache_clear()
+
+
+def _infer_family_from_id(asset_id: str, fallback_family: str = "") -> str:
+    if fallback_family:
+        return fallback_family
+    low = asset_id.lower()
+    if low.startswith("chart."):
+        return "ft_chart"
+    if low.startswith("design."):
+        return "page_template"
+    if any(k in low for k in ("swimlane", "step", "process", "sequence", "chevron", "state", "porter")):
+        return "process_interaction"
+    if any(k in low for k in ("house", "arch", "org", "tree", "mind", "pyramid", "onion", "hub", "entity", "capability")):
+        return "structure_hierarchy"
+    if any(k in low for k in ("compare", "matrix", "table", "bridge", "as_is", "multiples")):
+        return "comparison_matrix"
+    if any(k in low for k in ("form",)):
+        return "verbatim_artifact"
+    if any(k in low for k in ("triage", "fork", "decision", "fishbone", "cycle")):
+        return "causal_decision"
+    if any(k in low for k in ("gantt", "roadmap", "timeline")):
+        return "schedule_plan"
+    return "structural_utility"
+
+
+def resolve_asset_profile(asset_id: str, *, fallback_family: str = "", registry: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Return registry contract for an asset, or synthesize a safe neutral profile via introspection."""
+    reg = registry if registry is not None else load_asset_registry()
+    by_id = reg.get("by_id") or {}
+    if asset_id in by_id:
+        entry = by_id[asset_id]
+        phi = entry.get("capability_phi")
+        if not isinstance(phi, list) or len(phi) != 5:
+            phi = list(DEFAULT_PHI)
+        return {
+            "id": asset_id,
+            "family": entry.get("family") or _infer_family_from_id(asset_id, fallback_family),
+            "tier": entry.get("tier") if entry.get("tier") is not None else 2,
+            "relations": list(entry.get("relations") or []),
+            "task": entry.get("task") or "general",
+            "capability_phi": [float(v) for v in phi],
+            "introspected": False,
+        }
+    # Dynamic introspection headroom: unknown newly added block/chart never fails
+    relations: list[str] = []
+    if asset_id.startswith("ui."):
+        try:
+            from presentation_ui_blocks import BLOCK_SEMANTICS
+            sem = BLOCK_SEMANTICS.get(asset_id.removeprefix("ui."), {})
+            if isinstance(sem.get("relations"), (list, tuple)):
+                relations = [str(x) for x in sem["relations"]]
+        except Exception:
+            pass
+    return {
+        "id": asset_id,
+        "family": _infer_family_from_id(asset_id, fallback_family),
+        "tier": 2,
+        "relations": relations,
+        "task": "dynamic_asset",
+        "capability_phi": list(DEFAULT_PHI),
+        "introspected": True,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 2. Kleene Strong Three-Valued Logic Engine
+# ---------------------------------------------------------------------------
+
+def _is_finite_number(x: Any) -> bool:
+    return type(x) in (int, float) and math.isfinite(x)
+
+
+def kleene_eval(expr: dict[str, Any], features: dict[str, Any]) -> bool | None:
+    """Evaluate predicate AST under Kleene strong 3-valued logic (True / False / None=Unknown)."""
+    op = expr["op"]
+    if op == "not":
+        val = kleene_eval(expr["arg"], features)
+        return None if val is None else (not val)
+    if op in ("all", "any"):
+        args = expr.get("args") or []
+        if not args:
+            raise ValueError("empty logical group in policy predicate")
+        vals = [kleene_eval(arg, features) for arg in args]
+        if op == "all":
+            if False in vals:
+                return False
+            return None if None in vals else True
+        if True in vals:
+            return True
+        return None if None in vals else False
+    field = expr["field"]
+    a = features.get(field)
+    b = expr["value"]
+    if a is None or b is None:
+        return None
+    if op == "eq":
+        if type(b) is bool:
+            return (a == b) if type(a) is bool else None
+        if _is_finite_number(b):
+            return (a == b) if _is_finite_number(a) else None
+        return (a == b) if type(a) is type(b) else None
+    if op == "in":
+        if not isinstance(b, list):
+            return None
+        return any(type(a) is type(item) and a == item for item in b)
+    if op in ("lt", "le", "gt", "ge"):
+        if not (_is_finite_number(a) and _is_finite_number(b)):
+            return None
+        if op == "lt":
+            return a < b
+        if op == "le":
+            return a <= b
+        if op == "gt":
+            return a > b
+        return a >= b
+    raise ValueError(f"unsupported predicate op: {op!r}")
+
+
+def collect_missing_fields(expr: dict[str, Any], features: dict[str, Any]) -> list[str]:
+    op = expr.get("op")
+    if op == "not":
+        return collect_missing_fields(expr["arg"], features)
+    if op in ("all", "any"):
+        out: list[str] = []
+        for arg in expr.get("args") or []:
+            for f in collect_missing_fields(arg, features):
+                if f not in out:
+                    out.append(f)
+        return out
+    field = expr.get("field")
+    if field and features.get(field) is None:
+        return [str(field)]
+    return []
+
+
+def evaluate_rule(rule: dict[str, Any], features: dict[str, Any]) -> str:
+    val = kleene_eval(rule["predicate"], features)
+    if val is None:
+        return "not_assessable"
+    kind = rule["kind"]
+    if kind == "require":
+        return "pass" if val else "block"
+    if kind == "warn_when":
+        return "warning" if val else "clear"
+    if kind == "review_when":
+        return "review" if val else "clear"
+    raise ValueError(f"unknown rule kind: {kind!r}")
+
+
+def evaluate_asset_gates(
+    target_id: str,
+    features: dict[str, Any] | None = None,
+    *,
+    policy: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Evaluate all applicable policy rules for a visual target under Kleene 3-valued logic."""
+    pol = policy if policy is not None else load_visual_policy()
+    feat = features if isinstance(features, dict) else {}
+    matched_rules = list((pol.get("by_target") or {}).get(target_id, []))
+    blocked: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+    reviews: list[dict[str, Any]] = []
+    passed: list[str] = []
+    not_assessable: list[dict[str, Any]] = []
+    missing_fields: list[str] = []
+
+    for rule in matched_rules:
+        status = evaluate_rule(rule, feat)
+        rid = rule["id"]
+        if status == "block":
+            blocked.append({"rule_id": rid, "reason": rule["reason"], "alternatives": list(rule.get("alternatives") or [])})
+        elif status == "warning":
+            warnings.append({"rule_id": rid, "reason": rule["reason"], "alternatives": list(rule.get("alternatives") or [])})
+        elif status == "review":
+            reviews.append({"rule_id": rid, "reason": rule["reason"], "alternatives": list(rule.get("alternatives") or [])})
+        elif status == "pass":
+            passed.append(rid)
+        elif status == "not_assessable":
+            miss = collect_missing_fields(rule["predicate"], feat)
+            for mf in miss:
+                if mf not in missing_fields:
+                    missing_fields.append(mf)
+            not_assessable.append({"rule_id": rid, "kind": rule["kind"], "missing_fields": miss})
+
+    if blocked:
+        gate_status = "blocked"
+    elif any(item["kind"] == "require" for item in not_assessable):
+        gate_status = "not_assessable"
+    else:
+        gate_status = "admissible"
+
+    return {
+        "target": target_id,
+        "gate_status": gate_status,
+        "is_blocked": bool(blocked),
+        "blocked_rules": blocked,
+        "warning_rules": warnings,
+        "review_rules": reviews,
+        "passed_rules": passed,
+        "not_assessable_rules": not_assessable,
+        "missing_evidence_fields": missing_fields,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 3. Extensible Audience Profile & BD Context Vectorizers (Hard-Clamped)
+# ---------------------------------------------------------------------------
+
+def _clamp(value: float, lo: float = -1.0, hi: float = 1.0) -> float:
+    if not _is_finite_number(value):
+        return 0.0
+    return max(lo, min(hi, float(value)))
+
+
+def normalize_audience_profile(
+    audience_profile: str | dict[str, Any] | None,
+    *,
+    scoring_model: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Normalize an optional audience profile into a safe [-1, 1]^3 effective context vector.
+
+    Supports:
+    - None -> zero vector (neutral deterministic fallback)
+    - Preset name string (e.g. 'executive_c_suite', 'it_finance_reviewer')
+    - Structured dict: {'preset': ..., 'dimensions': {...}, 'confidence': 0..1}
+      Unknown future dimensions are preserved under 'extra_dimensions' for forward headroom.
+    """
+    model = scoring_model or load_visual_policy().get("scoring_model") or DEFAULT_SCORING_MODEL
+    presets = model.get("audience_presets") or DEFAULT_SCORING_MODEL["audience_presets"]
+    ext_proj = model.get("extended_dimension_projection") or DEFAULT_SCORING_MODEL["extended_dimension_projection"]
+
+    base = [0.0, 0.0, 0.0]  # [time_pressure, audit_precision, risk_governance]
+    preset_used = "neutral"
+    confidence = 1.0
+    extra_dims: dict[str, float] = {}
+
+    if audience_profile is None:
+        return {
+            "preset": "neutral",
+            "confidence": 1.0,
+            "vector": [0.0, 0.0, 0.0],
+            "extra_dimensions": {},
+            "active": False,
+        }
+
+    if isinstance(audience_profile, str):
+        key = audience_profile.strip().lower()
+        p = presets.get(key)
+        if isinstance(p, dict):
+            preset_used = key
+            base = [
+                _clamp(p.get("time_pressure", 0.0)),
+                _clamp(p.get("audit_precision", 0.0)),
+                _clamp(p.get("risk_governance", 0.0)),
+            ]
+        return {
+            "preset": preset_used,
+            "confidence": 1.0,
+            "vector": [round(v, 4) for v in base],
+            "extra_dimensions": {},
+            "active": any(abs(v) > 1e-9 for v in base),
+        }
+
+    if not isinstance(audience_profile, dict):
+        return {"preset": "neutral", "confidence": 1.0, "vector": [0.0, 0.0, 0.0], "extra_dimensions": {}, "active": False}
+
+    raw_preset = str(audience_profile.get("preset") or "").strip().lower()
+    if raw_preset and raw_preset in presets:
+        preset_used = raw_preset
+        p = presets[raw_preset]
+        base = [
+            _clamp(p.get("time_pressure", 0.0)),
+            _clamp(p.get("audit_precision", 0.0)),
+            _clamp(p.get("risk_governance", 0.0)),
+        ]
+
+    dims = audience_profile.get("dimensions") if isinstance(audience_profile.get("dimensions"), dict) else audience_profile
+    direct_keys = ("time_pressure", "audit_precision", "risk_governance")
+    for idx, k in enumerate(direct_keys):
+        if k in dims and _is_finite_number(dims[k]):
+            base[idx] = _clamp(dims[k])
+
+    # Project extended personality/cognitive dimensions cleanly into the 3D core space
+    for k, val in dims.items():
+        if k in direct_keys or k in ("preset", "confidence", "schema_version", "dimensions"):
+            continue
+        if not _is_finite_number(val):
+            continue
+        cv = _clamp(val)
+        if k in ext_proj:
+            proj = ext_proj[k]
+            for idx in range(3):
+                base[idx] += 0.35 * cv * float(proj[idx])
+        else:
+            extra_dims[k] = round(cv, 4)
+
+    raw_conf = audience_profile.get("confidence", 1.0)
+    confidence = _clamp(raw_conf, 0.0, 1.0) if _is_finite_number(raw_conf) else 1.0
+    effective = [round(_clamp(v) * confidence, 4) for v in base]
+    return {
+        "preset": preset_used,
+        "confidence": round(confidence, 4),
+        "vector": effective,
+        "extra_dimensions": extra_dims,
+        "active": any(abs(v) > 1e-9 for v in effective),
+    }
+
+
+def normalize_bd_context(bd_context: dict[str, Any] | None) -> dict[str, Any]:
+    """Normalize optional BD upstream context into a safe [-1, 1]^3 additive context vector + metadata."""
+    if not isinstance(bd_context, dict) or not bd_context:
+        return {
+            "vector": [0.0, 0.0, 0.0],
+            "comparison_group_id": None,
+            "series_consistency": False,
+            "extra_fields": [],
+            "active": False,
+        }
+    vec = [0.0, 0.0, 0.0]
+    stakes = str(bd_context.get("decision_stakes") or "").strip().lower()
+    if stakes in ("high", "critical", "board", "excom"):
+        vec[0] += 0.35
+        vec[2] += 0.45
+    elif stakes in ("low", "exploratory"):
+        vec[0] -= 0.20
+    controversy = bd_context.get("controversy_level")
+    if _is_finite_number(controversy):
+        c_val = _clamp(controversy, 0.0, 1.0)
+        vec[1] += 0.40 * c_val
+        vec[2] += 0.50 * c_val
+    maturity = str(bd_context.get("evidence_maturity") or "").strip().lower()
+    if maturity in ("audit_ready", "financial", "compliance"):
+        vec[1] += 0.45
+        vec[2] += 0.35
+    elif maturity in ("early_hypothesis", "draft"):
+        vec[0] += 0.25
+        vec[1] -= 0.20
+
+    known_keys = {
+        "decision_stakes", "controversy_level", "evidence_maturity",
+        "comparison_group_id", "series_consistency", "report_stage", "alignment_gap",
+    }
+    extra = sorted(k for k in bd_context if k not in known_keys)
+    eff = [round(_clamp(v), 4) for v in vec]
+    return {
+        "vector": eff,
+        "comparison_group_id": str(bd_context["comparison_group_id"]).strip() if bd_context.get("comparison_group_id") else None,
+        "series_consistency": bool(bd_context.get("series_consistency", False)),
+        "extra_fields": extra,
+        "active": any(abs(v) > 1e-9 for v in eff),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 4. Contextual Utility, Scale-Invariant Nested Logit (IIA-Proof), M05 Box
+# ---------------------------------------------------------------------------
+
+def score_asset_utility(
+    capability_phi: list[float],
+    context_vec: list[float],
+    *,
+    warning_count: int = 0,
+    scoring_model: dict[str, Any] | None = None,
+) -> tuple[float, list[float]]:
+    """Compute U(x, b, a, v) = theta0^T phi + c^T W phi - warn_penalty * warnings."""
+    model = scoring_model or load_visual_policy().get("scoring_model") or DEFAULT_SCORING_MODEL
+    theta0 = model.get("theta0") or DEFAULT_SCORING_MODEL["theta0"]
+    W = model.get("W_context") or DEFAULT_SCORING_MODEL["W_context"]
+    warn_pen = float(model.get("warn_penalty", 0.45))
+
+    eff_w = [float(theta0[j]) for j in range(5)]
+    for k in range(3):
+        ck = float(context_vec[k])
+        if abs(ck) > 1e-12:
+            for j in range(5):
+                eff_w[j] += ck * float(W[k][j])
+    u = sum(eff_w[j] * float(capability_phi[j]) for j in range(5)) - warn_pen * warning_count
+    return u, eff_w
+
+
+def compute_nested_family_probabilities(
+    items: list[dict[str, Any]],
+    *,
+    tau: float = 0.5,
+    temperature: float = 1.0,
+) -> dict[str, Any]:
+    """Scale-invariant Nested Logit using Log-Mean-Exp family inclusive values (IIA-proof)."""
+    by_family: dict[str, list[dict[str, Any]]] = {}
+    for it in items:
+        by_family.setdefault(str(it["family"]), []).append(it)
+    if not by_family:
+        return {"family_probabilities": {}, "item_probabilities": {}}
+
+    tau = max(0.05, float(tau))
+    temp = max(0.05, float(temperature))
+
+    iv_map: dict[str, float] = {}
+    for fam, members in by_family.items():
+        us = [float(m["utility"]) / tau for m in members]
+        m_max = max(us)
+        # Log-Mean-Exp: subtracting log(len(members)) eliminates Red Bus / Blue Bus family inflation!
+        lme = m_max + math.log(sum(math.exp(u - m_max) for u in us) / len(us))
+        iv_map[fam] = tau * lme
+
+    max_iv = max(iv_map.values())
+    fam_exps = {fam: math.exp((iv - max_iv) / temp) for fam, iv in iv_map.items()}
+    fam_z = sum(fam_exps.values()) or 1.0
+    fam_probs = {fam: round(val / fam_z, 4) for fam, val in fam_exps.items()}
+
+    item_probs: dict[str, float] = {}
+    for fam, members in by_family.items():
+        pf = fam_exps[fam] / fam_z
+        us = [float(m["utility"]) / tau for m in members]
+        m_max = max(us)
+        exps = [math.exp(u - m_max) for u in us]
+        z = sum(exps) or 1.0
+        for m, e in zip(members, exps):
+            item_probs[str(m["id"])] = round(pf * (e / z), 4)
+
+    return {"family_probabilities": fam_probs, "item_probabilities": item_probs}
+
+
+def certify_m05_dominance(
+    top1_utility: float,
+    top2_utility: float | None,
+    effective_weights: list[float],
+    *,
+    feature_error_b: float = 0.04,
+) -> dict[str, Any]:
+    """Compute worst-case M05 feature-error-box dominance margin between top-1 and top-2."""
+    radius = sum(abs(float(w)) for w in effective_weights) * float(feature_error_b)
+    if top2_utility is None:
+        return {
+            "margin_top1_vs_top2": None,
+            "error_box_radius": round(radius, 4),
+            "certified_strict_dominance": True,
+            "author_discretion_tie": False,
+        }
+    margin = float(top1_utility) - float(top2_utility)
+    strict = margin > radius
+    return {
+        "margin_top1_vs_top2": round(margin, 4),
+        "error_box_radius": round(radius, 4),
+        "certified_strict_dominance": strict,
+        "author_discretion_tie": not strict,
+    }
+
+
+# ---------------------------------------------------------------------------
+# 5. Live Structural Archetype Inspectors (Swimlane / House Pillars / Charts)
+# ---------------------------------------------------------------------------
+
+def inspect_swimlane_block(block: dict[str, Any], page: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Detect sparse diagonal strict-chain swimlanes (FLOW-02 / swimlane_sparse_diagonal)."""
+    if not isinstance(block, dict) or block.get("block") != "swimlane_flow":
+        return None
+    lanes = block.get("lanes") or []
+    stages = block.get("stages") or []
+    nodes = block.get("nodes") or []
+    edges = block.get("edges") or []
+    if not isinstance(lanes, list) or not isinstance(stages, list) or not isinstance(nodes, list):
+        return None
+    lane_count = len(lanes)
+    stage_count = len(stages)
+    if lane_count < 3 or stage_count < 4 or not nodes:
+        return None
+
+    # Allow explicit author declaration when 2D role*stage RACI lookup is truly the audience query
+    if block.get("requires_2d_role_lookup") is True or (isinstance(page, dict) and page.get("requires_2d_role_lookup") is True):
+        return None
+
+    occ_cells = {
+        (n.get("lane"), n.get("stage"))
+        for n in nodes
+        if isinstance(n, dict) and n.get("lane") is not None and n.get("stage") is not None
+    }
+    occupancy = len(occ_cells) / max(1, lane_count * stage_count)
+    if occupancy >= 0.35:
+        return None
+
+    nested_lanes = any(isinstance(ln, dict) and bool(ln.get("group")) for ln in lanes)
+    if nested_lanes:
+        return None
+
+    by_stage: dict[int, int] = {}
+    node_stage: dict[str, int] = {}
+    for n in nodes:
+        if not isinstance(n, dict):
+            continue
+        st = int(n.get("stage", 0))
+        by_stage[st] = by_stage.get(st, 0) + 1
+        if n.get("id") is not None:
+            node_stage[str(n["id"])] = st
+    concurrent_stages = sum(1 for c in by_stage.values() if c > 1)
+    if concurrent_stages > 0:
+        return None
+
+    in_deg = {nid: 0 for nid in node_stage}
+    out_deg = {nid: 0 for nid in node_stage}
+    return_edges = 0
+    for e in (edges if isinstance(edges, list) else []):
+        if not isinstance(e, dict):
+            continue
+        u, v = str(e.get("from", "")), str(e.get("to", ""))
+        if u in out_deg:
+            out_deg[u] += 1
+        if v in in_deg:
+            in_deg[v] += 1
+        if u in node_stage and v in node_stage and node_stage[v] <= node_stage[u]:
+            return_edges += 1
+    if return_edges > 0:
+        return None
+
+    strict_chain = (
+        len(nodes) >= 2
+        and max(in_deg.values(), default=0) <= 1
+        and max(out_deg.values(), default=0) <= 1
+        and (not edges or len(edges) == len(nodes) - 1)
+    )
+    if not strict_chain:
+        return None
+
+    return {
+        "category": "swimlane_sparse_diagonal",
+        "rule_id": "FLOW-02",
+        "block_id": block.get("id", "?"),
+        "lanes": lane_count,
+        "stages": stage_count,
+        "occupied_cells": len(occ_cells),
+        "occupancy": round(occupancy, 3),
+        "summary": (
+            f"swimlane_flow({block.get('id', '?')}) 为 {lane_count}×{stage_count} 稀疏对角线单链"
+            f"（占用率 {len(occ_cells)}/{lane_count * stage_count} = {occupancy:.0%} < 35%，0 并发、0 返工回边），"
+            f"大量画布沦为空白格"
+        ),
+        "advice": (
+            "单主路径多人交接优先改用 ui.step_sequence（以每步底部 owner/SLA 责任条保留全部权责，消除 70%+ 空白格）；"
+            "仅当听众确实需要按「角色×阶段」二维反查权责时，保留泳道并显式标注 requires_2d_role_lookup=true"
+        ),
+    }
+
+
+def inspect_house_pillars_block(block: dict[str, Any]) -> dict[str, Any] | None:
+    """Detect hollow / misapplied house_pillars (ARCH-01/ARCH-02 / house_pillars_generic_shell)."""
+    if not isinstance(block, dict) or block.get("block") != "house_pillars":
+        return None
+    bid = block.get("id", "?")
+    roof = block.get("roof")
+    foundation = block.get("foundation")
+    pillars = block.get("pillars") or []
+
+    def _nonempty_text(obj: Any) -> str:
+        if isinstance(obj, str):
+            return obj.strip()
+        if isinstance(obj, dict):
+            parts = [str(obj.get(k) or "").strip() for k in ("title", "label", "subtitle", "text")]
+            items = obj.get("items") or []
+            if isinstance(items, list):
+                parts.extend(str(it).strip() for it in items if isinstance(it, str))
+            return " ".join(p for p in parts if p)
+        return ""
+
+    roof_txt = _nonempty_text(roof)
+    found_txt = _nonempty_text(foundation)
+    reasons: list[str] = []
+    if not roof_txt:
+        reasons.append("缺少真实屋顶目标（roof）")
+    if not found_txt:
+        reasons.append("缺少真实共享地基（foundation）")
+    else:
+        # Check if foundation is buzzword-only without concrete sub-items
+        found_items = foundation.get("items") if isinstance(foundation, dict) and isinstance(foundation.get("items"), list) else []
+        compact = re.sub(r"[\s·•、,/|｜—-]+", "", found_txt).lower()
+        if not found_items and any(compact == t.lower() for t in _GENERIC_FOUNDATION_TERMS):
+            reasons.append(f"地基仅为空泛口号（{found_txt!r}）而无具体共享机制")
+
+    pillar_titles = [
+        str(p.get("title") or p.get("label") or "").strip()
+        for p in (pillars if isinstance(pillars, list) else [])
+        if isinstance(p, dict)
+    ]
+    if pillar_titles:
+        seq_hits = sum(1 for t in pillar_titles if _SEQUENTIAL_PILLAR_RE.search(t))
+        if seq_hits >= 2:
+            reasons.append("支柱标题实为先后步骤/阶段序列（非并行支柱）")
+        layer_hits = sum(1 for t in pillar_titles if _IT_LAYER_PILLAR_RE.search(t))
+        if layer_hits >= 2:
+            reasons.append("支柱标题实为技术分层（非战略支柱）")
+
+    if not reasons:
+        return None
+    return {
+        "category": "house_pillars_generic_shell",
+        "rule_id": "ARCH-01/02",
+        "block_id": bid,
+        "reasons": reasons,
+        "summary": f"house_pillars({bid}) 疑似假战略屋套壳：{'；'.join(reasons)}",
+        "advice": "无真实地基/屋顶的业务能力盘点请改用 ui.business_capability_map；先后阶段改用 ui.chevron_flow/step_sequence；技术分层改用 ui.architecture_frame",
+    }
+
+
+def inspect_chart_misuse_block(block: dict[str, Any]) -> dict[str, Any] | None:
+    """Advisory check for non-monotonic funnel values or overcrowded pie/donut charts (>6 slices)."""
+    if not isinstance(block, dict):
+        return None
+    btype = block.get("block")
+    bid = block.get("id", "?")
+    if btype == "funnel_flow":
+        stages = block.get("stages") or []
+        vals: list[float] = []
+        for st in (stages if isinstance(stages, list) else []):
+            if not isinstance(st, dict):
+                continue
+            raw = st.get("value")
+            if _is_finite_number(raw):
+                vals.append(float(raw))
+        if len(vals) >= 2 and any(vals[i + 1] > vals[i] + 1e-9 for i in range(len(vals) - 1)):
+            return {
+                "category": "chart_misuse_advisory",
+                "rule_id": "DATA-FUNNEL",
+                "block_id": bid,
+                "summary": f"funnel_flow({bid}) 阶段数值非单调递减 ({vals})，违背漏斗逐层收敛前提",
+                "advice": "非单调增减请改用 ui.budget_bridge（瀑布桥）或 chart.bar_horizontal",
+            }
+    if btype == "ft_chart":
+        asset = str(block.get("asset") or "").lower()
+        if any(k in asset for k in ("pie", "donut")):
+            data = block.get("data") if isinstance(block.get("data"), dict) else {}
+            cats = data.get("categories") or data.get("labels") or data.get("items") or []
+            if isinstance(cats, list) and len(cats) > 6:
+                return {
+                    "category": "chart_misuse_advisory",
+                    "rule_id": "DATA-PIE",
+                    "block_id": bid,
+                    "summary": f"ft_chart({bid}, {asset}) 含 {len(cats)} 个切片（>6），扇区辨识度严重下降",
+                    "advice": "超过 6 项构成对比请合并尾部为「其他」或改用 chart.bar_horizontal / ui.composition_bar",
+                }
+    return None
+
+
+def audit_page_topology_fit(page: dict[str, Any]) -> list[dict[str, Any]]:
+    """Walk a page's blocks and return all topology archetype fit flags."""
+    flags: list[dict[str, Any]] = []
+
+    def _walk(node: Any) -> None:
+        if isinstance(node, dict):
+            for fn in (inspect_swimlane_block, inspect_house_pillars_block, inspect_chart_misuse_block):
+                res = fn(node, page) if fn is inspect_swimlane_block else fn(node)
+                if res:
+                    flags.append(res)
+            for key in ("blocks", "items", "children"):
+                child = node.get(key)
+                if isinstance(child, list):
+                    for item in child:
+                        _walk(item)
+        elif isinstance(node, list):
+            for item in node:
+                _walk(item)
+
+    _walk(page)
+    return flags

@@ -272,6 +272,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         checklist["void_flagged_pages"] = list(copy_review.get("void_flagged_pages", []))
         checklist["crowding_flagged_pages"] = list(copy_review.get("crowding_flagged_pages", []))
         checklist["orthogonality_flagged_pages"] = list(copy_review.get("orthogonality_flagged_pages", []))
+        checklist["archetype_flagged_pages"] = list(copy_review.get("archetype_flagged_pages", []))
         checklist["deck_visual_flags"] = [
             {"category": f["category"], "summary": f["summary"]}
             for f in copy_review.get("deck_visual_flags", [])

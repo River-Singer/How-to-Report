@@ -39,9 +39,11 @@ SKIP_KEYS = frozenset({
     "route", "bidirectional", "header_tone", "dashed", "score", "weight",
     "column", "left_ratio", "boxed", "muted", "bold", "col_weights", "note_tone", "verbatim_artifact",
     "merge_approvers", "code", "start_stage", "end_stage",
+    "comparison_group_id", "series_consistency", "requires_2d_role_lookup", "scenario", "favorable_direction",
 })
 PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "justify",
-                            "design_brief", "background", "page_role", "section", "verbatim_artifact"})
+                            "design_brief", "background", "page_role", "section", "verbatim_artifact",
+                            "comparison_group_id", "series_consistency", "requires_2d_role_lookup"})
 FOOTER_BLOCKS = frozenset({"source_footer"})
 
 VISUAL_TOPOLOGY_BLOCKS = frozenset({
@@ -811,6 +813,8 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
             "advice": "正文保持黑色 text (#000000)，次要文字用 muted / textMuted (#505050)，强调蓝仅限 10–15% 核心重点",
         })
     v_flags.extend(_audit_matrix_orthogonality(page))
+    from presentation_semantic_compiler import audit_page_topology_fit
+    v_flags.extend(audit_page_topology_fit(page))
     body_voice = voice_flags(acc["text"] + acc["svg"], preserved_terms=preserved_terms)
     footer_leaks = voice_flags(acc["footer"], categories=FOOTER_LEAK_CATEGORIES)
     return {
@@ -879,12 +883,17 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
 
     for (pid1, v1), (pid2, v2) in zip(content_visuals, content_visuals[1:]):
         if v1 == v2:
+            raw1, raw2 = author_map.get(pid1, {}), author_map.get(pid2, {})
+            g1 = str(raw1.get("comparison_group_id") or "").strip()
+            g2 = str(raw2.get("comparison_group_id") or "").strip()
+            if (g1 and g1 == g2) or (raw1.get("series_consistency") is True and raw2.get("series_consistency") is True):
+                continue
             deck_visual_flags.append({
                 "category": "consecutive_same_visual",
                 "pages": [pid1, pid2],
                 "visual": v1,
                 "summary": f"相邻两页 ({pid1}, {pid2}) 连续复用同一视觉形态 {v1}",
-                "advice": "相邻内容页应切换互补视觉形态（运行 `route --used ...`）以维持视觉节奏",
+                "advice": "相邻内容页应切换互补视觉形态（运行 `route --used ...`）以维持视觉节奏；确属同口径系列对比请标注相同 comparison_group_id 予以豁免",
             })
 
     variety_score = None
@@ -920,6 +929,10 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         p["page_id"] for p in pages
         if any(f["category"] in {"matrix_compound_dimension", "matrix_row_echoes_header"} for f in p.get("visual_flags", []))
     ]
+    archetype_flagged = [
+        p["page_id"] for p in pages
+        if any(f["category"] in {"swimlane_sparse_diagonal", "house_pillars_generic_shell", "chart_misuse_advisory"} for f in p.get("visual_flags", []))
+    ]
     advice = []
     if over:
         advice.append("split the page or move the argument into a diagram block / canvas_svg with short labels")
@@ -937,6 +950,8 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         advice.append("fix pill-to-text vertical crowding slides: ensure >=8px clearance between badge/pill bottom and text top below it")
     if orthogonality_flagged:
         advice.append("fix matrix axis orthogonality: keep every row a single pure dimension (no pipe-spliced compound rows like '边界审批'); switch IF-THEN routing/triage rules from ui.dimension_compare to ui.triage_flow")
+    if archetype_flagged:
+        advice.append("fix topology archetype fit: replace sparse diagonal strict-chain swimlanes (occupancy < 35%) with ui.step_sequence + owner strip, and replace hollow/generic-shell house_pillars with ui.business_capability_map or ui.architecture_frame")
     if visual_flagged or deck_visual_flags:
         advice.append("elevate visual intuition and variety: route each slide's logic via `report_engine.py route`, use page.blocks, add semantic icons / micro-visuals, and avoid repeating the same template across slides")
     main_page_count = sum(1 for p in pages if p.get("section") != "backup")
@@ -958,6 +973,7 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         "void_flagged_pages": void_flagged_pages,
         "crowding_flagged_pages": crowding_flagged_pages,
         "orthogonality_flagged_pages": orthogonality_flagged,
+        "archetype_flagged_pages": archetype_flagged,
         "deck_visual_flags": deck_visual_flags,
         "visual_variety_score": variety_score,
         "advice": advice or None,
