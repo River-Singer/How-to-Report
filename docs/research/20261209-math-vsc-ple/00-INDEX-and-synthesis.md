@@ -22,9 +22,9 @@
 | `05` | `05-M11-M12-active-inquiry-voi-and-long-term-evolution.md` | **M11–M12** | 信息价值（VoI）主动追问、概念漂移护栏与长期知识演进治理 | 已完成 |
 | `06` | `06-PLE-M01-M03-complexity-kernels-and-incremental-layout.md` | **PLE-M01–M03** | 8 模块基线、Span DAG 修复 `150→110px` 假溢出、Grid 单遍（12×）、DP Pareto（10×）与增量缓存（6.67× + Cache Bypass） | 已完成 |
 | `07` | `07-PLE-M04-M07-generative-autolayout-topology-visual-field-and-learning.md` | **PLE-M04–M07** | Shape Curve（552×）、Fenwick 交叉计数（57.9×）+ 邻接交换（-11.43% 交叉）、MER（35.4×）、JSD 视觉场与 5 项负实验避坑 | 已完成 |
-| `08` | `08-htr-formula-derivation-param-solving-and-architecture.md` | **HTR 推演与架构** | 结合 HTR 推导完整数学公式、L-BFGS-B 参数求解、飞书 PPT 案例实测验证、“性能冗余 + 硬托底”架构与听众模型接口 | 阶段二产出 |
-| `09` | `09-deferred-scope-and-future-roadmap.md` | **边界与演进** | 本轮明确未实施清单（附原因与前置条件）+ 分阶段后续迭代优化建议（含听众模型数据化与校准路线） | 阶段二产出 |
-| `10` | `10-final-completion-report-20261209.md` | **最终完工报告** | 6 阶段 Trellis 实施与分批 Commit 汇总、全量回归测试、飞书案例修复前后实测对比与独立审计结论 | 阶段六产出 |
+| `08` | `08-htr-formula-derivation-param-solving-and-architecture.md` | **HTR 推演与架构** | 结合 HTR 推导完整数学公式、L-BFGS-B/PBB 参数求解、飞书 PPT 案例实测验证、“性能冗余 + 硬托底”架构与听众模型接口 | 已完成 |
+| `09` | `09-deferred-scope-and-future-roadmap.md` | **边界与演进** | 本轮明确未实施清单（附原因与前置条件）+ 分阶段后续迭代优化建议（含听众模型数据化与校准路线） | 已完成 |
+| `10` | `10-final-completion-report-20261209.md` | **最终完工报告** | 6 阶段 Trellis 实施与分批 Commit 汇总、全量 130 文件回归测试、飞书案例修复前后实测对比与独立审计结论 | 已完成 |
 
 ---
 

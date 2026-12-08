@@ -179,7 +179,10 @@ python -B "<HTR>/scripts/report_engine.py" discover ui.gantt_roadmap
 | `ui.dimension_compare` | **多事物 × 多维度视觉对比图**（2–5 个对象列 × 2–7 个评估维度行 + 独立抬升主体顶卡 + 5 点可视化评分点阵 + 语义状态胶囊） | ① 多方案/多产品/多车型/多系统跨维度横评对比；② 供应商能力、组织模式或架构优劣势可视化对照。 | 需要严格财务加总复算时改用 `ui.evidence_table`；仅有二元因果路径对照时用 `ui.fork_paths`。 | 仅把唯一推荐/胜出事物列标 `header_tone: "focus"`，其余列黑灰白退居对照。 |
 | `ui.relationship_matrix` | **多主体成对关联 / 依赖 / RACI 矩阵**（2–6 行 × 2–6 列成对关系格 + 对角线自反留白 + 实/虚胶囊与图例） | ① 多主体间两两联络机制与关联边界（内部/关联方/未关联）；② 跨系统成对接口依赖矩阵或部门 RACI 权责矩阵。 | 需要直观展示空间嵌套与连线走向时优先 `ui.entity_topology`；离散 2×2/3×3 策略定位用 `ui.value_matrix`。 | 对角线统一浅灰 `self`，仅高亮关键新增/待建/高风险接口格（1–2 处标蓝或标红）。 |
 | `ui.form_template` | **原生载体保真照搬：企业申请表 / 审批单模板**（单/双栏真实单据卡片 + 输入框 `fields` + 复选框 `checkboxes` + 选项条与红标勘误 `option_bar` + 文本域 `textarea` + 签核表 `table` + 底部校对条） | ① 原资料含可直接上线或配置审批流的申请单/审批表模板（如飞书审批、ITSM 提单、准入签核单）；② 需让听众逐项核验全部字段、选项与签核节点并直接照单落地。 | 制度说明、限额分级、跨部门流转、利弊权衡或定量数据严禁用本组件照搬正文，须转译为直观图示或图表。 | 深灰顶栏确立单据边界，全部常规字段黑白灰高可读，仅对紧急升级或原稿笔误/待定项用 10% 以内风险红标出；页级自动触发 `verbatim_exempt` 豁免 200 字红线。 |
-| `ui.hub_spoke` / `ui.input_platform_output` / `ui.template_design` | **单中心辐射 / 输入-平台-输出 / 19 套精选非重叠页面模板直通** | ① 单中心服务多周边系统（`hub_spoke`）；② 三段转换机制（`input_platform_output`）；③ 复用封面/目录/章节/图文/多列等 19 套非重叠版式（`template_design`，先跑 `discover --templates`；其余 23 套旧版静态图已由参数化主图示替代）。 | 33 个参数化主图示与 68 种 FT 图表优先使用。 | 保持中心/平台主色沉稳，仅突出 1–2 个关键接口或受控模块。 |
+| `ui.business_capability_map` | **无屋顶业务能力地图**（2–5 能力域竖列/横排容器 + 嵌套子能力卡与状态胶囊 + 可选底部 `shared_enablers` 共享支撑带） | ① 盘点多领域业务能力版图、现状成熟度与本期攻坚短板；② 不具备真实“战略屋顶→支柱→地基”因果关系时的架构/治理框架总览（替代假战略屋）。 | 纯 IT 技术层次用 `ui.architecture_frame`；具备真实因果屋顶与具体共享地基时才用 `ui.house_pillars`。 | 80% 能力卡保持黑灰白，仅主攻能力标蓝（`focus`）、唯一短板标红（`risk`）。 |
+| `ui.state_transition` | **有限状态转换图**（3–8 状态节点：初始实心点 / 常规 / 风险 / 双框终态 + 带触发与守卫标签的正向、回退与自环边） | ① 工单、审批、订单或配额对象的生命周期状态流转、挂起自环与打回重审路径；② 需清晰区分终态与可回退中间态。 | 多部门交接查责用 `ui.swimlane_flow`；纯线性 SOP 步序用 `ui.step_sequence`；持续增长飞轮用 `ui.cycle_loop`。 | 仅主推进路径标蓝、打回/异常回退边用虚线红。 |
+| `ui.small_multiples` | **小倍图同尺度多面板对比**（2–6 微图面板强制共享同一 Y 轴刻度与参考基线，支持 `bar` / `line` / `diverging` 与 IBCS 情景/极性） | ① 同口径对比 2–6 个部门、产线或产品走势与正负偏差（消除意大利面折线图与尺度欺骗）；② 跨主体对齐警戒基线与 IBCS 下降为优极性（如成本偏差）。 | 量纲不同的指标严禁共用刻度；单主体拆解用 `ui.composition_bar`。 | 全页面板同尺同基线，仅高亮 1–2 个标杆或告警面板。 |
+| `ui.hub_spoke` / `ui.input_platform_output` / `ui.template_design` | **单中心辐射 / 输入-平台-输出 / 19 套精选非重叠页面模板直通** | ① 单中心服务多周边系统（`hub_spoke`）；② 三段转换机制（`input_platform_output`）；③ 复用封面/目录/章节/图文/多列等 19 套非重叠版式（`template_design`，先跑 `discover --templates`；其余 23 套旧版静态图已由参数化主图示替代）。 | 37 个参数化主图示与 68 种 FT 图表优先使用。 | 保持中心/平台主色沉稳，仅突出 1–2 个关键接口或受控模块。 |
 
 ### 6. 骨架与精确查阅（严禁替代主论证图示）
 
@@ -245,4 +248,9 @@ python -B "<HTR>/scripts/report_engine.py" discover ui.gantt_roadmap
 - **两种直通调用方式**：
   1. **积木 `icon` 字段**：直接传英文语义名或中文关键词（如 `"shield"` / `"风控"`、`"router"` / `"网关"`、`"coin"` / `"预算"`、`"server"` / `"数据库"`），支持 `kpi_strip`、`callout_banner`、`swimlane_flow`（及 `auto_icons: true`）、`step_sequence`、`sequence_diagram`、`chevron_flow`、`house_pillars`、`architecture_frame`、`org_chart`、`mind_map`、`hub_spoke`、`fork_paths`、`value_matrix` 与 `template_design`（自动开启 `show_icons`）。
   2. **手画 SVG `<icon/>` 宏**：在 `ui.custom_svg` 或任何 `canvas_svg` 中直接写 `<icon name="shield" cx="120" cy="80" size="24" color="secondary" badge-fill="accentSurface"/>`，引擎自动展开为原生可编辑 PowerPoint 矢量路径（同时保留 24 枚历史别名兼容）。**居中对齐保障（v0.33.0 修复）**：`<icon/>` 默认按中心锚点居中（推荐显式写 `cx`/`cy` 或使用 `badge-fill` 自动绘制同心圆底托；即使误写 `x`/`y` 也会默认按中心对齐，杜绝图标向右下偏移出底圆，仅显式声明 `anchor="top-left"` 时按左上角定位）。
+- **视觉语义编译器（VSC）反模式预警与同构豁免（v0.36.0）**：
+  - **稀疏对角线泳道预警（`swimlane_sparse_diagonal` / `FLOW-02`）**：泳道图若 $L \ge 3$、$S \ge 4$、占用率 $\rho < 35\%$、严格单链且 0 并发 0 返工回边（无嵌套组），说明 70%+ 画布沦为空白格；优先改用 `ui.step_sequence`（以每步底部责任条保留全部权责与 SLA），仅在听众确需按「角色×阶段」二维反查时保留并标注 `requires_2d_role_lookup: true`。
+  - **假战略屋套壳预警（`house_pillars_generic_shell` / `ARCH-01/02`）**：缺少真实共享地基/屋顶、地基仅为空泛口号或支柱实为步骤/IT 层次时，严禁套用 `ui.house_pillars`，改用 `ui.business_capability_map` / `ui.architecture_frame` / `ui.step_sequence`。
+  - **跨页同构比较豁免（`comparison_group_id`）**：相邻页若确属同口径系列对比，声明相同非空 `comparison_group_id`（或 `series_consistency: true`），路由与 `copy_budget` 自动豁免相邻复用罚分。
+  - **可扩展受众/BD 路由槽位**：`report_engine.py route` 支持 `--features-json`（Kleene 三值硬门控）、`--audience-json`（听众画像预设/维度向量，缺省中性零偏）与 `--bd-context-json`。
 - **克制原则**：图标承担**类别锚点与快速扫读功能**，每个模块/泳道/卡片最多 1 枚，配色随节点语义走（黑灰/强调蓝/风险红），不堆砌无关装饰图标。

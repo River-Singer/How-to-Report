@@ -508,7 +508,7 @@ def _validate(identifier, data, options):
 
 def _option_fields(identifier):
     if identifier == "waterfall":
-        return {"title", "note", "scenario", "favorable_direction"}
+        return {"title", "note"}
     fields = {
         "title", "note", "legend_position", "show_values", "show_totals",
         "label_content", "number_format", "decimals", "highlight_categories",

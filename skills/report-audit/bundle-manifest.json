@@ -1,6 +1,6 @@
 {
   "files": {
-    "SKILL.md": "b16bea6bdd26318fd40c6b91f851e6dbb3e25683cde974c8bb9d02eefbf20b4f",
+    "SKILL.md": "a3cc7a44530bea8400cc6688ecc70a6f63dd362819f8ba19be44a134886ead78",
     "THIRD_PARTY_NOTICES.md": "d01c84ffbb6efbf6f4364a3d948079b7b31ca8e6ddc0e2e9a177dfb1c972e9b5",
     "assets/audit-run/audit.md": "47c7a46b6cc45ac8f3d4ff5d37cb948cfd80791090ff5f2e260e06c92e895206",
     "assets/audit-run/run.json": "e9c794a10c2e1b885a1c40626b39df5639ad6ebd38f4c5eb215851cdddf4fbe1",
@@ -202,7 +202,7 @@
     "references/business-discovery-graph.md": "9caac7d3f5541965d28534fdf95bc2808a4abb7b5adfc5abc4977f61f1c99a4a",
     "references/business-discovery-state.md": "722c20456c2c3da805fae1ad26e3a29a4b2c1eb4f5daecff9cf93b0f8d524071",
     "references/content-decisions.md": "ed4609610d3cec04fd00a2aba27b464df026d1a589876680c301cfc02be7961a",
-    "references/diagram-logic-and-focus.md": "345bd15e59b6b826723d76afa096450a88e800fd776293a620bcade7724eaf20",
+    "references/diagram-logic-and-focus.md": "0d093948c9b971c67b229759de6d7d8a0922492d60360aa2eb205f11df455690",
     "references/directed-challenge.md": "c390c1c86fbdcaafdba282a07d016023370d607445c330fafb8d27a35f796113",
     "references/evidence-handoff.md": "5b6e47d7e8650f29d230bf8ecf18b17c6b44df0ab2e5ff8cecfdd3a812b05095",
     "references/goal-discovery.md": "0fbe2803fb2c16fb2712d7e9771b758c1f339bdfddcbd953fa1596db1417b98e",
@@ -257,7 +257,7 @@
     "references/method-sources/sources/toulmin.txt": "d6d36731d0a42e749b49447fc48f382b1ec592e5f87de72b7346d5a62ae1eb7b",
     "references/method-sources/sources/yu-zenker-2020-fulltext.txt": "2772f7eb548e6ce63a47255e4a8e80b62d4f0e615bb1861c39bb60c0d69821d3",
     "references/numeric-evidence.md": "52c91ba2435894a6e271d91d01ed5f664be4d3723d1cedb160924ffeadf31ee0",
-    "references/ppt-data-display.md": "3da162eb35a404818d30c5e5f051b3ff8e8aa3f3b46aebf4ef0b693c714e5202",
+    "references/ppt-data-display.md": "05d18057b1b63ef5ab06c589fbf3e8ebded865cfab712dcd748c272728526440",
     "references/ppt-visual-design.md": "bd7af76fac73a452a04c13a378eae377f9762703f833a20bf217fa27b023b26a",
     "references/ppt-visual-review.md": "2e2cd32618677fb3ad76dfb2e6644ca80a897fe68ba4d20964022c90820e5de3",
     "references/reasoning-methods.md": "f35b02f95a32cdf34570ae3c387ae2797aa0c32a40c14fe13fb70501930c99cf",

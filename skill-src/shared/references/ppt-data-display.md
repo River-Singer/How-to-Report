@@ -46,4 +46,9 @@
 
 用户给出的两份本地德勤PDF提供了具体对照：POC页9/10项目索引、11/12案例展开、17/18阶段机制；Commercial页2/8功能范围、3/9甘特、5/11人天明细、6/12报价。共实际查看16个PDF页，页码按PDF序号，不等同于印刷编号。观察来自项目研究记录；PDF图面不能证明原稿对象是原生表格，也不构成商业报价合理性审计。
 
+## IBCS 情景、极性与同尺度小倍图（v0.36.0）
+
+- **同尺度多主体对比（`ui.small_multiples`）**：当需同时比较 2–6 个部门、产线或区域的走势或正负偏差时，禁止把 6 条折线挤成缠绕图，也禁止各子图使用不同 Y 轴刻度制造尺度错觉；优先使用 `ui.small_multiples`（共享统一纵轴刻度与参考基线，支持 `bar` / `line` / `diverging`）。
+- **IBCS 情景与极性语义（`options.scenario` & `options.favorable_direction`）**：全部 68 种 `ui.ft_chart` 与 `ui.small_multiples` 均支持可选字段 `scenario`（`actual` / `plan` / `forecast` / `prior_actual`）与 `favorable_direction`（`higher` / `lower` / `target_band` / `unknown`）。成本、缺陷率、耗材等“下降为优”指标须显式设 `favorable_direction: "lower"`，确保负偏差标正向色、正偏差标风险红；方向不明时设 `"unknown"` 保持中性色，严禁默认绿涨红跌造成语义反转。
+
 这些案例支持“查询与解释是不同任务”的方法归纳，不把它们的密集小字、品牌、商业条款或具体数字当作本项目模板规范。方法适用于新制作和实质修订；历史冻结产物继续按当时身份记录，不能改写旧验收。

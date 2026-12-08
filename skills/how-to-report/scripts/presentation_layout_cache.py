@@ -145,6 +145,11 @@ def get_layout_session_cache() -> LayoutSessionCache:
     return _SESSION_CACHE
 
 
+def _canonical_style_tuple(style: dict[str, Any]) -> tuple:
+    """Include every resolved typography field (incl. paragraph_spacing, insets, bullets) so cache never aliases."""
+    return tuple(sorted((str(k), repr(v)) for k, v in style.items()))
+
+
 def make_text_pref_key(value: str, style: dict[str, Any]) -> tuple:
     return (
         ALGO_VERSION,
@@ -157,17 +162,10 @@ def make_text_pref_key(value: str, style: dict[str, Any]) -> tuple:
 
 
 def make_text_block_key(value: str, content_width: float, style: dict[str, Any]) -> tuple:
-    insets = tuple(round(float(v), 4) for v in (style.get("insets") or (0, 0, 0, 0)))
     return (
         ALGO_VERSION,
         "block",
         value,
         round(float(content_width), 6),
-        str(style.get("font_family", "")),
-        round(float(style.get("font_size", 0.0)), 4),
-        str(style.get("weight", "")),
-        round(float(style.get("line_height", 1.2)), 4),
-        str(style.get("align", "")),
-        str(style.get("vertical_anchor", "")),
-        insets,
+        _canonical_style_tuple(style),
     )
