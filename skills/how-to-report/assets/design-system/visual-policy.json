@@ -1459,6 +1459,83 @@
       ],
       "evidence": "semantic",
       "provenance": "HTR v0.35/v0.36 verbatim carrier iron law"
+    },
+    {
+      "id": "ARCH-08",
+      "targets": [
+        "ui.business_capability_map"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "ge",
+        "field": "domain_count",
+        "value": 2
+      },
+      "reason": "业务能力地图需要至少 2 个独立业务能力域分组。",
+      "alternatives": [
+        "ui.tree_diagram",
+        "ui.kpi_strip"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR v0.36.0 contract"
+    },
+    {
+      "id": "FLOW-10",
+      "targets": [
+        "ui.state_transition"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "ge",
+            "field": "state_count",
+            "value": 3
+          },
+          {
+            "op": "eq",
+            "field": "triggers_verified",
+            "value": true
+          }
+        ]
+      },
+      "reason": "状态转换图需要至少 3 个明确状态及经核实的触发/守卫条件。",
+      "alternatives": [
+        "ui.step_sequence",
+        "ui.process_flow"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR v0.36.0 contract"
+    },
+    {
+      "id": "COMP-SM-01",
+      "targets": [
+        "ui.small_multiples"
+      ],
+      "kind": "require",
+      "predicate": {
+        "op": "all",
+        "args": [
+          {
+            "op": "ge",
+            "field": "panel_count",
+            "value": 2
+          },
+          {
+            "op": "eq",
+            "field": "shared_unit_verified",
+            "value": true
+          }
+        ]
+      },
+      "reason": "小倍图面板必须共享同一指标量纲与统一纵轴刻度。",
+      "alternatives": [
+        "ui.dimension_compare",
+        "ui.evidence_table"
+      ],
+      "evidence": "semantic",
+      "provenance": "HTR v0.36.0 Tufte/IBCS contract"
     }
   ]
 }

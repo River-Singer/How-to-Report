@@ -114,11 +114,12 @@ class ReportStandardTests(unittest.TestCase):
             "status_track", "fork_paths", "interval_timeline", "composition_bar",
             "process_flow", "swimlane_flow", "step_sequence", "sequence_diagram", "fishbone_cause",
             "gantt_roadmap", "workstream_roadmap", "chevron_flow", "porter_value_chain",
-            "house_pillars", "architecture_frame", "entity_topology", "org_chart", "mind_map",
+            "house_pillars", "architecture_frame", "business_capability_map", "entity_topology", "org_chart", "mind_map",
             "tree_diagram", "decision_tree", "pyramid_tiers", "onion_layers", "cycle_loop",
             "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix",
             "funnel_flow", "venn_overlap", "bridge_gap",
             "as_is_to_be", "decision_ask", "form_template", "triage_flow",
+            "state_transition", "small_multiples",
         }
         self.assertEqual(DIAGRAM_BLOCKS, expected_diagrams)
         for name in DIAGRAM_BLOCKS:

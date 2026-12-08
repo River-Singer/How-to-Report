@@ -46,15 +46,15 @@ CONTACT_SHEETS = {
     },
     "architecture": {
         "id": "sheet-04-architecture-review",
-        "title": "04 · 系统架构、实体拓扑、辐射、组织、导图与手画 SVG（8 项）",
+        "title": "04 · 系统架构、能力地图、实体拓扑、辐射、组织、导图与手画 SVG（9 项）",
         "path": "assets/design-system/contact-sheets/04-architecture-review-blocks.png",
-        "blocks": ["architecture_frame", "entity_topology", "hub_spoke", "input_platform_output", "annotated_figure", "org_chart", "mind_map", "custom_svg"],
+        "blocks": ["architecture_frame", "business_capability_map", "entity_topology", "hub_spoke", "input_platform_output", "annotated_figure", "org_chart", "mind_map", "custom_svg"],
     },
     "diagram": {
         "id": "sheet-05-argument-diagrams",
-        "title": "05 · 步序、时序、流程、泳道、条件分流与归因图示（7 项）",
+        "title": "05 · 步序、时序、状态转换、流程、泳道、条件分流与归因图示（8 项）",
         "path": "assets/design-system/contact-sheets/05-argument-diagram-blocks.png",
-        "blocks": ["step_sequence", "sequence_diagram", "process_flow", "swimlane_flow", "fork_paths", "triage_flow", "fishbone_cause"],
+        "blocks": ["step_sequence", "sequence_diagram", "state_transition", "process_flow", "swimlane_flow", "fork_paths", "triage_flow", "fishbone_cause"],
     },
     "topology": {
         "id": "sheet-06-topology-architecture",
@@ -64,9 +64,9 @@ CONTACT_SHEETS = {
     },
     "roadmap": {
         "id": "sheet-07-roadmap-value",
-        "title": "07 · 构成、漏斗、多维对比、关联矩阵、假设辩论、分级决策与标准申请表（11 项）",
+        "title": "07 · 构成、漏斗、小倍图、多维对比、关联矩阵、假设辩论、分级决策与标准申请表（12 项）",
         "path": "assets/design-system/contact-sheets/07-roadmap-value-blocks.png",
-        "blocks": ["composition_bar", "funnel_flow", "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix", "venn_overlap", "bridge_gap", "as_is_to_be", "decision_ask", "form_template"],
+        "blocks": ["composition_bar", "funnel_flow", "small_multiples", "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix", "venn_overlap", "bridge_gap", "as_is_to_be", "decision_ask", "form_template"],
     },
 }
 
@@ -810,7 +810,9 @@ def _diagram_block(kind):
         from presentation_ui_diagrams import GENERATORS
         from presentation_ui_topologies import TOPOLOGY_GENERATORS
         from presentation_ui_topologies_ext import EXT_TOPOLOGY_GENERATORS
-        gen = GENERATORS.get(kind) or TOPOLOGY_GENERATORS.get(kind) or EXT_TOPOLOGY_GENERATORS.get(kind)
+        from presentation_ui_vsc_blocks import VSC_TOPOLOGY_GENERATORS
+        gen = (GENERATORS.get(kind) or TOPOLOGY_GENERATORS.get(kind)
+               or EXT_TOPOLOGY_GENERATORS.get(kind) or VSC_TOPOLOGY_GENERATORS.get(kind))
         if gen is None:
             raise TemplateInputError(f"{bid}: unknown diagram generator {kind!r}")
         gen_spec = dict(spec)
@@ -1407,17 +1409,41 @@ UI_BLOCKS = {
         "compiler": _diagram_block("triage_flow"),
         "example": {"id": "trgf", "block": "triage_flow", "trigger_header": "触发情形", "action_header": "配额处置与时效边界", "approver_header": "审批收口", "tracks": [{"code": "A", "trigger": "一次性临时活动", "condition": "专项工作等短期突发需求", "action": "3K / 5K / 10K 临时加量包", "boundary": "当月有效 · 次月自动回收", "approver": "AI 治理组", "approver_note": "常规内部审批通道", "tone": "focus"}, {"code": "B", "trigger": "持续性业务增长", "condition": "连续 2 个月用量超 80%", "action": "永久上调个人月配额", "boundary": "长期生效 · 待补周期复核机制", "approver": "AI 治理组"}, {"code": "C", "trigger": "新增 AI 员工", "condition": "新设岗位级自动化代理", "action": "按 5,000 点/个核发配额", "boundary": "须附业务 ROI 说明", "approver": "AI 治理组"}, {"code": "D", "trigger": "企业额度池不足", "condition": "整体额度触顶需扩容", "action": "采购豆包企业用量套餐", "boundary": "对接客户经理发起采购", "approver": "IT + 财务 + 采购", "approver_note": "跨部门三方联合审批", "tone": "risk"}]},
     },
+    "business_capability_map": {
+        "group": "architecture", "label": "无屋顶业务能力地图（2–5 能力域 × 嵌套子能力卡 + 可选共享支撑带）",
+        "purpose": "以无假屋顶的分组能力容器清晰盘点企业/部门业务能力版图、成熟度短板与本期攻坚焦点，彻底消除无真实地基/屋顶时滥用战略屋 house_pillars 的问题",
+        "relations": ["capability-map", "grouping", "containment", "architecture"],
+        "required": ["domains"], "optional": ["layout", "shared_enablers", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("business_capability_map"),
+        "example": {"id": "bcm", "block": "business_capability_map", "domains": [{"name": "需求与研产协同", "icon": "layers", "capabilities": [{"name": "需求池分级", "detail": "月度价值排序", "status": "已上线"}, {"name": "跨系统排产", "detail": "缺实时反馈", "status": "瓶颈", "tone": "risk"}]}, {"name": "AI 算力与配额治理", "icon": "shield", "tone": "focus", "capabilities": [{"name": "分级限额策略", "detail": "1K/5K/不限量", "status": "已定稿", "tone": "focus"}, {"name": "用量预警审计", "detail": "连2月超80%识别", "status": "建设中"}]}, {"name": "运营与合规审计", "icon": "gavel", "capabilities": [{"name": "审批流统一入口", "detail": "ITSM/飞书二选一", "status": "待拍板"}, {"name": "季末复核回收", "detail": "防永久占池", "status": "规划中"}]}], "shared_enablers": {"title": "共享支撑", "items": [{"name": "统一身份 SSO"}, {"name": "用量审计日志", "tone": "focus"}, {"name": "飞书管理后台"}]}},
+    },
+    "state_transition": {
+        "group": "diagram", "label": "有限状态转换图（3–8 状态节点 · 初始/常规/异常/终态 + 触发/守卫边与回退）",
+        "purpose": "精确呈现工单、审批、订单或资产在有限状态机中的流转触发条件、守卫门禁、异常挂起、打回重审与终态收口",
+        "relations": ["state-machine", "lifecycle", "transition", "rollback"],
+        "required": ["states", "transitions"], "optional": ["heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("state_transition"),
+        "example": {"id": "fsm", "block": "state_transition", "states": [{"id": "draft", "label": "草稿自助核验", "detail": "附用量截图", "kind": "initial"}, {"id": "review", "label": "部门 R2/R1 审", "detail": "3日/24h急件"}, {"id": "gov", "label": "治理组分级审", "detail": "A-D 核定", "tone": "focus"}, {"id": "active", "label": "配置生效", "detail": "次月回收或复核", "kind": "terminal"}], "transitions": [{"from": "draft", "to": "review", "trigger": "提交申请"}, {"from": "review", "to": "gov", "trigger": "核验通过", "tone": "focus"}, {"from": "gov", "to": "active", "trigger": "核发额度", "tone": "focus"}, {"from": "gov", "to": "draft", "trigger": "补充ROI/驳回", "tone": "risk", "style": "dashed"}]},
+    },
+    "small_multiples": {
+        "group": "roadmap", "label": "小倍图同尺度多面板对比（2–6 同刻度微图 · 柱/折线/正负偏差 + IBCS 情景极性）",
+        "purpose": "在完全一致的共享 Y 轴尺度与参考基线下并列对比 2–6 个部门/产线/产品走势或正负偏差，避免一图塞爆或跨页割裂，原生支持 IBCS 情景与下降为优极性",
+        "relations": ["small-multiples", "uniform-scale-comparison", "deviation", "change-over-time"],
+        "required": ["panels"], "optional": ["categories", "kind", "unit", "baseline", "baseline_label", "scenario", "favorable_direction", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("small_multiples"),
+        "example": {"id": "smul", "block": "small_multiples", "kind": "bar", "unit": "千点", "categories": ["Q1", "Q2", "Q3", "Q4"], "baseline": 80, "baseline_label": "80%警戒线", "scenario": "actual", "panels": [{"title": "研发中心", "summary": "94%", "tone": "focus", "values": [58, 72, 86, 94]}, {"title": "营销体系", "summary": "68%", "values": [42, 51, 60, 68]}, {"title": "供应链", "summary": "82%", "values": [50, 63, 74, 82]}, {"title": "职能保障", "summary": "45%", "values": [32, 36, 41, 45]}]},
+    },
 }
 
 DIAGRAM_BLOCKS = frozenset({
     "status_track", "fork_paths", "interval_timeline", "composition_bar",
     "process_flow", "swimlane_flow", "step_sequence", "sequence_diagram", "fishbone_cause",
     "gantt_roadmap", "workstream_roadmap", "chevron_flow", "porter_value_chain",
-    "house_pillars", "architecture_frame", "entity_topology", "org_chart", "mind_map",
+    "house_pillars", "architecture_frame", "business_capability_map", "entity_topology", "org_chart", "mind_map",
     "tree_diagram", "decision_tree", "pyramid_tiers", "onion_layers", "cycle_loop",
     "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix",
     "funnel_flow", "venn_overlap", "bridge_gap", "as_is_to_be", "decision_ask",
-    "form_template", "triage_flow",
+    "form_template", "triage_flow", "state_transition", "small_multiples",
 })
 
 # Explicit elastic capacity & variant knobs exposed directly in `discover` so AI never truncates dimensions.
@@ -1460,6 +1486,9 @@ ELASTIC_VARIANTS = {
     "relationship_matrix": "2..6 行 × 2..6 列两两关联/依赖/RACI 矩阵；支持对称方阵对角线自反（tone='self'）、实/虚线语义状态胶囊与底部图例",
     "form_template": "单栏或双栏企业审批单/申请表（1..10 分区），原生支持输入框 fields、复选框 checkboxes、选项条+红标勘误 option_bar、文本域 textarea、内嵌复选签核表 table 与底部校对条 footer_note；页级自动适用 verbatim_exempt 保真豁免字数红线",
     "triage_flow": "2..6 条互斥条件分流规则轨（触发情形 → 处置方案与时效边界 → 审批/结果收口），相邻同审批方自动竖向合并收口，内置 _max_height 自适应可与顶部 kpi_strip 组合",
+    "business_capability_map": "2..5 个无屋顶业务能力域（支持 columns 竖列或 rows 横排）× 每域 1..6 张子能力卡（带状态胶囊与焦点高亮）+ 可选底部横贯 shared_enablers 共享支撑带",
+    "state_transition": "3..8 个有限状态节点（initial 初始态 / normal 常规态 / risk 异常态 / terminal 双框终态，6..8 态自动 S 形双行）+ 2..16 条带触发/守卫标签的正向、回退与自环边",
+    "small_multiples": "2..6 个同尺度微图面板共享统一 Y 轴刻度与参考基线，支持 kind='bar'|'line'|'diverging' 及 IBCS scenario (actual|plan|forecast|prior_actual) 与 favorable_direction (higher|lower|unknown)",
     "budget_bridge": "2..30 步瀑布桥（含 stacked segments 堆叠构成 + brackets 括弧 + comparisons 净差额）+ layout_mode='side'|'stack'",
     "hub_spoke": "1 中心核 + 2..6 辐射能力卡（自适应列数）+ 语义 icon",
 }
@@ -1815,6 +1844,27 @@ BLOCK_SEMANTICS = {
         "when_not_to_use": ["评估平行竞品/方案/产品线的多维优劣横评用 ui.dimension_compare；仅有二元是/否级联判断用 ui.decision_tree；多角色跨阶段交接流程用 ui.swimlane_flow"],
         "pair_with": ["上辅 ui.kpi_strip（顶部给基准限额/规模快照，下方展开超限四类分级分流）", "后页 ui.swimlane_flow"],
         "focus_cue": "常规内审规则轨保持黑灰白，右栏自动合并共享审批方；仅高亮 1 条最常见/推荐通道（focus 蓝）与 1 条红线升级通道（risk 红）",
+    },
+    "business_capability_map": {
+        "logic_relation": "无屋顶业务能力域分组与子能力成熟度映射（消除无真屋顶/地基时强套战略屋 house_pillars）",
+        "when_to_use": ["盘点 2–5 个业务能力域下的子能力版图、现状成熟度与本期重点建设卡点", "存在共享底层支撑但不具备“顶层战略屋顶→支柱因果支撑”隐喻的框架总览"],
+        "when_not_to_use": ["纯 IT 技术分层用 ui.architecture_frame；具备真实因果屋顶与地基的战略宣贯用 ui.house_pillars；存在先后流转关系用 ui.step_sequence"],
+        "pair_with": ["ui.slide_header", "后页 ui.workstream_roadmap", "ui.decision_ask"],
+        "focus_cue": "80% 常规能力保持中性灰白，仅对本期主攻能力标蓝（focus）、唯一短板瓶颈标红（risk）",
+    },
+    "state_transition": {
+        "logic_relation": "有限状态机生命周期流转（初始态 → 常规/风险态 → 终态，含触发事件、守卫条件、回退与自环）",
+        "when_to_use": ["说明单一核心业务对象（工单、审批单、订单、配额、缺陷）在不同状态间因何触发切换及如何驳回重开", "需要明确区分终态与可回退中间态"],
+        "when_not_to_use": ["强调多部门并行分工与交接用 ui.swimlane_flow；纯线性步骤手册用 ui.step_sequence；强调闭环持续增长飞轮用 ui.cycle_loop"],
+        "pair_with": ["ui.triage_flow", "ui.form_template", "ui.kpi_strip"],
+        "focus_cue": "初始态用实心起始圆点、终态用双边框，主推进路径深灰/焦点蓝，驳回/异常回退边用虚线红",
+    },
+    "small_multiples": {
+        "logic_relation": "同尺度小倍图多面板并列对比（共享统一纵轴刻度 + 参考基线 + IBCS 情景与极性语义）",
+        "when_to_use": ["同口径对比 2–6 个部门、区域、产线或产品线的趋势、分布或正负偏差（杜绝多条折线缠绕成意大利面）", "需要在单页内一眼对齐跨主体高低差异与警戒基线"],
+        "when_not_to_use": ["仅有单个主体构成拆解用 ui.composition_bar；跨期增减归因用 ui.budget_bridge；多主体量纲不同严禁强行共用刻度"],
+        "pair_with": ["ui.kpi_strip", "ui.callout_banner", "ui.evidence_table"],
+        "focus_cue": "全页面板强制共享同一 Y 轴尺度与基线，仅高亮 1–2 个标杆或告警面板，其余保持深灰基准色",
     },
 }
 

@@ -9,7 +9,7 @@
     "3": "explicit task justification and readability review required; not blanket ban"
   },
   "counts": {
-    "ui_block": 50,
+    "ui_block": 53,
     "page_template": 19,
     "ft_chart": 68
   },
@@ -3417,6 +3417,89 @@
         0.82,
         0.74,
         0.14
+      ],
+      "ibcs_capable": true
+    },
+    {
+      "id": "ui.business_capability_map",
+      "asset_type": "ui_block",
+      "family": "structure_hierarchy",
+      "relations": [
+        "capability_map",
+        "grouping",
+        "containment"
+      ],
+      "task": "map_capabilities",
+      "tier": 1,
+      "when": "无真实战略屋顶/地基时，按 2–5 个业务能力域分组盘点子能力与成熟度短板",
+      "avoid": "纯 IT 技术分层改用 ui.architecture_frame；严格时间先后改用 ui.step_sequence",
+      "alternatives": [
+        "architecture_frame",
+        "house_pillars",
+        "org_chart"
+      ],
+      "change": "v0.36.0 新增：消除无真屋顶时强套 house_pillars",
+      "capability_phi": [
+        0.92,
+        0.86,
+        0.84,
+        0.84,
+        0.06
+      ]
+    },
+    {
+      "id": "ui.state_transition",
+      "asset_type": "ui_block",
+      "family": "process_interaction",
+      "relations": [
+        "state_machine",
+        "transition",
+        "feedback"
+      ],
+      "task": "trace_states",
+      "tier": 1,
+      "when": "对象在有限状态机间按明确触发条件与守卫门禁跃迁、回退或终结",
+      "avoid": "多部门交接查责改用 ui.swimlane_flow；线性操作清单改用 ui.step_sequence",
+      "alternatives": [
+        "process_flow",
+        "step_sequence",
+        "swimlane_flow"
+      ],
+      "change": "v0.36.0 新增：标准有限状态机转换图",
+      "capability_phi": [
+        0.92,
+        0.84,
+        0.86,
+        0.82,
+        0.06
+      ]
+    },
+    {
+      "id": "ui.small_multiples",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "small_multiples",
+        "comparison",
+        "deviation",
+        "temporal_order"
+      ],
+      "task": "compare_uniform_scale",
+      "tier": 1,
+      "when": "2–6 个主体在完全统一的 Y 轴刻度与基线下同口径并列对比走势或正负偏差",
+      "avoid": "量纲不同严禁强共刻度；单主体拆解改用 ui.composition_bar",
+      "alternatives": [
+        "dimension_compare",
+        "evidence_table",
+        "chart.line"
+      ],
+      "change": "v0.36.0 新增：同尺度小倍图，内置 IBCS 情景与极性语义",
+      "capability_phi": [
+        0.93,
+        0.88,
+        0.9,
+        0.86,
+        0.05
       ],
       "ibcs_capable": true
     }

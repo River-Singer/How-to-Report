@@ -68,7 +68,7 @@ class FocusHierarchyAndSemanticsTests(unittest.TestCase):
     # ------------------------------------------------------------------
     def test_all_33_blocks_expose_logic_semantics_and_discover_logic_filter(self):
         catalog = ui_block_catalog()
-        self.assertEqual(len(catalog), 50)
+        self.assertEqual(len(catalog), 53)
         for rec in catalog:
             with self.subTest(block=rec["id"]):
                 self.assertTrue(isinstance(rec.get("logic_relation"), str) and rec["logic_relation"].strip())

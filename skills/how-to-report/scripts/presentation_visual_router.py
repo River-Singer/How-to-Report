@@ -178,6 +178,45 @@ ROUTING_RULES: list[dict] = [
         "anti_pattern": "涉及具体物理设备/产线旁路接线示意时，升级为 ui.custom_svg。",
     },
     {
+        "target": "ui.business_capability_map", "kind": "ui_block", "family": "structure_hierarchy",
+        "label": "无屋顶业务能力地图（2–5 能力域 × 子能力卡 + 共享支撑带）",
+        "keywords": {
+            "能力地图": 11, "业务能力": 10, "能力域": 9, "能力盘点": 9, "能力版图": 9, "能力矩阵": 8,
+            "成熟度盘点": 8, "无屋顶架构": 10, "business_capability_map": 11, "capability map": 11,
+            "capability": 7, "功能版图": 8, "模块盘点": 7,
+        },
+        "data_shapes": ("capability_map", "domains", "grouping"),
+        "variants": "支持 2–5 个无屋顶能力域（columns 竖列或 rows 横排）× 每域 1–6 张子能力卡（状态胶囊与焦点高亮）+ 可选底部 shared_enablers 共享支撑带。",
+        "visual_encoding": "平顶域容器清晰隔离业务能力版图与成熟度瓶颈，杜绝无真实屋顶/地基时强套房型图 house_pillars。",
+        "anti_pattern": "纯 IT 技术分层用 ui.architecture_frame；具备真实顶层因果目标+共享地基时才用 ui.house_pillars。",
+    },
+    {
+        "target": "ui.state_transition", "kind": "ui_block", "family": "process_interaction",
+        "label": "有限状态转换图（3–8 状态节点 · 初始/风险/终态 + 触发/守卫边与回退）",
+        "keywords": {
+            "状态图": 11, "状态机": 11, "状态转换": 11, "状态流转": 10, "生命周期状态": 10,
+            "state machine": 11, "state transition": 11, "state_transition": 11, "fsm": 9,
+            "草稿到终态": 9, "挂起恢复": 8, "打回重审": 7, "终态": 7, "触发条件": 6,
+        },
+        "data_shapes": ("state_machine", "lifecycle", "transitions"),
+        "variants": "支持 3–8 个状态节点（initial 初始圆点 / normal / risk / terminal 双框终态，6–8 态自动双行 S 形）+ 2–16 条带 trigger/guard 胶囊的正向、回退与自环边。",
+        "visual_encoding": "严格区分初始态、活跃态、风险挂起态与终态，以带标签有向边显性呈现状态跃迁触发条件与回退路径。",
+        "anti_pattern": "多角色跨阶段交接用 ui.swimlane_flow；线性操作步骤用 ui.step_sequence；持续正反馈飞轮用 ui.cycle_loop。",
+    },
+    {
+        "target": "ui.small_multiples", "kind": "ui_block", "family": "comparison_matrix",
+        "label": "小倍图同尺度多面板对比（2–6 同刻度微图 · 柱/折线/偏差 + IBCS）",
+        "keywords": {
+            "小倍图": 12, "多面板": 10, "同尺度": 10, "同刻度": 10, "分面对比": 10, "多区域走势": 9,
+            "多部门走势": 9, "多产线对比": 9, "small multiples": 12, "small_multiples": 12,
+            "trellis chart": 10, "panel chart": 10, "并行微图": 9,
+        },
+        "data_shapes": ("small_multiples", "multi_panel", "faceted"),
+        "variants": "支持 2–6 个面板强制共享同一 Y 轴尺度与参考基线，支持 bar/line/diverging 三形态及 IBCS scenario (actual/plan/forecast/prior_actual) 与 favorable_direction (higher/lower)。",
+        "visual_encoding": "同尺微图彻底消灭意大利面折线图与尺度欺骗，单页一眼对比跨主体节奏与警戒基线。",
+        "anti_pattern": "单主体内部占比用 ui.composition_bar；不同量纲指标严禁强塞同一 Y 轴。",
+    },
+    {
         "target": "ui.org_chart", "kind": "ui_block", "family": "structure_hierarchy",
         "label": "弹性组织架构图（2–6 执行组 + 虚线协同顾问）",
         "keywords": {
@@ -1383,7 +1422,7 @@ def route_visual(
     return {
         "intent": intent,
         "data_shape": shape or "auto",
-        "routable_assets": {"elastic_topologies": 29, "ft_charts": 68, "bespoke_svg": 1, "structural_templates": 19, "semantic_icons": len(SEMANTIC_ICONS)},
+        "routable_assets": {"elastic_topologies": 32, "ft_charts": 68, "bespoke_svg": 1, "structural_templates": 19, "semantic_icons": len(SEMANTIC_ICONS)},
         "abstract_to_visual_steps": [
             "1. 剥壳定逻辑：识别论据关系（定量对比 / 跨部流转 / 排期依赖 / 层级架构 / 因果闸门 / 空间隐喻）",
             "2. 拒绝阉割维数：先用参数化弹性变式（如 6×5 泳道、S 形 8 步、4×4 矩阵、纵横切换），超 9pt 极限再拆页或升 ui.custom_svg",

@@ -39,14 +39,14 @@ VISUAL_TRANSLATION_BLOCKS = frozenset({
     "ui.annotated_figure", "ui.risk_mitigation_rows", "ui.template_design",
     "ui.status_track", "ui.fork_paths", "ui.interval_timeline", "ui.composition_bar",
     "ui.process_flow", "ui.swimlane_flow", "ui.gantt_roadmap",
-    "ui.house_pillars", "ui.architecture_frame", "ui.tree_diagram", "ui.decision_tree",
+    "ui.house_pillars", "ui.architecture_frame", "ui.business_capability_map", "ui.tree_diagram", "ui.decision_tree",
     "ui.cycle_loop", "ui.quadrant_matrix",
     "ui.workstream_roadmap", "ui.chevron_flow", "ui.funnel_flow", "ui.venn_overlap",
     "ui.as_is_to_be", "ui.decision_ask",
-    "ui.step_sequence", "ui.sequence_diagram", "ui.fishbone_cause", "ui.porter_value_chain",
+    "ui.step_sequence", "ui.sequence_diagram", "ui.state_transition", "ui.fishbone_cause", "ui.porter_value_chain",
     "ui.org_chart", "ui.mind_map", "ui.pyramid_tiers", "ui.onion_layers",
     "ui.entity_topology", "ui.dimension_compare", "ui.relationship_matrix", "ui.form_template", "ui.triage_flow",
-    "ui.value_matrix", "ui.bridge_gap", "ui.ft_chart", "ui.custom_svg",
+    "ui.small_multiples", "ui.value_matrix", "ui.bridge_gap", "ui.ft_chart", "ui.custom_svg",
 })
 
 

@@ -49,6 +49,7 @@ OPTIONS = {
     "show_values", "show_totals", "legend_position", "label_content",
     "number_format", "decimals", "highlight_categories", "highlight_tone",
     "show_gridlines", "x_label", "y_label", "center_label",
+    "scenario", "favorable_direction",
 }
 USE = {
     "deviation": "比较相对零点或明确参考值的正负偏差。", "correlation": "观察变量共同变化，不能据此声称因果。",
@@ -376,6 +377,10 @@ def _validate(identifier, data, options):
         raise TemplateInputError("decimals must be integer 0..4")
     if "highlight_tone" in options and options["highlight_tone"] not in {"focus", "risk"}:
         raise TemplateInputError("highlight_tone must be focus or risk")
+    if "scenario" in options and options["scenario"] not in {"actual", "plan", "forecast", "prior_actual"}:
+        raise TemplateInputError("scenario must be actual, plan, forecast or prior_actual")
+    if "favorable_direction" in options and options["favorable_direction"] not in {"higher", "lower", "target_band", "unknown"}:
+        raise TemplateInputError("favorable_direction must be higher, lower, target_band or unknown")
     if "highlight_categories" in options:
         hcs = _list(options["highlight_categories"], "highlight_categories", 1, 10)
         for hc in hcs:
@@ -503,11 +508,12 @@ def _validate(identifier, data, options):
 
 def _option_fields(identifier):
     if identifier == "waterfall":
-        return {"title", "note"}
+        return {"title", "note", "scenario", "favorable_direction"}
     fields = {
         "title", "note", "legend_position", "show_values", "show_totals",
         "label_content", "number_format", "decimals", "highlight_categories",
         "highlight_tone", "show_gridlines", "x_label", "y_label", "center_label",
+        "scenario", "favorable_direction",
     }
     if identifier in {"histogram", "frequency-polygons"}: fields.add("bins")
     if identifier == "violin-plot": fields.add("bandwidth")
@@ -836,6 +842,8 @@ def describe_chart_asset(identifier):
         "x_label": {"type": "string", "minLength": 1, "maxLength": 60},
         "y_label": {"type": "string", "minLength": 1, "maxLength": 60},
         "center_label": {"type": "string", "minLength": 1, "maxLength": 60},
+        "scenario": {"type": "string", "enum": ["actual", "plan", "forecast", "prior_actual"]},
+        "favorable_direction": {"type": "string", "enum": ["higher", "lower", "target_band", "unknown"]},
     }
     example = _example(key)
     grid_block = {"id": "chart-" + key, "aspect_ratio": 2,
@@ -906,6 +914,17 @@ class _Canvas:
         self.negative = self.palette["roles"]["negative"] if self.palette else self.colors[4]
         self.text_color = renderer.color(self.style["color"])
         self.options = item.get("options") or {}
+        self.scenario = self.options.get("scenario")
+        self.favorable_direction = self.options.get("favorable_direction")
+        if self.favorable_direction == "lower":
+            self.positive, self.negative = self.negative, self.positive
+        elif self.favorable_direction == "unknown":
+            self.positive = self.colors[0]
+            self.negative = self.colors[0]
+        if self.scenario:
+            self.node.set("data-ibcs-scenario", str(self.scenario))
+        if self.favorable_direction:
+            self.node.set("data-ibcs-polarity", str(self.favorable_direction))
         self.data = item.get("data") or {}
         self.left = self.x + max(self.size * 5, self.w * .1)
         self.title = self.options.get("title")
@@ -932,6 +951,18 @@ class _Canvas:
             self.bottom -= self.size * 1.1
         self.width, self.height = self.right - self.left, self.bottom - self.top
         self._direct_anchors = []
+        if self.scenario:
+            _sc_tags = {"actual": "[AC]", "plan": "[PL]", "forecast": "[FC]", "prior_actual": "[PY]"}
+            tag = _sc_tags.get(str(self.scenario))
+            if tag:
+                self.add("text", {
+                    "x": f"{self.right:.2f}",
+                    "y": f"{self.y + self.size * 1.3:.2f}",
+                    "font-size": f"{max(10.0, self.size * 0.9):.1f}",
+                    "font-weight": "700",
+                    "fill": self.text_color,
+                    "text-anchor": "end",
+                }).text = tag
 
     def fmt(self, value, *, signed=False, unit=""):
         from presentation_chart_thinkcell import format_number
