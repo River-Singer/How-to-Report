@@ -351,18 +351,89 @@ class _Topology:
         if "root_id" in self.item and (self.item["root_id"] not in roots or (self.kind == "tree" and roots != [self.item["root_id"]])):
             self.fail("root_id must name a graph root", path="root_id")
         layers = [[n for n in self.by_id if ranks[n] == r] for r in range(max(ranks.values()) + 1)]
-        # Stable sorting preserves input order on ties. Four sweeps keep runtime bounded.
+
+        def _bilayer_crossings_bit(upper_layer, lower_layer):
+            """PLE-M05-C: Barth-Mutzel-Juenger O(e log v + v) Fenwick Tree crossing counter."""
+            if len(upper_layer) <= 1 or len(lower_layer) <= 1:
+                return 0
+            lower_pos = {n: idx for idx, n in enumerate(lower_layer)}
+            edges_idx = []
+            for u_idx, u in enumerate(upper_layer):
+                targets = sorted(lower_pos[v] for v in self.successors[u] if v in lower_pos)
+                for v_idx in targets:
+                    edges_idx.append((u_idx, v_idx))
+            if len(edges_idx) <= 1:
+                return 0
+            m = len(lower_layer)
+            bit = [0] * (m + 1)
+            crossings = 0
+            seen_edges = 0
+            for _, v_idx in edges_idx:
+                # Query count of previous edges with target <= v_idx
+                i = v_idx + 1
+                leq = 0
+                while i > 0:
+                    leq += bit[i]
+                    i -= i & -i
+                crossings += seen_edges - leq
+                seen_edges += 1
+                # Increment BIT at v_idx + 1
+                i = v_idx + 1
+                while i <= m:
+                    bit[i] += 1
+                    i += i & -i
+            return crossings
+
+        def _total_crossings(cur_layers):
+            return sum(
+                _bilayer_crossings_bit(cur_layers[r], cur_layers[r + 1])
+                for r in range(len(cur_layers) - 1)
+            )
+
+        # PLE-M05-C: Barycenter sweeps with best-state retention + bounded adjacent-swap local search
+        best_layers = [list(layer) for layer in layers]
+        best_crossings = _total_crossings(best_layers)
         for sweep in range(4):
-            sequence = range(1, len(layers)) if sweep % 2 == 0 else range(len(layers)-2, -1, -1)
+            sequence = range(1, len(layers)) if sweep % 2 == 0 else range(len(layers) - 2, -1, -1)
             for rank in sequence:
-                neighbor_rank = rank-1 if sweep % 2 == 0 else rank+1
+                neighbor_rank = rank - 1 if sweep % 2 == 0 else rank + 1
                 positions = {n: i for i, n in enumerate(layers[neighbor_rank])}
                 neighbors = self.parents if sweep % 2 == 0 else self.successors
                 old = {n: i for i, n in enumerate(layers[rank])}
                 def barycenter(n):
                     values = [positions[p] for p in neighbors[n] if p in positions]
-                    return sum(values)/len(values) if values else old[n]
+                    return sum(values) / len(values) if values else old[n]
                 layers[rank].sort(key=barycenter)
+            cur_c = _total_crossings(layers)
+            if cur_c < best_crossings:
+                best_crossings = cur_c
+                best_layers = [list(layer) for layer in layers]
+
+        layers = best_layers
+        # Bounded adjacent-swap local search (strict monotonic non-increase)
+        if best_crossings > 0:
+            for _pass in range(2):
+                improved = False
+                for r_idx, layer in enumerate(layers):
+                    if len(layer) < 2:
+                        continue
+                    for pos in range(len(layer) - 1):
+                        before = (
+                            (_bilayer_crossings_bit(layers[r_idx - 1], layer) if r_idx > 0 else 0)
+                            + (_bilayer_crossings_bit(layer, layers[r_idx + 1]) if r_idx + 1 < len(layers) else 0)
+                        )
+                        layer[pos], layer[pos + 1] = layer[pos + 1], layer[pos]
+                        after = (
+                            (_bilayer_crossings_bit(layers[r_idx - 1], layer) if r_idx > 0 else 0)
+                            + (_bilayer_crossings_bit(layer, layers[r_idx + 1]) if r_idx + 1 < len(layers) else 0)
+                        )
+                        if after < before:
+                            best_crossings -= (before - after)
+                            improved = True
+                        else:
+                            layer[pos], layer[pos + 1] = layer[pos + 1], layer[pos]
+                if not improved or best_crossings == 0:
+                    break
         x, y, width, height = self.area
         down = self.direction == "down"
         cross_available, main_available = (width, height) if down else (height, width)
@@ -394,6 +465,7 @@ class _Topology:
                 across += (w if down else h)+self.gap
             cursor += main_sizes[index]+self.layer_gap
         self.report["layers"] = layers
+        self.report["crossings"] = best_crossings
         self.report["algorithm"] = "kahn-longest-path+barycenter-4"
 
     def circular(self):

@@ -71,9 +71,59 @@ def validate_page_intent(page):
             raise ValueError(f"content_diagnostics.thresholds.{key} must be between zero and one")
 
 
+def _rectangle_union_area_segtree(boxes):
+    """PLE-M02-D: Exact O(n log n) sweep-line + coordinate-compressed coverage segment tree."""
+    ys = sorted({v for _, y, _, h in boxes for v in (y, y + h)})
+    if len(ys) < 2:
+        return 0.0
+    y_idx = {v: i for i, v in enumerate(ys)}
+    m = len(ys) - 1
+    count = [0] * (4 * m)
+    covered = [0.0] * (4 * m)
+
+    def update(node, l, r, ql, qr, delta):
+        if ql >= r or qr <= l:
+            return
+        if ql <= l and r <= qr:
+            count[node] += delta
+        else:
+            mid = (l + r) // 2
+            update(node * 2, l, mid, ql, qr, delta)
+            update(node * 2 + 1, mid, r, ql, qr, delta)
+        if count[node] > 0:
+            covered[node] = ys[r] - ys[l]
+        elif r - l == 1:
+            covered[node] = 0.0
+        else:
+            covered[node] = covered[node * 2] + covered[node * 2 + 1]
+
+    events = []
+    for x, y, w, h in boxes:
+        yl, yr = y_idx[y], y_idx[y + h]
+        events.append((x, 1, yl, yr))
+        events.append((x + w, -1, yl, yr))
+    events.sort(key=lambda e: e[0])
+    area = 0.0
+    prev_x = events[0][0]
+    for x, delta, yl, yr in events:
+        if x > prev_x:
+            area += (x - prev_x) * covered[1]
+            prev_x = x
+        update(1, 0, m, yl, yr, delta)
+    return area
+
+
 def rectangle_union_area(rectangles):
-    """Exact union of axis-aligned rectangles, avoiding overlap double counting."""
+    """Exact union of axis-aligned rectangles, avoiding overlap double counting.
+
+    PLE-M02-D adaptive gate: uses O(n log n) segment-tree sweep when len(boxes) >= 96
+    and lightweight sweep below 96 (respecting microbenchmark crossover).
+    """
     boxes = [r for r in rectangles if r[2] > 0 and r[3] > 0]
+    if not boxes:
+        return 0.0
+    if len(boxes) >= 96:
+        return _rectangle_union_area_segtree(boxes)
     xs = sorted({v for x, _, w, _ in boxes for v in (x, x + w)})
     area = 0.
     for left, right in zip(xs, xs[1:]):
@@ -91,6 +141,112 @@ def rectangle_union_area(rectangles):
             length += upper - lower
         area += (right - left) * length
     return area
+
+
+def max_empty_rectangle_compressed(rectangles, bounds):
+    """PLE-M06: Exact Maximum Empty Rectangle (MER) on coordinate-compressed grid via monotonic stack O(PQ).
+
+    Args:
+        rectangles: iterable of (x, y, w, h) occupied boxes.
+        bounds: (bx, by, bw, bh) enclosing region.
+    Returns:
+        (area, [rx, ry, rw, rh]) of the largest axis-aligned empty rectangle inside bounds.
+    """
+    bx, by, bw, bh = [float(v) for v in bounds]
+    if bw <= 0 or bh <= 0:
+        return 0.0, [bx, by, 0.0, 0.0]
+    bx2, by2 = bx + bw, by + bh
+    clipped = []
+    xs_set = {bx, bx2}
+    ys_set = {by, by2}
+    for x, y, w, h in rectangles:
+        if w <= 0 or h <= 0:
+            continue
+        x1, y1 = max(bx, float(x)), max(by, float(y))
+        x2, y2 = min(bx2, float(x) + float(w)), min(by2, float(y) + float(h))
+        if x2 > x1 and y2 > y1:
+            clipped.append((x1, y1, x2, y2))
+            xs_set.add(x1); xs_set.add(x2)
+            ys_set.add(y1); ys_set.add(y2)
+    xs = sorted(xs_set)
+    ys = sorted(ys_set)
+    nx, ny = len(xs) - 1, len(ys) - 1
+    if nx <= 0 or ny <= 0:
+        return 0.0, [bx, by, 0.0, 0.0]
+    x_idx = {v: i for i, v in enumerate(xs)}
+    y_idx = {v: i for i, v in enumerate(ys)}
+    # Direct slicing (no 2D difference array, honoring PLE-M06 negative finding!)
+    occ = [[False] * nx for _ in range(ny)]
+    for x1, y1, x2, y2 in clipped:
+        c1, c2 = x_idx[x1], x_idx[x2]
+        r1, r2 = y_idx[y1], y_idx[y2]
+        for r in range(r1, r2):
+            row = occ[r]
+            for c in range(c1, c2):
+                row[c] = True
+
+    heights = [0.0] * nx
+    best_area = 0.0
+    best_rect = [bx, by, 0.0, 0.0]
+    for r in range(ny):
+        dy = ys[r + 1] - ys[r]
+        row = occ[r]
+        for c in range(nx):
+            heights[c] = 0.0 if row[c] else (heights[c] + dy)
+        # Monotonic increasing stack over pixel-weighted widths
+        stack = []  # (start_col, height)
+        for c in range(nx + 1):
+            cur_h = heights[c] if c < nx else 0.0
+            start_c = c
+            while stack and stack[-1][1] > cur_h:
+                prev_c, prev_h = stack.pop()
+                w_px = xs[c] - xs[prev_c]
+                cand_area = w_px * prev_h
+                if cand_area > best_area:
+                    best_area = cand_area
+                    best_rect = [xs[prev_c], ys[r + 1] - prev_h, w_px, prev_h]
+                start_c = prev_c
+            if cur_h > 0.0:
+                stack.append((start_c, cur_h))
+    return round(best_area, 4), [round(v, 4) for v in best_rect]
+
+
+def compute_spatial_field_diagnostics(rectangles, bounds):
+    """Advisory PLE-M06 spatial geometry telemetry: exact union coverage, MER empty ratio & centroid balance."""
+    bx, by, bw, bh = [float(v) for v in bounds]
+    total_area = max(1e-9, bw * bh)
+    union_area = rectangle_union_area(rectangles)
+    mer_area, mer_rect = max_empty_rectangle_compressed(rectangles, bounds)
+    # Area-weighted visual centroid of occupied boxes
+    mass = 0.0
+    cx_sum = 0.0
+    cy_sum = 0.0
+    for x, y, w, h in rectangles:
+        if w <= 0 or h <= 0:
+            continue
+        x1, y1 = max(bx, float(x)), max(by, float(y))
+        x2, y2 = min(bx + bw, float(x) + float(w)), min(by + bh, float(y) + float(h))
+        if x2 > x1 and y2 > y1:
+            a = (x2 - x1) * (y2 - y1)
+            mass += a
+            cx_sum += a * (x1 + x2) * 0.5
+            cy_sum += a * (y1 + y2) * 0.5
+    if mass > 0:
+        cx, cy = cx_sum / mass, cy_sum / mass
+        dx = (cx - (bx + bw * 0.5)) / max(1e-9, bw * 0.5)
+        dy = (cy - (by + bh * 0.5)) / max(1e-9, bh * 0.5)
+        offset_norm = math.hypot(dx, dy)
+    else:
+        cx, cy, offset_norm = bx + bw * 0.5, by + bh * 0.5, 0.0
+    return {
+        "union_area_px2": round(union_area, 4),
+        "coverage_ratio": round(union_area / total_area, 4),
+        "max_empty_area_px2": mer_area,
+        "max_empty_rect": mer_rect,
+        "max_empty_ratio": round(mer_area / total_area, 4),
+        "visual_centroid": [round(cx, 2), round(cy, 2)],
+        "centroid_offset_norm": round(offset_norm, 4),
+    }
 
 
 def _clip(rect, canvas):

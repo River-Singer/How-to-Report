@@ -233,17 +233,30 @@ def rank_layout_candidates(request, *, template_root=DEFAULT_TEMPLATE, tokens=No
         report["comparison_dimensions"] = dimensions
         report["excluded_dimensions"] = {name: "not known for every feasible candidate; never substituted with zero"
                                          for name in METRICS if name not in dimensions}
+        # PLE-M02-E: O(d C^2) lexicographic dominance DP Pareto ranking (100% identical layers to O(d C^3) peeling)
         vector = lambda item: tuple(item["metrics"][name]["value"] for name in dimensions)
-        remaining, fronts, ordered = list(feasible), [], []
-        while remaining:
-            front = [a for a in remaining if not any(all(x <= y for x, y in zip(vector(b), vector(a))) and
-                     any(x < y for x, y in zip(vector(b), vector(a))) for b in remaining if a is not b)]
-            front.sort(key=lambda item: (vector(item), item["id"]))
+        items_sorted = sorted(feasible, key=lambda item: (vector(item), item["id"]))
+        vecs = [vector(item) for item in items_sorted]
+        n_feas = len(items_sorted)
+        layer_idx = [0] * n_feas
+        for j in range(n_feas):
+            vj = vecs[j]
+            best = 0
+            for i in range(j):
+                vi = vecs[i]
+                if all(a <= b for a, b in zip(vi, vj)) and any(a < b for a, b in zip(vi, vj)):
+                    if layer_idx[i] + 1 > best:
+                        best = layer_idx[i] + 1
+            layer_idx[j] = best
+        max_layer = max(layer_idx, default=-1)
+        fronts, ordered = [], []
+        for f_idx in range(max_layer + 1):
+            front = [items_sorted[i] for i in range(n_feas) if layer_idx[i] == f_idx]
+            # Already sorted by (vector(item), item["id"])
             for item in front:
-                item.update(pareto_front=len(fronts), rank=len(ordered)+1, comparison_vector=list(vector(item)))
+                item.update(pareto_front=f_idx, rank=len(ordered) + 1, comparison_vector=list(vector(item)))
                 ordered.append(item["id"])
             fronts.append([item["id"] for item in front])
-            remaining = [item for item in remaining if item not in front]
         report.update(valid=bool(feasible), status="ranked" if feasible else "no_feasible_candidates",
                       pareto_fronts=fronts, ranking=ordered, selected=ordered[0] if ordered else None,
                       feasible_count=len(feasible), excluded_count=len(candidates)-len(feasible))

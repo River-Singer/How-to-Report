@@ -110,22 +110,51 @@ def _needs_stretched_height(node):
             and node.get("sizing") != "intrinsic")
 
 
-def _span_requirements(values, columns, cells, requirements, gap, node, path, *, strict=True):
+def _span_dag_min_widths(base_values, columns, cells, requirements, gap):
+    """PLE-M02-B: Exact O(c + s) prefix-sum DAG longest path for cross-column span min-widths.
+
+    Eliminates heuristic false-overflow (e.g. 150px -> 110px on overlapping spans) when
+    columns are flexible (non-fixed). Returns None if fixed track bounds cannot be met.
+    """
+    c = len(base_values)
+    # Fixed columns have exact width lower=upper=fixed; handle general flexible grids cleanly
+    if any(isinstance(col, (int, float)) for col in columns):
+        return None
+    by_end = {}
+    for (_, column, span), required in zip(cells, requirements):
+        if span > 1 and required > TOLERANCE:
+            net_req = float(required) - float(gap) * (span - 1)
+            if net_req > TOLERANCE:
+                by_end.setdefault(column + span, []).append((column, net_req))
+    prefix = [0.0] * (c + 1)
+    for v in range(1, c + 1):
+        best = prefix[v - 1] + float(base_values[v - 1])
+        for u, net_req in by_end.get(v, ()):
+            cand = prefix[u] + net_req
+            if cand > best:
+                best = cand
+        prefix[v] = best
+    return [prefix[i + 1] - prefix[i] for i in range(c)]
+
+
+def _span_requirements(values, columns, cells, requirements, gap, node, path, *, strict=True, available=None):
     """Monotone bounded constraints; fr weights split a span deficit, auto uses 1.
 
-    This conservative algorithm is not CSS intrinsic track negotiation. Raising
-    an overlapping constraint never reduces a previously satisfied minimum.
+    PLE-M02-B rescue: preserves balanced heuristic widths whenever they fit `available`;
+    if overlapping cross-column spans cause the heuristic sum to exceed `available`,
+    invokes the exact O(c + s) prefix-sum DAG longest path as feasibility certifier & rescue.
     """
+    base_snapshot = list(values) if available is not None else None
     for (_, column, span), required in zip(cells, requirements):
         indices = list(range(column, column + span))
-        available = sum(values[i] for i in indices) + gap * (span - 1)
-        deficit = required - available
+        span_avail = sum(values[i] for i in indices) + gap * (span - 1)
+        deficit = required - span_avail
         if deficit <= TOLERANCE:
             continue
         flexible = [i for i in indices if not isinstance(columns[i], (int, float))]
         if not flexible:
             if strict:
-                _fail(node, path, "fixed spanned tracks violate child minimum width", axis="x", available=available,
+                _fail(node, path, "fixed spanned tracks violate child minimum width", axis="x", available=span_avail,
                       required=required, code="layout_overflow")
             continue
         weights = [columns[i]["fr"] if isinstance(columns[i], dict) else 1 for i in flexible]
@@ -134,6 +163,10 @@ def _span_requirements(values, columns, cells, requirements, gap, node, path, *,
         total = sum(weights)
         for i, weight in zip(flexible, weights):
             values[i] += deficit * weight / total
+    if available is not None and sum(values) > available + TOLERANCE:
+        dag_cols = _span_dag_min_widths(base_snapshot, columns, cells, requirements, gap)
+        if dag_cols is not None and sum(dag_cols) <= available + TOLERANCE:
+            values[:] = dag_cols
     return values
 
 
@@ -440,15 +473,80 @@ def _position(justify, available, sizes, gap):
     return positions
 
 
+def _breakpoint_waterfill(bases, lows, highs, weights, active, available, sizes):
+    """PLE-M02-A: O(m log m) convex quadratic knapsack breakpoint search fallback for deep freeze cascades."""
+    fixed_sum = sum(size for i, size in enumerate(sizes) if i not in active)
+    target = available - fixed_sum
+    idx_list = sorted(active)
+    if not idx_list:
+        return sizes
+    if sum(lows[i] for i in idx_list) >= target - TOLERANCE:
+        for i in idx_list:
+            sizes[i] = lows[i]
+        return sizes
+    if sum(highs[i] for i in idx_list) <= target + TOLERANCE:
+        for i in idx_list:
+            sizes[i] = highs[i]
+        return sizes
+    # Piecewise-linear monotone S(lam) = sum clip(bases[i] + lam * weights[i], lows[i], highs[i])
+    breaks = []
+    for i in idx_list:
+        w = weights[i]
+        if w <= 0:
+            continue
+        if math.isfinite(lows[i]):
+            breaks.append((lows[i] - bases[i]) / w)
+        if math.isfinite(highs[i]):
+            breaks.append((highs[i] - bases[i]) / w)
+    breaks = sorted(set(breaks))
+
+    def eval_sum(lam):
+        return sum(max(lows[i], min(highs[i], bases[i] + lam * weights[i])) for i in idx_list)
+
+    lo_b, hi_b = 0, len(breaks) - 1
+    if not breaks:
+        tot_w = sum(weights[i] for i in idx_list) or 1.0
+        lam = (target - sum(bases[i] for i in idx_list)) / tot_w
+    else:
+        if eval_sum(breaks[0]) >= target:
+            hi_lam = breaks[0]
+            active_w = sum(weights[i] for i in idx_list if bases[i] + hi_lam * weights[i] > lows[i] + TOLERANCE)
+            lam = hi_lam - (eval_sum(hi_lam) - target) / (active_w or 1.0)
+        elif eval_sum(breaks[-1]) <= target:
+            lo_lam = breaks[-1]
+            active_w = sum(weights[i] for i in idx_list if bases[i] + lo_lam * weights[i] < highs[i] - TOLERANCE)
+            lam = lo_lam + (target - eval_sum(lo_lam)) / (active_w or 1.0)
+        else:
+            while hi_b - lo_b > 1:
+                mid = (lo_b + hi_b) // 2
+                if eval_sum(breaks[mid]) < target:
+                    lo_b = mid
+                else:
+                    hi_b = mid
+            l0, l1 = breaks[lo_b], breaks[hi_b]
+            s0, s1 = eval_sum(l0), eval_sum(l1)
+            lam = l0 if abs(s1 - s0) <= 1e-12 else l0 + (target - s0) * (l1 - l0) / (s1 - s0)
+    for i in idx_list:
+        sizes[i] = max(lows[i], min(highs[i], bases[i] + lam * weights[i]))
+    return sizes
+
+
 def _fraction_sizes(bases, lows, highs, weights, available, node, path, axis, reserved=0):
-    """fr tracks share total remaining space proportionally, freezing at minima."""
+    """fr tracks share total remaining space proportionally, freezing at minima.
+
+    PLE-M02-A adaptive policy: keeps fast lightweight loop for typical small m/few rounds,
+    and switches to O(m log m) breakpoint search if freeze cascade exceeds 4 rounds.
+    """
     sizes = list(bases)
     if not math.isfinite(available) or not math.isfinite(sum(sizes)):
         _fail(node, path, "size arithmetic exceeds finite range")
     scale = max(weights, default=0) or 1
     weights = [weight / scale for weight in weights]
     active = {i for i, weight in enumerate(weights) if weight > 0}
-    for _ in range(len(active) + 1):
+    for round_idx in range(len(active) + 1):
+        if round_idx >= 4 and len(active) > 4:
+            _breakpoint_waterfill([0.0] * len(sizes), lows, highs, weights, active, available, sizes)
+            break
         remaining = available - sum(size for i, size in enumerate(sizes) if i not in active)
         total = sum(weights[i] for i in active)
         if not active:
@@ -516,9 +614,15 @@ class _Solver:
             style["weight"] = max(resolve_text_style(self.tokens, role, {"weight": run.get("weight", style["weight"])})["weight"] for run in runs)
             left, top, right, bottom = style["insets"]
             if width is None:
-                from text_measure import measure_text
-                preferred = max(measure_text(line, size=style["font_size"], family=style["font_family"], weight=str(style["weight"])) if line else 0
-                                for line in value.replace("\r\n", "\n").replace("\r", "\n").split("\n"))
+                from presentation_layout_cache import get_layout_session_cache, make_text_pref_key
+                scache = get_layout_session_cache()
+                pkey = make_text_pref_key(value, style)
+                hit, preferred = scache.get(pkey)
+                if not hit:
+                    from text_measure import measure_text
+                    preferred = max(measure_text(line, size=style["font_size"], family=style["font_family"], weight=str(style["weight"])) if line else 0
+                                    for line in value.replace("\r\n", "\n").replace("\r", "\n").split("\n"))
+                    scache.put(pkey, preferred)
                 return max(EPSILON, preferred + left + right)
             content_width = width - left - right
             if content_width <= 0:
@@ -526,7 +630,16 @@ class _Solver:
                       required=left + right + EPSILON, code="layout_overflow")
             key = (node["id"], width)
             if key not in self.text_cache:
-                self.text_cache[key] = measure_text_block(value, content_width, style, self.helpers)
+                from presentation_layout_cache import get_layout_session_cache, make_text_block_key
+                scache = get_layout_session_cache()
+                bkey = make_text_block_key(value, content_width, style)
+                hit, cached_block = scache.get(bkey)
+                if hit:
+                    self.text_cache[key] = cached_block
+                else:
+                    computed = measure_text_block(value, content_width, style, self.helpers)
+                    scache.put(bkey, computed)
+                    self.text_cache[key] = computed
             measured = self.text_cache[key]
             maximum = element.get("max_lines")
             if maximum is not None and (type(maximum) is not int or maximum < 1 or len(measured["lines"]) > maximum):
@@ -786,9 +899,17 @@ class _Solver:
             return result
         count = len(columns)
         cells = _grid_cells(children, count)
+        # PLE-M02-C: Single-pass O(m + r + c) bucketing for columns and rows
+        row_count = cells[-1][0] + 1
+        single_col_members = [[] for _ in range(count)]
+        row_indices = [[] for _ in range(row_count)]
+        for i, (r_idx, c_idx, c_span) in enumerate(cells):
+            row_indices[r_idx].append(i)
+            if c_span == 1:
+                single_col_members[c_idx].append((i, children[i]))
         sizes, lows, highs, grow = [], [], [], []
         for index, track in enumerate(columns):
-            members = [(i, child) for i, child in enumerate(children) if cells[i][1:] == (index, 1)]
+            members = single_col_members[index]
             low = max((_limits(child, "x")[0] for _, child in members), default=0)
             if isinstance(track, (int, float)):
                 basis = float(track)
@@ -800,17 +921,18 @@ class _Solver:
                 sizes.append(max(low, preferred)); lows.append(max(low, preferred)); highs.append(math.inf); grow.append(0)
             else:
                 sizes.append(low); lows.append(low); highs.append(math.inf); grow.append(track["fr"])
+        avail_track_w = width - column_gap * (count - 1)
         _span_requirements(lows, columns, cells, [_limits(child, "x")[0] for child in children],
-                           column_gap, node, path + ".columns")
+                           column_gap, node, path + ".columns", available=avail_track_w)
         sizes = [max(size, low) for size, low in zip(sizes, lows)]
         # An auto track reserves preferred content size; fr tracks only reserve minima.
         auto_requirements = [self.preferred(child, f"{path}.children[{i}]")
                              if any(columns[c] == "auto" for c in range(cells[i][1], cells[i][1] + cells[i][2]))
                              else 0 for i, child in enumerate(children)]
-        _span_requirements(sizes, columns, cells, auto_requirements, column_gap, node, path + ".columns", strict=False)
+        _span_requirements(sizes, columns, cells, auto_requirements, column_gap, node, path + ".columns", strict=False, available=avail_track_w)
         lows = [max(low, size) if track == "auto" else low for low, size, track in zip(lows, sizes, columns)]
         left, top, right, bottom = _padding(node)
-        widths = _fraction_sizes(sizes, lows, highs, grow, width - column_gap * (count - 1), node, path + ".columns", "x", column_gap * (count - 1) + left + right)
+        widths = _fraction_sizes(sizes, lows, highs, grow, avail_track_w, node, path + ".columns", "x", column_gap * (count - 1) + left + right)
         cell_widths = [sum(widths[column:column + span]) + column_gap * (span - 1) for _, column, span in cells]
         for child in children:
             self.uniform_metrics.pop(child["id"], None)
@@ -827,7 +949,6 @@ class _Solver:
                       required=common["diameter"], code="layout_overflow")
             for child in children:
                 self.uniform_metrics[child["id"]] = common
-        row_count = cells[-1][0] + 1
         rows = node.get("rows", ["auto"] * row_count)
         if height is None and any(isinstance(track, dict) for track in rows):
             _fail(node, path + ".rows", "fr rows require a definite container height")
@@ -844,7 +965,7 @@ class _Solver:
                         and _needs_stretched_height(child))
             solved.append(None if deferred else self.solve(child, location, child_width, assigned))
         for row_index in range(row_count):
-            indices = [i for i, cell in enumerate(cells) if cell[0] == row_index]
+            indices = row_indices[row_index]
             if any(solved[i] is None for i in indices):
                 measured_siblings = [solved[i]["height"] for i in indices if solved[i] is not None]
                 if not measured_siblings:
@@ -855,7 +976,7 @@ class _Solver:
                         location = f"{path}.children[{i}]"
                         child_width = self.cross_width(children[i], node, cell_widths[i], location)
                         solved[i] = self.solve(children[i], location, child_width, max(sibling_height, _limits(children[i], "y")[0]))
-        natural_rows = [max(child["height"] for child, cell in zip(solved, cells) if cell[0] == row) for row in range(row_count)]
+        natural_rows = [max(solved[i]["height"] for i in row_indices[row]) for row in range(row_count)]
         row_sizes, row_lows, row_highs, row_grow = [], [], [], []
         for track, natural in zip(rows, natural_rows):
             fixed = isinstance(track, (int, float))
