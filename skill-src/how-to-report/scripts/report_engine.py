@@ -358,6 +358,10 @@ def parser():
     route.add_argument("--bd-context-json", default="", help="Optional JSON string or path providing upstream BD context vector")
     route.add_argument("--comparison-group", default="", help="Optional comparison_group_id for cross-slide isomorphic series consistency exemption")
     route.add_argument("--prev-comparison-group", default="", help="Previous slide's comparison_group_id for cross-slide consistency check")
+    route.add_argument("--density", choices=("auto", "low", "medium", "high"), default="auto", help="Page density hint for algorithmic visual skin selection")
+    route.add_argument("--has-theme-pack", action="store_true", help="Flag indicating a corporate Theme Pack is bound for skin harmony")
+    route.add_argument("--theme-dark-canvas", action="store_true", help="Flag indicating dark content canvas to block low-contrast skins")
+    route.add_argument("--deck-skin-lock", default="", help="Deck-level skin lock JSON or skin name to enforce cross-slide skin coherence")
     route.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     draft = commands.add_parser("draft", help="[Primary] Scaffold a page.blocks author draft, compile storyline.json -> author.json, bind a BD Run, or extract a corporate Theme Pack")
     draft.add_argument("--init", action="store_true", help="Scaffold a visual starter page.blocks author.json")
@@ -1163,6 +1167,10 @@ def execute(args):
             bd_context=_parse_opt_json(getattr(args, "bd_context_json", "")),
             comparison_group_id=getattr(args, "comparison_group", "") or None,
             prev_comparison_group=getattr(args, "prev_comparison_group", "") or None,
+            density=getattr(args, "density", "auto"),
+            has_theme_pack=bool(getattr(args, "has_theme_pack", False)),
+            theme_dark_canvas=bool(getattr(args, "theme_dark_canvas", False)),
+            deck_skin_lock=_parse_opt_json(getattr(args, "deck_skin_lock", ""), allow_plain_str=True),
         )
     if args.command == "draft":
         if getattr(args, "storyline_template", False):

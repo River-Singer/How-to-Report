@@ -189,14 +189,23 @@ def business_capability_map_svg(spec: dict, colors: dict, *, where: str = "busin
                 c_fill = csoft if is_hi else p["white"]
                 c_stroke = cmid if is_hi else p["border"]
                 c_sw = 1.5 if is_hi else 1.0
-                els.append(
-                    f'<rect x="{cx:.1f}" y="{cy:.1f}" width="{card_w:.1f}" height="{card_h:.1f}" '
-                    f'rx="6" fill="{c_fill}" stroke="{c_stroke}" stroke-width="{c_sw}"/>'
-                )
-                if is_hi:
+                cstyle = str(spec.get("card_style") or spec.get("style_variant") or "").strip().lower()
+                if cstyle:
+                    from presentation_ui_styles import render_styled_card_svg
+                    els.extend(render_styled_card_svg(
+                        cx, cy, card_w, card_h, style_variant=cstyle,
+                        accent_color=cfg if is_hi else p["dark"], soft_fill=c_fill,
+                        border_color=p["border"], dark_color=p["ink"], rx=6.0, is_focal=is_hi,
+                    ))
+                else:
                     els.append(
-                        f'<rect x="{cx:.1f}" y="{cy + 4:.1f}" width="4" height="{card_h - 8:.1f}" rx="2" fill="{cfg}"/>'
+                        f'<rect x="{cx:.1f}" y="{cy:.1f}" width="{card_w:.1f}" height="{card_h:.1f}" '
+                        f'rx="6" fill="{c_fill}" stroke="{c_stroke}" stroke-width="{c_sw}"/>'
                     )
+                    if is_hi:
+                        els.append(
+                            f'<rect x="{cx:.1f}" y="{cy + 4:.1f}" width="4" height="{card_h - 8:.1f}" rx="2" fill="{cfg}"/>'
+                        )
                 status = str(cap.get("status") or "").strip()
                 pill_w = 0.0
                 pill_fs = 12.8

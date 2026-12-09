@@ -341,3 +341,447 @@ def render_styled_card_svg(
     else:  # minimal_outline
         els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" fill="#FFFFFF" stroke="{accent_color if is_focal else border_color}" stroke-width="{1.5 if is_focal else 1.0}"/>')
     return els
+
+
+def render_styled_flow_node_svg(
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    *,
+    flow_style: str = "boxed_outline_white",
+    accent_color: str = "#111827",
+    soft_fill: str = "#F6F8FA",
+    border_color: str = "#D4DEE7",
+    dark_color: str = "#111827",
+    rx: float = 6.0,
+    is_focal: bool = False,
+) -> tuple[list[str], str]:
+    """Emit native-editable SVG primitives for a flow/process/step node under any of the 5 `FLOW_STYLE_VARIANTS`.
+
+    Returns `(svg_elements, recommended_header_ink_hex)`.
+    """
+    sname = (flow_style or "boxed_outline_white").strip().lower()
+    if sname not in FLOW_STYLE_VARIANTS:
+        sname = "boxed_outline_white"
+    stroke_col = accent_color if is_focal else dark_color
+    els: list[str] = []
+    hdr_ink = accent_color if is_focal else dark_color
+
+    if sname == "boxed_outline_white":
+        sw = 2.0 if is_focal else 1.3
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" fill="#FFFFFF" stroke="{stroke_col}" stroke-width="{sw}"/>')
+    elif sname == "bottom_rule_white":
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="#FFFFFF"/>')
+        sw = 2.6 if is_focal else 1.6
+        els.append(f'<line x1="{x:.1f}" y1="{y + h:.1f}" x2="{x + w:.1f}" y2="{y + h:.1f}" stroke="{stroke_col}" stroke-width="{sw}"/>')
+    elif sname == "dark_header_step":
+        hdr_h = min(38.0, max(26.0, h * 0.28))
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" fill="#FFFFFF" stroke="{stroke_col}" stroke-width="1.2"/>')
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{hdr_h:.1f}" rx="{rx:.1f}" fill="{stroke_col}"/>')
+        els.append(f'<rect x="{x:.1f}" y="{y + hdr_h - 8:.1f}" width="{w:.1f}" height="8.0" fill="{stroke_col}"/>')
+        hdr_ink = "#FFFFFF"
+    elif sname == "minimal_numbered":
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="#FFFFFF"/>')
+        els.append(f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{x + w:.1f}" y2="{y:.1f}" stroke="{accent_color if is_focal else border_color}" stroke-width="{2.5 if is_focal else 1.2}"/>')
+    else:  # soft_flat
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" fill="{soft_fill}"/>')
+        if is_focal:
+            els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" fill="none" stroke="{accent_color}" stroke-width="1.6"/>')
+    return els, hdr_ink
+
+
+# ============================================================================
+# 4-Layer Algorithmic Joint (Archetype, Skin) Router + Whole-Deck Skin Lock
+# ============================================================================
+
+SKIN_FAMILY_BY_BLOCK: dict[str, str] = {
+    # Table family (8 table_style variants)
+    "evidence_table": "table",
+    "stage_table_with_rules": "table",
+    "raci_matrix": "table",
+    "dimension_compare": "table",
+    "relationship_matrix": "table",
+    "value_matrix": "table",
+    # Card family (7 card_style variants)
+    "kpi_strip": "card",
+    "callout_banner": "card",
+    "decision_matrix": "card",
+    "hub_spoke": "card",
+    "input_platform_output": "card",
+    "house_pillars": "card",
+    "architecture_frame": "card",
+    "business_capability_map": "card",
+    "decision_ask": "card",
+    "swot_grid": "card",
+    "risk_heatmap": "card",
+    "maturity_ladder": "card",
+    "okr_cascade": "card",
+    "kanban_board": "card",
+    "option_cards": "card",
+    "pros_cons_balance": "card",
+    "as_is_to_be": "card",
+    "bridge_gap": "card",
+    "fork_paths": "card",
+    "org_chart": "card",
+    # Flow family (5 flow_style variants)
+    "step_sequence": "flow",
+    "process_flow": "flow",
+    "swimlane_flow": "flow",
+    "triage_flow": "flow",
+    "state_transition": "flow",
+    "chevron_flow": "flow",
+    "porter_value_chain": "flow",
+    "service_blueprint": "flow",
+    "vsm_flow": "flow",
+    "sequence_diagram": "flow",
+    "cycle_loop": "flow",
+}
+
+SKIN_PARAM_BY_FAMILY: dict[str, str] = {
+    "table": "table_style",
+    "card": "card_style",
+    "flow": "flow_style",
+}
+
+SKIN_INK_WEIGHT: dict[str, dict[str, float]] = {
+    "table": {
+        "borderless_clean": 0.15,
+        "bottom_rule_white": 0.30,
+        "booktabs_academic": 0.35,
+        "default": 0.45,
+        "header_tinted_zebra": 0.50,
+        "highlight_col": 0.55,
+        "full_grid_white": 0.78,
+        "header_solid_grid": 0.90,
+    },
+    "card": {
+        "minimal_outline": 0.25,
+        "bottom_rule_white": 0.30,
+        "soft_tinted_flat": 0.35,
+        "top_accent_white": 0.45,
+        "left_accent_white": 0.45,
+        "solid_outline_white": 0.68,
+        "dark_header_body": 0.88,
+    },
+    "flow": {
+        "minimal_numbered": 0.22,
+        "bottom_rule_white": 0.30,
+        "soft_flat": 0.38,
+        "boxed_outline_white": 0.68,
+        "dark_header_step": 0.88,
+    },
+}
+
+_DOMAIN_SIGNALS: dict[str, tuple[str, ...]] = {
+    "finance_audit": (
+        "财务", "审计", "合规", "预算", "核算", "台账", "明细", "对账", "成本", "税", "采购",
+        "raci", "审批", "风控", "finance", "audit", "compliance", "ledger", "reconcil", "budget",
+    ),
+    "executive_briefing": (
+        "高管", "董事会", "总裁", "执委会", "excom", "战略", "拍板", "结论前置", "10分钟", "一页纸",
+        "汇报", "总览", "executive", "board", "ceo", "cfo", "strategy", "decision", "summary",
+    ),
+    "product_engineering": (
+        "研发", "架构", "产品", "系统", "技术", "接口", "看板", "迭代", "蓝图", "价值流", "vsm",
+        "流程", "泳道", "状态机", "engineering", "product", "architecture", "kanban", "sprint", "blueprint",
+    ),
+}
+
+_DOMAIN_SKIN_PRIORS: dict[str, dict[str, dict[str, float]]] = {
+    "finance_audit": {
+        "table": {"full_grid_white": 2.9, "booktabs_academic": 2.3, "header_solid_grid": 1.9, "bottom_rule_white": 1.0, "header_tinted_zebra": 1.2},
+        "card": {"solid_outline_white": 2.6, "top_accent_white": 1.9, "left_accent_white": 1.3, "bottom_rule_white": 0.8},
+        "flow": {"boxed_outline_white": 2.6, "dark_header_step": 1.6, "bottom_rule_white": 1.0},
+    },
+    "executive_briefing": {
+        "table": {"bottom_rule_white": 3.0, "booktabs_academic": 2.5, "borderless_clean": 1.5, "highlight_col": 1.6, "default": 0.8},
+        "card": {"bottom_rule_white": 2.7, "top_accent_white": 2.4, "left_accent_white": 2.0, "minimal_outline": 1.4},
+        "flow": {"minimal_numbered": 2.6, "bottom_rule_white": 2.3, "boxed_outline_white": 1.2},
+    },
+    "product_engineering": {
+        "table": {"header_tinted_zebra": 2.3, "bottom_rule_white": 2.1, "full_grid_white": 1.5, "header_solid_grid": 1.6},
+        "card": {"left_accent_white": 2.5, "soft_tinted_flat": 2.2, "dark_header_body": 1.9, "solid_outline_white": 1.6},
+        "flow": {"soft_flat": 2.5, "dark_header_step": 2.2, "boxed_outline_white": 1.8},
+    },
+}
+
+
+def parse_deck_skin_lock(raw: Any) -> dict[str, str]:
+    """Normalize a deck-level skin lock (dict or single skin name) into `{table_style, card_style, flow_style}`."""
+    if not raw:
+        return {}
+    out: dict[str, str] = {}
+    if isinstance(raw, str):
+        tok = raw.strip().lower()
+        if tok in TABLE_STYLE_VARIANTS:
+            out["table_style"] = tok
+        if tok in CARD_STYLE_VARIANTS:
+            out["card_style"] = tok
+        if tok in FLOW_STYLE_VARIANTS:
+            out["flow_style"] = tok
+        return out
+    if isinstance(raw, dict):
+        for key, valid_map in (
+            ("table_style", TABLE_STYLE_VARIANTS),
+            ("card_style", CARD_STYLE_VARIANTS),
+            ("flow_style", FLOW_STYLE_VARIANTS),
+        ):
+            val = raw.get(key) or raw.get(key.split("_")[0])
+            if isinstance(val, str) and val.strip().lower() in valid_map:
+                out[key] = val.strip().lower()
+    return out
+
+
+def _infer_density(density: str, features: dict[str, Any], intent_low: str) -> str:
+    d = str(density or "auto").strip().lower()
+    if d in {"low", "medium", "high"}:
+        return d
+    cols = int(features.get("cols") or features.get("columns") or 0)
+    rows = int(features.get("rows") or features.get("item_count") or features.get("step_count") or 0)
+    if cols >= 6 or rows >= 7 or any(k in intent_low for k in ("宽表", "高密", "明细台账", "全量清单", "8步", "6x5")):
+        return "high"
+    if (0 < cols <= 4 and 0 < rows <= 4) or any(k in intent_low for k in ("精简", "三项", "核心指标", "高管一页", "摘要")):
+        return "low"
+    return "medium"
+
+
+def _extract_context_blob(intent: str, audience_context: dict[str, Any] | None, audience_profile: dict[str, Any] | None) -> str:
+    parts = [str(intent or "")]
+    if isinstance(audience_context, dict):
+        parts.append(str(audience_context.get("raw_description") or ""))
+        ct = audience_context.get("current_task") or {}
+        if isinstance(ct, dict):
+            parts.append(str(ct.get("objective") or ""))
+        for field in ("active_preferences", "mandatory_obligations"):
+            vals = audience_context.get(field) or []
+            if isinstance(vals, list):
+                parts.extend(str(v) for v in vals)
+        # Also pull normalized context if caller passed normalize_audience_context() output
+        norm = audience_context.get("normalized") if isinstance(audience_context.get("normalized"), dict) else {}
+        if norm:
+            parts.append(str(norm.get("raw_description") or ""))
+            nct = norm.get("current_task") or {}
+            if isinstance(nct, dict):
+                parts.append(str(nct.get("objective") or ""))
+            for field in ("active_preferences", "mandatory_obligations"):
+                parts.extend(str(v) for v in (norm.get(field) or []))
+    if isinstance(audience_profile, dict):
+        parts.append(str(audience_profile.get("preset") or audience_profile.get("name") or ""))
+    return " ".join(parts).casefold()
+
+
+def recommend_visual_skin(
+    target_archetype: str,
+    intent: str = "",
+    *,
+    features: dict[str, Any] | None = None,
+    audience_context: dict[str, Any] | None = None,
+    audience_profile: dict[str, Any] | None = None,
+    density: str = "auto",
+    has_theme_pack: bool = False,
+    theme_dark_canvas: bool = False,
+    deck_skin_lock: dict[str, str] | str | None = None,
+) -> dict[str, Any]:
+    """4-layer algorithmic `(Archetype, Skin)` recommender with hard gates & whole-deck skin coherence.
+
+    Layers:
+      1. Kleene 3-valued hard gates (theme contrast, exact reconciliation / wide tables, sparse exec tables,
+         focal column gating for `highlight_col`, high-density heavy-chrome blocking).
+      2. Information density & ink-ratio adaptation.
+      3. Audience Context x business domain soft utility.
+      4. Whole-deck `deck_skin_lock` coherence bonus (+4.5) with explicit Layer-1 exception logging.
+    """
+    clean_block = str(target_archetype or "").strip().removeprefix("ui.")
+    active_family = SKIN_FAMILY_BY_BLOCK.get(clean_block, "none")
+    feats = features if isinstance(features, dict) else {}
+    ctx_blob = _extract_context_blob(intent, audience_context, audience_profile)
+    eff_density = _infer_density(density, feats, ctx_blob)
+    lock_map = parse_deck_skin_lock(deck_skin_lock)
+
+    # Detect active business/audience domain weights
+    domain_hits: dict[str, int] = {}
+    for dom, kws in _DOMAIN_SIGNALS.items():
+        hits = sum(1 for kw in kws if kw in ctx_blob)
+        if hits > 0:
+            domain_hits[dom] = hits
+    if not domain_hits:
+        domain_hits = {"executive_briefing": 1}
+
+    cols = int(feats.get("cols") or feats.get("columns") or 0)
+    rows = int(feats.get("rows") or feats.get("item_count") or 0)
+    exact_recon = bool(feats.get("exact_reconciliation") or feats.get("printable_form")) or any(
+        k in ctx_blob for k in ("逐格", "核对", "核算台账", "审计底稿", "打印", "财务明细", "全框", "四周描边", "full_grid")
+    )
+    wants_bottom_rule = any(k in ctx_blob for k in ("底部描边", "黑底线", "无竖线", "三线表", "bottom_rule", "booktabs"))
+    has_focal_col = bool(feats.get("has_focal_column") or feats.get("highlight_column") is not None) or any(
+        k in ctx_blob for k in ("高亮推荐列", "推荐列", "高亮某列", "对比最优列", "highlight_col")
+    )
+    is_sparse_exec = (
+        not exact_recon
+        and (
+            (0 < cols <= 4 and 0 < rows <= 5)
+            or (eff_density == "low" and "executive_briefing" in domain_hits and "finance_audit" not in domain_hits)
+        )
+    )
+
+    family_results: dict[str, dict[str, Any]] = {}
+    all_gates: list[dict[str, Any]] = []
+
+    for fam, variants_dict in (
+        ("table", TABLE_STYLE_VARIANTS),
+        ("card", CARD_STYLE_VARIANTS),
+        ("flow", FLOW_STYLE_VARIANTS),
+    ):
+        param_key = SKIN_PARAM_BY_FAMILY[fam]
+        locked_skin = lock_map.get(param_key)
+        blocked: dict[str, str] = {}
+        boosted: dict[str, tuple[float, str]] = {}
+
+        # --- Layer 1: Hard Gates ---
+        if fam == "table":
+            if not has_focal_col:
+                blocked["highlight_col"] = "未声明焦点推荐列（has_focal_column/highlight_column），禁用 highlight_col 防无意义染色"
+            else:
+                boosted["highlight_col"] = (4.2, "存在明确推荐/对比焦点列，解锁并提升 highlight_col")
+            if exact_recon or cols >= 6:
+                blocked["borderless_clean"] = "精确核算/宽表（cols>=6）禁用无边框样式以防跨列串行"
+                boosted["full_grid_white"] = (3.2, "精确逐格核对/台账触发强边界硬优先：full_grid_white")
+                if rows >= 7:
+                    boosted["header_tinted_zebra"] = (2.6, "宽长表（rows>=7）提升浅斑马底线防横向串行")
+            elif is_sparse_exec and not has_focal_col:
+                blocked["full_grid_white"] = "精简高管摘要表（≤4列×≤5行）禁用重网格框噪声，保持低墨水比"
+                blocked["header_solid_grid"] = "精简高管摘要表禁用深色实头全框重装饰"
+                boosted["bottom_rule_white"] = (2.2, "高管极简扫读优先黑底线白底表 bottom_rule_white")
+            if wants_bottom_rule and not exact_recon:
+                boosted["bottom_rule_white"] = (max(boosted.get("bottom_rule_white", (0.0, ""))[0], 3.2), "显式底线/极简规则信号")
+        elif fam == "card":
+            if theme_dark_canvas:
+                blocked["bottom_rule_white"] = "深色母版底布禁用纯白底线卡以防对比度失衡"
+                boosted["solid_outline_white"] = (2.0, "深色母版需明确四边边界锚定")
+            if eff_density == "high":
+                blocked["dark_header_body"] = "高密度页面禁用深色粗标题条卡片以防挤压正文高度"
+            if exact_recon:
+                boosted["solid_outline_white"] = (2.6, "强边界核对场景提升四边实框白底卡")
+            if wants_bottom_rule and not theme_dark_canvas:
+                boosted["bottom_rule_white"] = (3.0, "显式极简底线风格信号")
+        else:  # flow
+            if eff_density == "high":
+                blocked["dark_header_step"] = "高密多节点流程禁用粗深标头节点以保 ≥9pt 字号与可读性"
+            if exact_recon:
+                boosted["boxed_outline_white"] = (2.2, "正式审批/合规流程优先清晰四边黑框白底节点")
+            if wants_bottom_rule:
+                boosted["bottom_rule_white"] = (2.8, "显式极简底线风格信号")
+
+        for b_skin, b_reason in blocked.items():
+            if fam == active_family:
+                all_gates.append({"layer": "L1_hard_gate", "family": fam, "skin": b_skin, "status": "BLOCKED", "reason": b_reason})
+
+        # --- Layers 2, 3, 4: Score Feasible Skins ---
+        candidates: list[dict[str, Any]] = []
+        lock_exception = False
+        lock_exception_reason = None
+        if locked_skin and locked_skin in blocked:
+            lock_exception = True
+            lock_exception_reason = (
+                f"全稿锁定皮肤 `{locked_skin}` 在本页被 L1 硬门禁豁免拦截（{blocked[locked_skin]}），"
+                f"本页临时切换特例皮肤，其余正文页继续保持 `{locked_skin}`。"
+            )
+
+        for sname in variants_dict:
+            if sname in blocked:
+                continue
+            ink = SKIN_INK_WEIGHT[fam].get(sname, 0.5)
+            # Layer 2: Density & Ink-Ratio adaptation
+            if eff_density == "high":
+                density_score = (0.50 - ink) * 3.0
+            elif eff_density == "low":
+                density_score = (ink - 0.30) * 1.2 if fam != "table" else (0.45 - ink) * 1.4
+            else:
+                density_score = (0.52 - abs(ink - 0.45)) * 1.0
+
+            # Layer 3: Audience Context x Domain soft utility
+            dom_num = 0.0
+            dom_den = sum(domain_hits.values())
+            for dom, hcnt in domain_hits.items():
+                dom_num += hcnt * _DOMAIN_SKIN_PRIORS.get(dom, {}).get(fam, {}).get(sname, 0.5)
+            domain_score = dom_num / max(1, dom_den)
+
+            # Layer 1 positive boosts
+            gate_boost, gate_note = boosted.get(sname, (0.0, ""))
+
+            # Layer 4: Whole-deck coherence lock
+            lock_bonus = 4.5 if (locked_skin and sname == locked_skin) else 0.0
+
+            # Gentle corporate theme pack neutrality bonus (pure white / clean rules harmonize with any brand accent)
+            theme_bonus = 0.6 if (has_theme_pack and sname in {"bottom_rule_white", "full_grid_white", "top_accent_white", "left_accent_white", "boxed_outline_white"}) else 0.0
+
+            total = round(domain_score + density_score + gate_boost + lock_bonus + theme_bonus, 3)
+            reasons = []
+            if lock_bonus > 0:
+                reasons.append(f"L4 全稿皮肤锁定 (+{lock_bonus:.1f})：与前页保持视觉一致")
+            if gate_note:
+                reasons.append(f"L1 规则触发：{gate_note}")
+            reasons.append(f"L2 密度={eff_density} (ink={ink:.2f}, Δ={density_score:+.2f})")
+            reasons.append(f"L3 听众/域匹配 ({', '.join(sorted(domain_hits))}, +{domain_score:.2f})")
+            if theme_bonus > 0:
+                reasons.append("企业母版协调加成 (+0.6)")
+
+            candidates.append({
+                "skin": sname,
+                "label": variants_dict[sname]["label"],
+                "score": total,
+                "ink_weight": ink,
+                "reasons": reasons,
+            })
+
+        candidates.sort(key=lambda c: (-c["score"], c["skin"]))
+        winner = candidates[0] if candidates else {"skin": next(iter(variants_dict)), "label": "", "score": 0.0, "reasons": ["fallback"]}
+        family_results[fam] = {
+            "recommended": winner["skin"],
+            "label": winner["label"],
+            "score": winner["score"],
+            "reasons": winner["reasons"],
+            "blocked": blocked,
+            "lock_applied": bool(locked_skin and winner["skin"] == locked_skin),
+            "lock_exception": lock_exception,
+            "lock_exception_reason": lock_exception_reason,
+            "top_candidates": candidates[:3],
+        }
+
+    # Build next-slide deck_skin_lock (keep existing primary lock if current slide only had a hard-gate exception!)
+    deck_skin_lock_next = dict(lock_map)
+    for fam in ("table", "card", "flow"):
+        pk = SKIN_PARAM_BY_FAMILY[fam]
+        if pk not in deck_skin_lock_next:
+            deck_skin_lock_next[pk] = family_results[fam]["recommended"]
+
+    active_res = family_results.get(active_family)
+    return {
+        "schema_version": "htr.skin-recommendation.v1",
+        "target_archetype": target_archetype,
+        "active_skin_family": active_family,
+        "skin_param": SKIN_PARAM_BY_FAMILY.get(active_family),
+        "recommended_skin": active_res["recommended"] if active_res else None,
+        "recommended_table_style": family_results["table"]["recommended"],
+        "recommended_card_style": family_results["card"]["recommended"],
+        "recommended_flow_style": family_results["flow"]["recommended"],
+        "inferred_density": eff_density,
+        "detected_domains": sorted(domain_hits),
+        "hard_gates_applied": all_gates,
+        "lock_applied": active_res["lock_applied"] if active_res else False,
+        "lock_exception": active_res["lock_exception"] if active_res else False,
+        "lock_exception_reason": active_res["lock_exception_reason"] if active_res else None,
+        "reasons": active_res["reasons"] if active_res else ["本图示为独立图表/非皮肤族，沿用全稿主色与字阶"],
+        "candidates": active_res["top_candidates"] if active_res else [],
+        "deck_skin_lock_next": deck_skin_lock_next,
+        "all_families": {
+            fam: {
+                "recommended": res["recommended"],
+                "lock_applied": res["lock_applied"],
+                "lock_exception": res["lock_exception"],
+                "blocked": res["blocked"],
+            }
+            for fam, res in family_results.items()
+        },
+    }

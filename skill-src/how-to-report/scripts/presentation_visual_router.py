@@ -1296,6 +1296,10 @@ def route_visual(
     bd_context: dict | None = None,
     comparison_group_id: str | None = None,
     prev_comparison_group: str | None = None,
+    density: str = "auto",
+    has_theme_pack: bool = False,
+    theme_dark_canvas: bool = False,
+    deck_skin_lock: dict | str | None = None,
 ) -> dict:
     """Translate an abstract reporting idea into concrete topology/chart/custom_svg recommendations + variants + icons.
 
@@ -1532,6 +1536,24 @@ def route_visual(
     alternatives = [_format_pick(p, include_skeleton=False) for p in picks[1:]]
     composition = _detect_composition(intent, [(it[0], it[1], it[2], it[3], it[4]) for it in scored])
 
+    # Layer 1-4 Joint (Archetype, Skin) algorithmic selection + whole-deck skin coherence lock
+    from presentation_ui_styles import recommend_visual_skin
+    skin_rec = recommend_visual_skin(
+        primary["target"],
+        intent,
+        features=features,
+        audience_context=aud_ctx_info if aud_ctx_info.get("active") else audience_context,
+        audience_profile=aud_info,
+        density=density,
+        has_theme_pack=bool(has_theme_pack),
+        theme_dark_canvas=bool(theme_dark_canvas),
+        deck_skin_lock=deck_skin_lock,
+    )
+    primary["recommended_skin"] = skin_rec["recommended_skin"]
+    primary["skin_family"] = skin_rec["active_skin_family"]
+    if skin_rec["skin_param"] and skin_rec["recommended_skin"] and isinstance(primary.get("starter_skeleton"), dict):
+        primary["starter_skeleton"][skin_rec["skin_param"]] = skin_rec["recommended_skin"]
+
     deck_diversity = None
     if used_clean and not series_exempt:
         distinct = len(set(used_clean))
@@ -1549,11 +1571,13 @@ def route_visual(
             "1. 剥壳定逻辑：识别论据关系（定量对比 / 跨部流转 / 排期依赖 / 层级架构 / 因果闸门 / 空间隐喻）",
             "2. 拒绝阉割维数：先用参数化弹性变式（如 6×5 泳道、S 形 8 步、4×4 矩阵、纵横切换），超 9pt 极限再拆页或升 ui.custom_svg",
             "3. 多图组合不溢不挤：同页最多 1 主 + 1 辅，用 65:35 非对称 split（辅栏支持 stack 纵向叠加）与 focus_role='focal'/'context'",
-            "4. 文本四化与节奏：数字进图/进 sparkline、贴 74 枚语义图标、重点仅亮 1–2 处；相邻页不重复（同构比较组豁免），单积木 ≤35%",
+            "4. 文本四化与皮肤锁定：数字进图/进 sparkline、贴 74 枚语义图标；图示随逻辑变化，皮肤按 skin_recommendation + deck_skin_lock 全稿统一",
         ],
         "dimension_analysis": dim_info,
         "suggested_icons": suggested_icons,
         "primary_recommendation": primary,
+        "skin_recommendation": skin_rec,
+        "deck_skin_lock_next": skin_rec["deck_skin_lock_next"],
         "alternatives": alternatives,
         "composition_suggestion": composition,
         "deck_diversity_advice": deck_diversity,

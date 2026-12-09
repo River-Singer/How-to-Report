@@ -194,9 +194,25 @@ def process_flow_svg(spec, colors, where="process_flow"):
             else:
                 fill, fg, stroke = _tone_style(tone, colors)
             x0, y0 = cx - slot_w / 2, cy - bh / 2
-            svg.rect(x0, y0, slot_w, bh, fill, stroke=stroke, sw=1.6, rx=rx, tag="st")
-            if kind == "step" and tone == "neutral":
-                svg.rect(x0, y0, slot_w, 4, colors["dark"], rx=0, tag="top")
+            fstyle = str(spec.get("flow_style") or spec.get("style_variant") or "").strip().lower()
+            if fstyle and kind == "step":
+                if fstyle == "bottom_rule_white":
+                    svg.rect(x0, y0, slot_w, bh, colors["white"], stroke="none", sw=0, rx=0, tag="st")
+                    svg.line(x0, y0 + bh, x0 + slot_w, y0 + bh, stroke, sw=2.2, tag="bot")
+                elif fstyle == "boxed_outline_white":
+                    svg.rect(x0, y0, slot_w, bh, colors["white"], stroke=stroke, sw=1.8 if tone != "neutral" else 1.4, rx=rx, tag="st")
+                elif fstyle == "soft_flat":
+                    svg.rect(x0, y0, slot_w, bh, colors["surface"] if tone == "neutral" else fill, stroke="none", sw=0, rx=rx, tag="st")
+                elif fstyle == "minimal_numbered":
+                    svg.rect(x0, y0, slot_w, bh, colors["white"], stroke="none", sw=0, rx=0, tag="st")
+                    svg.line(x0, y0, x0 + slot_w, y0, stroke, sw=2.0, tag="top")
+                else:  # dark_header_step
+                    svg.rect(x0, y0, slot_w, bh, colors["white"], stroke=stroke, sw=1.4, rx=rx, tag="st")
+                    svg.rect(x0, y0, slot_w, 12, stroke, rx=0, tag="top")
+            else:
+                svg.rect(x0, y0, slot_w, bh, fill, stroke=stroke, sw=1.6, rx=rx, tag="st")
+                if kind == "step" and tone == "neutral":
+                    svg.rect(x0, y0, slot_w, 4, colors["dark"], rx=0, tag="top")
             lines = wrap(n["label"], 16, slot_w - 22, 2, f"{where}.{n['id']}.label", bold=True)
             note = wrap(n["note"], 14, slot_w - 22, 1, f"{where}.{n['id']}.note") if n.get("note") else []
             total_lines = len(lines) + len(note)
@@ -1007,12 +1023,21 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
         p_plans.append((p, t_lines, item_lines, hdr_h))
         max_ph = max(max_ph, hdr_h + body_need)
 
+    cstyle = str(spec.get("card_style") or spec.get("style_variant") or "").strip().lower()
     for i, (p, t_lines, item_lines, hdr_h) in enumerate(p_plans):
         px = i * (pw + p_gap)
         hi = bool(p.get("highlight"))
         cap_bg = colors["accent"] if hi else colors["dark"]
         border = colors["accent"] if hi else colors["rule"]
-        svg.rect(px, y, pw, max_ph, colors["surface"], stroke=border, sw=1.5 if hi else 1, rx=6, tag="pil")
+        if cstyle == "bottom_rule_white":
+            svg.rect(px, y, pw, max_ph, colors["white"], stroke="none", sw=0, rx=0, tag="pil")
+            svg.line(px, y + max_ph, px + pw, y + max_ph, colors["accent"] if hi else colors["dark"], sw=2.2 if hi else 1.5, tag="pilb")
+        elif cstyle == "solid_outline_white":
+            svg.rect(px, y, pw, max_ph, colors["white"], stroke=colors["accent"] if hi else colors["dark"], sw=1.8 if hi else 1.3, rx=6, tag="pil")
+        elif cstyle == "soft_tinted_flat":
+            svg.rect(px, y, pw, max_ph, colors["surface"], stroke="none", sw=0, rx=6, tag="pil")
+        else:
+            svg.rect(px, y, pw, max_ph, colors["surface"], stroke=border, sw=1.5 if hi else 1, rx=6, tag="pil")
         svg.rect(px, y, pw, hdr_h, cap_bg, rx=6, tag="pcap")
         svg.rect(px, y + hdr_h - 8, pw, 8, cap_bg, rx=0, tag="pcaps")
         p_icon = p.get("icon")

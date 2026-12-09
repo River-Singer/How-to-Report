@@ -364,6 +364,44 @@ class RouteIRAndNativeConnectorTests(unittest.TestCase):
                     seg.find(f".//{A_NS}custDash") is not None or seg.find(f".//{A_NS}prstDash") is not None
                 )
 
+    def test_astar_port_normal_stubs_prevent_border_scraping_on_blue_detour(self):
+        # Regression test for user-caught Slide 2 PowerPoint bug: A* with from_port="right", to_port="left"
+        # MUST exit horizontally EAST out of src-node and enter horizontally EAST into dst-node (no vertical border scraping).
+        res = route_ir.route_grid_orthogonal(
+            grid_max=(60, 31),
+            start=(13, 13),
+            end=(48, 13),
+            blocked_rects_inclusive=[
+                (5, 11, 13, 15),
+                (20, 8, 31, 19),
+                (33, 10, 43, 22),
+                (48, 11, 56, 15),
+            ],
+            bend_penalty=2,
+            from_port="right",
+            to_port="left",
+            port_stub_cells=2,
+        )
+        self.assertEqual(res["status"], "ROUTED")
+        wps = [[x * 20, y * 20] for x, y in res["waypoints"]]
+        rep = route_ir.validate_route_ir({
+            "schema_version": route_ir.ROUTE_IR_SCHEMA,
+            "id": "blue-astar-stubs",
+            "from_id": "src", "to_id": "dst",
+            "from_port": "right", "to_port": "left",
+            "status": "ROUTED",
+            "strict_port_normals": True,
+            "waypoints": wps,
+            "obstacles": [
+                {"id": "o1", "frame": [420, 180, 180, 180]},
+                {"id": "o2", "frame": [680, 220, 160, 200]},
+            ],
+        })
+        self.assertTrue(rep["valid"], f"A* port-normal stub failed: {rep}")
+        self.assertEqual(rep["first_direction"], "E")
+        self.assertEqual(rep["terminal_direction"], "E")
+        self.assertGreaterEqual(rep["segment_count"], 5)
+
 
 if __name__ == "__main__":
     unittest.main()

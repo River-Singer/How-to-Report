@@ -469,7 +469,18 @@ def service_blueprint_svg(spec: dict, colors: dict, *, where: str = "service_blu
             by = ry + 10.0
             bw = col_w - 16.0
             bh = row_h - 20.0
-            els.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="5" fill="#FFFFFF" stroke="{p["ink"] if key == "frontstage" else p["border"]}" stroke-width="1.1"/>')
+            fstyle = str(spec.get("flow_style") or spec.get("style_variant") or "").strip().lower()
+            if fstyle:
+                from presentation_ui_styles import render_styled_flow_node_svg
+                n_els, _ = render_styled_flow_node_svg(
+                    bx, by, bw, bh, flow_style=fstyle,
+                    accent_color=p["accent"] if key == "frontstage" else p["dark"],
+                    soft_fill=p["surface"], border_color=p["border"], dark_color=p["ink"], rx=5.0,
+                    is_focal=(key == "frontstage"),
+                )
+                els.extend(n_els)
+            else:
+                els.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="5" fill="#FFFFFF" stroke="{p["ink"] if key == "frontstage" else p["border"]}" stroke-width="1.1"/>')
             els.append(f'<text x="{bx + bw / 2:.1f}" y="{by + bh / 2 + 4.5:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" fill="{p["ink"]}">{_esc(_fit(txt, bw - 12, 13))}</text>')
     return _svg_wrap(W, H, els)
 

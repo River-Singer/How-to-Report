@@ -545,13 +545,23 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
             dty += 18.0
 
         # Entity value cells
+        tstyle = str(spec.get("table_style") or spec.get("style_variant") or "").strip().lower()
         for c_idx, (obj, tag, has_score, score_val, lines) in enumerate(parsed_cells):
             ex = ent_x[c_idx]
             ctone = str(obj.get("tone") or "neutral").lower()
             ccol, csoft, cmid = _tone_triplet(ctone, p)
             is_ent_focus = str(entities[c_idx].get("tone") or "").lower() == "focus"
-            cell_fill = p["white"] if is_ent_focus else row_bg
-            out.append(f'<rect x="{ex:.1f}" y="{y:.1f}" width="{col_w:.1f}" height="{rh - 4:.1f}" rx="6" fill="{cell_fill}" stroke="{cmid if ctone != "neutral" else p["border"]}" stroke-width="{"1.2" if ctone != "neutral" else "0.8"}"/>')
+            cell_fill = p["white"] if (is_ent_focus or tstyle in {"full_grid_white", "bottom_rule_white", "booktabs_academic", "borderless_clean"}) else row_bg
+            if tstyle == "full_grid_white":
+                out.append(f'<rect x="{ex:.1f}" y="{y:.1f}" width="{col_w:.1f}" height="{rh - 4:.1f}" fill="{cell_fill}" stroke="{p["ink"]}" stroke-width="1.1"/>')
+            elif tstyle in {"bottom_rule_white", "booktabs_academic"}:
+                out.append(f'<rect x="{ex:.1f}" y="{y:.1f}" width="{col_w:.1f}" height="{rh - 4:.1f}" fill="{cell_fill}"/>')
+                bw = 1.6 if (tstyle == "booktabs_academic" and r_idx == len(rows_parsed) - 1) else 1.0
+                out.append(f'<line x1="{ex:.1f}" y1="{y + rh - 4:.1f}" x2="{ex + col_w:.1f}" y2="{y + rh - 4:.1f}" stroke="{p["ink"]}" stroke-width="{bw}"/>')
+            elif tstyle == "borderless_clean":
+                out.append(f'<rect x="{ex:.1f}" y="{y:.1f}" width="{col_w:.1f}" height="{rh - 4:.1f}" fill="{cell_fill}"/>')
+            else:
+                out.append(f'<rect x="{ex:.1f}" y="{y:.1f}" width="{col_w:.1f}" height="{rh - 4:.1f}" rx="6" fill="{cell_fill}" stroke="{cmid if ctone != "neutral" else p["border"]}" stroke-width="{"1.2" if ctone != "neutral" else "0.8"}"/>')
 
             cy = y + 14.0
             if tag or has_score:
@@ -1145,10 +1155,19 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
         ymid = ry + row_h / 2.0
 
         # 1. Trigger card
+        fstyle = str(spec.get("flow_style") or spec.get("card_style") or spec.get("style_variant") or "").strip().lower()
         card_bg = tsoft if tone in {"focus", "risk"} else p["white"]
         card_stroke = tmid if tone in {"focus", "risk"} else p["border"]
-        out.append(f'<rect x="{x_trig:.1f}" y="{ry:.1f}" width="{w_trig:.1f}" height="{row_h:.1f}" rx="6" fill="{card_bg}" stroke="{card_stroke}" stroke-width="{"1.4" if tone in {"focus", "risk"} else "1.0"}"/>')
-        out.append(f'<rect x="{x_trig:.1f}" y="{ry:.1f}" width="4.5" height="{row_h:.1f}" rx="2" fill="{tcol}"/>')
+        if fstyle:
+            from presentation_ui_styles import CARD_STYLE_VARIANTS, render_styled_card_svg, render_styled_flow_node_svg
+            if fstyle in CARD_STYLE_VARIANTS:
+                out.extend(render_styled_card_svg(x_trig, ry, w_trig, row_h, style_variant=fstyle, accent_color=tcol, soft_fill=card_bg, border_color=p["border"], dark_color=p["ink"], rx=6.0, is_focal=(tone in {"focus", "risk"})))
+            else:
+                t_els, _ = render_styled_flow_node_svg(x_trig, ry, w_trig, row_h, flow_style=fstyle, accent_color=tcol, soft_fill=card_bg, border_color=p["border"], dark_color=p["ink"], rx=6.0, is_focal=(tone in {"focus", "risk"}))
+                out.extend(t_els)
+        else:
+            out.append(f'<rect x="{x_trig:.1f}" y="{ry:.1f}" width="{w_trig:.1f}" height="{row_h:.1f}" rx="6" fill="{card_bg}" stroke="{card_stroke}" stroke-width="{"1.4" if tone in {"focus", "risk"} else "1.0"}"/>')
+            out.append(f'<rect x="{x_trig:.1f}" y="{ry:.1f}" width="4.5" height="{row_h:.1f}" rx="2" fill="{tcol}"/>')
 
         tx = x_trig + 14.0
         if code:

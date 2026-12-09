@@ -923,19 +923,40 @@ def step_sequence_svg(spec, tokens=None, where="step_sequence"):
         tone = st.get("tone")
         sc = _tone_color(tone, p) if tone in {"focus", "recommend", "risk"} else p["ink"]
         sfill = _tone_fill(tone, p) if tone in {"focus", "recommend", "risk"} else "#FFFFFF"
-
-        out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{card_w:.1f}" height="{card_h:.1f}" rx="6" fill="{sfill}" stroke="{sc if tone else p["border"]}" stroke-width="{"1.8" if tone else "1.1"}"/>')
-        out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{card_w:.1f}" height="5" rx="2" fill="{sc}"/>')
+        fstyle = str(spec.get("flow_style") or spec.get("style_variant") or "").strip().lower()
+        is_dark_step = fstyle == "dark_header_step"
+        if fstyle:
+            from presentation_ui_styles import render_styled_flow_node_svg
+            node_els, hdr_ink = render_styled_flow_node_svg(
+                x, y, card_w, card_h,
+                flow_style=fstyle, accent_color=sc, soft_fill=sfill if tone else p["surface"],
+                border_color=p["border"], dark_color=p["ink"], rx=6.0, is_focal=bool(tone),
+            )
+            out.extend(node_els)
+        else:
+            hdr_ink = sc if tone else p["ink"]
+            out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{card_w:.1f}" height="{card_h:.1f}" rx="6" fill="{sfill}" stroke="{sc if tone else p["border"]}" stroke-width="{"1.8" if tone else "1.1"}"/>')
+            out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{card_w:.1f}" height="5" rx="2" fill="{sc}"/>')
 
         num_str = f"{idx + 1:02d}"
-        out.append(f'<rect x="{x + 12:.1f}" y="{y + 18:.1f}" width="32" height="24" rx="4" fill="{sc}"/>')
-        out.append(f'<text x="{x + 28:.1f}" y="{y + 34.5:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">{num_str}</text>')
-        st_icon = st.get("icon")
-        if st_icon:
-            out.append(_icon_tag(st_icon, x + card_w - 22.0, y + 30.0, 17.0, sc))
-        t_fs = 14 if cols >= 5 else 15
-        t_avail = card_w - (86 if st_icon else 62)
-        out.append(f'<text x="{x + 52:.1f}" y="{y + 35:.1f}" font-size="{t_fs}" font-weight="700" fill="{sc if tone else p["ink"]}">{_esc(_fit(str(st["title"]), max(60.0, t_avail), t_fs))}</text>')
+        if is_dark_step:
+            out.append(f'<rect x="{x + 12:.1f}" y="{y + 8:.1f}" width="32" height="22" rx="4" fill="#FFFFFF"/>')
+            out.append(f'<text x="{x + 28:.1f}" y="{y + 23.5:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="{sc}">{num_str}</text>')
+            st_icon = st.get("icon")
+            if st_icon:
+                out.append(_icon_tag(st_icon, x + card_w - 22.0, y + 19.0, 16.0, "#FFFFFF"))
+            t_fs = 14 if cols >= 5 else 15
+            t_avail = card_w - (86 if st_icon else 62)
+            out.append(f'<text x="{x + 52:.1f}" y="{y + 24:.1f}" font-size="{t_fs}" font-weight="700" fill="{hdr_ink}">{_esc(_fit(str(st["title"]), max(60.0, t_avail), t_fs))}</text>')
+        else:
+            out.append(f'<rect x="{x + 12:.1f}" y="{y + 18:.1f}" width="32" height="24" rx="4" fill="{sc}"/>')
+            out.append(f'<text x="{x + 28:.1f}" y="{y + 34.5:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">{num_str}</text>')
+            st_icon = st.get("icon")
+            if st_icon:
+                out.append(_icon_tag(st_icon, x + card_w - 22.0, y + 30.0, 17.0, sc))
+            t_fs = 14 if cols >= 5 else 15
+            t_avail = card_w - (86 if st_icon else 62)
+            out.append(f'<text x="{x + 52:.1f}" y="{y + 35:.1f}" font-size="{t_fs}" font-weight="700" fill="{hdr_ink}">{_esc(_fit(str(st["title"]), max(60.0, t_avail), t_fs))}</text>')
 
         items = [str(it) for it in (st.get("items") or [])[:(2 if two_rows else 3)]]
         iy = y + 66.0

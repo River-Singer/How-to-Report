@@ -427,7 +427,13 @@ def _build_split_combo(left_tok: str, right_tok: str, page_id: str, page: dict) 
     return split_blk, [left_key, right_key], f"非对称双图 split ({left_lbl} + {right_lbl})"
 
 
-def _route_single_page(page: dict, used_blocks: list[str]) -> dict:
+def _route_single_page(
+    page: dict,
+    used_blocks: list[str],
+    *,
+    audience_ctx: dict | None = None,
+    deck_skin_lock: dict | None = None,
+) -> dict:
     pid = _slug(page["id"], "slide")
     role = str(page.get("role") or "argument").strip().lower()
     if role == "cover":
@@ -614,8 +620,11 @@ def _route_single_page(page: dict, used_blocks: list[str]) -> dict:
         data_shape=str(page.get("data_shape") or "").strip(),
         used_blocks=used_blocks,
         top_k=3,
+        audience_context=audience_ctx,
+        deck_skin_lock=deck_skin_lock,
     )
     primary = routed["primary_recommendation"]
+    skin_rec = routed.get("skin_recommendation") or {}
     primary_tok = primary.get("template_id") or primary.get("ft_asset") or primary["target"]
 
     # Guard: if auto-routed pick is a pure-text skeleton/callout (unlikely) or if role has strong default
@@ -633,6 +642,8 @@ def _route_single_page(page: dict, used_blocks: list[str]) -> dict:
         mode = "auto_routed_split"
     else:
         blk, key, label = _skeleton_for_token(primary_tok, f"{pid}-vis")
+        if skin_rec.get("skin_param") and skin_rec.get("recommended_skin") and isinstance(blk, dict):
+            blk[skin_rec["skin_param"]] = skin_rec["recommended_skin"]
         keys = [key]
         mode = "auto_routed"
 
@@ -646,6 +657,9 @@ def _route_single_page(page: dict, used_blocks: list[str]) -> dict:
         "matched_signals": primary.get("matched_signals", []),
         "elastic_variants": primary.get("elastic_variants"),
         "focus_cue": primary.get("focus_cue"),
+        "recommended_skin": skin_rec.get("recommended_skin"),
+        "skin_family": skin_rec.get("active_skin_family"),
+        "deck_skin_lock_next": routed.get("deck_skin_lock_next"),
         "alternatives": [
             a.get("template_id") or a.get("ft_asset") or a["target"] for a in routed.get("alternatives", [])
         ],
@@ -664,13 +678,20 @@ def plan_storyline(storyline: dict) -> dict:
     plans: list[dict] = []
     consecutive_repeats: list[str] = []
     prev_primary: str | None = None
+    deck_skin_lock: dict[str, str] = {}
+    audience_ctx = {
+        "raw_description": str(storyline.get("audience") or ""),
+        "current_task": {"objective": str(storyline.get("decision_goal") or "")},
+    }
 
     for page in storyline["pages"]:
-        entry = _route_single_page(page, used_blocks)
+        entry = _route_single_page(page, used_blocks, audience_ctx=audience_ctx, deck_skin_lock=deck_skin_lock)
         entry["section"] = _page_section(page)
         plans.append(entry)
         role = entry["role"]
         if role not in {"cover", "ending"}:
+            if isinstance(entry.get("deck_skin_lock_next"), dict) and entry["deck_skin_lock_next"]:
+                deck_skin_lock = dict(entry["deck_skin_lock_next"])
             prim = entry["visual_keys"][0]
             if prev_primary and prev_primary == prim:
                 consecutive_repeats.append(f"{page['id']} ({prim})")
@@ -695,6 +716,7 @@ def plan_storyline(storyline: dict) -> dict:
             "visual_variety_ratio": variety_ratio,
             "used_sequence": used_blocks,
             "consecutive_repeats": consecutive_repeats,
+            "deck_skin_lock": deck_skin_lock,
         },
         "pages": [
             {k: v for k, v in p.items() if k != "block"}

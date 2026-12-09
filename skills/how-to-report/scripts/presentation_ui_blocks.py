@@ -580,8 +580,17 @@ def _b_evidence_table(bid, spec, tokens):
                 note_nodes.append(_text_leaf(f"{bid}--n{idx+1}", runs, role="body"))
             else:
                 note_nodes.append(_text_leaf(f"{bid}--n{idx+1}", str(n), role="body"))
-        panel = _col(f"{bid}--panel", note_nodes, gap=10, padding=[16, 14, 14, 14],
-                     surface={"fill": "accentSurface", "accent": {"kind": "rail", "color": "primary", "thickness": 3, "gap": 10}})
+        if spec.get("card_style") or spec.get("style_variant"):
+            from presentation_ui_styles import resolve_layout_card_surface
+            panel_surface = resolve_layout_card_surface(
+                spec.get("card_style") or spec.get("style_variant"),
+                accent_color="primary",
+                is_focal=False,
+                default_fill="accentSurface",
+            )
+        else:
+            panel_surface = {"fill": "accentSurface", "accent": {"kind": "rail", "color": "primary", "thickness": 3, "gap": 10}}
+        panel = _col(f"{bid}--panel", note_nodes, gap=10, padding=[16, 14, 14, 14], surface=panel_surface)
         mode = spec.get("layout_mode", "side")
         body = (_grid(f"{bid}--body", [table_leaf, panel], spec.get("ratios", [1.6, 1]), column_gap=24, row_gap=12)
                 if mode == "side" else _col(f"{bid}--body", [table_leaf, panel], gap=14))
@@ -656,7 +665,7 @@ def _b_stage_table_with_rules(bid, spec, tokens):
         "columns": copy.deepcopy(spec["columns"]),
         "rows": copy.deepcopy(spec["rows"]),
     }
-    for opt in ("column_weights", "column_alignments", "banded", "compact", "title_variant", "font_size"):
+    for opt in ("column_weights", "column_alignments", "banded", "compact", "title_variant", "font_size", "table_style", "highlight_column"):
         if opt in spec:
             table_el[opt] = copy.deepcopy(spec[opt])
     left_children = []
@@ -668,6 +677,7 @@ def _b_stage_table_with_rules(bid, spec, tokens):
         "heading": spec.get("rules_heading", "执行口径与规则"),
         "items": spec["rules"],
         "shaded": True,
+        "card_style": spec.get("card_style") or spec.get("style_variant"),
     }, tokens)
     return _grid(bid, [left, right], spec.get("ratios", [1.45, 1.0]), column_gap=spec.get("column_gap", 28), row_gap=10)
 
@@ -706,10 +716,14 @@ def _rules_list_col(bid, spec, tokens):
         if item.get("detail"):
             text_parts.append(_text_leaf(f"{bid}--d{idx}", item["detail"], role="body", style={"color": "muted"}))
         body_col = _col(f"{bid}--b{idx}", text_parts, gap=3)
-        row = _grid(f"{bid}--row{idx}", [num_leaf, body_col], [0.55, 7.9], column_gap=14, row_gap=10)
+        row = _grid(f"{bid}--row{idx}", [num_leaf, body_col], [0.75, 7.7], column_gap=12, row_gap=10)
         children.append(row)
     extra = {}
-    if spec.get("shaded"):
+    if spec.get("card_style"):
+        from presentation_ui_styles import resolve_layout_card_surface
+        extra["surface"] = resolve_layout_card_surface(spec["card_style"], accent_color="primary", default_fill=spec.get("fill", "accentSurface"))
+        extra["padding"] = spec.get("padding", [20, 18, 20, 20])
+    elif spec.get("shaded"):
         extra["surface"] = {"fill": spec.get("fill", "accentSurface")}
         extra["padding"] = spec.get("padding", [20, 18, 20, 20])
     return _col(bid, children, gap=spec.get("gap", 15), **extra)
@@ -743,9 +757,19 @@ def _b_hub_spoke(bid, spec, tokens):
         parts = [hdr]
         if sp.get("detail"):
             parts.append(_text_leaf(f"{bid}--sp{idx}-d", sp["detail"], role="body", style={"color": "muted"}))
+        if spec.get("card_style") or spec.get("style_variant"):
+            from presentation_ui_styles import resolve_layout_card_surface
+            sp_surface = resolve_layout_card_surface(
+                spec.get("card_style") or spec.get("style_variant"),
+                accent_color=accent,
+                is_focal=(idx == 1),
+                default_fill="surface",
+            )
+        else:
+            sp_surface = {"fill": "surface", "accent": {"kind": "rule", "color": accent, "thickness": 3, "gap": 8}}
         spoke_cards.append(_col(
             f"{bid}--sp{idx}", parts, gap=6, padding=[14, 14, 14, 14],
-            surface={"fill": "surface", "accent": {"kind": "rule", "color": accent, "thickness": 3, "gap": 8}},
+            surface=sp_surface,
         ))
     cols = len(spoke_cards) if len(spoke_cards) <= 3 else (2 if len(spoke_cards) == 4 else 3)
     spoke_panel = _grid(f"{bid}--spokes", spoke_cards, [1] * cols, column_gap=18, row_gap=14,
@@ -764,9 +788,18 @@ def _b_input_platform_output(bid, spec, tokens):
                  padding=[12, 10, 12, 10], surface={"fill": accent}),
         ]
         for idx, item in enumerate(data.get("items", []), 1):
+            if spec.get("card_style") or spec.get("style_variant"):
+                from presentation_ui_styles import resolve_layout_card_surface
+                item_surface = resolve_layout_card_surface(
+                    spec.get("card_style") or spec.get("style_variant"),
+                    accent_color=accent,
+                    default_fill="surface",
+                )
+            else:
+                item_surface = {"fill": "surface", "stroke": "border", "stroke_width": 1}
             parts.append(_col(
                 f"{cid}-i{idx}", [_text_leaf(f"{cid}-i{idx}-t", item, role="label")],
-                padding=[12, 8, 12, 8], surface={"fill": "surface", "stroke": "border", "stroke_width": 1},
+                padding=[12, 8, 12, 8], surface=item_surface,
             ))
         return _col(cid, parts, gap=10, padding=[12, 12, 12, 12], grow=1, basis=0, surface={"fill": "accentSurface"})
 

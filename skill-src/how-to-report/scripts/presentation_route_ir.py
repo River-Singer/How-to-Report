@@ -358,15 +358,47 @@ def route_grid_orthogonal(
     blocked_rects_inclusive: list[tuple[int, int, int, int]] | None = None,
     bend_penalty: int = 2,
     node_cap: int = 50_000,
+    from_port: str | None = None,
+    to_port: str | None = None,
+    port_stub_cells: int = 2,
 ) -> dict[str, Any]:
     """Direction-aware bounded A* over integer orthogonal grid (matches ROUTE-01..10 oracle contract).
 
     Returns explicit status `ROUTED`, `INFEASIBLE`, or `SEARCH_INCOMPLETE` (when `node_cap` is hit).
+    When `from_port` and/or `to_port` are supplied, enforces outward/inward perpendicular port stubs
+    (`port_stub_cells` grid steps) so routed connectors never scrape along source/target box borders
+    and arrowheads always enter perpendicularly into the target port.
     """
     gx, gy = int(grid_max[0]), int(grid_max[1])
-    sx, sy = int(start[0]), int(start[1])
-    ex, ey = int(end[0]), int(end[1])
+    orig_s = (int(start[0]), int(start[1]))
+    orig_e = (int(end[0]), int(end[1]))
     rects = [tuple(int(v) for v in r) for r in (blocked_rects_inclusive or [])]
+    stub_n = max(1, int(port_stub_cells))
+
+    # Optional perpendicular port-normal exit/entry stubs
+    dir_index_map = {"E": 0, "W": 1, "S": 2, "N": 3}
+    init_dir_idx = -1
+    req_end_dir_idx: int | None = None
+
+    def _step_stub(pt: tuple[int, int], port: str) -> tuple[int, int]:
+        nx_d, ny_d = PORT_OUTWARD_NORMAL[port]
+        cand = (pt[0] + nx_d * stub_n, pt[1] + ny_d * stub_n)
+        if 0 <= cand[0] <= gx and 0 <= cand[1] <= gy:
+            return cand
+        # Fall back to 1-cell stub if 2-cell stub hits canvas border
+        cand1 = (pt[0] + nx_d, pt[1] + ny_d)
+        if 0 <= cand1[0] <= gx and 0 <= cand1[1] <= gy:
+            return cand1
+        return pt
+
+    sx, sy = orig_s
+    ex, ey = orig_e
+    if from_port in PORT_OUTWARD_NORMAL:
+        sx, sy = _step_stub(orig_s, from_port)
+        init_dir_idx = dir_index_map[PORT_EXIT_DIRECTION[from_port]]
+    if to_port in PORT_OUTWARD_NORMAL:
+        ex, ey = _step_stub(orig_e, to_port)
+        req_end_dir_idx = dir_index_map[PORT_ENTRY_DIRECTION[to_port]]
 
     def is_blocked(x: int, y: int) -> bool:
         if x < 0 or y < 0 or x > gx or y > gy:
@@ -379,12 +411,24 @@ def route_grid_orthogonal(
         return False
 
     if (sx, sy) == (ex, ey):
+        raw_pts: list[tuple[float, float]] = [(float(orig_s[0]), float(orig_s[1]))]
+        if (sx, sy) != orig_s:
+            raw_pts.append((float(sx), float(sy)))
+        if orig_e != (sx, sy):
+            raw_pts.append((float(orig_e[0]), float(orig_e[1])))
+        if len(raw_pts) == 1:
+            raw_pts.append(raw_pts[0])
+            wps = raw_pts
+        else:
+            wps = compress_orthogonal_waypoints(raw_pts)
+        bends_0 = max(0, len(wps) - 2)
+        length_0 = int(sum(abs(wps[i + 1][0] - wps[i][0]) + abs(wps[i + 1][1] - wps[i][1]) for i in range(len(wps) - 1)))
         return {
             "status": "ROUTED",
-            "objective": 0,
-            "length": 0,
-            "bends": 0,
-            "waypoints": [[sx, sy], [ex, ey]],
+            "objective": length_0 + bends_0 * bend_penalty,
+            "length": length_0,
+            "bends": bends_0,
+            "waypoints": [[int(p[0]), int(p[1])] for p in wps],
             "expanded_states": 0,
         }
 
@@ -407,12 +451,11 @@ def route_grid_orthogonal(
         )
         return manh + (0 if aligned else bend_penalty)
 
-    pq: list[tuple[int, int, int, int, int, int]] = []
-    # (f, g, length, bends, x, y, d_idx) -> pack cleanly
-    start_state = (sx, sy, -1)
+    pq: list[tuple[int, int, int, int, int, int, int]] = []
+    start_state = (sx, sy, init_dir_idx)
     best_g: dict[tuple[int, int, int], int] = {start_state: 0}
     parent: dict[tuple[int, int, int], tuple[int, int, int] | None] = {start_state: None}
-    heapq.heappush(pq, (heuristic(sx, sy, -1), 0, 0, 0, sx, sy, -1))
+    heapq.heappush(pq, (heuristic(sx, sy, init_dir_idx), 0, 0, 0, sx, sy, init_dir_idx))
 
     expanded = 0
     while pq:
@@ -429,28 +472,43 @@ def route_grid_orthogonal(
             continue
         expanded += 1
         if (x, y) == (ex, ey):
-            raw_pts: list[tuple[float, float]] = []
+            raw_pts = []
             cur: tuple[int, int, int] | None = state
             while cur is not None:
                 raw_pts.append((float(cur[0]), float(cur[1])))
                 cur = parent[cur]
             raw_pts.reverse()
+            if orig_s != (sx, sy):
+                raw_pts.insert(0, (float(orig_s[0]), float(orig_s[1])))
+            if orig_e != (ex, ey):
+                raw_pts.append((float(orig_e[0]), float(orig_e[1])))
             wps = compress_orthogonal_waypoints(raw_pts)
+            tot_len = int(sum(abs(wps[i + 1][0] - wps[i][0]) + abs(wps[i + 1][1] - wps[i][1]) for i in range(len(wps) - 1)))
+            tot_bends = max(0, len(wps) - 2)
+            tot_obj = tot_len + tot_bends * bend_penalty
             return {
                 "status": "ROUTED",
-                "objective": g,
-                "length": length,
-                "bends": bends,
+                "objective": tot_obj if (from_port or to_port) else g,
+                "length": tot_len if (from_port or to_port) else length,
+                "bends": tot_bends if (from_port or to_port) else bends,
                 "waypoints": [[int(p[0]), int(p[1])] for p in wps],
                 "expanded_states": expanded,
             }
 
         for nd, (dx, dy) in enumerate(dirs):
+            # Disallow immediate 180-deg U-turn back into the source port stub
+            if d_idx != -1 and dirs[d_idx][0] == -dx and dirs[d_idx][1] == -dy:
+                continue
             nx, ny = x + dx, y + dy
             if is_blocked(nx, ny):
                 continue
             add_bend = 1 if (d_idx != -1 and nd != d_idx) else 0
-            ng = g + 1 + (bend_penalty if add_bend else 0)
+            # Add gentle terminal alignment cost when reaching e_stub from the opposite of entry dir
+            extra = 0
+            if req_end_dir_idx is not None and (nx, ny) == (ex, ey):
+                if dirs[nd][0] == -dirs[req_end_dir_idx][0] and dirs[nd][1] == -dirs[req_end_dir_idx][1]:
+                    continue
+            ng = g + 1 + (bend_penalty if add_bend else 0) + extra
             nstate = (nx, ny, nd)
             if ng < best_g.get(nstate, 10**18):
                 best_g[nstate] = ng
