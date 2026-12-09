@@ -74,18 +74,39 @@ def _load_viseval_items(input_path: Path) -> list[dict[str, Any]]:
             raw_items = []
     out: list[dict[str, Any]] = []
     for idx, it in enumerate(raw_items):
-        q = it.get("query") or it.get("nl_query")
-        if not q and isinstance(it.get("nl_queries"), list) and it["nl_queries"]:
-            q = it["nl_queries"][0]
         chart = it.get("chart") or it.get("vis_type") or (it.get("vis_obj") or {}).get("chart") or ""
-        if q and chart:
+        if not chart:
+            continue
+        queries: list[str] = []
+        if it.get("query") or it.get("nl_query"):
+            queries.append(str(it.get("query") or it.get("nl_query")))
+        elif isinstance(it.get("nl_queries"), list):
+            queries.extend(str(q) for q in it["nl_queries"] if str(q).strip())
+        for qi, q in enumerate(queries):
             out.append({
-                "id": str(it.get("id") or f"ve-{idx}"),
+                "id": f"{it.get('id') or f've-{idx}'}#q{qi}",
                 "db_id": str(it.get("db_id") or "default"),
-                "query": str(q),
+                "query": q,
                 "gt_family": _normalize_gt_family(str(chart)),
+                "raw_chart": str(chart),
             })
     return out
+
+
+_EXPLICIT_CHART_TOKENS = (
+    "bar chart", "bar graph", "column chart", "histogram",
+    "pie chart", "pie graph", "donut chart",
+    "line chart", "line graph", "line plot",
+    "scatter plot", "scatter chart", "scatterplot", "bubble chart",
+    "box plot", "boxplot", "area chart",
+)
+
+
+def _has_explicit_chart_hint(query: str) -> bool:
+    ql = query.casefold()
+    return any(tok in ql for tok in _EXPLICIT_CHART_TOKENS) or any(
+        w in ql.split() for w in ("bar", "bars", "pie", "scatter", "line", "histogram", "boxplot")
+    )
 
 
 def run_viseval(input_path: Path, *, htr_scripts_dir: Path, export_id: str = "viseval-router-eval-v1", limit: int = 0) -> dict[str, Any]:
@@ -104,6 +125,12 @@ def run_viseval(input_path: Path, *, htr_scripts_dir: Path, export_id: str = "vi
 
     top1_hits = 0
     top3_hits = 0
+    explicit_total = 0
+    explicit_top1 = 0
+    blind_total = 0
+    blind_top1 = 0
+    family_totals: Counter[str] = Counter()
+    family_top1: Counter[str] = Counter()
     confusion: Counter[str] = Counter()
     misrouted_samples: list[dict[str, Any]] = []
     db_groups: set[str] = set()
@@ -115,15 +142,28 @@ def run_viseval(input_path: Path, *, htr_scripts_dir: Path, export_id: str = "vi
         pred_fams = [_normalize_htr_pick(c) for c in cands]
         gt = it["gt_family"]
         p1 = pred_fams[0] if pred_fams else "other"
+        is_explicit = _has_explicit_chart_hint(it["query"])
+        family_totals[gt] += 1
+        if is_explicit:
+            explicit_total += 1
+        else:
+            blind_total += 1
         if p1 == gt:
             top1_hits += 1
+            family_top1[gt] += 1
+            if is_explicit:
+                explicit_top1 += 1
+            else:
+                blind_top1 += 1
         else:
             confusion[f"{gt}->{p1}"] += 1
-            if len(misrouted_samples) < 25:
+            if len(misrouted_samples) < 30:
                 misrouted_samples.append({
                     "id": it["id"],
                     "query": it["query"][:160],
                     "gt_family": gt,
+                    "raw_chart": it["raw_chart"],
+                    "explicit_hint": is_explicit,
                     "predicted_top1": cands[0].get("ft_asset") or cands[0].get("target"),
                     "predicted_family": p1,
                 })
@@ -133,12 +173,25 @@ def run_viseval(input_path: Path, *, htr_scripts_dir: Path, export_id: str = "vi
     n = len(items)
     top1_acc = round(top1_hits / n, 4)
     top3_acc = round(top3_hits / n, 4)
+    explicit_acc = round(explicit_top1 / max(1, explicit_total), 4) if explicit_total else None
+    blind_acc = round(blind_top1 / max(1, blind_total), 4) if blind_total else None
+    per_family = {
+        fam: {
+            "total": cnt,
+            "top1_hits": family_top1[fam],
+            "top1_recall": round(family_top1[fam] / max(1, cnt), 4),
+        }
+        for fam, cnt in family_totals.most_common()
+    }
     payload = {
         "training_scope": "vsc_router_confusion",
         "queries_evaluated": n,
         "distinct_databases": len(db_groups),
         "top1_family_accuracy": top1_acc,
         "top3_family_accuracy": top3_acc,
+        "explicit_hint_subset": {"total": explicit_total, "top1_accuracy": explicit_acc},
+        "chart_blind_subset": {"total": blind_total, "top1_accuracy": blind_acc},
+        "per_family_recall": per_family,
         "top_confusion_pairs": dict(confusion.most_common(15)),
         "sample_misroutes": misrouted_samples,
     }
@@ -169,6 +222,8 @@ def run_viseval(input_path: Path, *, htr_scripts_dir: Path, export_id: str = "vi
             "queries_evaluated": n,
             "top1_family_accuracy": top1_acc,
             "top3_family_accuracy": top3_acc,
+            "explicit_hint_top1": explicit_acc,
+            "chart_blind_top1": blind_acc,
             "confusion_pair_count": len(confusion),
         },
         "artifact_kind": "vsc_router_confusion_report",

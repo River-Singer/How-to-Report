@@ -16,21 +16,33 @@ import json
 from pathlib import Path
 from typing import Any
 
-# Mapping from SlideAudit deficiency categories/subtypes to current HTR audit/measure checks.
+# Mapping from official SlideAudit 19 deficiency labels to genuinely implemented deterministic HTR checks.
+# Intentionally leaves 5 genuine HTR gaps unmapped (improper text styling,
+# inappropriate color combinations, image sizing/quality/relevance).
 SLIDEAUDIT_TO_HTR_RULE: dict[str, str] = {
-    "improper text styling": "htr.typography_hierarchy",
+    "improper font sizing": "htr.sub_9pt_floor",
     "small font": "htr.sub_9pt_floor",
+    "content overflow/cut-off": "htr.text_overflow",
     "text overflow": "htr.text_overflow",
+    "excessive text volume": "htr.copy_budget_200",
     "excessive text": "htr.copy_budget_200",
+    "occluded content": "htr.overlap_and_crowding",
     "overlapping elements": "htr.overlap_and_crowding",
-    "crowded layout": "htr.pill_and_card_crowding",
+    "cluttered layout": "htr.visual_clutter_k1",
+    "crowded layout": "htr.visual_clutter_k1",
+    "unbalanced space distribution": "htr.intra_card_horizontal_void",
     "poor whitespace": "htr.intra_card_horizontal_void",
-    "uneven spacing": "htr.ple_grid_spacing",
+    "content alignment issues": "htr.ple_grid_alignment",
     "misalignment": "htr.ple_grid_alignment",
+    "insufficient color contrast for readability": "htr.wcag_contrast_4_2",
     "low contrast": "htr.wcag_contrast_4_2",
+    "excessive or inconsistent color usage": "htr.palette_semantic_budget",
     "inconsistent colors": "htr.palette_semantic_budget",
-    "cluttered visual": "htr.visual_clutter_k1",
     "poor visual hierarchy": "htr.focus_hierarchy_focal_context",
+    "poor text hierarchy": "htr.typography_hierarchy_collapse",
+    "improper line/character spacing": "htr.cramped_line_spacing",
+    "inconsistent visual style usage": "htr.deck_skin_lock",
+    "illegible typeface selection or usage": "htr.locked_font_family",
 }
 
 

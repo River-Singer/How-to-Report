@@ -211,16 +211,48 @@ def max_empty_rectangle_compressed(rectangles, bounds):
     return round(best_area, 4), [round(v, 4) for v in best_rect]
 
 
+# Empirical 6x4 spatial visual-density prior calibrated from REIP (23,072 curated PowerPoint slides;
+# 18,455 train / 4,617 val split with zero slide leakage, train-vs-val JSD = 0.00036).
+REIP_TARGET_VISUAL_PRIOR_6X4 = (
+    0.0080, 0.0181, 0.0350, 0.0774, 0.0061, 0.0019,
+    0.0167, 0.0674, 0.0506, 0.0790, 0.0615, 0.0135,
+    0.0214, 0.1222, 0.0890, 0.1115, 0.0996, 0.0210,
+    0.0073, 0.0200, 0.0166, 0.0299, 0.0192, 0.0072,
+)
+REIP_WHITESPACE_P25 = 0.2857
+REIP_WHITESPACE_P50 = 0.3958
+REIP_WHITESPACE_P75 = 0.5000
+
+
+def _jsd_24(obs_bins, ref_bins):
+    os_sum = sum(obs_bins)
+    if os_sum <= 1e-12:
+        return None
+    rs_sum = sum(ref_bins) or 1.0
+    div = 0.0
+    for o, r in zip(obs_bins, ref_bins):
+        p = o / os_sum
+        q = r / rs_sum
+        m = 0.5 * (p + q)
+        if p > 1e-12 and m > 1e-12:
+            div += 0.5 * p * math.log2(p / m)
+        if q > 1e-12 and m > 1e-12:
+            div += 0.5 * q * math.log2(q / m)
+    return round(div, 4)
+
+
 def compute_spatial_field_diagnostics(rectangles, bounds):
-    """Advisory PLE-M06 spatial geometry telemetry: exact union coverage, MER empty ratio & centroid balance."""
+    """Advisory PLE-M06 spatial geometry telemetry: exact union coverage, MER empty ratio,
+    centroid balance, and REIP (23,072-slide) calibrated whitespace & 6x4 JSD prior."""
     bx, by, bw, bh = [float(v) for v in bounds]
     total_area = max(1e-9, bw * bh)
     union_area = rectangle_union_area(rectangles)
     mer_area, mer_rect = max_empty_rectangle_compressed(rectangles, bounds)
-    # Area-weighted visual centroid of occupied boxes
+    # Area-weighted visual centroid & 6x4 spatial distribution of occupied boxes
     mass = 0.0
     cx_sum = 0.0
     cy_sum = 0.0
+    bins_24 = [0.0] * 24
     for x, y, w, h in rectangles:
         if w <= 0 or h <= 0:
             continue
@@ -229,8 +261,13 @@ def compute_spatial_field_diagnostics(rectangles, bounds):
         if x2 > x1 and y2 > y1:
             a = (x2 - x1) * (y2 - y1)
             mass += a
-            cx_sum += a * (x1 + x2) * 0.5
-            cy_sum += a * (y1 + y2) * 0.5
+            mx = (x1 + x2) * 0.5
+            my = (y1 + y2) * 0.5
+            cx_sum += a * mx
+            cy_sum += a * my
+            gx = min(5, max(0, int(((mx - bx) / max(1e-9, bw)) * 6)))
+            gy = min(3, max(0, int(((my - by) / max(1e-9, bh)) * 4)))
+            bins_24[gy * 6 + gx] += a
     if mass > 0:
         cx, cy = cx_sum / mass, cy_sum / mass
         dx = (cx - (bx + bw * 0.5)) / max(1e-9, bw * 0.5)
@@ -238,9 +275,20 @@ def compute_spatial_field_diagnostics(rectangles, bounds):
         offset_norm = math.hypot(dx, dy)
     else:
         cx, cy, offset_norm = bx + bw * 0.5, by + bh * 0.5, 0.0
+    cov_ratio = round(union_area / total_area, 4)
+    ws_ratio = round(max(0.0, 1.0 - cov_ratio), 4)
+    if ws_ratio < REIP_WHITESPACE_P25:
+        band = "crowded_top_quartile"
+    elif ws_ratio > 0.65:
+        band = "sparse"
+    else:
+        band = "balanced"
     return {
         "union_area_px2": round(union_area, 4),
-        "coverage_ratio": round(union_area / total_area, 4),
+        "coverage_ratio": cov_ratio,
+        "whitespace_ratio": ws_ratio,
+        "reip_crowding_band": band,
+        "reip_spatial_jsd": _jsd_24(bins_24, REIP_TARGET_VISUAL_PRIOR_6X4),
         "max_empty_area_px2": mer_area,
         "max_empty_rect": mer_rect,
         "max_empty_ratio": round(mer_area / total_area, 4),
@@ -301,6 +349,8 @@ def _text_region(item, facts, tokens, measurements=None):
             [x+left+offset, y+top+dy+baseline-style["font_size"]*.8, line_width, style["font_size"]*1.05],
             item.get("rotation", 0), (x+w/2, y+h/2)))
     return {"id": item["id"], "role": role, "text": text, "line_count": len(measurement["lines"]),
+            "font_size_px": round(float(style["font_size"]), 2),
+            "line_height": round(float(style["line_height"]), 3),
             "rectangle": [round(v, 4) for v in rectangle],
             "line_rectangles": [[round(v, 4) for v in r] for r in line_rectangles]}
 
@@ -803,5 +853,22 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
             if topology["repeated_labels"]:
                 warn("repeated_topology_labels", [topology["id"]], topology["repeated_labels"],
                      "Do repeated labels denote distinct entities or repeat the same content? Confirm their meaning rather than automatically deleting them.")
+    # SlideAudit (2,400 slides) calibrated typography gap checks:
+    # 1) Typography::Poor Text Hierarchy (209 hits / 19 strong) — collapsed heading-to-body font ratio
+    heading_blocks = [t for t in texts if t["role"] in {"title", "sectionTitle", "heading", "cardTitle"} and t.get("font_size_px")]
+    body_blocks = [t for t in texts if t["role"] in {"body", "small", "bullet"} and t.get("font_size_px")]
+    if intent not in LOW_CONTENT_EXEMPT and heading_blocks and body_blocks:
+        max_h_px = max(t["font_size_px"] for t in heading_blocks)
+        max_b_px = max(t["font_size_px"] for t in body_blocks)
+        if max_b_px > 0 and (max_h_px / max_b_px) < 1.12:
+            warn("typography_hierarchy_collapse", [t["id"] for t in heading_blocks],
+                 f"Heading size ({max_h_px:.1f}px) is less than 1.12x body size ({max_b_px:.1f}px), flattening text hierarchy.",
+                 "Increase title/heading scale or reduce body size so readers can scan section headings at a glance.")
+    # 2) Typography::Improper Line/Character Spacing (95 hits / 7 strong) — cramped multi-line body line_height < 1.12
+    cramped = [t for t in texts if t["line_count"] >= 2 and float(t.get("line_height", 1.3)) < 1.12]
+    if cramped:
+        warn("cramped_line_spacing", [t["id"] for t in cramped],
+             f"{len(cramped)} multi-line text block(s) use cramped line_height < 1.12 (min={min(t['line_height'] for t in cramped):.2f}).",
+             "Raise multi-line line_height to at least 1.20–1.35 to prevent vertical line crowding.")
     result.update(status="review_required" if result["warnings"] else "observed", review_required=bool(result["warnings"]))
     return result

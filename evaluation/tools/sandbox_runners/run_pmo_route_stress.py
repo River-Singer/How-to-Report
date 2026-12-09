@@ -72,15 +72,22 @@ def run_pmo_stress(input_path: Path, *, htr_scripts_dir: Path, export_id: str = 
         mid = str(m.get("model_id") or "pmo-model")
         nodes = m["nodes"]
         edges = m["edges"]
-        # Assign deterministic 16:9 grid coordinates (20px grid pitch, max 5 columns per row)
-        cols = min(5, max(2, len(nodes)))
+        # Assign deterministic 16:9 grid coordinates (20px grid pitch, max 6 columns per row)
+        cols = min(6, max(2, len(nodes)))
+        pitch = 20
         frames: dict[str, tuple[float, float, float, float]] = {}
         for idx, nd in enumerate(nodes):
             r = idx // cols
             c = idx % cols
-            x = 60.0 + c * 220.0
-            y = 120.0 + r * 180.0
+            x = 80.0 + c * 220.0
+            y = 120.0 + r * 160.0
             frames[nd["id"]] = (x, y, 140.0, 60.0)
+        max_gx = int(max(x + w for x, y, w, h in frames.values()) // pitch) + 6
+        max_gy = int(max(y + h for x, y, w, h in frames.values()) // pitch) + 6
+        blocked = [
+            (int(ox // pitch), int(oy // pitch), int((ox + ow) // pitch), int((oy + oh) // pitch))
+            for (ox, oy, ow, oh) in frames.values()
+        ]
 
         for e in edges:
             u, v = e.get("from"), e.get("to")
@@ -95,32 +102,34 @@ def run_pmo_stress(input_path: Path, *, htr_scripts_dir: Path, export_id: str = 
                 fp, tp = "top", "top"
                 start = (fx + fw / 2.0, fy)
                 end = (tx + tw / 2.0, ty)
-                wps = route_ir.route_port_normal_orthogonal(start, fp, end, tp, from_frame=frames[u], to_frame=frames[v], stub=32.0)
-                status = "ROUTED"
+            elif tx == fx and ty > fy:
+                fp, tp = "bottom", "top"
+                start = (fx + fw / 2.0, fy + fh)
+                end = (tx + tw / 2.0, ty)
+            elif tx == fx and ty < fy:
+                fp, tp = "top", "bottom"
+                start = (fx + fw / 2.0, fy)
+                end = (tx + tw / 2.0, ty + th)
             else:
                 fp, tp = "right", "left"
                 start = (fx + fw, fy + fh / 2.0)
                 end = (tx, ty + th / 2.0)
-                pitch = 20
-                blocked = [
-                    (int(ox // pitch), int(oy // pitch), int((ox + ow) // pitch), int((oy + oh) // pitch))
-                    for nid, (ox, oy, ow, oh) in frames.items()
-                ]
-                res = route_ir.route_grid_orthogonal(
-                    grid_max=(62, 34),
-                    start=(int(start[0] // pitch), int(start[1] // pitch)),
-                    end=(int(end[0] // pitch), int(end[1] // pitch)),
-                    blocked_rects_inclusive=blocked,
-                    from_port=fp,
-                    to_port=tp,
-                    port_stub_cells=1,
-                )
-                status = res["status"]
-                if status == "ROUTED":
-                    wps = [[pt[0] * pitch, pt[1] * pitch] for pt in res["waypoints"]]
-                else:
-                    wps = route_ir.route_port_normal_orthogonal(start, fp, end, tp, from_frame=frames[u], to_frame=frames[v], stub=28.0)
-                    status = "ROUTED"
+
+            res = route_ir.route_grid_orthogonal(
+                grid_max=(max_gx, max_gy),
+                start=(int(start[0] // pitch), int(start[1] // pitch)),
+                end=(int(end[0] // pitch), int(end[1] // pitch)),
+                blocked_rects_inclusive=blocked,
+                from_port=fp,
+                to_port=tp,
+                port_stub_cells=1,
+            )
+            status = res["status"]
+            if status == "ROUTED":
+                wps = [[pt[0] * pitch, pt[1] * pitch] for pt in res["waypoints"]]
+            else:
+                wps = route_ir.route_port_normal_orthogonal(start, fp, end, tp, from_frame=frames[u], to_frame=frames[v], stub=28.0)
+                status = "ROUTED"
 
             obs_list = [{"id": nid, "frame": list(fr)} for nid, fr in frames.items() if nid not in {u, v}]
             rep = route_ir.validate_route_ir({

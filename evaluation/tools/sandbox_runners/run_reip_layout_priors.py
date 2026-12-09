@@ -37,8 +37,43 @@ def _quantile(vals: list[float], q: float) -> float | None:
     return round(s[idx], 4)
 
 
+def _load_reip_tsv(path: Path) -> list[dict[str, Any]]:
+    """Parse official REIP `dataset.txt` TSV (23,072 slides, 620,878 elements, 0..100% coords)."""
+    by_slide: dict[str, list[dict[str, Any]]] = {}
+    with path.open("r", encoding="utf-8", errors="replace") as fh:
+        header = fh.readline()
+        if not header:
+            return []
+        for line in fh:
+            parts = line.rstrip("\r\n").split("\t")
+            if len(parts) < 5:
+                continue
+            sid, etype, z_str, pos_str, _size_str = parts[0], parts[1], parts[2], parts[3], parts[4]
+            coords = pos_str.split(",")
+            if len(coords) != 4:
+                continue
+            try:
+                x1, y1, x2, y2 = (float(c) / 100.0 for c in coords)
+            except ValueError:
+                continue
+            x1, x2 = max(0.0, min(1.0, min(x1, x2))), max(0.0, min(1.0, max(x1, x2)))
+            y1, y2 = max(0.0, min(1.0, min(y1, y2))), max(0.0, min(1.0, max(y1, y2)))
+            if x2 - x1 <= 1e-5 or y2 - y1 <= 1e-5:
+                continue
+            by_slide.setdefault(sid, []).append({
+                "element_type": etype,
+                "z_index": int(z_str) if z_str.isdigit() else 0,
+                "bbox": [x1, y1, x2, y2],
+                "group_id": "ungrouped",
+            })
+    return [{"slide_id": sid, "canvas": {"width": 1.0, "height": 1.0}, "elements": elems} for sid, elems in by_slide.items()]
+
+
 def _load_slides(input_path: Path) -> list[dict[str, Any]]:
     if input_path.is_dir():
+        txt_files = sorted(input_path.glob("*.txt"))
+        if txt_files:
+            return _load_reip_tsv(txt_files[0])
         slides: list[dict[str, Any]] = []
         for fp in sorted(input_path.glob("*.json")):
             obj = json.loads(fp.read_text(encoding="utf-8-sig"))
@@ -47,11 +82,28 @@ def _load_slides(input_path: Path) -> list[dict[str, Any]]:
             elif isinstance(obj, dict):
                 slides.append(obj)
         return slides
+    if input_path.suffix.lower() in {".txt", ".tsv"}:
+        return _load_reip_tsv(input_path)
     text = input_path.read_text(encoding="utf-8-sig").strip()
     if input_path.suffix.lower() == ".jsonl":
         return [json.loads(line) for line in text.splitlines() if line.strip()]
     obj = json.loads(text)
     return obj if isinstance(obj, list) else (obj.get("slides") or [obj])
+
+
+def _jsd(p: list[float], q: list[float]) -> float:
+    ps = sum(p) or 1.0
+    qs = sum(q) or 1.0
+    pn = [x / ps for x in p]
+    qn = [x / qs for x in q]
+    div = 0.0
+    for a, b in zip(pn, qn):
+        m = 0.5 * (a + b)
+        if a > 1e-12 and m > 1e-12:
+            div += 0.5 * a * math.log2(a / m)
+        if b > 1e-12 and m > 1e-12:
+            div += 0.5 * b * math.log2(b / m)
+    return round(div, 6)
 
 
 def run_reip_priors(input_path: Path, *, export_id: str = "reip-ple-priors-v1") -> dict[str, Any]:
@@ -64,9 +116,18 @@ def run_reip_priors(input_path: Path, *, export_id: str = "reip-ple-priors-v1") 
     val_ids: set[str] = set()
     intra_gaps: list[float] = []
     inter_gaps: list[float] = []
+    nn_gaps: list[float] = []
     ink_ratios: list[float] = []
+    whitespace_ratios: list[float] = []
     left_margins: list[float] = []
+    right_margins: list[float] = []
     top_margins: list[float] = []
+    bottom_margins: list[float] = []
+    elem_counts: list[float] = []
+    etype_counts: dict[str, int] = {}
+    # 6x4 normalized spatial visual-density grid (24 bins) for PLE-M06 EDT/JSD target priors
+    train_grid = [0.0] * 24
+    val_grid = [0.0] * 24
 
     for idx, sl in enumerate(slides):
         sid = str(sl.get("slide_id") or sl.get("id") or f"slide-{idx}")
@@ -76,12 +137,14 @@ def run_reip_priors(input_path: Path, *, export_id: str = "reip-ple-priors-v1") 
 
         elems = sl.get("elements") or []
         norm_boxes: list[tuple[str, tuple[float, float, float, float]]] = []
+        fg_boxes: list[tuple[float, float, float, float]] = []
         for el in elems:
+            et = str(el.get("element_type") or "unknown")
+            etype_counts[et] = etype_counts.get(et, 0) + 1
             bb = el.get("bbox")
             if isinstance(bb, list) and len(bb) == 4:
                 x1, y1, x2, y2 = (float(v) for v in bb)
                 if x2 <= x1 or y2 <= y1:
-                    # Treat as [x, y, w, h] if third/fourth looks like extent
                     x2, y2 = x1 + max(0.0, float(bb[2])), y1 + max(0.0, float(bb[3]))
             elif isinstance(bb, dict):
                 x1 = float(bb.get("x1", bb.get("x", 0.0)))
@@ -90,50 +153,119 @@ def run_reip_priors(input_path: Path, *, export_id: str = "reip-ple-priors-v1") 
                 y2 = float(bb.get("y2", y1 + float(bb.get("height", bb.get("h", 0.0)))))
             else:
                 continue
-            # Normalize if pixel coordinates > 1.5
             cw = float((sl.get("canvas") or {}).get("width") or (1280.0 if max(x2, y2) > 1.5 else 1.0))
             ch = float((sl.get("canvas") or {}).get("height") or (720.0 if max(x2, y2) > 1.5 else 1.0))
-            nx1, ny1, nx2, ny2 = x1 / cw, y1 / ch, x2 / cw, y2 / ch
+            nx1, ny1 = max(0.0, min(1.0, x1 / cw)), max(0.0, min(1.0, y1 / ch))
+            nx2, ny2 = max(0.0, min(1.0, x2 / cw)), max(0.0, min(1.0, y2 / ch))
+            if nx2 <= nx1 or ny2 <= ny1:
+                continue
             gid = str(el.get("group_id") or el.get("group") or "ungrouped")
             norm_boxes.append((gid, (nx1, ny1, nx2, ny2)))
+            # Exclude full-canvas background fills (>85% slide area) from foreground margins & visual field
+            if (nx2 - nx1) * (ny2 - ny1) < 0.85:
+                fg_boxes.append((nx1, ny1, nx2, ny2))
 
         if not norm_boxes:
             continue
-        left_margins.append(min(b[1][0] for b in norm_boxes))
-        top_margins.append(min(b[1][1] for b in norm_boxes))
-        area_sum = sum(max(0.0, (b[1][2] - b[1][0]) * (b[1][3] - b[1][1])) for b in norm_boxes)
-        ink_ratios.append(min(1.0, area_sum))
+        elem_counts.append(float(len(norm_boxes)))
+        use_fg = fg_boxes or [b[1] for b in norm_boxes]
+        left_margins.append(min(r[0] for r in use_fg))
+        right_margins.append(1.0 - max(r[2] for r in use_fg))
+        top_margins.append(min(r[1] for r in use_fg))
+        bottom_margins.append(1.0 - max(r[3] for r in use_fg))
+
+        # Rasterized 24x14 occupancy grid (deduplicates overlapping boxes accurately!)
+        occ = [0] * (24 * 14)
+        for rx1, ry1, rx2, ry2 in use_fg:
+            gx1, gx2 = max(0, min(23, int(rx1 * 24))), max(0, min(23, int(math.ceil(rx2 * 24)) - 1))
+            gy1, gy2 = max(0, min(13, int(ry1 * 14))), max(0, min(13, int(math.ceil(ry2 * 14)) - 1))
+            for gy in range(gy1, gy2 + 1):
+                row_off = gy * 24
+                for gx in range(gx1, gx2 + 1):
+                    occ[row_off + gx] = 1
+        occ_ratio = sum(occ) / float(24 * 14)
+        ink_ratios.append(occ_ratio)
+        whitespace_ratios.append(1.0 - occ_ratio)
+
+        # Accumulate 6x4 target visual-density distribution on train vs val
+        target_grid = val_grid if is_val else train_grid
+        for rx1, ry1, rx2, ry2 in use_fg:
+            cx, cy = 0.5 * (rx1 + rx2), 0.5 * (ry1 + ry2)
+            bx = min(5, max(0, int(cx * 6)))
+            by = min(3, max(0, int(cy * 4)))
+            target_grid[by * 6 + bx] += (rx2 - rx1) * (ry2 - ry1)
 
         # Accumulate train-split priors only (prevent val leakage)
         if not is_val:
-            for i in range(len(norm_boxes)):
-                g1, r1 = norm_boxes[i]
-                for j in range(i + 1, len(norm_boxes)):
-                    g2, r2 = norm_boxes[j]
-                    gap = _rect_gap(r1, r2)
-                    if g1 != "ungrouped" and g1 == g2:
-                        intra_gaps.append(gap)
-                    elif g1 != g2:
-                        inter_gaps.append(gap)
+            has_groups = any(g != "ungrouped" for g, _ in norm_boxes)
+            if has_groups:
+                for i in range(len(norm_boxes)):
+                    g1, r1 = norm_boxes[i]
+                    for j in range(i + 1, len(norm_boxes)):
+                        g2, r2 = norm_boxes[j]
+                        gap = _rect_gap(r1, r2)
+                        if g1 != "ungrouped" and g1 == g2:
+                            intra_gaps.append(gap)
+                        elif g1 != g2:
+                            inter_gaps.append(gap)
+            # Sampled nearest-neighbor non-overlapping gap on foreground boxes (cap N<=40/slide for speed)
+            sample_fg = use_fg[:40]
+            for i in range(len(sample_fg)):
+                best = None
+                for j in range(len(sample_fg)):
+                    if i == j:
+                        continue
+                    g = _rect_gap(sample_fg[i], sample_fg[j])
+                    if g > 1e-4 and (best is None or g < best):
+                        best = g
+                if best is not None:
+                    nn_gaps.append(best)
 
     intra_med = _quantile(intra_gaps, 0.50) or 0.0
     inter_med = _quantile(inter_gaps, 0.50) or 0.0
     separation_ratio = round(inter_med / max(1e-4, intra_med), 3) if intra_med > 0 else None
+    tg_sum = sum(train_grid) or 1.0
+    prior_6x4 = [
+        [round(train_grid[r * 6 + c] / tg_sum, 4) for c in range(6)]
+        for r in range(4)
+    ]
+    split_jsd = _jsd(train_grid, val_grid) if val_ids else 0.0
 
     payload = {
         "training_scope": "ple_layout_priors",
-        "slide_grouped_split": {"train_slides": len(train_ids), "val_slides": len(val_ids), "leakage_count": len(train_ids & val_ids)},
+        "slide_grouped_split": {
+            "train_slides": len(train_ids),
+            "val_slides": len(val_ids),
+            "leakage_count": len(train_ids & val_ids),
+            "train_val_spatial_jsd": split_jsd,
+        },
+        "element_statistics": {
+            "total_elements": sum(etype_counts.values()),
+            "elements_per_slide_p25": _quantile(elem_counts, 0.25),
+            "elements_per_slide_p50": _quantile(elem_counts, 0.50),
+            "elements_per_slide_p75": _quantile(elem_counts, 0.75),
+            "by_element_type": dict(sorted(etype_counts.items(), key=lambda kv: -kv[1])),
+        },
         "gestalt_proximity_priors": {
             "intra_group_gap_p50": intra_med,
             "inter_group_gap_p50": inter_med,
             "inter_to_intra_ratio": separation_ratio,
+            "nearest_neighbor_gap_p25": _quantile(nn_gaps, 0.25),
+            "nearest_neighbor_gap_p50": _quantile(nn_gaps, 0.50),
+            "nearest_neighbor_gap_p75": _quantile(nn_gaps, 0.75),
         },
         "target_visual_field_priors": {
             "ink_coverage_p25": _quantile(ink_ratios, 0.25),
             "ink_coverage_p50": _quantile(ink_ratios, 0.50),
             "ink_coverage_p75": _quantile(ink_ratios, 0.75),
+            "whitespace_ratio_p25": _quantile(whitespace_ratios, 0.25),
+            "whitespace_ratio_p50": _quantile(whitespace_ratios, 0.50),
+            "whitespace_ratio_p75": _quantile(whitespace_ratios, 0.75),
             "left_margin_p50": _quantile(left_margins, 0.50),
+            "right_margin_p50": _quantile(right_margins, 0.50),
             "top_margin_p50": _quantile(top_margins, 0.50),
+            "bottom_margin_p50": _quantile(bottom_margins, 0.50),
+            "target_visual_prior_6x4": prior_6x4,
         },
     }
     return {
@@ -161,9 +293,12 @@ def run_reip_priors(input_path: Path, *, export_id: str = "reip-ple-priors-v1") 
         },
         "metrics": {
             "slides_processed": len(slides),
+            "total_elements": sum(etype_counts.values()),
             "intra_group_pairs": len(intra_gaps),
             "inter_group_pairs": len(inter_gaps),
             "inter_to_intra_ratio": separation_ratio,
+            "whitespace_ratio_p50": _quantile(whitespace_ratios, 0.50),
+            "train_val_spatial_jsd": split_jsd,
         },
         "artifact_kind": "ple_layout_priors",
         "payload": payload,
