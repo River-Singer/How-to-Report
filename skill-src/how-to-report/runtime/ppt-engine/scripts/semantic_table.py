@@ -10,7 +10,11 @@ from collections.abc import Iterable
 from typing import Any
 
 
-SEMANTIC_TABLE_SCHEMA = "ppt-master.semantic-table.v2"
+SEMANTIC_TABLE_SCHEMA = "how-to-report.semantic-table.v2"
+ACCEPTED_SEMANTIC_TABLE_SCHEMAS = (
+    SEMANTIC_TABLE_SCHEMA,
+    "ppt-master.semantic-table.v2",
+)
 
 _TOP_LEVEL_FIELDS = {
     "schema",
@@ -262,7 +266,7 @@ def _expand_cell(
 def expand_semantic_table_payload(payload: dict[str, Any]) -> dict[str, Any]:
     """Expand semantic-table.v2 defaults and named styles into canonical cells."""
     source = _require_object(payload, "payload")
-    if source.get("schema") != SEMANTIC_TABLE_SCHEMA:
+    if source.get("schema") not in ACCEPTED_SEMANTIC_TABLE_SCHEMAS:
         raise RuntimeError(
             "Native PPTX table metadata requires schema "
             f"{SEMANTIC_TABLE_SCHEMA!r}"

@@ -420,7 +420,7 @@ def lower_table(item, facts, canvas, tokens):
         cell.update(fill=fill, color=ink, borders=borders)
         cell["frame"][0] += x
         cell["frame"][1] += y
-    payload = {"schema": "ppt-master.semantic-table.v2", "name": item["id"], "x": x, "y": y,
+    payload = {"schema": "how-to-report.semantic-table.v2", "name": item["id"], "x": x, "y": y,
                "width": width, "height": height, "header_rows": 0, "strict_grid": True,
                "column_widths": metrics["column_widths"], "row_heights": metrics["row_heights"], "rows": rows,
                "style": {"font_family": metrics["font_family"], "font_size": metrics["font_size"], "border_width": 0,

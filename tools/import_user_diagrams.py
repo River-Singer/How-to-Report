@@ -148,7 +148,7 @@ def expand_assets(root, group):
                 mime = "image/svg+xml" if asset.suffix.lower() == ".svg" else "image/jpeg" if asset.suffix.lower() in {".jpg", ".jpeg"} else "image/png"
                 child.set("href", f"data:{mime};base64," + base64.b64encode(asset.read_bytes()).decode())
     for parent in list(root.iter()):
-        metadata = next((node for node in parent if node.tag == f"{{{NS}}}metadata" and node.text and '"ppt-master.semantic-table.v2"' in node.text), None)
+        metadata = next((node for node in parent if node.tag == f"{{{NS}}}metadata" and node.text and ('"how-to-report.semantic-table.v2"' in node.text or '"ppt-master.semantic-table.v2"' in node.text)), None)
         if metadata is None:
             continue
         table = json.loads(metadata.text)

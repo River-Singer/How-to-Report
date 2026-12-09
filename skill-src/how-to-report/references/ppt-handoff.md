@@ -1,6 +1,6 @@
 # 从内容判断接续 PPT 制作
 
-用户要求制作或更新PPT、确认内容后继续制作，或制作中回改内容时读取。内容沿[生成主线](reporting-method.md)，按有效授权接续时，先完成[制作前设计评估](ppt-design-preflight.md)，再沿本包的[制作方法](ppt-production.md)绑定与生成。制作代码来自提炼的PPT-Master技术，视觉资产可取自本次选择的模板、授权素材或按任务设计的局部图形。
+用户要求制作或更新PPT、确认内容后继续制作，或制作中回改内容时读取。内容沿[生成主线](reporting-method.md)，按有效授权接续时，先完成[制作前设计评估](ppt-design-preflight.md)，再沿本包的[制作方法](ppt-production.md)绑定与生成。底层原生 PPTX 编译由包内 [runtime/ppt-engine](../runtime/ppt-engine/README.md) 承担（技术溯源与上游 MIT 许可见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) 与 [runtime/ppt-engine/LICENSE](../runtime/ppt-engine/LICENSE)），视觉资产可取自本次选择的模板、授权素材或按任务设计的局部图形。
 
 ## 保持同一任务
 

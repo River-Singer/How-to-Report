@@ -1,0 +1,95 @@
+How-to-Report Non-Commercial Source-Available License v1.0
+
+Copyright (c) 2026 River-Singer (https://github.com/River-Singer/How-to-Report)
+All rights reserved.
+
+========================================================================
+1. PERMITTED NON-COMMERCIAL USE (FREE OF CHARGE)
+========================================================================
+
+Permission is hereby granted, free of charge, to any individual or
+non-profit educational/research entity obtaining a copy of this software,
+skill specifications, prompts, workflows, scripts, templates, visual
+assets, and associated documentation files (collectively, the "Software"),
+to view, download, run, copy, and modify the Software SOLELY for:
+
+  (a) Personal learning and individual non-commercial use;
+  (b) Academic research and non-profit teaching; or
+  (c) Non-commercial evaluation and testing of the Software.
+
+Any permitted copy, modification, or redistribution for non-commercial
+purposes MUST retain the above copyright notice, this LICENSE file, and
+all applicable third-party notices (including THIRD_PARTY_NOTICES.md).
+
+========================================================================
+2. COMMERCIAL USE REQUIRES PRIOR WRITTEN AUTHORIZATION
+========================================================================
+
+You may NOT use, copy, modify, host, integrate, distribute, or otherwise
+exploit the Software, in whole or in part, for any Commercial Purpose
+without first obtaining a separate written Commercial License from the
+copyright holder.
+
+"Commercial Purpose" includes, without limitation:
+  (a) Internal production, operational, or business-reporting use by any
+      for-profit enterprise, company, or commercial organization;
+  (b) Providing paid consulting, reporting, presentation-production, or
+      agency deliverables to clients using the Software;
+  (c) Embedding, integrating, bundling, or deploying the Software into
+      any commercial software, SaaS platform, API, AI agent platform,
+      plugin marketplace, or paid tool;
+  (d) Selling, sublicensing, redistributing for a fee, or using the
+      Software in paid training courses, bootcamps, or workshops.
+
+========================================================================
+3. COMMERCIAL LICENSING & BUSINESS CONTACT
+========================================================================
+
+To request a Commercial License, enterprise deployment rights, custom
+corporate template integration, or business cooperation, please contact:
+
+  Email: allenxujianyang@outlook.com
+
+========================================================================
+4. SCOPE & THIRD-PARTY COMPONENTS
+========================================================================
+
+This license governs exclusively the original materials created for the
+How-to-Report project. Third-party software, geometry datasets, icons,
+and reference materials bundled or cited in this repository remain
+governed by their respective upstream licenses and attributions,
+including but not limited to:
+  - `runtime/ppt-engine/LICENSE` (MIT License)
+  - `runtime/ppt-engine/scripts/pptx_shapes/data/LICENSE-APACHE-2.0.txt` &
+    `LICENSE-OPEN-XML-SDK-MIT.txt`
+  - `THIRD_PARTY_NOTICES.md` (MIT, Apache 2.0, OGL v3.0, CC BY 4.0, NIST, etc.)
+
+Nothing in this license restricts rights granted under those upstream
+third-party licenses with respect to those third-party components alone.
+
+========================================================================
+5. NO WARRANTY & LIMITATION OF LIABILITY
+========================================================================
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHOR OR COPYRIGHT HOLDER BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+========================================================================
+中文摘要（仅供参考，如有歧义以英文条款为准）
+========================================================================
+
+1. 非商业免费使用：个人学习、学术研究及非商业评估可免费下载、运行与修改
+   本项目的 Skill 规范、脚本、模板与资产，但须保留本版权与许可声明及第三方
+   声明（THIRD_PARTY_NOTICES.md）。
+2. 商业用途须获书面授权：未经著作权人（River-Singer）事先书面许可，不得将
+   本项目全部或部分用于任何商业用途，包括但不限于：营利性企业内部生产使用、
+   对外商业咨询或代做交付、集成至商业产品/SaaS/API/Agent 平台、付费培训或
+   收费二次分发。
+3. 商务沟通与商业授权联系：allenxujianyang@outlook.com
+4. 第三方组件保留原许可：仓库中引用的第三方引擎与资料（见 THIRD_PARTY_NOTICES.md
+   及 runtime/ppt-engine/LICENSE）仍受各自上游开源协议约束。

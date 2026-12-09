@@ -583,24 +583,17 @@
     },
     {
       "path": "scripts/semantic_table.py",
-      "sha256": "fdf081c853360f83beec026b48ebb42d49fef20a2a9d6b42f97eae1f2d09a20c",
+      "sha256": "7ebfd880e539fb524322e1418011a9453b32dbcabdc9a8d4b6846c61e2479e7d",
       "source_path": "scripts/semantic_table.py",
       "source_sha256": "b7708ee74d519657b64985f25bd98f6dee2c7b97b42a9d1feea80828bd21e99e",
       "adapted": true,
-      "adaptation": "Allow optional paragraph space_before_px/space_after_px in semantic-table.v2 expansion and compaction; numeric validation remains in native table validation."
+      "adaptation": "Allow optional paragraph space_before_px/space_after_px and accept canonical how-to-report.semantic-table.v2 alongside legacy ppt-master.semantic-table.v2."
     },
     {
       "path": "scripts/slide_roster.py",
       "sha256": "8bdfb9e431eccb785a17a8f825fe82cde9d054a5b04ce122b23735b3e4cd0fa3",
       "source_path": "scripts/slide_roster.py",
       "source_sha256": "8bdfb9e431eccb785a17a8f825fe82cde9d054a5b04ce122b23735b3e4cd0fa3",
-      "adapted": false
-    },
-    {
-      "path": "scripts/stamp_native_fallbacks.py",
-      "sha256": "ea68c1c4f108214d600faef96d7bd1793cb6aaf902893d4f137a900a887f34d0",
-      "source_path": "scripts/stamp_native_fallbacks.py",
-      "source_sha256": "ea68c1c4f108214d600faef96d7bd1793cb6aaf902893d4f137a900a887f34d0",
       "adapted": false
     },
     {
@@ -675,10 +668,11 @@
     },
     {
       "path": "scripts/svg_to_pptx/__init__.py",
-      "sha256": "fa5a8ef67ceeee7b5b33b478639422f4e99c16eb430545059c171cc7727f2a47",
+      "sha256": "1d70225794c88fb62aadc1fb5e0f560bc1fb80d453fccf392dde66477be46c6b",
       "source_path": "scripts/svg_to_pptx/__init__.py",
       "source_sha256": "fa5a8ef67ceeee7b5b33b478639422f4e99c16eb430545059c171cc7727f2a47",
-      "adapted": false
+      "adapted": true,
+      "adaptation": "Remove unused upstream standalone CLI main() re-export after pruning dead pptx_package/cli.py; retain convert_svg_to_slide_shapes and create_pptx_with_native_svg."
     },
     {
       "path": "scripts/svg_to_pptx/animation_config.py",
@@ -956,24 +950,10 @@
       "adapted": true
     },
     {
-      "path": "scripts/svg_to_pptx/pptx_package/cli.py",
-      "sha256": "ca09f403a81f8e7546d14736faaebbc0c9f8544e67d24da54ece058cbbd12b17",
-      "source_path": "scripts/svg_to_pptx/pptx_package/cli.py",
-      "source_sha256": "ca09f403a81f8e7546d14736faaebbc0c9f8544e67d24da54ece058cbbd12b17",
-      "adapted": false
-    },
-    {
       "path": "scripts/svg_to_pptx/pptx_package/dimensions.py",
       "sha256": "fc46ea5db3dfb8a05aa40876f4773cfa16b0217ae227968bcf891624fbaef676",
       "source_path": "scripts/svg_to_pptx/pptx_package/dimensions.py",
       "source_sha256": "fc46ea5db3dfb8a05aa40876f4773cfa16b0217ae227968bcf891624fbaef676",
-      "adapted": false
-    },
-    {
-      "path": "scripts/svg_to_pptx/pptx_package/discovery.py",
-      "sha256": "fce6c111439116929d44119be452058c487dcd40c1ac6cb713ff8e87957a951f",
-      "source_path": "scripts/svg_to_pptx/pptx_package/discovery.py",
-      "source_sha256": "fce6c111439116929d44119be452058c487dcd40c1ac6cb713ff8e87957a951f",
       "adapted": false
     },
     {
@@ -1077,17 +1057,11 @@
     },
     {
       "path": "scripts/text_measure.py",
-      "sha256": "6f1a7ca82ec16da8b6567c10108434d9435b5b714986ed5d391449ac9a58e519",
+      "sha256": "a867a4fda045afefe1ede088d545a6efb858f225e4c5502fbd4b2e2d8c1adc3c",
       "source_path": "scripts/text_measure.py",
       "source_sha256": "6f1a7ca82ec16da8b6567c10108434d9435b5b714986ed5d391449ac9a58e519",
-      "adapted": false
-    },
-    {
-      "path": "scripts/update_spec.py",
-      "sha256": "d9be670cdbcd69049b8050fa55a6326065f10beb963dd386972a911446fdbfac",
-      "source_path": "scripts/update_spec.py",
-      "source_sha256": "d9be670cdbcd69049b8050fa55a6326065f10beb963dd386972a911446fdbfac",
-      "adapted": false
+      "adapted": true,
+      "adaptation": "Protect CJK single-character orphans and prevent mid-quote line wraps in wrap_text/measurement helpers (v0.37.1)."
     },
     {
       "path": "scripts/visualization_catalog.py",
