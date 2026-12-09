@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -49,14 +50,23 @@ def _make_export(**overrides) -> dict:
 
 
 class SandboxDataBridgeTests(unittest.TestCase):
-    def test_catalog_covers_all_11_datasets_with_granularity_caveats(self):
-        self.assertEqual(len(sb.PUBLIC_DATASET_CATALOG), 11)
+    def test_catalog_covers_all_12_datasets_with_roi_tiers_and_granularity_caveats(self):
+        self.assertEqual(len(sb.PUBLIC_DATASET_CATALOG), 12)
+        self.assertIn("MultiWOZ", sb.DATASET_BY_ID)
+        tiers = {}
+        for d in sb.PUBLIC_DATASET_CATALOG:
+            tiers[d["roi_tier"]] = tiers.get(d["roi_tier"], 0) + 1
+            self.assertTrue(str(d.get("url") or "").startswith("https://"))
+        self.assertEqual(tiers["tier1_immediate_high_roi"], 4)
+        self.assertEqual(tiers["tier2_sandbox_algo_only"], 3)
+        self.assertEqual(tiers["tier2_author_request"], 1)
+        self.assertEqual(tiers["tier3_low_roi_skip"], 4)
         self.assertFalse(sb.DATASET_BY_ID["SlideAudit"]["has_individual_annotator_id"])
         self.assertFalse(sb.DATASET_BY_ID["UICrit"]["has_individual_annotator_id"])
         self.assertTrue(sb.DATASET_BY_ID["Datapoint-2M"]["has_individual_annotator_id"])
         self.assertEqual(sb.DATASET_BY_ID["DesignPref"]["tier"], "requires_author_request")
 
-    def test_3repo_workspace_init_and_sandbox_kit_export(self):
+    def test_3repo_workspace_init_and_sandbox_kit_export_and_4_tier1_runners(self):
         with tempfile.TemporaryDirectory() as tmp:
             tdir = Path(tmp)
             init_rep = sb.init_three_repo_workspace(tdir / "repos")
@@ -66,11 +76,39 @@ class SandboxDataBridgeTests(unittest.TestCase):
             self.assertTrue((tdir / "repos" / "02-behavioral-repo" / "repo-manifest.json").is_file())
             self.assertTrue((tdir / "repos" / "03-engineering-benchmark-repo" / "repo-manifest.json").is_file())
 
-            kit = sb.export_sandbox_kit(tdir / "sandbox-kit")
+            kit_dir = tdir / "sandbox-kit"
+            kit = sb.export_sandbox_kit(kit_dir)
             self.assertTrue(kit["valid"])
-            self.assertEqual(kit["dataset_count"], 11)
-            self.assertTrue((tdir / "sandbox-kit" / "sandbox_train_template.py").is_file())
-            self.assertTrue((tdir / "sandbox-kit" / "visual-policy.json").is_file())
+            self.assertEqual(kit["dataset_count"], 12)
+            self.assertEqual(len(kit["bundled_runners"]), 4)
+            self.assertTrue((kit_dir / "sandbox_train_template.py").is_file())
+            self.assertTrue((kit_dir / "run_all_smoke.py").is_file())
+            self.assertTrue((kit_dir / "README_SANDBOX.md").is_file())
+            self.assertTrue((kit_dir / "visual-policy.json").is_file())
+
+            # Execute ALL 4 Tier-1 sandbox runners end-to-end on bundled real-schema smoke fixtures
+            htr_scripts = PROJECT_ROOT / "skill-src" / "how-to-report" / "scripts"
+            exports_dir = tdir / "smoke-exports"
+            proc = subprocess.run(
+                [sys.executable, str(kit_dir / "run_all_smoke.py"), "--htr-scripts", str(htr_scripts), "--out-dir", str(exports_dir)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+            smoke_out = json.loads(proc.stdout)
+            self.assertTrue(smoke_out["valid"])
+            self.assertEqual(set(smoke_out["exports"].keys()), {"slideaudit", "reip", "viseval", "pmo"})
+            self.assertEqual(smoke_out["exports"]["pmo"]["metrics"]["port_normal_aligned_rate"], 1.0)
+            self.assertEqual(smoke_out["exports"]["pmo"]["metrics"]["obstacle_penetration_count"], 0)
+            self.assertGreaterEqual(smoke_out["exports"]["viseval"]["metrics"]["top1_family_accuracy"], 0.75)
+
+            # Ingest ALL 4 signed packets locally via guarded sandbox_bridge.ingest_sandbox_export()
+            shadow_dir = tdir / "local-shadow"
+            for name, rec in smoke_out["exports"].items():
+                ing = sb.ingest_sandbox_export(Path(rec["written"]), local_shadow_dir=shadow_dir)
+                self.assertTrue(ing["valid"], f"ingest failed for {name}: {ing['errors']}")
+                self.assertEqual(ing["accepted_tier"], "EXPERIMENTAL_SHADOW")
+                self.assertTrue(Path(ing["written_overlay"]).is_file())
+                self.assertTrue(Path(ing["written_receipt"]).is_file())
 
     def test_sandbox_ingest_blocks_proxy_laundering_tampering_and_k1_poisoning(self):
         with tempfile.TemporaryDirectory() as tmp:

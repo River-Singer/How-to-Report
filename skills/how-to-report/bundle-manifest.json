@@ -784,7 +784,7 @@
     "scripts/presentation_ui_blocks.py": "bfd952db7aa59c3bd7d0c0f494c175b8e9c9502a5f5d1ee698a2a9b26c17c9bf",
     "scripts/presentation_ui_diagrams.py": "73c5d351f3909e907d38bbb71244fb60973b0f06720d228c7dfc71e31e18633c",
     "scripts/presentation_ui_relations.py": "52566e5ab22038d14d293ed829297e7835aaf8f4492d99fd73f544277586cd7b",
-    "scripts/presentation_ui_styles.py": "7dc2856581ed86621a7f7a4bf546aab536038ab1d921549952d7ca712afda9c6",
+    "scripts/presentation_ui_styles.py": "9678e7ace91527c3c13968141af9bef643aaad2523a3340710541ab860319d6c",
     "scripts/presentation_ui_topologies.py": "36c95484119acb1ec53db198f6c536b45218c547ce912fe01ec7680673411edf",
     "scripts/presentation_ui_topologies_ext.py": "6aa6e09aa4370a8a9d92d52282619a226b1f747c50c39da248dc6377774013cd",
     "scripts/presentation_ui_v037_blocks.py": "78c1218cd6350c6e10fa7155f2c9bba0e93a86f2585ffd7d6f70f2132e9a161f",

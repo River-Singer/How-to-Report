@@ -402,6 +402,66 @@ class RouteIRAndNativeConnectorTests(unittest.TestCase):
         self.assertEqual(rep["terminal_direction"], "E")
         self.assertGreaterEqual(rep["segment_count"], 5)
 
+    def test_curved_connectors_and_irregular_bezier_divider_and_attention_guide_export_natively(self):
+        from presentation_ui_styles import render_bezier_curve_svg
+        div_els = render_bezier_curve_svg(
+            [(460, 10), (410, 120), (510, 220), (460, 340)],
+            role="region_divider", stroke="#94A3B8", stroke_width=2.0, dashed=True,
+        )
+        guide_els = render_bezier_curve_svg(
+            [(220, 240), (340, 260), (440, 110), (610, 125)],
+            role="attention_guide", stroke="#0077C8", stroke_width=3.0,
+        )
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 350">'
+            '<rect x="0" y="0" width="1120" height="350" fill="#FFFFFF"/>'
+            + "".join(div_els + guide_els)
+            + '<text x="30" y="40" font-size="14" font-weight="700" fill="#111827">非规则曲线区域分隔与注意力牵引</text>'
+            + "</svg>"
+        )
+        author = {
+            "schema_version": "0.1", "project_id": "curves-native-test", "revision": 1,
+            "brief": {"audience": "曲线验证", "palette_id": "classic"}, "sources": [], "facts": {},
+            "pages": [
+                {
+                    "id": "p1-curved", "kind": "scene", "intent": "process",
+                    "job": "Verify native curvedConnector3", "notes": "Curved connector test.",
+                    "elements": [
+                        {"id": "n1", "type": "shape", "shape": "roundRect", "frame": [100, 180, 160, 80], "fill": "#EFF6FF", "stroke": "#1D4ED8"},
+                        {"id": "n2", "type": "shape", "shape": "roundRect", "frame": [540, 320, 160, 80], "fill": "#ECFDF5", "stroke": "#059669"},
+                        {"id": "cc3", "type": "connector", "from": "n1", "to": "n2", "from_port": "right", "to_port": "left", "preset": "curvedConnector3", "arrow": True, "stroke": "#1D4ED8", "stroke_width": 2.5},
+                    ],
+                },
+                {
+                    "id": "p2-bezier", "kind": "layout", "intent": "analysis",
+                    "padding": [50, 26, 50, 22], "gap": 10,
+                    "job": "Verify organic Bezier region divider and attention guide", "notes": "Bezier test.",
+                    "blocks": [
+                        {"id": "h2", "block": "slide_header", "kicker": "非规则曲线", "title": "区域分隔与视线牵引", "takeaway": "原生可编辑 custGeom 贝塞尔"},
+                        {"id": "b2", "block": "custom_svg", "svg": svg},
+                    ],
+                },
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            apath = tdir / "author.json"
+            bdir = tdir / "build"
+            pptx = tdir / "curves.pptx"
+            apath.write_text(json.dumps(author, ensure_ascii=False), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(HTR_SCRIPTS / "report_engine.py"), "build", "--geometry-policy", "legacy-replay", "--input", str(apath), "--output", str(bdir), "--pptx", str(pptx)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+            with zipfile.ZipFile(pptx) as zf:
+                s1 = ET.fromstring(zf.read("ppt/slides/slide1.xml"))
+                s2 = ET.fromstring(zf.read("ppt/slides/slide2.xml"))
+            self.assertEqual(len(s1.findall(f".//{P_NS}pic")), 0)
+            self.assertEqual(len(s1.findall(f".//{A_NS}prstGeom[@prst='curvedConnector3']")), 1)
+            self.assertEqual(len(s2.findall(f".//{P_NS}pic")), 0)
+            self.assertGreaterEqual(len(s2.findall(f".//{A_NS}cubicBezTo")), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,6 +8,7 @@ zebra-banded, left-rail, or flat minimal styling without combinatorial block blo
 """
 from __future__ import annotations
 
+import math
 from typing import Any
 
 
@@ -785,3 +786,69 @@ def recommend_visual_skin(
             for fam, res in family_results.items()
         },
     }
+
+
+def render_bezier_curve_svg(
+    points: list[tuple[float, float]],
+    *,
+    role: str = "attention_guide",
+    stroke: str = "#0077C8",
+    stroke_width: float = 2.6,
+    dashed: bool = False,
+    arrow_end: bool | None = None,
+    arrow_size: float = 9.0,
+    fill_side: str | None = None,
+    fill_opacity: float = 0.08,
+) -> list[str]:
+    """Emit native-editable cubic Bezier SVG primitives for organic `region_divider` or `attention_guide` curves.
+
+    All curves lower via `svg_to_pptx` into native PowerPoint `<a:custGeom><a:cubicBezTo>` vectors
+    (zero raster fallback), allowing direct "Edit Points" tangent-handle adjustment in PowerPoint.
+
+    - `points`: either 4 points `[p0, cp1, cp2, p3]` for one cubic segment, or `3k + 1` points
+      `[p0, cp1, cp2, p3, cp4, cp5, p6, ...]` for multi-inflection irregular S/wave curves.
+    - When `arrow_end` is enabled (default True for `attention_guide`, False for `region_divider`),
+      computes the exact analytical terminal tangent $P'(1) = 3(P_n - P_{n-1})$ so the arrowhead
+      aligns cleanly with the curve's arrival angle.
+    """
+    if len(points) < 4 or (len(points) - 1) % 3 != 0:
+        raise ValueError("render_bezier_curve_svg requires 3k + 1 points (4, 7, 10, ...)")
+    pts = [(float(p[0]), float(p[1])) for p in points]
+    d_parts = [f"M {pts[0][0]:.1f} {pts[0][1]:.1f}"]
+    for i in range(1, len(pts), 3):
+        c1, c2, end = pts[i], pts[i + 1], pts[i + 2]
+        d_parts.append(f"C {c1[0]:.1f} {c1[1]:.1f}, {c2[0]:.1f} {c2[1]:.1f}, {end[0]:.1f} {end[1]:.1f}")
+    d_str = " ".join(d_parts)
+
+    els: list[str] = []
+    if role == "region_divider" and fill_side:
+        # Soft organic half-plane tint behind the divider curve (closed along canvas edge)
+        p0, pn = pts[0], pts[-1]
+        close_d = f"{d_str} L {pn[0]:.1f} {p0[1]:.1f} Z"
+        els.append(f'<path d="{close_d}" fill="{fill_side}" fill-opacity="{fill_opacity:.2f}" stroke="none"/>')
+
+    dash_attr = ' stroke-dasharray="7 5"' if dashed else ""
+    els.append(
+        f'<path d="{d_str}" fill="none" stroke="{stroke}" stroke-width="{stroke_width:.1f}" '
+        f'stroke-linecap="round"{dash_attr}/>'
+    )
+
+    want_arrow = (role == "attention_guide") if arrow_end is None else bool(arrow_end)
+    if want_arrow:
+        cp_last, p_end = pts[-2], pts[-1]
+        dx, dy = p_end[0] - cp_last[0], p_end[1] - cp_last[1]
+        norm = math.hypot(dx, dy)
+        if norm < 1e-6:
+            dx, dy = p_end[0] - pts[-3][0], p_end[1] - pts[-3][1]
+            norm = max(1e-6, math.hypot(dx, dy))
+        ux, uy = dx / norm, dy / norm
+        px, py = -uy, ux
+        L = float(arrow_size) * 1.25
+        W = float(arrow_size) * 0.58
+        tip = (p_end[0] + ux * 2.0, p_end[1] + uy * 2.0)
+        b1 = (tip[0] - ux * L + px * W, tip[1] - uy * L + py * W)
+        b2 = (tip[0] - ux * L - px * W, tip[1] - uy * L - py * W)
+        els.append(
+            f'<polygon points="{tip[0]:.1f},{tip[1]:.1f} {b1[0]:.1f},{b1[1]:.1f} {b2[0]:.1f},{b2[1]:.1f}" fill="{stroke}"/>'
+        )
+    return els
