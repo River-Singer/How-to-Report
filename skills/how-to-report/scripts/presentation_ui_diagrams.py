@@ -32,11 +32,29 @@ _LEADING_PUNCT = "，。、；：！？）》」』%"
 # Text measurement and wrapping
 # ---------------------------------------------------------------------------
 
+_TW_NARROW = frozenset(" .,:;|!'()[]{}iljI")
+_TW_SLIM = frozenset("frt-/\\")
+_TW_WIDE = frozenset("mwMW@%")
+_TW_SYM_MED = frozenset("€×±≤≥–—")
+
+
 def text_width(text, size, bold=False):
+    """Empirical ZH/EN/DE proportional text-width estimator calibrated against Windows TTF metrics
+    (Microsoft YaHei, Calibri, Arial; see docs/multilingual-text-width-calibration.md)."""
     total = 0.0
     for ch in str(text):
-        if ord(ch) < 128:
-            total += 0.3 if ch in " .,:;|!'()" else (0.6 if (ch.isupper() or ch.isdigit()) else 0.55)
+        cp = ord(ch)
+        if cp < 128 or (0x00C0 <= cp <= 0x024F) or ch in _TW_SYM_MED:
+            if ch in _TW_NARROW:
+                total += 0.31
+            elif ch in _TW_SLIM:
+                total += 0.42
+            elif ch in _TW_WIDE:
+                total += 0.86
+            elif ch.isupper() or ch.isdigit() or ch in _TW_SYM_MED:
+                total += 0.62
+            else:
+                total += 0.54
         else:
             total += 1.0
     return total * size * (1.05 if bold else 1.0)

@@ -116,6 +116,29 @@ FLOW_STYLE_VARIANTS: dict[str, dict[str, str]] = {
     },
 }
 
+CHART_STYLE_VARIANTS: dict[str, dict[str, Any]] = {
+    "consulting_minimal": {
+        "label": "咨询极简风（去网格 + 末端直标 + 灰衬托单强调色）",
+        "en": "Consulting Minimal (no gridlines, direct labels, muted grays + focal accent)",
+        "defaults": {"legend_position": "direct", "show_gridlines": False, "show_values": True},
+    },
+    "finance_audit": {
+        "label": "财务审计核对风（细水平参考网 + 顶部图例 + 精确总计标）",
+        "en": "Finance Audit (fine horizontal gridlines, top legend, explicit values & totals)",
+        "defaults": {"legend_position": "top", "show_gridlines": True, "show_values": True, "show_totals": True},
+    },
+    "exec_highlight": {
+        "label": "高管 10 秒聚焦风（隐图例 + 去网格 + 仅突出核心极值与高亮项）",
+        "en": "Executive Highlight (clean canvas, no legend/grid, direct focal values)",
+        "defaults": {"legend_position": "none", "show_gridlines": False, "show_values": True},
+    },
+    "corporate_theme": {
+        "label": "企业母版协调风（自动继承 Theme Pack 品牌主辅色与顶部图例）",
+        "en": "Corporate Theme (harmonizes with Theme Pack brand palette & top legend)",
+        "defaults": {"legend_position": "top", "show_gridlines": False, "show_values": True},
+    },
+}
+
 
 def style_variants_catalog() -> dict[str, Any]:
     """Structured catalog for `report_engine.py discover --styles`."""
@@ -124,15 +147,16 @@ def style_variants_catalog() -> dict[str, Any]:
         "table_styles_count": len(TABLE_STYLE_VARIANTS),
         "card_styles_count": len(CARD_STYLE_VARIANTS),
         "flow_styles_count": len(FLOW_STYLE_VARIANTS),
+        "chart_styles_count": len(CHART_STYLE_VARIANTS),
         "usage": (
             "Pass `table_style` on evidence_table / stage_table_with_rules / raci_matrix, "
-            "`card_style` or `style_variant` on kpi_strip / callout_banner / decision_matrix / "
-            "swot_grid / option_cards / kanban_board / maturity_ladder / okr_cascade / pros_cons_balance / "
-            "risk_heatmap / service_blueprint / vsm_flow."
+            "`card_style` or `style_variant` on card/diagram blocks, `flow_style` on process/step/bpmn blocks, "
+            "and `options.chart_style` on any of the 68 FT charts."
         ),
         "table_styles": TABLE_STYLE_VARIANTS,
         "card_styles": CARD_STYLE_VARIANTS,
         "flow_styles": FLOW_STYLE_VARIANTS,
+        "chart_styles": CHART_STYLE_VARIANTS,
     }
 
 
@@ -428,6 +452,10 @@ SKIN_FAMILY_BY_BLOCK: dict[str, str] = {
     "organic_split_focus": "card",
     "milestone_wave": "card",
     "issue_tree": "card",
+    "causal_loop": "card",
+    "executive_dashboard": "card",
+    "governance_escalation": "card",
+    "data_lineage_flow": "card",
     # Flow family (5 flow_style variants)
     "step_sequence": "flow",
     "process_flow": "flow",
@@ -762,15 +790,24 @@ def recommend_visual_skin(
             deck_skin_lock_next[pk] = family_results[fam]["recommended"]
 
     active_res = family_results.get(active_family)
+    if has_theme_pack:
+        rec_chart_style = "corporate_theme"
+    elif "finance_audit" in domain_hits and exact_recon:
+        rec_chart_style = "finance_audit"
+    elif "executive_briefing" in domain_hits and eff_density == "low":
+        rec_chart_style = "exec_highlight"
+    else:
+        rec_chart_style = "consulting_minimal"
     return {
         "schema_version": "htr.skin-recommendation.v1",
         "target_archetype": target_archetype,
         "active_skin_family": active_family,
         "skin_param": SKIN_PARAM_BY_FAMILY.get(active_family),
-        "recommended_skin": active_res["recommended"] if active_res else None,
+        "recommended_skin": active_res["recommended"] if active_res else (rec_chart_style if str(target_archetype).startswith(("ui.ft_chart", "chart.")) else None),
         "recommended_table_style": family_results["table"]["recommended"],
         "recommended_card_style": family_results["card"]["recommended"],
         "recommended_flow_style": family_results["flow"]["recommended"],
+        "recommended_chart_style": rec_chart_style,
         "inferred_density": eff_density,
         "detected_domains": sorted(domain_hits),
         "hard_gates_applied": all_gates,

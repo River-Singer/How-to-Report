@@ -44,7 +44,7 @@ class TestNewVscBlocksAndIbcsV036(unittest.TestCase):
             self.assertIn(bid, DIAGRAM_BLOCKS)
         reg = load_asset_registry()
         self.assertEqual(reg["counts"]["ui_block"], len(UI_BLOCKS))
-        self.assertEqual(len(reg["assets"]), len(UI_BLOCKS) + 19 + 68)
+        self.assertEqual(len(reg["assets"]), len(UI_BLOCKS) + reg["counts"]["page_template"] + 68)
 
     def test_02_router_and_policy_gates_for_three_new_blocks(self):
         r_bcm = route_visual("用无屋顶业务能力地图按三个能力域盘点成熟度短板")

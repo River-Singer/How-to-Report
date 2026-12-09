@@ -628,6 +628,54 @@ ROUTING_RULES: list[dict] = [
         "visual_encoding": "用标准 BPMN 符号与零穿障 A* 回退环清晰表达条件分流与返工闭环。",
         "anti_pattern": "简单线性步骤用 ui.step_sequence；超过 3 角色跨部门泳道用 ui.swimlane_flow。",
     },
+    {
+        "target": "ui.causal_loop", "kind": "ui_block", "family": "causal_decision",
+        "label": "带正负极性 +/- 与 R+/B- 核心的系统因果回路图",
+        "keywords": {
+            "因果回路": 13, "增强回路": 13, "调节回路": 13, "恶性循环": 12, "系统动力学": 12,
+            "正负反馈": 11, "增长飞轮因果": 12, "causal loop": 13, "feedback loop": 12,
+        },
+        "data_shapes": ("causal_loop", "feedback_system"),
+        "variants": "3..6 因果变量 + 中心 R+/B- 回路徽章 + de Casteljau 解析切线正负极性弧线。",
+        "visual_encoding": "弧线极性（+/−/延迟）直击系统自我强化或恶化的根因机制。",
+        "anti_pattern": "普通顺序循环步骤用 ui.cycle_loop；整份汇报曲线页严控 ≤2 页。",
+    },
+    {
+        "target": "ui.executive_dashboard", "kind": "ui_block", "family": "argument_governance",
+        "label": "一页纸高管 RAG 信号灯驾驶舱（KPI + 红黄绿状态 + 升级栏）",
+        "keywords": {
+            "驾驶舱": 12, "红黄绿": 12, "rag": 12, "信号灯": 12, "高管驾驶舱": 13,
+            "周报总览": 11, "月报盘面": 11, "健康度总览": 11, "executive dashboard": 13,
+        },
+        "data_shapes": ("rag_dashboard", "status_overview"),
+        "variants": "顶 2..4 KPI + 中 2..6 条 RAG 信号灯行 + 底部唯一升级阻塞求助栏。",
+        "visual_encoding": "高管 10 秒先看顶部大数、再扫红黄绿灯、最后拍板底部升级项。",
+        "anti_pattern": "仅展示 3 项无红黄绿状态的纯指标时直接用 ui.kpi_strip。",
+    },
+    {
+        "target": "ui.governance_escalation", "kind": "ui_block", "family": "argument_governance",
+        "label": "分级授权与升级路径图（L1–L4 阶梯授权 + 阈值 + SLA）",
+        "keywords": {
+            "分级授权": 13, "升级路径": 13, "授权阶梯": 13, "审批权限分级": 12, "l1到l4": 12,
+            "应急升级": 11, "escalation ladder": 13, "authority escalation": 13,
+        },
+        "data_shapes": ("escalation_ladder", "authority_tiers"),
+        "variants": "3..4 级阶梯卡片（层级/角色/额度阈值/SLA/职责）+ 阶梯升级箭头 + 底部复核闭环。",
+        "visual_encoding": "阶梯高度直接编码授权等级与升级成本，边界阈值一目了然。",
+        "anti_pattern": "跨角色逐活动权责表改用 ui.raci_matrix；互斥条件分流改用 ui.triage_flow。",
+    },
+    {
+        "target": "ui.data_lineage_flow", "kind": "ui_block", "family": "hierarchy_structure",
+        "label": "端到端数据/系统血缘流向图（3–4 层多对多 S 曲线血缘）",
+        "keywords": {
+            "数据血缘": 13, "系统血缘": 13, "端到端数据流": 12, "上下游血缘": 13, "数据链路": 12,
+            "指标溯源": 12, "data lineage": 13, "lineage flow": 13,
+        },
+        "data_shapes": ("data_lineage", "layered_flow"),
+        "variants": "3..4 架构层 × 每层 1..5 节点 + 多对多 S 曲线解析切线血缘连线与重点/风险高亮。",
+        "visual_encoding": "光滑分层连线把复杂多对多源→平台→消费关系梳理得清清爽爽。",
+        "anti_pattern": "纯静态模块盘点改用 ui.business_capability_map；单线三步用 ui.input_platform_output。",
+    },
     # --- 7. Argument, Governance, Status, Cycle, Composition ---
     {
         "target": "ui.as_is_to_be", "kind": "ui_block", "family": "argument_governance",

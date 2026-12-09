@@ -9,7 +9,7 @@
     "3": "explicit task justification and readability review required; not blanket ban"
   },
   "counts": {
-    "ui_block": 67,
+    "ui_block": 71,
     "page_template": 25,
     "ft_chart": 68
   },
@@ -4001,6 +4001,94 @@
         0.91,
         0.8,
         0.88,
+        0.06
+      ]
+    },
+    {
+      "id": "ui.causal_loop",
+      "asset_type": "ui_block",
+      "relations": [
+        "causal_loop",
+        "feedback_system"
+      ],
+      "task": "explain_feedback_loop",
+      "tier": 1,
+      "when": "带 +/- 极性与 R+/B- 核心的系统因果回路（全稿曲线限 1-2 页）",
+      "avoid": "普通顺序步骤环用 cycle_loop",
+      "alternatives": [],
+      "change": "v0.37 Batch 3 高频治理/系统/数据血缘积木",
+      "family": "causal_decision",
+      "capability_phi": [
+        0.93,
+        0.89,
+        0.72,
+        0.86,
+        0.08
+      ]
+    },
+    {
+      "id": "ui.executive_dashboard",
+      "asset_type": "ui_block",
+      "relations": [
+        "rag_dashboard",
+        "status_overview"
+      ],
+      "task": "track_rag_health",
+      "tier": 1,
+      "when": "顶 KPI + 红黄绿 RAG 状态灯表 + 底部唯一升级栏",
+      "avoid": "纯单值指标用 kpi_strip",
+      "alternatives": [],
+      "change": "v0.37 Batch 3 高频治理/系统/数据血缘积木",
+      "family": "argument_governance",
+      "capability_phi": [
+        0.95,
+        0.94,
+        0.86,
+        0.9,
+        0.05
+      ]
+    },
+    {
+      "id": "ui.governance_escalation",
+      "asset_type": "ui_block",
+      "relations": [
+        "escalation_ladder",
+        "authority_tiers"
+      ],
+      "task": "define_authority_escalation",
+      "tier": 1,
+      "when": "L1-L4 阶梯授权与阈值/SLA 升级路径",
+      "avoid": "逐活动权责表用 raci_matrix",
+      "alternatives": [],
+      "change": "v0.37 Batch 3 高频治理/系统/数据血缘积木",
+      "family": "argument_governance",
+      "capability_phi": [
+        0.94,
+        0.92,
+        0.84,
+        0.89,
+        0.05
+      ]
+    },
+    {
+      "id": "ui.data_lineage_flow",
+      "asset_type": "ui_block",
+      "relations": [
+        "data_lineage",
+        "layered_flow"
+      ],
+      "task": "trace_data_lineage",
+      "tier": 1,
+      "when": "3-4 架构层多对多端到端数据/系统血缘流",
+      "avoid": "静态能力盘点用 business_capability_map",
+      "alternatives": [],
+      "change": "v0.37 Batch 3 高频治理/系统/数据血缘积木",
+      "family": "hierarchy_structure",
+      "capability_phi": [
+        0.93,
+        0.9,
+        0.8,
+        0.87,
         0.06
       ]
     }

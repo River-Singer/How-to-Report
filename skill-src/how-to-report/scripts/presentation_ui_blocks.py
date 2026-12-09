@@ -1620,6 +1620,38 @@ UI_BLOCKS = {
         "compiler": _diagram_block("bpmn_gateway_flow"),
         "example": {"id": "bpmn1", "block": "bpmn_gateway_flow", "nodes": [{"id": "s", "kind": "start", "label": "发起申请"}, {"id": "t1", "kind": "task", "label": "自助核验用量", "owner": "申请人"}, {"id": "g1", "kind": "gateway_xor", "label": "材料齐备?"}, {"id": "t2", "kind": "task", "label": "治理组审批", "owner": "AI治理组", "highlight": True}, {"id": "t3", "kind": "task", "label": "三方扩容共审", "owner": "IT+财+采", "lane": 1}, {"id": "e", "kind": "end", "label": "配置生效"}], "edges": [{"from": "s", "to": "t1"}, {"from": "t1", "to": "g1"}, {"from": "g1", "to": "t2", "label": "A/B/C 类"}, {"from": "g1", "to": "t3", "label": "D 类扩容"}, {"from": "t2", "to": "t1", "label": "退回补证", "style": "return"}, {"from": "t2", "to": "e"}, {"from": "t3", "to": "e"}]},
     },
+    "causal_loop": {
+        "group": "diagram", "label": "带正负极性 +/- 与 R+/B- 核心的系统因果回路图（系统反馈飞轮 / 恶性循环）",
+        "purpose": "以弧线解析切线箭头与正负极性（+/−/延迟 //）揭示增长飞轮（R+）或调节/恶化反馈回路（B-）",
+        "relations": ["causal-loop", "system-dynamics", "feedback-flywheel"],
+        "required": ["nodes"], "optional": ["links", "loop_type", "loop_title", "style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("causal_loop"),
+        "example": {"id": "cloop", "block": "causal_loop", "loop_type": "R+", "loop_title": "失控占池回路", "nodes": [{"label": "高算力无月封顶", "detail": "单人调用无硬上限", "highlight": True, "tone": "risk"}, {"label": "企业池急剧消耗", "detail": "单月被挤占 68%"}, {"label": "审批被动加码", "detail": "线下邮件与 ITSM 并存"}, {"label": "员工提前囤积额度", "detail": "长期占池不释放"}], "links": [{"polarity": "+"}, {"polarity": "+"}, {"polarity": "delay"}, {"polarity": "+"}]},
+    },
+    "executive_dashboard": {
+        "group": "activity", "label": "一页纸高管 RAG 信号灯驾驶舱（顶 KPI + 红黄绿状态灯表 + 底升级阻塞栏）",
+        "purpose": "专为周报/月报/执委会打造的一页盘面驾驶舱：顶部量化 KPI、中部红黄绿信号灯逐模块核对、底部唯一升级阻塞诉求",
+        "relations": ["rag-dashboard", "executive-status", "health-tracking"],
+        "required": ["kpis", "tracks"], "optional": ["escalation", "style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("executive_dashboard"),
+        "example": {"id": "edash", "block": "executive_dashboard", "kpis": [{"label": "整体按期率", "value": "83%", "delta": "+6pp", "highlight": True}, {"label": "企业池余量", "value": "32%", "delta": "预警", "tone": "risk"}, {"label": "待决升级项", "value": "1 项", "delta": "本周拍板"}], "tracks": [{"domain": "限额规则定稿", "status": "green", "metric": "100%", "summary": "四类分级口径已对齐", "owner": "治理组"}, {"domain": "飞书审批表单", "status": "amber", "metric": "75%", "summary": "待确认是否替代 ITSM", "owner": "IT/运维"}, {"domain": "普通员工高算力管控", "status": "red", "metric": "超额 3.2×", "summary": "无月封顶导致单月挤占 68% 池额度", "owner": "PMO"}], "escalation": {"title": "需拍板事项：统一飞书审批入口并立即启用 1,000 点硬封顶", "owner": "AI 治理委员会", "deadline": "周五 17:00"}},
+    },
+    "governance_escalation": {
+        "group": "diagram", "label": "分级授权与升级路径图（L1–L4 阶梯授权 + 额度阈值 + SLA 时限）",
+        "purpose": "以逐级抬升的阶梯卡片清晰呈现 L1 到 L4 的审批权责、金额/额度阈值、响应 SLA 与复核闭环",
+        "relations": ["escalation-ladder", "authority-matrix", "governance"],
+        "required": ["levels"], "optional": ["review_loop", "style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("governance_escalation"),
+        "example": {"id": "gesc", "block": "governance_escalation", "review_loop": "临时包次月自动回收；永久提额每季末复核回收闲置额度", "levels": [{"tier": "L1", "role": "自助限额基线", "threshold": "≤ 1,000 点/人/月", "sla": "即时生效", "scope": "普通员工标准高算力基线"}, {"tier": "L2", "role": "部门经理（R2/R1）", "threshold": "常规/紧急初审", "sla": "3 工作日 / 24h", "scope": "核验业务真实性与用量截图"}, {"tier": "L3", "role": "AI 治理组", "threshold": "A/B/C 类提额核发", "sla": "2 工作日", "scope": "临时包、永久提额与 AI 员工准入", "highlight": True}, {"tier": "L4", "role": "IT + 财务 + 采购联审", "threshold": "D 类企业池扩容", "sla": "按预算审批流", "scope": "涉及增购企业套餐现金支出"}]},
+    },
+    "data_lineage_flow": {
+        "group": "architecture", "label": "端到端数据/系统血缘流向图（3–4 架构层 + 多对多 S 曲线解析血缘连线）",
+        "purpose": "清晰刻画上游数据源、中台治理/模型层到下游业务消费端的多对多血缘流向，高亮关键链路与断链风险",
+        "relations": ["data-lineage", "system-flow", "end-to-end-architecture"],
+        "required": ["layers"], "optional": ["links", "style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("data_lineage_flow"),
+        "example": {"id": "dlin", "block": "data_lineage_flow", "layers": [{"title": "上游源系统", "nodes": [{"id": "s1", "label": "飞书用量日志", "sub": "日度明细"}, {"id": "s2", "label": "HR 组织架构", "sub": "R1/R2 关系"}, {"id": "s3", "label": "财务预算台账", "sub": "企业池总额"}]}, {"title": "治理与计算中枢", "tone": "accent", "nodes": [{"id": "m1", "label": "配额监控与预警引擎", "sub": "80% 阈值触发", "highlight": True}, {"id": "m2", "label": "飞书审批流中枢", "sub": "A/B/C/D 分流"}]}, {"title": "下游消费与执行", "nodes": [{"id": "d1", "label": "资产管理后台", "sub": "自动下发限额"}, {"id": "d2", "label": "季末复核看板", "sub": "闲置回收"}]}], "links": [{"from": "s1", "to": "m1", "style": "focus"}, {"from": "s2", "to": "m2"}, {"from": "s3", "to": "m1"}, {"from": "m1", "to": "d1", "style": "focus"}, {"from": "m2", "to": "d1"}, {"from": "m1", "to": "d2"}]},
+    },
 }
 
 DIAGRAM_BLOCKS = frozenset({
@@ -1634,6 +1666,7 @@ DIAGRAM_BLOCKS = frozenset({
     "raci_matrix", "swot_grid", "risk_heatmap", "maturity_ladder", "okr_cascade",
     "service_blueprint", "vsm_flow", "kanban_board", "option_cards", "pros_cons_balance",
     "organic_split_focus", "milestone_wave", "issue_tree", "bpmn_gateway_flow",
+    "causal_loop", "executive_dashboard", "governance_escalation", "data_lineage_flow",
 })
 
 # Explicit elastic capacity & variant knobs exposed directly in `discover` so AI never truncates dimensions.
@@ -1693,6 +1726,10 @@ ELASTIC_VARIANTS = {
     "milestone_wave": "3..6 里程碑；支持 variant='wave'（光滑交替波浪）与 's_curve'（S 型增长爬坡曲线）+ 精确切线终箭与 7 种卡片皮肤",
     "issue_tree": "1 核心议题根卡 + 2..4 个 MECE 一级分支 + 每支 1..3 条右对齐证据/行动叶节点，支持 7 种卡片皮肤与正交总线连接",
     "bpmn_gateway_flow": "3..8 BPMN 节点（start/task/gateway_xor/gateway_and/end，支持 1–2 轨）+ 2..14 连线，内置实时 A* 避障正交布线与回退虚线环，支持 5 种流程皮肤",
+    "causal_loop": "3..6 因果变量节点 + R+/B- 系统极性核心 + 带 +/-/延迟(//) 徽章的 de Casteljau 解析切线反馈弧（全稿曲线页限 1–2 页）",
+    "executive_dashboard": "顶 2..4 KPI + 中 2..6 条红黄绿 RAG 状态灯行 + 底部唯一升级阻塞与求助栏，支持 7 种卡片皮肤",
+    "governance_escalation": "3..4 级阶梯式授权升级路径（L1–L4 角色/额度阈值/SLA/范围）+ 阶梯升级箭头与底部复核闭环说明",
+    "data_lineage_flow": "3..4 架构层 × 每层 1..5 节点 + 多对多 S 曲线解析切线血缘连线（支持 focus/risk 高亮链路与 7 种卡片皮肤）",
     "evidence_table": "原生可编辑 PowerPoint 表格，支持 8 种正交 table_style（default / full_grid_white 黑色四周描边+白底 / bottom_rule_white 黑色底部描边+白底 / booktabs_academic 三线表 / header_solid_grid / header_tinted_zebra / borderless_clean / highlight_col）",
     "budget_bridge": "2..30 步瀑布桥（含 stacked segments 堆叠构成 + brackets 括弧 + comparisons 净差额）+ layout_mode='side'|'stack'",
     "hub_spoke": "1 中心核 + 2..6 辐射能力卡（自适应列数）+ 语义 icon",
@@ -2168,6 +2205,34 @@ BLOCK_SEMANTICS = {
         "when_not_to_use": ["无网关的简单线性步骤用 ui.step_sequence；超过 3 个角色协同泳道用 ui.swimlane_flow"],
         "pair_with": ["ui.triage_flow", "ui.raci_matrix"],
         "focus_cue": "主流程中性黑框、关键审批卡亮主色、打回返工环用红色避障虚线标明",
+    },
+    "causal_loop": {
+        "logic_relation": "系统动力学正负反馈因果回路（R+ 增强飞轮 / B- 调节抑制回路）",
+        "when_to_use": ["剖析非线性增长飞轮、恶性占池循环或延迟反馈系统根因（全稿曲线限 1–2 页）"],
+        "when_not_to_use": ["无因果极性的普通顺序循环用 ui.cycle_loop；单向流程用 ui.step_sequence"],
+        "pair_with": ["ui.issue_tree", "ui.organic_split_focus"],
+        "focus_cue": "中心极性徽章点明回路性质，仅 1 处源头症结节点标红高亮",
+    },
+    "executive_dashboard": {
+        "logic_relation": "一页纸高管 RAG 信号灯全盘追踪（KPI + 红黄绿状态 + 唯一升级项）",
+        "when_to_use": ["周报、月报、项目群执委会一页汇总全盘健康度与升级阻塞"],
+        "when_not_to_use": ["无红黄绿分级且仅展示 3–5 项单值指标时直接用 ui.kpi_strip"],
+        "pair_with": ["ui.decision_ask", "ui.gantt_roadmap"],
+        "focus_cue": "仅红色阻塞行浅红底高亮，与底部唯一升级求助栏形成视觉呼应",
+    },
+    "governance_escalation": {
+        "logic_relation": "L1–L4 分级授权阶梯与逐级升级路径",
+        "when_to_use": ["明确不同额度/风险级别的审批权限、SLA 响应时限与升级边界"],
+        "when_not_to_use": ["矩阵式跨角色逐活动权责分配用 ui.raci_matrix；互斥条件分流用 ui.triage_flow"],
+        "pair_with": ["ui.triage_flow", "ui.raci_matrix"],
+        "focus_cue": "阶梯逐级升高体现权责递增，常规核心层级亮主色、最高联审层以风险红压轴",
+    },
+    "data_lineage_flow": {
+        "logic_relation": "端到端 3–4 层多对多数据/系统血缘流向",
+        "when_to_use": ["IT 架构、数据中台、监控指标溯源与系统集成链路汇报"],
+        "when_not_to_use": ["纯静态能力模块清点用 ui.business_capability_map；单线三步转换用 ui.input_platform_output"],
+        "pair_with": ["ui.architecture_frame", "ui.executive_dashboard"],
+        "focus_cue": "常规血缘中性灰线，主链路或断裂风险链路以主色/红色实虚线突出",
     },
 }
 

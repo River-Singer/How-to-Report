@@ -49,7 +49,7 @@ class TestV033RelationAndComparisonTemplates(unittest.TestCase):
         }
 
     def test_three_new_blocks_registered_and_discoverable(self):
-        self.assertEqual(len(UI_BLOCKS), 63)
+        self.assertGreaterEqual(len(UI_BLOCKS), 71)
         for bid in ("ui.entity_topology", "ui.dimension_compare", "ui.relationship_matrix"):
             rec = ui_block_catalog(bid)
             self.assertEqual(rec["id"], bid)

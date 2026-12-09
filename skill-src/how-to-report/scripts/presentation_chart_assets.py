@@ -49,7 +49,7 @@ OPTIONS = {
     "show_values", "show_totals", "legend_position", "label_content",
     "number_format", "decimals", "highlight_categories", "highlight_tone",
     "show_gridlines", "x_label", "y_label", "center_label",
-    "scenario", "favorable_direction",
+    "scenario", "favorable_direction", "chart_style",
 }
 USE = {
     "deviation": "比较相对零点或明确参考值的正负偏差。", "correlation": "观察变量共同变化，不能据此声称因果。",
@@ -381,6 +381,8 @@ def _validate(identifier, data, options):
         raise TemplateInputError("scenario must be actual, plan, forecast or prior_actual")
     if "favorable_direction" in options and options["favorable_direction"] not in {"higher", "lower", "target_band", "unknown"}:
         raise TemplateInputError("favorable_direction must be higher, lower, target_band or unknown")
+    if "chart_style" in options and options["chart_style"] not in {"consulting_minimal", "finance_audit", "exec_highlight", "corporate_theme"}:
+        raise TemplateInputError("chart_style must be consulting_minimal, finance_audit, exec_highlight or corporate_theme")
     if "highlight_categories" in options:
         hcs = _list(options["highlight_categories"], "highlight_categories", 1, 10)
         for hc in hcs:
@@ -508,12 +510,12 @@ def _validate(identifier, data, options):
 
 def _option_fields(identifier):
     if identifier == "waterfall":
-        return {"title", "note"}
+        return {"title", "note", "chart_style"}
     fields = {
         "title", "note", "legend_position", "show_values", "show_totals",
         "label_content", "number_format", "decimals", "highlight_categories",
         "highlight_tone", "show_gridlines", "x_label", "y_label", "center_label",
-        "scenario", "favorable_direction",
+        "scenario", "favorable_direction", "chart_style",
     }
     if identifier in {"histogram", "frequency-polygons"}: fields.add("bins")
     if identifier == "violin-plot": fields.add("bandwidth")
@@ -839,6 +841,7 @@ def describe_chart_asset(identifier):
         "highlight_categories": {"type": "array", "items": {"type": "string"}},
         "highlight_tone": {"type": "string", "enum": ["focus", "risk"]},
         "show_gridlines": {"type": "boolean"},
+        "chart_style": {"type": "string", "enum": ["consulting_minimal", "finance_audit", "exec_highlight", "corporate_theme"]},
         "x_label": {"type": "string", "minLength": 1, "maxLength": 60},
         "y_label": {"type": "string", "minLength": 1, "maxLength": 60},
         "center_label": {"type": "string", "minLength": 1, "maxLength": 60},
@@ -928,13 +931,23 @@ class _Canvas:
         self.data = item.get("data") or {}
         self.left = self.x + max(self.size * 5, self.w * .1)
         self.title = self.options.get("title")
-        self.legend_position = self.options.get("legend_position", "bottom")
+        # Orthogonal Chart Skin defaults (consulting_minimal | finance_audit | exec_highlight | corporate_theme)
+        _skin = str(self.options.get("chart_style") or "").strip().lower()
+        _skin_defaults = {
+            "consulting_minimal": {"legend_position": "direct", "show_gridlines": False, "show_values": True},
+            "finance_audit": {"legend_position": "top", "show_gridlines": True, "show_values": True, "show_totals": True},
+            "exec_highlight": {"legend_position": "none", "show_gridlines": False, "show_values": True},
+            "corporate_theme": {"legend_position": "top", "show_gridlines": False, "show_values": True},
+        }.get(_skin, {})
+        if _skin in {"consulting_minimal", "finance_audit", "exec_highlight", "corporate_theme"}:
+            self.node.set("data-chart-style", _skin)
+        self.legend_position = self.options.get("legend_position", _skin_defaults.get("legend_position", "bottom"))
         self.number_format = self.options.get("number_format", "auto")
         self.decimals = self.options.get("decimals")
         self.label_content = self.options.get("label_content", "value")
         self.highlight_categories = set(self.options.get("highlight_categories") or [])
         self.highlight_tone = self.options.get("highlight_tone", "focus")
-        default_grid = _id(item.get("asset")) in {"scatterplot", "connected-scatterplot", "bubble"}
+        default_grid = _skin_defaults.get("show_gridlines", _id(item.get("asset")) in {"scatterplot", "connected-scatterplot", "bubble"})
         self.gridlines = self.options.get("show_gridlines", default_grid)
         self.top = self.y + self.size * (3 if self.title else 1)
         self.right = self.x + self.w - self.size * 2

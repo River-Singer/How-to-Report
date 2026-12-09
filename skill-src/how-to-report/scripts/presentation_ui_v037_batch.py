@@ -677,9 +677,361 @@ def bpmn_gateway_flow_svg(spec: dict, colors: dict, *, where: str = "bpmn_gatewa
     return _svg_wrap(W, H, els)
 
 
+# ============================================================================
+# 5. ui.causal_loop (带正负极性 +/- 与 R+/B- 核心的系统因果回路图)
+# ============================================================================
+
+def causal_loop_svg(spec: dict, colors: dict, *, where: str = "causal_loop") -> tuple[str, float, float]:
+    nodes = spec.get("nodes")
+    if not isinstance(nodes, list) or not 3 <= len(nodes) <= 6:
+        raise TemplateInputError(f"{where}: nodes requires 3..6 causal variables")
+    p = _pal(colors)
+    style_v = str(spec.get("card_style") or spec.get("style_variant") or "solid_outline_white").strip().lower()
+    W, H = float(spec.get("canvas_width", 1120)), min(430.0, max(360.0, float(spec.get("_max_height") or 405.0)))
+    els = [f'<rect x="0" y="0" width="{W:.0f}" height="{H:.0f}" fill="#FFFFFF"/>']
+
+    cx, cy = W * 0.5, H * 0.5
+    rx_orbit, ry_orbit = W * 0.34, H * 0.34
+    nw, nh = (206.0, 68.0) if len(nodes) <= 4 else (184.0, 62.0)
+    n = len(nodes)
+    centers: list[tuple[float, float]] = []
+    for i in range(n):
+        ang = -math.pi / 2.0 + (2.0 * math.pi * i) / n
+        centers.append((round(cx + rx_orbit * math.cos(ang), 1), round(cy + ry_orbit * math.sin(ang), 1)))
+
+    def _box_edge(c_from: tuple[float, float], c_to: tuple[float, float], bw: float, bh: float) -> tuple[float, float]:
+        dx, dy = c_to[0] - c_from[0], c_to[1] - c_from[1]
+        if abs(dx) < 1e-6 and abs(dy) < 1e-6:
+            return c_from
+        tx = (bw * 0.5 + 3.0) / abs(dx) if abs(dx) > 1e-6 else 1e9
+        ty = (bh * 0.5 + 3.0) / abs(dy) if abs(dy) > 1e-6 else 1e9
+        t = min(tx, ty)
+        return (round(c_from[0] + dx * t, 1), round(c_from[1] + dy * t, 1))
+
+    # Draw curved feedback arcs between consecutive nodes with exact de Casteljau tangent arrowheads
+    links = spec.get("links") if isinstance(spec.get("links"), list) else []
+    for i in range(n):
+        j = (i + 1) % n
+        a, b = centers[i], centers[j]
+        mid = ((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5)
+        # Bow slightly outward away from loop center for clean organic curvature
+        ox, oy = mid[0] - cx, mid[1] - cy
+        onorm = max(1e-6, math.hypot(ox, oy))
+        bow = 42.0 if n <= 4 else 28.0
+        ctrl_mid = (mid[0] + (ox / onorm) * bow, mid[1] + (oy / onorm) * bow)
+        p_start = _box_edge(a, ctrl_mid, nw, nh)
+        p_end = _box_edge(b, ctrl_mid, nw, nh)
+        c1 = (round(p_start[0] + (ctrl_mid[0] - p_start[0]) * 0.65, 1), round(p_start[1] + (ctrl_mid[1] - p_start[1]) * 0.65, 1))
+        c2 = (round(p_end[0] + (ctrl_mid[0] - p_end[0]) * 0.65, 1), round(p_end[1] + (ctrl_mid[1] - p_end[1]) * 0.65, 1))
+
+        lk = links[i] if i < len(links) and isinstance(links[i], dict) else {}
+        pol = str(lk.get("polarity") or "+").strip()
+        is_neg = pol in {"-", "−", "neg", "B-"}
+        is_delay = pol.lower() in {"delay", "//"}
+        acol = p["risk"] if is_neg else (p["warn"] if is_delay else p["accent"])
+        els.extend(render_bezier_curve_svg(
+            [p_start, c1, c2, p_end], role="attention_guide",
+            stroke=acol, stroke_width=2.6, dashed=is_delay, arrow_size=9.0,
+        ))
+        # Polarity badge near arc midpoint
+        bx = round(0.125 * p_start[0] + 0.375 * c1[0] + 0.375 * c2[0] + 0.125 * p_end[0], 1)
+        by = round(0.125 * p_start[1] + 0.375 * c1[1] + 0.375 * c2[1] + 0.125 * p_end[1], 1)
+        sym = "−" if is_neg else ("//" if is_delay else "+")
+        els.append(f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="13" fill="#FFFFFF" stroke="{acol}" stroke-width="1.8"/>')
+        els.append(f'<text x="{bx:.1f}" y="{by + 4.5:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="14" font-weight="700" fill="{acol}">{sym}</text>')
+
+    # Center loop-polarity core emblem (R+ reinforcing / B- balancing)
+    ltype = str(spec.get("loop_type") or "R+").strip()
+    ltitle = str(spec.get("loop_title") or ("增强回路" if ltype.startswith("R") else "调节回路")).strip()
+    is_bal = ltype.upper().startswith("B")
+    lcol = p["risk"] if is_bal else p["accent"]
+    lsoft = p["risk_soft"] if is_bal else p["accent_soft"]
+    els.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="54" fill="{lsoft}" stroke="{lcol}" stroke-width="2.2" stroke-dasharray="6 4"/>')
+    els.append(f'<text x="{cx:.1f}" y="{cy - 4:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="22" font-weight="700" fill="{lcol}">{_esc(ltype)}</text>')
+    els.append(f'<text x="{cx:.1f}" y="{cy + 20:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["ink"]}">{_esc(_fit(ltitle, 96, 13, True))}</text>')
+
+    # Draw variable cards cleanly on top
+    for i, nd in enumerate(nodes):
+        obj = nd if isinstance(nd, dict) else {"label": str(nd)}
+        nx, ny = centers[i][0] - nw * 0.5, centers[i][1] - nh * 0.5
+        is_hi = bool(obj.get("highlight") or obj.get("focal"))
+        col, soft = _tone_colors(obj.get("tone") or ("risk" if is_hi else "neutral"), p)
+        if col == p["border"]:
+            col = p["accent"] if is_hi else p["dark"]
+        els.extend(render_styled_card_svg(
+            nx, ny, nw, nh,
+            style_variant=style_v, accent_color=col, soft_fill=soft,
+            border_color=p["border"], dark_color=p["ink"], rx=8, is_focal=is_hi,
+        ))
+        lbl = str(obj.get("label") or obj.get("title") or "").strip()
+        det = str(obj.get("detail") or "").strip()
+        hdr_ink = "#FFFFFF" if (is_hi and style_v == "dark_header_body") else (col if is_hi else p["ink"])
+        ty = ny + (20.0 if (is_hi and style_v == "dark_header_body") else (28.0 if det else nh * 0.56))
+        els.append(f'<text x="{centers[i][0]:.1f}" y="{ty:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="14" font-weight="700" fill="{hdr_ink}">{_esc(_fit(lbl, nw - 20, 14, True))}</text>')
+        if det:
+            els.append(f'<text x="{centers[i][0]:.1f}" y="{ny + nh - 13.0:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(_fit(det, nw - 20, 13))}</text>')
+
+    return _svg_wrap(W, H, els)
+
+
+# ============================================================================
+# 6. ui.executive_dashboard (一页纸高管 RAG 信号灯驾驶舱)
+# ============================================================================
+
+def executive_dashboard_svg(spec: dict, colors: dict, *, where: str = "executive_dashboard") -> tuple[str, float, float]:
+    kpis = spec.get("kpis")
+    tracks = spec.get("tracks")
+    if not isinstance(kpis, list) or not 2 <= len(kpis) <= 4:
+        raise TemplateInputError(f"{where}: kpis requires 2..4 executive metrics")
+    if not isinstance(tracks, list) or not 2 <= len(tracks) <= 6:
+        raise TemplateInputError(f"{where}: tracks requires 2..6 RAG status rows")
+
+    p = _pal(colors)
+    style_v = str(spec.get("card_style") or spec.get("style_variant") or "top_accent_white").strip().lower()
+    W = float(spec.get("canvas_width", 1120))
+    esc_bar = spec.get("escalation")
+    esc_h = 42.0 if esc_bar else 0.0
+    H = min(435.0, max(360.0, float(spec.get("_max_height") or 415.0)))
+    els = [f'<rect x="0" y="0" width="{W:.0f}" height="{H:.0f}" fill="#FFFFFF"/>']
+
+    # Top KPI strip
+    gap_k = 14.0
+    kw = round((W - 24.0 - gap_k * (len(kpis) - 1)) / len(kpis), 1)
+    kh = 88.0
+    kx = 12.0
+    for kp in kpis:
+        hi = bool(kp.get("highlight"))
+        col, soft = _tone_colors(kp.get("tone") or ("focus" if hi else "neutral"), p)
+        if col == p["border"]:
+            col = p["dark"]
+        els.extend(render_styled_card_svg(
+            kx, 8.0, kw, kh,
+            style_variant=style_v, accent_color=col, soft_fill=soft,
+            border_color=p["border"], dark_color=p["ink"], rx=7, is_focal=hi,
+        ))
+        els.append(f'<text x="{kx + 14:.1f}" y="31" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["muted"]}">{_esc(_fit(kp.get("label") or "", kw - 28, 13, True))}</text>')
+        els.append(f'<text x="{kx + 14:.1f}" y="66" font-family="{p["font"]}" font-size="23" font-weight="700" fill="{col if hi else p["ink"]}">{_esc(_fit(str(kp.get("value") or ""), kw - 28, 23, True))}</text>')
+        delta = str(kp.get("delta") or "").strip()
+        if delta:
+            els.append(f'<text x="{kx + kw - 14:.1f}" y="64" text-anchor="end" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{col}">{_esc(_fit(delta, kw * 0.45, 13, True))}</text>')
+        kx += kw + gap_k
+
+    # Middle RAG status grid
+    rag_top = 110.0
+    rag_hdr = 32.0
+    rag_avail = H - rag_top - rag_hdr - esc_h - (18.0 if esc_bar else 10.0)
+    row_h = min(48.0, max(34.0, rag_avail / len(tracks)))
+    c_x = [12.0, 210.0, 326.0, 500.0, 960.0]
+    els.append(f'<rect x="12" y="{rag_top:.1f}" width="{W - 24:.1f}" height="{rag_hdr:.1f}" fill="{p["header"]}" rx="4"/>')
+    for hx, hlbl in zip(c_x, ("业务模块", "RAG 状态", "核心进度/指标", "关键进展与偏差摘要", "责任人")):
+        els.append(f'<text x="{hx + 12:.1f}" y="{rag_top + 21:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="#FFFFFF">{hlbl}</text>')
+
+    ry = rag_top + rag_hdr
+    rag_map = {
+        "green": (p["success"], p["success_soft"], "正常"),
+        "ok": (p["success"], p["success_soft"], "正常"),
+        "amber": (p["warn"], p["warn_soft"], "关注"),
+        "yellow": (p["warn"], p["warn_soft"], "关注"),
+        "warn": (p["warn"], p["warn_soft"], "关注"),
+        "red": (p["risk"], p["risk_soft"], "阻塞"),
+        "risk": (p["risk"], p["risk_soft"], "阻塞"),
+    }
+    for i, tr in enumerate(tracks):
+        st = str(tr.get("status") or "green").strip().lower()
+        scol, ssoft, slbl = rag_map.get(st, (p["success"], p["success_soft"], "正常"))
+        row_bg = ssoft if st in {"red", "risk"} else ("#FFFFFF" if i % 2 == 0 else p["surface"])
+        els.append(f'<rect x="12" y="{ry:.1f}" width="{W - 24:.1f}" height="{row_h:.1f}" fill="{row_bg}"/>')
+        els.append(f'<line x1="12" y1="{ry + row_h:.1f}" x2="{W - 12:.1f}" y2="{ry + row_h:.1f}" stroke="{p["border"]}" stroke-width="1.0"/>')
+        mid_y = ry + row_h * 0.5 + 4.5
+        els.append(f'<text x="{c_x[0] + 12:.1f}" y="{mid_y:.1f}" font-family="{p["font"]}" font-size="13.5" font-weight="700" fill="{p["ink"]}">{_esc(_fit(tr.get("domain") or "", 182, 13.5, True))}</text>')
+        els.append(f'<circle cx="{c_x[1] + 22:.1f}" cy="{ry + row_h * 0.5:.1f}" r="6.5" fill="{scol}"/>')
+        els.append(f'<text x="{c_x[1] + 36:.1f}" y="{mid_y:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{scol}">{_esc(tr.get("status_label") or slbl)}</text>')
+        els.append(f'<text x="{c_x[2] + 12:.1f}" y="{mid_y:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["ink"]}">{_esc(_fit(tr.get("metric") or "", 158, 13, True))}</text>')
+        els.append(f'<text x="{c_x[3] + 12:.1f}" y="{mid_y:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["ink"] if st in ("red", "risk") else p["muted"]}">{_esc(_fit(tr.get("summary") or "", 442, 13))}</text>')
+        els.append(f'<text x="{c_x[4] + 12:.1f}" y="{mid_y:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(_fit(tr.get("owner") or "", 130, 13))}</text>')
+        ry += row_h
+
+    if esc_bar:
+        ey = H - esc_h - 4.0
+        etxt = esc_bar.get("title", str(esc_bar)) if isinstance(esc_bar, dict) else str(esc_bar)
+        eright = f'{esc_bar.get("owner", "")} · {esc_bar.get("deadline", "")}'.strip(" ·") if isinstance(esc_bar, dict) else ""
+        els.append(f'<rect x="12" y="{ey:.1f}" width="{W - 24:.1f}" height="{esc_h:.1f}" rx="6" fill="{p["risk_soft"]}" stroke="{p["risk"]}" stroke-width="1.5"/>')
+        els.append(f'<text x="26" y="{ey + 26:.1f}" font-family="{p["font"]}" font-size="13.5" font-weight="700" fill="{p["risk"]}">{_esc(_fit("升级阻塞与求助：" + etxt, W - 240, 13.5, True))}</text>')
+        if eright:
+            els.append(f'<text x="{W - 26:.1f}" y="{ey + 26:.1f}" text-anchor="end" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["ink"]}">{_esc(_fit(eright, 200, 13, True))}</text>')
+
+    return _svg_wrap(W, H, els)
+
+
+# ============================================================================
+# 7. ui.governance_escalation (分级授权与升级路径图 L1–L4)
+# ============================================================================
+
+def governance_escalation_svg(spec: dict, colors: dict, *, where: str = "governance_escalation") -> tuple[str, float, float]:
+    levels = spec.get("levels")
+    if not isinstance(levels, list) or not 3 <= len(levels) <= 4:
+        raise TemplateInputError(f"{where}: levels requires 3..4 governance escalation tiers")
+
+    p = _pal(colors)
+    style_v = str(spec.get("card_style") or spec.get("style_variant") or "top_accent_white").strip().lower()
+    W = float(spec.get("canvas_width", 1120))
+    H = min(430.0, max(360.0, float(spec.get("_max_height") or 405.0)))
+    els = [f'<rect x="0" y="0" width="{W:.0f}" height="{H:.0f}" fill="#FFFFFF"/>']
+
+    n = len(levels)
+    gap = 28.0
+    cw = round((W - 28.0 - gap * (n - 1)) / n, 1)
+    ch = 192.0
+    step_rise = 48.0 if n == 3 else 38.0
+    base_y = H - ch - 28.0
+    rects: list[tuple[float, float, float, float]] = []
+
+    for i, lv in enumerate(levels):
+        x = round(14.0 + i * (cw + gap), 1)
+        y = round(base_y - i * step_rise, 1)
+        rects.append((x, y, cw, ch))
+        is_top = (i == n - 1)
+        is_hi = bool(lv.get("highlight") or lv.get("focal"))
+        col = p["risk"] if is_top else (p["accent"] if is_hi else p["dark"])
+        soft = p["risk_soft"] if is_top else (p["accent_soft"] if is_hi else p["surface"])
+        els.extend(render_styled_card_svg(
+            x, y, cw, ch,
+            style_variant=style_v, accent_color=col, soft_fill=soft,
+            border_color=p["border"], dark_color=p["ink"], rx=8, is_focal=(is_top or is_hi),
+        ))
+        tier = str(lv.get("tier") or f"L{i + 1}").strip()
+        sla = str(lv.get("sla") or "").strip()
+        role = str(lv.get("role") or "").strip()
+        thresh = str(lv.get("threshold") or "").strip()
+        scope = str(lv.get("scope") or "").strip()
+
+        # Tier pill + SLA right tag
+        els.append(f'<rect x="{x + 14:.1f}" y="{y + 18:.1f}" width="46" height="24" rx="12" fill="{col}"/>')
+        els.append(f'<text x="{x + 37:.1f}" y="{y + 34.5:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="#FFFFFF">{_esc(tier)}</text>')
+        if sla:
+            els.append(f'<text x="{x + cw - 14:.1f}" y="{y + 34.5:.1f}" text-anchor="end" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{col}">{_esc(_fit(sla, cw - 80, 13, True))}</text>')
+        els.append(f'<text x="{x + 14:.1f}" y="{y + 74:.1f}" font-family="{p["font"]}" font-size="15.5" font-weight="700" fill="{p["ink"]}">{_esc(_fit(role, cw - 28, 15.5, True))}</text>')
+        if thresh:
+            els.append(f'<rect x="{x + 14:.1f}" y="{y + 88:.1f}" width="{cw - 28:.1f}" height="34" rx="6" fill="{soft}"/>')
+            els.append(f'<text x="{x + 22:.1f}" y="{y + 110:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{col}">{_esc(_fit(thresh, cw - 44, 13, True))}</text>')
+        if scope:
+            els.append(f'<text x="{x + 14:.1f}" y="{y + 150:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(_fit(scope, cw - 28, 13))}</text>')
+
+        # Stepped escalation arrow from card i -> card i+1
+        if i > 0:
+            px, py, pw, ph = rects[i - 1]
+            sx, sy = px + pw, round(py + ph * 0.45, 1)
+            ex, ey = x, round(y + ch * 0.55, 1)
+            mx = round((sx + ex) * 0.5, 1)
+            els.append(f'<polyline points="{sx:.1f},{sy:.1f} {mx:.1f},{sy:.1f} {mx:.1f},{ey:.1f} {ex - 7:.1f},{ey:.1f}" fill="none" stroke="{p["accent"]}" stroke-width="2.0"/>')
+            poly, _ = render_tangent_arrowhead_svg((ex, ey), (1.0, 0.0), color=p["accent"], arrow_size=7.0, anchor="tip")
+            els.append(poly)
+
+    # Optional bottom review/reclaim feedback caption
+    review_note = str(spec.get("review_loop") or "").strip()
+    if review_note:
+        els.append(f'<text x="14" y="{H - 8:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["muted"]}">{_esc(_fit("升级与复核原则：" + review_note, W - 28, 13, True))}</text>')
+
+    return _svg_wrap(W, H, els)
+
+
+# ============================================================================
+# 8. ui.data_lineage_flow (端到端数据/系统血缘流向图)
+# ============================================================================
+
+def data_lineage_flow_svg(spec: dict, colors: dict, *, where: str = "data_lineage_flow") -> tuple[str, float, float]:
+    layers = spec.get("layers")
+    links = spec.get("links") or []
+    if not isinstance(layers, list) or not 3 <= len(layers) <= 4:
+        raise TemplateInputError(f"{where}: layers requires 3..4 architectural lineage columns")
+
+    p = _pal(colors)
+    style_v = str(spec.get("card_style") or spec.get("style_variant") or "solid_outline_white").strip().lower()
+    W = float(spec.get("canvas_width", 1120))
+    H = min(435.0, max(360.0, float(spec.get("_max_height") or 410.0)))
+    els = [f'<rect x="0" y="0" width="{W:.0f}" height="{H:.0f}" fill="#FFFFFF"/>']
+
+    n_l = len(layers)
+    col_gap = 64.0 if n_l == 3 else 46.0
+    col_w = round((W - 28.0 - col_gap * (n_l - 1)) / n_l, 1)
+    hdr_h = 34.0
+    body_top = 56.0
+    body_h = H - body_top - 14.0
+
+    # Compute all node frames first so wires draw cleanly underneath
+    node_frames: dict[str, tuple[float, float, float, float]] = {}
+    node_draw: list[tuple[dict, tuple[float, float, float, float], str]] = []
+    for ci, lay in enumerate(layers):
+        lx = round(14.0 + ci * (col_w + col_gap), 1)
+        lcol, lsoft = _tone_colors(lay.get("tone") or ("accent" if ci == 1 else "neutral"), p)
+        if lcol == p["border"]:
+            lcol = p["header"]
+        # Column band backdrop + header
+        els.append(f'<rect x="{lx:.1f}" y="10" width="{col_w:.1f}" height="{hdr_h:.1f}" rx="6" fill="{lcol}"/>')
+        els.append(f'<text x="{lx + col_w * 0.5:.1f}" y="32" text-anchor="middle" font-family="{p["font"]}" font-size="13.5" font-weight="700" fill="#FFFFFF">{_esc(_fit(lay.get("title") or f"层 {ci + 1}", col_w - 16, 13.5, True))}</text>')
+        els.append(f'<rect x="{lx:.1f}" y="{body_top - 4:.1f}" width="{col_w:.1f}" height="{body_h + 8:.1f}" rx="8" fill="{p["surface"]}" stroke="{p["border"]}" stroke-width="1.0" stroke-dasharray="5 4"/>')
+
+        lnodes = lay.get("nodes") or []
+        if not isinstance(lnodes, list) or not 1 <= len(lnodes) <= 5:
+            raise TemplateInputError(f"{where}: layer {ci} requires 1..5 nodes")
+        ngap = 12.0
+        nh = min(72.0, max(44.0, (body_h - 16.0 - ngap * (len(lnodes) - 1)) / len(lnodes)))
+        total_nh = len(lnodes) * nh + ngap * (len(lnodes) - 1)
+        ny = body_top + (body_h - total_nh) * 0.5
+        for nd in lnodes:
+            nid = str(nd.get("id") or nd.get("label"))
+            fr = (lx + 12.0, round(ny, 1), col_w - 24.0, round(nh, 1))
+            node_frames[nid] = fr
+            node_draw.append((nd, fr, str(lay.get("tone") or "")))
+            ny += nh + ngap
+
+    # Draw smooth S-curve lineage wires with exact de Casteljau tangent arrowheads flush on borders
+    for lk in links:
+        u, v = str(lk.get("from") or ""), str(lk.get("to") or "")
+        if u not in node_frames or v not in node_frames or u == v:
+            continue
+        fx, fy, fw, fh = node_frames[u]
+        tx, ty, tw, th = node_frames[v]
+        sx, sy = fx + fw, round(fy + fh * 0.5, 1)
+        ex, ey = tx, round(ty + th * 0.5, 1)
+        mx = round((sx + ex) * 0.5, 1)
+        st = str(lk.get("style") or "solid").strip().lower()
+        wcol = p["risk"] if st == "risk" else (p["accent"] if st == "focus" else "#64748B")
+        els.extend(render_bezier_curve_svg(
+            [(sx, sy), (mx, sy), (mx, ey), (ex, ey)],
+            role="attention_guide", stroke=wcol, stroke_width=2.1 if st != "solid" else 1.7,
+            dashed=(st in {"risk", "dashed"}), arrow_size=7.0,
+        ))
+
+    # Draw nodes crisply on top
+    for nd, (nx, ny, nw, nh), ltone in node_draw:
+        is_hi = bool(nd.get("highlight") or nd.get("focal"))
+        col, soft = _tone_colors(nd.get("tone") or ("focus" if is_hi else ltone), p)
+        if col == p["border"]:
+            col = p["dark"]
+        els.extend(render_styled_card_svg(
+            nx, ny, nw, nh,
+            style_variant=style_v, accent_color=col, soft_fill=soft,
+            border_color=p["border"], dark_color=p["ink"], rx=6, is_focal=is_hi,
+        ))
+        lbl = str(nd.get("label") or "").strip()
+        sub = str(nd.get("sub") or nd.get("detail") or "").strip()
+        hdr_ink = "#FFFFFF" if (is_hi and style_v == "dark_header_body") else (col if is_hi else p["ink"])
+        ty = ny + (18.0 if (is_hi and style_v == "dark_header_body") else (nh * 0.44 if sub else nh * 0.58))
+        els.append(f'<text x="{nx + 12:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="13.5" font-weight="700" fill="{hdr_ink}">{_esc(_fit(lbl, nw - 24, 13.5, True))}</text>')
+        if sub:
+            els.append(f'<text x="{nx + 12:.1f}" y="{ny + nh - 10.0:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(_fit(sub, nw - 24, 13))}</text>')
+
+    return _svg_wrap(W, H, els)
+
+
 V037_BATCH_GENERATORS = {
     "organic_split_focus": organic_split_focus_svg,
     "milestone_wave": milestone_wave_svg,
     "issue_tree": issue_tree_svg,
     "bpmn_gateway_flow": bpmn_gateway_flow_svg,
+    "causal_loop": causal_loop_svg,
+    "executive_dashboard": executive_dashboard_svg,
+    "governance_escalation": governance_escalation_svg,
+    "data_lineage_flow": data_lineage_flow_svg,
 }
