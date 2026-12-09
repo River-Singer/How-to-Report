@@ -174,7 +174,7 @@ items:
     capability_release: "AutoLayout-v1"
     unlock_conditions:
       - "[DONE v0.37.0] 已从 REIP 23,072 页实测提取中位留白 39.58% 与全局 6x4 密度场并注入 compute_spatial_field_diagnostics()"
-      - "[OPEN] 25 套整页模板补齐模板级 target_visual 分布、71 类积木补齐 reserved_negative_space 声明"
+      - "[DONE v0.37.2] 25 套整页模板补齐 target_visual + placement_blocked、71 类积木补齐 visual_intent + reserved_negative_space 并接入 24x14 EDT + 模板 JSD Advisory（明确保护战略留白）"
       - "[OPEN] 30-50 真实页面与设计诊断验证误报率可控，先 Advisory 不设硬门禁"
     rollback_anchor: "仅输出观测字段，不阻断 measure/build"
 

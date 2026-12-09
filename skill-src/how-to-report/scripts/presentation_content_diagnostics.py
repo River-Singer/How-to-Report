@@ -241,9 +241,10 @@ def _jsd_24(obs_bins, ref_bins):
     return round(div, 4)
 
 
-def compute_spatial_field_diagnostics(rectangles, bounds):
+def compute_spatial_field_diagnostics(rectangles, bounds, *, template_id=None, block_ids=()):
     """Advisory PLE-M06 spatial geometry telemetry: exact union coverage, MER empty ratio,
-    centroid balance, and REIP (23,072-slide) calibrated whitespace & 6x4 JSD prior."""
+    centroid balance, REIP (23,072-slide) calibrated whitespace & 6x4 JSD prior, plus
+    template-aware target_visual / reserved_negative_space / EDT Advisory."""
     bx, by, bw, bh = [float(v) for v in bounds]
     total_area = max(1e-9, bw * bh)
     union_area = rectangle_union_area(rectangles)
@@ -283,6 +284,10 @@ def compute_spatial_field_diagnostics(rectangles, bounds):
         band = "sparse"
     else:
         band = "balanced"
+    from presentation_visual_fields import compute_template_visual_field_advisory
+    tpl_advisory = compute_template_visual_field_advisory(
+        rectangles, bounds, bins_24, template_id=template_id, block_ids=block_ids
+    )
     return {
         "union_area_px2": round(union_area, 4),
         "coverage_ratio": cov_ratio,
@@ -294,6 +299,7 @@ def compute_spatial_field_diagnostics(rectangles, bounds):
         "max_empty_ratio": round(mer_area / total_area, 4),
         "visual_centroid": [round(cx, 2), round(cy, 2)],
         "centroid_offset_norm": round(offset_norm, 4),
+        "visual_field_advisory": tpl_advisory,
     }
 
 
