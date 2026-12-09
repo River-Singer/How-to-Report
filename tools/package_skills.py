@@ -560,7 +560,83 @@ def build(
             remove_tree(staging, output)
 
 
+def verify_ssot_consistency(project: Path) -> None:
+    """Enforce Single-Source-of-Truth parity across live code, registry, SKILL.md, docs & deferred registry."""
+    scripts_dir = project / "skill-src" / "how-to-report" / "scripts"
+    shared_dir = project / "skill-src" / "shared" / "scripts"
+    reg_path = project / "skill-src" / "how-to-report" / "assets" / "design-system" / "visual-asset-registry.json"
+    if not reg_path.is_file():
+        raise PackageError(f"SSOT registry missing: {reg_path}")
+    reg = json.loads(reg_path.read_text(encoding="utf-8"))
+    counts = reg.get("counts") or {}
+
+    saved_path = list(sys.path)
+    try:
+        for p in (str(scripts_dir), str(shared_dir)):
+            if p not in sys.path:
+                sys.path.insert(0, p)
+        import presentation_chart_assets as pca
+        import presentation_copy_budget as pcb
+        import presentation_executive_templates as pet
+        import presentation_template_designs as ptd
+        import presentation_ui_blocks as pub
+        import presentation_ui_styles as pus
+
+        live_blocks = len(pub.UI_BLOCKS)
+        live_diagrams = len(pub.DIAGRAM_BLOCKS)
+        live_proto_tpls = len(ptd.template_design_catalog())
+        live_exec_tpls = len(pet.EXECUTIVE_PAGE_TEMPLATES)
+        live_tpls = live_proto_tpls + live_exec_tpls
+        live_charts = len(pca.chart_assets())
+        style_cat = pus.style_variants_catalog()
+        live_skins = (
+            style_cat["table_styles_count"] + style_cat["card_styles_count"]
+            + style_cat["flow_styles_count"] + style_cat["chart_styles_count"]
+        )
+        live_total = live_blocks + live_tpls + live_charts
+
+        if counts.get("ui_block") != live_blocks:
+            raise PackageError(f"SSOT drift: registry ui_block={counts.get('ui_block')} != live UI_BLOCKS={live_blocks}")
+        if counts.get("page_template") != live_tpls:
+            raise PackageError(f"SSOT drift: registry page_template={counts.get('page_template')} != live templates={live_tpls}")
+        if counts.get("ft_chart") != live_charts:
+            raise PackageError(f"SSOT drift: registry ft_chart={counts.get('ft_chart')} != live charts={live_charts}")
+        if len(reg.get("assets") or []) != live_total:
+            raise PackageError(f"SSOT drift: len(registry.assets)={len(reg.get('assets') or [])} != live total={live_total}")
+        missing_cb = set(pub.DIAGRAM_BLOCKS) - set(pcb.VISUAL_TOPOLOGY_BLOCKS)
+        if missing_cb:
+            raise PackageError(f"SSOT drift: DIAGRAM_BLOCKS missing in presentation_copy_budget.VISUAL_TOPOLOGY_BLOCKS: {sorted(missing_cb)}")
+    finally:
+        sys.path[:] = saved_path
+
+    # Check agent-facing contract docs and governance registry for exact SSOT counts and zero stale regressions.
+    doc_checks = (
+        (project / "skill-src" / "how-to-report" / "SKILL.md", [f"{live_blocks} 积木", f"{live_diagrams} 弹性拓扑", f"{live_tpls} 模板", f"{live_skins} 皮肤"]),
+        (project / "README.md", [f"{live_blocks} 个活跃积木", f"{live_tpls} 套整页骨架模板", f"{live_skins} 套正交视觉皮肤"]),
+        (project / "skill-src" / "how-to-report" / "references" / "ppt-handoff.md", [f"{live_blocks} 积木", f"{live_diagrams} 弹性拓扑", f"{live_tpls} 整页模板"]),
+        (project / "skill-src" / "how-to-report" / "references" / "ppt-storybook.md", [f"{live_blocks} 个活跃中层积木", f"{live_diagrams} 种弹性拓扑", f"{live_tpls} 套整页骨架模板"]),
+    )
+    stale_tokens = ("45 积木", "53 积木", "63 积木", "67 积木", "45 个活跃积木", "45 个活跃中层积木")
+    for doc_path, required_snippets in doc_checks:
+        if not doc_path.is_file():
+            raise PackageError(f"SSOT doc missing: {doc_path}")
+        txt = doc_path.read_text(encoding="utf-8")
+        for snippet in required_snippets:
+            if snippet not in txt:
+                raise PackageError(f"SSOT doc drift in {doc_path.relative_to(project)}: missing expected count {snippet!r}")
+        for stale in stale_tokens:
+            if stale in txt:
+                raise PackageError(f"SSOT doc drift in {doc_path.relative_to(project)}: stale count {stale!r} still present")
+
+    deferred = project / "evaluation" / "deferred-work-registry.yaml"
+    if deferred.is_file():
+        dtxt = deferred.read_text(encoding="utf-8")
+        if 'base_version: "v0.36.0"' in dtxt or "53 积木" in dtxt:
+            raise PackageError("SSOT drift in evaluation/deferred-work-registry.yaml: still references stale v0.36.0 / 53 积木 baseline")
+
+
 def check(project: Path, packages: dict[str, dict[str, bytes]]) -> None:
+    verify_ssot_consistency(project)
     targets = managed_targets(project, packages)
     output = project / "skills"
     require_directory(output)

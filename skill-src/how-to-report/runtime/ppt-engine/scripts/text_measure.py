@@ -274,12 +274,33 @@ def _preferred_break_after(text: str) -> bool:
     return bool(tail) and tail[-1] in _PREFERRED_BREAK_PUNCTUATION
 
 
+def _cjk_char_count(text: str) -> int:
+    return sum(1 for ch in text if '\u4e00' <= ch <= '\u9fff' or '\u3400' <= ch <= '\u4dbf')
+
+
+def _is_cjk_orphan_closing_unit(unit: str) -> bool:
+    """True if a protected unit starts with a single CJK character glued to closing punctuation (e.g., '单”，')."""
+    s = unit.lstrip()
+    if len(s) < 2:
+        return False
+    return _cjk_char_count(s[0]) == 1 and s[1] in _CLOSING_PUNCTUATION
+
+
+def _has_unclosed_cjk_delimiter(text: str) -> str | None:
+    """Return the unmatched opening CJK quote/bracket if `text` ends inside a short quoted/bracketed phrase."""
+    pairs = (('“', '”'), ('（', '）'), ('「', '」'), ('『', '』'), ('【', '】'), ('《', '》'))
+    for op, cl in pairs:
+        if text.count(op) > text.count(cl):
+            return op
+    return None
+
+
 def wrap_text(
     text: str, *, size: float, max_width: float, family: str = 'Calibri',
     weight: str = 'normal', letter_spacing: float = 0.0,
     include_headroom: bool = True,
 ) -> tuple[list[str], list[float], list[tuple[str, float]]]:
-    """Greedily wrap text and return lines, widths, and oversized units."""
+    """Wrap text with CJK clause/quote awareness and orphan-character prevention."""
     style = dict(
         size=size,
         family=family,
@@ -293,6 +314,7 @@ def wrap_text(
 
     lines: list[str] = []
     widths: list[float] = []
+    spans: list[tuple[int, int]] = []
     oversized: list[tuple[str, float]] = []
     start = 0
     while start < len(units):
@@ -314,6 +336,7 @@ def wrap_text(
             line = _joined_units(units, start, end)
             lines.append(line)
             widths.append(fit_widths[end])
+            spans.append((start, end))
             break
 
         if end == start:
@@ -321,6 +344,7 @@ def wrap_text(
             unit_width = measure_text(unit, **style)
             lines.append(unit)
             widths.append(unit_width)
+            spans.append((start, start + 1))
             oversized.append((unit, unit_width))
             start += 1
             continue
@@ -332,9 +356,70 @@ def wrap_text(
             >= fit_widths[end] * _PREFERRED_BREAK_MIN_FILL - 1e-6
         ):
             line_end = preferred_end
+        else:
+            # CJK orphan-opener & mid-quote guard: avoid splitting off a 1-char CJK + closing quote/comma
+            # (e.g. '提升清' | '单”，') or slicing inside a short quoted/bracketed Chinese term.
+            greedy_line = _joined_units(units, start, end)
+            unclosed_op = _has_unclosed_cjk_delimiter(greedy_line)
+            orphan_next = _is_cjk_orphan_closing_unit(units[end])
+            if orphan_next or unclosed_op is not None:
+                chosen: int | None = None
+                if unclosed_op is not None:
+                    for k in range(end - 1, start, -1):
+                        if units[k].lstrip().startswith(unclosed_op):
+                            if k in fit_widths and fit_widths[k] >= fit_widths[end] * 0.52 - 1e-6:
+                                chosen = k
+                            break
+                if chosen is None and preferred_end and fit_widths[preferred_end] >= fit_widths[end] * 0.52 - 1e-6:
+                    chosen = preferred_end
+                if chosen is None and orphan_next and end - 1 > start and (end - 1) in fit_widths:
+                    # Pull back at least 1 extra CJK char so the next line opens with a multi-char word, not a lone orphan
+                    pull = end - 2 if (end - 2 > start and (end - 2) in fit_widths and _cjk_char_count(units[end - 1]) == 1) else (end - 1)
+                    if fit_widths[pull] >= fit_widths[end] * 0.55 - 1e-6:
+                        chosen = pull
+                if chosen is not None:
+                    line_end = chosen
+
         lines.append(_joined_units(units, start, line_end))
         widths.append(fit_widths[line_end])
+        spans.append((start, line_end))
         start = line_end
+
+    # Final-line CJK orphan/widow rebalance: never strand 1-2 lonely CJK characters on the last line
+    if len(lines) >= 2 and not oversized:
+        last_cjk = _cjk_char_count(lines[-1])
+        prev_cjk = _cjk_char_count(lines[-2])
+        if 0 < last_cjk <= 2 and prev_cjk >= 6:
+            p_start, _ = spans[-2]
+            _, l_end = spans[-1]
+            best_k: int | None = None
+            best_score = float('inf')
+            best_pair: tuple[str, str, float, float] | None = None
+            for k in range(p_start + 2, l_end - 1):
+                cand1 = _joined_units(units, p_start, k)
+                cand2 = _joined_units(units, k, l_end)
+                if _cjk_char_count(cand2) < 3 or _is_cjk_orphan_closing_unit(units[k]):
+                    continue
+                w1 = measure_text(cand1, **style)
+                w2 = measure_text(cand2, **style)
+                if w1 > max_width or w2 > max_width:
+                    continue
+                clause_bonus = -0.35 if _preferred_break_after(cand1) else (
+                    -0.25 if _has_unclosed_cjk_delimiter(cand1) is None and units[k].lstrip()[:1] in _OPENING_PUNCTUATION else 0.0
+                )
+                unclosed_pen = 0.40 if _has_unclosed_cjk_delimiter(cand1) is not None else 0.0
+                balance_pen = abs((w1 / max(1.0, w1 + w2)) - 0.58)
+                score = balance_pen + unclosed_pen + clause_bonus
+                if score < best_score:
+                    best_score = score
+                    best_k = k
+                    best_pair = (cand1, cand2, w1, w2)
+            if best_k is not None and best_pair is not None:
+                c1, c2, w1, w2 = best_pair
+                lines[-2], lines[-1] = c1, c2
+                widths[-2], widths[-1] = w1, w2
+                spans[-2], spans[-1] = (p_start, best_k), (best_k, l_end)
+
     return lines, widths, oversized
 
 

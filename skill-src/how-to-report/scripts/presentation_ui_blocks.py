@@ -1,18 +1,12 @@
 """Curated mid-level Storybook UI blocks DSL lowered to presentation_layout.py trees.
 
-45 active curated blocks across 7 groups + `split` (horizontal) & `stack` (vertical) composites:
-- Skeleton & Quant Charts (6): slide_header, source_footer, callout_banner, badge_row, kpi_strip, ft_chart (68 FT charts)
-- Budget & Structural Templates (6): budget_bridge, evidence_table, decision_matrix, risk_mitigation_rows, stage_table_with_rules, template_design (19 templates)
-- Activity, Schedule & Value Chain (5): status_track, interval_timeline, gantt_roadmap, workstream_roadmap, chevron_flow, porter_value_chain (6)
-- Architecture, Org & Bespoke SVG (6): architecture_frame, hub_spoke, input_platform_output, annotated_figure, custom_svg, org_chart, mind_map (7)
-- Argument & Flow Diagrams (5): fork_paths, process_flow, swimlane_flow, step_sequence, sequence_diagram, fishbone_cause (6)
-- Topology & Strategic Structure (6): house_pillars, tree_diagram, decision_tree, pyramid_tiers, onion_layers, cycle_loop
-- Roadmap, Conversion, Matrix & Debate (8): composition_bar, quadrant_matrix, value_matrix, funnel_flow, venn_overlap, bridge_gap, as_is_to_be, decision_ask
-
-Every block compiles deterministically to pure geometry-free presentation_layout.py
-nodes, preserving full text measurement, automatic reflow, live fact references, and
-active Theme Pack / palette color inheritance while cutting typical single-slide JSON
-from ~550 lines down to ~35-55 lines.
+71 active curated blocks (incl. 55 parameterized diagrams + 68 FT charts + 25 page templates + 24 orthogonal skins)
+across 7 groups + `split` (horizontal) & `stack` (vertical) composites:
+- Single Source of Truth: assets/design-system/visual-asset-registry.json (164 registered assets total).
+- Every block compiles deterministically to pure geometry-free presentation_layout.py
+  nodes, preserving full text measurement, automatic reflow, live fact references, and
+  active Theme Pack / palette color inheritance while cutting typical single-slide JSON
+  from ~550 lines down to ~35-55 lines.
 """
 from __future__ import annotations
 
@@ -1592,7 +1586,7 @@ UI_BLOCKS = {
         "group": "diagram", "label": "有机 S 曲线双区聚焦图（左盘面症结 + S 曲线分隔 + 贝塞尔视线牵引直指唯一破局动作）",
         "purpose": "以有机 S 曲线区隔“全局盘面/瓶颈源头”与“唯一破局动作”，用解析切线贝塞尔弧将听众视线强牵引至核心决策落点",
         "relations": ["focus-attention", "organic-divider", "problem-to-action", "curve-narrative"],
-        "required": ["context_cards", "action_cards"], "optional": ["context_title", "action_title", "divider_label", "bridge_label", "style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "required": ["context_cards", "action_cards"], "optional": ["context_title", "action_title", "divider_label", "bridge_label", "source_mode", "converge_all", "style_variant", "card_style", "heading", "canvas_width", "alt"],
         "compiler": _diagram_block("organic_split_focus"),
         "example": {"id": "osf", "block": "organic_split_focus", "context_title": "全局背景锚点（现状盘面）", "action_title": "核心破局动作（视线落点）", "divider_label": "有机 S 曲线区域分隔", "bridge_label": "视线牵引直指", "context_cards": [{"tag": "常规功能 · 整体受控", "headline": "5 / 6 项按期推进"}, {"tag": "唯一主要矛盾 · 瓶颈源头", "headline": "高算力超额 3.2×", "detail": "无月封顶挤占企业池 68% 额度", "tone": "risk", "focal": True}], "action_cards": [{"title": "动作 1：实施 1,000 点/人/月硬封顶 + 四类分级分流", "bullets": ["临时包（3K/5K/10K）当月有效次月自动回收", "视线牵引聚焦唯一高优动作，避免多栏分散焦点"]}, {"title": "配套保障：统一飞书审批入口 + 季末复核回收周期", "detail": "预计两周内压降无序消耗 45% 以上"}]},
     },

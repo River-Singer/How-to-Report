@@ -135,6 +135,23 @@ def raci_matrix_svg(spec: dict, colors: dict, *, where: str = "raci_matrix") -> 
         "I": (p["muted"], p["surface"]),
     }
 
+    def _draw_compound_ar_badge(cx_b: float, cy_b: float, pair: tuple[str, str], *, compact: bool = False) -> list[str]:
+        """Render dual-coded stadium capsule badge for compound A/R or R/A ownership (zero clipPath, native shapes)."""
+        r_c = 9.5 if compact else min(11.0, row_h * 0.28)
+        sep = 10.5 if compact else 12.0
+        pill_w = (sep + r_c + 3.0) * 2.0
+        pill_h = (r_c + 2.5) * 2.0
+        out_b = [
+            f'<rect x="{cx_b - pill_w * 0.5:.1f}" y="{cy_b - pill_h * 0.5:.1f}" width="{pill_w:.1f}" height="{pill_h:.1f}" rx="{pill_h * 0.5:.1f}" fill="#FFFFFF" stroke="{p["dark"]}" stroke-width="1.3"/>'
+        ]
+        for idx_c, ltr in enumerate(pair):
+            fg_c, bg_c = badge_map[ltr]
+            ox = cx_b - sep if idx_c == 0 else cx_b + sep
+            out_b.append(f'<circle cx="{ox:.1f}" cy="{cy_b:.1f}" r="{r_c:.1f}" fill="{bg_c}" stroke="{fg_c}" stroke-width="1.3"/>')
+            out_b.append(f'<text x="{ox:.1f}" y="{cy_b + 4.5:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{fg_c}">{ltr}</text>')
+        return out_b
+
+    has_compound_ar = False
     for ri, row in enumerate(tasks):
         if not isinstance(row, dict) or not str(row.get("name") or "").strip():
             raise TemplateInputError(f"{where}: tasks[{ri}] requires 'name'")
@@ -148,7 +165,7 @@ def raci_matrix_svg(spec: dict, colors: dict, *, where: str = "raci_matrix") -> 
         els.append(f'<line x1="{hx:.1f}" y1="{ry + row_h:.1f}" x2="{W - pad:.1f}" y2="{ry + row_h:.1f}" stroke="{line_col}" stroke-width="{bw}"/>')
         els.append(f'<text x="{hx + 12:.1f}" y="{ry + row_h / 2 + 5:.1f}" font-family="{p["font"]}" font-size="13" font-weight="600" fill="{p["ink"]}">{_esc(_fit(row["name"], task_w - 20, 13, True))}</text>')
         for ci, code in enumerate(vals):
-            token = str(code or "").strip().upper()
+            token = str(code or "").strip().upper().replace(" ", "")
             cx = hx + task_w + ci * role_w + role_w / 2
             cy = ry + row_h / 2
             if token in badge_map:
@@ -156,6 +173,10 @@ def raci_matrix_svg(spec: dict, colors: dict, *, where: str = "raci_matrix") -> 
                 rad = min(14.0, row_h * 0.36)
                 els.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{rad:.1f}" fill="{bg}" stroke="{fg}" stroke-width="1.4"/>')
                 els.append(f'<text x="{cx:.1f}" y="{cy + 4.5:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{fg}">{_esc(token)}</text>')
+            elif token in {"A/R", "R/A", "A+R", "R+A", "AR", "RA"}:
+                has_compound_ar = True
+                pair = ("A", "R") if token.startswith("A") else ("R", "A")
+                els.extend(_draw_compound_ar_badge(cx, cy, pair, compact=False))
             elif token and token != "-":
                 els.append(f'<text x="{cx:.1f}" y="{cy + 4.5:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="600" fill="{p["ink"]}">{_esc(_fit(token, role_w - 10, 13))}</text>')
             else:
@@ -170,15 +191,36 @@ def raci_matrix_svg(spec: dict, colors: dict, *, where: str = "raci_matrix") -> 
             vx = hx + task_w + ci * role_w
             els.append(f'<line x1="{vx:.1f}" y1="{hy:.1f}" x2="{vx:.1f}" y2="{hy + total_h:.1f}" stroke="{line_col}" stroke-width="1.0"/>')
 
-    # Legend strip
+    # Legend strip (dynamically includes dual-coded A/R badge whenever compound ownership appears)
     ly = hy + hdr_h + len(tasks) * row_h + 18
     lx = hx + 6
-    for code, desc in (("R", "执行 Responsible"), ("A", "终责 Accountable (唯一)"), ("C", "协同 Consulted"), ("I", "知会 Informed")):
-        fg, bg = badge_map[code]
-        els.append(f'<circle cx="{lx + 11:.1f}" cy="{ly:.1f}" r="10.5" fill="{bg}" stroke="{fg}" stroke-width="1.2"/>')
-        els.append(f'<text x="{lx + 11:.1f}" y="{ly + 4.5:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{fg}">{code}</text>')
-        els.append(f'<text x="{lx + 27:.1f}" y="{ly + 4.5:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{desc}</text>')
-        lx += 245.0
+    if has_compound_ar:
+        legend_items = (
+            ("R", "执行 Responsible"),
+            ("A", "终责 Accountable"),
+            ("A/R", "执行并终责"),
+            ("C", "协同 Consulted"),
+            ("I", "知会 Informed"),
+        )
+        lx_step = (W - pad * 2 - 12.0) / len(legend_items)
+    else:
+        legend_items = (
+            ("R", "执行 Responsible"),
+            ("A", "终责 Accountable (唯一)"),
+            ("C", "协同 Consulted"),
+            ("I", "知会 Informed"),
+        )
+        lx_step = 245.0
+    for code, desc in legend_items:
+        if code == "A/R":
+            els.extend(_draw_compound_ar_badge(lx + 22.0, ly, ("A", "R"), compact=True))
+            els.append(f'<text x="{lx + 50:.1f}" y="{ly + 4.5:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{desc}</text>')
+        else:
+            fg, bg = badge_map[code]
+            els.append(f'<circle cx="{lx + 11:.1f}" cy="{ly:.1f}" r="10.5" fill="{bg}" stroke="{fg}" stroke-width="1.2"/>')
+            els.append(f'<text x="{lx + 11:.1f}" y="{ly + 4.5:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{fg}">{code}</text>')
+            els.append(f'<text x="{lx + 27:.1f}" y="{ly + 4.5:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{desc}</text>')
+        lx += lx_step
 
     return _svg_wrap(W, H, els)
 

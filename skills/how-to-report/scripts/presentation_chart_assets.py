@@ -964,6 +964,7 @@ class _Canvas:
             self.bottom -= self.size * 1.1
         self.width, self.height = self.right - self.left, self.bottom - self.top
         self._direct_anchors = []
+        self._data_is_integer = _data_values_are_integers(item.get("data"))
         if self.scenario:
             _sc_tags = {"actual": "[AC]", "plan": "[PL]", "forecast": "[FC]", "prior_actual": "[PY]"}
             tag = _sc_tags.get(str(self.scenario))
@@ -1073,23 +1074,134 @@ class _Canvas:
     def axes(self, lo, hi, horizontal=False, descending=False, integer=False, tick_format=".3g"):
         self.line(self.left, self.bottom, self.right, self.bottom)
         self.line(self.left, self.top, self.left, self.bottom)
-        ticks=list(range(math.ceil(lo),math.floor(hi)+1,max(1,math.ceil((hi-lo)/4)))) if integer else [lo+(hi-lo)*(i/4) for i in range(5)]
-        def _fmt_tick(v):
-            if tick_format == ".3g" and abs(v) >= 1000 and abs(v) < 1e7:
-                return f"{v:.0f}" if abs(v - round(v)) < 1e-6 else f"{v:.1f}"
-            return format(v, tick_format)
+        use_int = bool(integer) or (
+            self._data_is_integer
+            and abs(lo - round(lo)) < 1e-9
+            and abs(hi - round(hi)) < 1e-9
+            and (hi - lo) >= 2
+        )
+        ticks = compute_nice_axis_ticks(lo, hi, integer=use_int)
         for value in ticks:
-            fraction=(value-lo)/(hi-lo)
+            fraction = (value - lo) / (hi - lo) if hi != lo else 0.0
+            label_txt = _format_axis_tick(value, tick_format)
             if horizontal:
                 x = self.left + self.width * fraction
                 if self.gridlines:
                     self.line(x, self.top, x, self.bottom, self.policy["grid_color"])
-                self.text(_fmt_tick(value), x, self.bottom + self.size * 1.3, "middle")
+                self.text(label_txt, x, self.bottom + self.size * 1.3, "middle")
             else:
                 y = self.top + self.height * fraction if descending else self.bottom - self.height * fraction
                 if self.gridlines:
                     self.line(self.left, y, self.right, y, self.policy["grid_color"])
-                self.text(_fmt_tick(value), self.left - self.size * .5, y + self.size * .3, "end")
+                self.text(label_txt, self.left - self.size * .5, y + self.size * .3, "end")
+
+
+def _data_values_are_integers(data) -> bool:
+    """Return True iff the chart data carries numeric observations and all of them are exact integers."""
+    if not isinstance(data, dict):
+        return False
+    nums: list[float] = []
+    if isinstance(data.get("series"), list):
+        for s in data["series"]:
+            if isinstance(s, dict) and isinstance(s.get("values"), list):
+                for v in s["values"]:
+                    if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+                        nums.append(float(v))
+    for key in ("values", "start", "end"):
+        val = data.get(key)
+        if isinstance(val, list):
+            for v in val:
+                if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+                    nums.append(float(v))
+    if isinstance(data.get("points"), list):
+        for pt in data["points"]:
+            if isinstance(pt, dict):
+                for k in ("x", "y"):
+                    v = pt.get(k)
+                    if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+                        nums.append(float(v))
+    return bool(nums) and all(abs(v - round(v)) < 1e-9 for v in nums)
+
+
+def _format_axis_tick(v: float, tick_format: str = ".3g") -> str:
+    if abs(v) < 1e-12:
+        v = 0.0
+    if abs(v - round(v)) < 1e-9 and tick_format in {".3g", "g"}:
+        return str(int(round(v)))
+    if tick_format == ".3g" and 1000 <= abs(v) < 1e7:
+        return f"{v:.0f}" if abs(v - round(v)) < 1e-6 else f"{v:.1f}"
+    return format(v, tick_format)
+
+
+def compute_nice_axis_ticks(lo: float, hi: float, *, integer: bool = False, target_intervals: int = 4) -> list[float]:
+    """Compute human-friendly uniform axis ticks within [lo, hi], enforcing integer ticks on integer domains."""
+    lo_f, hi_f = float(lo), float(hi)
+    span = hi_f - lo_f
+    if not math.isfinite(span) or span <= 0:
+        return [lo_f]
+
+    exp = math.floor(math.log10(span))
+    candidates: set[float] = set()
+    for p in range(exp - 2, exp + 2):
+        base = 10.0 ** p
+        for m in (1.0, 2.0, 2.5, 5.0):
+            step = m * base
+            if integer:
+                if step >= 1.0 and abs(step - round(step)) < 1e-9:
+                    candidates.add(float(int(round(step))))
+            else:
+                candidates.add(step)
+
+    if integer:
+        # Also include exact integer divisors of span yielding 3..5 intervals when endpoints align
+        span_i = int(round(span))
+        if abs(span - span_i) < 1e-9 and span_i >= 2:
+            for k in (3, 4, 5):
+                if span_i % k == 0:
+                    candidates.add(float(span_i // k))
+        candidates.add(float(max(1, math.ceil(span / max(1, target_intervals)))))
+
+    best_ticks: list[float] | None = None
+    best_score = float("inf")
+    eps = span * 1e-9 + 1e-12
+    for step in sorted(candidates):
+        if step <= 0:
+            continue
+        start_idx = math.ceil((lo_f - eps) / step)
+        end_idx = math.floor((hi_f + eps) / step)
+        n_ticks = end_idx - start_idx + 1
+        if n_ticks < 2 or n_ticks > 8:
+            continue
+        ticks = [round(idx * step, 10) for idx in range(start_idx, end_idx + 1)]
+        if integer:
+            ticks = [float(int(round(t))) for t in ticks]
+        # Score: prefer 3..6 ticks near target_intervals+1, strong bonus for hitting exact lo & hi
+        n_int = n_ticks - 1
+        hits_lo = abs(ticks[0] - lo_f) <= eps
+        hits_hi = abs(ticks[-1] - hi_f) <= eps
+        coverage = (ticks[-1] - ticks[0]) / span
+        # Standard {1,2,5}*10^k gets slight preference over 2.5 or arbitrary divisors
+        norm = step / (10.0 ** math.floor(math.log10(step)))
+        is_125 = any(abs(norm - d) < 1e-6 for d in (1.0, 2.0, 5.0))
+        is_25 = abs(norm - 2.5) < 1e-6
+        niceness_pen = 0.0 if is_125 else (0.15 if is_25 else 0.45)
+        score = (
+            abs(n_int - target_intervals) * 0.7
+            + (0.0 if (hits_lo and hits_hi) else (0.6 if (hits_lo or hits_hi) else 1.4))
+            + (1.0 - coverage) * 2.5
+            + (2.0 if n_ticks > 6 else 0.0)
+            + niceness_pen
+        )
+        if score < best_score:
+            best_score = score
+            best_ticks = ticks
+
+    if best_ticks is not None:
+        return best_ticks
+    if integer:
+        step_i = max(1, math.ceil(span / max(1, target_intervals)))
+        return [float(v) for v in range(math.ceil(lo_f), math.floor(hi_f) + 1, step_i)]
+    return [lo_f + span * (i / target_intervals) for i in range(target_intervals + 1)]
 
 
 def _extent(values, zero=True):
@@ -1658,7 +1770,8 @@ def _xy(c, key, data):
             pt_cursor += 1
         if key == "connected-scatterplot": c.path(coords, c.colors[j % 6])
     if not strips:
-        for i in range(5): c.text(f"{xmin + (xmax - xmin) * i / 4:.3g}", c.left + c.width * i / 4, c.bottom + c.size * 1.3, "middle")
+        for tv in compute_nice_axis_ticks(xmin, xmax, integer=(c._data_is_integer and abs(xmin-round(xmin))<1e-9 and abs(xmax-round(xmax))<1e-9 and (xmax-xmin)>=2)):
+            c.text(_format_axis_tick(tv), c.left + c.width * (tv - xmin) / (xmax - xmin), c.bottom + c.size * 1.3, "middle")
         if data.get("reference_lines"):
             from presentation_chart_thinkcell import draw_reference_lines, validate_and_compute_reference_lines
             rls = validate_and_compute_reference_lines(key, "xy", data)
@@ -1919,7 +2032,8 @@ def _combo(c, data, options=None):
     c.axes(lo,hi); c.line(c.right,c.top,c.right,c.bottom)
     c.text(data["series_units"][0],c.left,c.top)
     c.text(data["series_units"][1],c.right,c.top,"end")
-    for i in range(5): c.text(f"{llo+(lhi-llo)*i/4:.3g}",c.right+c.size*.4,c.bottom-c.height*i/4+c.size*.3)
+    for tv in compute_nice_axis_ticks(llo, lhi, integer=(all(abs(v-round(v))<1e-9 for v in line["values"]) and (lhi-llo)>=2)):
+        c.text(_format_axis_tick(tv), c.right+c.size*.4, c.bottom-c.height*(tv-llo)/(lhi-llo)+c.size*.3)
     step=c.width/len(data["categories"]); coords=[]
     yy=lambda v:c.bottom-c.height*(v-lo)/(hi-lo)
     for i,(label,value,rate) in enumerate(zip(data["categories"],bars["values"],line["values"])):

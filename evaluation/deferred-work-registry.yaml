@@ -1,12 +1,18 @@
 # HTR Deferred & Staged Work Registry (Single Source of Truth)
 # Schema: htr.deferred-work-registry.v1
-# Base Commit: a526989d25e1d69ae568c962a045444c6bcc9175 (v0.36.0)
+# Base Commit: b3efa5e (v0.37.1 SSOT + Component Polish; SSOT Assets: 71 ui_blocks / 25 page_templates / 68 ft_charts = 164; 24 skins)
 # Maturity States: RESEARCH | EXPERIMENTAL | PRODUCTION
 # Tracks: A_cognitive | B_engine | C_data_eval
 
-registry_version: "1.0"
-base_version: "v0.36.0"
-base_commit: "a526989d25e1d69ae568c962a045444c6bcc9175"
+registry_version: "1.1"
+base_version: "v0.37.1"
+base_commit: "b3efa5e"
+ssot_asset_counts:
+  ui_block: 71
+  page_template: 25
+  ft_chart: 68
+  style_skins: 24
+  total_registered: 164
 
 items:
   - id: "vcb-benchmark-curation"
@@ -76,25 +82,25 @@ items:
     title: "Route IR v0.1 与 PowerPoint 原生多段可编辑折线箭头"
     track: "B_engine"
     iteration: "Iteration-2"
-    maturity: "EXPERIMENTAL"
+    maturity: "PRODUCTION"
     can_start_now: true
     capability_release: "PLE-Routing-v1"
     unlock_conditions:
-      - "SceneRenderer.connector 与 OOXML 导出原生可编辑多段折线与精确箭头方向"
-      - "20 个合成障碍布线固件通过 + 原有直线连接器零回归"
-      - "真机 PowerPoint 打开实测可选中、拖拽编辑、箭头不翻转"
+      - "[DONE v0.37.0] SceneRenderer.connector 与 OOXML 导出原生可编辑多段折线、端口法线短桩与解析切线曲线箭头"
+      - "[DONE v0.37.0] 20 个合成障碍布线固件 + 55 真实 PMo BPMN (1,287 边) 100% 通过且原直线连接器零回归"
+      - "[PARTIAL] SVG 积木内部 A* 折线已导出原生 custGeom 矢量，尚未下沉为自动吸附节点的 <a:cxnSp> 动态连接符"
     rollback_anchor: "保留 presentation_topology.py 原有直线连接器模式"
 
   - id: "astar-orthogonal-routing"
     title: "方向感知 A* 正交避障布线"
     track: "B_engine"
     iteration: "Iteration-2"
-    maturity: "RESEARCH"
-    can_start_now: false
+    maturity: "PRODUCTION"
+    can_start_now: true
     capability_release: "PLE-Routing-v1"
     unlock_conditions:
-      - "route-ir-native-connector 真机 PowerPoint 往返验证通过"
-      - "区分 ROUTED / INFEASIBLE / SEARCH_INCOMPLETE，不穿越非端点节点"
+      - "[DONE v0.37.0] PMo 55 个真实工业 BPMN 模型 1,287/1,287 边 0 穿障（1.79s），已接入 ui.bpmn_gateway_flow"
+      - "[DONE v0.37.0] 严格区分 ROUTED / INFEASIBLE / SEARCH_INCOMPLETE 且强制端口法线垂直进出"
     rollback_anchor: "回退至直连 / 显式折点预设"
 
   - id: "bounded-weighted-pava"
@@ -102,21 +108,22 @@ items:
     track: "B_engine"
     iteration: "Iteration-2"
     maturity: "RESEARCH"
-    can_start_now: false
+    can_start_now: true
     capability_release: "PLE-Routing-v1"
     unlock_conditions:
-      - "astar-orthogonal-routing 通过 20 合成测试与 >=3 真实复杂流程图回归"
+      - "在真实复杂流程图上对比 Fenwick 交叉计数 + 邻接交换，确认 PAVA 节点精排净收益与回归通过"
     rollback_anchor: "回退至现有 Fenwick 交叉计数 + 邻接交换精排"
 
   - id: "multilingual-text-measurement"
     title: "多语言（中/英/德/日及混排）文本宽度与换行实测校准"
     track: "B_engine"
     iteration: "Iteration-2"
-    maturity: "RESEARCH"
+    maturity: "EXPERIMENTAL"
     can_start_now: true
     capability_release: "PLE-Routing-v1"
     unlock_conditions:
-      - "建立中/英/德/日 + 粗体 + 长 URL 真机 PowerPoint 渲染误差对照基准"
+      - "[DONE v0.37.0/v0.37.1] Windows 真机 TTF 中/英/德测字校准落地，德语变音符误差大幅收敛，中文孤字断行保护合入 text_measure.py"
+      - "[OPEN] 日文混排、长 URL 折行与 PowerPoint 真机 COM 精确 kerning 误差对照基准待补齐"
     rollback_anchor: "保留现有 presentation_typography.py 默认测字表"
 
   - id: "cross-process-merkle-cache"
@@ -147,23 +154,25 @@ items:
     title: "PLE-M06 EDT + JSD 视觉场 Advisory 诊断"
     track: "B_engine"
     iteration: "Iteration-3"
-    maturity: "RESEARCH"
-    can_start_now: false
+    maturity: "EXPERIMENTAL"
+    can_start_now: true
     capability_release: "AutoLayout-v1"
     unlock_conditions:
-      - "19 套模板补齐模板级 target_visual 分布、53 积木补齐 reserved_negative_space 声明"
-      - "30-50 真实页面与设计诊断验证误报率可控，先 Advisory 不设硬门禁"
+      - "[DONE v0.37.0] 已从 REIP 23,072 页实测提取中位留白 39.58% 与全局 6x4 密度场并注入 compute_spatial_field_diagnostics()"
+      - "[OPEN] 25 套整页模板补齐模板级 target_visual 分布、71 类积木补齐 reserved_negative_space 声明"
+      - "[OPEN] 30-50 真实页面与设计诊断验证误报率可控，先 Advisory 不设硬门禁"
     rollback_anchor: "仅输出观测字段，不阻断 measure/build"
 
   - id: "demand-triggered-visual-assets"
-    title: "VSM / BPMN / Service Blueprint 等专业图示按需沉淀"
+    title: "新增专业图示与行业视觉资产按需沉淀（71 积木之后）"
     track: "B_engine"
     iteration: "Iteration-3"
-    maturity: "RESEARCH"
+    maturity: "EXPERIMENTAL"
     can_start_now: false
     capability_release: "AutoLayout-v1"
     unlock_conditions:
-      - "同一类专业图示在真实业务场景重复出现 >=3 次"
+      - "[DONE v0.37.0] 首批高频管理与工程积木（RACI/BPMN/VSM/Service Blueprint/Issue Tree/Data Lineage 等 18 类）已入库，当前共 71 积木 / 25 模板 / 68 图表 / 24 皮肤"
+      - "[OPEN] 后续垂直行业专属图示仍严守同一类在真实业务场景重复出现 >=3 次方可入默认库"
       - "具备稳定数据结构、16:9 可读性、原生 PPT 渲染、可行域规则与独立回归"
     rollback_anchor: "未达门槛一律走局部原生可编辑 canvas_svg 创意轨"
 

@@ -134,10 +134,11 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
     # Left context cards
     gap_l = 16.0
     n_l = len(ctx_cards)
-    focal_left_idx = next(
-        (i for i, c in enumerate(ctx_cards) if isinstance(c, dict) and (c.get("focal") or str(c.get("tone", "")).lower() in {"risk", "danger", "bottleneck"})),
-        n_l - 1,
-    )
+    focal_indices = [
+        i for i, c in enumerate(ctx_cards)
+        if isinstance(c, dict) and (c.get("focal") or str(c.get("tone", "")).lower() in {"risk", "danger", "bottleneck"})
+    ]
+    focal_left_idx = focal_indices[0] if focal_indices else (n_l - 1)
     # Give focal pain card slightly more height when 2 cards exist
     if n_l == 2:
         h_other = round((avail_h - gap_l) * 0.43, 1)
@@ -148,6 +149,7 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
         left_heights = [each] * n_l
 
     cy = top_y
+    left_centers: list[float] = []
     src_anchor = (left_x + left_w, top_y + avail_h * 0.7)
     guide_color = p["risk"]
     for i, card in enumerate(ctx_cards):
@@ -155,6 +157,8 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
         is_f = (i == focal_left_idx)
         tone = str(card.get("tone") or ("risk" if is_f else "neutral"))
         col, soft = _tone_colors(tone, p)
+        mid_y_i = round(cy + ch * 0.5, 1)
+        left_centers.append(mid_y_i)
         if is_f:
             guide_color = col if col != p["border"] else p["risk"]
             els.append(f'<rect x="{left_x:.1f}" y="{cy:.1f}" width="{left_w:.1f}" height="{ch:.1f}" rx="8" fill="{soft}" stroke="{guide_color}" stroke-width="1.9"/>')
@@ -176,18 +180,54 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
             els.append(f'<text x="{left_x + 16:.1f}" y="{min(cy + ch - 14.0, ty + 28.0):.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(_fit(detail, left_w - 32, 13))}</text>')
         cy += ch + gap_l
 
-    # Right focal action cards
+    # Source anchor mode: "converge" collects ALL left cards via a right-side bracket; "focal" originates from single focal card;
+    # "auto" converges whenever >=3 left cards form a multi-cause cluster (or converge_all=True / focal count != 1).
+    source_mode = str(spec.get("source_mode") or "auto").strip().lower()
+    use_converge = (
+        source_mode == "converge"
+        or bool(spec.get("converge_all"))
+        or (source_mode == "auto" and n_l >= 2 and (n_l >= 3 or len(focal_indices) != 1))
+    )
+    if use_converge and n_l >= 2:
+        bx = round(left_x + left_w + 14.0, 1)
+        y_top_c, y_bot_c = left_centers[0], left_centers[-1]
+        conv_y = round((y_top_c + y_bot_c) * 0.5, 1)
+        # Draw subtle convergence collector bracket touching every left card right-center
+        els.append(
+            f'<polyline points="{left_x + left_w:.1f},{y_top_c:.1f} {bx:.1f},{y_top_c:.1f} '
+            f'{bx:.1f},{y_bot_c:.1f} {left_x + left_w:.1f},{y_bot_c:.1f}" '
+            f'fill="none" stroke="#64748B" stroke-width="1.8" stroke-linejoin="round"/>'
+        )
+        for mid_c in left_centers[1:-1]:
+            els.append(
+                f'<line x1="{left_x + left_w:.1f}" y1="{mid_c:.1f}" x2="{bx:.1f}" y2="{mid_c:.1f}" '
+                f'stroke="#64748B" stroke-width="1.6"/>'
+            )
+        els.append(f'<circle cx="{bx:.1f}" cy="{conv_y:.1f}" r="4.0" fill="{guide_color}"/>')
+        src_anchor = (bx, conv_y)
+
+    # Right focal action cards: content-proportional vertical height weighting so sparse cards never leave dead void
     gap_r = 16.0
     n_r = len(act_cards)
-    if n_r == 2:
-        rh0 = round((avail_h - gap_r) * 0.58, 1)
-        right_heights = [rh0, round(avail_h - gap_r - rh0, 1)]
-    elif n_r == 3:
-        rh0 = round((avail_h - gap_r * 2) * 0.44, 1)
-        rh_rest = round((avail_h - gap_r * 2 - rh0) / 2.0, 1)
-        right_heights = [rh0, rh_rest, rh_rest]
-    else:
+    if n_r == 1:
         right_heights = [avail_h]
+    else:
+        avail_cards_h = avail_h - gap_r * (n_r - 1)
+        demands: list[float] = []
+        for idx_r, card in enumerate(act_cards):
+            bullets = card.get("bullets") or ([] if not card.get("detail") else [card["detail"]])
+            n_b = max(1, len(bullets[:4]))
+            # Estimate pixel vertical height needed by title + bullets + balanced inner padding
+            base_pad = 54.0 if idx_r == 0 else 44.0
+            line_h = 28.0 if idx_r == 0 else 24.0
+            demands.append(max(76.0, base_pad + n_b * line_h))
+        total_dem = sum(demands) or 1.0
+        min_h = 76.0
+        raw_h = [max(min_h, avail_cards_h * (d / total_dem)) for d in demands]
+        # Normalize cleanly so sum(right_heights) == avail_cards_h exactly
+        scale_h = avail_cards_h / sum(raw_h)
+        right_heights = [round(h * scale_h, 1) for h in raw_h]
+        right_heights[-1] = round(avail_cards_h - sum(right_heights[:-1]), 1)
 
     ry = top_y
     dst_anchor = (right_x, round(top_y + right_heights[0] * 0.5, 1))
@@ -204,13 +244,21 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
         else:
             els.append(f'<rect x="{right_x:.1f}" y="{ry:.1f}" width="{right_w:.1f}" height="{ch:.1f}" rx="8" fill="{p["surface"]}" stroke="{p["border"]}" stroke-width="1.2"/>')
         title = str(card.get("title") or card.get("headline") or "").strip()
-        bullets = card.get("bullets") or ([] if not card.get("detail") else [card["detail"]])
+        bullets = list(card.get("bullets") or ([] if not card.get("detail") else [card["detail"]]))[:4]
         hdr_ink = "#FFFFFF" if (is_primary and style_v == "dark_header_body") else (p["accent"] if is_primary else p["ink"])
-        title_y = ry + (20.0 if (is_primary and style_v == "dark_header_body") else 34.0)
+        # Vertically center content block inside card for balanced top/bottom padding
+        step = min(30.0, max(22.0, (ch - 58.0) / max(1, len(bullets))))
+        title_gap = 30.0 if is_primary else 26.0
+        block_h = title_gap + max(0, len(bullets) - 1) * step + 14.0
+        if is_primary and style_v == "dark_header_body":
+            title_y = ry + 20.0
+            by = title_y + 32.0
+        else:
+            top_pad = max(24.0, (ch - block_h) * 0.5 + 10.0)
+            title_y = ry + top_pad
+            by = title_y + title_gap
         els.append(f'<text x="{right_x + 20:.1f}" y="{title_y:.1f}" font-family="{p["font"]}" font-size="{15 if is_primary else 13.5:.1f}" font-weight="700" fill="{hdr_ink}">{_esc(_fit(title, right_w - 40, 15 if is_primary else 13.5, True))}</text>')
-        by = title_y + (32.0 if is_primary else 28.0)
-        step = min(28.0, max(20.0, (ry + ch - by - 8.0) / max(1, len(bullets[:3]))))
-        for b in bullets[:3]:
+        for b in bullets:
             btxt = f"· {b}" if len(bullets) > 1 and not str(b).startswith(("·", "•", "-")) else str(b)
             els.append(f'<text x="{right_x + 20:.1f}" y="{by:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["ink"] if is_primary else p["muted"]}">{_esc(_fit(btxt, right_w - 40, 13))}</text>')
             by += step

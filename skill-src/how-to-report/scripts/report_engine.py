@@ -1085,18 +1085,26 @@ def execute(args):
                 ],
             }
         if args.templates:
+            from presentation_executive_templates import executive_page_template_catalog
             from presentation_template_designs import template_design_catalog
-            items = template_design_catalog(template_root=args.template)
+            proto_items = template_design_catalog(template_root=args.template)
+            exec_items = executive_page_template_catalog()
+            items = [
+                *[{"id": t["id"], "family": t["family"], "label": t["label"],
+                   "relations": t["relations"], "capacity": t["capacity"], "source": "prototype"} for t in proto_items],
+                *[{"id": t["id"], "family": t["family"], "label": t["label"],
+                   "relations": t["relations"], "capacity": t.get("capacity", "computed"), "source": "executive_computed"} for t in exec_items],
+            ]
             if args.query:
                 q = args.query.lower()
                 items = [t for t in items if q in json.dumps(t, ensure_ascii=False).lower()]
             return {
                 "count": len(items),
+                "prototype_templates_count": len(proto_items),
+                "executive_templates_count": len(exec_items),
                 "usage": "Use inside page.blocks via {\"id\": \"...\", \"block\": \"template_design\", \"design\": \"<id>\", \"content\": {...}}",
-                "variant_guidance": "19 structural templates enforce fixed prototype capacities (cover/toc/chapter/image/ending/parallel/comparison/kpi/matrix). Need elastic multi-dimensional variants (e.g. 6x5 swimlane, 8 steps, 5x5 matrix, 6 KPIs, or composite chart+topology)? Use elastic ui.* blocks + split/stack or ui.custom_svg instead of truncating.",
-                "template_designs": [{"id": t["id"], "family": t["family"], "label": t["label"],
-                                      "relations": t["relations"], "capacity": t["capacity"]}
-                                     for t in items],
+                "variant_guidance": f"{len(proto_items)} prototype structural templates enforce fixed capacities; {len(exec_items)} computed executive body templates auto-reflow. Need multi-dimensional custom variants? Use elastic ui.* blocks + split/stack or ui.custom_svg.",
+                "template_designs": items,
             }
         blocks = ui_block_catalog()
         if args.group:
@@ -1117,12 +1125,29 @@ def execute(args):
             lib_hits = library(query=args.query, template_root=args.template, limit=10)
         else:
             lib_hits = None
+        from presentation_chart_assets import chart_assets as _chart_assets_fn
+        from presentation_executive_templates import EXECUTIVE_PAGE_TEMPLATES as _EXEC_TPLS
+        from presentation_icons import SEMANTIC_ICONS as _SEM_ICONS
+        from presentation_template_designs import template_design_catalog as _proto_tpl_fn
+        from presentation_ui_styles import style_variants_catalog as _styles_fn
+        _proto_cnt = len(_proto_tpl_fn(template_root=args.template))
+        _exec_cnt = len(_EXEC_TPLS)
+        _chart_cnt = len(_chart_assets_fn())
+        _style_cat = _styles_fn()
+        _skins_total = (
+            _style_cat["table_styles_count"] + _style_cat["card_styles_count"]
+            + _style_cat["flow_styles_count"] + _style_cat["chart_styles_count"]
+        )
         out = {
             "version": UI_VERSION,
             "ui_blocks_count": len(blocks),
-            "ft_charts_count": 68,
-            "semantic_icons_count": 74,
-            "active_templates_count": 19,
+            "ft_charts_count": _chart_cnt,
+            "semantic_icons_count": len(_SEM_ICONS),
+            "active_templates_count": _proto_cnt + _exec_cnt,
+            "prototype_templates_count": _proto_cnt,
+            "executive_templates_count": _exec_cnt,
+            "style_skins_count": _skins_total,
+            "total_registered_assets": len(ui_block_catalog()) + _proto_cnt + _exec_cnt + _chart_cnt,
             "composites": ["split (2..4 horizontal columns with ratios)", "stack (2..4 vertical stacked blocks inside a split column)"],
             "contact_sheets": CONTACT_SHEETS,
             "ft_chart_sheets": FT_CHART_SHEETS,

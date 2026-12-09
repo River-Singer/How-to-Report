@@ -60,7 +60,7 @@
 
 ## 开箱即用的咨询级视觉资产
 
-随包内置 **11 张高清视觉图谱（Contact Sheets）**，涵盖全部 **45 个活跃积木**、**68 种 FT 数据图表**、**74 枚精选语义矢量图标** 与 **19 套非重叠结构页模板**（封面、目录、章节、KPI、并列、对比、图文、结尾、矩阵）：
+随包内置 **11 张高清视觉图谱（Contact Sheets）** 与统一视觉资产注册表（164 类注册资产），涵盖全部 **71 个活跃积木**（含 **55 种弹性拓扑**）、**68 种 FT 数据图表**、**74 枚精选语义矢量图标**、**24 套正交视觉皮肤** 与 **25 套整页骨架模板**（19 套标准原型 + 6 套高管非对称计算页型）：
 
 <table>
   <tr>
@@ -111,7 +111,7 @@ python -B skills/how-to-report/scripts/report_engine.py route \
   --intent "既要看全局预算构成占比，又要对比 6列5行跨部门割接泳道" \
   --used "fork_paths"
 
-# 2. 按场景/逻辑检索 45 积木（含弹性变式）、68 种 FT 图表、74 枚图标或 19 套结构模板
+# 2. 按场景/逻辑检索 71 积木（含 55 弹性拓扑）、68 种 FT 图表、74 枚图标、24 套正交皮肤或 25 套整页模板
 python -B skills/how-to-report/scripts/report_engine.py discover --charts --category part-to-whole
 python -B skills/how-to-report/scripts/report_engine.py discover --icons --category governance
 
@@ -159,7 +159,7 @@ pip install -r How-to-Report/skills/how-to-report/runtime/ppt-engine/requirement
 
 | 模块 / 文档 | 说明 | 入口 |
 |---|---|---|
-| **How-to-Report 主技能包** | 内含 BD + 45 积木 + 68 FT 图表 + 74 图标 + 19 模板 + 原生 PPTX 引擎 | [skills/how-to-report/SKILL.md](skills/how-to-report/SKILL.md) |
+| **How-to-Report 主技能包** | 内含 BD + 71 积木 + 68 FT 图表 + 74 图标 + 25 模板 + 24 皮肤 + 原生 PPTX 引擎 | [skills/how-to-report/SKILL.md](skills/how-to-report/SKILL.md) |
 | **Business Discovery 独立包** | 轻量独立业务发现技能（不含 PPT runtime，专注主矛盾破题与调查复盘） | [business-discovery/SKILL.md](business-discovery/SKILL.md) |
 | **Report Audit 独立审计包** | 干净上下文盲读与成图验收门禁（5 核心 + A8 认知保真） | [skills/report-audit/SKILL.md](skills/report-audit/SKILL.md) |
 | **汇报材料通用规范（十条）** | 书面议论体、一页一论点、去文本墙与视觉克制权威标准 | [report-standard.md](skills/how-to-report/references/report-standard.md) |
