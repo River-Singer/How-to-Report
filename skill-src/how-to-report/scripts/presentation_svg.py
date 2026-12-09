@@ -60,7 +60,7 @@ def scene_contracts():
         "canvas_svg":{"frame","svg","svg_path","alt","min_text_pt","fit","fallback","strict_shape_bounds"},
         "table":{"frame","table_payload"},
         "source-region":{"frame","design","content","field_roles"},
-        "connector":{"from","to","from_port","to_port","stroke","stroke_width","preset","arrow","stroke_dash","start_marker","end_marker"},
+        "connector":{"from","to","from_port","to_port","stroke","stroke_width","preset","arrow","stroke_dash","start_marker","end_marker","waypoints","adjustments"},
         "group":{"children"},
     }
     return {kind: {"common": sorted(common), "fields": sorted(values), **({"internal_only": True} if kind == "table" else {})} for kind, values in fields.items()}
@@ -508,6 +508,19 @@ class SceneRenderer:
         svg_node("desc", parent=result).text = self.resolve_text(item.get("alt", prepared["alt_text"] if prepared else ""), self.facts)
         return result
 
+    def _ensure_connector_marker(self, marker_kind, position, stroke_color):
+        marker_id = "engine-" + marker_kind + "-" + position + "-" + stroke_color.lstrip("#")
+        if not any(child.get("id") == marker_id for child in self.definitions):
+            marker = svg_node("marker", {"id": marker_id, "markerWidth": 8, "markerHeight": 8,
+                "refX": 4 if marker_kind == "circle" else (1 if position == "start" else 7), "refY": 4,
+                "orient": "auto", "markerUnits": "strokeWidth"}, self.definitions)
+            if marker_kind == "circle":
+                svg_node("circle", {"cx": 4, "cy": 4, "r": 3, "fill": stroke_color}, marker)
+            else:
+                path = "M8 0 L0 4 L8 8 Z" if position == "start" else "M0 0 L8 4 L0 8 Z"
+                svg_node("path", {"d": path, "fill": stroke_color}, marker)
+        return f"url(#{marker_id})"
+
     def connector(self, item):
         endpoints = []
         from pptx_shapes import get_preset_registry
@@ -546,13 +559,116 @@ class SceneRenderer:
         style = {"fill":"none", "stroke":self.color(selected["stroke"]), "stroke-width":str(selected["stroke_width"])}
         if selected["dash_pattern"]:
             style["stroke-dasharray"] = " ".join(str(v) for v in selected["dash_pattern"])
+
+        if preset == "orthogonal":
+            raw_wps = item.get("waypoints")
+            if not isinstance(raw_wps, list) or len(raw_wps) < 2:
+                raise TemplateInputError(f"{item['id']}: orthogonal connector requires at least 2 waypoints")
+            from presentation_route_ir import compress_orthogonal_waypoints
+            pts = []
+            for idx, pt in enumerate(raw_wps):
+                if not isinstance(pt, (list, tuple)) or len(pt) != 2:
+                    raise TemplateInputError(f"{item['id']}: waypoints[{idx}] must be [x, y]")
+                px = number(pt[0], f"{item['id']}.waypoints[{idx}][0]")
+                py = number(pt[1], f"{item['id']}.waypoints[{idx}][1]")
+                if px < 0 or py < 0 or px > self.canvas[0] + .01 or py > self.canvas[1] + .01:
+                    raise TemplateInputError(f"{item['id']}: waypoints[{idx}] lies outside the canvas")
+                pts.append((px, py))
+            try:
+                pts = compress_orthogonal_waypoints(pts)
+            except ValueError as exc:
+                raise TemplateInputError(f"{item['id']}: {exc}") from exc
+            if len(pts) == 2:
+                p0, p1 = pts[0], pts[1]
+                sx, sy = min(p0[0], p1[0]), min(p0[1], p1[1])
+                sw, sh = abs(p1[0] - p0[0]), abs(p1[1] - p0[1])
+                result = svg_node("line", {**self.identity(item), **style, "x1": p0[0], "y1": p0[1],
+                    "x2": p1[0], "y2": p1[1], "data-pptx-object": "connector", "data-pptx-prst": "line",
+                    "data-pptx-frame": f"{sx:g} {sy:g} {sw:g} {sh:g}"})
+                result.set("data-pptx-start-shape-id", str(start_id))
+                result.set("data-pptx-start-site", str(start_site))
+                result.set("data-pptx-end-shape-id", str(end_id))
+                result.set("data-pptx-end-site", str(end_site))
+                if start_marker != "none":
+                    result.set("marker-start", self._ensure_connector_marker(start_marker, "start", style["stroke"]))
+                if end_marker != "none":
+                    result.set("marker-end", self._ensure_connector_marker(end_marker, "end", style["stroke"]))
+                return result
+
+            # Multi-segment orthogonal route -> native editable PowerPoint group of native <p:cxnSp>
+            # segments so PowerPoint always renders crisp native arrowheads (prst="line") on terminal
+            # segment(s) without custom-geometry arrowhead loss or SVG rasterization.
+            min_px = min(p[0] for p in pts)
+            min_py = min(p[1] for p in pts)
+            max_px = max(p[0] for p in pts)
+            max_py = max(p[1] for p in pts)
+            group = svg_node("g", {
+                **self.identity(item),
+                "data-pptx-object": "group",
+                "data-pptx-bounds": f"{min_px:g} {min_py:g} {max(max_px - min_px, 1):g} {max(max_py - min_py, 1):g}",
+            })
+            for seg_idx in range(len(pts) - 1):
+                p0, p1 = pts[seg_idx], pts[seg_idx + 1]
+                sx, sy = min(p0[0], p1[0]), min(p0[1], p1[1])
+                sw, sh = abs(p1[0] - p0[0]), abs(p1[1] - p0[1])
+                seg = svg_node("line", {
+                    "id": f"{item['id']}--seg-{seg_idx}",
+                    **style,
+                    "x1": p0[0], "y1": p0[1], "x2": p1[0], "y2": p1[1],
+                    "data-pptx-object": "connector",
+                    "data-pptx-prst": "line",
+                    "data-pptx-frame": f"{sx:g} {sy:g} {sw:g} {sh:g}",
+                }, group)
+                if seg_idx == 0:
+                    seg.set("data-pptx-start-shape-id", str(start_id))
+                    seg.set("data-pptx-start-site", str(start_site))
+                    if start_marker != "none":
+                        seg.set("marker-start", self._ensure_connector_marker(start_marker, "start", style["stroke"]))
+                if seg_idx == len(pts) - 2:
+                    seg.set("data-pptx-end-shape-id", str(end_id))
+                    seg.set("data-pptx-end-site", str(end_site))
+                    if end_marker != "none":
+                        seg.set("marker-end", self._ensure_connector_marker(end_marker, "end", style["stroke"]))
+            return group
+
         if preset == "line":
             result = svg_node("line", {**self.identity(item), **style, "x1":start[0], "y1":start[1],
                 "x2":end[0], "y2":end[1], "data-pptx-object":"connector", "data-pptx-prst":"line",
                 "data-pptx-frame":f"{x:g} {y:g} {width:g} {height:g}"})
         else:
-            fragment = self.helpers[2](preset, (x,y,width,height), element_id=item["id"], object_kind="connector", style=style)
-            result = ET.fromstring(fragment)
+            raw_adj = item.get("adjustments")
+            adjustments = {}
+            if raw_adj is not None:
+                if not isinstance(raw_adj, dict):
+                    raise TemplateInputError(f"{item['id']}: connector adjustments must be an object")
+                for ak, av in raw_adj.items():
+                    if not isinstance(ak, str) or not re.fullmatch(r"adj[1-9]\d*", ak):
+                        raise TemplateInputError(f"{item['id']}: invalid connector adjustment key {ak!r}")
+                    adjustments[ak] = int(round(number(av, f"{item['id']}.adjustments.{ak}")))
+            preset_style = {k: v for k, v in style.items() if k != "stroke-dasharray"}
+            fragment = self.helpers[2](
+                preset, (x, y, width, height),
+                adjustments=adjustments or None,
+                element_id=item["id"],
+                object_kind="connector",
+                style=preset_style,
+            )
+            parsed_frag = ET.fromstring(fragment)
+            # Hoist single-<path> preset wrapper onto the <path> itself so SVG marker-start/marker-end
+            # and OOXML <p:cxnSp><a:prstGeom prst="bentConnector*"><a:avLst>...</a:avLst></a:prstGeom>
+            # emit native PowerPoint bent connector arrows cleanly without failing <g> marker checks.
+            path_children = [ch for ch in list(parsed_frag) if ch.tag.rsplit("}", 1)[-1] == "path"]
+            if parsed_frag.tag.rsplit("}", 1)[-1] == "g" and len(path_children) == 1 and len(list(parsed_frag)) == 1:
+                result = path_children[0]
+                for attr_k, attr_v in parsed_frag.attrib.items():
+                    if attr_k == "data-pptx-authoring":
+                        continue
+                    if attr_k not in result.attrib:
+                        result.set(attr_k, attr_v)
+            else:
+                result = parsed_frag
+            if "stroke-dasharray" in style:
+                result.set("stroke-dasharray", style["stroke-dasharray"])
             result.attrib.update({key: str(value) for key, value in self.identity(item).items()})
             if end[0] < start[0] or end[1] < start[1]:
                 sx, sy = (-1 if end[0] < start[0] else 1), (-1 if end[1] < start[1] else 1)
@@ -564,19 +680,10 @@ class SceneRenderer:
         for position, marker_kind in (("start", start_marker), ("end", end_marker)):
             if marker_kind == "none":
                 continue
-            if preset != "line":
-                raise TemplateInputError(f"{item['id']}: endpoint markers currently require a straight connector")
-            marker_id = "engine-" + marker_kind + "-" + position + "-" + style["stroke"].lstrip("#")
-            if not any(child.get("id") == marker_id for child in self.definitions):
-                marker = svg_node("marker", {"id":marker_id, "markerWidth":8, "markerHeight":8,
-                    "refX":4 if marker_kind == "circle" else (1 if position == "start" else 7), "refY":4,
-                    "orient":"auto", "markerUnits":"strokeWidth"}, self.definitions)
-                if marker_kind == "circle":
-                    svg_node("circle", {"cx":4,"cy":4,"r":3,"fill":style["stroke"]}, marker)
-                else:
-                    path = "M8 0 L0 4 L8 8 Z" if position == "start" else "M0 0 L8 4 L0 8 Z"
-                    svg_node("path", {"d":path,"fill":style["stroke"]}, marker)
-            result.set("marker-" + position, f"url(#{marker_id})")
+            tag_name = result.tag.rsplit("}", 1)[-1]
+            if tag_name not in {"line", "path"}:
+                raise TemplateInputError(f"{item['id']}: endpoint markers require a line or single-path connector")
+            result.set("marker-" + position, self._ensure_connector_marker(marker_kind, position, style["stroke"]))
         return result
 
     def group(self, item):
