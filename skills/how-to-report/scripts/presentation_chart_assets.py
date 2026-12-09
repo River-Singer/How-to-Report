@@ -1096,6 +1096,34 @@ class _Canvas:
                 self.text(label_txt, self.left - self.size * .5, y + self.size * .3, "end")
 
 
+def _values_are_integers(values) -> bool:
+    """Return True iff `values` contains finite numeric entries and all of them are exact integers."""
+    nums: list[float] = []
+    for v in values or ():
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+            nums.append(float(v))
+    return bool(nums) and all(abs(v - round(v)) < 1e-9 for v in nums)
+
+
+def _xy_axis_integer_flags(series) -> tuple[bool, bool]:
+    """Independently detect whether X and Y coordinates in XY series are exact integer domains."""
+    xs: list[float] = []
+    ys: list[float] = []
+    for s in series or ():
+        if not isinstance(s, dict):
+            continue
+        for pt in s.get("points") or ():
+            if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+                xs.append(pt[0])
+                ys.append(pt[1])
+            elif isinstance(pt, dict):
+                if "x" in pt:
+                    xs.append(pt["x"])
+                if "y" in pt:
+                    ys.append(pt["y"])
+    return _values_are_integers(xs), _values_are_integers(ys)
+
+
 def _data_values_are_integers(data) -> bool:
     """Return True iff the chart data carries numeric observations and all of them are exact integers."""
     if not isinstance(data, dict):
@@ -1107,7 +1135,18 @@ def _data_values_are_integers(data) -> bool:
                 for v in s["values"]:
                     if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
                         nums.append(float(v))
-    for key in ("values", "start", "end"):
+            if isinstance(s, dict) and isinstance(s.get("points"), list):
+                for pt in s["points"]:
+                    if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+                        for v in pt[:2]:
+                            if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+                                nums.append(float(v))
+                    elif isinstance(pt, dict):
+                        for k in ("x", "y"):
+                            v = pt.get(k)
+                            if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+                                nums.append(float(v))
+    for key in ("values", "start", "end", "x", "y"):
         val = data.get(key)
         if isinstance(val, list):
             for v in val:
@@ -1118,6 +1157,17 @@ def _data_values_are_integers(data) -> bool:
             if isinstance(pt, dict):
                 for k in ("x", "y"):
                     v = pt.get(k)
+                    if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+                        nums.append(float(v))
+            elif isinstance(pt, (list, tuple)) and len(pt) >= 2:
+                for v in pt[:2]:
+                    if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
+                        nums.append(float(v))
+    if isinstance(data.get("items"), list):
+        for it in data["items"]:
+            if isinstance(it, dict):
+                for k in ("value", "score", "actual", "target"):
+                    v = it.get(k)
                     if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v):
                         nums.append(float(v))
     return bool(nums) and all(abs(v - round(v)) < 1e-9 for v in nums)
@@ -1726,13 +1776,17 @@ def _category(c, key, data, options):
 
 def _xy(c, key, data):
     series = data["series"]; points = [p for s in series for p in s["points"]]
-    xmin, xmax = _extent([p[0] for p in points], False); ymin, ymax = _extent([p[1] for p in points], False)
+    x_is_int, y_is_int = _xy_axis_integer_flags(series)
+    raw_xmin, raw_xmax = _extent([p[0] for p in points], False)
+    raw_ymin, raw_ymax = _extent([p[1] for p in points], False)
     pad = min(c.width, c.height) * .08 if key == "bubble" else 4
-    xextra = (xmax - xmin) * pad / (c.width - 2 * pad); yextra = (ymax - ymin) * pad / (c.height - 2 * pad)
-    xmin, xmax = xmin - xextra, xmax + xextra; ymin, ymax = ymin - yextra, ymax + yextra
+    xextra = (raw_xmax - raw_xmin) * pad / (c.width - 2 * pad); yextra = (raw_ymax - raw_ymin) * pad / (c.height - 2 * pad)
+    xmin, xmax = raw_xmin - xextra, raw_xmax + xextra; ymin, ymax = raw_ymin - yextra, raw_ymax + yextra
     strips = key in {"dot-strip-plot", "barcode-plot", "beeswarm"}
-    if strips: c.axes(xmin, xmax, True)
-    else: c.axes(ymin, ymax)
+    x_int_snap = bool(x_is_int and (raw_xmax - raw_xmin) >= 2)
+    y_int_snap = bool(y_is_int and (raw_ymax - raw_ymin) >= 2)
+    if strips: c.axes(xmin, xmax, True, integer=x_int_snap)
+    else: c.axes(ymin, ymax, integer=y_int_snap)
     xx = lambda v: c.left + (v - xmin) / (xmax - xmin) * c.width
     yy = lambda v: c.bottom - (v - ymin) / (ymax - ymin) * c.height
     maximum = max((p[2] for p in points if len(p) > 2), default=1)
@@ -1770,7 +1824,7 @@ def _xy(c, key, data):
             pt_cursor += 1
         if key == "connected-scatterplot": c.path(coords, c.colors[j % 6])
     if not strips:
-        for tv in compute_nice_axis_ticks(xmin, xmax, integer=(c._data_is_integer and abs(xmin-round(xmin))<1e-9 and abs(xmax-round(xmax))<1e-9 and (xmax-xmin)>=2)):
+        for tv in compute_nice_axis_ticks(xmin, xmax, integer=x_int_snap):
             c.text(_format_axis_tick(tv), c.left + c.width * (tv - xmin) / (xmax - xmin), c.bottom + c.size * 1.3, "middle")
         if data.get("reference_lines"):
             from presentation_chart_thinkcell import draw_reference_lines, validate_and_compute_reference_lines

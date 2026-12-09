@@ -870,5 +870,40 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
         warn("cramped_line_spacing", [t["id"] for t in cramped],
              f"{len(cramped)} multi-line text block(s) use cramped line_height < 1.12 (min={min(t['line_height'] for t in cramped):.2f}).",
              "Raise multi-line line_height to at least 1.20–1.35 to prevent vertical line crowding.")
+    # 3) RACI Accountability Uniqueness check (Phase 0 v0.37.2): each activity row must have exactly one A (including A/R)
+    raci_issues: list[dict] = []
+    raci_ids: list[str] = []
+    for blk in (page.get("blocks") or []):
+        if isinstance(blk, dict) and str(blk.get("block") or "") == "ui.raci_matrix":
+            from presentation_ui_v037_blocks import validate_raci_accountability
+            b_warns = validate_raci_accountability(blk.get("roles") or [], blk.get("tasks") or [])
+            if b_warns:
+                raci_issues.extend(b_warns)
+                raci_ids.append(str(blk.get("id") or page["id"]))
+    if not raci_issues:
+        # Also inspect compiled canvas_svg payloads if built directly via layout/scene
+        def _scan_raci_svg(items):
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                if it.get("type") == "canvas_svg":
+                    raw_svg = str(it.get("svg") or "")
+                    m_cnt = re.search(r'data-raci-warnings="(\d+)"', raw_svg)
+                    if m_cnt and int(m_cnt.group(1)) > 0:
+                        m_codes = re.search(r'data-raci-warning-codes="([^"]*)"', raw_svg)
+                        raci_issues.append({
+                            "object_id": it.get("id"),
+                            "count": int(m_cnt.group(1)),
+                            "codes": (m_codes.group(1).split(",") if m_codes and m_codes.group(1) else []),
+                        })
+                        raci_ids.append(str(it.get("id") or page["id"]))
+                if it.get("type") == "group":
+                    _scan_raci_svg(it.get("children") or [])
+        _scan_raci_svg(scene.get("elements", []))
+    if raci_issues:
+        result["observations"]["raci_accountability_warnings"] = raci_issues
+        warn("raci_accountability_violation", raci_ids or [page["id"]],
+             f"{len(raci_issues)} RACI row(s) violate single Accountable (A) ownership.",
+             "Ensure every RACI activity row assigns exactly one Accountable owner (A or A/R); split shared activities or clarify final sign-off.")
     result.update(status="review_required" if result["warnings"] else "observed", review_required=bool(result["warnings"]))
     return result

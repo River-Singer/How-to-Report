@@ -9,6 +9,8 @@ Batch 1 adds 4 native-editable SVG->PPTX UI blocks (expanding curated catalog 63
 from __future__ import annotations
 
 import math
+from pathlib import Path
+import sys
 from xml.sax.saxutils import escape as _xml_escape
 
 import presentation_route_ir as route_ir
@@ -20,6 +22,71 @@ from presentation_ui_styles import (
     render_tangent_arrowhead_svg,
 )
 from report_ppt import TemplateInputError
+
+
+def _resolve_wrap_text():
+    """Load runtime/ppt-engine/scripts/text_measure.wrap_text safely when available."""
+    try:
+        from text_measure import wrap_text
+        return wrap_text
+    except ImportError:
+        eng = Path(__file__).resolve().parents[1] / "runtime" / "ppt-engine" / "scripts"
+        if eng.is_dir():
+            s_eng = str(eng)
+            if s_eng not in sys.path:
+                sys.path.insert(0, s_eng)
+            try:
+                from text_measure import wrap_text
+                return wrap_text
+            except ImportError:
+                return None
+    return None
+
+
+def _wrap_lines(
+    text: str,
+    max_w: float,
+    size: float,
+    bold: bool = False,
+    *,
+    family: str = FONT,
+    max_lines: int | None = None,
+) -> list[str]:
+    """Measure and wrap text using genuine text_measure.wrap_text() with CJK orphan/quote protection."""
+    s = str(text or "").strip()
+    if not s:
+        return []
+    wrap_fn = _resolve_wrap_text()
+    if wrap_fn is not None:
+        wrapped_out = wrap_fn(
+            s,
+            max_width=max(24.0, float(max_w)),
+            size=float(size),
+            family=family,
+            weight="bold" if bold else "normal",
+        )
+        lines = list(wrapped_out[0]) if isinstance(wrapped_out, tuple) else list(wrapped_out)
+    else:
+        # Deterministic character-width fallback when engine is absent
+        lines = []
+        cur = ""
+        for ch in s:
+            cand = cur + ch
+            if cur and text_width(cand, size, bold) > max_w:
+                lines.append(cur)
+                cur = ch
+            else:
+                cur = cand
+        if cur:
+            lines.append(cur)
+    lines = [ln for ln in lines if ln != ""]
+    if not lines:
+        return [s]
+    if max_lines is not None and len(lines) > max_lines:
+        kept = lines[: max(1, max_lines)]
+        kept[-1] = _fit("".join(lines[max(1, max_lines) - 1 :]), max_w, size, bold)
+        return kept
+    return lines
 
 
 def _esc(text) -> str:
@@ -119,7 +186,105 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
     els.append(f'<text x="{left_x:.1f}" y="30" font-family="{p["font"]}" font-size="14" font-weight="700" fill="{p["muted"]}">{_esc(_fit(ctx_title, left_w, 14, True))}</text>')
     els.append(f'<text x="{right_x:.1f}" y="30" font-family="{p["font"]}" font-size="14" font-weight="700" fill="{p["accent"]}">{_esc(_fit(act_title, right_w, 14, True))}</text>')
 
-    # Organic S-curve region divider
+    # Measure left context cards & right focal action cards using genuine wrap_text() BEFORE sizing canvas/cards
+    left_inner_w = left_w - 32.0
+    right_inner_w = right_w - 40.0
+    gap_l = 14.0
+    gap_r = 14.0
+    n_l = len(ctx_cards)
+    n_r = len(act_cards)
+
+    focal_indices = [
+        i for i, c in enumerate(ctx_cards)
+        if isinstance(c, dict) and (c.get("focal") or str(c.get("tone", "")).lower() in {"risk", "danger", "bottleneck"})
+    ]
+    focal_left_idx = focal_indices[0] if focal_indices else (n_l - 1)
+
+    # Measure wrapped lines for every left card
+    left_layouts: list[dict] = []
+    for i, card in enumerate(ctx_cards):
+        is_f = (i == focal_left_idx)
+        tag = str(card.get("tag") or card.get("kicker") or "").strip()
+        headline = str(card.get("headline") or card.get("title") or "").strip()
+        detail = str(card.get("detail") or card.get("subtitle") or "").strip()
+        hsize = 19.0 if (n_l <= 2 and is_f) else 16.5
+        tag_lines = _wrap_lines(tag, left_inner_w, 13.0, True, family=p["font"], max_lines=2) if tag else []
+        head_lines = _wrap_lines(headline, left_inner_w, hsize, True, family=p["font"], max_lines=2) if headline else []
+        det_lines = _wrap_lines(detail, left_inner_w, 13.0, False, family=p["font"], max_lines=3) if detail else []
+        h_need = (
+            26.0
+            + len(tag_lines) * 18.0 + (6.0 if tag_lines else 0.0)
+            + len(head_lines) * (hsize * 1.24) + (6.0 if head_lines and det_lines else 0.0)
+            + len(det_lines) * 18.0
+        )
+        left_layouts.append({
+            "card": card, "is_f": is_f, "hsize": hsize,
+            "tag_lines": tag_lines, "head_lines": head_lines, "det_lines": det_lines,
+            "demand": max(86.0 if is_f else 74.0, h_need),
+        })
+
+    # Measure wrapped lines for every right card (title + all multi-line bullets, zero single-line truncation)
+    right_layouts: list[dict] = []
+    for i, card in enumerate(act_cards):
+        is_primary = (i == 0)
+        tsize = 15.0 if is_primary else 13.5
+        bsize = 13.0
+        title = str(card.get("title") or card.get("headline") or "").strip()
+        raw_bullets = list(card.get("bullets") or ([] if not card.get("detail") else [card["detail"]]))[:4]
+        title_lines = _wrap_lines(title, right_inner_w, tsize, True, family=p["font"], max_lines=2) if title else []
+        wrapped_bullets: list[list[str]] = []
+        for b in raw_bullets:
+            btxt = f"· {b}" if len(raw_bullets) > 1 and not str(b).startswith(("·", "•", "-")) else str(b)
+            wrapped_bullets.append(_wrap_lines(btxt, right_inner_w, bsize, False, family=p["font"], max_lines=3))
+        total_b_lines = sum(len(bl) for bl in wrapped_bullets)
+        t_lh = round(tsize * 1.32, 1)
+        b_lh = 18.5
+        b_gap = 5.0
+        top_chrome = 38.0 if (is_primary and style_v == "dark_header_body") else 24.0
+        h_need = (
+            top_chrome
+            + len(title_lines) * t_lh
+            + (8.0 if title_lines and wrapped_bullets else 0.0)
+            + total_b_lines * b_lh
+            + max(0, len(wrapped_bullets) - 1) * b_gap
+            + 18.0
+        )
+        right_layouts.append({
+            "card": card, "is_primary": is_primary, "tsize": tsize, "bsize": bsize,
+            "t_lh": t_lh, "b_lh": b_lh, "b_gap": b_gap,
+            "title_lines": title_lines, "wrapped_bullets": wrapped_bullets,
+            "demand": max(76.0, h_need),
+        })
+
+    # Expand canvas H gracefully up to max_h if wrapped content needs slightly more room (never truncate!)
+    req_left = sum(x["demand"] for x in left_layouts) + gap_l * max(0, n_l - 1)
+    req_right = sum(x["demand"] for x in right_layouts) + gap_r * max(0, n_r - 1)
+    max_h_cap = max(430.0, float(spec.get("_max_height") or 460.0))
+    needed_canvas_h = top_y + max(req_left, req_right) + 28.0
+    if needed_canvas_h > H:
+        H = min(max_h_cap, round(needed_canvas_h, 1))
+        avail_h = H - top_y - 26.0
+        els[0] = f'<rect x="0" y="0" width="{W:.1f}" height="{H:.1f}" fill="#FFFFFF"/>'
+
+    def _allocate_heights(demands: list[float], total_avail: float, gap: float) -> list[float]:
+        n = len(demands)
+        if n == 1:
+            return [round(total_avail, 1)]
+        usable = max(60.0 * n, total_avail - gap * (n - 1))
+        sum_d = sum(demands) or 1.0
+        if sum_d <= usable:
+            # Distribute surplus proportionally while preserving demand floor
+            surplus = usable - sum_d
+            raw = [d + surplus * (d / sum_d) for d in demands]
+        else:
+            # Proportionally compress while keeping relative content weights intact
+            scale = usable / sum_d
+            raw = [d * scale for d in demands]
+        out = [round(v, 1) for v in raw]
+        out[-1] = round(usable - sum(out[:-1]), 1)
+        return out
+
+    # Organic S-curve region divider (drawn with final H)
     div_pts = [
         (div_x, 14.0),
         (div_x - 52.0, round(H * 0.33, 1)),
@@ -132,29 +297,20 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
         els.append(f'<text x="{div_x:.1f}" y="{H - 6:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(_fit(div_lbl, 190, 13))}</text>')
 
     # Left context cards
-    gap_l = 16.0
-    n_l = len(ctx_cards)
-    focal_indices = [
-        i for i, c in enumerate(ctx_cards)
-        if isinstance(c, dict) and (c.get("focal") or str(c.get("tone", "")).lower() in {"risk", "danger", "bottleneck"})
+    left_demands = [
+        x["demand"] * (1.15 if (n_l == 2 and x["is_f"]) else 1.0)
+        for x in left_layouts
     ]
-    focal_left_idx = focal_indices[0] if focal_indices else (n_l - 1)
-    # Give focal pain card slightly more height when 2 cards exist
-    if n_l == 2:
-        h_other = round((avail_h - gap_l) * 0.43, 1)
-        h_focal = round(avail_h - gap_l - h_other, 1)
-        left_heights = [h_focal if i == focal_left_idx else h_other for i in range(2)]
-    else:
-        each = round((avail_h - gap_l * (n_l - 1)) / n_l, 1)
-        left_heights = [each] * n_l
+    left_heights = _allocate_heights(left_demands, avail_h, gap_l)
 
     cy = top_y
     left_centers: list[float] = []
     src_anchor = (left_x + left_w, top_y + avail_h * 0.7)
     guide_color = p["risk"]
-    for i, card in enumerate(ctx_cards):
+    for i, lay in enumerate(left_layouts):
+        card = lay["card"]
         ch = left_heights[i]
-        is_f = (i == focal_left_idx)
+        is_f = lay["is_f"]
         tone = str(card.get("tone") or ("risk" if is_f else "neutral"))
         col, soft = _tone_colors(tone, p)
         mid_y_i = round(cy + ch * 0.5, 1)
@@ -165,19 +321,30 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
             src_anchor = (left_x + left_w, round(cy + ch * 0.52, 1))
         else:
             els.append(f'<rect x="{left_x:.1f}" y="{cy:.1f}" width="{left_w:.1f}" height="{ch:.1f}" rx="8" fill="{p["surface"]}" stroke="{p["border"]}" stroke-width="1.2"/>')
-        tag = str(card.get("tag") or card.get("kicker") or "").strip()
-        headline = str(card.get("headline") or card.get("title") or "").strip()
-        detail = str(card.get("detail") or card.get("subtitle") or "").strip()
-        ty = cy + 28.0
-        if tag:
-            els.append(f'<text x="{left_x + 16:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{guide_color if is_f else p["muted"]}">{_esc(_fit(tag, left_w - 32, 13, True))}</text>')
-            ty += 34.0
-        else:
-            ty += 8.0
-        hsize = 21.0 if ch >= 115 else 17.0
-        els.append(f'<text x="{left_x + 16:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="{hsize:.0f}" font-weight="700" fill="{guide_color if is_f else p["ink"]}">{_esc(_fit(headline, left_w - 32, hsize, True))}</text>')
-        if detail:
-            els.append(f'<text x="{left_x + 16:.1f}" y="{min(cy + ch - 14.0, ty + 28.0):.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(_fit(detail, left_w - 32, 13))}</text>')
+        hsize = lay["hsize"]
+        tag_lines, head_lines, det_lines = lay["tag_lines"], lay["head_lines"], lay["det_lines"]
+        h_lh = round(hsize * 1.22, 1)
+        d_lh = 17.5
+        t_lh_l = 17.5
+        content_h = (
+            len(tag_lines) * t_lh_l + (5.0 if tag_lines and head_lines else 0.0)
+            + len(head_lines) * h_lh + (5.0 if head_lines and det_lines else 0.0)
+            + len(det_lines) * d_lh
+        )
+        ty = cy + max(18.0, (ch - content_h) * 0.5) + 12.0
+        for tl in tag_lines:
+            els.append(f'<text x="{left_x + 16:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{guide_color if is_f else p["muted"]}">{_esc(tl)}</text>')
+            ty += t_lh_l
+        if tag_lines and head_lines:
+            ty += 5.0
+        for hl in head_lines:
+            els.append(f'<text x="{left_x + 16:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="{hsize:.1f}" font-weight="700" fill="{guide_color if is_f else p["ink"]}">{_esc(hl)}</text>')
+            ty += h_lh
+        if head_lines and det_lines:
+            ty += 4.0
+        for dl in det_lines:
+            els.append(f'<text x="{left_x + 16:.1f}" y="{min(cy + ch - 8.0, ty):.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(dl)}</text>')
+            ty += d_lh
         cy += ch + gap_l
 
     # Source anchor mode: "converge" collects ALL left cards via a right-side bracket; "focal" originates from single focal card;
@@ -206,34 +373,18 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
         els.append(f'<circle cx="{bx:.1f}" cy="{conv_y:.1f}" r="4.0" fill="{guide_color}"/>')
         src_anchor = (bx, conv_y)
 
-    # Right focal action cards: content-proportional vertical height weighting so sparse cards never leave dead void
-    gap_r = 16.0
-    n_r = len(act_cards)
-    if n_r == 1:
-        right_heights = [avail_h]
-    else:
-        avail_cards_h = avail_h - gap_r * (n_r - 1)
-        demands: list[float] = []
-        for idx_r, card in enumerate(act_cards):
-            bullets = card.get("bullets") or ([] if not card.get("detail") else [card["detail"]])
-            n_b = max(1, len(bullets[:4]))
-            # Estimate pixel vertical height needed by title + bullets + balanced inner padding
-            base_pad = 54.0 if idx_r == 0 else 44.0
-            line_h = 28.0 if idx_r == 0 else 24.0
-            demands.append(max(76.0, base_pad + n_b * line_h))
-        total_dem = sum(demands) or 1.0
-        min_h = 76.0
-        raw_h = [max(min_h, avail_cards_h * (d / total_dem)) for d in demands]
-        # Normalize cleanly so sum(right_heights) == avail_cards_h exactly
-        scale_h = avail_cards_h / sum(raw_h)
-        right_heights = [round(h * scale_h, 1) for h in raw_h]
-        right_heights[-1] = round(avail_cards_h - sum(right_heights[:-1]), 1)
+    # Right focal action cards: true wrap_text()-measured vertical height weighting & multi-line zero-truncation layout
+    right_heights = _allocate_heights([x["demand"] for x in right_layouts], avail_h, gap_r)
 
     ry = top_y
     dst_anchor = (right_x, round(top_y + right_heights[0] * 0.5, 1))
-    for i, card in enumerate(act_cards):
+    for i, lay in enumerate(right_layouts):
         ch = right_heights[i]
-        is_primary = (i == 0)
+        is_primary = lay["is_primary"]
+        tsize, bsize = lay["tsize"], lay["bsize"]
+        t_lh, b_lh, b_gap = lay["t_lh"], lay["b_lh"], lay["b_gap"]
+        title_lines = lay["title_lines"]
+        wrapped_bullets = lay["wrapped_bullets"]
         if is_primary:
             els.extend(render_styled_card_svg(
                 right_x, ry, right_w, ch,
@@ -243,25 +394,47 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
             dst_anchor = (right_x, round(ry + ch * 0.50, 1))
         else:
             els.append(f'<rect x="{right_x:.1f}" y="{ry:.1f}" width="{right_w:.1f}" height="{ch:.1f}" rx="8" fill="{p["surface"]}" stroke="{p["border"]}" stroke-width="1.2"/>')
-        title = str(card.get("title") or card.get("headline") or "").strip()
-        bullets = list(card.get("bullets") or ([] if not card.get("detail") else [card["detail"]]))[:4]
         hdr_ink = "#FFFFFF" if (is_primary and style_v == "dark_header_body") else (p["accent"] if is_primary else p["ink"])
-        # Vertically center content block inside card for balanced top/bottom padding
-        step = min(30.0, max(22.0, (ch - 58.0) / max(1, len(bullets))))
-        title_gap = 30.0 if is_primary else 26.0
-        block_h = title_gap + max(0, len(bullets) - 1) * step + 14.0
+        total_b_lines = sum(len(bl) for bl in wrapped_bullets)
+        # Fit line heights gracefully inside ch if card was compressed slightly
+        avail_text_h = ch - (42.0 if (is_primary and style_v == "dark_header_body") else 24.0)
+        raw_text_h = (
+            len(title_lines) * t_lh
+            + (8.0 if title_lines and wrapped_bullets else 0.0)
+            + total_b_lines * b_lh
+            + max(0, len(wrapped_bullets) - 1) * b_gap
+        )
+        eff_b_lh = b_lh
+        eff_b_gap = b_gap
+        if raw_text_h > avail_text_h and total_b_lines > 0:
+            shrink = max(0.84, avail_text_h / max(1.0, raw_text_h))
+            eff_b_lh = max(15.5, round(b_lh * shrink, 1))
+            eff_b_gap = max(2.0, round(b_gap * shrink, 1))
+            raw_text_h = (
+                len(title_lines) * t_lh
+                + (6.0 if title_lines and wrapped_bullets else 0.0)
+                + total_b_lines * eff_b_lh
+                + max(0, len(wrapped_bullets) - 1) * eff_b_gap
+            )
         if is_primary and style_v == "dark_header_body":
-            title_y = ry + 20.0
-            by = title_y + 32.0
+            ty = ry + 20.0
+            for tl in title_lines[:1]:
+                els.append(f'<text x="{right_x + 20:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="{tsize:.1f}" font-weight="700" fill="{hdr_ink}">{_esc(tl)}</text>')
+            by = ry + 50.0
         else:
-            top_pad = max(24.0, (ch - block_h) * 0.5 + 10.0)
-            title_y = ry + top_pad
-            by = title_y + title_gap
-        els.append(f'<text x="{right_x + 20:.1f}" y="{title_y:.1f}" font-family="{p["font"]}" font-size="{15 if is_primary else 13.5:.1f}" font-weight="700" fill="{hdr_ink}">{_esc(_fit(title, right_w - 40, 15 if is_primary else 13.5, True))}</text>')
-        for b in bullets:
-            btxt = f"· {b}" if len(bullets) > 1 and not str(b).startswith(("·", "•", "-")) else str(b)
-            els.append(f'<text x="{right_x + 20:.1f}" y="{by:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["ink"] if is_primary else p["muted"]}">{_esc(_fit(btxt, right_w - 40, 13))}</text>')
-            by += step
+            top_pad = max(16.0, (ch - raw_text_h) * 0.5)
+            ty = ry + top_pad + tsize * 0.85
+            for tl in title_lines:
+                els.append(f'<text x="{right_x + 20:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="{tsize:.1f}" font-weight="700" fill="{hdr_ink}">{_esc(tl)}</text>')
+                ty += t_lh
+            by = ty + (4.0 if title_lines else 0.0)
+        body_ink = p["ink"] if is_primary else p["muted"]
+        for bl in wrapped_bullets:
+            for li, ln in enumerate(bl):
+                lx = right_x + 20.0 + (10.0 if (li > 0 and bl[0].startswith(("· ", "• ", "- "))) else 0.0)
+                els.append(f'<text x="{lx:.1f}" y="{min(ry + ch - 8.0, by):.1f}" font-family="{p["font"]}" font-size="{bsize:.0f}" fill="{body_ink}">{_esc(ln)}</text>')
+                by += eff_b_lh
+            by += eff_b_gap
         ry += ch + gap_r
 
     # Exact de Casteljau trimmed attention-guide Bezier curve from left edge -> right edge

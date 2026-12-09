@@ -91,6 +91,49 @@ def _arrow(x: float, y: float, direction: str, color: str, size: float = 6.5) ->
 # 1. ui.raci_matrix (RACI 权责分工矩阵)
 # ============================================================================
 
+def _is_accountable_raci_token(token: str) -> bool:
+    t = str(token or "").strip().upper().replace(" ", "")
+    return t in {"A", "A/R", "R/A", "A+R", "R+A", "AR", "RA"}
+
+
+def validate_raci_accountability(roles: list, tasks: list) -> list[dict]:
+    """Validate RACI Accountability uniqueness: every activity row should have exactly one A (including A/R)."""
+    warnings: list[dict] = []
+    if not isinstance(roles, list) or not isinstance(tasks, list):
+        return warnings
+    for ri, row in enumerate(tasks):
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("name") or f"row-{ri + 1}").strip()
+        vals = row.get("assignments") or []
+        if not isinstance(vals, list):
+            continue
+        acc_roles = [
+            str(roles[ci]) if ci < len(roles) else f"col-{ci + 1}"
+            for ci, code in enumerate(vals)
+            if _is_accountable_raci_token(code)
+        ]
+        if len(acc_roles) == 0:
+            warnings.append({
+                "row_index": ri,
+                "task": name,
+                "code": "raci_missing_accountable",
+                "accountable_count": 0,
+                "roles": [],
+                "message": f"RACI row {ri + 1} ({name}) has 0 Accountable (A) assignments; every activity requires exactly one A.",
+            })
+        elif len(acc_roles) > 1:
+            warnings.append({
+                "row_index": ri,
+                "task": name,
+                "code": "raci_multiple_accountable",
+                "accountable_count": len(acc_roles),
+                "roles": acc_roles,
+                "message": f"RACI row {ri + 1} ({name}) has {len(acc_roles)} Accountable (A) assignments ({', '.join(acc_roles)}); RACI requires a single Accountable owner.",
+            })
+    return warnings
+
+
 def raci_matrix_svg(spec: dict, colors: dict, *, where: str = "raci_matrix") -> tuple[str, float, float]:
     roles = spec.get("roles")
     tasks = spec.get("tasks")
@@ -98,6 +141,9 @@ def raci_matrix_svg(spec: dict, colors: dict, *, where: str = "raci_matrix") -> 
         raise TemplateInputError(f"{where}: roles requires 2..6 role columns")
     if not isinstance(tasks, list) or not 2 <= len(tasks) <= 8:
         raise TemplateInputError(f"{where}: tasks requires 2..8 task rows")
+    raci_warnings = validate_raci_accountability(roles, tasks)
+    if bool(spec.get("strict_raci")) and raci_warnings:
+        raise TemplateInputError(f"{where}: {raci_warnings[0]['message']}")
     p = _pal(colors)
     tstyle = str(spec.get("table_style") or spec.get("style_variant") or "bottom_rule_white").strip().lower()
     W = float(spec.get("canvas_width", 1120))
@@ -222,7 +268,13 @@ def raci_matrix_svg(spec: dict, colors: dict, *, where: str = "raci_matrix") -> 
             els.append(f'<text x="{lx + 27:.1f}" y="{ly + 4.5:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{desc}</text>')
         lx += lx_step
 
-    return _svg_wrap(W, H, els)
+    svg, out_w, out_h = _svg_wrap(W, H, els)
+    codes = ",".join(sorted({w["code"] for w in raci_warnings}))
+    attrs = f' data-raci-warnings="{len(raci_warnings)}"'
+    if codes:
+        attrs += f' data-raci-warning-codes="{_esc(codes)}"'
+    svg = svg.replace("<svg ", f"<svg{attrs} ", 1)
+    return svg, out_w, out_h
 
 
 # ============================================================================

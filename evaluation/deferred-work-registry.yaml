@@ -79,25 +79,38 @@ items:
     rollback_anchor: "保持 report_calculate.py 与 schedule_core.py 现有独立入口"
 
   - id: "route-ir-native-connector"
-    title: "Route IR v0.1 与 PowerPoint 原生多段可编辑折线箭头"
+    title: "Route IR v0.1 顶层 SceneRenderer 原生多段可编辑连接器 (<p:cxnSp>)"
     track: "B_engine"
     iteration: "Iteration-2"
     maturity: "PRODUCTION"
     can_start_now: true
     capability_release: "PLE-Routing-v1"
+    scope_boundary: "仅限顶层 SceneRenderer.connector() 导出的原生 OOXML <p:cxnSp>；积木内 canvas_svg 避障折线归入下方 EXPERIMENTAL 项"
     unlock_conditions:
       - "[DONE v0.37.0] SceneRenderer.connector 与 OOXML 导出原生可编辑多段折线、端口法线短桩与解析切线曲线箭头"
       - "[DONE v0.37.0] 20 个合成障碍布线固件 + 55 真实 PMo BPMN (1,287 边) 100% 通过且原直线连接器零回归"
-      - "[PARTIAL] SVG 积木内部 A* 折线已导出原生 custGeom 矢量，尚未下沉为自动吸附节点的 <a:cxnSp> 动态连接符"
     rollback_anchor: "保留 presentation_topology.py 原有直线连接器模式"
 
+  - id: "route-ir-svg-dynamic-snap-connectors"
+    title: "积木内部 SVG 折线升级为 PowerPoint 动态吸附连接符 (<a:stCxn>/<a:endCxn>)"
+    track: "B_engine"
+    iteration: "Iteration-2"
+    maturity: "EXPERIMENTAL"
+    can_start_now: true
+    capability_release: "PLE-Routing-v1"
+    unlock_conditions:
+      - "积木内部 A* 折线当前为原生可编辑 custGeom 矢量，不具备 PowerPoint 节点拖拽自动跟随吸附"
+      - "须在 Windows PowerPoint COM 实机拖动绑定节点并验证连接符重连不断开"
+    rollback_anchor: "保留 custGeom 原生可编辑多段矢量折线"
+
   - id: "astar-orthogonal-routing"
-    title: "方向感知 A* 正交避障布线"
+    title: "方向感知 A* 正交避障布线（确定性栅格求解器）"
     track: "B_engine"
     iteration: "Iteration-2"
     maturity: "PRODUCTION"
     can_start_now: true
     capability_release: "PLE-Routing-v1"
+    scope_boundary: "确定性栅格避障路径计算内核；PMo 55 模型测试基于确定性节点网格，不含 PowerPoint 动态拖拽吸附验收"
     unlock_conditions:
       - "[DONE v0.37.0] PMo 55 个真实工业 BPMN 模型 1,287/1,287 边 0 穿障（1.79s），已接入 ui.bpmn_gateway_flow"
       - "[DONE v0.37.0] 严格区分 ROUTED / INFEASIBLE / SEARCH_INCOMPLETE 且强制端口法线垂直进出"
@@ -246,7 +259,7 @@ items:
     capability_release: "HTR-Evolution-v1"
     unlock_conditions:
       - "真实人工标注池 >2,000 且基础模型完成概率校准"
-      - "负实验证明采样效率优于随机/分层采样"
+      - "对照实验必须统计显著优于分层随机采样（解决此前 120 预算负实验：主动学习 49.35% < 随机采样 51.57%）"
     rollback_anchor: "保持分层随机抽样与失败案例优先回流"
 
   - id: "visual-pack-plugin-contract"
