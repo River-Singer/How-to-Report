@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://how-to-report.local/schemas/sandbox-export.v1.schema.json",
+  "title": "HTR Sandbox Training Export Packet (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "export_id",
+    "target_module",
+    "target_maturity",
+    "created_utc",
+    "sandbox_env",
+    "datasets_used",
+    "htr_domain_evidence",
+    "metrics",
+    "artifact_kind",
+    "payload",
+    "payload_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": "htr.sandbox-export.v1" },
+    "export_id": { "type": "string", "minLength": 2 },
+    "target_module": {
+      "type": "string",
+      "enum": [
+        "M04_preference_weights",
+        "M05_dawid_skene_dro",
+        "M12_ewc_drift",
+        "M11_voi_policy",
+        "M09_M10_cec_guard",
+        "PLE_M06_visual_field_priors",
+        "PLE_M07_active_learning",
+        "VISUAL_PACK_eval"
+      ]
+    },
+    "target_maturity": { "type": "string", "enum": ["RESEARCH", "EXPERIMENTAL", "PRODUCTION"] },
+    "created_utc": { "type": "string", "minLength": 8 },
+    "sandbox_env": { "type": "object" },
+    "datasets_used": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["dataset_id", "tier", "sample_count", "split_grouped_by_source"],
+        "properties": {
+          "dataset_id": { "type": "string", "minLength": 1 },
+          "tier": { "type": "string", "enum": ["direct_available", "proxy_only", "htr_self_built"] },
+          "sample_count": { "type": "integer", "minimum": 1 },
+          "split_grouped_by_source": { "type": "boolean" }
+        }
+      }
+    },
+    "htr_domain_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "independent_preference_pairs",
+        "independent_reviewers",
+        "individual_annotator_ids_preserved",
+        "target_task_labeled_pool",
+        "grouped_holdout_verified"
+      ],
+      "properties": {
+        "independent_preference_pairs": { "type": "integer", "minimum": 0 },
+        "independent_reviewers": { "type": "integer", "minimum": 0 },
+        "individual_annotator_ids_preserved": { "type": "boolean" },
+        "target_task_labeled_pool": { "type": "integer", "minimum": 0 },
+        "grouped_holdout_verified": { "type": "boolean" },
+        "real_behavioral_trajectories": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "metrics": { "type": "object" },
+    "artifact_kind": {
+      "type": "string",
+      "enum": [
+        "visual_policy_shadow_weights",
+        "dawid_skene_posteriors",
+        "visual_field_target_priors",
+        "defect_detector_thresholds",
+        "drift_monitor_baseline",
+        "benchmark_report_only"
+      ]
+    },
+    "payload": { "type": "object" },
+    "payload_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

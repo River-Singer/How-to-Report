@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://how-to-report.local/schemas/preference-record.v1.schema.json",
+  "title": "HTR Two-Stage Blind Preference Annotation Record (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "case_id",
+    "source_group",
+    "reviewer_id",
+    "reviewer_domain",
+    "candidate_left",
+    "candidate_right",
+    "left_right_randomized",
+    "blind",
+    "hard_gate",
+    "preference",
+    "timestamp",
+    "model_versions"
+  ],
+  "properties": {
+    "schema_version": { "const": "htr.preference-record.v1" },
+    "case_id": { "type": "string", "minLength": 2 },
+    "source_group": { "type": "string", "minLength": 1 },
+    "reviewer_id": { "type": "string", "pattern": "^R-[A-Za-z0-9_-]+$" },
+    "reviewer_domain": { "type": "string", "minLength": 2 },
+    "candidate_left": { "type": "string", "minLength": 1 },
+    "candidate_right": { "type": "string", "minLength": 1 },
+    "left_right_randomized": { "const": true },
+    "blind": { "const": true },
+    "hard_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["factual_integrity", "obligation_complete", "argument_sound", "visual_validity", "task_fit"],
+      "properties": {
+        "factual_integrity": { "type": "boolean" },
+        "obligation_complete": { "type": "boolean" },
+        "argument_sound": { "type": "boolean" },
+        "visual_validity": { "type": "boolean" },
+        "task_fit": { "type": "boolean" }
+      }
+    },
+    "preference": { "type": "string", "enum": ["A_better", "B_better", "tie", "both_unacceptable"] },
+    "sub_preferences": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "info_organization": { "type": "string", "enum": ["A_better", "B_better", "tie"] },
+        "visual_expression": { "type": "string", "enum": ["A_better", "B_better", "tie"] },
+        "reading_efficiency": { "type": "string", "enum": ["A_better", "B_better", "tie"] },
+        "decision_support": { "type": "string", "enum": ["A_better", "B_better", "tie"] }
+      }
+    },
+    "preference_strength": { "type": ["string", "null"], "enum": ["strong", "moderate", "slight", null] },
+    "reason": { "type": "string" },
+    "timestamp": { "type": "string", "minLength": 8 },
+    "model_versions": { "type": "array", "items": { "type": "string" } }
+  }
+}

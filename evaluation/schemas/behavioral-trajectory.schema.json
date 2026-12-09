@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://how-to-report.local/schemas/behavioral-trajectory.v1.schema.json",
+  "title": "HTR Multi-Round Behavioral & Feedback Trajectory (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "trajectory_id",
+    "scenario_ref",
+    "user_context_ref",
+    "model_version",
+    "policy_version",
+    "rounds",
+    "final_outcome"
+  ],
+  "properties": {
+    "schema_version": { "const": "htr.behavioral-trajectory.v1" },
+    "trajectory_id": { "type": "string", "minLength": 2 },
+    "scenario_ref": { "type": "string", "minLength": 1 },
+    "user_context_ref": { "type": "string", "minLength": 1 },
+    "model_version": { "type": "string", "minLength": 1 },
+    "policy_version": { "type": "string", "minLength": 1 },
+    "rounds": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "round_index",
+          "trigger_reason",
+          "author_sha256_before",
+          "author_sha256_after",
+          "resolved_target_issue",
+          "introduced_new_p0_p1",
+          "mutated_facts_or_obligations",
+          "stop_reason"
+        ],
+        "properties": {
+          "round_index": { "type": "integer", "minimum": 0 },
+          "trigger_reason": { "type": "string", "minLength": 1 },
+          "author_sha256_before": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "author_sha256_after": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "measure_trace_sha256": { "type": ["string", "null"] },
+          "audit_results_sha256": { "type": ["string", "null"] },
+          "resolved_target_issue": { "type": "boolean" },
+          "introduced_new_p0_p1": { "type": "boolean" },
+          "mutated_facts_or_obligations": { "type": "boolean" },
+          "bd_query_cost": { "type": ["number", "null"] },
+          "decision_flipped": { "type": ["boolean", "null"] },
+          "stop_reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "final_outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["human_accepted", "human_edit_summary", "change_cause", "timestamp"],
+      "properties": {
+        "human_accepted": { "type": ["boolean", "null"] },
+        "human_edit_summary": { "type": "string" },
+        "explicit_feedback": { "type": ["string", "null"] },
+        "change_cause": {
+          "type": "string",
+          "enum": ["audience_pref_shift", "business_goal_shift", "template_change", "model_error", "factual_update", "none"]
+        },
+        "timestamp": { "type": "string", "minLength": 8 }
+      }
+    }
+  }
+}
