@@ -40,6 +40,9 @@ SKIP_KEYS = frozenset({
     "column", "left_ratio", "boxed", "muted", "bold", "col_weights", "note_tone", "verbatim_artifact",
     "merge_approvers", "code", "start_stage", "end_stage", "baseline", "layout",
     "comparison_group_id", "series_consistency", "requires_2d_role_lookup", "scenario", "favorable_direction",
+    "table_style", "card_style", "flow_style", "chart_style", "style_variant", "design",
+    "highlight_categories", "lane", "polarity", "loop_type", "deck_skin_lock",
+    "preserved_terms", "confidentiality_level",
 })
 PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "justify",
                             "design_brief", "background", "page_role", "section", "verbatim_artifact",
@@ -57,6 +60,11 @@ VISUAL_TOPOLOGY_BLOCKS = frozenset({
     "as_is_to_be", "decision_ask", "ft_chart", "custom_svg",
     "budget_bridge", "hub_spoke", "input_platform_output", "template_design",
     "annotated_figure",
+    # v0.37.0 visual archetypes (18 new native editable diagram blocks)
+    "raci_matrix", "swot_grid", "risk_heatmap", "maturity_ladder", "okr_cascade",
+    "service_blueprint", "vsm_flow", "kanban_board", "option_cards", "pros_cons_balance",
+    "organic_split_focus", "milestone_wave", "issue_tree", "bpmn_gateway_flow",
+    "causal_loop", "executive_dashboard", "governance_escalation", "data_lineage_flow",
 })
 VERBATIM_ARTIFACT_BLOCKS = frozenset({"form_template"})
 NON_CONTENT_INTENTS = frozenset({"cover", "toc", "chapter", "section", "ending", "closing", "divider", "demo"})
@@ -291,6 +299,8 @@ def _is_visual_node(node) -> str | None:
         clean = b.removeprefix("ui.")
         if clean == "ft_chart" and isinstance(node.get("asset"), str):
             return f"ui.ft_chart:{node['asset']}"
+        if clean == "template_design" and isinstance(node.get("design"), str):
+            return f"ui.template_design:{node['design']}"
         if clean in VISUAL_TOPOLOGY_BLOCKS:
             return f"ui.{clean}"
     el = node.get("element")

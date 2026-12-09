@@ -123,6 +123,33 @@ class V037Batch3Tests(unittest.TestCase):
         self.assertIn("不得默认要求画曲线", bd_handoff)
         self.assertIn("Qualitätssicherung", i18n_doc)
 
+    def test_04_copy_budget_tracks_all_diagram_blocks_and_template_designs(self):
+        from presentation_copy_budget import SKIP_KEYS, VISUAL_TOPOLOGY_BLOCKS, copy_budget
+
+        # Every DIAGRAM_BLOCKS member MUST be recognized by copy_budget as a visual block
+        missing = set(DIAGRAM_BLOCKS) - set(VISUAL_TOPOLOGY_BLOCKS)
+        self.assertEqual(missing, set(), f"Missing from VISUAL_TOPOLOGY_BLOCKS: {missing}")
+        for k in ("table_style", "card_style", "flow_style", "chart_style", "design"):
+            self.assertIn(k, SKIP_KEYS)
+        cb = copy_budget({
+            "pages": [
+                {"id": "p1", "kind": "layout", "intent": "summary", "blocks": [
+                    {"id": "b1", "block": "organic_split_focus", "card_style": "top_accent_white", "context_cards": [{"headline": "甲"}], "action_cards": [{"title": "乙"}]},
+                ]},
+                {"id": "p2", "kind": "layout", "intent": "comparison", "blocks": [
+                    {"id": "b2", "block": "template_design", "design": "design.split/chart-left-insight-right", "content": {"headline": "丙"}},
+                ]},
+                {"id": "p3", "kind": "layout", "intent": "process", "blocks": [
+                    {"id": "b3", "block": "template_design", "design": "design.timeline/roadmap-banded", "content": {"risk_strip": "丁"}},
+                ]},
+            ],
+        })
+        self.assertEqual(cb["pages"][0]["primary_visual"], "ui.organic_split_focus")
+        self.assertEqual(cb["pages"][1]["primary_visual"], "ui.template_design:design.split/chart-left-insight-right")
+        self.assertEqual(cb["pages"][2]["primary_visual"], "ui.template_design:design.timeline/roadmap-banded")
+        self.assertEqual(cb["visual_flagged_pages"], [])
+        self.assertEqual(cb["deck_visual_flags"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

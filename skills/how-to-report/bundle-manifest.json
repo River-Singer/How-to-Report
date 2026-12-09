@@ -738,7 +738,7 @@
     "scripts/presentation_composition.py": "40e75a7f78e8934b01c7130550f3e57c6e317ecf72b11ec16f20926791f7c5a4",
     "scripts/presentation_content_diagnostics.py": "b8dc8278ca0592106350226e1011f534a5afe5dfc4f7b494d01ce949dfdbf634",
     "scripts/presentation_controller.py": "f1ef01eed1424d236ccf1b947f66f4035459cd5dbc4f428105e15af106de462b",
-    "scripts/presentation_copy_budget.py": "38bcaa02e7440d1776a3b9f49c3901a3f20556d4f755f99bfd99e8b6f89dcd4b",
+    "scripts/presentation_copy_budget.py": "dd8d0ba490150b6e502ac4b906f33644898356f33a6e98579ba189fa084eb86a",
     "scripts/presentation_cycle_arrows.py": "aeb8beaf912e51948f96113ddd5790433687e1bb9d549297d2bc23ffd2c034ff",
     "scripts/presentation_data_links.py": "900a0cc1c4954f9562d147acedcd515af05d0c69beb48247ccade120dc093769",
     "scripts/presentation_delivery.py": "c7e243dd36c6065241567d6059803f65a15b481cc382c4d792f5ecf5d600ac3e",
