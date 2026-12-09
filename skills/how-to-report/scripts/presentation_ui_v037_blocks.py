@@ -704,6 +704,8 @@ def pros_cons_balance_svg(spec: dict, colors: dict, *, where: str = "pros_cons_b
     return _svg_wrap(W, H, els)
 
 
+from presentation_ui_v037_batch import V037_BATCH_GENERATORS
+
 V037_ARCHETYPE_GENERATORS = {
     "raci_matrix": raci_matrix_svg,
     "swot_grid": swot_grid_svg,
@@ -715,4 +717,5 @@ V037_ARCHETYPE_GENERATORS = {
     "kanban_board": kanban_board_svg,
     "option_cards": option_cards_svg,
     "pros_cons_balance": pros_cons_balance_svg,
+    **V037_BATCH_GENERATORS,
 }

@@ -580,6 +580,54 @@ ROUTING_RULES: list[dict] = [
         "visual_encoding": "对称双栏把支持理由与风险阻力同时摊平，底条给出拍板结论。",
         "anti_pattern": "3 套以上多方案比选改用 ui.option_cards。",
     },
+    {
+        "target": "ui.organic_split_focus", "kind": "ui_block", "family": "argument_governance",
+        "label": "有机 S 曲线双区聚焦图（左症结 + S 曲线分隔 + 贝塞尔视线牵引直指唯一动作）",
+        "keywords": {
+            "视线牵引": 13, "注意力牵引": 12, "有机曲线": 12, "曲线分隔": 12, "s曲线分隔": 13,
+            "唯一破局": 10, "核心破局": 9, "瓶颈直指": 11, "organic split": 13, "attention guide": 12,
+        },
+        "data_shapes": ("problem_to_action", "focus_split"),
+        "variants": "左 1..3 现状/症结卡 + S 曲线分隔 + 精确解析切线贝塞尔弧直指右区主动作卡，支持 7 种卡片皮肤。",
+        "visual_encoding": "打破传统多栏均等视觉，用一条曲线强牵引听众视线落到唯一决策动作。",
+        "anti_pattern": "多方案平权对比改用 ui.option_cards 或 ui.dimension_compare。",
+    },
+    {
+        "target": "ui.milestone_wave", "kind": "ui_block", "family": "schedule_plan",
+        "label": "波浪形里程碑 / S-Curve 演进图（光滑贝塞尔波浪或 S 型增长曲线）",
+        "keywords": {
+            "波浪里程碑": 13, "演进曲线": 12, "s曲线": 12, "s-curve": 13, "增长曲线里程碑": 12,
+            "爬坡曲线": 11, "成熟度曲线": 11, "阶段演进波浪": 12, "milestone wave": 13, "拐点演进": 10,
+        },
+        "data_shapes": ("milestone_wave", "s_curve"),
+        "variants": "3..6 里程碑；支持 wave 交替波浪与 s_curve 爬坡增长双变体 + 精确切线终箭与 7 种卡片皮肤。",
+        "visual_encoding": "曲线斜率与上下错位卡片直观传递“筑基 → 拐点 → 扩张 → 稳态”势能。",
+        "anti_pattern": "需严格日历比例或任务依赖时改用 ui.interval_timeline 或 ui.gantt_roadmap。",
+    },
+    {
+        "target": "ui.issue_tree", "kind": "ui_block", "family": "hierarchy_structure",
+        "label": "麦肯锡 MECE 横向议题树（核心矛盾 → 2–4 一级拆解 → 右对齐证据/动作）",
+        "keywords": {
+            "议题树": 13, "mece": 12, "mece拆解": 13, "逻辑拆解树": 12, "问题树": 12,
+            "假设树": 12, "驱动因子拆解": 11, "issue tree": 13, "归因拆解树": 11,
+        },
+        "data_shapes": ("issue_tree", "mece_decomposition"),
+        "variants": "左核心议题 + 中 2..4 MECE 一级分支 + 右对齐子假设/证据/责任动作列，支持 7 种卡片皮肤。",
+        "visual_encoding": "左到右严格正交总线把顶层矛盾穷尽分解并直接落到最右端可执行动作。",
+        "anti_pattern": "自由发散脑暴用 ui.mind_map；严格二元是非决策门用 ui.decision_tree。",
+    },
+    {
+        "target": "ui.bpmn_gateway_flow", "kind": "ui_block", "family": "process_interaction",
+        "label": "带菱形网关与 A* 避障回退环的规范 BPMN 流程图",
+        "keywords": {
+            "bpmn": 13, "菱形网关": 13, "互斥网关": 13, "并行网关": 13, "回退环": 11,
+            "打回返工": 11, "驳回重审": 11, "条件分支流程": 10, "bpmn gateway": 13,
+        },
+        "data_shapes": ("bpmn", "gateway_flow"),
+        "variants": "Start/End 事件 + XOR(×)/AND(+) 菱形网关 + 实时 A* 避障正交布线与回退虚线环，支持 5 种流程皮肤。",
+        "visual_encoding": "用标准 BPMN 符号与零穿障 A* 回退环清晰表达条件分流与返工闭环。",
+        "anti_pattern": "简单线性步骤用 ui.step_sequence；超过 3 角色跨部门泳道用 ui.swimlane_flow。",
+    },
     # --- 7. Argument, Governance, Status, Cycle, Composition ---
     {
         "target": "ui.as_is_to_be", "kind": "ui_block", "family": "argument_governance",

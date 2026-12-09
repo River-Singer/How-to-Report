@@ -425,6 +425,9 @@ SKIN_FAMILY_BY_BLOCK: dict[str, str] = {
     "bridge_gap": "card",
     "fork_paths": "card",
     "org_chart": "card",
+    "organic_split_focus": "card",
+    "milestone_wave": "card",
+    "issue_tree": "card",
     # Flow family (5 flow_style variants)
     "step_sequence": "flow",
     "process_flow": "flow",
@@ -437,6 +440,7 @@ SKIN_FAMILY_BY_BLOCK: dict[str, str] = {
     "vsm_flow": "flow",
     "sequence_diagram": "flow",
     "cycle_loop": "flow",
+    "bpmn_gateway_flow": "flow",
 }
 
 SKIN_PARAM_BY_FAMILY: dict[str, str] = {

@@ -9,7 +9,7 @@
     "3": "explicit task justification and readability review required; not blanket ban"
   },
   "counts": {
-    "ui_block": 63,
+    "ui_block": 67,
     "page_template": 19,
     "ft_chart": 68
   },
@@ -3762,6 +3762,114 @@
         0.83,
         0.89,
         0.05
+      ]
+    },
+    {
+      "id": "ui.organic_split_focus",
+      "asset_type": "ui_block",
+      "relations": [
+        "focus_attention",
+        "organic_divider",
+        "problem_to_action"
+      ],
+      "task": "focus_single_action",
+      "tier": 1,
+      "when": "左盘面/唯一症结经有机 S 曲线分隔与解析切线贝塞尔弧直指右区唯一破局动作（全稿限 1-2 页）",
+      "avoid": "禁止用于多方案平权比选、精细核对台账或纯装饰画曲线",
+      "alternatives": [
+        "as_is_to_be",
+        "bridge_gap",
+        "option_cards"
+      ],
+      "change": "v0.37 Batch 1 曲线叙事积木，内置 de Casteljau 截断解析切线箭头",
+      "family": "argument_governance",
+      "capability_phi": [
+        0.94,
+        0.93,
+        0.66,
+        0.9,
+        0.08
+      ]
+    },
+    {
+      "id": "ui.milestone_wave",
+      "asset_type": "ui_block",
+      "relations": [
+        "milestone_wave",
+        "s_curve",
+        "evolution"
+      ],
+      "task": "trace_evolution_inflection",
+      "tier": 1,
+      "when": "3-6 阶段战略演进波浪或 S-Curve 增长爬坡拐点展示（全稿限 1-2 页曲线页）",
+      "avoid": "需精确日历比例或任务前后置依赖时禁曲线，改用 interval_timeline / gantt_roadmap",
+      "alternatives": [
+        "interval_timeline",
+        "gantt_roadmap",
+        "maturity_ladder"
+      ],
+      "change": "v0.37 Batch 1 新增 wave 与 s_curve 双变体及精确切线终箭",
+      "family": "schedule_plan",
+      "capability_phi": [
+        0.91,
+        0.9,
+        0.64,
+        0.88,
+        0.09
+      ]
+    },
+    {
+      "id": "ui.issue_tree",
+      "asset_type": "ui_block",
+      "relations": [
+        "mece",
+        "decomposition",
+        "root_cause"
+      ],
+      "task": "decompose_mece_issue",
+      "tier": 1,
+      "when": "麦肯锡式主要矛盾 -> 2-4 个 MECE 一级分支 -> 最右对齐证据/行动列",
+      "avoid": "自由发散脑暴改用 mind_map；二元是非门改用 decision_tree",
+      "alternatives": [
+        "tree_diagram",
+        "fishbone_cause",
+        "okr_cascade"
+      ],
+      "change": "v0.37 Batch 1 严格三列正交总线议题树，承接 BD 主要矛盾拆解",
+      "family": "hierarchy_structure",
+      "capability_phi": [
+        0.95,
+        0.91,
+        0.85,
+        0.87,
+        0.05
+      ]
+    },
+    {
+      "id": "ui.bpmn_gateway_flow",
+      "asset_type": "ui_block",
+      "relations": [
+        "bpmn",
+        "condition",
+        "feedback_loop"
+      ],
+      "task": "trace_gateway_loop",
+      "tier": 1,
+      "when": "含 XOR/AND 菱形网关、跨轨升级支路与打回返工闭环的规范业务流程",
+      "avoid": "无网关简单线性步骤用 step_sequence；3+ 角色协同矩阵用 swimlane_flow",
+      "alternatives": [
+        "process_flow",
+        "swimlane_flow",
+        "triage_flow"
+      ],
+      "change": "v0.37 Batch 1 内置实时 route_grid_orthogonal A* 避障正交布线与回退虚线环",
+      "family": "process_interaction",
+      "capability_phi": [
+        0.93,
+        0.88,
+        0.82,
+        0.85,
+        0.06
       ]
     }
   ]

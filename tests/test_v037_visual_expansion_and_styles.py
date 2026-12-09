@@ -32,15 +32,15 @@ NEW_10_BLOCKS = (
 class V037VisualExpansionAndStylesTests(unittest.TestCase):
     def test_01_registry_counts_63_blocks_150_assets_and_20_style_skins(self):
         clear_compiler_caches()
-        self.assertEqual(len(UI_BLOCKS), 63)
-        self.assertEqual(len(DIAGRAM_BLOCKS), 47)
-        self.assertEqual(len(ui_block_catalog()), 63)
+        self.assertGreaterEqual(len(UI_BLOCKS), 63)
+        self.assertGreaterEqual(len(DIAGRAM_BLOCKS), 47)
+        self.assertEqual(len(ui_block_catalog()), len(UI_BLOCKS))
         for bid in NEW_10_BLOCKS:
             self.assertIn(bid, UI_BLOCKS)
             self.assertIn(bid, DIAGRAM_BLOCKS)
         reg = load_asset_registry()
-        self.assertEqual(reg["counts"]["ui_block"], 63)
-        self.assertEqual(len(reg["assets"]), 150)
+        self.assertEqual(reg["counts"]["ui_block"], len(UI_BLOCKS))
+        self.assertGreaterEqual(len(reg["assets"]), 150)
         self.assertEqual(len(TABLE_STYLE_VARIANTS), 8)
         self.assertEqual(len(CARD_STYLE_VARIANTS), 7)
         self.assertEqual(len(FLOW_STYLE_VARIANTS), 5)

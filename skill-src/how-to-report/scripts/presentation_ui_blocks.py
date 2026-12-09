@@ -1581,6 +1581,38 @@ UI_BLOCKS = {
         "compiler": _diagram_block("pros_cons_balance"),
         "example": {"id": "pcbal", "block": "pros_cons_balance", "style_variant": "bottom_rule_white", "pros": ["普通员工 1,000 点月封顶立即遏制无序占池", "四类分级清晰，常规审批下沉至部门与治理组"], "cons": ["临时包与永久提额缺乏统一入口（ITSM vs 飞书待定）", "永久提额缺乏定期复核回收机制，存在长期占池隐患"], "verdict": "建议立即启用分级限额，同步拍板统一审批入口并补齐季末复核周期"},
     },
+    "organic_split_focus": {
+        "group": "diagram", "label": "有机 S 曲线双区聚焦图（左盘面症结 + S 曲线分隔 + 贝塞尔视线牵引直指唯一破局动作）",
+        "purpose": "以有机 S 曲线区隔“全局盘面/瓶颈源头”与“唯一破局动作”，用解析切线贝塞尔弧将听众视线强牵引至核心决策落点",
+        "relations": ["focus-attention", "organic-divider", "problem-to-action", "curve-narrative"],
+        "required": ["context_cards", "action_cards"], "optional": ["context_title", "action_title", "divider_label", "bridge_label", "style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("organic_split_focus"),
+        "example": {"id": "osf", "block": "organic_split_focus", "context_title": "全局背景锚点（现状盘面）", "action_title": "核心破局动作（视线落点）", "divider_label": "有机 S 曲线区域分隔", "bridge_label": "视线牵引直指", "context_cards": [{"tag": "常规功能 · 整体受控", "headline": "5 / 6 项按期推进"}, {"tag": "唯一主要矛盾 · 瓶颈源头", "headline": "高算力超额 3.2×", "detail": "无月封顶挤占企业池 68% 额度", "tone": "risk", "focal": True}], "action_cards": [{"title": "动作 1：实施 1,000 点/人/月硬封顶 + 四类分级分流", "bullets": ["临时包（3K/5K/10K）当月有效次月自动回收", "视线牵引聚焦唯一高优动作，避免多栏分散焦点"]}, {"title": "配套保障：统一飞书审批入口 + 季末复核回收周期", "detail": "预计两周内压降无序消耗 45% 以上"}]},
+    },
+    "milestone_wave": {
+        "group": "activity", "label": "波浪形里程碑 / S-Curve 演进图（光滑贝塞尔波浪或 S 曲线 + 上下错位里程碑卡）",
+        "purpose": "用光滑波浪或 S-Curve 增长曲线承载 3–6 个演进阶段与里程碑，直观传达爬坡拐点与阶段节奏",
+        "relations": ["milestone-wave", "s-curve", "evolution", "roadmap"],
+        "required": ["milestones"], "optional": ["variant", "summary", "style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("milestone_wave"),
+        "example": {"id": "msw", "block": "milestone_wave", "variant": "wave", "summary": "Q2 拐点后进入规模化复制，Q4 实现单点成本下降 38%", "milestones": [{"phase": "Q1 筑基", "title": "限额规则上线", "metric": "覆盖 100% 账号"}, {"phase": "Q2 拐点", "title": "飞书审批贯通", "metric": "审批耗时 -60%", "highlight": True}, {"phase": "Q3 扩张", "title": "部门池自治", "metric": "自驱回收率 85%"}, {"phase": "Q4 稳态", "title": "算力精细化经营", "metric": "ROI 达标 2.4×"}]},
+    },
+    "issue_tree": {
+        "group": "diagram", "label": "麦肯锡 MECE 横向议题树（核心主要矛盾 → 2–4 一级拆解 → 右对齐证据/破局动作）",
+        "purpose": "严格按 MECE 原则把顶层主要矛盾横向拆解为 2–4 个互斥穷尽分支，并在最右列对齐展示子假设、证据缺口或责任动作",
+        "relations": ["mece", "issue-tree", "decomposition", "root-cause"],
+        "required": ["root", "branches"], "optional": ["root_col_title", "branch_col_title", "right_col_title", "style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("issue_tree"),
+        "example": {"id": "itree", "block": "issue_tree", "root": {"title": "企业池额度过快耗尽", "subtitle": "单月消耗达基线 3.2×"}, "branches": [{"title": "需求侧 · 无封顶占池", "subtitle": "主矛盾（占 68%）", "highlight": True, "leaves": [{"text": "普通员工高算力缺少月度封顶", "metric": "立即设 1K 上限", "tone": "risk"}, {"text": "临时活动额度未自动回收", "metric": "次月自动清零", "tone": "accent"}]}, {"title": "流程侧 · 入口分裂", "subtitle": "次矛盾（占 22%）", "leaves": [{"text": "ITSM 与飞书审批双轨并存", "metric": "待拍板唯一入口", "tone": "warn"}]}, {"title": "供给侧 · 扩容滞后", "subtitle": "兜底边界（占 10%）", "leaves": [{"text": "企业池触顶需三方联合采购", "metric": "IT+财+采共审"}]}]},
+    },
+    "bpmn_gateway_flow": {
+        "group": "activity", "label": "带菱形网关与 A* 避障回退环的规范 BPMN 流程图（Start/End + XOR/AND 网关 + 回退虚线）",
+        "purpose": "以标准 BPMN 符号与实时 A* 避障正交连线呈现带条件网关、跨泳道例外与打回返工闭环的规范业务流程",
+        "relations": ["bpmn", "gateway", "process-loop", "routing"],
+        "required": ["nodes", "edges"], "optional": ["lane_labels", "flow_style", "style_variant", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("bpmn_gateway_flow"),
+        "example": {"id": "bpmn1", "block": "bpmn_gateway_flow", "nodes": [{"id": "s", "kind": "start", "label": "发起申请"}, {"id": "t1", "kind": "task", "label": "自助核验用量", "owner": "申请人"}, {"id": "g1", "kind": "gateway_xor", "label": "材料齐备?"}, {"id": "t2", "kind": "task", "label": "治理组审批", "owner": "AI治理组", "highlight": True}, {"id": "t3", "kind": "task", "label": "三方扩容共审", "owner": "IT+财+采", "lane": 1}, {"id": "e", "kind": "end", "label": "配置生效"}], "edges": [{"from": "s", "to": "t1"}, {"from": "t1", "to": "g1"}, {"from": "g1", "to": "t2", "label": "A/B/C 类"}, {"from": "g1", "to": "t3", "label": "D 类扩容"}, {"from": "t2", "to": "t1", "label": "退回补证", "style": "return"}, {"from": "t2", "to": "e"}, {"from": "t3", "to": "e"}]},
+    },
 }
 
 DIAGRAM_BLOCKS = frozenset({
@@ -1594,6 +1626,7 @@ DIAGRAM_BLOCKS = frozenset({
     "form_template", "triage_flow", "state_transition", "small_multiples",
     "raci_matrix", "swot_grid", "risk_heatmap", "maturity_ladder", "okr_cascade",
     "service_blueprint", "vsm_flow", "kanban_board", "option_cards", "pros_cons_balance",
+    "organic_split_focus", "milestone_wave", "issue_tree", "bpmn_gateway_flow",
 })
 
 # Explicit elastic capacity & variant knobs exposed directly in `discover` so AI never truncates dimensions.
@@ -1649,6 +1682,10 @@ ELASTIC_VARIANTS = {
     "kanban_board": "2..5 状态列 + WIP 上限徽章 + 每列 1..5 张任务卡，支持 7 种卡片皮肤",
     "option_cards": "2..4 候选方案/档位精选卡 + 大号核心数 + 勾选/叉号特性 + 推荐高亮，支持 7 种卡片皮肤",
     "pros_cons_balance": "左正向收益 + 右成本风险双栏天平 + 底部决策建议条，支持 7 种卡片皮肤",
+    "organic_split_focus": "左 1..3 现状/瓶颈卡 + 有机 S 曲线区域分隔 + de Casteljau 精确切线贝塞尔视线牵引弧直指右 1..3 破局动作卡，支持 7 种卡片皮肤",
+    "milestone_wave": "3..6 里程碑；支持 variant='wave'（光滑交替波浪）与 's_curve'（S 型增长爬坡曲线）+ 精确切线终箭与 7 种卡片皮肤",
+    "issue_tree": "1 核心议题根卡 + 2..4 个 MECE 一级分支 + 每支 1..3 条右对齐证据/行动叶节点，支持 7 种卡片皮肤与正交总线连接",
+    "bpmn_gateway_flow": "3..8 BPMN 节点（start/task/gateway_xor/gateway_and/end，支持 1–2 轨）+ 2..14 连线，内置实时 A* 避障正交布线与回退虚线环，支持 5 种流程皮肤",
     "evidence_table": "原生可编辑 PowerPoint 表格，支持 8 种正交 table_style（default / full_grid_white 黑色四周描边+白底 / bottom_rule_white 黑色底部描边+白底 / booktabs_academic 三线表 / header_solid_grid / header_tinted_zebra / borderless_clean / highlight_col）",
     "budget_bridge": "2..30 步瀑布桥（含 stacked segments 堆叠构成 + brackets 括弧 + comparisons 净差额）+ layout_mode='side'|'stack'",
     "hub_spoke": "1 中心核 + 2..6 辐射能力卡（自适应列数）+ 语义 icon",
@@ -2096,6 +2133,34 @@ BLOCK_SEMANTICS = {
         "when_not_to_use": ["3 套以上多方案并列比选改用 ui.option_cards"],
         "pair_with": ["ui.decision_ask", "ui.option_cards"],
         "focus_cue": "左绿右红克制点缀符号，底条给出唯一收口结论",
+    },
+    "organic_split_focus": {
+        "logic_relation": "全局盘面/唯一症结 → 非线性视线牵引 → 唯一破局动作（有机 S 曲线双区聚焦）",
+        "when_to_use": ["需要打破刻板多栏卡片、用视觉动线将高层注意力从唯一症结直引至唯一核心破局动作的汇报页"],
+        "when_not_to_use": ["多方案平权对比改用 ui.option_cards 或 ui.dimension_compare"],
+        "pair_with": ["ui.kpi_strip", "ui.decision_ask"],
+        "focus_cue": "左区仅症结卡标红、中间 S 曲线柔和分隔、红色贝塞尔牵引弧直指右区主动作卡",
+    },
+    "milestone_wave": {
+        "logic_relation": "阶段演进波浪 / S-Curve 爬坡拐点与里程碑节奏",
+        "when_to_use": ["战略三阶段/四阶段演进、技术成熟度 S 曲线、年度里程碑爬坡汇报"],
+        "when_not_to_use": ["需要严格按日历天数比例排期或展示前置依赖时改用 ui.interval_timeline 或 ui.gantt_roadmap"],
+        "pair_with": ["ui.kpi_strip", "ui.okr_cascade"],
+        "focus_cue": "光滑曲线承载演进势能，仅高亮唯一关键拐点阶段（highlight=true）",
+    },
+    "issue_tree": {
+        "logic_relation": "MECE 横向议题拆解树（主要矛盾 → 互斥穷尽分支 → 右对齐证据/动作列）",
+        "when_to_use": ["麦肯锡式根因拆解、BD 主要矛盾与子假设展开、成本/收入驱动因子分解"],
+        "when_not_to_use": ["发散型头脑风暴用 ui.mind_map；严格二元是非决策门用 ui.decision_tree"],
+        "pair_with": ["ui.evidence_table", "ui.decision_ask"],
+        "focus_cue": "仅高亮主矛盾分支（highlight=true），其余分支保持中性灰白以凸显主次",
+    },
+    "bpmn_gateway_flow": {
+        "logic_relation": "规范 BPMN 流程（起止事件 + XOR/AND 菱形网关 + A* 避障回退环）",
+        "when_to_use": ["含明确条件分支网关、跨轨升级支路与打回返工闭环的审批或业务流程"],
+        "when_not_to_use": ["无网关的简单线性步骤用 ui.step_sequence；超过 3 个角色协同泳道用 ui.swimlane_flow"],
+        "pair_with": ["ui.triage_flow", "ui.raci_matrix"],
+        "focus_cue": "主流程中性黑框、关键审批卡亮主色、打回返工环用红色避障虚线标明",
     },
 }
 
