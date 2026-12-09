@@ -352,7 +352,8 @@ def parser():
     route.add_argument("--used", default="", help="Comma-separated list of visual blocks already used on earlier slides to prevent template monotony")
     route.add_argument("--top-k", type=int, default=4)
     route.add_argument("--features-json", default="", help="Optional JSON string or path providing Kleene 3-valued semantic features for VSC hard gates")
-    route.add_argument("--audience-json", default="", help="Optional audience preset name, JSON string, or path for audience_profile modulation")
+    route.add_argument("--audience-json", default="", help="Optional legacy audience preset name, JSON string, or path for audience_profile prior")
+    route.add_argument("--audience-context-json", default="", help="Optional Audience Context v1 JSON string or path (natural language + task constraints, no personality_score)")
     route.add_argument("--bd-context-json", default="", help="Optional JSON string or path providing upstream BD context vector")
     route.add_argument("--comparison-group", default="", help="Optional comparison_group_id for cross-slide isomorphic series consistency exemption")
     route.add_argument("--prev-comparison-group", default="", help="Previous slide's comparison_group_id for cross-slide consistency check")
@@ -1154,6 +1155,7 @@ def execute(args):
             top_k=args.top_k,
             features=_parse_opt_json(getattr(args, "features_json", "")),
             audience_profile=_parse_opt_json(getattr(args, "audience_json", ""), allow_plain_str=True),
+            audience_context=_parse_opt_json(getattr(args, "audience_context_json", "")),
             bd_context=_parse_opt_json(getattr(args, "bd_context_json", "")),
             comparison_group_id=getattr(args, "comparison_group", "") or None,
             prev_comparison_group=getattr(args, "prev_comparison_group", "") or None,

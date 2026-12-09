@@ -413,6 +413,175 @@ def normalize_audience_profile(
     }
 
 
+VALID_OBSERVATION_EPISTEMIC = frozenset({"observed", "reported", "inferred", "unknown"})
+
+
+def normalize_audience_context(
+    audience_context: dict[str, Any] | None,
+    *,
+    legacy_audience_profile: str | dict[str, Any] | None = None,
+    scoring_model: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Normalize Audience Context v1 (natural-language + task-situated, zero personality_score).
+
+    Preserves full natural language, filters observable historical behaviors by current task
+    context, formalizes ONLY measurable quantitative constraints (time budget, explicit hard
+    obligations), and keeps optional legacy 6D audience_profile strictly as a secondary prior.
+    """
+    legacy_info = normalize_audience_profile(legacy_audience_profile, scoring_model=scoring_model)
+    if audience_context is None:
+        return {
+            "schema_version": "htr.audience-context.v1",
+            "active": False,
+            "raw_description": "",
+            "current_task": {"objective": "", "time_budget_seconds": None},
+            "active_observations": [],
+            "inactive_observations_count": 0,
+            "active_preferences": [],
+            "mandatory_obligations": [],
+            "unknowns": [],
+            "conflicts": [],
+            "formalized_constraints": {},
+            "task_context_vector": [0.0, 0.0, 0.0],
+            "combined_vector": list(legacy_info["vector"]),
+            "legacy_prior": legacy_info,
+        }
+
+    if not isinstance(audience_context, dict):
+        raise ValueError("audience_context must be a JSON object")
+    if "personality_score" in audience_context or "personality_scores" in audience_context:
+        raise ValueError(
+            "audience_context forbids personality_score; express traits as raw_description, "
+            "sourced observations, current_task, active_preferences, and mandatory_obligations"
+        )
+
+    raw_desc = str(audience_context.get("raw_description") or "").strip()
+    raw_task = audience_context.get("current_task") if isinstance(audience_context.get("current_task"), dict) else {}
+    objective = str(raw_task.get("objective") or "").strip()
+    domain = str(raw_task.get("domain") or "").strip()
+    sensitivity = str(raw_task.get("sensitivity_level") or "").strip().lower()
+    raw_tb = raw_task.get("time_budget_seconds")
+    time_budget_sec: int | None = None
+    if raw_tb is not None:
+        if type(raw_tb) is bool or not isinstance(raw_tb, (int, float)) or not math.isfinite(raw_tb) or raw_tb <= 0:
+            raise ValueError("current_task.time_budget_seconds must be a positive number")
+        time_budget_sec = int(round(raw_tb))
+
+    # Match observations whose applicable_context aligns with current task objective/domain/sensitivity
+    task_tokens = {
+        tok.casefold()
+        for tok in (objective, domain, sensitivity)
+        if tok
+    }
+    raw_obs = audience_context.get("observations") or []
+    if not isinstance(raw_obs, list):
+        raise ValueError("audience_context.observations must be a list")
+
+    active_obs: list[dict[str, Any]] = []
+    inactive_count = 0
+    for idx, obs in enumerate(raw_obs):
+        if not isinstance(obs, dict):
+            raise ValueError(f"audience_context.observations[{idx}] must be an object")
+        beh = str(obs.get("behavior") or "").strip()
+        if not beh:
+            raise ValueError(f"audience_context.observations[{idx}].behavior must be non-empty")
+        ep = str(obs.get("epistemic_status") or "observed").strip().lower()
+        if ep not in VALID_OBSERVATION_EPISTEMIC:
+            raise ValueError(f"audience_context.observations[{idx}].epistemic_status invalid: {ep!r}")
+        app_ctx = obs.get("applicable_context")
+        if isinstance(app_ctx, str):
+            ctx_list = [c.strip().casefold() for c in app_ctx.split(",") if c.strip()]
+        elif isinstance(app_ctx, list):
+            ctx_list = [str(c).strip().casefold() for c in app_ctx if str(c).strip()]
+        else:
+            ctx_list = []
+        is_general = not ctx_list or any(c in {"*", "all", "general"} for c in ctx_list)
+        matches_task = is_general or any(
+            (c in task_tokens) or any(c in t or t in c for t in task_tokens)
+            for c in ctx_list
+        )
+        entry = {
+            "behavior": beh,
+            "source_ref": str(obs.get("source_ref") or ""),
+            "epistemic_status": ep,
+            "applicable_context": ctx_list or ["general"],
+        }
+        if matches_task:
+            active_obs.append(entry)
+        else:
+            inactive_count += 1
+
+    active_prefs = [str(x).strip() for x in (audience_context.get("active_preferences") or []) if str(x).strip()]
+    obligations = [str(x).strip() for x in (audience_context.get("mandatory_obligations") or []) if str(x).strip()]
+    unknowns = [str(x).strip() for x in (audience_context.get("unknowns") or []) if str(x).strip()]
+    conflicts = [str(x).strip() for x in (audience_context.get("conflicts") or []) if str(x).strip()]
+
+    # Formalize ONLY observable, task-relevant measurable constraints (never personality scores)
+    formalized: dict[str, Any] = {}
+    task_vec = [0.0, 0.0, 0.0]  # [time_pressure, audit_precision, risk_governance]
+    if time_budget_sec is not None:
+        formalized["time_budget_seconds"] = time_budget_sec
+        if time_budget_sec <= 600:
+            task_vec[0] += 0.65
+        elif time_budget_sec <= 1200:
+            task_vec[0] += 0.25
+        elif time_budget_sec >= 2400:
+            task_vec[0] -= 0.20
+
+    signal_blob = " ".join(
+        [objective, domain, sensitivity]
+        + [o["behavior"] for o in active_obs]
+        + obligations
+    ).casefold()
+
+    if any(k in signal_blob for k in ("风险", "risk", "安全", "security", "合规", "compliance", "保密", "sensitive")):
+        formalized["risk_disclosure_required"] = True
+        task_vec[2] += 0.55
+    if any(k in signal_blob for k in ("审计", "audit", "财务", "finance", "投资回报", "roi", "预算", "budget", "口径", "精确", "对账")):
+        formalized["evidence_precision_required"] = True
+        task_vec[1] += 0.55
+    if any(k in signal_blob for k in ("原样", "verbatim", "表单", "form_template", "审批单")):
+        formalized["verbatim_carrier_required"] = True
+    if any(k in signal_blob for k in ("技术细节", "technical_detail", "架构安全", "控制措施")):
+        formalized["technical_detail_required"] = True
+        task_vec[1] += 0.25
+    if obligations:
+        formalized["mandatory_obligation_count"] = len(obligations)
+
+    # Combine with optional legacy prior if explicitly passed inside audience_context or parameter
+    inner_legacy = audience_context.get("legacy_audience_profile")
+    if inner_legacy is not None and legacy_audience_profile is None:
+        legacy_info = normalize_audience_profile(inner_legacy, scoring_model=scoring_model)
+
+    task_vec_clamped = [round(_clamp(v), 4) for v in task_vec]
+    combined = [
+        round(_clamp(task_vec_clamped[i] + 0.5 * float(legacy_info["vector"][i])), 4)
+        for i in range(3)
+    ]
+
+    return {
+        "schema_version": "htr.audience-context.v1",
+        "active": True,
+        "raw_description": raw_desc,
+        "current_task": {
+            "objective": objective,
+            "domain": domain or None,
+            "sensitivity_level": sensitivity or None,
+            "time_budget_seconds": time_budget_sec,
+        },
+        "active_observations": active_obs,
+        "inactive_observations_count": inactive_count,
+        "active_preferences": active_prefs,
+        "mandatory_obligations": obligations,
+        "unknowns": unknowns,
+        "conflicts": conflicts,
+        "formalized_constraints": formalized,
+        "task_context_vector": task_vec_clamped,
+        "combined_vector": combined,
+        "legacy_prior": legacy_info,
+    }
+
+
 def normalize_bd_context(bd_context: dict[str, Any] | None) -> dict[str, Any]:
     """Normalize optional BD upstream context into a safe [-1, 1]^3 additive context vector + metadata."""
     if not isinstance(bd_context, dict) or not bd_context:

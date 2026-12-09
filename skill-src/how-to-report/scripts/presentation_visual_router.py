@@ -1182,6 +1182,7 @@ def route_visual(
     top_k: int = 4,
     features: dict | None = None,
     audience_profile: str | dict | None = None,
+    audience_context: dict | None = None,
     bd_context: dict | None = None,
     comparison_group_id: str | None = None,
     prev_comparison_group: str | None = None,
@@ -1202,6 +1203,7 @@ def route_visual(
         evaluate_asset_gates,
         load_asset_registry,
         load_visual_policy,
+        normalize_audience_context,
         normalize_audience_profile,
         normalize_bd_context,
         resolve_asset_profile,
@@ -1220,15 +1222,21 @@ def route_visual(
     registry = load_asset_registry()
     scoring_model = policy.get("scoring_model") or {}
     aud_info = normalize_audience_profile(audience_profile, scoring_model=scoring_model)
+    aud_ctx_info = normalize_audience_context(
+        audience_context,
+        legacy_audience_profile=audience_profile,
+        scoring_model=scoring_model,
+    )
     bd_info = normalize_bd_context(bd_context)
 
     eff_group = (comparison_group_id or bd_info.get("comparison_group_id") or "").strip() or None
     prev_group = (prev_comparison_group or "").strip() or None
     series_exempt = bool(bd_info.get("series_consistency")) or bool(eff_group and prev_group and eff_group == prev_group)
 
-    # Combine clamped audience + BD context vectors into [-1, 1]^3
+    # Combine audience context (or legacy profile) + BD context vectors into [-1, 1]^3
+    aud_vec = aud_ctx_info["combined_vector"] if aud_ctx_info["active"] else aud_info["vector"]
     eff_ctx = [
-        max(-1.0, min(1.0, float(aud_info["vector"][i]) + float(bd_info["vector"][i])))
+        max(-1.0, min(1.0, float(aud_vec[i]) + float(bd_info["vector"][i])))
         for i in range(3)
     ]
     ctx_active = any(abs(v) > 1e-9 for v in eff_ctx)
@@ -1442,6 +1450,7 @@ def route_visual(
             "not_assessable_summary": not_assessable_summary[:8],
             "family_probabilities": nested_probs["family_probabilities"],
             "audience_profile": aud_info,
+            "audience_context": aud_ctx_info,
             "bd_context": bd_info,
             "effective_context_vector": [round(v, 4) for v in eff_ctx],
             "m05_dominance": m05_dom,
