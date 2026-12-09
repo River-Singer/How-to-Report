@@ -212,6 +212,10 @@ def _lexical_units(text: str) -> list[str]:
             # Korean breaks between space-separated words (eojeol), never
             # inside one; an eojeol wider than the line is reported oversized.
             end = word_end
+        elif ''.join(clusters[index:word_end]).lower().startswith(('http://', 'https://', 'ftp://')):
+            # Keep URL runs atomic here so _split_oversized_url_token() wraps them
+            # cleanly at '/', '?', '&', '=' without leaving 'https://' alone on line 1.
+            end = word_end
         elif _is_word_cluster(cluster):
             while end < len(clusters):
                 next_cluster = clusters[end]
@@ -275,7 +279,73 @@ def _preferred_break_after(text: str) -> bool:
 
 
 def _cjk_char_count(text: str) -> int:
-    return sum(1 for ch in text if '\u4e00' <= ch <= '\u9fff' or '\u3400' <= ch <= '\u4dbf')
+    return sum(
+        1 for ch in text
+        if '\u4e00' <= ch <= '\u9fff'
+        or '\u3400' <= ch <= '\u4dbf'
+        or '\u3040' <= ch <= '\u30ff'
+    )
+
+
+_URL_BREAK_CHARS = frozenset('/?&=-_.#')
+
+
+def _is_splittable_url_or_path(unit: str) -> bool:
+    s = unit.strip()
+    low = s.lower()
+    if low.startswith(('http://', 'https://', 'www.', 'ftp://')):
+        return True
+    return len(s) >= 18 and any(ch in s for ch in ('/', '?', '&', '='))
+
+
+def _split_oversized_url_token(unit: str, max_width: float, style: dict) -> list[tuple[str, float]]:
+    """Split an oversized URL or delimited path cleanly at URL breakpoints so it never overflows."""
+    s = unit.lstrip()
+    # Partition into breakpoint-terminated segments (keeping '/', '?', '&', '=', '-', '_', '.' with segment)
+    segs: list[str] = []
+    buf: list[str] = []
+    for ch in s:
+        buf.append(ch)
+        if ch in _URL_BREAK_CHARS:
+            segs.append(''.join(buf))
+            buf = []
+    if buf:
+        segs.append(''.join(buf))
+
+    out: list[tuple[str, float]] = []
+    cur = ''
+    cur_w = 0.0
+    for seg in segs:
+        cand = cur + seg
+        cand_w = measure_text(cand, **style)
+        if cur and cand_w > max_width:
+            out.append((cur, cur_w))
+            cur = ''
+            cur_w = 0.0
+            seg_w = measure_text(seg, **style)
+        else:
+            seg_w = cand_w
+        if not cur and seg_w > max_width:
+            # Single segment (e.g., long hash/UUID) exceeds max_width: character-level hard break
+            part = ''
+            part_w = 0.0
+            for ch in seg:
+                c2 = part + ch
+                w2 = measure_text(c2, **style)
+                if part and w2 > max_width:
+                    out.append((part, part_w))
+                    part = ch
+                    part_w = measure_text(ch, **style)
+                else:
+                    part = c2
+                    part_w = w2
+            cur, cur_w = part, part_w
+        else:
+            cur = cur + seg
+            cur_w = measure_text(cur, **style)
+    if cur:
+        out.append((cur, cur_w))
+    return out or [(s, measure_text(s, **style))]
 
 
 def _is_cjk_orphan_closing_unit(unit: str) -> bool:
@@ -342,6 +412,16 @@ def wrap_text(
         if end == start:
             unit = units[start].lstrip()
             unit_width = measure_text(unit, **style)
+            if unit_width > max_width and _is_splittable_url_or_path(unit):
+                pieces = _split_oversized_url_token(unit, max_width, style)
+                for p_txt, p_w in pieces:
+                    lines.append(p_txt)
+                    widths.append(p_w)
+                    spans.append((start, start + 1))
+                    if p_w > max_width + 1e-6:
+                        oversized.append((p_txt, p_w))
+                start += 1
+                continue
             lines.append(unit)
             widths.append(unit_width)
             spans.append((start, start + 1))

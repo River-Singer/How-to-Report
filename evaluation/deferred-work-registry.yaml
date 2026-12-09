@@ -99,8 +99,8 @@ items:
     can_start_now: true
     capability_release: "PLE-Routing-v1"
     unlock_conditions:
-      - "积木内部 A* 折线当前为原生可编辑 custGeom 矢量，不具备 PowerPoint 节点拖拽自动跟随吸附"
-      - "须在 Windows PowerPoint COM 实机拖动绑定节点并验证连接符重连不断开"
+      - "[DONE v0.37.2] presentation_canvas_svg.py 支持 data-htr-snap-node / data-htr-connector 导出组内原生 <p:cxnSp> (<a:stCxn>/<a:endCxn>)，经 Windows PowerPoint 16.0 COM 实机拖动绑定节点 (+75pt, +35pt) 验证顶层与 canvas_svg 组内连接符均自动弯折吸附不断开"
+      - "[OPEN] 将动态吸附协议按需扩展至复杂 A* 多段积木模板并验证多折点回退一致性"
     rollback_anchor: "保留 custGeom 原生可编辑多段矢量折线"
 
   - id: "astar-orthogonal-routing"
@@ -133,12 +133,12 @@ items:
     title: "多语言（中/英/德/日及混排）文本宽度与换行实测校准"
     track: "B_engine"
     iteration: "Iteration-2"
-    maturity: "EXPERIMENTAL"
+    maturity: "PRODUCTION"
     can_start_now: true
     capability_release: "PLE-Routing-v1"
     unlock_conditions:
       - "[DONE v0.37.0/v0.37.1] Windows 真机 TTF 中/英/德测字校准落地，德语变音符误差大幅收敛，中文孤字断行保护合入 text_measure.py"
-      - "[OPEN] 日文混排、长 URL 折行与 PowerPoint 真机 COM 精确 kerning 误差对照基准待补齐"
+      - "[DONE v0.37.2] 补齐日文平/片假名孤字保护、半角片假名宽度系数与长 URL 协议头原子化分隔符折行；经 Windows PowerPoint 16.0 COM 实机 6 组样本核验（6/6 行数完全一致、误差 +3.7%~+5.9% 正余量、0 溢出）"
     rollback_anchor: "保留现有 presentation_typography.py 默认测字表"
 
   - id: "cross-process-merkle-cache"

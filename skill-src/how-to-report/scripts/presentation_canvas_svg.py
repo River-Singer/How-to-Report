@@ -685,6 +685,24 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
     shape_counter = [0]
     text_counter = [0]
     text_warnings = []
+    # Phase 2.3 Route IR internal canvas_svg dynamic-snap connector bindings
+    snap_base = 700000 + (int(hashlib.sha256(f"{page_id}:{item['id']}".encode("utf-8")).hexdigest()[:4], 16) % 1000) * 100
+    snap_seq = [snap_base]
+    snap_shape_ids: dict[str, int] = {}
+    pending_snap_connectors: list[tuple[ET.Element, str | None, str | None, str | None, str | None]] = []
+
+    def _register_snap_node(raw_node: ET.Element, out_attrs: dict[str, str]) -> None:
+        sname = (raw_node.get("data-htr-snap-node") or "").strip()
+        if not sname:
+            return
+        sid = snap_shape_ids.get(sname)
+        if sid is None:
+            snap_seq[0] += 1
+            sid = snap_seq[0]
+            snap_shape_ids[sname] = sid
+        out_attrs["data-pptx-shape-id"] = str(sid)
+        out_attrs["data-pptx-shape-scope"] = "slide"
+        out_attrs["data-pptx-shape-name"] = sname
     # Track visual ink bounding box inside slot (ignoring full-canvas backgrounds & thin full-width dividers)
     ink = [float("inf"), float("inf"), float("-inf"), float("-inf")]
 
@@ -758,6 +776,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             if "rx" not in node.attrib and "ry" in node.attrib:
                 rx = ry
             attrs = {"id": cid}
+            _register_snap_node(node, attrs)
             _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens)
             if axis_aligned:
                 nx, ny, nw, nh = a * x + e, d * y + f, a * w, d * h
@@ -791,6 +810,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             if rx <= 0 or ry <= 0:
                 return
             attrs = {"id": cid}
+            _register_snap_node(node, attrs)
             _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens)
             if axis_aligned and abs(a - d) < 1e-5:
                 ncx, ncy, nrx, nry = a * cx + e, d * cy + f, a * rx, d * ry
@@ -815,7 +835,24 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             x2, y2 = helpers["transform_point"](m, _parse_number(node.get("x2"), 0.0), _parse_number(node.get("y2"), 0.0))
             attrs = {"id": cid, "x1": _fmt(x1), "y1": _fmt(y1), "x2": _fmt(x2), "y2": _fmt(y2)}
             _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, is_line=True)
-            ET.SubElement(group, f"{{{SVG_NS}}}line", attrs)
+            is_snap_conn = str(node.get("data-htr-connector") or "").strip().lower() in {"1", "true", "yes"}
+            if is_snap_conn:
+                prst = str(node.get("data-htr-prst") or "line").strip()
+                sx_c, sy_c = min(x1, x2), min(y1, y2)
+                sw_c, sh_c = abs(x2 - x1), abs(y2 - y1)
+                attrs["data-pptx-object"] = "connector"
+                attrs["data-pptx-prst"] = prst
+                attrs["data-pptx-frame"] = f"{_fmt(sx_c)} {_fmt(sy_c)} {_fmt(sw_c)} {_fmt(sh_c)}"
+                attrs["data-pptx-shape-scope"] = "slide"
+            line_el = ET.SubElement(group, f"{{{SVG_NS}}}line", attrs)
+            if is_snap_conn:
+                pending_snap_connectors.append((
+                    line_el,
+                    (node.get("data-htr-start-node") or "").strip() or None,
+                    (node.get("data-htr-start-site") or "").strip() or None,
+                    (node.get("data-htr-end-node") or "").strip() or None,
+                    (node.get("data-htr-end-site") or "").strip() or None,
+                ))
             record_ink(x1, y1, x2, y2, is_line=True)
             return
 
@@ -1036,6 +1073,19 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                             sub.text = run["text"]
 
     visit(root, fit_matrix, {}, 1.0, [], [])
+    resolved_snap_connectors = 0
+    for conn_el, st_node, st_site, en_node, en_site in pending_snap_connectors:
+        bound_any = False
+        if st_node and st_node in snap_shape_ids and st_site is not None:
+            conn_el.set("data-pptx-start-shape-id", str(snap_shape_ids[st_node]))
+            conn_el.set("data-pptx-start-site", st_site)
+            bound_any = True
+        if en_node and en_node in snap_shape_ids and en_site is not None:
+            conn_el.set("data-pptx-end-shape-id", str(snap_shape_ids[en_node]))
+            conn_el.set("data-pptx-end-site", en_site)
+            bound_any = True
+        if bound_any:
+            resolved_snap_connectors += 1
     if len(group) == 0:
         raise CanvasSvgError(f"{page_id}/{item['id']}: canvas_svg produced no drawable native shapes")
 
@@ -1053,6 +1103,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
         "shape_count": shape_counter[0],
         "text_count": text_counter[0],
         "icon_count": icon_count,
+        "dynamic_snap_connectors": resolved_snap_connectors,
         "text_box_warnings": text_warnings,
         "slot_frame": [round(fx, 1), round(fy, 1), round(fw, 1), round(fh, 1)],
     }

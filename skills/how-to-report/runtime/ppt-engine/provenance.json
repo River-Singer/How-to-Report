@@ -1057,11 +1057,11 @@
     },
     {
       "path": "scripts/text_measure.py",
-      "sha256": "a867a4fda045afefe1ede088d545a6efb858f225e4c5502fbd4b2e2d8c1adc3c",
+      "sha256": "5d389e0b482a94a233dd3aa927b929f80c668d3299faa806fb9c7b24fd749ca4",
       "source_path": "scripts/text_measure.py",
       "source_sha256": "6f1a7ca82ec16da8b6567c10108434d9435b5b714986ed5d391449ac9a58e519",
       "adapted": true,
-      "adaptation": "Protect CJK single-character orphans and prevent mid-quote line wraps in wrap_text/measurement helpers (v0.37.1)."
+      "adaptation": "Protect CJK/Japanese single-character orphans & short quotes, and wrap oversized URLs/paths cleanly at URL breakpoints (v0.37.1-v0.37.2)."
     },
     {
       "path": "scripts/visualization_catalog.py",

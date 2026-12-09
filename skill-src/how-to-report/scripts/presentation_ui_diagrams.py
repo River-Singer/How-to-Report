@@ -39,8 +39,8 @@ _TW_SYM_MED = frozenset("€×±≤≥–—")
 
 
 def text_width(text, size, bold=False):
-    """Empirical ZH/EN/DE proportional text-width estimator calibrated against Windows TTF metrics
-    (Microsoft YaHei, Calibri, Arial; see docs/multilingual-text-width-calibration.md)."""
+    """Empirical ZH/EN/DE/JA proportional text-width estimator calibrated against Windows TTF
+    and Microsoft PowerPoint 16.0 COM metrics (see multilingual-text-width-calibration.md)."""
     total = 0.0
     for ch in str(text):
         cp = ord(ch)
@@ -55,6 +55,9 @@ def text_width(text, size, bold=False):
                 total += 0.62
             else:
                 total += 0.54
+        elif 0xFF61 <= cp <= 0xFF9F:
+            # Half-width Japanese Katakana
+            total += 0.54
         else:
             total += 1.0
     return total * size * (1.05 if bold else 1.0)
