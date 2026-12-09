@@ -549,8 +549,8 @@ class SceneRenderer:
                 angle=math.radians(number(target["rotation"],target["id"]+".rotation"))
                 dx,dy=point[0]-x-width/2,point[1]-y-height/2
                 point=(x+width/2+dx*math.cos(angle)-dy*math.sin(angle),y+height/2+dx*math.sin(angle)+dy*math.cos(angle))
-            endpoints.append((point, self.source_ids[target["id"]], site))
-        (start, start_id, start_site), (end, end_id, end_site) = endpoints
+            endpoints.append((point, self.source_ids[target["id"]], site, port, (x, y, width, height)))
+        (start, start_id, start_site, from_port, from_frame), (end, end_id, end_site, to_port, to_frame) = endpoints
         x, y = min(start[0],end[0]), min(start[1],end[1])
         width, height = abs(end[0]-start[0]), abs(end[1]-start[1])
         preset = item.get("preset", "line")
@@ -560,11 +560,30 @@ class SceneRenderer:
         if selected["dash_pattern"]:
             style["stroke-dasharray"] = " ".join(str(v) for v in selected["dash_pattern"])
 
+        auto_wps = None
+        if str(preset).startswith("bentConnector"):
+            from presentation_route_ir import bent_preset_matches_port_normals, route_port_normal_orthogonal
+            if not bent_preset_matches_port_normals(str(preset), from_port, to_port, start, end):
+                preset = "orthogonal"
+                auto_wps = route_port_normal_orthogonal(
+                    start, from_port, end, to_port,
+                    from_frame=from_frame, to_frame=to_frame,
+                    stub=float(item.get("stub", 36.0)),
+                    canvas=self.canvas,
+                )
+
         if preset == "orthogonal":
-            raw_wps = item.get("waypoints")
+            from presentation_route_ir import compress_orthogonal_waypoints, route_port_normal_orthogonal
+            raw_wps = auto_wps if auto_wps is not None else item.get("waypoints")
+            if raw_wps is None:
+                raw_wps = route_port_normal_orthogonal(
+                    start, from_port, end, to_port,
+                    from_frame=from_frame, to_frame=to_frame,
+                    stub=float(item.get("stub", 36.0)),
+                    canvas=self.canvas,
+                )
             if not isinstance(raw_wps, list) or len(raw_wps) < 2:
                 raise TemplateInputError(f"{item['id']}: orthogonal connector requires at least 2 waypoints")
-            from presentation_route_ir import compress_orthogonal_waypoints
             pts = []
             for idx, pt in enumerate(raw_wps):
                 if not isinstance(pt, (list, tuple)) or len(pt) != 2:

@@ -181,11 +181,11 @@ class RouteIRAndNativeConnectorTests(unittest.TestCase):
                         "preset": "bentConnector3", "adjustments": {"adj1": 65000},
                         "arrow": True, "stroke": "#059669", "stroke_width": 2,
                     },
-                    # 2b. Reversed-direction native bentConnector3 (right-to-left & bottom-to-top return arrow)
+                    # 2b. Reversed-direction native bentConnector3 (right-to-left horizontal port normals: left -> right)
                     {
                         "id": "c-bent3-rev", "type": "connector",
                         "from": "box-e", "to": "box-d",
-                        "from_port": "top", "to_port": "right",
+                        "from_port": "left", "to_port": "right",
                         "preset": "bentConnector3",
                         "arrow": True, "stroke": "#D97706", "stroke_width": 2, "stroke_dash": "dash",
                     },
@@ -274,6 +274,95 @@ class RouteIRAndNativeConnectorTests(unittest.TestCase):
             self.assertIsNotNone(segs[0].find(f".//{A_NS}stCxn"))
             self.assertIsNotNone(segs[-1].find(f".//{A_NS}endCxn"))
             self.assertIsNotNone(segs[-1].find(f".//{A_NS}tailEnd[@type='triangle']"))
+
+    def test_same_side_top_to_top_bent_connector_auto_promotes_to_port_normal_orthogonal(self):
+        # Regression test for user-caught PowerPoint bug: box-e (top) -> box-d (top) requested as bentConnector3
+        # MUST NOT emit a sideways horizontal bentConnector3 grazing box tops; it must auto-promote to a 3-segment
+        # port-normal U-bridge (UP -> LEFT above both boxes -> straight DOWN into box-d top with downward arrowhead).
+        for fp in ("top", "bottom", "left", "right"):
+            for tp in ("top", "bottom", "left", "right"):
+                wps = route_ir.route_port_normal_orthogonal(
+                    (1005.0, 520.0), fp, (565.0, 465.0), tp,
+                    from_frame=(910.0, 520.0, 190.0, 80.0),
+                    to_frame=(470.0, 465.0, 190.0, 80.0),
+                )
+                rep = route_ir.validate_route_ir({
+                    "schema_version": route_ir.ROUTE_IR_SCHEMA,
+                    "id": f"pn-{fp}-{tp}",
+                    "from_id": "e", "to_id": "d",
+                    "from_port": fp, "to_port": tp,
+                    "status": "ROUTED",
+                    "waypoints": wps,
+                    "strict_port_normals": True,
+                })
+                self.assertTrue(rep["valid"], f"port-normal failed for {fp}->{tp}: {rep}")
+
+        author = {
+            "schema_version": "0.1",
+            "project_id": "port-normal-u-bridge-regression",
+            "revision": 1,
+            "brief": {"audience": "工程复核", "palette_id": "classic"},
+            "sources": [],
+            "facts": {},
+            "pages": [{
+                "id": "p1-u-bridge",
+                "kind": "scene",
+                "intent": "process",
+                "job": "Verify top->top dashed return arrow exits UP and enters straight DOWN",
+                "notes": "Port-normal regression test.",
+                "elements": [
+                    {"id": "box-d", "type": "shape", "shape": "roundRect", "frame": [470, 465, 190, 80], "fill": "#F8FAFC", "stroke": "#334155"},
+                    {"id": "box-e", "type": "shape", "shape": "roundRect", "frame": [910, 520, 190, 80], "fill": "#FEFCE8", "stroke": "#B45309"},
+                    {
+                        "id": "c-red-return", "type": "connector",
+                        "from": "box-e", "to": "box-d",
+                        "from_port": "top", "to_port": "top",
+                        "preset": "bentConnector3",
+                        "arrow": True, "stroke": "#DC2626", "stroke_width": 2, "stroke_dash": "dash",
+                    },
+                ],
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            apath = tdir / "author.json"
+            bdir = tdir / "build"
+            pptx = tdir / "u-bridge.pptx"
+            apath.write_text(json.dumps(author, ensure_ascii=False, indent=2), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, str(HTR_SCRIPTS / "report_engine.py"), "build", "--geometry-policy", "legacy-replay", "--input", str(apath), "--output", str(bdir), "--pptx", str(pptx)],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+            with zipfile.ZipFile(pptx) as zf:
+                root = ET.fromstring(zf.read("ppt/slides/slide1.xml"))
+            # Must NOT emit horizontal bentConnector3
+            self.assertEqual(len(root.findall(f".//{A_NS}prstGeom[@prst='bentConnector3']")), 0)
+            # Must emit a 3-segment native group: seg-0 UP (flipV=1, cx=0), seg-1 LEFT (flipH=1, cy=0), seg-2 DOWN (no flipV, cx=0, tailEnd)
+            grps = [g for g in root.findall(f".//{P_NS}grpSp") if len(g.findall(f"./{P_NS}cxnSp")) == 3]
+            self.assertEqual(len(grps), 1)
+            s0, s1, s2 = grps[0].findall(f"./{P_NS}cxnSp")
+            # seg-0: vertical UP from box-e top
+            x0 = s0.find(f".//{A_NS}xfrm")
+            self.assertEqual(x0.get("flipV"), "1")
+            self.assertEqual(x0.find(f"{A_NS}ext").get("cx"), "0")
+            self.assertIsNotNone(s0.find(f".//{A_NS}stCxn"))
+            # seg-1: horizontal LEFT cleanly above box-d top (y < 465*9525 = 4429125 EMU)
+            x1 = s1.find(f".//{A_NS}xfrm")
+            self.assertEqual(x1.get("flipH"), "1")
+            self.assertEqual(x1.find(f"{A_NS}ext").get("cy"), "0")
+            self.assertLess(int(x1.find(f"{A_NS}off").get("y")), 465 * 9525)
+            # seg-2: vertical DOWN into box-d top with native downward arrowhead
+            x2 = s2.find(f".//{A_NS}xfrm")
+            self.assertNotEqual(x2.get("flipV"), "1")
+            self.assertEqual(x2.find(f"{A_NS}ext").get("cx"), "0")
+            self.assertIsNotNone(s2.find(f".//{A_NS}endCxn"))
+            self.assertIsNotNone(s2.find(f".//{A_NS}tailEnd[@type='triangle']"))
+            # Dashed stroke preserved on all 3 segments
+            for seg in (s0, s1, s2):
+                self.assertTrue(
+                    seg.find(f".//{A_NS}custDash") is not None or seg.find(f".//{A_NS}prstDash") is not None
+                )
 
 
 if __name__ == "__main__":

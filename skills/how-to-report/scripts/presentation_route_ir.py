@@ -17,6 +17,14 @@ from typing import Any
 ROUTE_IR_SCHEMA = "htr.route-ir.v1"
 ROUTE_STATUSES = frozenset({"ROUTED", "INFEASIBLE", "SEARCH_INCOMPLETE"})
 VALID_PORTS = frozenset({"top", "right", "bottom", "left"})
+PORT_OUTWARD_NORMAL: dict[str, tuple[int, int]] = {
+    "top": (0, -1),
+    "bottom": (0, 1),
+    "left": (-1, 0),
+    "right": (1, 0),
+}
+PORT_EXIT_DIRECTION: dict[str, str] = {"top": "N", "bottom": "S", "left": "W", "right": "E"}
+PORT_ENTRY_DIRECTION: dict[str, str] = {"top": "S", "bottom": "N", "left": "E", "right": "W"}
 VALID_MARKERS = frozenset({"none", "arrow", "circle"})
 EPS = 1e-6
 
@@ -160,6 +168,25 @@ def validate_route_ir(route: dict[str, Any]) -> dict[str, Any]:
                 if hits:
                     errors.append(f"route penetrates non-endpoint obstacle(s): {sorted(set(hits))}")
 
+    from_port = route.get("from_port")
+    to_port = route.get("to_port")
+    port_exit_ok = True
+    port_entry_ok = True
+    if status == "ROUTED" and directions:
+        if from_port in PORT_EXIT_DIRECTION:
+            port_exit_ok = directions[0] == PORT_EXIT_DIRECTION[from_port]
+        if to_port in PORT_ENTRY_DIRECTION:
+            port_entry_ok = directions[-1] == PORT_ENTRY_DIRECTION[to_port]
+        if route.get("strict_port_normals"):
+            if not port_exit_ok:
+                errors.append(
+                    f"first segment direction {directions[0]!r} violates from_port={from_port!r} outward normal ({PORT_EXIT_DIRECTION[from_port]!r})"
+                )
+            if not port_entry_ok:
+                errors.append(
+                    f"terminal segment direction {directions[-1]!r} violates to_port={to_port!r} inward normal ({PORT_ENTRY_DIRECTION[to_port]!r})"
+                )
+
     return {
         "valid": not errors,
         "status": status,
@@ -167,10 +194,160 @@ def validate_route_ir(route: dict[str, Any]) -> dict[str, Any]:
         "bend_count": bends,
         "manhattan_length": round(length, 4),
         "directions": directions,
+        "first_direction": directions[0] if directions else None,
         "terminal_direction": directions[-1] if directions else None,
+        "port_normal_exit_ok": port_exit_ok,
+        "port_normal_entry_ok": port_entry_ok,
+        "port_normal_aligned": bool(port_exit_ok and port_entry_ok),
         "obstacle_hits": sorted(set(hits)),
         "errors": errors,
     }
+
+
+def bent_preset_matches_port_normals(
+    preset: str,
+    from_port: str,
+    to_port: str,
+    start: tuple[float, float],
+    end: tuple[float, float],
+    *,
+    min_clearance: float = 16.0,
+) -> bool:
+    """Return True iff OOXML `bentConnector*` horizontal Z-geometry genuinely matches port normals.
+
+    OOXML default `bentConnector3` exits horizontally and enters horizontally.
+    Same-side ports (e.g. `top -> top`), vertical ports (`top <-> bottom`), perpendicular ports
+    (`top -> right`), or back-facing horizontal ports (`right -> left` with `end_x <= start_x`)
+    MUST NOT use raw `bentConnector3`, otherwise PowerPoint grazes shape borders and points the
+    arrowhead sideways into the port.
+    """
+    if not str(preset or "").startswith("bentConnector"):
+        return True
+    sx, _sy = float(start[0]), float(start[1])
+    ex, _ey = float(end[0]), float(end[1])
+    if from_port == "right" and to_port == "left":
+        return ex >= sx + min_clearance
+    if from_port == "left" and to_port == "right":
+        return ex <= sx - min_clearance
+    return False
+
+
+def route_port_normal_orthogonal(
+    start: tuple[float, float],
+    from_port: str,
+    end: tuple[float, float],
+    to_port: str,
+    *,
+    from_frame: tuple[float, float, float, float] | None = None,
+    to_frame: tuple[float, float, float, float] | None = None,
+    stub: float = 36.0,
+    canvas: tuple[float, float] = (1280.0, 720.0),
+) -> list[list[float]]:
+    """Compute a clean orthogonal waypoint path honoring both `from_port` outward and `to_port` inward normals."""
+    if from_port not in VALID_PORTS or to_port not in VALID_PORTS:
+        raise ValueError(f"invalid port pair ({from_port!r}, {to_port!r})")
+
+    cw, ch = float(canvas[0]), float(canvas[1])
+    margin = 12.0
+
+    def cx(v: float) -> float:
+        return round(max(margin, min(cw - margin, float(v))), 2)
+
+    def cy(v: float) -> float:
+        return round(max(margin, min(ch - margin, float(v))), 2)
+
+    sx, sy = round(float(start[0]), 2), round(float(start[1]), 2)
+    ex, ey = round(float(end[0]), 2), round(float(end[1]), 2)
+    st = max(16.0, float(stub))
+
+    frames = [f for f in (from_frame, to_frame) if f is not None]
+    if frames:
+        min_fx = min(float(f[0]) for f in frames)
+        min_fy = min(float(f[1]) for f in frames)
+        max_fx = max(float(f[0]) + float(f[2]) for f in frames)
+        max_fy = max(float(f[1]) + float(f[3]) for f in frames)
+    else:
+        min_fx, max_fx = min(sx, ex), max(sx, ex)
+        min_fy, max_fy = min(sy, ey), max(sy, ey)
+
+    raw: list[tuple[float, float]]
+    if from_port == to_port:
+        if from_port == "top":
+            by = cy(min(sy, ey, min_fy) - st)
+            raw = [(sx, sy), (sx, by), (ex, by), (ex, ey)]
+        elif from_port == "bottom":
+            by = cy(max(sy, ey, max_fy) + st)
+            raw = [(sx, sy), (sx, by), (ex, by), (ex, ey)]
+        elif from_port == "left":
+            bx = cx(min(sx, ex, min_fx) - st)
+            raw = [(sx, sy), (bx, sy), (bx, ey), (ex, ey)]
+        else:
+            bx = cx(max(sx, ex, max_fx) + st)
+            raw = [(sx, sy), (bx, sy), (bx, ey), (ex, ey)]
+    elif {from_port, to_port} == {"top", "bottom"}:
+        if from_port == "bottom" and ey >= sy + 12.0:
+            my = cy((sy + ey) / 2.0)
+            raw = [(sx, sy), (sx, my), (ex, my), (ex, ey)]
+        elif from_port == "top" and sy >= ey + 12.0:
+            my = cy((sy + ey) / 2.0)
+            raw = [(sx, sy), (sx, my), (ex, my), (ex, ey)]
+        else:
+            nsy = PORT_OUTWARD_NORMAL[from_port][1]
+            nty = PORT_OUTWARD_NORMAL[to_port][1]
+            p1y = cy(sy + nsy * st)
+            p4y = cy(ey + nty * st)
+            bx = cx(max_fx + st) if max_fx + st <= cw - margin else cx(min_fx - st)
+            if from_frame and to_frame:
+                f_l, f_r = float(from_frame[0]), float(from_frame[0]) + float(from_frame[2])
+                t_l, t_r = float(to_frame[0]), float(to_frame[0]) + float(to_frame[2])
+                if f_r + 24.0 <= t_l:
+                    bx = cx((f_r + t_l) / 2.0)
+                elif t_r + 24.0 <= f_l:
+                    bx = cx((t_r + f_l) / 2.0)
+            raw = [(sx, sy), (sx, p1y), (bx, p1y), (bx, p4y), (ex, p4y), (ex, ey)]
+    elif {from_port, to_port} == {"left", "right"}:
+        if from_port == "right" and ex >= sx + 12.0:
+            mx = cx((sx + ex) / 2.0)
+            raw = [(sx, sy), (mx, sy), (mx, ey), (ex, ey)]
+        elif from_port == "left" and sx >= ex + 12.0:
+            mx = cx((sx + ex) / 2.0)
+            raw = [(sx, sy), (mx, sy), (mx, ey), (ex, ey)]
+        else:
+            nsx = PORT_OUTWARD_NORMAL[from_port][0]
+            ntx = PORT_OUTWARD_NORMAL[to_port][0]
+            p1x = cx(sx + nsx * st)
+            p4x = cx(ex + ntx * st)
+            by = cy(min_fy - st) if min_fy - st >= margin else cy(max_fy + st)
+            if from_frame and to_frame:
+                f_t, f_b = float(from_frame[1]), float(from_frame[1]) + float(from_frame[3])
+                t_t, t_b = float(to_frame[1]), float(to_frame[1]) + float(to_frame[3])
+                if f_b + 24.0 <= t_t:
+                    by = cy((f_b + t_t) / 2.0)
+                elif t_b + 24.0 <= f_t:
+                    by = cy((t_b + f_t) / 2.0)
+            raw = [(sx, sy), (p1x, sy), (p1x, by), (p4x, by), (p4x, ey), (ex, ey)]
+    else:
+        nsx, nsy = PORT_OUTWARD_NORMAL[from_port]
+        ntx, nty = PORT_OUTWARD_NORMAL[to_port]
+        if nsy != 0:
+            if (ey - sy) * nsy >= 12.0 and (sx - ex) * ntx >= 12.0:
+                raw = [(sx, sy), (sx, ey), (ex, ey)]
+            else:
+                p1y = cy(sy + nsy * st)
+                p_ex = cx(ex + ntx * st)
+                if (p_ex - sx) * ntx > 0 and ((ey - p1y) * nsy < 0):
+                    p_ex = cx(max_fx + st) if ntx > 0 else cx(min_fx - st)
+                raw = [(sx, sy), (sx, p1y), (p_ex, p1y), (p_ex, ey), (ex, ey)]
+        else:
+            if (ex - sx) * nsx >= 12.0 and (sy - ey) * nty >= 12.0:
+                raw = [(sx, sy), (ex, sy), (ex, ey)]
+            else:
+                p1x = cx(sx + nsx * st)
+                p_ey = cy(ey + nty * st)
+                raw = [(sx, sy), (p1x, sy), (p1x, p_ey), (ex, p_ey), (ex, ey)]
+
+    compressed = compress_orthogonal_waypoints(raw)
+    return [[round(p[0], 2), round(p[1], 2)] for p in compressed]
 
 
 def route_grid_orthogonal(
