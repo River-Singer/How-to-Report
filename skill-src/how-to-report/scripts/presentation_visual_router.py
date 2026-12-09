@@ -1092,9 +1092,67 @@ TEMPLATE_ROUTING_RULES: list[dict] = [
 ]
 
 
+EXECUTIVE_TEMPLATE_ROUTING_RULES: list[dict] = [
+    {
+        "target": "ui.template_design", "template_id": "design.split/chart-left-insight-right", "kind": "template_design", "family": "structural_page",
+        "label": "高管正文模板 · 左图右结论 65/35 黄金双栏（design.split/chart-left-insight-right）",
+        "keywords": {"左图右结论": 14, "左图右文": 13, "左图右洞察": 14, "图表配结论": 12, "chart-left-insight-right": 14},
+        "data_shapes": ("chart_and_insight",),
+        "variants": "左 64% 承载任意 FT 数据图，右 36% 承载大字结论锚点 + 1–3 条洞察卡，支持卡片皮肤。",
+        "visual_encoding": "非对称黄金双栏兼顾硬数据证据与高管 10 秒核心结论扫读。",
+        "anti_pattern": "纯定性文字无量化图表时改用 design.split/asymmetric-1-plus-3。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.split/asymmetric-1-plus-3", "kind": "template_design", "family": "structural_page",
+        "label": "高管正文模板 · 左 1 锚点结论 + 右 3 支撑论据（design.split/asymmetric-1-plus-3）",
+        "keywords": {"左一右三": 14, "1+3论证": 14, "金字塔论证页": 13, "左结论右论据": 13, "asymmetric-1-plus-3": 14},
+        "data_shapes": ("pyramid_argument",),
+        "variants": "左 35% 深色强调主论断与核心指标，右 65% 正交总线展开 2–4 条编号支撑论据。",
+        "visual_encoding": "结论前置加编号论据的典型咨询金字塔单页骨架。",
+        "anti_pattern": "需要展示复杂多层级树拆解时改用 ui.issue_tree。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.table/annotated-focus", "kind": "template_design", "family": "structural_page",
+        "label": "高管正文模板 · 重点表格 + 右侧批注解读（design.table/annotated-focus）",
+        "keywords": {"表格配批注": 14, "左表右批注": 14, "表格重点解读": 13, "带批注表格": 13, "annotated-focus": 14},
+        "data_shapes": ("annotated_table",),
+        "variants": "左 63% 原生可编辑 PowerPoint 表格（支持 8 种表皮肤），右 35% 1–3 条重点行解读批注卡。",
+        "visual_encoding": "告别干巴巴整页纯表格，直接帮听众标出该看哪两行与为什么。",
+        "anti_pattern": "列数超过 7 列的超宽财务台账应独占整页用 ui.evidence_table (full_grid_white)。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.summary/exec-one-pager", "kind": "template_design", "family": "structural_page",
+        "label": "高管正文模板 · 高管一页纸决策摘要（design.summary/exec-one-pager）",
+        "keywords": {"一页纸摘要": 14, "高管一页纸": 14, "一页纸决策": 14, "exec-one-pager": 14, "one-pager": 13},
+        "data_shapes": ("executive_one_pager",),
+        "variants": "顶 2–4 KPI 摘要 + 左方案盘面要点 + 右焦点拍板事项与风险边界。",
+        "visual_encoding": "一页内完成立项或高管例会的背景、方案、风险与拍板收口。",
+        "anti_pattern": "严控总字数 ≤200 字，切忌把整份周报硬塞进一页。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.case/before-after-metric", "kind": "template_design", "family": "structural_page",
+        "label": "高管正文模板 · 改造前后对比 + 量化收益 Δ 条（design.case/before-after-metric）",
+        "keywords": {"改造前后对比": 14, "前后对比量化收益": 14, "优化成效对比": 13, "before-after-metric": 14, "改造收益页": 13},
+        "data_shapes": ("before_after_impact",),
+        "variants": "左上改造前痛点 → 右上改造后方案 + 底部 2–4 枚醒目 Δ 量化收益徽章条。",
+        "visual_encoding": "极强反差对比 + 底部大号量化 Δ 数字，最适合结项复盘与 ROI 验收。",
+        "anti_pattern": "缺少可验证改造前后实测收益时改用 ui.as_is_to_be 标明假设前提。",
+    },
+    {
+        "target": "ui.template_design", "template_id": "design.timeline/roadmap-banded", "kind": "template_design", "family": "structural_page",
+        "label": "高管正文模板 · 分轨季度路线图整页模板（design.timeline/roadmap-banded）",
+        "keywords": {"分轨路线图": 14, "季度分轨路线图": 14, "多轨季度规划": 13, "roadmap-banded": 14},
+        "data_shapes": ("banded_roadmap",),
+        "variants": "顶部 3–6 周期标尺 + 当前期高亮带 + 2–4 条工作流轨道条 + 底部风险卡点提示栏。",
+        "visual_encoding": "比纯文字排期直观展示跨团队季度协同节奏与当前推进窗口。",
+        "anti_pattern": "超过 10 个精细任务且含精确日历起止日期改用 ui.gantt_roadmap。",
+    },
+]
+
+
 def _all_routing_rules() -> list[dict]:
-    """Combine curated topology/flagship FT rules + ALL remaining 58 FT charts + structural templates."""
-    rules = list(ROUTING_RULES) + list(TEMPLATE_ROUTING_RULES)
+    """Combine curated topology/flagship FT rules + ALL remaining 58 FT charts + 19 classic + 6 executive templates."""
+    rules = list(ROUTING_RULES) + list(TEMPLATE_ROUTING_RULES) + list(EXECUTIVE_TEMPLATE_ROUTING_RULES)
     existing_ft = {r.get("ft_asset") for r in ROUTING_RULES if r.get("ft_asset")}
     from presentation_chart_assets import chart_assets
     for c in chart_assets():
@@ -1287,8 +1345,12 @@ def _suggest_icons(intent: str, limit: int = 5) -> list[dict]:
 def _starter_skeleton(rule: dict) -> dict:
     target = rule["target"]
     if target == "ui.template_design" and rule.get("template_id"):
+        from presentation_executive_templates import EXECUTIVE_PAGE_TEMPLATES
+        tid = rule["template_id"]
+        if tid in EXECUTIVE_PAGE_TEMPLATES:
+            return copy.deepcopy(EXECUTIVE_PAGE_TEMPLATES[tid]["example"])
         from presentation_template_designs import template_design_catalog
-        rec = template_design_catalog(rule["template_id"])
+        rec = template_design_catalog(tid)
         ex_page = (rec.get("example") or {}).get("pages", [{}])[0]
         return {
             "id": "main-tpl",

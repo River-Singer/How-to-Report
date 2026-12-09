@@ -1020,13 +1020,20 @@ def _b_custom_svg(bid, spec, tokens):
 
 
 def _b_template_design(bid, spec, tokens):
-    """Bridge any of the 19 active non-overlapping structural page templates (design.<family>/<variant>) into page.blocks."""
+    """Bridge any of the 19 immutable prototypes + 6 v0.37 executive body page templates into page.blocks."""
+    from presentation_executive_templates import EXECUTIVE_PAGE_TEMPLATES, compile_executive_template_block
     from presentation_template_designs import instantiate_template_design_block
     from presentation_icons import resolve_icon_key
     design_id = spec.get("design")
     content = copy.deepcopy(spec.get("content"))
     if not isinstance(design_id, str) or not isinstance(content, dict):
         raise TemplateInputError(f"{bid} (template_design): requires string 'design' and object 'content'")
+    if design_id in EXECUTIVE_PAGE_TEMPLATES:
+        subtree = compile_executive_template_block(bid, design_id, content, tokens)
+        if spec.get("heading"):
+            subtree["id"] = f"{bid}--body"
+            return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), subtree], gap=12)
+        return subtree
     # Auto-translate semantic `icon` -> `icon_key` and enable show_icons when caller supplied icons!
     has_any_icon = False
     for list_key in ("items", "nodes", "steps", "cards", "pillars", "stages", "left_items", "right_items"):
@@ -1634,7 +1641,7 @@ ELASTIC_VARIANTS = {
     "kpi_strip": "1..6 卡（1–5 卡单行，6 卡自动 3×2）；每卡支持 icon + sparkline 走势或 progress/target_mark 达标条",
     "ft_chart": "全量 68 种 FT 图表；支持 legend_position (top|bottom|right|direct|none)、highlight_categories、annotations (diff|cagr|pp|bracket)、reference_lines (target|average|median|linear_trend) 与 formulas 公式条；在 split/stack 中自动按槽宽与剩余高度自适应",
     "custom_svg": "任意几何/物理拓扑/空间隐喻；支持 <icon name='...'/> 宏嵌入 74 枚语义矢量图标与主题 Token，严守 ≥9pt 导出原生可编辑矢量形状组",
-    "template_design": "19 套精选非重叠结构页模板（cover/toc/chapter/kpi/parallel/comparison/image/ending/matrix），按原型容量强校验；支持 items[].icon 自动映射；需超固定槽位变式时改用弹性 ui.* 积木或 split/stack",
+    "template_design": "25 套精选非重叠结构页模板（19 套基础原型 cover/toc/chapter/kpi/parallel/comparison/image/ending/matrix + 6 套 v0.37 高管非对称正文模板 split/chart-left-insight-right、split/asymmetric-1-plus-3、table/annotated-focus、summary/exec-one-pager、case/before-after-metric、timeline/roadmap-banded）",
     "swimlane_flow": "2..8 阶段 × 2..7 泳道（最多 42 节点，支持 6×5）；支持 lanes[].group 两级嵌套主体竖向合并列（主体 | 部门/角色）、底部独立 system_strip 系统载体栏、orientation='horizontal'|'vertical'|'auto' 及图标",
     "step_sequence": "2..10 步：2–5 步单行展开，6–10 步自动（或 variant='serpentine'）切 S 形双行带折返箭头；支持每步 icon",
     "sequence_diagram": "2..7 生命线 × 2..14 消息（sync 实线 / return 虚线 / self 自环）+ phases 背景阶段带 + participants.icon",

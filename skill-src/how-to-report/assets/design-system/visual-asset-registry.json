@@ -10,7 +10,7 @@
   },
   "counts": {
     "ui_block": 67,
-    "page_template": 19,
+    "page_template": 25,
     "ft_chart": 68
   },
   "chart_tier_counts": {
@@ -3869,6 +3869,138 @@
         0.88,
         0.82,
         0.85,
+        0.06
+      ]
+    },
+    {
+      "id": "design.split/chart-left-insight-right",
+      "asset_type": "page_template",
+      "relations": [
+        "chart_and_insight",
+        "asymmetric_split"
+      ],
+      "task": "explain_chart_takeaways",
+      "tier": 1,
+      "when": "左 64% FT 图表 + 右 36% 结论拆解",
+      "avoid": "无量化图表时改用 asymmetric-1-plus-3",
+      "alternatives": [],
+      "change": "v0.37 Batch 2 高管高频非对称正文结构模板",
+      "family": "structural_page",
+      "capability_phi": [
+        0.95,
+        0.94,
+        0.82,
+        0.9,
+        0.05
+      ]
+    },
+    {
+      "id": "design.split/asymmetric-1-plus-3",
+      "asset_type": "page_template",
+      "relations": [
+        "pyramid_argument",
+        "claim_evidence"
+      ],
+      "task": "support_single_claim",
+      "tier": 1,
+      "when": "左 1 锚点结论 + 右 3 编号论据金字塔页",
+      "avoid": "多层树拆解改用 ui.issue_tree",
+      "alternatives": [],
+      "change": "v0.37 Batch 2 高管高频非对称正文结构模板",
+      "family": "structural_page",
+      "capability_phi": [
+        0.94,
+        0.94,
+        0.78,
+        0.91,
+        0.05
+      ]
+    },
+    {
+      "id": "design.table/annotated-focus",
+      "asset_type": "page_template",
+      "relations": [
+        "annotated_table",
+        "lookup_with_insight"
+      ],
+      "task": "annotate_key_table_rows",
+      "tier": 1,
+      "when": "左原生可编辑表格（8种表皮肤）+ 右重点批注",
+      "avoid": "超过7列宽台账独页用 ui.evidence_table",
+      "alternatives": [],
+      "change": "v0.37 Batch 2 高管高频非对称正文结构模板",
+      "family": "structural_page",
+      "capability_phi": [
+        0.94,
+        0.9,
+        0.93,
+        0.86,
+        0.05
+      ]
+    },
+    {
+      "id": "design.summary/exec-one-pager",
+      "asset_type": "page_template",
+      "relations": [
+        "executive_summary",
+        "one_pager"
+      ],
+      "task": "summarize_and_ask",
+      "tier": 1,
+      "when": "顶 KPI + 左方案盘面 + 右风险拍板一页纸",
+      "avoid": "总字数严控<=200，忌硬塞长周报",
+      "alternatives": [],
+      "change": "v0.37 Batch 2 高管高频非对称正文结构模板",
+      "family": "structural_page",
+      "capability_phi": [
+        0.95,
+        0.92,
+        0.8,
+        0.89,
+        0.06
+      ]
+    },
+    {
+      "id": "design.case/before-after-metric",
+      "asset_type": "page_template",
+      "relations": [
+        "before_after",
+        "transformation_impact"
+      ],
+      "task": "prove_transformation_roi",
+      "tier": 1,
+      "when": "左痛点 -> 右方案 + 底部量化 Δ 收益条",
+      "avoid": "缺少实测收益时改用 ui.as_is_to_be 标明假设",
+      "alternatives": [],
+      "change": "v0.37 Batch 2 高管高频非对称正文结构模板",
+      "family": "structural_page",
+      "capability_phi": [
+        0.94,
+        0.93,
+        0.84,
+        0.9,
+        0.06
+      ]
+    },
+    {
+      "id": "design.timeline/roadmap-banded",
+      "asset_type": "page_template",
+      "relations": [
+        "quarterly_roadmap",
+        "banded_timeline"
+      ],
+      "task": "plan_multi_track_quarters",
+      "tier": 1,
+      "when": "分轨季度路线图 + 当前期高亮 + 底部风险条",
+      "avoid": "超过10个精细日期任务用 ui.gantt_roadmap",
+      "alternatives": [],
+      "change": "v0.37 Batch 2 高管高频非对称正文结构模板",
+      "family": "structural_page",
+      "capability_phi": [
+        0.92,
+        0.91,
+        0.8,
+        0.88,
         0.06
       ]
     }
