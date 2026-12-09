@@ -470,6 +470,116 @@ ROUTING_RULES: list[dict] = [
         "visual_encoding": "用物理桥梁跨越红标断层的视觉隐喻，把抽象的“差距与举措”瞬间具象化。",
         "anti_pattern": "强调假设前提与反方拆驳的测算论证改用 ui.as_is_to_be；纯数字加减桥改用 ui.budget_bridge。",
     },
+    {
+        "target": "ui.raci_matrix", "kind": "ui_block", "family": "comparison_matrix",
+        "label": "RACI 权责分工矩阵（2–6 角色 × 2–8 活动 · 多表格皮肤）",
+        "keywords": {
+            "raci": 10, "权责矩阵": 9, "职责矩阵": 9, "分工矩阵": 8, "唯一终责": 8, "知会": 6, "accountable": 8,
+        },
+        "data_shapes": ("raci", "responsibility_matrix"),
+        "variants": "支持 2..6 角色 × 2..8 活动 + table_style='full_grid_white'(黑框白底) / 'bottom_rule_white'(黑底线白底) / 'booktabs_academic' / 'header_solid_grid'。",
+        "visual_encoding": "R/A/C/I 语义圆徽章将跨部门执行与唯一问责一目了然。",
+        "anti_pattern": "强调时间先后与流转交接改用 ui.swimlane_flow。",
+    },
+    {
+        "target": "ui.swot_grid", "kind": "ui_block", "family": "comparison_matrix",
+        "label": "SWOT 战略四宫格（S/W/O/T + 7 种卡片皮肤）",
+        "keywords": {
+            "swot": 11, "优势劣势机会威胁": 10, "四宫格战略": 9, "内部优势": 7, "外部机会": 7,
+        },
+        "data_shapes": ("swot",),
+        "variants": "经典 S/W/O/T 四象限，支持 solid_outline_white / bottom_rule_white / top_accent_white / soft_tinted_flat 等 7 种卡片皮肤。",
+        "visual_encoding": "内部（优/短）× 外部（机/威）正交四象限与语义色标。",
+        "anti_pattern": "需要连续 0–100 坐标打点排序改用 ui.quadrant_matrix。",
+    },
+    {
+        "target": "ui.risk_heatmap", "kind": "ui_block", "family": "comparison_matrix",
+        "label": "风险概率×影响热力矩阵（3×3 / 5×5 + 气泡落点 + 缓解清单）",
+        "keywords": {
+            "风险热力": 14, "风险矩阵": 13, "概率影响": 11, "概率与影响": 11, "高危风险": 8, "heatmap": 9, "风险评估矩阵": 14, "热力图": 9,
+        },
+        "data_shapes": ("risk_heatmap", "risk_matrix"),
+        "variants": "支持 3×3 或 5×5 真实概率×影响坐标网格 + 1..12 编号气泡 + 右侧缓解清单。",
+        "visual_encoding": "绿/黄/红分级风险热区与编号气泡直指最高优先缓解项。",
+        "anti_pattern": "仅 1–3 条风险无二维评分时改用 ui.risk_mitigation_rows。",
+    },
+    {
+        "target": "ui.maturity_ladder", "kind": "ui_block", "family": "schedule_plan",
+        "label": "能力成熟度阶梯 L1–L5（抬升台阶 + 当前/目标水位标）",
+        "keywords": {
+            "成熟度": 10, "成熟度阶梯": 11, "l1": 7, "l5": 7, "水位": 7, "演进台阶": 8, "maturity": 10, "能力阶梯": 9,
+        },
+        "data_shapes": ("maturity", "ladder"),
+        "variants": "3..5 级逐级抬升台阶 + current/target 水位胶囊 + 7 种卡片皮肤。",
+        "visual_encoding": "阶梯高度直接编码成熟度跃迁，胶囊标明当前与目标跨度。",
+        "anti_pattern": "具体日历排期改用 ui.gantt_roadmap。",
+    },
+    {
+        "target": "ui.okr_cascade", "kind": "ui_block", "family": "structure_hierarchy",
+        "label": "OKR / 战略指标拆解树（O → KR 进度条 → 关键举措）",
+        "keywords": {
+            "okr": 11, "关键结果": 9, "目标拆解": 9, "指标树": 8, "战略解码": 9, "key result": 10,
+        },
+        "data_shapes": ("okr", "goal_cascade"),
+        "variants": "1 顶层 Objective + 2..4 KR（含量化进度条与风险标）+ 底层举措，支持 7 种卡片皮肤。",
+        "visual_encoding": "顶层目标垂直穿透至 KR 达成进度条与落地动作。",
+        "anti_pattern": "人员汇报关系改用 ui.org_chart。",
+    },
+    {
+        "target": "ui.service_blueprint", "kind": "ui_block", "family": "process_interaction",
+        "label": "服务蓝图（客户/互动线/前台/可见线/后台/支撑系统）",
+        "keywords": {
+            "服务蓝图": 11, "blueprint": 10, "可见线": 10, "互动线": 9, "前台后台": 9, "客户旅程蓝图": 9,
+        },
+        "data_shapes": ("service_blueprint",),
+        "variants": "2..6 阶段 × 2..4 层泳道 + 虚线互动线与可见线清晰标定体验与支撑断点。",
+        "visual_encoding": "两条虚线边界直接暴露客户体验与后台支撑的脱节环节。",
+        "anti_pattern": "纯内部跨部门审批交接改用 ui.swimlane_flow。",
+    },
+    {
+        "target": "ui.vsm_flow", "kind": "ui_block", "family": "process_interaction",
+        "label": "精益价值流图 VSM（信息流 + 工序箱 + 库存三角 + 锯齿周期线）",
+        "keywords": {
+            "价值流": 10, "vsm": 11, "精益": 8, "增值时间": 9, "lead time": 9, "等待库存": 8, "锯齿": 8, "节拍": 7,
+        },
+        "data_shapes": ("vsm", "value_stream_map"),
+        "variants": "2..6 工序箱 + 顶部排程控制盒 + 库存三角 I + 底部锯齿形 Lead Time vs VA 时间线。",
+        "visual_encoding": "瓶颈工序标红、库存三角标等待、底部锯齿直观对比增值效率。",
+        "anti_pattern": "无周期与等待量化数据时改用 ui.chevron_flow。",
+    },
+    {
+        "target": "ui.kanban_board", "kind": "ui_block", "family": "schedule_plan",
+        "label": "看板状态列墙（2–5 列 · WIP 上限徽章 + 任务卡片）",
+        "keywords": {
+            "看板": 11, "kanban": 11, "wip": 9, "在制品": 8, "任务墙": 9, "待办进行中": 8, "阻塞项": 7,
+        },
+        "data_shapes": ("kanban", "status_board"),
+        "variants": "2..5 状态列 + WIP 计数徽章 + 每列 1..5 张任务卡，支持 7 种卡片皮肤。",
+        "visual_encoding": "按状态列并排呈现事项流动与阻塞积压点。",
+        "anti_pattern": "需要严格日期轴与前后置依赖改用 ui.gantt_roadmap。",
+    },
+    {
+        "target": "ui.option_cards", "kind": "ui_block", "family": "comparison_matrix",
+        "label": "多方案/档位精选对比卡（2–4 列 · 核心数 + 勾选特性 + 推荐高亮）",
+        "keywords": {
+            "方案比选": 10, "档位对比": 10, "套餐对比": 10, "报价方案": 9, "三选一": 9, "二选一": 8, "推荐方案": 8, "pricing": 9, "option cards": 10,
+        },
+        "data_shapes": ("options", "pricing_tiers"),
+        "variants": "2..4 方案列 + 大号核心数 + 勾选/叉号特性行 + 推荐高亮，支持 solid_outline_white / bottom_rule_white / dark_header_body 等 7 种皮肤。",
+        "visual_encoding": "用推荐边框与勾选对照一眼区分最优方案与备选边界。",
+        "anti_pattern": "超过 5 维度细项核对改用 ui.dimension_compare 或 ui.evidence_table。",
+    },
+    {
+        "target": "ui.pros_cons_balance", "kind": "ui_block", "family": "causal_decision",
+        "label": "利弊权衡 / 收益风险双栏天平（左正向 + 右负向 + 底部决策条）",
+        "keywords": {
+            "利弊": 10, "利弊权衡": 11, "优缺点": 9, "正反": 8, "收益与风险": 9, "pros and cons": 11, "权衡取舍": 9,
+        },
+        "data_shapes": ("pros_cons", "tradeoff"),
+        "variants": "左正向收益 + 右成本风险双栏 + 底部唯一收口建议条，支持 7 种卡片皮肤。",
+        "visual_encoding": "对称双栏把支持理由与风险阻力同时摊平，底条给出拍板结论。",
+        "anti_pattern": "3 套以上多方案比选改用 ui.option_cards。",
+    },
     # --- 7. Argument, Governance, Status, Cycle, Composition ---
     {
         "target": "ui.as_is_to_be", "kind": "ui_block", "family": "argument_governance",
@@ -1299,8 +1409,12 @@ def route_visual(
         if det.get("cols") and det.get("rows") and rule["target"] == "ui.swimlane_flow":
             if any(k in low for k in ("泳道", "部门", "角色", "流转", "交接")):
                 score += 6.0
-        if det.get("grid_rows") and det.get("grid_cols") and rule["target"] == "ui.value_matrix":
-            if any(k in low for k in ("矩阵", "格", "热力", "swot")):
+        if det.get("grid_rows") and det.get("grid_cols"):
+            if rule["target"] == "ui.risk_heatmap" and any(k in low for k in ("风险", "概率", "热力")):
+                score += 7.0
+            elif rule["target"] == "ui.swot_grid" and "swot" in low:
+                score += 7.0
+            elif rule["target"] == "ui.value_matrix" and any(k in low for k in ("矩阵", "格")) and not any(k in low for k in ("风险", "热力", "swot")):
                 score += 6.0
         if det.get("step_count") and rule["target"] == "ui.step_sequence":
             score += 5.0
@@ -1430,7 +1544,7 @@ def route_visual(
     return {
         "intent": intent,
         "data_shape": shape or "auto",
-        "routable_assets": {"elastic_topologies": 32, "ft_charts": 68, "bespoke_svg": 1, "structural_templates": 19, "semantic_icons": len(SEMANTIC_ICONS)},
+        "routable_assets": {"elastic_topologies": 42, "ft_charts": 68, "bespoke_svg": 1, "structural_templates": 19, "semantic_icons": len(SEMANTIC_ICONS), "style_variants": 20},
         "abstract_to_visual_steps": [
             "1. 剥壳定逻辑：识别论据关系（定量对比 / 跨部流转 / 排期依赖 / 层级架构 / 因果闸门 / 空间隐喻）",
             "2. 拒绝阉割维数：先用参数化弹性变式（如 6×5 泳道、S 形 8 步、4×4 矩阵、纵横切换），超 9pt 极限再拆页或升 ui.custom_svg",

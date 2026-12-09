@@ -350,15 +350,24 @@ def _b_callout_banner(bid, spec, tokens):
         highlight=spec.get("highlight"),
         highlight_color=spec.get("accent_color", "secondary"),
     ))
-    surface = {
-        "fill": spec.get("fill", "accentSurface"),
-        "accent": {
-            "kind": spec.get("accent_kind", "rail"),
-            "color": spec.get("accent_color", "secondary"),
-            "thickness": spec.get("accent_thickness", 4),
-            "gap": 12,
-        },
-    }
+    if spec.get("card_style") or spec.get("style_variant"):
+        from presentation_ui_styles import resolve_layout_card_surface
+        surface = resolve_layout_card_surface(
+            spec.get("card_style") or spec.get("style_variant"),
+            accent_color=spec.get("accent_color", "secondary"),
+            is_focal=True,
+            default_fill=spec.get("fill", "accentSurface"),
+        )
+    else:
+        surface = {
+            "fill": spec.get("fill", "accentSurface"),
+            "accent": {
+                "kind": spec.get("accent_kind", "rail"),
+                "color": spec.get("accent_color", "secondary"),
+                "thickness": spec.get("accent_thickness", 4),
+                "gap": 12,
+            },
+        }
     if spec.get("icon"):
         ic = _icon_leaf(f"{bid}--ic", spec["icon"], tokens, size=22.0,
                         color=spec.get("accent_color", "secondary"), badge_fill="surface", badge_rx=14.0, badge_pad=5.0)
@@ -467,11 +476,23 @@ def _b_kpi_strip(bid, spec, tokens):
                                     style={"color": delta_color}))
         if item.get("note"):
             parts.append(_text_leaf(f"{bid}--k{idx+1}-note", item["note"], role="caption", style={"color": "muted"}))
+        if spec.get("card_style") or spec.get("style_variant"):
+            from presentation_ui_styles import resolve_layout_card_surface
+            card_surface = resolve_layout_card_surface(
+                spec.get("card_style") or spec.get("style_variant"),
+                accent_color=rule_color,
+                is_focal=is_focal,
+                default_fill=card_fill,
+            )
+        else:
+            card_surface = {
+                "fill": card_fill,
+                "accent": {"kind": "rule", "color": rule_color, "thickness": 3 if not is_focal else 4, "gap": 10},
+            }
         cards.append(_col(
             f"{bid}--k{idx+1}", parts, gap=6,
             padding=[14, 14, 14, 12],
-            surface={"fill": card_fill,
-                     "accent": {"kind": "rule", "color": rule_color, "thickness": 3 if not is_focal else 4, "gap": 10}},
+            surface=card_surface,
         ))
     cols = 3 if len(cards) == 6 else len(cards)
     grid = _grid(f"{bid}--cards", cards, [1] * cols, column_gap=spec.get("column_gap", 18), row_gap=14)
@@ -542,9 +563,11 @@ def _b_evidence_table(bid, spec, tokens):
         "columns": copy.deepcopy(spec["columns"]),
         "rows": copy.deepcopy(spec["rows"]),
     }
-    for opt in ("column_weights", "column_alignments", "column_constraints", "title", "title_variant", "banded", "compact", "font_size"):
+    for opt in ("column_weights", "column_alignments", "column_constraints", "title", "title_variant", "banded", "compact", "font_size", "table_style", "highlight_column"):
         if opt in spec:
             table_el[opt] = copy.deepcopy(spec[opt])
+    if "style_variant" in spec and "table_style" not in table_el:
+        table_el["table_style"] = spec["style_variant"]
     table_leaf = {"id": f"{bid}--table", "type": "leaf", "sizing": "intrinsic", "element": table_el}
     notes = spec.get("notes", [])
     if notes:
@@ -585,10 +608,20 @@ def _b_decision_matrix(bid, spec, tokens):
         cells = [_text_leaf(f"{bid}--r{r_idx}-lbl", row["label"], role="bodyStrong", style={"color": "primary"})]
         for c_idx, val in enumerate(row["cells"]):
             cells.append(_text_leaf(f"{bid}--r{r_idx}-c{c_idx}", val, role="body"))
+        if spec.get("card_style") or spec.get("style_variant"):
+            from presentation_ui_styles import resolve_layout_card_surface
+            row_surface = resolve_layout_card_surface(
+                spec.get("card_style") or spec.get("style_variant"),
+                accent_color=palette[r_idx % len(palette)],
+                is_focal=(r_idx == 0),
+                default_fill="surface",
+            )
+        else:
+            row_surface = {"fill": "surface", "accent": {"kind": "rule", "color": palette[r_idx % len(palette)], "thickness": 2, "gap": 8}}
         out_rows.append(_grid(
             f"{bid}--r{r_idx}", cells, weights, column_gap=14, row_gap=8,
             padding=[14, 10, 14, 10],
-            surface={"fill": "surface", "accent": {"kind": "rule", "color": palette[r_idx % len(palette)], "thickness": 2, "gap": 8}},
+            surface=row_surface,
         ))
     children = ([_text_leaf(f"{bid}--heading", spec["heading"], role="heading")] if spec.get("heading") else []) + out_rows
     return _col(bid, children, gap=spec.get("gap", 8))
@@ -811,8 +844,10 @@ def _diagram_block(kind):
         from presentation_ui_topologies import TOPOLOGY_GENERATORS
         from presentation_ui_topologies_ext import EXT_TOPOLOGY_GENERATORS
         from presentation_ui_vsc_blocks import VSC_TOPOLOGY_GENERATORS
+        from presentation_ui_v037_blocks import V037_ARCHETYPE_GENERATORS
         gen = (GENERATORS.get(kind) or TOPOLOGY_GENERATORS.get(kind)
-               or EXT_TOPOLOGY_GENERATORS.get(kind) or VSC_TOPOLOGY_GENERATORS.get(kind))
+               or EXT_TOPOLOGY_GENERATORS.get(kind) or VSC_TOPOLOGY_GENERATORS.get(kind)
+               or V037_ARCHETYPE_GENERATORS.get(kind))
         if gen is None:
             raise TemplateInputError(f"{bid}: unknown diagram generator {kind!r}")
         gen_spec = dict(spec)
@@ -1433,6 +1468,86 @@ UI_BLOCKS = {
         "compiler": _diagram_block("small_multiples"),
         "example": {"id": "smul", "block": "small_multiples", "kind": "bar", "unit": "千点", "categories": ["Q1", "Q2", "Q3", "Q4"], "baseline": 80, "baseline_label": "80%警戒线", "scenario": "actual", "panels": [{"title": "研发中心", "summary": "94%", "tone": "focus", "values": [58, 72, 86, 94]}, {"title": "营销体系", "summary": "68%", "values": [42, 51, 60, 68]}, {"title": "供应链", "summary": "82%", "values": [50, 63, 74, 82]}, {"title": "职能保障", "summary": "45%", "values": [32, 36, 41, 45]}]},
     },
+    "raci_matrix": {
+        "group": "budget", "label": "RACI 权责分工矩阵（2–6 角色 × 2–8 活动 · 语义色标 + 多表格皮肤）",
+        "purpose": "以 R/A/C/I 语义色标圆徽章明确跨部门每项交付物的执行、唯一终责、协同与知会归属，支持全框白底/底线白底/三线表/深头全框等多种表格样式",
+        "relations": ["raci", "responsibility-matrix", "governance", "table"],
+        "required": ["roles", "tasks"], "optional": ["task_header", "table_style", "style_variant", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("raci_matrix"),
+        "example": {"id": "raci", "block": "raci_matrix", "table_style": "full_grid_white", "roles": ["业务部", "IT", "财务", "采购"], "tasks": [{"name": "预算申报与立项", "assignments": ["R", "C", "A", "I"]}, {"name": "技术方案与安全评审", "assignments": ["C", "A", "I", "I"]}, {"name": "供应商比价与签约", "assignments": ["I", "C", "C", "A"]}]},
+    },
+    "swot_grid": {
+        "group": "architecture", "label": "SWOT 战略四宫格（S/W/O/T 语义象限 + 7 种卡片皮肤）",
+        "purpose": "将内部优势/短板与外部机会/威胁清晰落入四象限，支持黑框白底、黑底线白底、顶色条白底、浅底去框等多种视觉样式",
+        "relations": ["swot", "strategic-assessment", "matrix"],
+        "required": ["strengths", "weaknesses", "opportunities", "threats"], "optional": ["style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("swot_grid"),
+        "example": {"id": "swot", "block": "swot_grid", "style_variant": "solid_outline_white", "strengths": ["统一平台架构成熟", "核心团队经验足"], "weaknesses": ["跨系统接口割裂", "审批入口不统一"], "opportunities": ["AI提效需求爆发", "企业池统一议价"], "threats": ["算力费用超预算", "敏感数据外泄风险"]},
+    },
+    "risk_heatmap": {
+        "group": "budget", "label": "风险概率×影响热力矩阵（3×3 / 5×5 分级网格 + 气泡落点 + 缓解清单）",
+        "purpose": "用二维概率×影响真实坐标热力网格标定高危风险落点，并联动右侧编号缓解措施清单",
+        "relations": ["risk-matrix", "heatmap", "governance", "prioritization"],
+        "required": ["risks"], "optional": ["grid_size", "x_label", "y_label", "style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("risk_heatmap"),
+        "example": {"id": "rhmap", "block": "risk_heatmap", "grid_size": 5, "risks": [{"id": "R1", "title": "接口延期", "likelihood": 4, "impact": 5, "mitigation": "提前锁定沙盒联调"}, {"id": "R2", "title": "配额超支", "likelihood": 4, "impact": 4, "mitigation": "80%阈值自动告警"}, {"id": "R3", "title": "表单口径漂移", "likelihood": 2, "impact": 3, "mitigation": "统一飞书审批模板"}]},
+    },
+    "maturity_ladder": {
+        "group": "roadmap", "label": "能力成熟度阶梯 L1–L5（3–5 级抬升台阶 + 当前/目标水位标）",
+        "purpose": "可视化组织或系统能力从 L1 初始态逐级演进到 L5 优化态的台阶跨度，明确标出当前所处水位与目标水位",
+        "relations": ["maturity", "progression", "ladder", "roadmap"],
+        "required": ["levels"], "optional": ["style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("maturity_ladder"),
+        "example": {"id": "mlad", "block": "maturity_ladder", "style_variant": "top_accent_white", "levels": [{"level": "L1", "title": "手工散点", "detail": "各自申报无口径"}, {"level": "L2", "title": "规范建账", "detail": "分级限额与表单统一", "marker": "current"}, {"level": "L3", "title": "自动预警", "detail": "80%阈值与次月回收", "marker": "target"}, {"level": "L4", "title": "智能调优", "detail": "按ROI动态配额"}]},
+    },
+    "okr_cascade": {
+        "group": "architecture", "label": "OKR / 战略指标拆解树（Objective → 2–4 KR 进度条 → 关键举措）",
+        "purpose": "将顶层战略目标垂直拆解为带量化达成进度条的 Key Results 及对应落地举措，清晰呈现目标-指标-动作对齐关系",
+        "relations": ["okr", "goal-cascade", "hierarchy", "kpi"],
+        "required": ["objective", "key_results"], "optional": ["style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("okr_cascade"),
+        "example": {"id": "okr", "block": "okr_cascade", "objective": "Q3 完成企业 AI 配额可控治理并稳定支撑业务提效", "key_results": [{"title": "高算力超额率降至 5% 以内", "progress": 78, "initiatives": ["上线1000点月封顶", "月度用量预警"]}, {"title": "审批平均时长压缩至 2 工作日", "progress": 45, "tone": "risk", "initiatives": ["统一飞书审批入口", "明确R1加急24h通道"]}, {"title": "重点部门 ROI 核验覆盖 100%", "progress": 90, "initiatives": ["新增AI员工附ROI说明", "季末复核回收"]}]},
+    },
+    "service_blueprint": {
+        "group": "topology", "label": "服务蓝图（客户动作 / 互动线 / 前台 / 可见线 / 后台 / 支撑系统）",
+        "purpose": "以虚线互动线与可见线清晰切分客户体验旅程、前台触点、后台处置与底层支撑系统，暴露跨层断点",
+        "relations": ["service-blueprint", "customer-journey", "process", "cross-layer"],
+        "required": ["stages", "layers"], "optional": ["heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("service_blueprint"),
+        "example": {"id": "sbp", "block": "service_blueprint", "stages": ["需求发现", "提交申请", "分级审批", "配置生效"], "layers": {"customer_actions": ["用量触顶自查", "填写申请表单", "等待审批通知", "继续业务调用"], "frontstage": ["自助用量看板", "统一审批门户", "进度消息推送", "额度到账提醒"], "backstage": ["规则口径核验", "部门与治理复核", "IT后台调额", "次月自动回收"], "support_systems": ["飞书用量日志", "审批流引擎", "资产配额控制台", "财务台账系统"]}},
+    },
+    "vsm_flow": {
+        "group": "topology", "label": "精益价值流图 VSM（信息控制流 + 工序箱 + 库存三角 + 锯齿周期线）",
+        "purpose": "端到端量化展示信息排程流、各工序加工周期（C/T）、工序间等待库存（I）与底部锯齿形 Lead Time vs Value-Add Time",
+        "relations": ["value-stream-map", "lean", "bottleneck", "process"],
+        "required": ["steps"], "optional": ["control_hub", "summary", "style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("vsm_flow"),
+        "example": {"id": "vsm", "block": "vsm_flow", "control_hub": "AI 治理与排程控制中心", "summary": "总周期 6.5d | 增值时间 1.2d (VA=18.5%)", "steps": [{"name": "自助核验", "cycle_time": "0.2d", "wait_time": "0.5d", "utilization": "40%"}, {"name": "部门审批", "cycle_time": "0.3d", "wait_time": "2.8d", "utilization": "92%", "bottleneck": True}, {"name": "治理复核", "cycle_time": "0.5d", "wait_time": "1.5d", "utilization": "70%"}, {"name": "后台配置", "cycle_time": "0.2d", "wait_time": "0.5d", "utilization": "35%"}]},
+    },
+    "kanban_board": {
+        "group": "activity", "label": "看板状态列墙（2–5 状态列 · WIP 上限徽章 + 卡片负责人/风险标）",
+        "purpose": "以看板状态列直观呈现事项在待办、推进、阻塞、完成间的分布与在制品（WIP）瓶颈，支持多种卡片描边皮肤",
+        "relations": ["kanban", "status-board", "wip", "tracking"],
+        "required": ["columns"], "optional": ["style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("kanban_board"),
+        "example": {"id": "kbn", "block": "kanban_board", "style_variant": "left_accent_white", "columns": [{"title": "待启动", "wip_limit": 4, "cards": [{"title": "制定季末复核细则", "owner": "治理组"}]}, {"title": "进行中", "tone": "focus", "wip_limit": 3, "cards": [{"title": "飞书审批表单配置", "owner": "IT/运维"}, {"title": "用量预警脚本联调", "owner": "数据组"}]}, {"title": "阻塞风险", "tone": "risk", "wip_limit": 2, "cards": [{"title": "统一入口二选一待拍板", "owner": "PMO", "tone": "risk"}]}, {"title": "已完成", "tone": "success", "cards": [{"title": "四类分级限额规则定稿", "owner": "治理组"}]}]},
+    },
+    "option_cards": {
+        "group": "budget", "label": "多方案/档位精选对比卡（2–4 列 · 核心大数 + 勾选特性 + 推荐高亮）",
+        "purpose": "将 2–4 套候选方案、采购套餐或预算档位以视觉主次分明的并列对比卡呈现，突出推荐项与关键取舍边界",
+        "relations": ["options-compare", "pricing-tiers", "decision", "comparison"],
+        "required": ["options"], "optional": ["style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("option_cards"),
+        "example": {"id": "opts", "block": "option_cards", "style_variant": "solid_outline_white", "options": [{"title": "方案 A · 现状延用", "headline_value": "300 万/3年", "subtitle": "零改造投入", "features": [{"text": "无需迁移窗口", "included": True}, {"text": "无法解决扩展瓶颈", "included": False}], "verdict": "仅作保底基线"}, {"title": "方案 B · 增量扩容", "headline_value": "290 万/3年", "subtitle": "TCO 最低", "recommended": True, "badge": "推荐方案", "features": [{"text": "兼容现有接口", "included": True}, {"text": "3个月内可上线", "included": True}], "verdict": "综合经济性最优"}, {"title": "方案 C · 推倒重建", "headline_value": "365 万/3年", "subtitle": "需额外收益>25万/年", "features": [{"text": "架构最彻底", "included": True}, {"text": "收益证据尚待核实", "included": False}], "verdict": "待收益实证后再议"}]},
+    },
+    "pros_cons_balance": {
+        "group": "diagram", "label": "利弊权衡 / 收益风险双栏天平（左正向 + 右负向 + 底部决策建议条）",
+        "purpose": "将单一重大决策的正向收益/优势与成本约束/风险对称并置权衡，并以底部结论条收口判断",
+        "relations": ["pros-cons", "tradeoff", "balance", "decision"],
+        "required": ["pros", "cons"], "optional": ["pros_title", "cons_title", "verdict", "style_variant", "card_style", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("pros_cons_balance"),
+        "example": {"id": "pcbal", "block": "pros_cons_balance", "style_variant": "bottom_rule_white", "pros": ["普通员工 1,000 点月封顶立即遏制无序占池", "四类分级清晰，常规审批下沉至部门与治理组"], "cons": ["临时包与永久提额缺乏统一入口（ITSM vs 飞书待定）", "永久提额缺乏定期复核回收机制，存在长期占池隐患"], "verdict": "建议立即启用分级限额，同步拍板统一审批入口并补齐季末复核周期"},
+    },
 }
 
 DIAGRAM_BLOCKS = frozenset({
@@ -1444,6 +1559,8 @@ DIAGRAM_BLOCKS = frozenset({
     "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix",
     "funnel_flow", "venn_overlap", "bridge_gap", "as_is_to_be", "decision_ask",
     "form_template", "triage_flow", "state_transition", "small_multiples",
+    "raci_matrix", "swot_grid", "risk_heatmap", "maturity_ladder", "okr_cascade",
+    "service_blueprint", "vsm_flow", "kanban_board", "option_cards", "pros_cons_balance",
 })
 
 # Explicit elastic capacity & variant knobs exposed directly in `discover` so AI never truncates dimensions.
@@ -1489,6 +1606,17 @@ ELASTIC_VARIANTS = {
     "business_capability_map": "2..5 个无屋顶业务能力域（支持 columns 竖列或 rows 横排）× 每域 1..6 张子能力卡（带状态胶囊与焦点高亮）+ 可选底部横贯 shared_enablers 共享支撑带",
     "state_transition": "3..8 个有限状态节点（initial 初始态 / normal 常规态 / risk 异常态 / terminal 双框终态，6..8 态自动 S 形双行）+ 2..16 条带触发/守卫标签的正向、回退与自环边",
     "small_multiples": "2..6 个同尺度微图面板共享统一 Y 轴刻度与参考基线，支持 kind='bar'|'line'|'diverging' 及 IBCS scenario (actual|plan|forecast|prior_actual) 与 favorable_direction (higher|lower|unknown)",
+    "raci_matrix": "2..6 角色 × 2..8 活动，支持 table_style='full_grid_white'|'bottom_rule_white'|'booktabs_academic'|'header_solid_grid'|'header_tinted_zebra'",
+    "swot_grid": "4 战略象限，支持 7 种 card_style/style_variant（solid_outline_white 黑框白底 / bottom_rule_white 黑底线白底 / top_accent_white / left_accent_white / soft_tinted_flat / dark_header_body / minimal_outline）",
+    "risk_heatmap": "3×3 或 5×5 真实坐标风险热力矩阵 + 1..12 编号气泡 + 右侧缓解清单，支持 7 种卡片皮肤",
+    "maturity_ladder": "3..5 级阶梯抬升 + current/target 水位胶囊，支持 7 种卡片皮肤",
+    "okr_cascade": "1 Objective + 2..4 KR（含量化进度条与风险标）+ 举措清单，支持 7 种卡片皮肤",
+    "service_blueprint": "2..6 旅程阶段 × 2..4 蓝图层级（客户/前台/后台/支撑）+ 虚线互动线与可见线",
+    "vsm_flow": "2..6 工序箱 + 顶部控制中心 + 工序间库存三角 I + 底部锯齿形 Lead Time / VA 时间线",
+    "kanban_board": "2..5 状态列 + WIP 上限徽章 + 每列 1..5 张任务卡，支持 7 种卡片皮肤",
+    "option_cards": "2..4 候选方案/档位精选卡 + 大号核心数 + 勾选/叉号特性 + 推荐高亮，支持 7 种卡片皮肤",
+    "pros_cons_balance": "左正向收益 + 右成本风险双栏天平 + 底部决策建议条，支持 7 种卡片皮肤",
+    "evidence_table": "原生可编辑 PowerPoint 表格，支持 8 种正交 table_style（default / full_grid_white 黑色四周描边+白底 / bottom_rule_white 黑色底部描边+白底 / booktabs_academic 三线表 / header_solid_grid / header_tinted_zebra / borderless_clean / highlight_col）",
     "budget_bridge": "2..30 步瀑布桥（含 stacked segments 堆叠构成 + brackets 括弧 + comparisons 净差额）+ layout_mode='side'|'stack'",
     "hub_spoke": "1 中心核 + 2..6 辐射能力卡（自适应列数）+ 语义 icon",
 }
@@ -1865,6 +1993,76 @@ BLOCK_SEMANTICS = {
         "when_not_to_use": ["仅有单个主体构成拆解用 ui.composition_bar；跨期增减归因用 ui.budget_bridge；多主体量纲不同严禁强行共用刻度"],
         "pair_with": ["ui.kpi_strip", "ui.callout_banner", "ui.evidence_table"],
         "focus_cue": "全页面板强制共享同一 Y 轴尺度与基线，仅高亮 1–2 个标杆或告警面板，其余保持深灰基准色",
+    },
+    "raci_matrix": {
+        "logic_relation": "跨角色×活动 RACI 权责唯一问责矩阵",
+        "when_to_use": ["明确跨部门多项交付物的执行(R)、唯一终责(A)、协同(C)、知会(I)分工", "配合 table_style 切换黑框全描边白底或黑底线白底等出版风格"],
+        "when_not_to_use": ["需要呈现先后时间顺序与流转瓶颈时改用 ui.swimlane_flow"],
+        "pair_with": ["ui.swimlane_flow", "ui.decision_ask"],
+        "focus_cue": "仅用语义圆徽章区分 R/A/C/I，突出唯一终责 A（风险红）与执行 R（主蓝），其余保持极简黑白表框",
+    },
+    "swot_grid": {
+        "logic_relation": "内部优劣 × 外部机威四象限战略诊断",
+        "when_to_use": ["战略立项、竞品盘点或业务复盘中系统呈现 S/W/O/T 四维判断"],
+        "when_not_to_use": ["需要连续坐标打点排序时改用 ui.quadrant_matrix"],
+        "pair_with": ["ui.decision_ask", "ui.okr_cascade"],
+        "focus_cue": "用统一卡片皮肤（如 solid_outline_white 或 bottom_rule_white）保持整洁，仅突出关键短板与机会",
+    },
+    "risk_heatmap": {
+        "logic_relation": "概率 × 影响二维风险热力定位与缓解联动",
+        "when_to_use": ["治理/立项/审计评审中定位高概率高影响红区风险并挂接缓解措施"],
+        "when_not_to_use": ["仅有 1–3 条风险无概率/影响评分时改用 ui.risk_mitigation_rows"],
+        "pair_with": ["ui.decision_ask", "ui.callout_banner"],
+        "focus_cue": "高危红区气泡醒目标号，右侧清单只写可验证缓解动作",
+    },
+    "maturity_ladder": {
+        "logic_relation": "L1–L5 阶梯式能力成熟度演进与水位定位",
+        "when_to_use": ["交代组织/平台/治理体系的当前成熟度水位与目标跨越路径"],
+        "when_not_to_use": ["纯项目具体日期排期改用 ui.gantt_roadmap 或 ui.workstream_roadmap"],
+        "pair_with": ["ui.business_capability_map", "ui.workstream_roadmap"],
+        "focus_cue": "常规台阶退居灰白，仅高亮当前水位与目标水位胶囊",
+    },
+    "okr_cascade": {
+        "logic_relation": "顶层目标 → 量化 KR 进度 → 关键举措的垂直穿透",
+        "when_to_use": ["季度/年度目标拆解、经营复盘与关键结果达成跟踪"],
+        "when_not_to_use": ["组织汇报架构用 ui.org_chart；多方案对比用 ui.option_cards"],
+        "pair_with": ["ui.kpi_strip", "ui.kanban_board"],
+        "focus_cue": "滞后 KR 标红预警，其余 KR 用中性主色显示进度条",
+    },
+    "service_blueprint": {
+        "logic_relation": "客户旅程 × 前台/后台/支撑系统分层服务蓝图（含互动线与可见线）",
+        "when_to_use": ["服务体验优化、跨端业务交付或 IT 支撑与前台体验联动分析"],
+        "when_not_to_use": ["单纯部门审批交接改用 ui.swimlane_flow；系统接口报文调用改用 ui.sequence_diagram"],
+        "pair_with": ["ui.swimlane_flow", "ui.vsm_flow"],
+        "focus_cue": "两条虚线（互动线/可见线）构成结构主轴，凸显前后台脱节处",
+    },
+    "vsm_flow": {
+        "logic_relation": "精益价值流（信息控制 + 工序加工 + 等待库存 + 锯齿周期时间线）",
+        "when_to_use": ["制造、供应链或研发交付瓶颈诊断，需对比增值时间（VA）与等待浪费（Lead Time）"],
+        "when_not_to_use": ["无周期/等待量化数据时改用 ui.chevron_flow 或 ui.step_sequence"],
+        "pair_with": ["ui.kpi_strip", "ui.as_is_to_be"],
+        "focus_cue": "仅高亮唯一瓶颈工序（bottleneck=true 标红）与底部增值占比总览",
+    },
+    "kanban_board": {
+        "logic_relation": "状态列分布与在制品（WIP）瓶颈墙",
+        "when_to_use": ["项目例会、迭代推进与阻塞项跟踪"],
+        "when_not_to_use": ["需要严格时间跨度与前置依赖时改用 ui.gantt_roadmap"],
+        "pair_with": ["ui.kpi_strip", "ui.okr_cascade"],
+        "focus_cue": "常规列中性灰白，阻塞列与风险卡片以语义红突出",
+    },
+    "option_cards": {
+        "logic_relation": "2–4 套候选方案/档位的非平权对比与推荐聚焦",
+        "when_to_use": ["立项方案比选、供应商/套餐档位对比、预算版本取舍"],
+        "when_not_to_use": ["超过 5 个维度精细核对改用 ui.dimension_compare 或 ui.evidence_table"],
+        "pair_with": ["ui.decision_ask", "ui.pros_cons_balance"],
+        "focus_cue": "仅推荐方案列亮主色边框与推荐徽章，其余候选退居灰白",
+    },
+    "pros_cons_balance": {
+        "logic_relation": "单一决策的正负两面收益/风险双栏权衡与底条收口",
+        "when_to_use": ["重大决策前的利弊对比、风险收益权衡与边界交代"],
+        "when_not_to_use": ["3 套以上多方案并列比选改用 ui.option_cards"],
+        "pair_with": ["ui.decision_ask", "ui.option_cards"],
+        "focus_cue": "左绿右红克制点缀符号，底条给出唯一收口结论",
     },
 }
 

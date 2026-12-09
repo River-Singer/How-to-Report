@@ -341,6 +341,7 @@ def parser():
     discover.add_argument("--enterprise-templates", action="store_true", help="List installed enterprise/scenario PPT Theme Packs under assets/enterprise-templates/")
     discover.add_argument("--charts", action="store_true", help="List all 68 FT Visual Vocabulary charts + think-cell capabilities callable via ui.ft_chart")
     discover.add_argument("--icons", action="store_true", help="List all 74 curated semantic vector icons (8 categories) usable via icon field or <icon/> macro")
+    discover.add_argument("--styles", action="store_true", help="List all orthogonal multi-style skins (8 table_style + 7 card_style + 5 flow_style) usable across blocks")
     discover.add_argument("--category", default="", help="Filter --charts by FT category or --icons by icon category (business/finance/analytics/tech/process/governance/strategy/ops)")
     discover.add_argument("--logic", default="", help="Filter UI blocks by logic relation, usage scenario, or pairing keyword")
     discover.add_argument("--query", default="")
@@ -1049,6 +1050,9 @@ def execute(args):
         if args.sheets:
             return {"version": UI_VERSION, "contact_sheets": CONTACT_SHEETS, "ft_chart_sheets": FT_CHART_SHEETS,
                     "icon_contact_sheet": ICON_CONTACT_SHEET}
+        if getattr(args, "styles", False):
+            from presentation_ui_styles import style_variants_catalog
+            return style_variants_catalog()
         if getattr(args, "icons", False):
             from presentation_icons import semantic_icon_catalog
             return semantic_icon_catalog(category=getattr(args, "category", ""), query=args.query)

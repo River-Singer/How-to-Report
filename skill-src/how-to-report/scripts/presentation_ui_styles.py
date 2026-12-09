@@ -1,0 +1,343 @@
+"""Orthogonal Visual Style Skin System for HTR UI Blocks & Native Tables (v0.37).
+
+Decouples *structural archetype* (63 UI blocks) from *visual surface skin*
+("一类下的多种样式"), so a single archetype like `evidence_table`, `kpi_strip`,
+`option_cards`, `swot_grid`, or `raci_matrix` cleanly switches between black
+full-grid white-fill, black bottom-rule white-fill, booktabs, solid dark header,
+zebra-banded, left-rail, or flat minimal styling without combinatorial block bloat.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+
+TABLE_STYLE_VARIANTS: dict[str, dict[str, str]] = {
+    "default": {
+        "label": "经典默认表（浅灰隔行底 + 细灰底线）",
+        "en": "Classic Default (subtle zebra band + light bottom rule)",
+        "when_to_use": "日常汇报常规明细表，向后兼容默认外观。",
+    },
+    "full_grid_white": {
+        "label": "黑框全描边白底表（黑色四周描边 + 纯白填充）",
+        "en": "Full Grid White (black/charcoal 4-side borders + pure white fill)",
+        "when_to_use": "需要强单元格边界核对的财务明细、台账、审批规格与合规矩阵。",
+    },
+    "bottom_rule_white": {
+        "label": "黑底线极简白底表（黑色底部描边 + 纯白填充）",
+        "en": "Bottom Rule White (black/charcoal bottom border only + pure white fill)",
+        "when_to_use": "高管审阅与咨询风现代清单，消除竖线干扰、保持清晰行序。",
+    },
+    "booktabs_academic": {
+        "label": "经典三线表（顶底粗黑线 + 表头细线 + 纯白底）",
+        "en": "Booktabs Three-Rule (thick top/bottom rules + header divider + white fill)",
+        "when_to_use": "财务报表、研究对比、董事会摘要表等高克制出版级表格。",
+    },
+    "header_solid_grid": {
+        "label": "深色实心表头全框表（深炭表头白字 + 四周细框白底）",
+        "en": "Solid Dark Header Grid (dark header white text + full 4-side grid white body)",
+        "when_to_use": "强调表头字段结构的正式评审表、方案规格对比表。",
+    },
+    "header_tinted_zebra": {
+        "label": "浅灰表头斑马表（浅灰表头 + 隔行微底色 + 细底线）",
+        "en": "Tinted Header Zebra (light gray header + alternating soft rows + bottom rules)",
+        "when_to_use": "6行以上宽表，辅助横向扫读防串行。",
+    },
+    "borderless_clean": {
+        "label": "无边框纯白留白表（仅表头细底线 + 对齐留白）",
+        "en": "Borderless Clean (header rule only + generous whitespace)",
+        "when_to_use": "2-4行轻量化指标摘要表或副栏注释表。",
+    },
+    "highlight_col": {
+        "label": "推荐列高亮表（指定 highlight_column 语义描边与浅底）",
+        "en": "Highlighted Column (accent outline & soft tint on highlight_column)",
+        "when_to_use": "多方案并列对比中突出推荐方案列（配合 highlight_column 索引）。",
+    },
+}
+
+CARD_STYLE_VARIANTS: dict[str, dict[str, str]] = {
+    "solid_outline_white": {
+        "label": "黑框四周描边白底卡（深黑/炭色全框 + 纯白填充）",
+        "en": "Solid Outline White (dark 4-side border + pure white fill)",
+        "when_to_use": "高清晰度结构卡片、表单字段、SWOT/看板/方案卡。",
+    },
+    "bottom_rule_white": {
+        "label": "黑底线白底卡（仅底部粗描边 + 纯白填充）",
+        "en": "Bottom Rule White (dark bottom stroke only + pure white fill)",
+        "when_to_use": "去框化高管极简页面，仅用底部锚定线分隔区域。",
+    },
+    "top_accent_white": {
+        "label": "顶色条白底卡（顶部语义强调条 + 细灰框白底）",
+        "en": "Top Accent White (top semantic rule + hairline frame + white fill)",
+        "when_to_use": "KPI 指标卡、多列方案对比、成熟度台阶。",
+    },
+    "left_accent_white": {
+        "label": "左色轨白底卡（左侧竖向强调轨 + 细灰框白底）",
+        "en": "Left Accent White (left vertical semantic rail + hairline frame + white fill)",
+        "when_to_use": "结论横幅、利弊条目、风险应对、看板任务卡。",
+    },
+    "soft_tinted_flat": {
+        "label": "浅纯色去框卡（浅灰/浅语义纯色底 + 无硬外框）",
+        "en": "Soft Tinted Flat (subtle tinted fill + borderless)",
+        "when_to_use": "现代低噪声卡片组，降低边框视觉杂波。",
+    },
+    "dark_header_body": {
+        "label": "深色标头白底卡（顶部深炭标题栏 + 纯白正文框）",
+        "en": "Dark Header Body (solid dark header band + white outlined body)",
+        "when_to_use": "强层级模块、方案推荐卡、RACI/能力域标题卡。",
+    },
+    "minimal_outline": {
+        "label": "细灰极简描边卡（浅灰细框 + 纯白填充）",
+        "en": "Minimal Outline (light gray hairline + white fill)",
+        "when_to_use": "高密度辅栏或背景退居灰阶的非焦点卡片。",
+    },
+}
+
+FLOW_STYLE_VARIANTS: dict[str, dict[str, str]] = {
+    "boxed_outline_white": {
+        "label": "黑框白底节点流（四周描边白底工序/节点）",
+        "en": "Boxed Outline White (dark outlined white nodes)",
+    },
+    "bottom_rule_white": {
+        "label": "黑底线白底节点流（仅底部描边白底节点）",
+        "en": "Bottom Rule White (bottom-ruled white nodes)",
+    },
+    "dark_header_step": {
+        "label": "深头白身步骤卡（深色标头 + 白底内容）",
+        "en": "Dark Header Step (solid dark step bar + white body)",
+    },
+    "minimal_numbered": {
+        "label": "极简无框编号流（大号编号 + 细连接线）",
+        "en": "Minimal Numbered (open numbered nodes + thin connectors)",
+    },
+    "soft_flat": {
+        "label": "浅底扁平节点流（浅灰/语义纯色块无硬框）",
+        "en": "Soft Flat (borderless subtle-filled nodes)",
+    },
+}
+
+
+def style_variants_catalog() -> dict[str, Any]:
+    """Structured catalog for `report_engine.py discover --styles`."""
+    return {
+        "schema_version": "htr.style-variants.v1",
+        "table_styles_count": len(TABLE_STYLE_VARIANTS),
+        "card_styles_count": len(CARD_STYLE_VARIANTS),
+        "flow_styles_count": len(FLOW_STYLE_VARIANTS),
+        "usage": (
+            "Pass `table_style` on evidence_table / stage_table_with_rules / raci_matrix, "
+            "`card_style` or `style_variant` on kpi_strip / callout_banner / decision_matrix / "
+            "swot_grid / option_cards / kanban_board / maturity_ladder / okr_cascade / pros_cons_balance / "
+            "risk_heatmap / service_blueprint / vsm_flow."
+        ),
+        "table_styles": TABLE_STYLE_VARIANTS,
+        "card_styles": CARD_STYLE_VARIANTS,
+        "flow_styles": FLOW_STYLE_VARIANTS,
+    }
+
+
+def resolve_table_cell_style(
+    table_style_name: str,
+    *,
+    row_idx: int,
+    col_idx: int,
+    total_rows: int,
+    body_start: int,
+    is_title: bool,
+    is_header: bool,
+    title_variant: str,
+    banded: bool,
+    highlight_column: int | None,
+    base_style: dict[str, Any],
+    accent_hex: str = "#0077C8",
+    accent_soft_hex: str = "#EAF3FB",
+) -> tuple[str, str, dict[str, dict[str, Any]]]:
+    """Compute exact (fill_hex, ink_hex, 4-side borders) for one native PowerPoint table cell."""
+    sname = (table_style_name or "default").strip().lower()
+    if sname not in TABLE_STYLE_VARIANTS:
+        raise ValueError(f"unknown table_style {sname!r}; valid: {', '.join(sorted(TABLE_STYLE_VARIANTS))}")
+
+    none_b = {"style": "none"}
+    borders = {"left": none_b, "right": none_b, "top": none_b, "bottom": none_b}
+    dark_ink = "#111827"
+    white = "#FFFFFF"
+    light_rule = base_style.get("rule_color", "#CBD5E1")
+    dark_hdr = "#24303B"
+    soft_hdr = "#F1F5F9"
+    zebra_bg = base_style.get("band_fill", "#F8FAFC")
+
+    if is_title:
+        fill = base_style[{"white": "title_light_fill", "blue": "title_blue_fill", "primary": "title_fill"}[title_variant]]
+        ink = base_style["title_light_text"] if title_variant == "white" else base_style["title_text"]
+        if sname in {"full_grid_white", "header_solid_grid"}:
+            b = {"style": "solid", "color": dark_ink, "width": 1.0}
+            borders = {"left": b, "right": b, "top": b, "bottom": b}
+        elif sname in {"bottom_rule_white", "booktabs_academic"}:
+            borders["bottom"] = {"style": "solid", "color": dark_ink, "width": 1.5}
+        return fill, ink, borders
+
+    if sname == "default":
+        is_band = banded and row_idx >= body_start and (row_idx - body_start) % 2 == 0
+        fill = base_style["band_fill"] if is_band else base_style["body_fill"]
+        ink = base_style["text_color"]
+        borders["bottom"] = {"style": "solid", "color": light_rule, "width": base_style.get("rule_width_px", 0.75)}
+        return fill, ink, borders
+
+    if sname == "full_grid_white":
+        # User-requested style: black 4-side border + pure white fill
+        fill = white
+        ink = dark_ink
+        thin = {"style": "solid", "color": dark_ink, "width": 1.0}
+        thick_b = {"style": "solid", "color": dark_ink, "width": 1.75}
+        borders = {"left": thin, "right": thin, "top": thin, "bottom": thick_b if is_header else thin}
+        return fill, ink, borders
+
+    if sname == "bottom_rule_white":
+        # User-requested style: black bottom border only + pure white fill
+        fill = white
+        ink = dark_ink
+        borders["bottom"] = {"style": "solid", "color": dark_ink, "width": 1.75 if is_header else 1.0}
+        return fill, ink, borders
+
+    if sname == "booktabs_academic":
+        fill = white
+        ink = dark_ink
+        if is_header:
+            borders["top"] = {"style": "solid", "color": dark_ink, "width": 1.75}
+            borders["bottom"] = {"style": "solid", "color": dark_ink, "width": 1.1}
+        elif row_idx == total_rows - 1:
+            borders["bottom"] = {"style": "solid", "color": dark_ink, "width": 1.75}
+        else:
+            borders["bottom"] = {"style": "solid", "color": "#E5E7EB", "width": 0.5}
+        return fill, ink, borders
+
+    if sname == "header_solid_grid":
+        thin = {"style": "solid", "color": "#334155", "width": 0.85}
+        if is_header:
+            return dark_hdr, white, {"left": thin, "right": thin, "top": thin, "bottom": thin}
+        return white, dark_ink, {"left": thin, "right": thin, "top": thin, "bottom": thin}
+
+    if sname == "header_tinted_zebra":
+        if is_header:
+            borders["bottom"] = {"style": "solid", "color": dark_ink, "width": 1.25}
+            return soft_hdr, dark_ink, borders
+        is_alt = (row_idx - body_start) % 2 == 1
+        borders["bottom"] = {"style": "solid", "color": "#E2E8F0", "width": 0.75}
+        return (zebra_bg if is_alt else white), dark_ink, borders
+
+    if sname == "borderless_clean":
+        if is_header:
+            borders["bottom"] = {"style": "solid", "color": dark_ink, "width": 1.0}
+        return white, dark_ink, borders
+
+    # highlight_col
+    is_hi = highlight_column is not None and col_idx == highlight_column
+    fill = accent_soft_hex if is_hi else (soft_hdr if is_header else white)
+    ink = accent_hex if (is_hi and is_header) else dark_ink
+    borders["bottom"] = {"style": "solid", "color": accent_hex if is_hi else light_rule, "width": 1.5 if is_header else 0.9}
+    if is_hi:
+        side_b = {"style": "solid", "color": accent_hex, "width": 1.4}
+        borders["left"] = side_b
+        borders["right"] = side_b
+        if is_header:
+            borders["top"] = {"style": "solid", "color": accent_hex, "width": 2.0}
+        if row_idx == total_rows - 1:
+            borders["bottom"] = {"style": "solid", "color": accent_hex, "width": 2.0}
+    return fill, ink, borders
+
+
+def resolve_layout_card_surface(
+    card_style: str | None,
+    *,
+    accent_color: str = "primary",
+    is_focal: bool = False,
+    default_fill: str = "accentSurface",
+) -> dict[str, Any]:
+    """Build a presentation_layout surface dict from a named orthogonal `card_style`."""
+    sname = (card_style or "").strip().lower()
+    if not sname:
+        return {
+            "fill": default_fill,
+            "accent": {"kind": "rule", "color": accent_color, "thickness": 4 if is_focal else 3, "gap": 10},
+        }
+    if sname not in CARD_STYLE_VARIANTS:
+        raise ValueError(f"unknown card_style {sname!r}; valid: {', '.join(sorted(CARD_STYLE_VARIANTS))}")
+
+    if sname == "solid_outline_white":
+        return {"fill": "surface", "stroke": accent_color if is_focal else "primary", "stroke_width": 1.6 if is_focal else 1.2}
+    if sname == "bottom_rule_white":
+        return {
+            "fill": "surface",
+            "accent": {"kind": "bottom_rule", "color": accent_color if is_focal else "primary", "thickness": 2.5 if is_focal else 1.5, "gap": 8},
+        }
+    if sname == "top_accent_white":
+        return {
+            "fill": "surface",
+            "stroke": "border",
+            "stroke_width": 1.0,
+            "accent": {"kind": "rule", "color": accent_color, "thickness": 3.5 if is_focal else 2.5, "gap": 10},
+        }
+    if sname == "left_accent_white":
+        return {
+            "fill": "surface",
+            "stroke": "border",
+            "stroke_width": 1.0,
+            "accent": {"kind": "rail", "color": accent_color, "thickness": 4 if is_focal else 3, "gap": 12},
+        }
+    if sname == "soft_tinted_flat":
+        return {"fill": "accentSurface"}
+    if sname == "dark_header_body":
+        return {
+            "fill": "surface",
+            "stroke": "primary",
+            "stroke_width": 1.2,
+            "accent": {"kind": "rule", "color": "primary", "thickness": 6, "gap": 10},
+        }
+    # minimal_outline
+    return {"fill": "surface", "stroke": "border", "stroke_width": 1.0}
+
+
+def render_styled_card_svg(
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    *,
+    style_variant: str = "solid_outline_white",
+    accent_color: str = "#111827",
+    soft_fill: str = "#F6F8FA",
+    border_color: str = "#D4DEE7",
+    dark_color: str = "#111827",
+    rx: float = 6.0,
+    is_focal: bool = False,
+) -> list[str]:
+    """Emit crisp native-editable SVG primitives for a card box under any of the 7 `CARD_STYLE_VARIANTS`."""
+    sname = (style_variant or "solid_outline_white").strip().lower()
+    if sname not in CARD_STYLE_VARIANTS:
+        sname = "solid_outline_white"
+    stroke_col = accent_color if is_focal else dark_color
+    els: list[str] = []
+
+    if sname == "solid_outline_white":
+        sw = 2.0 if is_focal else 1.3
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" fill="#FFFFFF" stroke="{stroke_col}" stroke-width="{sw}"/>')
+    elif sname == "bottom_rule_white":
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="#FFFFFF"/>')
+        sw = 2.6 if is_focal else 1.6
+        els.append(f'<line x1="{x:.1f}" y1="{y + h:.1f}" x2="{x + w:.1f}" y2="{y + h:.1f}" stroke="{stroke_col}" stroke-width="{sw}"/>')
+    elif sname == "top_accent_white":
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" fill="#FFFFFF" stroke="{accent_color if is_focal else border_color}" stroke-width="{1.5 if is_focal else 1.0}"/>')
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="4.5" rx="2" fill="{accent_color if is_focal else dark_color}"/>')
+    elif sname == "left_accent_white":
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" fill="#FFFFFF" stroke="{border_color}" stroke-width="1.0"/>')
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="4.5" height="{h:.1f}" rx="2" fill="{accent_color if is_focal else dark_color}"/>')
+    elif sname == "soft_tinted_flat":
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" fill="{soft_fill}"/>')
+        if is_focal:
+            els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" fill="none" stroke="{accent_color}" stroke-width="1.5"/>')
+    elif sname == "dark_header_body":
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" fill="#FFFFFF" stroke="{stroke_col}" stroke-width="1.2"/>')
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="28.0" rx="{rx:.1f}" fill="{accent_color if is_focal else dark_color}"/>')
+        els.append(f'<rect x="{x:.1f}" y="{y + 20.0:.1f}" width="{w:.1f}" height="8.0" fill="{accent_color if is_focal else dark_color}"/>')
+    else:  # minimal_outline
+        els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" fill="#FFFFFF" stroke="{accent_color if is_focal else border_color}" stroke-width="{1.5 if is_focal else 1.0}"/>')
+    return els

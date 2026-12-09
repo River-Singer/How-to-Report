@@ -1,6 +1,6 @@
 {
   "schema": "htr.visual-asset-registry.v1",
-  "version": "0.36.0",
+  "version": "0.37.0",
   "status": "active_runtime_registry",
   "extensibility_policy": "Dynamic introspection fallback synthesizes neutral contracts for any newly added runtime UI_BLOCKS or CHARTS not yet registered here.",
   "tier_meaning": {
@@ -9,7 +9,7 @@
     "3": "explicit task justification and readability review required; not blanket ban"
   },
   "counts": {
-    "ui_block": 53,
+    "ui_block": 63,
     "page_template": 19,
     "ft_chart": 68
   },
@@ -3502,6 +3502,267 @@
         0.05
       ],
       "ibcs_capable": true
+    },
+    {
+      "id": "ui.raci_matrix",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "raci",
+        "governance",
+        "responsibility"
+      ],
+      "task": "assign_raci",
+      "tier": 1,
+      "when": "明确跨部门每项交付物的 R/A/C/I 权责归属与唯一终责",
+      "avoid": "强调先后流程顺序改用 ui.swimlane_flow",
+      "alternatives": [
+        "swimlane_flow",
+        "relationship_matrix"
+      ],
+      "change": "v0.37.0 新增：RACI 矩阵与多表格皮肤",
+      "capability_phi": [
+        0.92,
+        0.88,
+        0.94,
+        0.86,
+        0.05
+      ]
+    },
+    {
+      "id": "ui.swot_grid",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "swot",
+        "strategy",
+        "matrix"
+      ],
+      "task": "swot_assessment",
+      "tier": 1,
+      "when": "四象限系统呈现内部 S/W 与外部 O/T 战略诊断",
+      "avoid": "连续坐标打点改用 ui.quadrant_matrix",
+      "alternatives": [
+        "value_matrix",
+        "quadrant_matrix"
+      ],
+      "change": "v0.37.0 新增：SWOT 战略四宫格与 7 种卡片皮肤",
+      "capability_phi": [
+        0.9,
+        0.89,
+        0.82,
+        0.87,
+        0.06
+      ]
+    },
+    {
+      "id": "ui.risk_heatmap",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "risk",
+        "heatmap",
+        "governance"
+      ],
+      "task": "prioritize_risks",
+      "tier": 1,
+      "when": "按概率×影响二维网格标定风险落点并联动缓解清单",
+      "avoid": "仅1-3条无评分风险改用 ui.risk_mitigation_rows",
+      "alternatives": [
+        "risk_mitigation_rows",
+        "quadrant_matrix"
+      ],
+      "change": "v0.37.0 新增：3x3/5x5 风险热力矩阵",
+      "capability_phi": [
+        0.93,
+        0.88,
+        0.9,
+        0.85,
+        0.05
+      ]
+    },
+    {
+      "id": "ui.maturity_ladder",
+      "asset_type": "ui_block",
+      "family": "schedule_plan",
+      "relations": [
+        "maturity",
+        "progression",
+        "roadmap"
+      ],
+      "task": "show_maturity_levels",
+      "tier": 1,
+      "when": "展示 L1-L5 能力成熟度阶梯、当前水位与目标水位",
+      "avoid": "具体日期排期改用 ui.gantt_roadmap",
+      "alternatives": [
+        "chevron_flow",
+        "workstream_roadmap"
+      ],
+      "change": "v0.37.0 新增：能力成熟度阶梯 L1-L5",
+      "capability_phi": [
+        0.91,
+        0.9,
+        0.82,
+        0.86,
+        0.06
+      ]
+    },
+    {
+      "id": "ui.okr_cascade",
+      "asset_type": "ui_block",
+      "family": "structure_hierarchy",
+      "relations": [
+        "okr",
+        "hierarchy",
+        "kpi"
+      ],
+      "task": "cascade_objectives",
+      "tier": 1,
+      "when": "展示顶层 Objective 拆解到 KR 进度条与落地举措",
+      "avoid": "人员组织汇报线改用 ui.org_chart",
+      "alternatives": [
+        "tree_diagram",
+        "kpi_strip"
+      ],
+      "change": "v0.37.0 新增：OKR 战略指标拆解树",
+      "capability_phi": [
+        0.92,
+        0.89,
+        0.87,
+        0.85,
+        0.05
+      ]
+    },
+    {
+      "id": "ui.service_blueprint",
+      "asset_type": "ui_block",
+      "family": "process_interaction",
+      "relations": [
+        "service_blueprint",
+        "journey",
+        "process"
+      ],
+      "task": "map_service_blueprint",
+      "tier": 2,
+      "when": "分层展示客户动作、互动线、前台、可见线、后台与支撑系统",
+      "avoid": "纯内部审批流改用 ui.swimlane_flow",
+      "alternatives": [
+        "swimlane_flow",
+        "sequence_diagram"
+      ],
+      "change": "v0.37.0 新增：五层服务蓝图",
+      "capability_phi": [
+        0.91,
+        0.84,
+        0.89,
+        0.8,
+        0.07
+      ]
+    },
+    {
+      "id": "ui.vsm_flow",
+      "asset_type": "ui_block",
+      "family": "process_interaction",
+      "relations": [
+        "vsm",
+        "lean",
+        "bottleneck",
+        "process"
+      ],
+      "task": "analyze_value_stream",
+      "tier": 2,
+      "when": "展示信息控制流、工序周期、库存等待与底部锯齿形 VA/Lead Time",
+      "avoid": "无周期数据时改用 ui.step_sequence",
+      "alternatives": [
+        "porter_value_chain",
+        "process_flow"
+      ],
+      "change": "v0.37.0 新增：精益价值流图 VSM",
+      "capability_phi": [
+        0.92,
+        0.85,
+        0.91,
+        0.82,
+        0.06
+      ]
+    },
+    {
+      "id": "ui.kanban_board",
+      "asset_type": "ui_block",
+      "family": "schedule_plan",
+      "relations": [
+        "kanban",
+        "status",
+        "wip"
+      ],
+      "task": "track_kanban_status",
+      "tier": 1,
+      "when": "按状态列展示在制品 WIP 分布、负责人与阻塞项",
+      "avoid": "严格甘特日期跨度改用 ui.gantt_roadmap",
+      "alternatives": [
+        "status_track",
+        "workstream_roadmap"
+      ],
+      "change": "v0.37.0 新增：看板状态列墙",
+      "capability_phi": [
+        0.9,
+        0.9,
+        0.85,
+        0.86,
+        0.06
+      ]
+    },
+    {
+      "id": "ui.option_cards",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "options",
+        "tiers",
+        "decision"
+      ],
+      "task": "compare_options",
+      "tier": 1,
+      "when": "2-4套候选方案/采购档位并列展示核心报价、特性勾选与推荐项",
+      "avoid": "多维细项核对改用 ui.dimension_compare",
+      "alternatives": [
+        "dimension_compare",
+        "decision_ask"
+      ],
+      "change": "v0.37.0 新增：多方案/档位精选对比卡",
+      "capability_phi": [
+        0.92,
+        0.91,
+        0.86,
+        0.88,
+        0.05
+      ]
+    },
+    {
+      "id": "ui.pros_cons_balance",
+      "asset_type": "ui_block",
+      "family": "causal_decision",
+      "relations": [
+        "pros_cons",
+        "tradeoff",
+        "decision"
+      ],
+      "task": "weigh_pros_cons",
+      "tier": 1,
+      "when": "对称权衡单一决策的正向收益与成本风险并收口结论",
+      "avoid": "3套以上多方案比选改用 ui.option_cards",
+      "alternatives": [
+        "as_is_to_be",
+        "option_cards"
+      ],
+      "change": "v0.37.0 新增：利弊权衡双栏天平",
+      "capability_phi": [
+        0.9,
+        0.91,
+        0.83,
+        0.89,
+        0.05
+      ]
     }
   ]
 }

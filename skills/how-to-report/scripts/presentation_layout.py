@@ -79,7 +79,7 @@ def _padding(node):
     accent = node.get("surface", {}).get("accent")
     if accent:
         reserve = accent.get("thickness", 4) + accent.get("gap", 12)
-        edges = {"rail": (0,), "rule": (1,), "bracket": (0, 1, 3)}[accent["kind"]]
+        edges = {"rail": (0,), "rule": (1,), "bottom_rule": (3,), "bracket": (0, 1, 3)}[accent["kind"]]
         for edge in edges:
             padding[edge] = max(padding[edge], reserve)
     return padding
@@ -360,8 +360,8 @@ def validate_layout_page(page):
                     accent = surface["accent"]
                     if not isinstance(accent, dict) or set(accent) - {"kind", "color", "thickness", "gap"}:
                         _fail(node, path + ".surface.accent", "accent accepts kind, color, thickness and gap")
-                    if not isinstance(accent.get("kind"), str) or accent.get("kind") not in {"rail", "rule", "bracket"}:
-                        _fail(node, path + ".surface.accent.kind", "expected rail, rule or bracket")
+                    if not isinstance(accent.get("kind"), str) or accent.get("kind") not in {"rail", "rule", "bottom_rule", "bracket"}:
+                        _fail(node, path + ".surface.accent.kind", "expected rail, rule, bottom_rule or bracket")
                     color = accent.get("color", "primary")
                     if not isinstance(color, str) or not color or color == "none":
                         _fail(node, path + ".surface.accent.color", "expected a solid color or token")
@@ -1121,7 +1121,8 @@ def lower_layout_page(page, facts, canvas, tokens, *, bounds=None, asset_root=No
                 bx, by, bw, bh = box
                 if thickness >= min(bw, bh):
                     _fail(node, result["path"] + ".surface.accent", "accent thickness must be smaller than its surface")
-                pieces = {"rail": [bx, by, thickness, bh], "rule": [bx, by, bw, thickness]}
+                pieces = {"rail": [bx, by, thickness, bh], "rule": [bx, by, bw, thickness],
+                          "bottom_rule": [bx, by + bh - thickness, bw, thickness]}
                 if accent["kind"] == "bracket":
                     length = min(bw, max(thickness, min(bw, bh) / 4))
                     pieces = {"rail": pieces["rail"], "top": [bx, by, length, thickness],

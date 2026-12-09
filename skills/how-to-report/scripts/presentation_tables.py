@@ -14,7 +14,8 @@ from presentation_typography import resolve_text_style, measure_text_block
 
 COMMON = {"id", "type", "component", "frame", "metadata", "source_ref", "content_ref", "relation_ref", "computed_layout_metrics"}
 FIELDS = {"title", "columns", "rows", "column_weights", "column_constraints", "column_alignments", "font_size", "font_family",
-          "line_height", "paragraph_gap", "padding", "row_min_height", "title_variant", "banded", "gantt", "compact"}
+          "line_height", "paragraph_gap", "padding", "row_min_height", "title_variant", "banded", "gantt", "compact",
+          "table_style", "highlight_column"}
 PARAGRAPH_ALIGNMENTS = {"left": "l", "center": "ctr", "right": "r"}
 
 
@@ -108,6 +109,15 @@ def _resolved(item, facts):
     variant = item.get("title_variant", "primary")
     if not isinstance(variant, str) or variant not in {"primary", "white", "blue"}:
         _error("title_variant must be primary, white or blue")
+    if "table_style" in item:
+        from presentation_ui_styles import TABLE_STYLE_VARIANTS
+        ts = item["table_style"]
+        if not isinstance(ts, str) or ts.strip().lower() not in TABLE_STYLE_VARIANTS:
+            _error(f"table_style must be one of {sorted(TABLE_STYLE_VARIANTS)}")
+    if "highlight_column" in item and item["highlight_column"] is not None:
+        hc = item["highlight_column"]
+        if type(hc) is not int or not 0 <= hc < len(columns):
+            _error("highlight_column must be a valid zero-based column index")
     weights = item.get("column_weights", [1] * len(columns))
     if not isinstance(weights, list) or len(weights) != len(columns):
         _error("column_weights must match columns")
@@ -372,21 +382,35 @@ def lower_table(item, facts, canvas, tokens):
     if height > allocated_height + .01:
         _error(f"requires {height:.3f}px height, available {allocated_height:.3f}px; no shrinking or truncation")
     palette = tokens.get("color", {}).get("palette") or describe_palette("classic")
+    from presentation_ui_styles import resolve_table_cell_style
+    from presentation_ui_diagrams import _tint
+    table_style_name = str(item.get("table_style") or "default").strip().lower()
+    hi_col = item.get("highlight_column")
+    accent_hex = (palette.get("roles") or {}).get("secondary") or "#0077C8"
+    accent_soft_hex = _tint(accent_hex, 0.90)
+    total_rows = len(metrics["row_heights"])
     rows = [[""] * len(metrics["column_widths"]) for _ in metrics["row_heights"]]
     cells = copy.deepcopy(metrics["cells"])
     for cell in cells:
         r, c = cell["row"], cell["column"]
         is_title = metrics["title"] is not None and r == 0
+        is_header = (r == metrics["body_start"] - 1) and not is_title
         variant = item.get("title_variant", "primary")
-        if is_title:
-            fill = style[{"white": "title_light_fill", "blue": "title_blue_fill", "primary": "title_fill"}[variant]]
-        else:
-            is_band = item.get("banded", True) and r >= metrics["body_start"] and (r-metrics["body_start"]) % 2 == 0
-            fill = style["band_fill"] if is_band else style["body_fill"]
-        ink = (style["title_light_text"] if variant == "white" else style["title_text"]) if is_title else style["text_color"]
-        borders = {side: {"style": "none"} for side in ("left", "right", "top", "bottom")}
-        if not is_title:
-            borders["bottom"] = {"style": "solid", "color": style["rule_color"], "width": style["rule_width_px"]}
+        fill, ink, borders = resolve_table_cell_style(
+            table_style_name,
+            row_idx=r,
+            col_idx=c,
+            total_rows=total_rows,
+            body_start=metrics["body_start"],
+            is_title=is_title,
+            is_header=is_header,
+            title_variant=variant,
+            banded=item.get("banded", True),
+            highlight_column=hi_col,
+            base_style=style,
+            accent_hex=accent_hex,
+            accent_soft_hex=accent_soft_hex,
+        )
         raw = {"paragraphs": copy.deepcopy(cell["paragraphs"]),
                "font_size": cell["font_size"], "bold": cell["bold"], "align": cell.get("align", "ctr"), "valign": cell.get("vertical_anchor", "middle"),
                "fill": fill, "color": ink, "padding": metrics["padding"], "borders": borders}
@@ -458,10 +482,17 @@ def render_table(renderer, item):
     for cell in report["cells"]:
         x, y, width, height = cell["frame"]
         svg_node("rect", {"x": x, "y": y, "width": width, "height": height, "fill": cell["fill"]}, marker)
-        bottom = cell["borders"]["bottom"]
-        if bottom["style"] != "none":
-            svg_node("line", {"x1": x, "x2": x+width, "y1": y+height, "y2": y+height,
-                              "stroke": bottom["color"], "stroke-width": bottom["width"]}, marker)
+        border_segs = (
+            ("top", x, y, x + width, y),
+            ("bottom", x, y + height, x + width, y + height),
+            ("left", x, y, x, y + height),
+            ("right", x + width, y, x + width, y + height),
+        )
+        for side, x1, y1, x2, y2 in border_segs:
+            b = cell["borders"].get(side) or {"style": "none"}
+            if b.get("style") != "none":
+                svg_node("line", {"x1": x1, "x2": x2, "y1": y1, "y2": y2,
+                                  "stroke": b["color"], "stroke-width": b["width"]}, marker)
         measurement = cell["measurement"]
         anchor, text_x = {"l": ("start", x + report["padding"]),
                           "ctr": ("middle", x + width / 2),

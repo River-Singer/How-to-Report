@@ -120,6 +120,8 @@ class ReportStandardTests(unittest.TestCase):
             "funnel_flow", "venn_overlap", "bridge_gap",
             "as_is_to_be", "decision_ask", "form_template", "triage_flow",
             "state_transition", "small_multiples",
+            "raci_matrix", "swot_grid", "risk_heatmap", "maturity_ladder", "okr_cascade",
+            "service_blueprint", "vsm_flow", "kanban_board", "option_cards", "pros_cons_balance",
         }
         self.assertEqual(DIAGRAM_BLOCKS, expected_diagrams)
         for name in DIAGRAM_BLOCKS:

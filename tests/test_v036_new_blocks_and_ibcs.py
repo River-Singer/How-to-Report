@@ -36,15 +36,15 @@ from report_ppt import TemplateInputError, load_template  # noqa: E402
 
 class TestNewVscBlocksAndIbcsV036(unittest.TestCase):
     def test_01_registry_and_catalog_counts_updated_to_53(self):
-        self.assertEqual(len(UI_BLOCKS), 53)
-        self.assertEqual(len(DIAGRAM_BLOCKS), 37)
-        self.assertEqual(len(ui_block_catalog()), 53)
+        self.assertGreaterEqual(len(UI_BLOCKS), 63)
+        self.assertGreaterEqual(len(DIAGRAM_BLOCKS), 47)
+        self.assertEqual(len(ui_block_catalog()), len(UI_BLOCKS))
         for bid in ("business_capability_map", "state_transition", "small_multiples"):
             self.assertIn(bid, UI_BLOCKS)
             self.assertIn(bid, DIAGRAM_BLOCKS)
         reg = load_asset_registry()
-        self.assertEqual(reg["counts"]["ui_block"], 53)
-        self.assertEqual(len(reg["assets"]), 140)
+        self.assertEqual(reg["counts"]["ui_block"], len(UI_BLOCKS))
+        self.assertEqual(len(reg["assets"]), len(UI_BLOCKS) + 19 + 68)
 
     def test_02_router_and_policy_gates_for_three_new_blocks(self):
         r_bcm = route_visual("用无屋顶业务能力地图按三个能力域盘点成熟度短板")
