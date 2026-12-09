@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import hashlib
 import json
 import os
 from pathlib import Path
 import sys
 import uuid
+
+_SCRIPT_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
 
 from report_ppt import DEFAULT_TEMPLATE, external_target, load_template, read_json
 from presentation_assets import asset_summary, inventory_assets, query_assets
@@ -87,6 +92,12 @@ def controller_action(state, action):
 def parser():
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE)
+    result.add_argument(
+        "--trace-out",
+        type=Path,
+        default=None,
+        help="Optional external path to write an htr.execution-trace.v1 telemetry receipt",
+    )
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("capabilities")
     logic = commands.add_parser("logic-author", help="Draw selected BD models for a logic review")
@@ -231,6 +242,7 @@ def parser():
     measure_style.add_argument("--profile")
     measure.add_argument("--assets", type=Path)
     measure.add_argument("--geometry-policy", choices=("computed", "legacy-replay"), default="computed")
+    measure.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     quality = commands.add_parser("layout-quality", help="Compare equivalent computed authors with measured metrics and explicit unknowns")
     quality.add_argument("--input", required=True, type=Path)
     quality.add_argument("--output", required=True, type=Path)
@@ -288,6 +300,7 @@ def parser():
     build.add_argument("--for-audience", action="store_true", help="Build a business report; reject analysis-only editions and pure-text-wall / accent-color-abuse decks")
     build.add_argument("--allow-text-wall", action="store_true", help="Explicitly waive the --for-audience pure-text-wall / body-color guardrail (only when user locked pure text)")
     build.add_argument("--geometry-policy", choices=("computed", "legacy-replay"), default="computed")
+    build.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     patch = commands.choices["patch"]
     patch.add_argument("--patch", required=True, type=Path)
     patch.add_argument("--expected-revision", required=True, type=int)
@@ -343,6 +356,7 @@ def parser():
     route.add_argument("--bd-context-json", default="", help="Optional JSON string or path providing upstream BD context vector")
     route.add_argument("--comparison-group", default="", help="Optional comparison_group_id for cross-slide isomorphic series consistency exemption")
     route.add_argument("--prev-comparison-group", default="", help="Previous slide's comparison_group_id for cross-slide consistency check")
+    route.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     draft = commands.add_parser("draft", help="[Primary] Scaffold a page.blocks author draft, compile storyline.json -> author.json, bind a BD Run, or extract a corporate Theme Pack")
     draft.add_argument("--init", action="store_true", help="Scaffold a visual starter page.blocks author.json")
     draft.add_argument("--storyline-template", action="store_true", help="Scaffold an editable storyline.json blueprint (cover -> summary -> diagnosis -> debate -> decision)")
@@ -369,6 +383,7 @@ def parser():
     measure.add_argument("--assets", type=Path)
     measure.add_argument("--tokens", type=Path)
     measure.add_argument("--geometry-policy", choices=("computed", "legacy-replay"), default="computed")
+    measure.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     audit = commands.add_parser("audit", help="[Primary] Generate or verify lightweight 2-file Audit JSON (audit-checklist.json & audit-results.json)")
     audit.add_argument("--build-dir", type=Path)
     audit.add_argument("--pptx", type=Path)
@@ -376,6 +391,7 @@ def parser():
     audit.add_argument("--results", type=Path)
     audit.add_argument("--preview-dir", type=Path)
     audit.add_argument("--write-checklist", type=Path)
+    audit.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     refresh = commands.add_parser("refresh", help="Refresh author document facts/charts from linked external Excel (.xlsx) or CSV ranges")
     refresh.add_argument("--input", required=True, type=Path)
     refresh.add_argument("--output", required=True, type=Path)
@@ -1305,6 +1321,78 @@ def execute(args):
     raise ValueError("unknown engine command")
 
 
+def _collect_trace_versions():
+    policy_path = Path(__file__).resolve().parent.parent / "assets" / "design-system" / "visual-policy.json"
+    policy_ver = None
+    if policy_path.is_file():
+        raw = policy_path.read_bytes()
+        try:
+            ver = json.loads(raw.decode("utf-8")).get("policy_version", "unknown")
+        except (ValueError, KeyError):
+            ver = "unknown"
+        policy_ver = f"{ver}@{hashlib.sha256(raw).hexdigest()[:12]}"
+    asset_ver = None
+    try:
+        from presentation_ui_blocks import UI_BLOCKS
+        names = sorted(UI_BLOCKS.keys())
+        asset_ver = f"ui_blocks:{len(names)}@{hashlib.sha256(json.dumps(names).encode('utf-8')).hexdigest()[:12]}"
+    except Exception:
+        asset_ver = None
+    return policy_ver, asset_ver
+
+
+def _summarize_trace_outcome(command, result):
+    if not isinstance(result, dict):
+        return {"valid": None}
+    summary = {"valid": result.get("valid", True)}
+    if "gate_status" in result:
+        summary["gate_status"] = result["gate_status"]
+    if command == "route":
+        prim = result.get("primary_recommendation")
+        if isinstance(prim, dict):
+            summary["top_candidate"] = prim.get("target")
+            summary["top_score"] = prim.get("score")
+            summary["top_gate_status"] = prim.get("gate_status")
+            summary["top_warning_count"] = len(prim.get("policy_warnings") or [])
+        sc = result.get("semantic_compiler") or {}
+        if isinstance(sc, dict):
+            summary["vsc_blocked_count"] = len(sc.get("blocked_candidates") or [])
+            summary["vsc_not_assessable_count"] = len(sc.get("not_assessable_summary") or [])
+            missing = []
+            for item in sc.get("not_assessable_summary") or []:
+                for mf in item.get("missing_fields") or []:
+                    if mf not in missing:
+                        missing.append(mf)
+            summary["vsc_missing_fields"] = missing
+    if "copy_budget" in result and isinstance(result["copy_budget"], dict):
+        cb = result["copy_budget"]
+        summary["over_limit_pages"] = list(cb.get("over_limit_pages") or [])
+        summary["voice_flagged_pages"] = list(cb.get("voice_flagged_pages") or [])
+        summary["archetype_flagged_pages"] = list(cb.get("archetype_flagged_pages") or [])
+    return summary
+
+
+def _write_execution_trace(trace_path, args, result):
+    input_hashes = {}
+    for field in ("input", "storyline", "pptx", "checklist", "results", "run"):
+        val = getattr(args, field, None)
+        if isinstance(val, Path) and val.is_file():
+            input_hashes[field] = hashlib.sha256(val.read_bytes()).hexdigest()
+    policy_ver, asset_ver = _collect_trace_versions()
+    result_bytes = encoded(result)
+    trace = {
+        "schema": "htr.execution-trace.v1",
+        "timestamp_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "command": args.command,
+        "input_hashes": input_hashes,
+        "policy_version": policy_ver,
+        "asset_registry_version": asset_ver,
+        "outcome_summary": _summarize_trace_outcome(args.command, result),
+        "result_sha256": hashlib.sha256(result_bytes).hexdigest(),
+    }
+    write_new_json(trace_path, trace)
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -1312,6 +1400,9 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         result = execute(args)
+        trace_out = getattr(args, "trace_out", None)
+        if trace_out is not None:
+            _write_execution_trace(trace_out, args, result)
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
         if isinstance(result, dict):
             if result.get("valid") is False:

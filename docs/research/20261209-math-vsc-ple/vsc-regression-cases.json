@@ -1,0 +1,417 @@
+{
+  "schema": "htr.visual-policy-regression.proposal.v1",
+  "status": "synthetic_dev_fixtures_not_end_to_end_evaluations",
+  "scope": "Focused rule expectations for prototype. All other matched rules may be unassessed; not a full case pass verdict for actual HTR.",
+  "cases": [
+    {
+      "id": "S01",
+      "scenario": "六步四泳道严格单链，责任底条足够",
+      "target": "ui.swimlane_flow",
+      "features": {
+        "role_count": 4,
+        "stage_count": 6,
+        "lane_axis_typed": true,
+        "activity_assignment_verified": true,
+        "strict_chain": true,
+        "lane_query_required": false,
+        "nested_lanes_material": false,
+        "concurrent_stage_count": 0,
+        "return_edge_count": 0,
+        "lane_occupancy": 0.25
+      },
+      "expected_rule_results": {
+        "FLOW-01": "pass",
+        "FLOW-02": "warning"
+      }
+    },
+    {
+      "id": "S02",
+      "scenario": "同一稀疏图，真实听众需要定位审批权转移",
+      "target": "ui.swimlane_flow",
+      "features": {
+        "role_count": 4,
+        "stage_count": 6,
+        "lane_axis_typed": true,
+        "activity_assignment_verified": true,
+        "strict_chain": true,
+        "lane_query_required": true,
+        "nested_lanes_material": false,
+        "concurrent_stage_count": 0,
+        "return_edge_count": 0,
+        "lane_occupancy": 0.25
+      },
+      "expected_rule_results": {
+        "FLOW-01": "pass",
+        "FLOW-02": "clear"
+      }
+    },
+    {
+      "id": "S03",
+      "scenario": "多人但分支被压成单链",
+      "target": "ui.step_sequence",
+      "features": {
+        "material_control_flow_preserved": false
+      },
+      "expected_rule_results": {
+        "FLOW-03": "block"
+      }
+    },
+    {
+      "id": "S04",
+      "scenario": "业务审批请求反馈可表达时序",
+      "target": "ui.sequence_diagram",
+      "features": {
+        "message_endpoints_verified": true,
+        "message_order_verified": true,
+        "message_type_verified": true
+      },
+      "expected_rule_results": {
+        "FLOW-04": "pass"
+      }
+    },
+    {
+      "id": "S05",
+      "scenario": "消息类型未知",
+      "target": "ui.sequence_diagram",
+      "features": {
+        "message_endpoints_verified": true,
+        "message_order_verified": true
+      },
+      "expected_rule_results": {
+        "FLOW-04": "not_assessable"
+      }
+    },
+    {
+      "id": "S06",
+      "scenario": "互斥规则有冲突未决",
+      "target": "ui.triage_flow",
+      "features": {
+        "rule_mapping_verified": true,
+        "rule_conflicts_resolved": false,
+        "rule_coverage_disclosed": true
+      },
+      "expected_rule_results": {
+        "FLOW-05": "block"
+      }
+    },
+    {
+      "id": "S07",
+      "scenario": "一次性流程没有反馈",
+      "target": "ui.cycle_loop",
+      "features": {
+        "feedback_verified_or_labeled_hypothesis": false
+      },
+      "expected_rule_results": {
+        "FLOW-08": "block"
+      }
+    },
+    {
+      "id": "S08",
+      "scenario": "只有战略口号和三个举措，无地基",
+      "target": "ui.house_pillars",
+      "features": {
+        "goal_grounded": true,
+        "pillar_goal_links_grounded": true,
+        "shared_foundation_grounded": false,
+        "generic_shell_terms_present": true
+      },
+      "expected_rule_results": {
+        "ARCH-01": "block",
+        "ARCH-02": "review"
+      }
+    },
+    {
+      "id": "S09",
+      "scenario": "共享基础已确认",
+      "target": "ui.house_pillars",
+      "features": {
+        "goal_grounded": true,
+        "pillar_goal_links_grounded": true,
+        "shared_foundation_grounded": true,
+        "generic_shell_terms_present": false
+      },
+      "expected_rule_results": {
+        "ARCH-01": "pass",
+        "ARCH-02": "clear"
+      }
+    },
+    {
+      "id": "S10",
+      "scenario": "共享基础没有证据",
+      "target": "ui.house_pillars",
+      "features": {
+        "goal_grounded": true,
+        "pillar_goal_links_grounded": true
+      },
+      "expected_rule_results": {
+        "ARCH-01": "not_assessable"
+      }
+    },
+    {
+      "id": "S11",
+      "scenario": "外围互联是主关系，不能简化单中心",
+      "target": "ui.hub_spoke",
+      "features": {
+        "shared_center_grounded": true,
+        "material_peripheral_links_absent_or_preserved": false
+      },
+      "expected_rule_results": {
+        "ARCH-04": "block"
+      }
+    },
+    {
+      "id": "S12",
+      "scenario": "条件处置硬塞横评",
+      "target": "ui.dimension_compare",
+      "features": {
+        "axes_typed": true,
+        "cell_intersection_semantics_valid": false,
+        "comparable_objects_by_criterion": false,
+        "not_condition_action_routing": false,
+        "score_scale_grounded_or_not_used": true
+      },
+      "expected_rule_results": {
+        "MATRIX-01": "block",
+        "MATRIX-02": "block",
+        "MATRIX-03": "pass"
+      }
+    },
+    {
+      "id": "S13",
+      "scenario": "采购多维评分，合规否决未尊重",
+      "target": "ui.decision_matrix",
+      "features": {
+        "axes_typed": true,
+        "cell_intersection_semantics_valid": true,
+        "score_scale_grounded_or_not_used": true,
+        "veto_constraints_respected": false
+      },
+      "expected_rule_results": {
+        "MATRIX-01": "pass",
+        "MATRIX-03": "pass",
+        "MATRIX-04": "block"
+      }
+    },
+    {
+      "id": "S14",
+      "scenario": "无连续坐标的定性风险矩阵",
+      "target": "ui.quadrant_matrix",
+      "features": {
+        "continuous_coordinates_grounded": false,
+        "thresholds_grounded": true
+      },
+      "expected_rule_results": {
+        "MATRIX-05": "block"
+      }
+    },
+    {
+      "id": "S15",
+      "scenario": "漏斗数值100→70→90",
+      "target": "ui.funnel_flow",
+      "features": {
+        "cohort_comparable": true,
+        "nested_subset_verified": true,
+        "nonnegative_counts": true,
+        "counts_nonincreasing": false
+      },
+      "expected_rule_results": {
+        "DATA-01": "block"
+      }
+    },
+    {
+      "id": "S16",
+      "scenario": "漏斗100→70→40但不同队列",
+      "target": "ui.funnel_flow",
+      "features": {
+        "cohort_comparable": false,
+        "nested_subset_verified": false,
+        "nonnegative_counts": true,
+        "counts_nonincreasing": true
+      },
+      "expected_rule_results": {
+        "DATA-01": "block"
+      }
+    },
+    {
+      "id": "S17",
+      "scenario": "六类饼图，构成有效；警告而非禁止",
+      "target": "chart.pie",
+      "features": {
+        "parts_nonnegative": true,
+        "parts_disjoint": true,
+        "denominator_grounded": true,
+        "parts_reconcile": true,
+        "category_count": 6
+      },
+      "expected_rule_results": {
+        "DATA-02": "pass",
+        "DATA-03": "warning"
+      }
+    },
+    {
+      "id": "S18",
+      "scenario": "重叠类别占比错误合计",
+      "target": "chart.pie",
+      "features": {
+        "parts_nonnegative": true,
+        "parts_disjoint": false,
+        "denominator_grounded": true,
+        "parts_reconcile": true,
+        "category_count": 3
+      },
+      "expected_rule_results": {
+        "DATA-02": "block",
+        "DATA-03": "clear"
+      }
+    },
+    {
+      "id": "S19",
+      "scenario": "两点折线可表现两次观察",
+      "target": "chart.line",
+      "features": {
+        "time_observation_count": 2,
+        "time_axis_semantics_valid": true
+      },
+      "expected_rule_results": {
+        "DATA-06": "pass"
+      }
+    },
+    {
+      "id": "S20",
+      "scenario": "两点被声称持续趋势",
+      "target": "@page",
+      "features": {
+        "claims_sustained_trend": true,
+        "time_observation_count": 2,
+        "sustained_trend_evidence_sufficient": false
+      },
+      "expected_rule_results": {
+        "DATA-07": "block"
+      }
+    },
+    {
+      "id": "S21",
+      "scenario": "仅单点日期却画甘特持续条",
+      "target": "ui.gantt_roadmap",
+      "features": {
+        "material_intervals_grounded": false
+      },
+      "expected_rule_results": {
+        "DATA-08": "block"
+      }
+    },
+    {
+      "id": "S22",
+      "scenario": "瀑布图贡献不能对账",
+      "target": "chart.waterfall",
+      "features": {
+        "same_unit_scope": true,
+        "additive_bridge_reconciles": false
+      },
+      "expected_rule_results": {
+        "DATA-05": "block"
+      }
+    },
+    {
+      "id": "S23",
+      "scenario": "因果从相关性直接推断",
+      "target": "chart.scatterplot",
+      "features": {
+        "association_not_overclaimed_as_causality": false
+      },
+      "expected_rule_results": {
+        "DATA-10": "block"
+      }
+    },
+    {
+      "id": "S24",
+      "scenario": "表内未知值当零",
+      "target": "@page",
+      "features": {
+        "missing_values_not_zero_imputed_without_basis": false
+      },
+      "expected_rule_results": {
+        "DATA-19": "block"
+      }
+    },
+    {
+      "id": "S25",
+      "scenario": "未批未来目标当实际",
+      "target": "@page",
+      "features": {
+        "scenario_statuses_preserved": false
+      },
+      "expected_rule_results": {
+        "DATA-20": "block"
+      }
+    },
+    {
+      "id": "S26",
+      "scenario": "双图不同分母误并",
+      "target": "@pair",
+      "features": {
+        "shared_claim_grounded": true,
+        "secondary_distinct_answer": true,
+        "join_scope_valid": false,
+        "scale_resolution_valid": true,
+        "focal_fraction": 0.65
+      },
+      "expected_rule_results": {
+        "PAIR-01": "block",
+        "PAIR-02": "pass"
+      }
+    },
+    {
+      "id": "S27",
+      "scenario": "同构比较三页连续同图，无单调误报",
+      "target": "@deck",
+      "features": {
+        "adjacent_same_visual": true,
+        "same_comparison_group": true,
+        "page_tasks_distinct": false,
+        "comparison_group_encoding_consistent": true
+      },
+      "expected_rule_results": {
+        "DECK-02": "pass",
+        "DECK-03": "clear"
+      }
+    },
+    {
+      "id": "S28",
+      "scenario": "不同任务连续同图，仅警告",
+      "target": "@deck",
+      "features": {
+        "adjacent_same_visual": true,
+        "same_comparison_group": false,
+        "page_tasks_distinct": true
+      },
+      "expected_rule_results": {
+        "DECK-03": "warning"
+      }
+    },
+    {
+      "id": "S29",
+      "scenario": "纯同步没有待领导拍板事项",
+      "target": "ui.decision_ask",
+      "features": {
+        "decision_required": false,
+        "authority_grounded": true
+      },
+      "expected_rule_results": {
+        "TASK-02": "block"
+      }
+    },
+    {
+      "id": "S30",
+      "scenario": "原创SVG映射可查且现有积木不足",
+      "target": "ui.custom_svg",
+      "features": {
+        "custom_mapping_available": true,
+        "no_standard_fit_or_authorized_creative_choice": true
+      },
+      "expected_rule_results": {
+        "TASK-03": "pass"
+      }
+    }
+  ]
+}

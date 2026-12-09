@@ -76,3 +76,11 @@
 3. `project/docs/research/20261209-math-vsc-ple/05-M11-M12-active-inquiry-voi-and-long-term-evolution.md`（M11 信息价值追问与 M12 演进护栏）
 4. `project/docs/research/20261209-math-vsc-ple/07-PLE-M04-M07-generative-autolayout-topology-visual-field-and-learning.md`（PLE-M04–M07 正负实验边界）
 5. `.trellis/spec/skills/architecture-stabilization-v1.md` 与 `AGENTS.md`（2026-12-04 架构稳固修订与战略冻结边界）
+
+---
+
+## v0.37 精度勘误与路线索引补充（2026-12-09）
+
+- **Log-Mean-Exp 与 IIA 适用边界**：Log-Mean-Exp 家族包容值对家族内新增**同质重复变体**（Red Bus / Blue Bus 同质克隆场景）严格满足 IIA 免疫；当向家族内新增单个**异质**变体时，并非普遍 IIA 免疫。
+- **`presentation_topology.py` 能力边界**：当前仍为受限确定性直线拓扑引擎（无障碍绕行与原生多段折线箭头），完整正交避障布线需先打通 `Route IR` 与原生多段连接器导出。
+- **`visual-policy.json` 参数结构说明**：当前 20 个自由权重（5×3 + 基础项）中，扩展听众 3 维通过固定投影映射回 3D，且 `W_bd` / `W_aud` 共享调制矩阵；`Audience Model` 后续转向自然语言 + 任务情境（详见 `docs/roadmap/20261209-ai-native-htr-master-plan.md` 与 `evaluation/deferred-work-registry.yaml`）。

@@ -1,0 +1,30 @@
+{
+  "schema_version": "htr.vcb-manifest.v1",
+  "base_commit": "a526989d25e1d69ae568c962a045444c6bcc9175",
+  "case_count": 104,
+  "stratified_provenance_counts": {
+    "literature": 18,
+    "public_real": 42,
+    "synthetic_control": 44
+  },
+  "source_group_counts_by_provenance": {
+    "literature": 6,
+    "public_real": 9,
+    "synthetic_control": 14
+  },
+  "stratum_counts": {
+    "anomaly": 8,
+    "comparison": 9,
+    "decision": 10,
+    "financial": 13,
+    "form": 5,
+    "governance": 15,
+    "process": 23,
+    "project": 11,
+    "strategy": 10
+  },
+  "human_gold_count": 0,
+  "rendered_stimuli_count": 0,
+  "engineering_fixtures_count": 40,
+  "honesty_disclosure": "public_real cases originate from 9 public source groups (not 42 independent enterprise decks); human_gold_count is 0; synthetic_control cases must never be pooled with real business metrics."
+}

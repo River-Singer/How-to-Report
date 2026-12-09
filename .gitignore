@@ -8,6 +8,7 @@ __pycache__/
 # Regression tests (/tests/), the canonical architecture baseline, and formal math/VSC/PLE research reports are tracked in Git.
 /docs/*
 !/docs/architecture-baseline.md
+!/docs/roadmap/
 !/docs/research/
 /docs/research/*
 !/docs/research/20261209-math-vsc-ple/

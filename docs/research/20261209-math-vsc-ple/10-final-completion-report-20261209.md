@@ -73,3 +73,10 @@
 4. 本轮未实施清单与后续迭代优化建议：`09-deferred-scope-and-future-roadmap.md`（Commit `c14949b`）
 5. Trellis 架构规格文档：`.trellis/spec/skills/visual-semantic-compiler-and-ple.md`
 6. 真实案例独立审计验证产物：`case-handoff/20261208-feishu/output-en/build-v036/validation/audit-results.json` 及对应原生导出的 `v0.36.0` PPTX 成稿
+
+---
+
+## v0.37 独立复现与边界勘误注记（2026-12-09）
+
+- `solve_and_validate_htr_models.py` 已于 `v0.37` Iteration 0 修复独立 clone 仓库运行路径（不再依赖工作区父目录），并在输出中显式标注 Part 2 为合成 RNG 校准仿真（不构成真实人类偏好证据）。
+- 精度收敛声明：Log-Mean-Exp 家族包容值对**同质重复变体**严格 IIA 免疫（非任意异质新增）；`presentation_topology.py` 当前为受限直线连接器拓扑；后续待解锁模块统一由 `evaluation/deferred-work-registry.yaml` 管控。

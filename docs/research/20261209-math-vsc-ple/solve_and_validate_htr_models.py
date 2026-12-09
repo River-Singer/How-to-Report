@@ -13,8 +13,10 @@ Uses pure Python stdlib + numpy (zero scipy dependency) to:
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
+import os
 import statistics
 import sys
 import time
@@ -23,11 +25,14 @@ from typing import Any
 
 import numpy as np
 
-REPO_ROOT = Path(__file__).resolve().parents[4]
-PROJECT_ROOT = REPO_ROOT / "project"
-VSC_KIT = REPO_ROOT / "doc" / "20261208" / "HTR-visual-semantic-compiler-research" / "htr-visual-optimization"
-FEISHU_CN = REPO_ROOT / "case-handoff" / "20261208-feishu" / "output" / "author.json"
-FEISHU_EN = REPO_ROOT / "case-handoff" / "20261208-feishu" / "output-en" / "author.json"
+# Works both in a standalone clone of `How-to-Report` (where repo root == PROJECT_ROOT)
+# and in a multi-folder workspace containing `project/`.
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+WORKSPACE_PARENT = PROJECT_ROOT.parent
+POLICY_PATH = PROJECT_ROOT / "skill-src" / "how-to-report" / "assets" / "design-system" / "visual-policy.json"
+REGRESSION_CASES_PATH = Path(__file__).resolve().parent / "vsc-regression-cases.json"
+FEISHU_CN = Path(os.environ.get("HTR_EXTERNAL_FEISHU_CN", str(WORKSPACE_PARENT / "case-handoff" / "20261208-feishu" / "output" / "author.json")))
+FEISHU_EN = Path(os.environ.get("HTR_EXTERNAL_FEISHU_EN", str(WORKSPACE_PARENT / "case-handoff" / "20261208-feishu" / "output-en" / "author.json")))
 SCRIPTS_DIR = PROJECT_ROOT / "skill-src" / "how-to-report" / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
@@ -138,8 +143,8 @@ def extract_swimlane_metrics(block: dict[str, Any]) -> dict[str, Any]:
 
 
 def run_part1_vsc_gates() -> dict[str, Any]:
-    policy = json.loads((VSC_KIT / "visual-policy.json").read_text(encoding="utf-8"))
-    cases = json.loads((VSC_KIT / "regression-cases.json").read_text(encoding="utf-8"))["cases"]
+    policy = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
+    cases = json.loads(REGRESSION_CASES_PATH.read_text(encoding="utf-8"))["cases"]
     rules = {r["id"]: r for r in policy["rules"]}
     total_asserts = 0
     passed = 0
@@ -738,6 +743,18 @@ def main() -> int:
     p5 = run_part5_ple_benchmarks()
 
     summary = {
+        "evidence_provenance": {
+            "standalone_clone_compatible": True,
+            "part1_vsc_gates": "deterministic_rules_over_synthetic_dev_fixtures",
+            "part2_bt_calibration": "synthetic_rng_simulation_not_human_preference_evidence",
+            "part2_iia_scope_note": "Log-Mean-Exp family inclusive value is exact for homogeneous duplicate variants; not universally IIA-immune for arbitrary heterogeneous additions.",
+            "part3_audience_matrix": "synthetic_policy_stress_test_over_pinned_slide_features",
+            "part5_ple_kernels": "deterministic_algorithm_and_benchmark_verification",
+            "optional_external_decks_present": {
+                "feishu_cn": FEISHU_CN.is_file(),
+                "feishu_en": FEISHU_EN.is_file(),
+            },
+        },
         "part1_vsc_tri_state_and_feishu": p1,
         "part2_constrained_bt_solver_and_iia": p2,
         "part3_feishu_3slide_audience_matrix": p3,

@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://how-to-report.local/schemas/benchmark-case.v1.schema.json",
+  "title": "HTR Unified Benchmark Case (v1)",
+  "description": "Provenance-stratified benchmark case contract preventing synthetic/real statistical mixing and source-group train/test leakage.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "case_id",
+    "provenance",
+    "scenario",
+    "evidence",
+    "candidates",
+    "evaluation",
+    "execution"
+  ],
+  "properties": {
+    "schema_version": { "const": "htr.benchmark-case.v1" },
+    "case_id": { "type": "string", "minLength": 2 },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "source_group", "source_refs", "anonymized", "storage_tier"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["internal_real", "public_real", "literature", "synthetic_control", "runtime_failure"]
+        },
+        "source_group": { "type": "string", "minLength": 1 },
+        "source_refs": { "type": "array", "items": { "type": "string" } },
+        "anonymized": { "type": "boolean" },
+        "storage_tier": { "type": "string", "enum": ["public", "private_external"] },
+        "origin_legacy": { "type": ["string", "null"] },
+        "scenario_is_authored": { "type": "boolean" },
+        "notes": { "type": "string" }
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["domain", "stratum", "intent", "title", "audience_context"],
+      "properties": {
+        "domain": { "type": "string", "minLength": 1 },
+        "stratum": {
+          "type": "string",
+          "enum": ["financial", "anomaly", "comparison", "project", "governance", "decision", "process", "strategy", "form", "other"]
+        },
+        "intent": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "experiment_type": { "type": "string", "enum": ["preference", "gate", "handoff", "dmm_shadow", "failure_replay"] },
+        "audience_context": { "type": "object" },
+        "split_group": { "type": ["string", "null"], "enum": ["train", "dev", "test", "pilot", null] }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["facts", "assumptions", "unknowns", "obligations"],
+      "properties": {
+        "facts": { "type": ["array", "object"] },
+        "assumptions": { "type": "array", "items": { "type": "string" } },
+        "unknowns": { "type": "array", "items": { "type": "string" } },
+        "obligations": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["candidate_id", "asset_or_strategy", "output_ref"],
+        "properties": {
+          "candidate_id": { "type": "string", "minLength": 1 },
+          "asset_or_strategy": { "type": "string", "minLength": 1 },
+          "output_ref": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "evaluation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["human_preference", "reasons", "reviewer_ref", "evidence_refs", "status"],
+      "properties": {
+        "human_preference": {
+          "type": ["string", "null"],
+          "enum": ["A_better", "B_better", "tie", "both_unacceptable", null]
+        },
+        "reasons": { "type": "array", "items": { "type": "string" } },
+        "reviewer_ref": { "type": ["string", "null"] },
+        "evidence_refs": { "type": "array", "items": { "type": "string" } },
+        "status": { "type": "string", "minLength": 1 },
+        "caveats": { "type": "array", "items": { "type": "string" } },
+        "human_labels": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model_version", "policy_version", "asset_registry_version", "prompt_hash", "render_hash"],
+      "properties": {
+        "model_version": { "type": ["string", "null"] },
+        "policy_version": { "type": ["string", "null"] },
+        "asset_registry_version": { "type": ["string", "null"] },
+        "prompt_hash": { "type": ["string", "null"] },
+        "render_hash": { "type": ["string", "null"] },
+        "receipt_sha256": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

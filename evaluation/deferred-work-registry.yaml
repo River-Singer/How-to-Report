@@ -1,0 +1,252 @@
+# HTR Deferred & Staged Work Registry (Single Source of Truth)
+# Schema: htr.deferred-work-registry.v1
+# Base Commit: a526989d25e1d69ae568c962a045444c6bcc9175 (v0.36.0)
+# Maturity States: RESEARCH | EXPERIMENTAL | PRODUCTION
+# Tracks: A_cognitive | B_engine | C_data_eval
+
+registry_version: "1.0"
+base_version: "v0.36.0"
+base_commit: "a526989d25e1d69ae568c962a045444c6bcc9175"
+
+items:
+  - id: "vcb-benchmark-curation"
+    title: "VCB-100+ 样本清洗、分层契约与补缺"
+    track: "C_data_eval"
+    iteration: "Iteration-0"
+    maturity: "EXPERIMENTAL"
+    can_start_now: true
+    capability_release: "Eval-Infra-v1"
+    unlock_conditions:
+      - "统一 benchmark_case Schema 与 5 类 provenance 隔离上线"
+      - "公开 VCB 显式标明 source_group 数量与 human_gold_count=0，补齐 form 类缺口"
+      - "内部真实样本存放于公开仓外私有目录并脱敏引用"
+    rollback_anchor: "保留 evaluation/ 原有 67 例历史 catalog 字节不变"
+
+  - id: "audience-model-v1"
+    title: "Audience Context v1（自然语言 + 任务情境）"
+    track: "A_cognitive"
+    iteration: "Iteration-1"
+    maturity: "EXPERIMENTAL"
+    can_start_now: true
+    capability_release: "Audience-v1"
+    unlock_conditions:
+      - "100% 兼容旧版 6D audience_profile 接口，不引入 personality_score"
+      - "同一听众跨 3 类任务（日常/预算/涉密）12 组 Pilot 验证合理策略切换"
+    rollback_anchor: "回退至 neutral 6D 默认先验与既有 VSC 硬门"
+
+  - id: "bd-htr-handoff-v1"
+    title: "BD-HTR 版本化证据交接契约"
+    track: "A_cognitive"
+    iteration: "Iteration-1"
+    maturity: "EXPERIMENTAL"
+    can_start_now: true
+    capability_release: "BD-Integration-v1"
+    unlock_conditions:
+      - "绑定 BD run_record_sha256 与 inputs_sha256，不创建第二业务事实库"
+      - "验证 missing_evidence_fields 不会自动转化为用户必问清单"
+      - "证据变更或撤回触发下游自动标脏"
+    rollback_anchor: "保持现有 report-author 单向绑定流程"
+
+  - id: "dmm-shadow-mode"
+    title: "DMM Shadow Mode（最小 Model IR + 四臂真 LLM 对照）"
+    track: "A_cognitive"
+    iteration: "Iteration-1"
+    maturity: "EXPERIMENTAL"
+    can_start_now: true
+    capability_release: "DMM-v1"
+    unlock_conditions:
+      - "纯 stdlib 不可变 AST、禁 eval/exec、5 状态独立回执通过 P03/P05 负例回归"
+      - "用户完成 12 案 x 4 臂 x 3 轮 (144 次) 真 LLM Pilot，实证 Arm D 相对 Arm B/C 净收益"
+      - "生产默认路由零侵入"
+    rollback_anchor: "关闭 shadow flag 即完全零开销退出"
+
+  - id: "unified-calc-consolidation"
+    title: "6 套 Python 计算底座与胜出 DMM 原语收口至 shared/"
+    track: "A_cognitive"
+    iteration: "Iteration-2"
+    maturity: "RESEARCH"
+    can_start_now: false
+    capability_release: "DMM-v1"
+    unlock_conditions:
+      - "DMM Shadow 144 次四臂实测确认哪些数学原语具备明确业务净收益"
+      - "保持 report_calculate.py 0.1/0.2 测试 100% 兼容与纯 stdlib -I 隔离打包"
+    rollback_anchor: "保持 report_calculate.py 与 schedule_core.py 现有独立入口"
+
+  - id: "route-ir-native-connector"
+    title: "Route IR v0.1 与 PowerPoint 原生多段可编辑折线箭头"
+    track: "B_engine"
+    iteration: "Iteration-2"
+    maturity: "EXPERIMENTAL"
+    can_start_now: true
+    capability_release: "PLE-Routing-v1"
+    unlock_conditions:
+      - "SceneRenderer.connector 与 OOXML 导出原生可编辑多段折线与精确箭头方向"
+      - "20 个合成障碍布线固件通过 + 原有直线连接器零回归"
+      - "真机 PowerPoint 打开实测可选中、拖拽编辑、箭头不翻转"
+    rollback_anchor: "保留 presentation_topology.py 原有直线连接器模式"
+
+  - id: "astar-orthogonal-routing"
+    title: "方向感知 A* 正交避障布线"
+    track: "B_engine"
+    iteration: "Iteration-2"
+    maturity: "RESEARCH"
+    can_start_now: false
+    capability_release: "PLE-Routing-v1"
+    unlock_conditions:
+      - "route-ir-native-connector 真机 PowerPoint 往返验证通过"
+      - "区分 ROUTED / INFEASIBLE / SEARCH_INCOMPLETE，不穿越非端点节点"
+    rollback_anchor: "回退至直连 / 显式折点预设"
+
+  - id: "bounded-weighted-pava"
+    title: "Bounded Weighted PAVA 拓扑节点精排"
+    track: "B_engine"
+    iteration: "Iteration-2"
+    maturity: "RESEARCH"
+    can_start_now: false
+    capability_release: "PLE-Routing-v1"
+    unlock_conditions:
+      - "astar-orthogonal-routing 通过 20 合成测试与 >=3 真实复杂流程图回归"
+    rollback_anchor: "回退至现有 Fenwick 交叉计数 + 邻接交换精排"
+
+  - id: "multilingual-text-measurement"
+    title: "多语言（中/英/德/日及混排）文本宽度与换行实测校准"
+    track: "B_engine"
+    iteration: "Iteration-2"
+    maturity: "RESEARCH"
+    can_start_now: true
+    capability_release: "PLE-Routing-v1"
+    unlock_conditions:
+      - "建立中/英/德/日 + 粗体 + 长 URL 真机 PowerPoint 渲染误差对照基准"
+    rollback_anchor: "保留现有 presentation_typography.py 默认测字表"
+
+  - id: "cross-process-merkle-cache"
+    title: "完整依赖指纹与跨进程 Merkle 增量缓存"
+    track: "B_engine"
+    iteration: "Iteration-2"
+    maturity: "RESEARCH"
+    can_start_now: false
+    capability_release: "AutoLayout-v1"
+    unlock_conditions:
+      - "建立 K=H(content,style,font,theme,renderer) 完整失效测试矩阵"
+      - "保留命中率低于阈值自动 Bypass 机制"
+    rollback_anchor: "保持现有会话级 512 KiB LayoutSessionCache"
+
+  - id: "ple-m04-shape-curve-local"
+    title: "PLE-M04 Shape Curve 局部复杂子容器实验"
+    track: "B_engine"
+    iteration: "Iteration-3"
+    maturity: "RESEARCH"
+    can_start_now: false
+    capability_release: "AutoLayout-v1"
+    unlock_conditions:
+      - "10-20 合成局部容器 + >=3 真实页面证明现有 Grid Planner 存在明确利用率瓶颈"
+      - "强制渐进预算 + incumbent + search_incomplete + 确定性基线回退"
+    rollback_anchor: "禁用局部实验开关，回退默认 Grid Planner（不取代整页 page.blocks）"
+
+  - id: "ple-m06-edt-jsd-advisory"
+    title: "PLE-M06 EDT + JSD 视觉场 Advisory 诊断"
+    track: "B_engine"
+    iteration: "Iteration-3"
+    maturity: "RESEARCH"
+    can_start_now: false
+    capability_release: "AutoLayout-v1"
+    unlock_conditions:
+      - "19 套模板补齐模板级 target_visual 分布、53 积木补齐 reserved_negative_space 声明"
+      - "30-50 真实页面与设计诊断验证误报率可控，先 Advisory 不设硬门禁"
+    rollback_anchor: "仅输出观测字段，不阻断 measure/build"
+
+  - id: "demand-triggered-visual-assets"
+    title: "VSM / BPMN / Service Blueprint 等专业图示按需沉淀"
+    track: "B_engine"
+    iteration: "Iteration-3"
+    maturity: "RESEARCH"
+    can_start_now: false
+    capability_release: "AutoLayout-v1"
+    unlock_conditions:
+      - "同一类专业图示在真实业务场景重复出现 >=3 次"
+      - "具备稳定数据结构、16:9 可读性、原生 PPT 渲染、可行域规则与独立回归"
+    rollback_anchor: "未达门槛一律走局部原生可编辑 canvas_svg 创意轨"
+
+  - id: "m04-online-preference-learning"
+    title: "M04 LinUCB / Thompson Sampling 偏好学习"
+    track: "A_cognitive"
+    iteration: "Iteration-4"
+    maturity: "RESEARCH"
+    can_start_now: false
+    capability_release: "HTR-Evolution-v1"
+    unlock_conditions:
+      - ">=300 组独立人工盲评偏好对（按 source_group 分组留出独立测试集）"
+      - "四臂实证先证明固定/参数化偏好打分相对纯 LLM 存在增量价值"
+      - "先离线校准 -> Shadow -> 灰度"
+    rollback_anchor: "固定冻结 visual-policy.json 初始先验并回退 K1/K2 锚点"
+
+  - id: "m05-dro-dawid-skene"
+    title: "M05 DRO 分布鲁棒优化与 Dawid-Skene 多评审聚合"
+    track: "A_cognitive"
+    iteration: "Iteration-4"
+    maturity: "RESEARCH"
+    can_start_now: false
+    capability_release: "HTR-Evolution-v1"
+    unlock_conditions:
+      - ">=3 名独立领域评审员可追溯多人标注（与 300 偏好对门槛独立）"
+      - "具备明确风险损失模型并通过离线压力测试"
+    rollback_anchor: "保持现有保守误差盒 tie 判据"
+
+  - id: "m12-ewc-continual-learning"
+    title: "M12 EWC 持续学习与漂移监控"
+    track: "A_cognitive"
+    iteration: "Iteration-4"
+    maturity: "RESEARCH"
+    can_start_now: false
+    capability_release: "HTR-Evolution-v1"
+    unlock_conditions:
+      - "已有稳定生产偏好模型、真实时间序列反馈与可量化漂移证据"
+      - "仅离线持续学习并保留 K1/K2 一键回退"
+    rollback_anchor: "锁定静态 policy 版本，关闭参数更新"
+
+  - id: "m11-pomdp-probabilistic-voi"
+    title: "M11 POMDP / 概率型信息价值 (VoI)"
+    track: "A_cognitive"
+    iteration: "Iteration-4"
+    maturity: "RESEARCH"
+    can_start_now: false
+    capability_release: "HTR-Evolution-v1"
+    unlock_conditions:
+      - "BD 状态交接协议、调查成本模型与有依据的连续概率转移数据全部成熟"
+      - "此前优先使用确定性决策相关性（Decision Relevance）与阈值/区间分析"
+    rollback_anchor: "保持确定性分岔与 open_fork 机制"
+
+  - id: "m09-m10-controlled-cec"
+    title: "M09/M10 受控 CEC 自动修订闭环"
+    track: "A_cognitive"
+    iteration: "Iteration-4"
+    maturity: "RESEARCH"
+    can_start_now: false
+    capability_release: "HTR-Evolution-v1"
+    unlock_conditions:
+      - "真实长序列多轮修订行为轨迹通过收敛与防振荡验证（无 A/B 乒乓、不损业务逻辑与真实事实）"
+      - "仅限可回滚局部版式修订，事实与强制义务变动仍须 AI/用户确认"
+    rollback_anchor: "保持 Authoring -> Independent Report Audit 显式人工/单轮审计"
+
+  - id: "ple-m07-active-learning"
+    title: "PLE-M07 主动学习采样器"
+    track: "C_data_eval"
+    iteration: "Iteration-4"
+    maturity: "RESEARCH"
+    can_start_now: false
+    capability_release: "HTR-Evolution-v1"
+    unlock_conditions:
+      - "真实人工标注池 >2,000 且基础模型完成概率校准"
+      - "负实验证明采样效率优于随机/分层采样"
+    rollback_anchor: "保持分层随机抽样与失败案例优先回流"
+
+  - id: "visual-pack-plugin-contract"
+    title: "Visual Pack Plugin 外部行业视觉包插件契约"
+    track: "B_engine"
+    iteration: "Iteration-4"
+    maturity: "RESEARCH"
+    can_start_now: false
+    capability_release: "HTR-Evolution-v1"
+    unlock_conditions:
+      - "资产注册表、渲染接口与回归契约在连续两个版本内保持稳定"
+    rollback_anchor: "仅加载内置 curated 资产库与 Theme Pack"
