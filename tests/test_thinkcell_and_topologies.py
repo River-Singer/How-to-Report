@@ -488,7 +488,7 @@ class ThinkCellAndTopologiesTests(unittest.TestCase):
         res = _run_cli("discover", "--templates", cwd=self.root)
         self.assertEqual(res.returncode, 0, res.stderr)
         payload = json.loads(res.stdout)
-        self.assertEqual(payload["count"], 19)
+        self.assertEqual(payload["count"], 25)
         design_ids = {item["id"] for item in payload["template_designs"]}
         self.assertIn("design.parallel/columns-3", design_ids)
         self.assertNotIn("design.chart/side", design_ids)

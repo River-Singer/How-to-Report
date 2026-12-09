@@ -253,11 +253,11 @@ class FtThinkcellAndTopologiesTests(unittest.TestCase):
             with self.assertRaises(TemplateInputError):
                 lower_ui_block({"id": f"old_{old_id}", "block": old_id})
 
-        # 4. Template pruning: discover --templates returns exactly 19 non-overlapping active structural templates
+        # 4. Template SSOT: discover --templates returns all 25 active templates (19 structural + 6 executive computed)
         res_t = subprocess.run([sys.executable, "-X", "utf8", str(ENGINE), "discover", "--templates"],
                                capture_output=True, text=True, check=True)
         tp = json.loads(res_t.stdout)
-        self.assertEqual(tp["count"], 19)
+        self.assertEqual(tp["count"], 25)
         self.assertIn("variant_guidance", tp)
 
 

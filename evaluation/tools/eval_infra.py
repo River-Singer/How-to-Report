@@ -82,6 +82,7 @@ def parse_deferred_registry_yaml(text: str) -> dict[str, Any]:
     """Deterministic stdlib parser for `deferred-work-registry.yaml`."""
     data: dict[str, Any] = {"items": []}
     in_items = False
+    current_top_map: str | None = None
     current_item: dict[str, Any] | None = None
     current_list_key: str | None = None
 
@@ -93,14 +94,27 @@ def parse_deferred_registry_yaml(text: str) -> dict[str, Any]:
         if indent == 0:
             current_item = None
             current_list_key = None
+            current_top_map = None
             if stripped == "items:":
                 in_items = True
                 continue
             if ":" not in stripped:
                 raise ValueError(f"Line {lineno}: expected key: value at top level")
             key, val = stripped.split(":", 1)
-            data[key.strip()] = _parse_yaml_scalar(val)
+            key = key.strip()
+            if val.strip() == "":
+                data[key] = {}
+                current_top_map = key
+            else:
+                data[key] = _parse_yaml_scalar(val)
             in_items = False
+            continue
+
+        if current_top_map is not None and indent == 2:
+            if ":" not in stripped:
+                raise ValueError(f"Line {lineno}: expected key: value inside {current_top_map}")
+            k, v = stripped.split(":", 1)
+            data[current_top_map][k.strip()] = _parse_yaml_scalar(v)
             continue
 
         if not in_items:
