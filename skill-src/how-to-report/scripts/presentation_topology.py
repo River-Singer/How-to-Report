@@ -21,7 +21,8 @@ MAX_NODES = 64
 MAX_EDGES = 256
 COMMON = {"id", "type", "component", "frame", "metadata", "source_ref", "content_ref", "relation_ref", "role"}
 OPTIONS = {"layout", "nodes", "edges", "style", "node_width", "node_height", "node_padding", "node_gap",
-           "layer_gap", "padding", "direction", "root_id", "center_id", "arrow", "marker_size", "label_gap", "band", "interior", "variant"}
+           "layer_gap", "padding", "direction", "root_id", "center_id", "arrow", "marker_size", "label_gap",
+           "band", "interior", "variant", "coordinate_refiner"}
 NODE_FIELDS = {"id", "label", "width", "height", "shape", "fill", "stroke", "style", "role", "marker"}
 EDGE_FIELDS = {"id", "from", "to", "arrow", "preset", "label"}
 PAINT_FIELDS = {"fill", "stroke", "stroke_width", "marker_fill", "marker_color"}
@@ -456,17 +457,31 @@ class _Topology:
             self.fail("ranked nodes do not fit the available frame", reason="capacity", available=[width,height],
                       required=[max(cross_sizes),required] if down else [required,max(cross_sizes)])
         cursor = (y if down else x)+(main_available-required)/2
+        use_pava = str(self.item.get("coordinate_refiner") or "").strip().lower() == "pava"
+        pava_across: dict[str, float] | None = None
+        if use_pava:
+            from presentation_topology_pava import refine_layered_cross_positions
+            pava_across = refine_layered_cross_positions(
+                layers,
+                [(e["from"], e["to"]) for e in self.edges],
+                sizes,
+                cross_start=(x if down else y),
+                cross_available=cross_available,
+                gap=self.gap,
+                down=down,
+            )
         for index, layer in enumerate(layers):
             across = (x if down else y)+(cross_available-cross_sizes[index])/2
             for n in layer:
                 w, h = sizes[n]
-                box = [across,cursor,w,h] if down else [cursor,across,w,h]
+                pos_across = pava_across[n] if (pava_across is not None and n in pava_across) else across
+                box = [pos_across,cursor,w,h] if down else [cursor,pos_across,w,h]
                 self.add_node(self.by_id[n], box)
                 across += (w if down else h)+self.gap
             cursor += main_sizes[index]+self.layer_gap
         self.report["layers"] = layers
         self.report["crossings"] = best_crossings
-        self.report["algorithm"] = "kahn-longest-path+barycenter-4"
+        self.report["algorithm"] = "kahn-longest-path+barycenter-4+bounded-pava" if use_pava else "kahn-longest-path+barycenter-4"
 
     def circular(self):
         sizes = self.dimensions(min(160, self.area[2]/3))

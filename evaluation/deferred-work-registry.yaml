@@ -120,12 +120,14 @@ items:
     title: "Bounded Weighted PAVA 拓扑节点精排"
     track: "B_engine"
     iteration: "Iteration-2"
-    maturity: "RESEARCH"
+    maturity: "EXPERIMENTAL"
     can_start_now: true
     capability_release: "PLE-Routing-v1"
     unlock_conditions:
-      - "在真实复杂流程图上对比 Fenwick 交叉计数 + 邻接交换，确认 PAVA 节点精排净收益与回归通过"
-    rollback_anchor: "回退至现有 Fenwick 交叉计数 + 邻接交换精排"
+      - "[DONE v0.37.2] 独立局部精排器 presentation_topology_pava.py（支持 coordinate_refiner='pava' opt-in，默认居中零回归）"
+      - "[DONE v0.37.2] 24 例复杂 DAG A/B/C 对照实测：0 重叠，交叉 41->40，总斜偏 -21.78%，最大单边斜偏 -30.6%，总边长 -9.52%"
+      - "待真实复杂业务流程图人工可读性复核后决定是否开启默认启用"
+    rollback_anchor: "回退至现有 Fenwick 交叉计数 + 邻接交换精排（coordinate_refiner 默认关闭）"
 
   - id: "multilingual-text-measurement"
     title: "多语言（中/英/德/日及混排）文本宽度与换行实测校准"

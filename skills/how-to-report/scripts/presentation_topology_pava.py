@@ -1,0 +1,248 @@
+"""PLE-M05 Bounded Weighted PAVA — Independent Local Coordinate Refiner.
+
+Solves the exact bounded separation-constrained weighted quadratic program:
+    min_x  sum_i  a_i * (x_i - t_i)^2
+    s.t.   x_{i+1} - x_i >= g_i      for i = 0 .. k-2
+           L_i <= x_i <= U_i         for i = 0 .. k-1
+
+Design boundaries (per architecture review):
+- Pure Python stdlib, deterministic, O(k) exact PAVA fast-path when transformed
+  monotonic bounds are constant (standard shared-canvas layers), and exact
+  Dykstra alternating projection onto the isotonic cone & box for general
+  per-node custom bounds.
+- Strictly an opt-in local coordinate refiner; NEVER replaces Kahn / Barycenter /
+  Fenwick / Bounded Adjacent Swap ordering.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from typing import Sequence
+
+EPS = 1e-9
+
+
+@dataclass(frozen=True)
+class PAVAResult:
+    status: str  # "FEASIBLE" | "INFEASIBLE"
+    positions: list[float]
+    objective: float
+    max_gap_violation: float
+    max_bound_violation: float
+    iterations: int
+    reason: str = ""
+
+
+def _unconstrained_weighted_pava(targets: Sequence[float], weights: Sequence[float]) -> list[float]:
+    """Exact O(k) weighted Pool-Adjacent-Violators for non-decreasing z_0 <= ... <= z_{k-1}."""
+    # Each block: [start_idx, end_idx, sum_w, sum_wt, value]
+    blocks: list[list[float | int]] = []
+    for i, (t, w) in enumerate(zip(targets, weights)):
+        wf = float(w)
+        tf = float(t)
+        blocks.append([i, i, wf, wf * tf, tf])
+        while len(blocks) >= 2 and float(blocks[-2][4]) > float(blocks[-1][4]) + 1e-15:
+            b_right = blocks.pop()
+            b_left = blocks[-1]
+            sw = float(b_left[2]) + float(b_right[2])
+            swt = float(b_left[3]) + float(b_right[3])
+            b_left[1] = b_right[1]
+            b_left[2] = sw
+            b_left[3] = swt
+            b_left[4] = swt / sw
+    out = [0.0] * len(targets)
+    for b in blocks:
+        val = float(b[4])
+        for idx in range(int(b[0]), int(b[1]) + 1):
+            out[idx] = val
+    return out
+
+
+def solve_bounded_weighted_pava(
+    targets: Sequence[float],
+    weights: Sequence[float],
+    min_gaps: Sequence[float],
+    lower_bounds: Sequence[float],
+    upper_bounds: Sequence[float],
+    *,
+    max_dykstra_iters: int = 200,
+    tol: float = 1e-9,
+) -> PAVAResult:
+    """Solve min sum_i a_i (x_i - t_i)^2 s.t. x_{i+1}-x_i >= g_i and L_i <= x_i <= U_i."""
+    k = len(targets)
+    if k == 0:
+        return PAVAResult("FEASIBLE", [], 0.0, 0.0, 0.0, 0)
+    if len(weights) != k or len(lower_bounds) != k or len(upper_bounds) != k or len(min_gaps) != max(0, k - 1):
+        raise ValueError("Input sequence lengths mismatch for bounded weighted PAVA")
+    if any(float(w) <= 0.0 or not math.isfinite(float(w)) for w in weights):
+        raise ValueError("All PAVA weights must be finite and strictly positive")
+
+    # 1. Shift coordinates: z_i = x_i - s_i so separation becomes z_0 <= z_1 <= ... <= z_{k-1}
+    offsets = [0.0] * k
+    for i in range(1, k):
+        offsets[i] = offsets[i - 1] + float(min_gaps[i - 1])
+
+    z_targets = [float(targets[i]) - offsets[i] for i in range(k)]
+    raw_l = [float(lower_bounds[i]) - offsets[i] for i in range(k)]
+    raw_u = [float(upper_bounds[i]) - offsets[i] for i in range(k)]
+
+    # Tighten bounds monotonically: l'_i = max_{j<=i} l_j, u'_i = min_{j>=i} u_j
+    l_mono = [0.0] * k
+    cur_l = -math.inf
+    for i in range(k):
+        cur_l = max(cur_l, raw_l[i])
+        l_mono[i] = cur_l
+
+    u_mono = [0.0] * k
+    cur_u = math.inf
+    for i in range(k - 1, -1, -1):
+        cur_u = min(cur_u, raw_u[i])
+        u_mono[i] = cur_u
+
+    for i in range(k):
+        if l_mono[i] > u_mono[i] + 1e-7:
+            return PAVAResult(
+                status="INFEASIBLE",
+                positions=[],
+                objective=math.inf,
+                max_gap_violation=math.inf,
+                max_bound_violation=l_mono[i] - u_mono[i],
+                iterations=0,
+                reason=f"Empty feasible interval at node {i}: l={l_mono[i]:.3f} > u={u_mono[i]:.3f}",
+            )
+        if l_mono[i] > u_mono[i]:
+            mid = 0.5 * (l_mono[i] + u_mono[i])
+            l_mono[i] = u_mono[i] = mid
+
+    # 2. Check constant-bound fast path (exact Barlow et al. KKT theorem)
+    const_bounds = (
+        max(l_mono) - min(l_mono) <= 1e-11
+        and max(u_mono) - min(u_mono) <= 1e-11
+    )
+    if const_bounds or k == 1:
+        z_unc = _unconstrained_weighted_pava(z_targets, weights)
+        z_sol = [min(u_mono[i], max(l_mono[i], z_unc[i])) for i in range(k)]
+        iters = 1
+    else:
+        # Exact Dykstra alternating projections in weighted norm <u, v>_W = sum_i w_i u_i v_i
+        # Both projections (weighted PAVA onto monotone cone, pointwise clip onto [l_mono, u_mono])
+        # are exact orthogonal projections in the W-inner product!
+        z_sol = list(z_targets)
+        p_iso = [0.0] * k
+        p_box = [0.0] * k
+        iters = 0
+        for it in range(1, max_dykstra_iters + 1):
+            iters = it
+            y_in = [z_sol[i] + p_iso[i] for i in range(k)]
+            y_proj = _unconstrained_weighted_pava(y_in, weights)
+            p_iso = [y_in[i] - y_proj[i] for i in range(k)]
+
+            z_in = [y_proj[i] + p_box[i] for i in range(k)]
+            z_new = [min(u_mono[i], max(l_mono[i], z_in[i])) for i in range(k)]
+            p_box = [z_in[i] - z_new[i] for i in range(k)]
+
+            diff = max(abs(z_new[i] - z_sol[i]) for i in range(k))
+            z_sol = z_new
+            if diff <= tol:
+                break
+
+    x_sol = [z_sol[i] + offsets[i] for i in range(k)]
+    obj = sum(float(weights[i]) * (x_sol[i] - float(targets[i])) ** 2 for i in range(k))
+    max_gap_viol = max(
+        (max(0.0, float(min_gaps[i]) - (x_sol[i + 1] - x_sol[i])) for i in range(k - 1)),
+        default=0.0,
+    )
+    max_bnd_viol = max(
+        (max(0.0, float(lower_bounds[i]) - x_sol[i], x_sol[i] - float(upper_bounds[i])) for i in range(k)),
+        default=0.0,
+    )
+    return PAVAResult(
+        status="FEASIBLE",
+        positions=x_sol,
+        objective=round(obj, 9),
+        max_gap_violation=max_gap_viol,
+        max_bound_violation=max_bnd_viol,
+        iterations=iters,
+    )
+
+
+def refine_layered_cross_positions(
+    layers: Sequence[Sequence[str]],
+    edges: Sequence[tuple[str, str]],
+    sizes: dict[str, tuple[float, float] | list[float]],
+    *,
+    cross_start: float,
+    cross_available: float,
+    gap: float,
+    down: bool = True,
+    sweeps: int = 4,
+    anchor_weight: float = 0.01,
+) -> dict[str, float]:
+    """Refine per-layer cross-axis node start coordinates (x if down else y) via Bounded Weighted PAVA.
+
+    Initializes with center-packed coordinates, then performs alternating downward and
+    upward sweeps pulling each node's center toward connected neighbors' barycenter while
+    strictly enforcing zero overlap (gap) and canvas bounds [cross_start, cross_start + cross_available].
+    """
+    node_span = {n: float(sizes[n][0] if down else sizes[n][1]) for layer in layers for n in layer}
+    # Build adjacency between adjacent/other layers
+    preds: dict[str, list[str]] = {n: [] for layer in layers for n in layer}
+    succs: dict[str, list[str]] = {n: [] for layer in layers for n in layer}
+    for u, v in edges:
+        if u in succs and v in preds:
+            succs[u].append(v)
+            preds[v].append(u)
+
+    # Initial center-packed node centers
+    centers: dict[str, float] = {}
+    init_centers: dict[str, float] = {}
+    for layer in layers:
+        total_w = sum(node_span[n] for n in layer) + max(0, len(layer) - 1) * gap
+        cur = cross_start + (cross_available - total_w) / 2.0
+        for n in layer:
+            c = cur + node_span[n] / 2.0
+            centers[n] = c
+            init_centers[n] = c
+            cur += node_span[n] + gap
+
+    def _refine_one_layer(layer: Sequence[str], neighbor_map: dict[str, list[str]], both: bool = False) -> None:
+        if not layer:
+            return
+        targets: list[float] = []
+        weights: list[float] = []
+        min_gaps: list[float] = []
+        lowers: list[float] = []
+        uppers: list[float] = []
+        for idx, n in enumerate(layer):
+            nbs = list(preds[n]) + list(succs[n]) if both else list(neighbor_map[n])
+            deg = len(nbs)
+            if deg > 0:
+                nb_avg = sum(centers[nb] for nb in nbs) / deg
+                # Small anchor pull keeps isolated/symmetric clusters balanced near initial center
+                t_val = (deg * nb_avg + anchor_weight * init_centers[n]) / (deg + anchor_weight)
+                w_val = float(deg) + anchor_weight
+            else:
+                t_val = init_centers[n]
+                w_val = max(0.5, anchor_weight)
+            targets.append(t_val)
+            weights.append(w_val)
+            half_w = node_span[n] / 2.0
+            lowers.append(cross_start + half_w)
+            uppers.append(cross_start + cross_available - half_w)
+            if idx > 0:
+                min_gaps.append(0.5 * (node_span[layer[idx - 1]] + node_span[n]) + gap)
+        res = solve_bounded_weighted_pava(targets, weights, min_gaps, lowers, uppers)
+        if res.status == "FEASIBLE":
+            for n, c_new in zip(layer, res.positions):
+                centers[n] = c_new
+
+    for s_idx in range(sweeps):
+        # Downward pass: align layer r to parents in earlier layers
+        for r in range(1, len(layers)):
+            _refine_one_layer(layers[r], preds, both=(s_idx >= sweeps - 1))
+        # Upward pass: align layer r to children in later layers
+        for r in range(len(layers) - 2, -1, -1):
+            _refine_one_layer(layers[r], succs, both=(s_idx >= sweeps - 1))
+
+    # Convert center back to box top-left cross coordinate
+    return {n: centers[n] - node_span[n] / 2.0 for n in centers}
