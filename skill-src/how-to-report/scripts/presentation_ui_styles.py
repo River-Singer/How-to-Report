@@ -788,6 +788,47 @@ def recommend_visual_skin(
     }
 
 
+def render_tangent_arrowhead_svg(
+    end_pt: tuple[float, float],
+    tangent: tuple[float, float],
+    *,
+    color: str = "#0077C8",
+    arrow_size: float = 9.0,
+    embed_px: float = 0.8,
+) -> tuple[str, dict[str, Any]]:
+    """Emit an exact isosceles triangle arrowhead whose symmetry axis is collinear with `tangent`
+    and whose base edge intersects `end_pt` strictly perpendicularly (dot(base, tangent) == 0).
+
+    Returns `(svg_polygon, geometry_dict)` for deterministic mathematical verification.
+    """
+    ex, ey = float(end_pt[0]), float(end_pt[1])
+    dx, dy = float(tangent[0]), float(tangent[1])
+    norm = math.hypot(dx, dy)
+    if norm < 1e-9:
+        raise ValueError("tangent vector must be non-zero")
+    ux, uy = dx / norm, dy / norm
+    px, py = -uy, ux  # strictly perpendicular to unit tangent (ux*px + uy*py == 0)
+
+    L = float(arrow_size) * 1.28
+    W = float(arrow_size) * 0.56
+    # Embed base center by 0.8px into curve end to prevent sub-pixel gap while keeping apex razor-sharp
+    bx, by = ex - ux * float(embed_px), ey - uy * float(embed_px)
+    tip = (bx + ux * L, by + uy * L)
+    b1 = (bx + px * W, by + py * W)
+    b2 = (bx - px * W, by - py * W)
+    poly = (
+        f'<polygon points="{tip[0]:.2f},{tip[1]:.2f} {b1[0]:.2f},{b1[1]:.2f} {b2[0]:.2f},{b2[1]:.2f}" '
+        f'fill="{color}"/>'
+    )
+    return poly, {
+        "base_mid": (bx, by),
+        "tip": tip,
+        "b1": b1,
+        "b2": b2,
+        "unit_tangent": (ux, uy),
+    }
+
+
 def render_bezier_curve_svg(
     points: list[tuple[float, float]],
     *,
@@ -809,46 +850,180 @@ def render_bezier_curve_svg(
       `[p0, cp1, cp2, p3, cp4, cp5, p6, ...]` for multi-inflection irregular S/wave curves.
     - When `arrow_end` is enabled (default True for `attention_guide`, False for `region_divider`),
       computes the exact analytical terminal tangent $P'(1) = 3(P_n - P_{n-1})$ so the arrowhead
-      aligns cleanly with the curve's arrival angle.
+      symmetry axis is strictly tangent and its base intersects the curve end at exactly 90 degrees.
     """
     if len(points) < 4 or (len(points) - 1) % 3 != 0:
         raise ValueError("render_bezier_curve_svg requires 3k + 1 points (4, 7, 10, ...)")
     pts = [(float(p[0]), float(p[1])) for p in points]
-    d_parts = [f"M {pts[0][0]:.1f} {pts[0][1]:.1f}"]
+    d_parts = [f"M {pts[0][0]:.2f} {pts[0][1]:.2f}"]
     for i in range(1, len(pts), 3):
         c1, c2, end = pts[i], pts[i + 1], pts[i + 2]
-        d_parts.append(f"C {c1[0]:.1f} {c1[1]:.1f}, {c2[0]:.1f} {c2[1]:.1f}, {end[0]:.1f} {end[1]:.1f}")
+        d_parts.append(f"C {c1[0]:.2f} {c1[1]:.2f}, {c2[0]:.2f} {c2[1]:.2f}, {end[0]:.2f} {end[1]:.2f}")
     d_str = " ".join(d_parts)
 
     els: list[str] = []
     if role == "region_divider" and fill_side:
-        # Soft organic half-plane tint behind the divider curve (closed along canvas edge)
         p0, pn = pts[0], pts[-1]
-        close_d = f"{d_str} L {pn[0]:.1f} {p0[1]:.1f} Z"
+        close_d = f"{d_str} L {pn[0]:.2f} {p0[1]:.2f} Z"
         els.append(f'<path d="{close_d}" fill="{fill_side}" fill-opacity="{fill_opacity:.2f}" stroke="none"/>')
 
     dash_attr = ' stroke-dasharray="7 5"' if dashed else ""
     els.append(
         f'<path d="{d_str}" fill="none" stroke="{stroke}" stroke-width="{stroke_width:.1f}" '
-        f'stroke-linecap="round"{dash_attr}/>'
+        f'stroke-linecap="butt"{dash_attr}/>'
     )
 
     want_arrow = (role == "attention_guide") if arrow_end is None else bool(arrow_end)
     if want_arrow:
         cp_last, p_end = pts[-2], pts[-1]
         dx, dy = p_end[0] - cp_last[0], p_end[1] - cp_last[1]
-        norm = math.hypot(dx, dy)
-        if norm < 1e-6:
+        if math.hypot(dx, dy) < 1e-6:
             dx, dy = p_end[0] - pts[-3][0], p_end[1] - pts[-3][1]
-            norm = max(1e-6, math.hypot(dx, dy))
-        ux, uy = dx / norm, dy / norm
-        px, py = -uy, ux
-        L = float(arrow_size) * 1.25
-        W = float(arrow_size) * 0.58
-        tip = (p_end[0] + ux * 2.0, p_end[1] + uy * 2.0)
-        b1 = (tip[0] - ux * L + px * W, tip[1] - uy * L + py * W)
-        b2 = (tip[0] - ux * L - px * W, tip[1] - uy * L - py * W)
-        els.append(
-            f'<polygon points="{tip[0]:.1f},{tip[1]:.1f} {b1[0]:.1f},{b1[1]:.1f} {b2[0]:.1f},{b2[1]:.1f}" fill="{stroke}"/>'
-        )
+        poly, _ = render_tangent_arrowhead_svg(p_end, (dx, dy), color=stroke, arrow_size=arrow_size)
+        els.append(poly)
     return els
+
+
+def render_quadratic_spline_svg(
+    start: tuple[float, float],
+    first_ctrl: tuple[float, float],
+    waypoints: list[tuple[float, float]],
+    *,
+    stroke: str = "#CB333B",
+    stroke_width: float = 2.6,
+    dashed: bool = False,
+    arrow_end: bool = True,
+    arrow_size: float = 9.0,
+) -> tuple[list[str], tuple[float, float]]:
+    """Emit a smooth SVG quadratic Bezier chain (`M start Q ctrl wp0 T wp1 ...`) with exact analytical terminal tangent.
+
+    Tracks the reflected SVG `T` control points $C_k = 2 P_{k-1} - C_{k-1}$ so the terminal derivative
+    $P'(1) = 2(P_n - C_{last})$ aligns the arrowhead symmetry axis and perpendicular base with zero error.
+    Returns `(svg_elements, terminal_tangent_vector)`.
+    """
+    if not waypoints:
+        raise ValueError("render_quadratic_spline_svg requires at least 1 waypoint")
+    p0 = (float(start[0]), float(start[1]))
+    ctrl = (float(first_ctrl[0]), float(first_ctrl[1]))
+    wps = [(float(p[0]), float(p[1])) for p in waypoints]
+
+    d_parts = [f"M {p0[0]:.2f} {p0[1]:.2f}", f"Q {ctrl[0]:.2f} {ctrl[1]:.2f} {wps[0][0]:.2f} {wps[0][1]:.2f}"]
+    prev_end = wps[0]
+    last_ctrl = ctrl
+    for wp in wps[1:]:
+        # SVG `T` smooth quadratic reflection: C_k = 2 * P_{k-1} - C_{k-1}
+        last_ctrl = (2.0 * prev_end[0] - last_ctrl[0], 2.0 * prev_end[1] - last_ctrl[1])
+        d_parts.append(f"T {wp[0]:.2f} {wp[1]:.2f}")
+        prev_end = wp
+
+    tangent = (prev_end[0] - last_ctrl[0], prev_end[1] - last_ctrl[1])
+    dash_attr = ' stroke-dasharray="8 5"' if dashed else ""
+    els = [
+        f'<path d="{" ".join(d_parts)}" fill="none" stroke="{stroke}" stroke-width="{stroke_width:.1f}" '
+        f'stroke-linecap="butt"{dash_attr}/>'
+    ]
+    if arrow_end:
+        poly, _ = render_tangent_arrowhead_svg(prev_end, tangent, color=stroke, arrow_size=arrow_size)
+        els.append(poly)
+    return els, tangent
+
+
+def elliptical_arc_terminal_tangent(
+    start: tuple[float, float],
+    end: tuple[float, float],
+    rx: float,
+    ry: float,
+    *,
+    x_axis_rotation_deg: float = 0.0,
+    large_arc_flag: int = 0,
+    sweep_flag: int = 1,
+) -> tuple[float, float]:
+    """Compute exact W3C SVG F.6.5 analytical terminal tangent vector of an SVG elliptical arc `A`."""
+    x1, y1 = float(start[0]), float(start[1])
+    x2, y2 = float(end[0]), float(end[1])
+    rx_v, ry_v = abs(float(rx)), abs(float(ry))
+    if rx_v < 1e-9 or ry_v < 1e-9 or (abs(x1 - x2) < 1e-9 and abs(y1 - y2) < 1e-9):
+        return (x2 - x1, y2 - y1)
+
+    phi = math.radians(float(x_axis_rotation_deg))
+    cphi, sphi = math.cos(phi), math.sin(phi)
+    dx2, dy2 = (x1 - x2) / 2.0, (y1 - y2) / 2.0
+    x1p = cphi * dx2 + sphi * dy2
+    y1p = -sphi * dx2 + cphi * dy2
+
+    # Ensure radii are large enough (SVG F.6.6.3)
+    lam = (x1p * x1p) / (rx_v * rx_v) + (y1p * y1p) / (ry_v * ry_v)
+    if lam > 1.0:
+        scale = math.sqrt(lam)
+        rx_v *= scale
+        ry_v *= scale
+
+    num = max(0.0, rx_v * rx_v * ry_v * ry_v - rx_v * rx_v * y1p * y1p - ry_v * ry_v * x1p * x1p)
+    den = max(1e-12, rx_v * rx_v * y1p * y1p + ry_v * ry_v * x1p * x1p)
+    sign = -1.0 if int(large_arc_flag) == int(sweep_flag) else 1.0
+    coef = sign * math.sqrt(num / den)
+    cxp = coef * (rx_v * y1p / ry_v)
+    cyp = coef * (-ry_v * x1p / rx_v)
+
+    def _vec_angle(ux: float, uy: float, vx: float, vy: float) -> float:
+        dot = max(-1.0, min(1.0, (ux * vx + uy * vy) / max(1e-12, math.hypot(ux, uy) * math.hypot(vx, vy))))
+        ang = math.acos(dot)
+        return -ang if (ux * vy - uy * vx) < 0 else ang
+
+    vx1, vy1 = (x1p - cxp) / rx_v, (y1p - cyp) / ry_v
+    vx2, vy2 = (-x1p - cxp) / rx_v, (-y1p - cyp) / ry_v
+    theta1 = _vec_angle(1.0, 0.0, vx1, vy1)
+    dtheta = _vec_angle(vx1, vy1, vx2, vy2)
+    if int(sweep_flag) == 0 and dtheta > 0:
+        dtheta -= 2.0 * math.pi
+    elif int(sweep_flag) == 1 and dtheta < 0:
+        dtheta += 2.0 * math.pi
+
+    theta2 = theta1 + dtheta
+    dir_sign = 1.0 if dtheta >= 0 else -1.0
+    # Derivative in unrotated ellipse frame: (-rx * sin(theta2), ry * cos(theta2)) * sign(dtheta)
+    txp = dir_sign * (-rx_v * math.sin(theta2))
+    typ = dir_sign * (ry_v * math.cos(theta2))
+    # Rotate back by phi
+    tx = cphi * txp - sphi * typ
+    ty = sphi * txp + cphi * typ
+    return (tx, ty)
+
+
+def render_elliptical_arc_svg(
+    start: tuple[float, float],
+    end: tuple[float, float],
+    rx: float,
+    ry: float,
+    *,
+    x_axis_rotation_deg: float = 0.0,
+    large_arc_flag: int = 0,
+    sweep_flag: int = 1,
+    stroke: str = "#1F7A4C",
+    stroke_width: float = 3.0,
+    dashed: bool = False,
+    arrow_end: bool = True,
+    arrow_size: float = 9.0,
+) -> tuple[list[str], tuple[float, float]]:
+    """Emit an SVG elliptical arc (`M x1 y1 A ... x2 y2`) with exact W3C analytical terminal tangent arrowhead."""
+    x1, y1 = float(start[0]), float(start[1])
+    x2, y2 = float(end[0]), float(end[1])
+    d_str = (
+        f"M {x1:.2f} {y1:.2f} A {abs(float(rx)):.2f} {abs(float(ry)):.2f} "
+        f"{float(x_axis_rotation_deg):.2f} {int(large_arc_flag)} {int(sweep_flag)} {x2:.2f} {y2:.2f}"
+    )
+    tangent = elliptical_arc_terminal_tangent(
+        (x1, y1), (x2, y2), rx, ry,
+        x_axis_rotation_deg=x_axis_rotation_deg,
+        large_arc_flag=large_arc_flag,
+        sweep_flag=sweep_flag,
+    )
+    dash_attr = ' stroke-dasharray="8 5"' if dashed else ""
+    els = [
+        f'<path d="{d_str}" fill="none" stroke="{stroke}" stroke-width="{stroke_width:.1f}" '
+        f'stroke-linecap="butt"{dash_attr}/>'
+    ]
+    if arrow_end:
+        poly, _ = render_tangent_arrowhead_svg((x2, y2), tangent, color=stroke, arrow_size=arrow_size)
+        els.append(poly)
+    return els, tangent

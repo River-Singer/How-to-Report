@@ -462,6 +462,38 @@ class RouteIRAndNativeConnectorTests(unittest.TestCase):
             self.assertEqual(len(s2.findall(f".//{P_NS}pic")), 0)
             self.assertGreaterEqual(len(s2.findall(f".//{A_NS}cubicBezTo")), 2)
 
+    def test_analytical_tangent_arrowhead_collinearity_and_base_orthogonality(self):
+        import math
+        from presentation_ui_styles import (
+            elliptical_arc_terminal_tangent,
+            render_elliptical_arc_svg,
+            render_quadratic_spline_svg,
+            render_tangent_arrowhead_svg,
+        )
+        # 1. Green top-half ellipse M 110 365 A 210 75 0 0 1 530 365 -> exact terminal tangent MUST be straight DOWN (0, +1)
+        arc_els, arc_tan = render_elliptical_arc_svg((110, 365), (530, 365), 210, 75, sweep_flag=1)
+        self.assertEqual(len(arc_els), 2)
+        self.assertAlmostEqual(arc_tan[0], 0.0, places=5)
+        self.assertGreater(arc_tan[1], 0.0)
+
+        # 2. Red Q/T wave M 30 330 Q 190 245 350 325 T 670 315 T 1050 295 -> exact reflected C3 = (830, 225) => tangent (220, +70)
+        q_els, q_tan = render_quadratic_spline_svg((30, 330), (190, 245), [(350, 325), (670, 315), (1050, 295)], dashed=True)
+        self.assertEqual(len(q_els), 2)
+        self.assertAlmostEqual(q_tan[0], 220.0, places=5)
+        self.assertAlmostEqual(q_tan[1], 70.0, places=5)
+
+        # 3. Verify geometric invariants on every tangent: symmetry axis collinear with tangent & base strictly 90 deg perpendicular
+        for end_pt, tan in (((530, 365), arc_tan), ((1050, 295), q_tan), ((800, 200), elliptical_arc_terminal_tangent((100, 300), (800, 200), 400, 180, x_axis_rotation_deg=25, sweep_flag=1))):
+            _, geo = render_tangent_arrowhead_svg(end_pt, tan)
+            ux, uy = geo["unit_tangent"]
+            tip, bm, b1, b2 = geo["tip"], geo["base_mid"], geo["b1"], geo["b2"]
+            axis = (tip[0] - bm[0], tip[1] - bm[1])
+            anorm = math.hypot(*axis)
+            self.assertAlmostEqual((axis[0] * ux + axis[1] * uy) / anorm, 1.0, places=9)
+            base_vec = (b1[0] - b2[0], b1[1] - b2[1])
+            bnorm = math.hypot(*base_vec)
+            self.assertAlmostEqual((base_vec[0] * ux + base_vec[1] * uy) / bnorm, 0.0, places=9)
+
 
 if __name__ == "__main__":
     unittest.main()
