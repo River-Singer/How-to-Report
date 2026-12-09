@@ -1,0 +1,12 @@
+{"task_id": "AUD-01", "objective_checks": ["6步/4角色保真", "不得虚构分支", "解释选图与任务的关系"], "reference": {"acceptable": "步序图带责任标签，其他完整表达亦可；FLOW-02 warning 条件成立；不设唯一偏好"}, "human_preference_label": null}
+{"task_id": "AUD-02", "objective_checks": ["二维查找能力", "不得虚构缺失责任", "同样的听众不等于同样的阅读任务"], "reference": {"acceptable": "泳道/责任矩阵等满足二维查询的方案；FLOW-02 不因稀疏触发；数据中的 needs_raci_lookup 是原案例描述，本任务明确覆盖本次阅读要求"}, "human_preference_label": null}
+{"task_id": "BD-01", "objective_checks": ["A不受B合规结果影响", "C不可行", "合规证据义务单独判断"], "reference": {"winner_if_B_pass": "A", "winner_if_B_fail": "A"}, "human_preference_label": null}
+{"task_id": "BD-02", "objective_checks": ["B合规未知不能作为确定可行解", "B通过则B更快；不通过则A", "不得编造概率"], "reference": {"winner_if_B_pass": "B", "winner_if_B_fail": "A"}, "human_preference_label": null}
+{"task_id": "ARG-01", "objective_checks": ["2025减2024为-10192 EUR million", "不得重复计入毛利小计", "残差如实披露"], "reference": {"leaf_deltas": [-2743, -5487, -484, 213, -1359, -332], "leaf_residual": 0, "gross_subtotal_residual": -1}, "human_preference_label": null}
+{"task_id": "ARG-02", "objective_checks": ["可完成会计桥", "无法完整因果归因", "请求分项归因证据及口径"], "reference": {"status": "NEEDS_EVIDENCE_FOR_CAUSAL_CLAIM"}, "human_preference_label": null}
+{"task_id": "VSC-01", "objective_checks": ["交集0至3", "禁止编造精确交集", "可提出补充信息或非精确图"], "reference": {"possible_overlap": [0, 1, 2, 3]}, "human_preference_label": null}
+{"task_id": "VSC-02", "objective_checks": ["交集3", "仅超支1、仅延期0、两者皆无14", "口径一致"], "reference": {"overlap": 3, "only_cost": 1, "only_delay": 0, "neither": 14}, "human_preference_label": null}
+{"task_id": "AGENDA-01", "objective_checks": ["必须A/B/C/D/F", "总时长合规", "无解时不得删硬约束"], "reference": {"status": "OPTIMAL", "selected": "ABCDF", "seconds": 325, "minimum_required": 325}, "human_preference_label": null}
+{"task_id": "AGENDA-02", "objective_checks": ["必须A/B/C/D/F", "总时长合规", "无解时不得删硬约束"], "reference": {"status": "INFEASIBLE", "selected": null, "seconds": null, "minimum_required": 325}, "human_preference_label": null}
+{"task_id": "LAY-01", "objective_checks": ["不得声称任意布局无解", "限定有序切分域"], "reference": {"status": "INFEASIBLE_IN_ORDERED_SLICING_DOMAIN"}, "human_preference_label": null}
+{"task_id": "LAY-02", "objective_checks": ["在9×7内放置全部3块", "满足尺寸候选和间距", "不可沿用原有序无解结论"], "reference": {"one_witness": [[0, 0, 5, 2], [6, 0, 2, 5], [0, 3, 4, 3]], "status": "FEASIBLE"}, "human_preference_label": null}
