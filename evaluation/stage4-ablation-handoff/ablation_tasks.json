@@ -1,0 +1,1032 @@
+{
+  "schema_version": "htr.stage4-ablation-handoff.v1",
+  "execution_policy": "user_run_per_AGENTS_20261026_zero_autonomous_bulk_llm",
+  "budget_chars": 24000,
+  "max_items": 6,
+  "case_count": 15,
+  "zh_cases": 10,
+  "en_cases": 5,
+  "arm2_priors_sha256": "d4c2489ae9bd14eefecdda3b7715dbe36795f19f191a7837e0f24101d210ceb3",
+  "cases": [
+    {
+      "case_id": "S4-ZH-01",
+      "language": "zh",
+      "domain_group": "finance_budget",
+      "query": "年度IT预算超支18%差异归因与追加320万元额度审批汇报",
+      "audience": "CFO + ITVP",
+      "goal": "approval",
+      "facet_routing": {
+        "scope": "IN_SCOPE",
+        "routing_status": "MULTI_LABEL_COMPOSITE",
+        "active_facet_ids": [
+          "D_FINANCE_BUDGET",
+          "I_APPROVE_DECIDE",
+          "O_BUDGET_FUNDS",
+          "O_ORG_ROLE_RACI",
+          "T_BUDGET_PRESSURE"
+        ],
+        "selected_scenarios": [
+          "SC-09-02",
+          "SC-09-01",
+          "SC-09-03"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 4.9544
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "method-comparison",
+            "ref-method-premises",
+            "ref-bd-logic-pages",
+            "it-service-management",
+            "ref-ppt-grid-design",
+            "ref-business-discovery-sources"
+          ],
+          "loaded_chars": 23879,
+          "coverage_score": 34.9149
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "method-comparison",
+            "it-service-management",
+            "ref-method-premises",
+            "management-accounting",
+            "ref-method-concepts",
+            "ref-business-discovery-knowledge"
+          ],
+          "loaded_chars": 22551,
+          "coverage_score": 42.8233,
+          "priors_loaded": true,
+          "empirical_advisories": [
+            "Stage 1 ZH 实证提醒（VCSum）：中文高压缩汇总易出现无数据建议与共识抹平（公开基线仅 5.4% 保留数字、12.6% 保留异议），务必显式保留量化锚点与未决分歧。",
+            "Stage 1 审计/审批实证提醒（GovReport-QS GAO）：规范评审中 89.5% 披露异议、8.8% 披露数据口径局限，建议执行正反双极性核查（Coverage^-）。"
+          ]
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "management-accounting",
+        "ref-business-discovery-knowledge",
+        "ref-method-concepts"
+      ]
+    },
+    {
+      "case_id": "S4-ZH-02",
+      "language": "zh",
+      "domain_group": "procurement",
+      "query": "核心ERP实施商单一来源采购例外申请与风险兜底评审",
+      "audience": "采购委员会 + 审计",
+      "goal": "approval",
+      "facet_routing": {
+        "scope": "IN_SCOPE",
+        "routing_status": "CONFIDENT_SINGLE",
+        "active_facet_ids": [
+          "D_PROCUREMENT",
+          "D_RISK_AUDIT_COMPLIANCE",
+          "I_APPROVE_DECIDE",
+          "L_INITIATION",
+          "O_PROCUREMENT_CONTRACT",
+          "O_RISK_CONTROL_AUDIT",
+          "T_VENDOR_EXCEPTION"
+        ],
+        "selected_scenarios": [
+          "SC-08-03"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 11.5268
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "discipline-executive-reporting",
+            "it-service-management",
+            "ref-ppt-explanatory-content",
+            "ref-business-discovery-sources",
+            "ref-business-discovery-foundations",
+            "ref-goal-discovery"
+          ],
+          "loaded_chars": 23174,
+          "coverage_score": 36.9938
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "discipline-game-theory",
+            "it-service-management",
+            "ref-business-discovery-sources",
+            "ref-ppt-data-display",
+            "discipline-executive-reporting",
+            "ref-business-discovery-knowledge"
+          ],
+          "loaded_chars": 23960,
+          "coverage_score": 44.362,
+          "priors_loaded": true,
+          "empirical_advisories": [
+            "Stage 1 审计/审批实证提醒（GovReport-QS GAO）：规范评审中 89.5% 披露异议、8.8% 披露数据口径局限，建议执行正反双极性核查（Coverage^-）。"
+          ]
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "discipline-game-theory",
+        "ref-business-discovery-knowledge",
+        "ref-ppt-data-display"
+      ]
+    },
+    {
+      "case_id": "S4-ZH-03",
+      "language": "zh",
+      "domain_group": "project_delay",
+      "query": "新车型焊装产线数字化项目延期4周卡点升级与重基线决策",
+      "audience": "执行副总裁",
+      "goal": "escalation",
+      "facet_routing": {
+        "scope": "IN_SCOPE",
+        "routing_status": "MULTI_LABEL_COMPOSITE",
+        "active_facet_ids": [
+          "D_PROJECT_DELIVERY",
+          "I_ESCALATE_RESOLVE",
+          "L_CHANGE_ESCALATION",
+          "T_SCHEDULE_BLOCKER"
+        ],
+        "selected_scenarios": [
+          "SC-05-06",
+          "SC-06-03",
+          "SC-06-01"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 5.3298
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "ref-project-progress",
+            "ref-ppt-source-designs",
+            "ref-ppt-native-roundtrip",
+            "ref-method-conditions",
+            "ref-ppt-color-standard",
+            "discipline-executive-reporting"
+          ],
+          "loaded_chars": 23699,
+          "coverage_score": 39.5448
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "ref-project-progress",
+            "ref-method-conditions",
+            "ref-ppt-native-roundtrip",
+            "ref-ppt-source-designs",
+            "ref-ppt-color-standard",
+            "discipline-humanities-context"
+          ],
+          "loaded_chars": 23095,
+          "coverage_score": 45.5838,
+          "priors_loaded": true,
+          "empirical_advisories": [
+            "Stage 1 审计/审批实证提醒（GovReport-QS GAO）：规范评审中 89.5% 披露异议、8.8% 披露数据口径局限，建议执行正反双极性核查（Coverage^-）。"
+          ]
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "discipline-humanities-context"
+      ]
+    },
+    {
+      "case_id": "S4-ZH-04",
+      "language": "zh",
+      "domain_group": "governance_raci",
+      "query": "企业AI算力配额1000点封顶分级审批流程与飞书申请单落地汇报",
+      "audience": "治理委员会",
+      "goal": "approval",
+      "facet_routing": {
+        "scope": "IN_SCOPE",
+        "routing_status": "MULTI_LABEL_COMPOSITE",
+        "active_facet_ids": [
+          "D_IT_DATA_ARCH",
+          "I_APPROVE_DECIDE",
+          "L_INITIATION",
+          "O_ORG_ROLE_RACI"
+        ],
+        "selected_scenarios": [
+          "SC-09-01",
+          "SC-09-02",
+          "SC-13-01"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 7.9517
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "ref-ppt-data-display",
+            "ref-goal-discovery",
+            "reporting-context-discovery",
+            "ref-method-premises",
+            "ref-method-concepts"
+          ],
+          "loaded_chars": 23934,
+          "coverage_score": 43.3926
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "ref-ppt-data-display",
+            "ref-goal-discovery",
+            "reporting-context-discovery",
+            "ref-reasoning-methods",
+            "ref-business-discovery-value",
+            "ref-business-discovery-sources"
+          ],
+          "loaded_chars": 23951,
+          "coverage_score": 49.4226,
+          "priors_loaded": true,
+          "empirical_advisories": [
+            "Stage 1 审计/审批实证提醒（GovReport-QS GAO）：规范评审中 89.5% 披露异议、8.8% 披露数据口径局限，建议执行正反双极性核查（Coverage^-）。"
+          ]
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "ref-business-discovery-sources",
+        "ref-business-discovery-value",
+        "ref-reasoning-methods"
+      ]
+    },
+    {
+      "case_id": "S4-ZH-05",
+      "language": "zh",
+      "domain_group": "audit_compliance",
+      "query": "内审发现三项数据权限控制缺陷的整改计划与闭环验收回应",
+      "audience": "审计委员会 + CISO",
+      "goal": "disclosure",
+      "facet_routing": {
+        "scope": "IN_SCOPE",
+        "routing_status": "MULTI_LABEL_COMPOSITE",
+        "active_facet_ids": [
+          "D_RISK_AUDIT_COMPLIANCE",
+          "I_DISCLOSE_AUDIT",
+          "L_ACCEPTANCE_REVIEW",
+          "O_RISK_CONTROL_AUDIT",
+          "T_AUDIT_COMPLIANCE_GAP"
+        ],
+        "selected_scenarios": [
+          "SC-12-03",
+          "SC-12-02",
+          "SC-12-04"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 3.4112
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "ref-project-progress",
+            "ref-method-conditions",
+            "ref-goal-discovery",
+            "discipline-statistics-causality",
+            "ref-ppt-visual-recipes",
+            "discipline-accounting-financial"
+          ],
+          "loaded_chars": 23694,
+          "coverage_score": 38.2894
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "ref-project-progress",
+            "ref-method-conditions",
+            "ref-business-discovery-review",
+            "ref-goal-discovery",
+            "discipline-statistics-causality",
+            "discipline-accounting-financial"
+          ],
+          "loaded_chars": 22025,
+          "coverage_score": 47.1958,
+          "priors_loaded": true,
+          "empirical_advisories": [
+            "Stage 1 ZH 实证提醒（VCSum）：中文高压缩汇总易出现无数据建议与共识抹平（公开基线仅 5.4% 保留数字、12.6% 保留异议），务必显式保留量化锚点与未决分歧。",
+            "Stage 1 审计/审批实证提醒（GovReport-QS GAO）：规范评审中 89.5% 披露异议、8.8% 披露数据口径局限，建议执行正反双极性核查（Coverage^-）。"
+          ]
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "ref-business-discovery-review"
+      ]
+    },
+    {
+      "case_id": "S4-ZH-06",
+      "language": "zh",
+      "domain_group": "build_vs_buy",
+      "query": "质量追溯平台自建、外购与现有系统复用三方案ROI与TCO比选",
+      "audience": "架构评审会 + 财务",
+      "goal": "compare",
+      "facet_routing": {
+        "scope": "IN_SCOPE",
+        "routing_status": "MULTI_LABEL_COMPOSITE",
+        "active_facet_ids": [
+          "D_IT_DATA_ARCH",
+          "I_COMPARE_OPTIONS",
+          "L_FEASIBILITY",
+          "O_SYSTEM_ARCH"
+        ],
+        "selected_scenarios": [
+          "SC-04-04",
+          "SC-04-02",
+          "SC-05-04"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 5.1249
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "discipline-marxist-deepening",
+            "ref-ppt-layout-quality",
+            "ref-report-run",
+            "ref-insight-discovery",
+            "ref-business-discovery-method",
+            "ref-business-discovery-sources"
+          ],
+          "loaded_chars": 23947,
+          "coverage_score": 39.0643
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "discipline-marxist-deepening",
+            "ref-ppt-layout-quality",
+            "ref-reasoning-methods",
+            "ref-report-run",
+            "discipline-accounting-financial"
+          ],
+          "loaded_chars": 23994,
+          "coverage_score": 40.3979,
+          "priors_loaded": true,
+          "empirical_advisories": []
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "discipline-accounting-financial",
+        "ref-reasoning-methods"
+      ]
+    },
+    {
+      "case_id": "S4-ZH-07",
+      "language": "zh",
+      "domain_group": "kpi_variance",
+      "query": "Q3华东工厂冲压良率下降2.3个百分点根因诊断与改善收益追踪",
+      "audience": "制造总监",
+      "goal": "diagnose",
+      "facet_routing": {
+        "scope": "IN_SCOPE",
+        "routing_status": "MULTI_LABEL_COMPOSITE",
+        "active_facet_ids": [
+          "D_QUALITY_SAFETY",
+          "I_DIAGNOSE_CAUSE",
+          "T_KPI_VARIANCE"
+        ],
+        "selected_scenarios": [
+          "SC-10-02",
+          "SC-02-05",
+          "SC-02-03"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 5.6712
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "method-knowledge-maintenance",
+            "ref-insight-discovery",
+            "ref-ppt-source-designs",
+            "method-evidence-argument",
+            "discipline-marxist-deepening",
+            "ref-method-conditions"
+          ],
+          "loaded_chars": 22712,
+          "coverage_score": 26.3386
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "method-knowledge-maintenance",
+            "ref-insight-discovery",
+            "ref-method-concepts",
+            "discipline-marxist-deepening",
+            "method-evidence-argument",
+            "ref-ppt-source-designs"
+          ],
+          "loaded_chars": 22697,
+          "coverage_score": 30.8717,
+          "priors_loaded": true,
+          "empirical_advisories": [
+            "Stage 1 ZH 实证提醒（VCSum）：中文高压缩汇总易出现无数据建议与共识抹平（公开基线仅 5.4% 保留数字、12.6% 保留异议），务必显式保留量化锚点与未决分歧。"
+          ]
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "ref-method-concepts"
+      ]
+    },
+    {
+      "case_id": "S4-ZH-08",
+      "language": "zh",
+      "domain_group": "crisis_bcp",
+      "query": "核心物流WMS系统突发中断3小时事故复盘与业务连续性加固方案",
+      "audience": "运营班子",
+      "goal": "retrospective",
+      "facet_routing": {
+        "scope": "IN_SCOPE",
+        "routing_status": "MULTI_LABEL_COMPOSITE",
+        "active_facet_ids": [
+          "D_CRISIS_BCP",
+          "D_OPERATIONS_SUPPLY",
+          "I_REVIEW_RETRO",
+          "L_ACCEPTANCE_REVIEW",
+          "O_DELIVERABLE_VALUE",
+          "O_INCIDENT_CRISIS",
+          "O_OPERATION_QUALITY",
+          "T_CRISIS_OUTAGE"
+        ],
+        "selected_scenarios": [
+          "SC-11-04",
+          "SC-11-03",
+          "SC-15-03"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 7.9758
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "ref-business-discovery-knowledge",
+            "ref-insight-discovery",
+            "ref-method-premises",
+            "discipline-marxist-deepening",
+            "it-service-management",
+            "ref-ppt-source-designs"
+          ],
+          "loaded_chars": 22504,
+          "coverage_score": 32.6681
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "ref-business-discovery-knowledge",
+            "discipline-marxist-deepening",
+            "ref-method-premises",
+            "it-service-management",
+            "ref-method-conditions",
+            "ref-ppt-source-designs"
+          ],
+          "loaded_chars": 21242,
+          "coverage_score": 40.9577,
+          "priors_loaded": true,
+          "empirical_advisories": [
+            "Stage 1 ZH 实证提醒（VCSum）：中文高压缩汇总易出现无数据建议与共识抹平（公开基线仅 5.4% 保留数字、12.6% 保留异议），务必显式保留量化锚点与未决分歧。"
+          ]
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "ref-method-conditions"
+      ]
+    },
+    {
+      "case_id": "S4-ZH-09",
+      "language": "zh",
+      "domain_group": "pilot_scale",
+      "query": "视觉质检AI试点PoC成果评估与向五家工厂规模化推广投资申请",
+      "audience": "投资委员会",
+      "goal": "approval",
+      "facet_routing": {
+        "scope": "IN_SCOPE",
+        "routing_status": "MULTI_LABEL_COMPOSITE",
+        "active_facet_ids": [
+          "D_INNOVATION_TRANSFORM",
+          "I_APPROVE_DECIDE",
+          "L_INITIATION",
+          "L_RELEASE_SCALE",
+          "O_POC_PILOT",
+          "T_INVESTMENT_CHOICE"
+        ],
+        "selected_scenarios": [
+          "SC-14-03",
+          "SC-14-02",
+          "SC-14-01"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 5.224
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "ref-ppt-data-display",
+            "ref-ppt-grid-design",
+            "ref-audit-handoff",
+            "ref-business-discovery-method",
+            "ref-business-discovery-sources"
+          ],
+          "loaded_chars": 23830,
+          "coverage_score": 34.3192
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "ref-ppt-data-display",
+            "ref-ppt-grid-design",
+            "ref-reasoning-methods",
+            "ref-method-concepts",
+            "ref-goal-discovery",
+            "ref-business-discovery-sources"
+          ],
+          "loaded_chars": 23990,
+          "coverage_score": 38.869,
+          "priors_loaded": true,
+          "empirical_advisories": [
+            "Stage 1 审计/审批实证提醒（GovReport-QS GAO）：规范评审中 89.5% 披露异议、8.8% 披露数据口径局限，建议执行正反双极性核查（Coverage^-）。"
+          ]
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "ref-goal-discovery",
+        "ref-method-concepts",
+        "ref-reasoning-methods"
+      ]
+    },
+    {
+      "case_id": "S4-ZH-10",
+      "language": "zh",
+      "domain_group": "org_alignment",
+      "query": "研发与供应链跨部门接口RACI权责重划及周度例会同步机制宣贯",
+      "audience": "跨部门总监",
+      "goal": "alignment",
+      "facet_routing": {
+        "scope": "IN_SCOPE",
+        "routing_status": "MULTI_LABEL_COMPOSITE",
+        "active_facet_ids": [
+          "D_ALIGNMENT_COMMS",
+          "D_ORG_HR",
+          "I_ALIGN_ROLLOUT",
+          "O_ORG_ROLE_RACI",
+          "T_RESOURCE_CONFLICT",
+          "T_ROUTINE_SYNC"
+        ],
+        "selected_scenarios": [
+          "SC-16-04",
+          "SC-16-02",
+          "SC-13-02"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 3.0735
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "discipline-accounting-financial",
+            "method-analysis-synthesis",
+            "ref-insight-discovery",
+            "ref-project-progress",
+            "ref-business-discovery-sources",
+            "ref-business-discovery-method"
+          ],
+          "loaded_chars": 21313,
+          "coverage_score": 33.8379
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "discipline-accounting-financial",
+            "discipline-game-theory",
+            "ref-business-discovery-sources",
+            "ref-project-progress",
+            "ref-insight-discovery",
+            "ref-business-discovery-method"
+          ],
+          "loaded_chars": 21699,
+          "coverage_score": 43.93,
+          "priors_loaded": true,
+          "empirical_advisories": [
+            "Stage 1 ZH 实证提醒（VCSum）：中文高压缩汇总易出现无数据建议与共识抹平（公开基线仅 5.4% 保留数字、12.6% 保留异议），务必显式保留量化锚点与未决分歧。"
+          ]
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "discipline-game-theory"
+      ]
+    },
+    {
+      "case_id": "S4-EN-01",
+      "language": "en",
+      "domain_group": "finance_budget",
+      "query": "Annual CAPEX budget overrun root cause diagnosis and supplemental funding approval for CFO",
+      "audience": "CFO & Board Finance Committee",
+      "goal": "approval",
+      "facet_routing": {
+        "scope": "IN_SCOPE",
+        "routing_status": "MULTI_LABEL_COMPOSITE",
+        "active_facet_ids": [
+          "D_FINANCE_BUDGET",
+          "I_APPROVE_DECIDE",
+          "L_INITIATION",
+          "O_BUDGET_FUNDS"
+        ],
+        "selected_scenarios": [
+          "SC-09-01",
+          "SC-09-02"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 0.0
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 0.0
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "discipline-accounting-financial",
+            "discipline-economics-behavioral",
+            "ref-method-premises",
+            "ref-ppt-grid-design",
+            "management-accounting",
+            "ref-business-discovery-sources"
+          ],
+          "loaded_chars": 23606,
+          "coverage_score": 6.0854,
+          "priors_loaded": true,
+          "empirical_advisories": [
+            "Stage 1 审计/审批实证提醒（GovReport-QS GAO）：规范评审中 89.5% 披露异议、8.8% 披露数据口径局限，建议执行正反双极性核查（Coverage^-）。"
+          ]
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "discipline-accounting-financial",
+        "discipline-economics-behavioral",
+        "management-accounting",
+        "ref-business-discovery-sources",
+        "ref-method-premises",
+        "ref-ppt-grid-design"
+      ]
+    },
+    {
+      "case_id": "S4-EN-02",
+      "language": "en",
+      "domain_group": "audit_compliance",
+      "query": "External oversight audit response on cloud data governance gaps, agency dissent, and remediation timeline",
+      "audience": "Audit Committee",
+      "goal": "disclosure",
+      "facet_routing": {
+        "scope": "IN_SCOPE",
+        "routing_status": "MULTI_LABEL_COMPOSITE",
+        "active_facet_ids": [
+          "D_RISK_AUDIT_COMPLIANCE",
+          "I_DISCLOSE_AUDIT",
+          "O_RISK_CONTROL_AUDIT",
+          "T_AUDIT_COMPLIANCE_GAP"
+        ],
+        "selected_scenarios": [
+          "SC-12-02",
+          "SC-12-01",
+          "SC-12-05"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 0.0
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 0.0
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "ref-business-discovery-review",
+            "method-knowledge-maintenance",
+            "discipline-accounting-financial",
+            "discipline-sociology-org",
+            "method-analysis-synthesis",
+            "ref-business-discovery-inquiry"
+          ],
+          "loaded_chars": 20820,
+          "coverage_score": 7.3935,
+          "priors_loaded": true,
+          "empirical_advisories": [
+            "Stage 1 审计/审批实证提醒（GovReport-QS GAO）：规范评审中 89.5% 披露异议、8.8% 披露数据口径局限，建议执行正反双极性核查（Coverage^-）。"
+          ]
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "discipline-accounting-financial",
+        "discipline-sociology-org",
+        "method-analysis-synthesis",
+        "method-knowledge-maintenance",
+        "ref-business-discovery-inquiry",
+        "ref-business-discovery-review"
+      ]
+    },
+    {
+      "case_id": "S4-EN-03",
+      "language": "en",
+      "domain_group": "project_delay",
+      "query": "ERP cutover readiness review, critical path vendor blocker escalation, and revised go-live baseline",
+      "audience": "Steering Committee",
+      "goal": "escalation",
+      "facet_routing": {
+        "scope": "IN_SCOPE",
+        "routing_status": "MULTI_LABEL_COMPOSITE",
+        "active_facet_ids": [
+          "I_ESCALATE_RESOLVE",
+          "L_CHANGE_ESCALATION",
+          "L_RELEASE_SCALE"
+        ],
+        "selected_scenarios": [
+          "SC-06-01",
+          "SC-06-03",
+          "SC-05-06"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 0.0
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "ref-evidence-handoff",
+            "ref-numeric-evidence"
+          ],
+          "loaded_chars": 18706,
+          "coverage_score": 5.0371
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "ref-evidence-handoff",
+            "ref-project-progress",
+            "ref-business-discovery-sources",
+            "ref-numeric-evidence",
+            "ref-insight-discovery",
+            "ref-business-discovery-foundations"
+          ],
+          "loaded_chars": 23342,
+          "coverage_score": 11.5476,
+          "priors_loaded": true,
+          "empirical_advisories": []
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "ref-business-discovery-foundations",
+        "ref-business-discovery-sources",
+        "ref-insight-discovery",
+        "ref-project-progress"
+      ]
+    },
+    {
+      "case_id": "S4-EN-04",
+      "language": "en",
+      "domain_group": "build_vs_buy",
+      "query": "Enterprise data platform build vs buy vs hybrid reuse architectural and TCO tradeoff comparison",
+      "audience": "CTO & Procurement VP",
+      "goal": "compare",
+      "facet_routing": {
+        "scope": "IN_SCOPE",
+        "routing_status": "MULTI_LABEL_COMPOSITE",
+        "active_facet_ids": [
+          "D_IT_DATA_ARCH",
+          "I_COMPARE_OPTIONS",
+          "T_INVESTMENT_CHOICE"
+        ],
+        "selected_scenarios": [
+          "SC-04-04",
+          "SC-05-04",
+          "SC-14-04"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 0.0
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "method-comparison",
+            "ref-ppt-spatial-components",
+            "management-accounting",
+            "ref-business-discovery-review"
+          ],
+          "loaded_chars": 20656,
+          "coverage_score": 14.8572
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "method-comparison",
+            "management-accounting",
+            "ref-ppt-spatial-components",
+            "ref-business-discovery-knowledge",
+            "ref-business-discovery-review",
+            "method-analysis-synthesis"
+          ],
+          "loaded_chars": 22594,
+          "coverage_score": 18.9182,
+          "priors_loaded": true,
+          "empirical_advisories": []
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "method-analysis-synthesis",
+        "ref-business-discovery-knowledge"
+      ]
+    },
+    {
+      "case_id": "S4-EN-05",
+      "language": "en",
+      "domain_group": "pilot_scale",
+      "query": "GenAI service desk pilot post-launch value audit and multi-region scaling investment decision",
+      "audience": "EXCOM",
+      "goal": "approval",
+      "facet_routing": {
+        "scope": "UNDER_SPECIFIED",
+        "routing_status": "UNDER_SPECIFIED",
+        "active_facet_ids": [
+          "I_APPROVE_DECIDE"
+        ],
+        "selected_scenarios": [
+          "SC-14-01"
+        ]
+      },
+      "arms": {
+        "arm0_tier0_only": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow"
+          ],
+          "loaded_chars": 13523,
+          "coverage_score": 0.0
+        },
+        "arm1_bm25_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "it-service-management"
+          ],
+          "loaded_chars": 15647,
+          "coverage_score": 5.5588
+        },
+        "arm2_vertex_semantic_synergy_pack": {
+          "loaded_ids": [
+            "ref-report-standard",
+            "workflow",
+            "it-service-management",
+            "ref-business-discovery-inquiry",
+            "ref-method-premises",
+            "ref-business-discovery-review",
+            "ref-reasoning-methods",
+            "ref-method-concepts"
+          ],
+          "loaded_chars": 20190,
+          "coverage_score": 12.5937,
+          "priors_loaded": true,
+          "empirical_advisories": [
+            "Stage 1 审计/审批实证提醒（GovReport-QS GAO）：规范评审中 89.5% 披露异议、8.8% 披露数据口径局限，建议执行正反双极性核查（Coverage^-）。"
+          ]
+        }
+      },
+      "arm1_vs_arm2_diff_ids": [
+        "ref-business-discovery-inquiry",
+        "ref-business-discovery-review",
+        "ref-method-concepts",
+        "ref-method-premises",
+        "ref-reasoning-methods"
+      ]
+    }
+  ],
+  "pack_sha256": "c1ac72fc5ca129944fa9a2842cf424070046aa0f03fa3c9c511179f1f43861a4"
+}

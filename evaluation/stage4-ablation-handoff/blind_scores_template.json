@@ -1,0 +1,665 @@
+{
+  "schema_version": "htr.stage4-blind-scores.v1",
+  "entries": [
+    {
+      "case_id": "S4-ZH-01",
+      "language": "zh",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    },
+    {
+      "case_id": "S4-ZH-02",
+      "language": "zh",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    },
+    {
+      "case_id": "S4-ZH-03",
+      "language": "zh",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    },
+    {
+      "case_id": "S4-ZH-04",
+      "language": "zh",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    },
+    {
+      "case_id": "S4-ZH-05",
+      "language": "zh",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    },
+    {
+      "case_id": "S4-ZH-06",
+      "language": "zh",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    },
+    {
+      "case_id": "S4-ZH-07",
+      "language": "zh",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    },
+    {
+      "case_id": "S4-ZH-08",
+      "language": "zh",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    },
+    {
+      "case_id": "S4-ZH-09",
+      "language": "zh",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    },
+    {
+      "case_id": "S4-ZH-10",
+      "language": "zh",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    },
+    {
+      "case_id": "S4-EN-01",
+      "language": "en",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    },
+    {
+      "case_id": "S4-EN-02",
+      "language": "en",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    },
+    {
+      "case_id": "S4-EN-03",
+      "language": "en",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    },
+    {
+      "case_id": "S4-EN-04",
+      "language": "en",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    },
+    {
+      "case_id": "S4-EN-05",
+      "language": "en",
+      "arm0": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm1": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "arm2": {
+        "scores": {
+          "Q_f": null,
+          "Q_coverage": null,
+          "Q_logic": null,
+          "Q_audience": null,
+          "Q_style": null,
+          "Q_concise": null,
+          "Q_visual": null
+        },
+        "hard_gate_failures": []
+      },
+      "blind_pref_arm2_vs_arm1": null,
+      "blind_pref_arm1_vs_arm0": null,
+      "reviewer_ref": null,
+      "notes": ""
+    }
+  ]
+}

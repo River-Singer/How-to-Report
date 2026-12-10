@@ -4,15 +4,17 @@
 # Maturity States: RESEARCH | EXPERIMENTAL | PRODUCTION
 # Tracks: A_cognitive | B_engine | C_data_eval
 
-registry_version: "1.2"
-base_version: "v0.37.3"
-base_commit: "e739723"
+registry_version: "1.3"
+base_version: "v0.37.3+stage1-4"
+base_commit: "6bc3465"
 ssot_asset_counts:
   ui_block: 75
   page_template: 25
   ft_chart: 68
   style_skins: 24
   total_registered: 168
+  orthogonal_facets_5d: 57
+  scenario_aliases: 84
 
 items:
   - id: "vcb-benchmark-curation"
@@ -29,30 +31,71 @@ items:
     rollback_anchor: "保留 evaluation/ 原有 67 例历史 catalog 字节不变"
 
   - id: "audience-model-v1"
-    title: "Audience Context v1（自然语言 + 任务情境）"
+    title: "Audience Context v1/ADUM v2（自然语言 + 任务情境 + 五态来源 + 主题缺口 + 多方 Pareto）"
     track: "A_cognitive"
-    iteration: "Iteration-1"
+    iteration: "Iteration-1+Stage3"
     maturity: "EXPERIMENTAL"
     can_start_now: true
-    capability_release: "Audience-v1"
+    capability_release: "Audience-v2"
     unlock_conditions:
-      - "[DONE v0.37.2] 100% 兼容旧版 6D audience_profile 接口，不引入 personality_score"
+      - "[DONE v0.37.2] 100% 兼容旧版 6D audience_profile 接口，严禁 personality_score"
       - "[DONE v0.37.2] 同一听众跨 3 类任务（4 角色 x 3 任务 = 12 案）经 claude-opus-5 真模型实测 12/12 完成、4/4 全量实现策略切换、0/12 使用固定人格分"
+      - "[DONE Stage 3] 落地 ADUM v2：五态 provenance (explicit/confirmed/inferred/unknown/stale)、Reader vs Session 分离、主题认知缺口 G_j = max(0, E_j - K_{r,d}) 与多方非均值 Pareto 必达并集"
       - "[OPEN] 收集真实业务汇报人类盲评反馈后由 EXPERIMENTAL 晋升 PRODUCTION"
     rollback_anchor: "回退至 neutral 6D 默认先验与既有 VSC 硬门"
 
   - id: "bd-htr-handoff-v1"
-    title: "BD-HTR 版本化证据交接契约"
+    title: "BD-HTR 版本化证据交接契约与缺失输入简报"
     track: "A_cognitive"
-    iteration: "Iteration-1"
-    maturity: "EXPERIMENTAL"
+    iteration: "Iteration-1+Stage1"
+    maturity: "PRODUCTION"
     can_start_now: true
     capability_release: "BD-Integration-v1"
     unlock_conditions:
-      - "绑定 BD run_record_sha256 与 inputs_sha256，不创建第二业务事实库"
-      - "验证 missing_evidence_fields 不会自动转化为用户必问清单"
-      - "证据变更或撤回触发下游自动标脏"
+      - "[DONE Stage 1] 绑定 BD run_record_sha256 与 inputs_sha256，不创建第二业务事实库；接通 report_engine --emit-gate-signals 与 render_missing_input_brief()"
+      - "[DONE Stage 1] 验证 missing_evidence_fields 不会自动转化为用户必问清单（四路分诊 + 决策翻转门控）"
+      - "[DONE Stage 3] 透传 ADUM v2 主题认知缺口与多方必达义务并集"
     rollback_anchor: "保持现有 report-author 单向绑定流程"
+
+  - id: "akr01-5d-facet-router-and-knowledge-pack"
+    title: "AKR-01 五维正交场景路由（5态拒识）与 AKR-05 预算子模知识装包（含 GCP Vertex 先验热插拔）"
+    track: "A_cognitive"
+    iteration: "Stage1-2"
+    maturity: "PRODUCTION"
+    can_start_now: true
+    capability_release: "Cognitive-Kernel-v1"
+    unlock_conditions:
+      - "[DONE Stage 1] 纯标准库 knowledge_pack.py 实现 Tier-0/1/2 分层、requires DAG 闭包与平滑分母贪心，将 154 份核心 MD (548,741 chars) 压缩 95.64%"
+      - "[DONE Stage 2] 声明式 facet-registry.json (5 维 57 因子 + 1:1 映射 84 场景) 与 facet_router.py 五态路由拒识上线"
+      - "[DONE Stage 2] GCP how-to-report-ml-2026 Vertex AI text-multilingual-embedding-002 离线标定 stage1_empirical_priors.v1.json (75.5 KiB, SHA-256 签名)，EN->ZH Top-10 命中率 6.5% -> 39.5% (+33.0 pp / 6.08x)，ZH 48.0% -> 76.0% (+28.0 pp)"
+      - "[DONE Stage 2] 先验缺失或篡改自动触发 Level-1 确定性 BM25 硬托底，零崩溃"
+    rollback_anchor: "传 --no-priors 或删除 priors JSON 即 100% 退回纯确定性 BM25 + Tier-0"
+
+  - id: "akr03-06-bilingual-rst-and-calibration"
+    title: "AKR-03 跨语言 RST 先验与 AKR-06 七维硬门禁 Pareto / Davidson 平局 / 分语言概率校准"
+    track: "C_data_eval"
+    iteration: "Stage3"
+    maturity: "EXPERIMENTAL"
+    can_start_now: true
+    capability_release: "Calibration-v1"
+    unlock_conditions:
+      - "[DONE Stage 3] 公开语料 GCDT(50 ZH) vs GUM(100 同体裁 EN) 实测中文多核占比 +13.22 pp；HelpSteer2(9,125 对) Davidson 留出 3-way LogLoss 相对忽略平局 BT 降低 74.2% (1.9916 -> 0.5129)；Writing-Preference-Bench(1,800 对) 分语言温度标定 T_ZH=1.5463 / T_EN=1.4883 使留出 ECE 分别下降 19.5% / 26.5%"
+      - "[DONE Stage 3] 纯标准库 quality_calibration.py 上线，带 SHA-256 校验与 T=1.0 硬托底"
+      - "[OPEN] 企业汇报域专属校准权重仍须等待 >=300 组真实人工盲评对后替换通用写入先验"
+    rollback_anchor: "传 --no-priors 退回 T=1.0 恒等映射与确定性硬门禁"
+
+  - id: "akr04-utility-mf-and-stage4-ablation"
+    title: "AKR-04 知识净效用归因 / 混合上下文 MF 实验室与 15 案三臂受控消融交接包"
+    track: "C_data_eval"
+    iteration: "Stage4"
+    maturity: "EXPERIMENTAL"
+    can_start_now: true
+    capability_release: "Ablation-Lab-v1"
+    unlock_conditions:
+      - "[DONE Stage 4] akr04_utility_mf_lab.py 实现 SC/LOO/MC/Shapley/Beta-Shapley/SII vs 空集交互/RG_i、五组 MF 对照（Arm D Hybrid Context MF+IPS+Huber+Bootstrap 冷启动 RMSE 0.881 显著优于 A/B/C 6.24 与 FM 3.74）与 EVI/Cost 主动消融规划"
+      - "[DONE Stage 4] 冻结 15 案双语三臂交接包 evaluation/stage4-ablation-handoff/ 与确定性评分器，依 AGENTS.md 2026-10-26 交用户主导运行"
+      - "[OPEN] 待用户实跑 15 案三臂并回收真实盲评表后，以真实消融矩阵 Omega 检验是否晋升生产效用先验"
+    rollback_anchor: "保持离线工具，不侵入运行期 CLI 选包"
 
   - id: "dmm-shadow-mode"
     title: "DMM Shadow Mode（最小 Model IR + 四臂真 LLM 对照）"
