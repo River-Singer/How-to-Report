@@ -36,8 +36,9 @@ items:
     can_start_now: true
     capability_release: "Audience-v1"
     unlock_conditions:
-      - "100% 兼容旧版 6D audience_profile 接口，不引入 personality_score"
-      - "同一听众跨 3 类任务（日常/预算/涉密）12 组 Pilot 验证合理策略切换"
+      - "[DONE v0.37.2] 100% 兼容旧版 6D audience_profile 接口，不引入 personality_score"
+      - "[DONE v0.37.2] 同一听众跨 3 类任务（4 角色 x 3 任务 = 12 案）经 claude-opus-5 真模型实测 12/12 完成、4/4 全量实现策略切换、0/12 使用固定人格分"
+      - "[OPEN] 收集真实业务汇报人类盲评反馈后由 EXPERIMENTAL 晋升 PRODUCTION"
     rollback_anchor: "回退至 neutral 6D 默认先验与既有 VSC 硬门"
 
   - id: "bd-htr-handoff-v1"
@@ -61,9 +62,9 @@ items:
     can_start_now: true
     capability_release: "DMM-v1"
     unlock_conditions:
-      - "纯 stdlib 不可变 AST、禁 eval/exec、5 状态独立回执通过 P03/P05 负例回归"
-      - "用户完成 12 案 x 4 臂 x 3 轮 (144 次) 真 LLM Pilot，实证 Arm D 相对 Arm B/C 净收益"
-      - "生产默认路由零侵入"
+      - "[DONE v0.37.2] 纯 stdlib 不可变 AST、禁 eval/exec、5 状态独立回执通过 P03/P05 负例回归"
+      - "[DONE v0.37.2] 已完成 12 案 x 4 臂 x 3 轮 (144 次: 48 次 r1 修复前 + 96 次 r2+r3 修复后) claude-opus-5 真模型对照；修复后 Arm C vs D 净收益为负/持平 (corr -0.002, cog +0.0087, evid -0.013, tokens 4.20x, latency 2.61x, consolidate_primitives_recommended=false)"
+      - "[HOLD] 维持 Shadow Only / 高风险硬义务场景按需调用，不侵入生产默认路由"
     rollback_anchor: "关闭 shadow flag 即完全零开销退出"
 
   - id: "unified-calc-consolidation"
@@ -74,7 +75,8 @@ items:
     can_start_now: false
     capability_release: "DMM-v1"
     unlock_conditions:
-      - "DMM Shadow 144 次四臂实测确认哪些数学原语具备明确业务净收益"
+      - "[HOLD v0.37.2] Phase 1 144 次四臂实测判定 consolidate_primitives_recommended=false（Arm C 轻量固定工具跨轮次最稳 0.9633 且仅耗 1/4 Token）；暂缓重型底座合并"
+      - "仅在后续真实业务场景证明特定 DMM 原语相对 Arm C 具备 >=+5pp 稳定净收益后重启"
       - "保持 report_calculate.py 0.1/0.2 测试 100% 兼容与纯 stdlib -I 隔离打包"
     rollback_anchor: "保持 report_calculate.py 与 schedule_core.py 现有独立入口"
 
