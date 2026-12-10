@@ -284,6 +284,64 @@ class DMMShadowModeTests(unittest.TestCase):
             self.assertEqual(scored["by_arm"]["D_llm_dmm_shadow"]["completed"], 1)
             self.assertEqual(scored["by_arm"]["D_llm_dmm_shadow"]["pending"], 35)
 
+    def test_pilot_runner_accepts_needs_evidence_and_selective_bypass_while_rejecting_model_invalid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "pilot-144"
+            plan = dmm_pilot_runner.build_pilot_plan(output_dir=out_dir)
+            arm_d_runs = [r for r in plan["runs"] if r["arm"] == "D_llm_dmm_shadow"]
+            comp = out_dir / "outputs"
+            comp.mkdir()
+
+            # 1) Honest NEEDS_EVIDENCE gate receipt (model_status=NOT_ASSESSED) MUST be accepted as valid
+            unknown_ev = _ev(270, 1)
+            unknown_ev["E-risk"] = {"value": None, "unit": "1", "epistemic_status": "unknown"}
+            (comp / f"{arm_d_runs[0]['run_id']}.json").write_text(
+                json.dumps({
+                    "run_id": arm_d_runs[0]["run_id"],
+                    "model_bundle": {
+                        "model": _agenda_model(),
+                        "evidence": unknown_ev,
+                        "required_obligations": REQUIRED_OBLIGATIONS,
+                        "required_evidence_refs": ["E-time", "E-risk"],
+                    },
+                }),
+                encoding="utf-8",
+            )
+            # 2) Explicit selective DMM bypass on qualitative tasks MUST be counted cleanly without error
+            (comp / f"{arm_d_runs[1]['run_id']}.json").write_text(
+                json.dumps({
+                    "run_id": arm_d_runs[1]["run_id"],
+                    "dmm_bypass_reason": "qualitative_visual_selection_no_formal_numeric_model_needed",
+                }),
+                encoding="utf-8",
+            )
+            scored_ok = dmm_pilot_runner.evaluate_completed_runs(out_dir)
+            self.assertTrue(scored_ok["valid"], scored_ok["errors"])
+            self.assertEqual(scored_ok["arm_d_receipts_valid"], 1)
+            self.assertEqual(scored_ok["arm_d_receipts_needs_evidence"], 1)
+            self.assertEqual(scored_ok["arm_d_selective_bypass"], 1)
+            self.assertEqual(scored_ok["arm_d_receipts_invalid"], 0)
+
+            # 3) Genuinely malformed MODEL_INVALID bundle MUST still fail validation
+            bad_model = _agenda_model()
+            bad_model["dialect"] = "wrong.dialect"
+            (comp / f"{arm_d_runs[2]['run_id']}.json").write_text(
+                json.dumps({
+                    "run_id": arm_d_runs[2]["run_id"],
+                    "model_bundle": {
+                        "model": bad_model,
+                        "evidence": _ev(270, 1),
+                        "required_obligations": REQUIRED_OBLIGATIONS,
+                        "required_evidence_refs": ["E-time", "E-risk"],
+                    },
+                }),
+                encoding="utf-8",
+            )
+            scored_bad = dmm_pilot_runner.evaluate_completed_runs(out_dir)
+            self.assertFalse(scored_bad["valid"])
+            self.assertEqual(scored_bad["arm_d_receipts_invalid"], 1)
+            self.assertTrue(any("MODEL_INVALID" in e for e in scored_bad["errors"]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -30,7 +30,7 @@ ARMS = (
     ("A_fixed_policy", "Use current fixed HTR/BD policy rules only; do not invent new variables or modify policy constraints."),
     ("B_llm_native", "Solve using natural-language business reasoning under shared factual/obligation hard gates; do not fabricate missing numbers or probabilities."),
     ("C_llm_fixed_tools", "Solve using natural-language reasoning plus existing fixed deterministic tools (VSC gates, report_calculate, PLE); do not invent custom Model IR."),
-    ("D_llm_dmm_shadow", "Formulate a minimal Model IR v0.1 JSON bundle (dmm_shadow_finite.v0.1) referencing BD obligations, solve via dmm_shadow.py, verify the 5-status receipt, then present the business conclusion."),
+    ("D_llm_dmm_shadow", "For quantitative, constraint, accounting, sensitivity, or decision-flip tasks, formulate a minimal Model IR v0.1 JSON bundle (dmm_shadow_finite.v0.1) referencing BD obligations, solve via dmm_shadow.py, verify the 5-status receipt (with specification-faithfulness check before trusting INFEASIBLE), then present the business conclusion. For purely qualitative visual/communication choices without formal numeric constraints, explicitly declare selective DMM bypass instead of forcing an artificial model."),
 )
 
 DEFAULT_PILOT_DIR = PROJECT_ROOT / "evaluation" / "pilots" / "dmm-shadow-pilot"
@@ -114,6 +114,8 @@ def evaluate_completed_runs(runs_dir: Path) -> dict[str, Any]:
     completed_dir = runs_dir / "outputs"
     by_arm_status: dict[str, Counter[str]] = {arm: Counter() for arm, _ in ARMS}
     arm_d_receipts_valid = 0
+    arm_d_receipts_needs_evidence = 0
+    arm_d_selective_bypass = 0
     arm_d_receipts_invalid = 0
     errors: list[str] = []
 
@@ -127,7 +129,9 @@ def evaluate_completed_runs(runs_dir: Path) -> dict[str, Any]:
         rec = json.loads(out_file.read_text(encoding="utf-8-sig"))
         by_arm_status[arm]["completed"] += 1
         if arm == "D_llm_dmm_shadow":
-            if "model_bundle" in rec:
+            if rec.get("dmm_bypass_reason") and "model_bundle" not in rec:
+                arm_d_selective_bypass += 1
+            elif "model_bundle" in rec:
                 b = rec["model_bundle"]
                 receipt = dmm_shadow.solve_shadow_model(
                     b["model"],
@@ -136,11 +140,19 @@ def evaluate_completed_runs(runs_dir: Path) -> dict[str, Any]:
                     required_evidence_refs=b.get("required_evidence_refs"),
                     bd_reference=b.get("bd_reference"),
                 )
-                if receipt["statuses"]["model_status"] == "VALID":
+                st = receipt["statuses"]
+                if st["model_status"] == "VALID":
                     arm_d_receipts_valid += 1
+                elif (
+                    st["evidence_status"] in {"NEEDS_EVIDENCE", "EVIDENCE_CONFLICTED"}
+                    and st["model_status"] == "NOT_ASSESSED"
+                    and st["release_status"] == "SHADOW_BLOCKED"
+                ):
+                    arm_d_receipts_valid += 1
+                    arm_d_receipts_needs_evidence += 1
                 else:
                     arm_d_receipts_invalid += 1
-                    errors.append(f"{rid}: model_status={receipt['statuses']['model_status']}")
+                    errors.append(f"{rid}: model_status={st['model_status']}, evidence_status={st['evidence_status']}")
             elif "receipt_path" in rec:
                 info = eval_infra.inspect_unified_receipt(Path(rec["receipt_path"]))
                 if info["valid"] and info["kind"] == "dmm_shadow_receipt":
@@ -154,6 +166,8 @@ def evaluate_completed_runs(runs_dir: Path) -> dict[str, Any]:
         "total_planned_runs": plan["total_runs"],
         "by_arm": {k: dict(v) for k, v in by_arm_status.items()},
         "arm_d_receipts_valid": arm_d_receipts_valid,
+        "arm_d_receipts_needs_evidence": arm_d_receipts_needs_evidence,
+        "arm_d_selective_bypass": arm_d_selective_bypass,
         "arm_d_receipts_invalid": arm_d_receipts_invalid,
         "errors": errors,
     }
