@@ -139,6 +139,53 @@ class SVGPhaseCGuidelinesAndSnapArrowTests(unittest.TestCase):
             self.assertEqual(tail.get("type"), "triangle")
             self.assertGreaterEqual(len(slide.findall(".//a:gradFill", NS)), 1)
 
+    def test_03_diagonal_dynamic_snap_connector_auto_uses_native_curved_connector3(self):
+        svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 320">
+  <rect x="40" y="160" width="180" height="100" rx="8" fill="#FFFFFF" stroke="#333F48" stroke-width="2" data-htr-snap-node="left"/>
+  <rect x="340" y="40" width="180" height="100" rx="8" fill="#FFFFFF" stroke="#CB333B" stroke-width="2" data-htr-snap-node="top_mid"/>
+  <rect x="580" y="40" width="180" height="100" rx="8" fill="#FFFFFF" stroke="#0077C8" stroke-width="2" data-htr-snap-node="top_right"/>
+  <!-- Diagonal offset -> auto curvedConnector3 -->
+  <line x1="220" y1="210" x2="340" y2="90" stroke="#CB333B" stroke-width="2.2" data-htr-connector="true" data-htr-start-node="left" data-htr-start-site="3" data-htr-end-node="top_mid" data-htr-end-site="1" data-htr-end-arrow="arrow"/>
+  <!-- Strictly horizontal -> crisp straight line -->
+  <line x1="520" y1="90" x2="580" y2="90" stroke="#0077C8" stroke-width="2.2" data-htr-connector="true" data-htr-start-node="top_mid" data-htr-start-site="3" data-htr-end-node="top_right" data-htr-end-site="1" data-htr-end-arrow="arrow"/>
+</svg>"""
+        doc = {
+            "schema_version": "0.1",
+            "project_id": "svg-curved-snap-connector",
+            "revision": 1,
+            "brief": {"audience": "架构评审", "palette_id": "classic"},
+            "sources": [],
+            "facts": {},
+            "pages": [
+                {
+                    "id": "p1",
+                    "intent": "architecture",
+                    "blocks": [
+                        {"id": "c1", "block": "custom_svg", "role": "diagram", "fallback": "reject", "svg": svg},
+                    ],
+                }
+            ],
+        }
+        with tempfile.TemporaryDirectory() as td:
+            built = Path(td) / "built"
+            pptx = Path(td) / "out.pptx"
+            pcomp.build_project(doc, built, geometry_policy="computed")
+            self.assertEqual(ppt_runtime.check_project(built, built / "tokens.json")["status"], "pass")
+            self.assertEqual(ppt_runtime.export_project(built, pptx, built / "tokens.json")["status"], "pass")
+            with ZipFile(pptx) as zf:
+                slide = ET.fromstring(zf.read("ppt/slides/slide1.xml"))
+            cxns = slide.findall(".//p:cxnSp", NS)
+            self.assertEqual(len(cxns), 2)
+            prsts = [c.find(".//a:prstGeom", NS).get("prst") for c in cxns]
+            self.assertEqual(prsts, ["curvedConnector3", "line"])
+            # Diagonal upward connector must also set flipV="1" so curve runs bottom-left -> top-right!
+            xfrm0 = cxns[0].find(".//p:spPr/a:xfrm", NS)
+            self.assertEqual(xfrm0.get("flipV"), "1")
+            for c in cxns:
+                self.assertIsNotNone(c.find(".//a:stCxn", NS))
+                self.assertIsNotNone(c.find(".//a:endCxn", NS))
+                self.assertIsNotNone(c.find(".//a:tailEnd", NS))
+
 
 if __name__ == "__main__":
     unittest.main()

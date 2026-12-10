@@ -1061,7 +1061,11 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, is_line=True)
             is_snap_conn = str(node.get("data-htr-connector") or "").strip().lower() in {"1", "true", "yes"}
             if is_snap_conn:
-                prst = str(node.get("data-htr-prst") or "line").strip()
+                raw_prst = str(node.get("data-htr-prst") or "").strip()
+                if not raw_prst:
+                    # Avoid stiff diagonal straight lines between offset nodes: default to smooth native curvedConnector3
+                    raw_prst = "curvedConnector3" if (abs(x2 - x1) > 2.0 and abs(y2 - y1) > 2.0) else "line"
+                prst = raw_prst
                 sx_c, sy_c = min(x1, x2), min(y1, y2)
                 sw_c, sh_c = abs(x2 - x1), abs(y2 - y1)
                 attrs["data-pptx-object"] = "connector"

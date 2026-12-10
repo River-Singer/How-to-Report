@@ -99,7 +99,7 @@ HTR的定向挑战与独立审计继续按[真实委派](agent-delegation.md)执
 1. **何时画 SVG（四级判定矩阵）**：
    - **优先不手画（直接用内置积木 + 82 枚语义图标）**：常规流程/泳道/时序/BPMN/甘特/RACI/对比矩阵/68 种量化图表，直接调内置参数化弹性积木并挂 `<icon/>` / `icon` 字段，零手画成本。
    - **最高价值手画场景（`role="diagram"`，扁平纯色、原生可编辑）**：
-     - **IT / 网络 / 安全部署架构**：纯文字写“外部应用经防火墙/WAF 进网关，再读写核心服务器与数据库”极为干涩；用 `ui.custom_svg` 直接组合内置 IT 专用扁平图标 `<icon name="external-app|firewall|load-balancer|api-gateway|server|container|database|cache|message-queue|cloud|shield|lock"/>` + DMZ/VPC 虚线安全区 + 带协议/方向标注的动态吸附连线（`<p:cxnSp>`）连起来，一眼看懂拓扑与隔离边界；
+     - **IT / 网络 / 安全部署架构**：纯文字写“外部应用经防火墙/WAF 进网关，再读写核心服务器与数据库”极为干涩；用 `ui.custom_svg` 直接组合内置 IT 专用扁平图标 `<icon name="external-app|firewall|load-balancer|api-gateway|server|container|database|cache|message-queue|cloud|shield|lock"/>` + DMZ/VPC 虚线安全区 + 动态吸附连线（`<p:cxnSp>`）连起来，一眼看懂拓扑与隔离边界；**跨行/错位节点连线默认自动升级为 PowerPoint 原生光滑 S 曲线连接符（`curvedConnector3`），杜绝生硬斜直线**（水平/竖直对齐保持直线，亦可显式指定 `data-htr-prst="curvedConnector3" | "bentConnector3" | "line"`）；
      - **工业产线 / 硬件接线 / 物理空间改造**：旧 PLC 旁路、硬件单向光隔离、车间/仓库/门店平面动线对比（现状 vs 改造后）；
      - **非标复合结构**：55 种标准拓扑装不下、硬套会扭曲原意时。
    - **克制使用概念剖面 / 微插画（`role="illustration"` / 4 类编排积木）**：仅当抽象产品机制、软硬协同原理或核心支柱靠框线仍难建立画面感时启用；全稿原画/插画页建议控制在 **≤ 25–30%**，严禁为填空白或堆美感硬塞无关装饰插画。
