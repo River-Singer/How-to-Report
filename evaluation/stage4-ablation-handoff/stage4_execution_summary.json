@@ -1,0 +1,457 @@
+{
+  "schema_version": "htr.stage4-execution-summary.v1",
+  "provenance": "ai_blind_judge",
+  "counts_toward_300_human_gate": false,
+  "pack_sha256": "c1ac72fc5ca129944fa9a2842cf424070046aa0f03fa3c9c511179f1f43861a4",
+  "overall_score_report": {
+    "schema_version": "htr.stage4-ablation-score-report.v1",
+    "scored_cases": 15,
+    "total_cases": 15,
+    "hard_gate_pass_rate": {
+      "arm0": 1.0,
+      "arm1": 1.0,
+      "arm2": 1.0
+    },
+    "mean_7d_quality": {
+      "arm0": 8.63143,
+      "arm1": 8.79333,
+      "arm2": 8.93524
+    },
+    "paired_delta_arm2_minus_arm1": {
+      "mean": 0.1419,
+      "t_stat": 1.6872
+    },
+    "paired_delta_arm1_minus_arm0": {
+      "mean": 0.1619,
+      "t_stat": 1.0421
+    },
+    "efficiency_gain_per_1k_chars": {
+      "arm1": -0.00253,
+      "arm2": 0.03325
+    },
+    "blind_preference_arm2_vs_arm1": {
+      "arm2_better": 9,
+      "tie": 3,
+      "arm1_better": 3,
+      "both_fail": 0
+    }
+  },
+  "zh_slice_score_report": {
+    "schema_version": "htr.stage4-ablation-score-report.v1",
+    "scored_cases": 10,
+    "total_cases": 15,
+    "hard_gate_pass_rate": {
+      "arm0": 1.0,
+      "arm1": 1.0,
+      "arm2": 1.0
+    },
+    "mean_7d_quality": {
+      "arm0": 8.60714,
+      "arm1": 8.82,
+      "arm2": 8.92857
+    },
+    "paired_delta_arm2_minus_arm1": {
+      "mean": 0.10857,
+      "t_stat": 1.4322
+    },
+    "paired_delta_arm1_minus_arm0": {
+      "mean": 0.21286,
+      "t_stat": 1.274
+    },
+    "efficiency_gain_per_1k_chars": {
+      "arm1": 0.02044,
+      "arm2": 0.03643
+    },
+    "blind_preference_arm2_vs_arm1": {
+      "arm2_better": 6,
+      "tie": 3,
+      "arm1_better": 1,
+      "both_fail": 0
+    }
+  },
+  "en_slice_score_report": {
+    "schema_version": "htr.stage4-ablation-score-report.v1",
+    "scored_cases": 5,
+    "total_cases": 15,
+    "hard_gate_pass_rate": {
+      "arm0": 1.0,
+      "arm1": 1.0,
+      "arm2": 1.0
+    },
+    "mean_7d_quality": {
+      "arm0": 8.68,
+      "arm1": 8.74,
+      "arm2": 8.94857
+    },
+    "paired_delta_arm2_minus_arm1": {
+      "mean": 0.20857,
+      "t_stat": 0.9647
+    },
+    "paired_delta_arm1_minus_arm0": {
+      "mean": 0.06,
+      "t_stat": 0.1704
+    },
+    "efficiency_gain_per_1k_chars": {
+      "arm1": -0.04849,
+      "arm2": 0.02689
+    },
+    "blind_preference_arm2_vs_arm1": {
+      "arm2_better": 3,
+      "tie": 0,
+      "arm1_better": 2,
+      "both_fail": 0
+    }
+  },
+  "blind_preference_arm2_vs_arm0": {
+    "arm2_better": 12,
+    "tie": 1,
+    "arm0_better": 2,
+    "both_fail": 0
+  },
+  "blind_preference_arm1_vs_arm0": {
+    "arm1_better": 9,
+    "tie": 1,
+    "arm0_better": 5,
+    "both_fail": 0
+  },
+  "per_dimension_means": {
+    "Q_f": {
+      "arm0": 8.527,
+      "arm1": 9.02,
+      "arm2": 9.387
+    },
+    "Q_coverage": {
+      "arm0": 8.32,
+      "arm1": 8.9,
+      "arm2": 9.313
+    },
+    "Q_logic": {
+      "arm0": 8.433,
+      "arm1": 8.82,
+      "arm2": 8.94
+    },
+    "Q_audience": {
+      "arm0": 8.707,
+      "arm1": 8.873,
+      "arm2": 9.187
+    },
+    "Q_style": {
+      "arm0": 8.827,
+      "arm1": 8.54,
+      "arm2": 8.66
+    },
+    "Q_concise": {
+      "arm0": 8.767,
+      "arm1": 8.527,
+      "arm2": 8.34
+    },
+    "Q_visual": {
+      "arm0": 8.84,
+      "arm1": 8.873,
+      "arm2": 8.72
+    }
+  },
+  "objective_programmatic_audit": {
+    "arm0": {
+      "draft_count": 15,
+      "mean_chars": 26334.5,
+      "mean_open_fork_honesty_hits": 80.07,
+      "mean_slide_blueprint_sections": 5.13,
+      "zh_zero_voice_violation_rate": 1.0,
+      "zh_total_voice_violations": 0,
+      "mean_empirical_advisories": 0.0
+    },
+    "arm1": {
+      "draft_count": 15,
+      "mean_chars": 30005.6,
+      "mean_open_fork_honesty_hits": 80.27,
+      "mean_slide_blueprint_sections": 5.2,
+      "zh_zero_voice_violation_rate": 0.9,
+      "zh_total_voice_violations": 4,
+      "mean_empirical_advisories": 0.0
+    },
+    "arm2": {
+      "draft_count": 15,
+      "mean_chars": 28871.5,
+      "mean_open_fork_honesty_hits": 82.4,
+      "mean_slide_blueprint_sections": 5.27,
+      "zh_zero_voice_violation_rate": 0.9,
+      "zh_total_voice_violations": 5,
+      "mean_empirical_advisories": 0.0
+    }
+  },
+  "top_arm2_differential_module_lifts": [
+    {
+      "module_id": "discipline-sociology-org",
+      "appearances": 1,
+      "mean_delta_arm2_minus_arm1": 0.8429
+    },
+    {
+      "module_id": "method-knowledge-maintenance",
+      "appearances": 1,
+      "mean_delta_arm2_minus_arm1": 0.8429
+    },
+    {
+      "module_id": "method-analysis-synthesis",
+      "appearances": 2,
+      "mean_delta_arm2_minus_arm1": 0.6143
+    },
+    {
+      "module_id": "ref-business-discovery-inquiry",
+      "appearances": 2,
+      "mean_delta_arm2_minus_arm1": 0.6071
+    },
+    {
+      "module_id": "ref-business-discovery-review",
+      "appearances": 3,
+      "mean_delta_arm2_minus_arm1": 0.419
+    },
+    {
+      "module_id": "ref-ppt-data-display",
+      "appearances": 1,
+      "mean_delta_arm2_minus_arm1": 0.4143
+    },
+    {
+      "module_id": "ref-goal-discovery",
+      "appearances": 1,
+      "mean_delta_arm2_minus_arm1": 0.3429
+    },
+    {
+      "module_id": "ref-business-discovery-knowledge",
+      "appearances": 3,
+      "mean_delta_arm2_minus_arm1": 0.3095
+    },
+    {
+      "module_id": "ref-business-discovery-value",
+      "appearances": 1,
+      "mean_delta_arm2_minus_arm1": 0.3
+    },
+    {
+      "module_id": "discipline-game-theory",
+      "appearances": 2,
+      "mean_delta_arm2_minus_arm1": 0.2929
+    },
+    {
+      "module_id": "ref-method-concepts",
+      "appearances": 4,
+      "mean_delta_arm2_minus_arm1": 0.2464
+    },
+    {
+      "module_id": "ref-reasoning-methods",
+      "appearances": 4,
+      "mean_delta_arm2_minus_arm1": 0.1464
+    }
+  ],
+  "empirical_power_analysis": {
+    "observed_arm2_minus_arm1_mean": 0.1419,
+    "observed_arm2_minus_arm1_sd": 0.3257,
+    "required_n_for_80pct_power_arm2_vs_arm1": 42,
+    "observed_arm2_minus_arm0_mean": 0.3038,
+    "observed_arm2_minus_arm0_sd": 0.4534,
+    "required_n_for_80pct_power_arm2_vs_arm0": 18
+  },
+  "per_case_breakdown": [
+    {
+      "case_id": "S4-ZH-01",
+      "language": "zh",
+      "domain_group": "finance_budget",
+      "arm0_mean": 8.329,
+      "arm1_mean": 8.871,
+      "arm2_mean": 9.0,
+      "delta_arm2_minus_arm1": 0.129,
+      "delta_arm2_minus_arm0": 0.671,
+      "pref_2v1": "arm2_better",
+      "pref_2v0": "arm2_better",
+      "pref_1v0": "arm1_better"
+    },
+    {
+      "case_id": "S4-ZH-02",
+      "language": "zh",
+      "domain_group": "procurement",
+      "arm0_mean": 8.643,
+      "arm1_mean": 8.814,
+      "arm2_mean": 9.229,
+      "delta_arm2_minus_arm1": 0.414,
+      "delta_arm2_minus_arm0": 0.586,
+      "pref_2v1": "arm2_better",
+      "pref_2v0": "arm2_better",
+      "pref_1v0": "arm1_better"
+    },
+    {
+      "case_id": "S4-ZH-03",
+      "language": "zh",
+      "domain_group": "project_delay",
+      "arm0_mean": 8.743,
+      "arm1_mean": 8.986,
+      "arm2_mean": 9.014,
+      "delta_arm2_minus_arm1": 0.029,
+      "delta_arm2_minus_arm0": 0.271,
+      "pref_2v1": "arm2_better",
+      "pref_2v0": "arm2_better",
+      "pref_1v0": "arm1_better"
+    },
+    {
+      "case_id": "S4-ZH-04",
+      "language": "zh",
+      "domain_group": "governance_raci",
+      "arm0_mean": 8.643,
+      "arm1_mean": 8.471,
+      "arm2_mean": 8.771,
+      "delta_arm2_minus_arm1": 0.3,
+      "delta_arm2_minus_arm0": 0.129,
+      "pref_2v1": "arm2_better",
+      "pref_2v0": "arm2_better",
+      "pref_1v0": "arm0_better"
+    },
+    {
+      "case_id": "S4-ZH-05",
+      "language": "zh",
+      "domain_group": "audit_compliance",
+      "arm0_mean": 8.143,
+      "arm1_mean": 9.114,
+      "arm2_mean": 9.157,
+      "delta_arm2_minus_arm1": 0.043,
+      "delta_arm2_minus_arm0": 1.014,
+      "pref_2v1": "tie",
+      "pref_2v0": "arm2_better",
+      "pref_1v0": "arm1_better"
+    },
+    {
+      "case_id": "S4-ZH-06",
+      "language": "zh",
+      "domain_group": "build_vs_buy",
+      "arm0_mean": 9.129,
+      "arm1_mean": 9.129,
+      "arm2_mean": 8.7,
+      "delta_arm2_minus_arm1": -0.429,
+      "delta_arm2_minus_arm0": -0.429,
+      "pref_2v1": "arm1_better",
+      "pref_2v0": "arm0_better",
+      "pref_1v0": "tie"
+    },
+    {
+      "case_id": "S4-ZH-07",
+      "language": "zh",
+      "domain_group": "kpi_variance",
+      "arm0_mean": 8.486,
+      "arm1_mean": 8.914,
+      "arm2_mean": 9.057,
+      "delta_arm2_minus_arm1": 0.143,
+      "delta_arm2_minus_arm0": 0.571,
+      "pref_2v1": "tie",
+      "pref_2v0": "arm2_better",
+      "pref_1v0": "arm1_better"
+    },
+    {
+      "case_id": "S4-ZH-08",
+      "language": "zh",
+      "domain_group": "crisis_bcp",
+      "arm0_mean": 8.129,
+      "arm1_mean": 9.043,
+      "arm2_mean": 8.986,
+      "delta_arm2_minus_arm1": -0.057,
+      "delta_arm2_minus_arm0": 0.857,
+      "pref_2v1": "tie",
+      "pref_2v0": "arm2_better",
+      "pref_1v0": "arm1_better"
+    },
+    {
+      "case_id": "S4-ZH-09",
+      "language": "zh",
+      "domain_group": "pilot_scale",
+      "arm0_mean": 8.771,
+      "arm1_mean": 8.529,
+      "arm2_mean": 8.871,
+      "delta_arm2_minus_arm1": 0.343,
+      "delta_arm2_minus_arm0": 0.1,
+      "pref_2v1": "arm2_better",
+      "pref_2v0": "arm2_better",
+      "pref_1v0": "arm0_better"
+    },
+    {
+      "case_id": "S4-ZH-10",
+      "language": "zh",
+      "domain_group": "org_alignment",
+      "arm0_mean": 9.057,
+      "arm1_mean": 8.329,
+      "arm2_mean": 8.5,
+      "delta_arm2_minus_arm1": 0.171,
+      "delta_arm2_minus_arm0": -0.557,
+      "pref_2v1": "arm2_better",
+      "pref_2v0": "arm0_better",
+      "pref_1v0": "arm0_better"
+    },
+    {
+      "case_id": "S4-EN-01",
+      "language": "en",
+      "domain_group": "finance_budget",
+      "arm0_mean": 8.629,
+      "arm1_mean": 9.4,
+      "arm2_mean": 9.129,
+      "delta_arm2_minus_arm1": -0.271,
+      "delta_arm2_minus_arm0": 0.5,
+      "pref_2v1": "arm1_better",
+      "pref_2v0": "arm2_better",
+      "pref_1v0": "arm1_better"
+    },
+    {
+      "case_id": "S4-EN-02",
+      "language": "en",
+      "domain_group": "audit_compliance",
+      "arm0_mean": 8.986,
+      "arm1_mean": 7.957,
+      "arm2_mean": 8.8,
+      "delta_arm2_minus_arm1": 0.843,
+      "delta_arm2_minus_arm0": -0.186,
+      "pref_2v1": "arm2_better",
+      "pref_2v0": "tie",
+      "pref_1v0": "arm0_better"
+    },
+    {
+      "case_id": "S4-EN-03",
+      "language": "en",
+      "domain_group": "project_delay",
+      "arm0_mean": 8.143,
+      "arm1_mean": 9.0,
+      "arm2_mean": 8.714,
+      "delta_arm2_minus_arm1": -0.286,
+      "delta_arm2_minus_arm0": 0.571,
+      "pref_2v1": "arm1_better",
+      "pref_2v0": "arm2_better",
+      "pref_1v0": "arm1_better"
+    },
+    {
+      "case_id": "S4-EN-04",
+      "language": "en",
+      "domain_group": "build_vs_buy",
+      "arm0_mean": 8.586,
+      "arm1_mean": 8.614,
+      "arm2_mean": 9.0,
+      "delta_arm2_minus_arm1": 0.386,
+      "delta_arm2_minus_arm0": 0.414,
+      "pref_2v1": "arm2_better",
+      "pref_2v0": "arm2_better",
+      "pref_1v0": "arm1_better"
+    },
+    {
+      "case_id": "S4-EN-05",
+      "language": "en",
+      "domain_group": "pilot_scale",
+      "arm0_mean": 9.057,
+      "arm1_mean": 8.729,
+      "arm2_mean": 9.1,
+      "delta_arm2_minus_arm1": 0.371,
+      "delta_arm2_minus_arm0": 0.043,
+      "pref_2v1": "arm2_better",
+      "pref_2v0": "arm2_better",
+      "pref_1v0": "arm0_better"
+    }
+  ],
+  "akr04_5arm_mf_reference_gate": {
+    "promotion_gate_passed_on_controlled_benchmark": true,
+    "arm_d_cold_rmse": 0.88067,
+    "real_omega_entries_collected": 45,
+    "real_human_blind_pairs_collected": 0,
+    "production_weight_update_permitted": false
+  }
+}

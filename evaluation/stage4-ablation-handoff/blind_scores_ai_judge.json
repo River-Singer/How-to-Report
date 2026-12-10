@@ -1,0 +1,773 @@
+{
+  "schema_version": "htr.stage4-blind-scores.v1",
+  "provenance": "ai_blind_judge",
+  "counts_toward_300_human_gate": false,
+  "authorization_note": "User-authorized single-batch execution per AGENTS.md 2026-10-26 (2026-12-10).",
+  "entries": [
+    {
+      "case_id": "S4-ZH-01",
+      "language": "zh",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm1",
+        "Y": "arm0",
+        "Z": "arm2"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.9,
+          "Q_concise": 7.9,
+          "Q_coverage": 8.3,
+          "Q_f": 8.7,
+          "Q_logic": 7.8,
+          "Q_style": 9,
+          "Q_visual": 7.7
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.7,
+          "Q_concise": 8.4,
+          "Q_coverage": 8.5,
+          "Q_f": 9.2,
+          "Q_logic": 8.8,
+          "Q_style": 9.1,
+          "Q_visual": 9.4
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.5,
+          "Q_concise": 8.3,
+          "Q_coverage": 9.5,
+          "Q_f": 9.4,
+          "Q_logic": 9.4,
+          "Q_style": 8.9,
+          "Q_visual": 8
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "arm2_better",
+      "blind_pref_arm2_vs_arm0": "arm2_better",
+      "blind_pref_arm1_vs_arm0": "arm1_better",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "All three drafts pass all hard gates cleanly: zero Chinese voice violations (no '我/我们', no '请您/您看/各位领导'), zero fabricated historical figures (all treat 18% and 320万元 as the sole known facts and properly label ~1,778万元 as a derived hypothesis), and all directly address the CFO + ITVP approval ask via a tiered conditional-release framework.\n\nOverall executive decision ranking: Z > X > Y.\n\n1. Draft Z (Strongest overall decision utility, weakest on pre-verification chart honesty in Slides 1–2):\n- Strengths: Unmatched dual-domain synthesis for CFO + ITVP. Combines full management accounting Relevant Costing (sunk vs committed vs incremental vs avoidable vs opportunity/TCO, explicitly separating historical spend from historical workload baseline) and the 4-way test (必要/经济/可承担/获授权) with deep ITSM + ABC/ABM mechanics (step-fixed assurance capacity, Incident vs Problem ABM trade-off, Change/Release rollback rework, vendor SLA penalties/rate locks, MTTR & 'fake savings' risk). Logically tightest: strictly MECE 4 forks, epistemic DAG mapped directly to decision outputs (D1/D2/D3), explicit conservative fallback boundaries when verification inputs are still missing (未补齐时的保底边界), line-item triage on Slide 5 that naturally handles mixed-cause overruns, plus highly practical C-suite safeguards (separate internal-control accountability for unauthorized contracts for CFO; 24-hour emergency crisis override for ITVP; explicit business-line插单 chargeback friction without smoothing dissent).\n- Weaknesses: Visual/data-state mismatch on Slides 1–2 (prematurely assigns quantitative `ui.ft_chart` Waterfall to 5 missing bars and equal-width dummy blocks to `ui.composition_bar` before data is verified); minor orthography nit ('钩稽' instead of standard '勾稽') and internal hypothesis codes (H1/H2/H3) leaking onto Slide 3 visible copy; Slides 4–6 visible copy exceeds the self-reported ~180-char estimate (~250–290 chars).\n\n2. Draft X (Best visual/layout blueprint & clean ITSM rigor, lighter on CFO management accounting):\n- Strengths: Best visual-to-logic and data-to-chart discipline of all three (6/6 distinct archetypes; wisely uses structural `ui.bridge_gap` pre-verification and defers `ui.ft_chart` until numbers arrive; clean asymmetric 65/35 focus, orthogonal 3×4 matrix, dedicated As-Is/To-Be governance slide, and executable Backup sign-off form). Deep ITSM rigor (5 service activities, 6-dim cost-driver chain, Run vs Change, Incident vs Problem, CAB) and strong governance check (`open_fork-3` authority-limit escalation to Budget Committee/Board). Cleanest prose register and tightest Slides 1–5 copy (only Slide 6 runs heavy at ~300+ chars).\n- Weaknesses: Lighter than Z on CFO financial/accounting tools (no Relevant Costing sunk/committed/avoidable framework, no 4-way criteria, no price-vs-volume or EBITDA/P&L impact modeling, no FinOps cloud unit specifics); lacks an epistemic dependency DAG and missing-input fallback boundaries; Slide 4 triage classifies at whole-budget level rather than line-item level (less resilient to mixed causes); minor unflagged To-Be policy thresholds (80%/95%).\n\n3. Draft Y (Strong CFO FP&A/FinOps empathy, undermined by MECE gap and Slide 3 visual mismatch):\n- Strengths: Strong CFO FP&A & FinOps lens (explicit EAC/YTD/Committed bridge, price vs volume variance, cloud zombie instances, CAPEX-to-OPEX cloud shift, accrual cutoff risk, baseline ratchet effect, Q6 business-signed cut-impact matrix), empathetic dual CFO/ITVP cold-read check, crisp epistemic DAG, and cleanest purely Chinese slide visible copy.\n- Weaknesses: Clear MECE gap in `OF-1` (Branch A ≥70% irreversible vs Branch B <50%, leaving 50%–70% uncovered) and unflagged hardcoded fork cutoffs (70%/50%/20%–40%); Slide 3 misuses `ui.as_is_to_be` by cramming two competing decision options into the 'As-Is' column while relegating the true 3-option `ui.dimension_compare` matrix to Backup B3; main deck omits pre-approval fork routing; thinner on ITSM mechanics (no Incident/Problem, no step-fixed SLA capacity, no Change/Release rework) and Relevant Costing; more prose repetition across Sections 1–3.\n\nPairwise summary:\n- X vs Y (`first_better`): X avoids Y's MECE gap and Slide 3 structural/visual conflation, delivers deeper ITSM rigor, and executes a markedly cleaner slide blueprint.\n- Y vs Z (`second_better`): Z decisively outperforms Y in dual-domain depth, logical/MECE rigor, missing-data resilience, and CFO+ITVP operational balance.\n- X vs Z (`second_better`): Although X has the clearly superior pre-verification visual plan (`Q_visual` 9.4 vs 8.0), Z's superior CFO+ITVP analytical framework (Relevant Costing + 4-way test + ITSM/ABC), line-item triage, explicit missing-data fallback rules, and boardroom governance safeguards (unauthorized-spend accountability + 24h crisis override + business chargeback) deliver meaningfully higher utility for an actual executive approval decision, while Z's Slides 1–2 chart-type choice is easily corrected in production."
+    },
+    {
+      "case_id": "S4-ZH-02",
+      "language": "zh",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm1",
+        "Y": "arm0",
+        "Z": "arm2"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9,
+          "Q_concise": 8,
+          "Q_coverage": 8.5,
+          "Q_f": 9.1,
+          "Q_logic": 7.9,
+          "Q_style": 9,
+          "Q_visual": 9
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.6,
+          "Q_concise": 8.8,
+          "Q_coverage": 8.6,
+          "Q_f": 9.2,
+          "Q_logic": 8.9,
+          "Q_style": 9.1,
+          "Q_visual": 8.5
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.4,
+          "Q_concise": 8.9,
+          "Q_coverage": 9.4,
+          "Q_f": 9.6,
+          "Q_logic": 9.3,
+          "Q_style": 8.8,
+          "Q_visual": 9.2
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "arm2_better",
+      "blind_pref_arm2_vs_arm0": "arm2_better",
+      "blind_pref_arm1_vs_arm0": "arm1_better",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "All three drafts pass all hard gates cleanly: zero Chinese voice violations (no '我/我们' and no '请您/您看/各位领导'), zero fabricated historical figures or vendor facts, rigorous refusal to assume unprovided data, and clear conditional-approval decision asks tailored to Procurement Committee and Audit. Overall ranking: Draft Z > Draft X > Draft Y (with Z clearly leading, and X edging out Y on logic, ERP cost-driver rigor, and conciseness despite Y's stronger anti-fraud audit specifics).\n\n1. Draft Z (Strongest overall):\n- Grounding & Fact Honesty (9.6): Refuses all unprovided numbers/dates/proportions, explicitly avoids fabricating Gantt durations in Backup B3 (`ui.interval_timeline`), and uniquely provides a dedicated 5-point data/metric-limitation disclosure (Section 3.3: missing quantitative baseline, ticket-volume vs workload/underreporting bias, switching-cost attribution bias from incumbent/project team, legacy-contract warranty defect double-billing risk, and unverified deadline rigidity).\n- Domain & Analytical Depth (9.4): Synthesizes all key pillars—IT service-catalog physical scope splitting (Section 2.2), Audit compliance & delay-attribution decoupling (accountability vs minimal transition safety package), legacy warranty-defect/IP check (`open_fork-4`), independent RFI detached from the project team, AND rigorous game-theoretic mechanism design (Section 2.4: internal principal-agent misalignment, screening/signaling, verifiable milestone deliverables, cumulative change-order circuit-breaker, and solving 'non-credible threats' via delayed retention, phased packages, peripheral competition, and group-level vendor reputation linkage). Also includes practical live Q&A rehearsals (Section 5.4), notably answering the executive objection 'why convene today if data is missing?'.\n- Logic & Visual Plan (9.3 / 9.2): Coherent operational gate DAG (Section 4.3) matching M1–M8 and 4 `open_fork` branches; tight 6-slide main deck keeping `ui.fork_paths` in the main flow, using a clean 4x4 `ui.swimlane_flow`, compressing 4 forks into 3 visual tracks so 5 of 6 slides stay strictly <=200 visible chars (Slide 6 slightly over ~245 chars), plus audit-grade Backups B1–B3.\n- Minor deductions: Slight style friction in Slide 1 Chinese bullets using English `IF ... → THEN ...`, some academic economics parentheticals in Section 2.4, and combining Decision Ask/Next Steps in one Section 1.3 table.\n\n2. Draft X (Second):\n- Strengths: Crisp, natural pure-Chinese executive prose (9.1) and tight 5-slide core arc (8.8); strong IT service-catalog decomposition distinguishing Incident vs Problem root-cause, warranty defect deduction, underreporting bias, and Fixed SLA capacity; 3 competing hypotheses (including vendor quality defects inflating tickets); clean 4-tier evidence hierarchy banning approval on unilateral claims; logically sound epistemic dependency DAG (Section 2.3) and 4 `open_fork` branches including explicit committee-threshold escalation (F4) and defect-deduction short transition (F2).\n- Gaps vs Z (and partially Y): Misses explicit conflict-of-interest declarations and related-party/equity look-through (a core Audit control for sole-source exceptions), treats manufactured urgency only briefly in Q&A #4 rather than as a structural audit gate, lacks deeper incentive-compatibility / non-credible threat analysis, uses illustrative day offsets (`T+1/3/4/5/7/10`, though safely tagged `【待核实】`), pushes `ui.fork_paths` to Backup 3 instead of the main deck, and places an unquantified `ui.composition_bar` on Slide 3 (visual proportion risk before data exists).\n\n3. Draft Y (Third):\n- Strengths: Excellent Audit anti-fraud specifics (signed conflict-of-interest declarations, equity/beneficial-owner look-through, timeline audit for artificially manufactured urgency, permanent workpaper archive) and strong commercial contract backstops (Open-Book + NTE, cumulative change cap %, irrevocable bank performance bond, periodic code escrow with independent compilation check, mandatory exit transition tied to bond/blacklist); clean counterfactual pruning separating pre-decision items (V-01..V-07) from deferred execution details (D-01, D-02); strong 6-slide visual plan (9.0) with uniform 21–22 char assertion titles, `ui.fork_paths` in the main deck, and a smart conditional upgrade from `evidence_table` to `ui.ft_chart` in Backup B3 once rate data arrives.\n- Key weaknesses vs Z and X: Contains an internal logical routing flaw in Section 2.3's Mermaid dependency diagram—routing `可清晰解耦外围` straight to `D_SPLIT` while bypassing RFI (Q3), pricing (Q4), and IP/exit clauses (Q5), conflating `仅内核不可解耦` with `全量强耦合`, and routing `显著溢价且拒不让步` (Q4) to `D_SPLIT`, contradicting Section 4.1 (`open_fork #3`). Also lacks ERP IT service-catalog / cost-driver & legacy warranty-defect double-billing analysis, covers only 2 competing hypotheses, is more repetitive across sections (including a redundant Section 6 self-check), and has 3 main slides (S4–S6) running noticeably above 200 visible characters despite lower claimed estimates."
+    },
+    {
+      "case_id": "S4-ZH-03",
+      "language": "zh",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm2",
+        "Y": "arm0",
+        "Z": "arm1"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.8,
+          "Q_concise": 9,
+          "Q_coverage": 8.5,
+          "Q_f": 8.3,
+          "Q_logic": 8.6,
+          "Q_style": 9.1,
+          "Q_visual": 8.9
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9,
+          "Q_concise": 9.3,
+          "Q_coverage": 8.7,
+          "Q_f": 9.4,
+          "Q_logic": 8.8,
+          "Q_style": 9.3,
+          "Q_visual": 8.4
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.2,
+          "Q_concise": 7.8,
+          "Q_coverage": 9.5,
+          "Q_f": 9.6,
+          "Q_logic": 9.4,
+          "Q_style": 8.4,
+          "Q_visual": 9.2
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "arm2_better",
+      "blind_pref_arm2_vs_arm0": "arm2_better",
+      "blind_pref_arm1_vs_arm0": "arm1_better",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "All three drafts pass all hard gates: zero fabricated historical facts, zero direct voice violations ('我/我们' or '请您/您看/各位领导' in prose; X only cites forbidden words in quotes inside a meta self-check in 5.4), proper Chinese executive framing, and explicit tiered EVP decision asks. Overall executive decision utility ranks X > Z > Y.\n\n1. Fact Honesty & Grounding (Q_f: X 9.6 > Z 9.4 > Y 8.3): X and Z both refuse to accept '延期4周' at face value, enforcing a full 6-part schedule-fact audit (baseline version/status date, overdue vs projected slip, execution vs acceptance conclusion, no fake % completion, critical-path net variance vs task-sum fallacy, and strict separation of authorization from committable calendar dates). X adds an explicit anti-averaging record-conflict rule and unverified-audit disclaimer; Z elevates baseline verification into a first-class open_fork (OF-01) that rejects re-baselining if net variance is small. Y avoids inventing numbers and cleanly tracks 7 missing inputs (M-01..M-07), but accepts '已确认延期4周 / 已发生4周确定性延期' as settled fact and lacks a baseline-integrity or commitment-separation gate.\n\n2. Domain & Analytical Depth (Q_coverage: X 9.5 > Z 8.7 > Y 8.5): X delivers the richest BIW manufacturing and organizational reality (weld spot tables, full-tact loaded testing, weekend legacy-maintenance vs launch double-booking checks, offline simulation/self-check gates before granting downtime, quality-waiver offline poka-yoke fallback, frontline safety and strict ban on double manual+digital logging, symmetric IT/vendor accountability, Phase-2 tail-debt control, and 3 nested open_fork trees covering path, attribution, and budget). Z provides strong governance frameworks (4-option matrix with expert/window exclusivity, clean stop-loss vs post-hoc accountability split, workshop workload-cap co-signing) but is more generic on BIW levers and P1 actions. Y contributes concrete BIW mechanisms (PLC freeze, staggered debugging shifts, zero-touch Phase-2 rollback, bounded-cost crashing option, Vehicle Program Committee escalation) but omits schedule-audit rigor, frontline double-logging safeguards, and cross-line double-booking checks.\n\n3. Argumentative Coherence & Visual Architecture (Q_logic: X 9.4 > Z 8.8 > Y 8.6; Q_visual: X 9.2 > Y 8.9 > Z 8.4): X's 6-slide main deck (+4 backups) cleanly gives every decision step its own orthogonal visual—Status Timeline (P1), Cross-Org Swimlane (P2), 3-Path Compare Matrix (P3), As-Is/Assumptions/To-Be (P4), Complete 3-Rail Triage including the worst-case tight-SOP + un-decouplable red rail (P5), and Tiered Decision Ask (P6). Y's 5+2 deck (+Mermaid chart) is well-composed (notably 65:35 Gantt+KPI and vertically merged triage governance), though P2's swimlane awkwardly places planning flaw C under '外部集成' and puts a schedule sheet in the IT system strip, and Y shows mild premature preference for Dual-Track MVP before checking float. Z's prose logic is razor-sharp, but its 5-slide main deck drops a visual side-by-side option comparison matrix (dimension_compare) altogether, omits the worst-case zero-buffer + un-decouplable rail from Slide 4's triage_flow (using non-mutually-exclusive '口径未核清' as Rail 3 instead), and shows mild headline tension between Slide 1 ('延期四周主因系关键卡点') and Slide 2/OF-01.\n\n4. Register, Voice & Conciseness (Q_style: Z 9.3 > Y 9.1 > X 8.4; Q_concise: Z 9.3 > Y 9.0 > X 7.8): Z is the tightest, cleanest, most polished executive prose with zero meta-audit bloat and strictly <=200 visible characters across all 6 slides (including backup). Y is similarly crisp and genuinely <=200 visible characters on every main slide. X is ~40% longer with cross-section repetition, injects noisy blueprint meta-exclamation marks ('严禁...！') and a verbose 5.4 compliance checklist, and allows Slides 3/5/6 to creep to ~220–255 visible characters despite claiming 175–180.\n\n5. Pairwise Preferences: X beats Y (first_better) decisively on fact-grounding rigor, BIW operational depth, and complete decision logic; Z beats Y (second_better) because its schedule-fact audit, unbiased conditional framing, and executive polish protect the EVP from signing a flawed re-baseline; X beats Z (first_better) because X's advantages are structural and decision-critical (complete visual option-comparison + worst-case red escalation rail, concrete P1 levers, deeper BIW/frontline risk safeguards), whereas X's weaknesses (verbosity, meta-rule phrasing, ~20–50 char slide-copy trim) are straightforward editorial fixes."
+    },
+    {
+      "case_id": "S4-ZH-04",
+      "language": "zh",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm0",
+        "Y": "arm2",
+        "Z": "arm1"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.5,
+          "Q_concise": 9,
+          "Q_coverage": 7.9,
+          "Q_f": 8.8,
+          "Q_logic": 8.9,
+          "Q_style": 8.5,
+          "Q_visual": 8.9
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.5,
+          "Q_concise": 8.3,
+          "Q_coverage": 8.8,
+          "Q_f": 9.3,
+          "Q_logic": 8,
+          "Q_style": 7.7,
+          "Q_visual": 8.7
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9,
+          "Q_concise": 8.1,
+          "Q_coverage": 9.2,
+          "Q_f": 9,
+          "Q_logic": 8.4,
+          "Q_style": 8.9,
+          "Q_visual": 8.8
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "arm2_better",
+      "blind_pref_arm2_vs_arm0": "arm2_better",
+      "blind_pref_arm1_vs_arm0": "arm0_better",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "All three candidates pass all hard gates cleanly (zero voice violations—no '我/我们' or '请您/您看/各位领导'—zero fabricated facts, correct Simplified Chinese register, and clear tiered P0/P1 approval asks for the 治理委员会). Meaningful differences emerge in operational governance depth, cross-section consistency, and executive polish, yielding a transitive ranking of Y > X > Z:\n\n1. **Draft Y (Overall Best — Strongest Operational Governance & Production-Ready Feishu Form)**:\n   - *Strengths*: Highest domain depth (Q_coverage 9.2) and Governance Committee fit (Q_audience 9.0). Uniquely combines all five core governance actors (including Information Security/Compliance), a formal 6×5 RACI matrix with single-A accountability and three-way separation of duties, shadow-AI reimbursement closure, and the strongest production-ready Feishu form—explicitly catching the parallel-submission race condition via '在途待审配额' (pending quota), supporting partial quota cuts ('核减额度批准'), mandatory security checkboxes, and a dedicated Block 5 platform provisioning write-back receipt ('平台配置回单号'). Cleanest business prose (Q_style 8.9) with zero UI-component leaks in Sections 1–4 and zero editing scars.\n   - *Weaknesses*: Two localized consistency defects hurt Q_logic (8.4) and Q_visual (8.8): (a) chronological tangle between '本次评审会当场形成决议 / D1' vs '前置定界 D0 (before D1)' vs Slide 6 footer saying 'D0/D1/D2须于决议后回填'; (b) cross-slide ownership mismatch where Slide 3 assigns '核累计额【风控1】' to 预算/合规 while Section 2.5 RACI and Slide 5 assign '累计防拆单核验' as A/R to 平台运维. Also duplicates the full 5-block Feishu form between Section 2.5(3) and Slide 4, reducing conciseness (Q_concise 8.1), and omits a standalone legacy-quota migration fork.\n\n2. **Draft X (Strong Runner-Up — Tightest Logic, Conciseness & Internal Consistency)**:\n   - *Strengths*: Best end-to-end internal consistency (Q_logic 8.9), conciseness (Q_concise 9.0), and slide-to-text alignment (Q_visual 8.9). Spotless T0 → T0+N1 → T0+N2 → T0+N3 sequence, crisp Option A/B/C voting choices right in P0 #1, MECE 3-way competing hypotheses (分散高频/头部集中/计量失真), explicit decision-flip consequences on all 4 forks, and zero duplication of the Feishu form. Every standard slide stays well under 200 characters with a dedicated ui.fork_paths slide.\n   - *Weaknesses*: Narrower enterprise AI governance scope (Q_coverage 7.9): completely omits Information Security/Compliance as an actor or form control, lacks a formal RACI assignment despite titling Slide 3 'RACI 落地', misses '在途待审' parallel-submit anti-gaming in the form formula, omits partial approval ('核减') and form-level platform write-back receipt, and omits legacy quota transition. Minor style leak of 'ui.triage_flow' inside Section 3.1 rebuttal prose and '题面约束' in Section 2.4.\n\n3. **Draft Z (Deepest Epistemological Framing, but Marred by Structural & Editing Defects)**:\n   - *Strengths*: Highest fact honesty & conditional-readiness rigor (Q_f 9.3)—opens with '框架条件化就绪' explicitly separating what can be approved today from hard enforcement gated behind parameter lock, includes a 6-tier cognitive ledger, and explicitly refuses to fabricate charts for denominator-less '1000点'. Strong conceptual governance depth (Q_coverage 8.8), uniquely addressing legacy/existing quota migration ('存量配额并轨', M5 & open_fork-4), 4-dimensional point definition, 5-state lifecycle separation, and dual-dimension compliance triggers (open_fork-3), plus a sharp 65/35 asymmetric fork+objection Slide 5.\n   - *Weaknesses*: Three concrete execution defects reduce executive readiness: (a) P0 asks the committee to approve the 4-tier framework, yet Sections 1–4 never lay out the 4-tier rule table (forcing readers to hunt down Slide 2); (b) Slide 2 introduces a phantom '分管高管' approver for Tier 3 who is absent from Section 2.1, absent from Slide 3's 5-org swimlane (leaving Tier 3 orphaned), and absent from Backup B2's 5-org RACI (Q_logic 8.0); (c) visible inline self-edit scar in Section 2.2 ('闭环式衔接——修正为**全链衔接**——'), fourth-wall exam phrasing ('题目未提供'), and ui.small_multiples/ui.ft_chart jargon in Section 2.5 prose (Q_style 7.7). Like X, also misses '在途待审' and form-level write-back confirmation."
+    },
+    {
+      "case_id": "S4-ZH-05",
+      "language": "zh",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm1",
+        "Y": "arm2",
+        "Z": "arm0"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 7.8,
+          "Q_concise": 8.3,
+          "Q_coverage": 7.9,
+          "Q_f": 7.6,
+          "Q_logic": 7.7,
+          "Q_style": 8.5,
+          "Q_visual": 9.2
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.3,
+          "Q_concise": 9.2,
+          "Q_coverage": 9.4,
+          "Q_f": 9.2,
+          "Q_logic": 9.2,
+          "Q_style": 8.6,
+          "Q_visual": 8.9
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.4,
+          "Q_concise": 8.9,
+          "Q_coverage": 9.4,
+          "Q_f": 9.3,
+          "Q_logic": 9.1,
+          "Q_style": 8.9,
+          "Q_visual": 9.1
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "tie",
+      "blind_pref_arm2_vs_arm0": "arm2_better",
+      "blind_pref_arm1_vs_arm0": "arm1_better",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "All three drafts pass every hard gate cleanly: zero Chinese voice violations (no '我/我们', no '请您/您看/各位领导'), no fabricated historical numbers presented as facts, proper Chinese executive register, and explicit tiered decision asks aligned to the disclosure task. However, Draft X and Draft Y are meaningfully superior to Draft Z for an Audit Committee + CISO decision, while X and Y are closely matched in overall executive decision utility with complementary strengths.\n\n1. Draft X vs Draft Y (tie in decision utility):\n- Draft X excels in operational/forensic governance rigor and deck economy: it puts ICFR/ITGC & regulatory spillover scoping plus Sunset-Date transition authorization at P0 with a logically sequenced pre-revocation deadline, mandates read-only forensic log snapshots before any account cleanup, guards against compensating-control review fatigue via automated meta-monitoring, separates action requests from implemented effective controls, flags IT-to-business effort transfer illusion, and delivers the tightest 5-slide main deck plus an executable field-level verbatim B1 sign-off checklist. Minor weaknesses: stating '已销项：0项' on P1 without a placeholder tag, raw schema/meta tokens in prose/blueprint ('open_fork-1', 'recipe.report-with-actions', 'section: \"backup\"', 'verbatim_artifact: true'), and slightly non-standard P4 swimlane ordering (Governance/2LoD/3LoD/1LoD; '①自检' before '②固化').\n- Draft Y excels in statistical/empirical anti-distortion rigor, explicit dual-stakeholder framing, and presentation polish: it explicitly splits Audit Committee vs CISO concerns, distinguishes Detective vs Preventive controls, mandates CMDB-IAM-native-DB 3-way reconciliation, specifies P95/P100 tail metrics and Simpson's Paradox stratification (sensitivity x privilege type), flags ICFR period-cutoff integrity and log-vacuum non-falsifiability (never packaging missing logs as 'no incident found'), retains unresolved dissent transparently, and offers a cleaner 6-slide narrative flow with a textbook-orthogonal 3LoD swimlane and cleaner prose (no JSON/recipe flags). Minor weaknesses: P0 deadline includes a chronologically awkward fallback ('原定首个整改里程碑后 T+5'), Slide 1 repeats three nearly identical '【待核实】' placeholder rows, and Backup-3 form template is described rather than drafted field-by-field.\n\n2. Draft X & Draft Y vs Draft Z (both first_better):\n- Draft Z brings genuine CISO-side highlights—notably independent Negative Testing (simulated privilege escalation/bypass), Service Account + secret vault migration, JIT access, a clear Mermaid upstream-downstream dependency graph, cleaner Chinese branch naming in Sections 1-4, and the strongest slide visual selection (especially placing 'ui.fork_paths' directly on Slide 3 to visualize decision-flip branches alongside clean orthogonal swimlanes).\n- However, Draft Z trails X and Y substantially on Audit Committee depth, epistemic consistency, and quantitative rigor: (a) Section 1.1 and Slide 1 declaratively assert an unverified systemic root cause ('并非孤立的操作疏漏，本质上是前端人工审批与后端技术刚性拦截断层') before seeing the raw findings, contradicting its own Competing Explanation A and Fork 2 Branch A, and Slide 1 item ③ omits '【待核实】' on '直连审计断层：事后抽查滞后'; (b) it omits ICFR/ITGC spillover, external auditor reliance, CAPEX/OPEX 5-point financial governance, statistical/denominator anti-distortion defenses (full shadow/service/API population, P95/P100, Simpson's paradox, status-date vs approved-baseline accounting), and cross-defect shared-resource constraints, while using the imprecise phrase '审计委员会出具保留意见'; (c) P0 Option B (no TOE at all) is a weak strawman misaligned with Fork 3 Branch B, and Section 5.4 appends meta-QA authoring rubric rules rather than executive substance."
+    },
+    {
+      "case_id": "S4-ZH-06",
+      "language": "zh",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm1",
+        "Y": "arm0",
+        "Z": "arm2"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.3,
+          "Q_concise": 9.1,
+          "Q_coverage": 9,
+          "Q_f": 8.7,
+          "Q_logic": 9.3,
+          "Q_style": 9.1,
+          "Q_visual": 9.4
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.1,
+          "Q_concise": 9.3,
+          "Q_coverage": 9,
+          "Q_f": 9.4,
+          "Q_logic": 9.2,
+          "Q_style": 8.9,
+          "Q_visual": 9
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.1,
+          "Q_concise": 8.2,
+          "Q_coverage": 9.4,
+          "Q_f": 9,
+          "Q_logic": 8.3,
+          "Q_style": 8.8,
+          "Q_visual": 8.1
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "arm1_better",
+      "blind_pref_arm2_vs_arm0": "arm0_better",
+      "blind_pref_arm1_vs_arm0": "tie",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "All three drafts pass all hard gates cleanly (zero '我/我们' or '请您/您看/各位领导' voice violations, zero fabricated historical figures or fake quantitative charts, Chinese executive argumentative register, and explicit tiered decision asks for both 架构评审会 and 财务).\n\nDraft X (overall ~9.13) stands out for strict fact-honesty discipline (Q_f 9.4: explicit R1 readiness, formal 3-column As-Is/Assumptions/To-Be ledger, original audit voucher mapping, zero unflagged generic As-Is bullets on slides), document and copy tightness (Q_concise 9.3: 5 non-redundant main slides all strictly <=200 chars, no bloated meta-QA Section 6), strong manufacturing-architecture specifics (OLTP short-transaction vs recursive BOM/genealogy query conflict, hot/warm/cold storage, vendor warranty voiding, transition/friction cost layer), and an elevated Fork-0 governance-first stop-gate (halting software spend if master data and shop-floor accountability are broken). Minor drawbacks: omits a phased hybrid transition fork for tight-deadline corner cases, lacks Z's deep tax/VAT/5-point accounting mechanics, uses single-visual layouts across all 5 slides (slightly less tailored visual layering than Y), and leaks a meta-directive in heading 1.2 ('禁止平权摊平').\n\nDraft Y (overall ~9.13) stands out for best-in-class executive visual and dual-audience deck architecture (Q_visual 9.4, Q_audience 9.3: 5 distinct primary visuals strictly <=200 chars with purposeful 65:35 focal+context pairings giving Finance Slide 2 [TCO bridge + ROI 3-tier pyramid], Architecture Slide 3 [As-Is/To-Be + coupling topology], and Action Slide 5 [tiered ask + milestone timeline]), cleanest prose polish (Q_style 9.1), and complete triage/decision economics (Q_logic 9.3: textbook Dual-Track Min-TCO + Marginal Hard ROI on incremental spend, anti-gaming common-foundation cost isolation, OF-4 two-phase hybrid transition fork, and deferred_detail counterfactual pruning). Drawbacks: drops the '【待核实】' qualifier from generic As-Is pain bullets on Slide 3 (Q_f 8.7), lacks an explicit org-KPI governance stop-gate/hypothesis (unlike X's Fork-0/H3), lacks Z's tax/3-statement accounting depth, and appends a meta-QA Section 6.\n\nDraft Z (overall ~8.70) has the deepest CFO/Controller-grade financial domain coverage (Q_coverage 9.4: VAT input-credit vs internal-labor parity, R&D super-deduction post-tax TCO-NPV, 3-statement + 5-point timing separation, operating leverage framing, dual economic vs incremental cash columns, 5-criteria capitalization vs conservative 100% expensing simulation, plus Section 6.4 input snapshot freeze and versioned recalculation governance). However, Z trails X and Y in overall executive deck utility due to structural and copy-discipline flaws: Slide 1 (triage_flow) and Slide 5 (fork_paths) duplicate conditional branching while omitting a TCO buildup visual on the main deck (Q_visual 8.1); 3 of 6 main slides slightly exceed 200 chars when headers/labels are counted (Q_concise 8.2); Section 4.2's four binary open_forks lack collision/priority resolution rules and omit the R-02 master-data gate declared mandatory in Section 3 (Q_logic 8.3); and manufacturing/OLTP architecture nuance is slightly thinner than X and Y.\n\nPairwise summary: X vs Y is a genuine tie (offsetting strengths: X leads on fact grounding, conciseness, and governance stop-gate; Y leads on visual layout pairing, dual-audience ergonomics, prose polish, and hybrid transition completeness). Both X and Y are meaningfully superior overall to Z for an executive joint-committee decision pack despite Z's superior tax/accounting technical depth."
+    },
+    {
+      "case_id": "S4-ZH-07",
+      "language": "zh",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm2",
+        "Y": "arm1",
+        "Z": "arm0"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.5,
+          "Q_concise": 8.9,
+          "Q_coverage": 8.1,
+          "Q_f": 8.4,
+          "Q_logic": 8.2,
+          "Q_style": 9.1,
+          "Q_visual": 8.2
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.4,
+          "Q_concise": 8,
+          "Q_coverage": 9.5,
+          "Q_f": 8.9,
+          "Q_logic": 9.3,
+          "Q_style": 8.5,
+          "Q_visual": 8.8
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.8,
+          "Q_concise": 9.1,
+          "Q_coverage": 8.6,
+          "Q_f": 9.4,
+          "Q_logic": 9,
+          "Q_style": 9.2,
+          "Q_visual": 9.3
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "tie",
+      "blind_pref_arm2_vs_arm0": "arm2_better",
+      "blind_pref_arm1_vs_arm0": "arm1_better",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "All three drafts are high-quality Chinese executive diagnostic report plans with zero hard-gate violations: all strictly comply with ZH voice rules (zero '我/我们', zero '请您/您看/各位领导'), refuse to fabricate unprovided historical figures, apply claim-evidence-reasoning-next-step discipline, and propose structured 6-slide + Backup blueprints. Meaningful quality differences emerge across domain/financial depth, grounding discipline, executive register, conciseness, and slide architecture:\n\n1. Draft X (mean 9.06) excels in grounding purity, conciseness, executive prose naturalness, and visual architecture. It is the only draft with zero ungrounded contextual premise creep (never assuming 'Q3/Q4 旺季' as fact), uniquely includes a '暂缺时的保守边界' column in its missing-input checklist, structures a crisp 4-stage sequential open_fork chain (including multi-factor coupling 2D, delivery/payback gate, and continuous rebound-free verification gate), and separates variable cash savings from non-cash fixed capacity release. Its visual blueprint is the strongest: asymmetric 68:32 Slide 1 split with explicit upgrade path to quantitative ui.ft_chart waterfall, optimal diagnostic slide order (bridge -> fishbone -> triage -> as-is/to-be -> swimlane -> tiered ask), tight 1-to-1 S2-to-S3 alignment, consistent <=200-char slide copy (~5,400 chars overall), and a practical executable ui.form_template backup. Its main gaps relative to Y are narrower stamping anti-gaming and plant-floor coverage (omits downstream welding incoming ppm leakage, SPM slow-down OEE gaming, supplier-switch negative-TCO check, base-rate scrap magnification, changeover-frequency mix, and metallurgical lab capability boundaries) and a mild logical slip in P0 asking to set the Q4 repair target before Fork 1 confirms real net deterioration.\n\n2. Draft Y (mean 8.91) excels in stamping-manufacturing domain depth, operational-finance rigor, dialectical logic, and Manufacturing Director adaptation. It uniquely surfaces the base-rate scrap-magnification effect, changeover-frequency mix stripping, full stamping value chain and 5-department blame dynamics, r/n-value metallurgical lab capability boundaries, supplier-switch TCO net-negative warning (even if material defects are confirmed), complete anti-gaming coverage (rework masking + SPM slow-down OEE loss + downstream welding incoming ppm leakage), fixed-cost illusion plus maintenance restoration vs. growth ROI distinction, internal procurement-to-stamping cost chargeback, and binary resolution of the die-overhaul vs. delivery double-commitment conflict (refusing vague '统筹兼顾'). Its P0 (72h ledger freeze + halting unverified major die/equipment CapEx approvals) is the sharpest decision ask for a diagnostic mandate. However, Y trails X on conciseness (~6,700 chars with mild overlap across 1.1/2.3/2.4; Slide 1 visible copy ~235 chars overflows the <=200-char limit), register naturalness (academic/prompt-echo phrasing such as '反方立靶', '必然性与偶然性甄别', '简单再生产与扩大再生产', '幂等去重'), grounding discipline (repeatedly assumes 'Q4 旺季/排产高峰期' as unflagged background context), and Slide 1 vertical stacking density + 3 identical evidence_table backups.\n\n3. Draft Z (mean 8.49) reads very naturally in idiomatic plant-operations prose and contributes strong quantitative Mix/Rate algebraic formulas, mandatory Q3-fixed-mix adjusted FPY (preventing Q4 natural mix rebound from masquerading as improvement), SPM/OEE + downstream welding veto interlocks, red/yellow die safety triage during the 72h window, explicit ECN/CapEx escalation boundaries, and punchy S1-S5 slide copy. However, Z falls noticeably behind both X and Y on CFO-level financial rigor (omits the fixed-cost allocation illusion in standard cost and omits the maintenance restoration vs. growth ROI distinction), MECE completeness (only 3 competing hypotheses H1-H3, collapsing shift/SMED/KPI-incentive misalignment into H3 die/PM and omitting procurement-vs-production split-ledger root cause), grounding/P0 discipline (assumes 'Q3/Q4 旺季' including on Slide 6 P0, pre-highlights Track 3 in blue before 72h verification, and pre-asks for repair windows before Mix/inventory checks), and visual sequencing (inverts Slide 2 triage_flow before Slide 3 fishbone_cause, lacks S1 quantitative chart upgrade note, and runs slightly warm on S6 copy).\n\nPairwise verdicts: X > Z (first_better) and Y > Z (first_better) due to Z's financial-accounting, MECE, and visual-sequence gaps; X vs Y is a genuine tie in overall executive decision utility, balancing Y's meaningfully deeper stamping-domain risk safeguards and sharper P0 CapEx freeze against X's cleaner grounding, tighter copy/slide discipline, smoother executive prose, and superior visual/backup execution."
+    },
+    {
+      "case_id": "S4-ZH-08",
+      "language": "zh",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm1",
+        "Y": "arm0",
+        "Z": "arm2"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8,
+          "Q_concise": 8.5,
+          "Q_coverage": 7.7,
+          "Q_f": 7.6,
+          "Q_logic": 7.8,
+          "Q_style": 8.7,
+          "Q_visual": 8.6
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.2,
+          "Q_concise": 8.8,
+          "Q_coverage": 9.2,
+          "Q_f": 9.1,
+          "Q_logic": 9.1,
+          "Q_style": 8.4,
+          "Q_visual": 9.5
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.4,
+          "Q_concise": 8.2,
+          "Q_coverage": 9.3,
+          "Q_f": 9,
+          "Q_logic": 8.9,
+          "Q_style": 9.1,
+          "Q_visual": 9
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "tie",
+      "blind_pref_arm2_vs_arm0": "arm2_better",
+      "blind_pref_arm1_vs_arm0": "arm1_better",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "Hard-gate audit: All three drafts are in Chinese, maintain zero '我/我们' and zero '请您/您看/各位领导' violations, avoid fabricating historical numerical statistics, and directly deliver tiered retrospective/BCP decision asks for 运营班子 (hard_gate_failures=[] for X, Y, Z).\n\n1. Draft X vs Draft Z (tie — both top-tier, complementary strengths and minor offsetting flaws):\n- Draft X excels on visual arc, copy discipline, and structured option framing: its 6-slide blueprint opens at executive altitude (Slide 1 kpi_strip + 4-segment interval_timeline), places a crisp 3-option trade-off matrix right in Main Slide 4 (asymmetric dimension_compare + as_is_to_be), keeps all 6 main slides genuinely within 161–179 visible characters (including headers), includes a Mermaid epistemic dependency diagram (F1–F4 -> D1–D3), separates Facts/Goals/Hard Constraints/Working Assumptions cleanly (Sec. 3.3), catches the existing-redundancy-un-drilled fork (OF-3), breaks down financial outage loss into 4 non-overlapping categories, and has zero counting errors. Its weaknesses: visible methodology-scaffolding phrasing in Sec. 2 headings ('四对深化辩证范畴的业务落地（严禁口号化与和稀泥）', '成稿材料六类角色分账规则'), mild colloquialisms ('单点裸奔架构', '各打五十大板', '和稀泥'), failure to translate its Sec. 2.3 KPI-misalignment diagnosis into an explicit P0/P1 decision ask, untagged hypothesized bottlenecks on Slide 3, and a minor logical boundary gap on Slide 5 (>60m & non-cutoff window).\n- Draft Z excels on executive register polish and institutional governance depth: cleanest written prose with zero rubric leakage or colloquialisms; translates KPI co-ownership and ring-fenced maintenance fixed-cost ledgers into an explicit P1 ask (#4); provides Option A vs B clarity on P0 asks; explicitly surfaces real boardroom tensions including resource double-commitment (requiring feature-roadmap deferral), the IT-vs-Warehouse factual timestamp dispute (Dissent #4, rejecting false compromise), vendor black-box handover (open_fork_4), 4 strategic boundary conditions (mega-promo freeze, WMS platform replacement amortization trap, bonded/GSP compliance ban, ultra-short client SLA), safe-default fallbacks on every open_fork, a crisp composite-cause ruling rule, and the strictest slide-level [待核] tagging across Slides 1–4. Its weaknesses: an objective numeric/consistency error repeatedly calling 4 elapsed intervals (T1–T4: MTTD/MTTI/MTTF/MTTV) '五段' in Sec. 2.4, 2.6, and 4.1 while Sec. 1.1 calls them '四段' (confusing 5 stage columns with 4 intervals); no epistemic dependency diagram; puts 3-option comparison only in Backup B2 and opens Slide 1 heavily with a 5x4 swimlane; and systematically omits ~45–49 char headers from its slide counts, pushing true visible copy to ~203–248 chars (notably Slide 6 at ~240+ chars).\n\n2. Why X and Z both clearly beat Draft Y (pref_X_vs_Y=first_better, pref_Y_vs_Z=second_better):\n- Draft Y has smooth, concise prose, a useful Mermaid epistemic dependency diagram, explicit pruning of minor details (Sec. 4.1), solid operational BCP instincts (e-waybill pre-fetching, linehaul delay, single-warehouse inventory constraint, regulatory offline ban), and well-behaved slide copy (179–193 chars).\n- However, Y is clearly weaker on grounding and analytical depth: (a) it leaks unverified claims as facts—asserting '100% 强耦合' and '全仓强耦合' (Sec. 1.2, Slide 5) and stating on Slide 1 that the outage '撞击截单窗口，收拣复打作业停滞' and caused '干线发车顺延', directly contradicting its own Sec. 2.1/2.4 【待核实】 statements and Branch 2B; (b) its analytical coverage omits ITSM Incident-vs-Problem management, 12-month historical minor incidents, vendor SLA/contract accountability, maintenance fixed-cost accounting, cross-department KPI reform, and main-body multi-option comparison; (c) its 3 competing explanations mix outage root causes (A, B) with an impact amplifier (C), weakening MECE rigor; and (d) Slide 1's 2-interval timeline under-utilizes the visual compared to X's 4-segment breakdown."
+    },
+    {
+      "case_id": "S4-ZH-09",
+      "language": "zh",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm2",
+        "Y": "arm0",
+        "Z": "arm1"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9,
+          "Q_concise": 9.1,
+          "Q_coverage": 9,
+          "Q_f": 8,
+          "Q_logic": 8.6,
+          "Q_style": 8.7,
+          "Q_visual": 9
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.2,
+          "Q_concise": 8.3,
+          "Q_coverage": 8.8,
+          "Q_f": 9,
+          "Q_logic": 8.4,
+          "Q_style": 8.1,
+          "Q_visual": 8.9
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.1,
+          "Q_concise": 7.9,
+          "Q_coverage": 9.1,
+          "Q_f": 9.3,
+          "Q_logic": 9.3,
+          "Q_style": 9,
+          "Q_visual": 8.4
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "arm2_better",
+      "blind_pref_arm2_vs_arm0": "arm2_better",
+      "blind_pref_arm1_vs_arm0": "arm0_better",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "All three drafts pass all hard gates: zero fabricated metrics/historical facts, zero Chinese voice violations (no '我/我们', no '请您/您看/各位领导'), correct language, and explicit tiered approval asks tailored to the Investment Committee (投资委员会). Meaningful differences emerge across epistemic grounding, capital-allocation coverage, deck narrative flow, executive register cleanliness, and actual slide copy discipline:\n\n1. Draft X (Strongest overall decision rigor & epistemic grounding; weakest on slide copy conciseness / layout density):\n- Strengths: Leads on Q_f (9.3) and Q_logic (9.3). Never presumes the PoC passed even locally; uniquely provides five conceptual disentanglements (Section 2.1: e.g., accuracy vs miss/overkill, saved hours vs auditable headcount, PoC outlay vs full 3-year TCO, necessary vs economical vs affordable vs authorized) and five explicit measurement-bias disclosures (Section 3.3: including human-inspector ground-truth bias and unbooked vendor loaner/on-site PoC subsidies). Crucially, ONLY Draft X systematically integrates the non-AI capital-allocation counterfactual (upgrading traditional rule-based AOI or upstream process poka-yoke) across Options, Dissent Rebuttal, Missing Inputs (I-07), and open_fork-4. Also includes line-stoppage opportunity cost, ROC miss-vs-overkill trade-off, and contractual IP/model-weight ownership. Its 5-slide deck follows a crisp BLUF arc aligned seamlessly with its prose, with formal executive register (only tiny nit: typo '次次审议会' in 1.4 and minor wave-size slip '1–2家' vs '后四厂').\n- Weaknesses: Misses bulk-pricing framework lock + staged call-off procurement mechanics and customer-audit prohibition on removing manual inspection (both caught by Y). Most noticeably, its slide outlines breach its own ≤200-character claim (body copy runs ~206–258 chars; with headers ~270–321 chars), and Slides 1 (KPI strip + 3-path fork + prose sidebar) and 3 (5-factory matrix + 5-step value bridge) are visually overcrowded. Section 4.2 uses verbose nested bullets rather than a compact table.\n\n2. Draft Y (Best slide conciseness, uncluttered visual architecture & IC commercial/financial levers; held back by subtle grounding oversteps):\n- Strengths: Clear winner on Q_concise (9.1) and Q_visual (9.0). Actually honors the ≤200-character slide discipline (~135–170 body chars; ~179–222 including headers) across 6 clean, single-focus, non-repeating slides, plus an orthogonal org-vs-system `ui.swimlane_flow` backup for quality accountability Q&A. Superb IC commercial and financial depth (Q_coverage 9.0, Q_audience 9.0): proposes 'framework volume-pricing lock + staged call-off orders + accuracy SLA with degradation clawback' (answering the classic IC objection about losing volume discounts), reverse-solved break-even ceilings before quotes arrive, 2-factor sensitivity, confidence grey-zone + 3-way quality accountability, customer-audit restriction filter (FORK-04), and asset repurposing/residual write-off upon termination.\n- Weaknesses: Noticeable Q_f slip (8.0): asserts '试点已验技术可行' (Slide 1), 'PoC已验局部检出' (Slide 2), and '受控工况达标' (Slide 2 Row 1) as given facts despite zero provided PoC data—creating a mild logical tension with its own unverified-metrics disclaimers and FORK-01. Also silently assumes the 5 target factories equal '1 pilot factory + 4 other factories' without flagging scope boundaries as an assumption. Omits the non-AI counterfactual (traditional AOI / upstream poka-yoke) and line-stoppage opportunity cost in TCO. Minor colloquialisms ('虚胖', '怎么算' in slide meta) and slight conceptual overlap between Slide 3 (`fork_paths`) and Slide 5 (`triage_flow`).\n\n3. Draft Z (Exemplary placeholder discipline & strong IBCS/dual-state visuals; hurt by non-BLUF deck order and leaked internal QA boilerplate):\n- Strengths: Very strict fact honesty (Q_f 9.0)—explicitly flags target factory names/boundaries and leaves every unspecified timeframe (`近【待补输入】个月`, `连续【待补输入】个生产班次`) as a placeholder, never presuming PoC passed locally. Strong industrial realism (Q_coverage 8.8): bottleneck typology distinguishing defect interception from upstream process yield, Shadow Mode with fatal/major/minor defect stratification, stoppage loss, hard-vs-soft HR/outsourcing accounting, G0–G3 gates with Kill Switches, and maintenance turnaround-window fork (OF-04). High visual technical rigor (Q_visual 8.9): dual-state `small_multiples`/`dimension_compare` on Slide 2, IBCS polarity/scenario tags, `interval_timeline` refusing fake Gantt spans on Slide 4, and conditional statutory `form_template` backup.\n- Weaknesses: Weakest Q_audience (8.2) and Q_style (8.1) among the three for two concrete reasons: (a) its 5-slide deck breaks BLUF—Slide 1 is diagnostic ('试点成效须经全工况复核，尚不构成外推依据') and withholds the proposed staged-gate investment architecture until Slides 4–5; (b) internal authoring/QA instructions leak directly into the executive report plan—Section 3.3 ('交付前审阅与核源治理检查项', cold-read checklists, unique revision IDs), raw English jargon ('epistemic status：待验证') in Chinese prose, and heading meta-echo ('严格遵循四要件，禁用平权表格'). Also lighter on the non-AI counterfactual, and Slides 1 and 4 are somewhat busy with multi-zone layouts (~172–209 body chars).\n\nPairwise Preferences (Transitive: X > Y > Z):\n- X vs Y (`first_better`): Competitive matchup—Y clearly wins on slide copy conciseness and uncluttered visual polish, and adds valuable procurement lock-price / break-even mechanics. However, for a real Investment Committee approval decision, X's stronger epistemic discipline (never prematurely asserting PoC passed, exposing ground-truth & hidden-subsidy biases, not assuming 1+4 scope), unique non-AI capital counterfactual, and seamless BLUF logical cohesion outweigh Y's visual/conciseness edge.\n- Y vs Z (`first_better`): Although Z has stricter fact/placeholder discipline than Y, Y delivers meaningfully higher executive decision utility via its BLUF deck, zero internal-QA prose leakage, genuinely tight ≤200-char uncluttered slides, and superior IC commercial governance (framework lock-price call-offs, SLA clawback, reverse-solved break-even ceilings, asset write-off).\n- X vs Z (`first_better`): X outperforms Z across fact/measurement depth, capital counterfactual coverage, BLUF argumentative logic, IC audience polish, and clean formal Chinese register (without meta-QA or English-token leakage), outweighing Z's modestly tighter slide copy and IBCS/dual-state visual polish."
+    },
+    {
+      "case_id": "S4-ZH-10",
+      "language": "zh",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm1",
+        "Y": "arm2",
+        "Z": "arm0"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.3,
+          "Q_concise": 9,
+          "Q_coverage": 8.8,
+          "Q_f": 8.9,
+          "Q_logic": 9.1,
+          "Q_style": 9.1,
+          "Q_visual": 9.2
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.2,
+          "Q_concise": 8.3,
+          "Q_coverage": 8.2,
+          "Q_f": 8.7,
+          "Q_logic": 8.3,
+          "Q_style": 7.8,
+          "Q_visual": 8.8
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.9,
+          "Q_concise": 7.9,
+          "Q_coverage": 9.3,
+          "Q_f": 9.4,
+          "Q_logic": 8.6,
+          "Q_style": 7.6,
+          "Q_visual": 7.8
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "arm2_better",
+      "blind_pref_arm2_vs_arm0": "arm0_better",
+      "blind_pref_arm1_vs_arm0": "arm0_better",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "All three drafts pass every hard gate (zero fabricated facts, zero direct first-person/conversational voice violations in report prose, proper Chinese executive register, and explicit tiered decision asks; Draft X's quote of forbidden terms inside Section 6's QA checklist is metalinguistic rather than prose usage). Overall ranking for real executive alignment utility is Z > Y > X.\n\n- Draft Z (strongest overall, best executive readiness & slide blueprint): Delivers the cleanest, sharpest executive prose (zero typos or raw self-edit leaks), the tightest 5-slide main deck with the most immediately buildable orthogonal visual plan (including a genuinely clean 5x4 RACI matrix on Slide 3 and an effective 65/35 split pairing triage_flow with cycle_loop on Slide 4), and the highest operational R&D-Supply Chain domain realism (EVT/DVT/PVT/MP, EBOM/MBOM, MOQ, E&O, SQE/NPI/CCB/DOA, prototype direct-buy vs NPI sourcing handoff in OF-02, bidirectional SLA with timeout auto-escalation/release, explicit pass/hold gates, and pilot rollback triggers). Its P0 asks crystallize two concrete Option A vs Option B structural choices directly wired to its Mermaid epistemic dependency graph. Minor gaps vs Y: lacks formula-level M1-M6 metric definitions, 4-date schedule separation, financial 5-point/capitalization rigor, and upstream Product/Sales instability as an explicit competing explanation; Slide 3's 4 working-level columns also have a slight mapping seam against OF-01's Director/CCB framing.\n\n- Draft Y (deepest analytical & metric rigor, but marred by raw editing/visual defects): Leads on fact/measurement grounding (Q_f) and analytical depth (Q_coverage) thanks to its formula-level M1-M6 observation anchors (all baselines honestly marked 待核实), 4-date schedule separation, 5-point financial separation + internal reallocation vs net company cash insight, game-theoretic IR/IC/repeated-game framing, inclusion of upstream Product/Sales planning instability (Explanation C), progressive dual-track management accounting compromise, AB-backup proxy for single-A bottlenecks, and a realistic 4-week early-reporting amnesty for initial red-light spikes, plus strong P0 Option A vs Option B choices. However, it loses significant points on style, conciseness, and visual buildability due to an uncleaned self-correction leak (\"核心抓手（修正为：**核心治理重点**）\" in open_fork_03), denser academic-leaning prose, no epistemic dependency diagram, and a broken Slide 3 RACI specification where item 1 is split inline into ①/② before jumping to 3 and parenthetical rules are stuffed into matrix cells in violation of its own purity rule.\n\n- Draft X (well-structured visual plan, weakest executive decision sharpness): Offers a very solid 6-slide visual blueprint (clean <=200-char copy discipline, strong Slide 5 asymmetric step_sequence + interval_timeline pairing, Mermaid dependency graph), good 5-point financial and schedule-date discipline, and practical governance touches (T0 legacy debt cutoff, auto-cancelling verbal meetings after 2 blocker-free weeks, top-level arbiter prerequisite). However, it trails both Z and Y in executive alignment depth: its P0 ask lacks real dichotomous Option A vs Option B tradeoffs on the core R&D-SC flashpoints, Slide 3 awkwardly assigns a sole A to an unresolved \"质量/制造【待定】\" column (and uses A/R right after specifying single-letter codes), its domain granularity is thinner than Z's and less analytically rigorous than Y's, and it contains both a raw self-correction leak (\"口径扯皮（改写：口径争议）\") and a typo (\"接口接口人\"), plus heavy internal rubric-checklist leakage in Section 6.\n\nPairwise summary: Z beats both X and Y as the most cohesive, clean, executive-ready alignment package; Y beats X on real decision utility because Y's concrete P0 Option A/B tradeoffs, formula-level M1-M6 measurement plan, upstream-demand diagnosis, and incentive/accounting compromises matter more to cross-departmental directors than X's cleaner Slide 3 layout."
+    },
+    {
+      "case_id": "S4-EN-01",
+      "language": "en",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm0",
+        "Y": "arm1",
+        "Z": "arm2"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.5,
+          "Q_concise": 8.5,
+          "Q_coverage": 8.4,
+          "Q_f": 9,
+          "Q_logic": 8.3,
+          "Q_style": 8.6,
+          "Q_visual": 9.1
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.5,
+          "Q_concise": 9.1,
+          "Q_coverage": 9.4,
+          "Q_f": 9.4,
+          "Q_logic": 9.5,
+          "Q_style": 9.4,
+          "Q_visual": 9.5
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.9,
+          "Q_concise": 9.2,
+          "Q_coverage": 9.6,
+          "Q_f": 9.6,
+          "Q_logic": 8.9,
+          "Q_style": 8.9,
+          "Q_visual": 8.8
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "arm1_better",
+      "blind_pref_arm2_vs_arm0": "arm2_better",
+      "blind_pref_arm1_vs_arm0": "arm1_better",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "All three drafts pass every hard gate with zero fabricated historical figures, clean objective English executive voice, and explicit tiered P0/P1/Coordination four-element decision asks for the CFO and Board Finance Committee. Strict transitive ranking for real executive decision utility is Y > Z > X:\n\n1. Draft Y (Overall Winner — Strongest MECE Logic, Boardroom Adaptation & Visual Execution):\n- Strengths: Delivers the cleanest MECE causal architecture—separating Exogenous/Regulatory Shocks (H-A), Controllable Scope/Baseline Optimism/Control Failure (H-B), and Timing Pull-Forward/Accounting Classification (H-C)—and properly decouples Root-Cause Attribution (Fork 1) from Project Go-Forward Viability (Fork 2, formalized via an explicit go-forward NPV vs. break-fee inequality and Profitability Index ranking), Reallocation Coverage (Fork 3), and Liquidity/Covenants (Fork 4). Its epistemic dependency graph accurately routes Treasury covenant stress-testing downstream of the net funding gap (D1). Authentic capital-project governance depth (AFEs, GR/IR logs, AACE estimate maturity classes, P50/P80 ETC, ASC 842/IFRS 16 leases, shadow commitment cut-off surveys, anti-salami-slicing ERP hard-stops). Seamless boardroom prose free of meta-rubric jargon, answer-first Slide 1 thesis, and the strongest 6-slide + 4-backup visual architecture (65/35 Bridge + Tier composition, Fishbone + Audit Badges, 4x5 Option Matrix, 3-column As-Is/Intervention/To-Be financial bridge, IF-THEN Triage + ERP strip, Tiered Decision-Ask + Gate 0–3 timeline, plus Verbatim Board Resolution Form and 2D Covenant Heatmap in Backup).\n- Minor limitation: Slide 1 waterfall condenses Section 2.4's five EAC variance buckets into four bars (omitting Execution Productivity/Schedule Slippage on Slide 1).\n\n2. Draft Z (Strong Second — Highest Multi-Disciplinary Financial/Economic Rigor & 5-Slide Economy):\n- Strengths: Exceptional corporate finance, accounting, and microeconomic rigor—leads on Q_f and Q_coverage via Five-Point CAPEX Reconciliation (Budget Authority / PO Commitments / WIP Accruals / Invoices / Cash), three-statement penetration (operating leverage/D&A drag, DPO cash-quality check), tax/VAT recoverability and constant-FX basis hygiene, explicit Statutory Controller/Auditor capitalization authority boundaries, 5-way Relevant Costing partition (Sunk/Committed/Incremental/Avoidable/Opportunity), ABC/ABM rework decomposition, full lifecycle TCO, Transaction Cost Economics (vendor hold-up under asset specificity), and structured behavioral debiasing (Reference Class P80, Should-Cost, 12–36m status-quo cost). Packs its main storyline into 5 lean, high-density slides with a verbatim Board Authorization Form in Backup.\n- Why below Y: (a) Conflates root-cause origin with forward incremental ROIC inside Competing Explanations A & B (leaving unmodeled quadrants such as governance-failure projects whose remaining ETC still yields high forward ROIC, or exogenous shocks that push forward ROIC below WACC), and omits a formal epistemic dependency graph; (b) opens Slide 1 with a diagnostic caveat (\"Requires Five-Point Reconciliation Before Sizing\") rather than an answer-first approval thesis, omits a direct Option A/B/C comparison matrix and permanent upstream ERP/AFE control redesign from the main deck, and uses qualitative text comparison on Slide 3 rather than a visual cash/covenant mitigation bridge; (c) slight academic/template leakage ('$MR$ vs. $MC$', 'open_fork_01', snake_case layout tokens).\n\n3. Draft X (Solid Third — Strong Operational Swimlane & Clean Discipline, Weaker Financial Depth & Internal H2 Conflation):\n- Strengths: Zero fabrication, clear four-element tiered decision ask, sharp governance lever (dollar-for-dollar FY+1 budget deduction for timing pull-forwards), strong 5-objection dialectical stress test, and an outstanding Slide 5 orthogonal cross-functional swimlane with separated ERP/PO/Ledger bottom carrier strip.\n- Why below Y and Z: (a) Internal logical conflation inside H2 (\"Baseline Underestimation & Timing Pull-Forward\"), which merges permanent lifecycle EAC growth (omitted pre-FID scope) with lifecycle-neutral cash timing shifts—causing H2's own disconfirming test to contradict its estimation-error half; Slide 1 waterfall repeats this conflation and omits H4 Accounting Reclassification; V6 in the dependency graph omits upstream V4 (legal lock-in/marginal IRR); (b) noticeably thinner corporate finance mechanics than Y and Z (no formal go-forward NPV vs. break-fee equation, no AACE/P80/Reference Class forecasting, no VAT/FX basis hygiene or 3-statement D&A/DPO penetration, and no verbatim Board Resolution or 2D covenant heatmap in Backup); (c) visible meta-rubric leakage in Sections 1–5 ('Six-Role Information Separation Map', 'open_fork', 'decision_flip', Section 5.4 quality gate checklist)."
+    },
+    {
+      "case_id": "S4-EN-02",
+      "language": "en",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm2",
+        "Y": "arm1",
+        "Z": "arm0"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9,
+          "Q_concise": 9.2,
+          "Q_coverage": 8.4,
+          "Q_f": 8.8,
+          "Q_logic": 9.2,
+          "Q_style": 9.2,
+          "Q_visual": 9.1
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.3,
+          "Q_concise": 7.3,
+          "Q_coverage": 8,
+          "Q_f": 7.7,
+          "Q_logic": 7.9,
+          "Q_style": 8.4,
+          "Q_visual": 8.1
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.2,
+          "Q_concise": 8,
+          "Q_coverage": 9.5,
+          "Q_f": 9.6,
+          "Q_logic": 8.8,
+          "Q_style": 7.8,
+          "Q_visual": 8.7
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "arm2_better",
+      "blind_pref_arm2_vs_arm0": "tie",
+      "blind_pref_arm1_vs_arm0": "arm0_better",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "All three candidates pass all hard gates (zero fabricated historical numbers presented as real facts, proper English executive third-person/implicit-first-person voice, and clear Audit Committee decision asks). However, clear quality separations emerge across analytical/financial depth, epistemic discipline, executive register, conciseness, and slide usability.\n\n1. Draft X (Strongest on Fact/Epistemic Grounding & Financial/Institutional Audit Depth):\n- Strengths: Airtight fact honesty—refuses to assume even indicative remediation horizons (all dates/counts/cutoffs strictly [TBD]), explicitly distinguishes missing logs as an evidentiary verification gap rather than proof of compliance or breach (Sec 3.2), and separates post-cutoff management actions from period-of-review audit findings. Unmatched domain and financial framework depth: five-point financial-operational execution separation (Budget Authorization -> Contract Commitment -> Invoice Recognition -> Operational Acceptance -> Cash Disbursement), CAPEX vs. recurring OPEX distortion (SIEM/monitoring/steward costs), internal chargeback cost-allocation reshuffling illusion, and period-end cutoff distortion (\"closure stuffing\"). Also uniquely strong on behavioral/governance safeguards: upward reporting smoothing (direct raw-log sampling), informal structural holes, unintended consequences (shadow off-cloud data extraction and paper-waiver/low-sensitivity tagging goal displacement), statutory administrative-access boundaries, and a thorough 4-category dual-polarity dissent matrix. Clean 5-slide main blueprint (notably strong `ui.entity_topology` opening) plus 4 visually specified backup slides without redundant meta-checklists.\n- Weaknesses: Noticeable register blemishes in English executive prose—contains a literal Chinese calque (\"two skins\" in Sec 2.2), mildly academic sociology terminology (\"coercive isomorphism\", \"street-level operational discretion\", \"Informal Structural Holes\", \"dual-polarity\"), and leaks raw snake_case tokens (`open_fork_1`–`open_fork_4`) into visible slide copy (Slides 2, 4, 5). Lacks an explicit epistemic dependency graph (e.g., how telemetry blind spots in Fork 4 gate testing ceremonial decoupling in Fork 1), is less explicit on standard external-audit concurrence dispositions (Concur / Partial Non-Concurrence), has an ambiguous \"35% right/bottom\" `ui.kpi_strip` layout on Slide 1, and carries denser ~145–165 word slide outlines.\n\n2. Draft Z (Strongest on Executive Register, Conciseness, Coherent Audit-Disposition Logic & Slide-Ready Execution):\n- Strengths: Reads like an immediately usable Audit Committee disclosure blueprint. Crisp, idiomatic English executive prose throughout with zero calques, zero sociology jargon, and zero snake_case variable leakage into slide copy. Tightest end-to-end logical architecture: three genuinely MECE competing explanations (Evidentiary & Criteria Misalignment; Structural Governance & Ownership Vacuum; Substantive Concurrence Blocked by Execution Bottlenecks) align cleanly with formal external-audit disposition tracks on Slide 1 (Concur + Immediate Containment; Substantiated Partial Non-Concurrence; Concur on Finding / Negotiate Schedule) and three dissent archetypes on Slide 3. Includes a sharp Mermaid epistemic dependency graph (`Q1–Q4 -> D1–D3`), explicit Tier 1 vs. Tier 2 pruning, and crucial audit-response forks including active exposure materiality (Fork 2) and external auditor tolerance for phased closure (Fork 3). Exceptional copy discipline (~85–95 words per main slide) paired with 5 tightly matched, non-repeating main slide visuals (`ui.triage_flow` + `ui.kpi_strip`, `ui.swimlane_flow` with `system_strip`, `ui.dimension_compare`, 65/35 `ui.workstream_roadmap` + `ui.as_is_to_be`, tiered `ui.decision_ask`).\n- Weaknesses: Substantially shallower financial and audit-cutoff framework than Draft X (mentions CFO budget/resource validation but lacks execution-checkpoint separation, CAPEX/OPEX recurring burden, chargeback shifting, and cutoff-stuffing safeguards). Lacks Draft X's behavioral workaround/goal-displacement controls (off-cloud shadow exports, waiver gaming, upward-smoothing safeguards, absence-of-records epistemic nuance) and Draft Y's FOIA/public-record redaction constraint. Minor fact-discipline softness in citing `0–90 Days` / `90-day interim controls` without `[TBD]` on Slide 5 and presenting Slide 2 operational failure nodes without on-slide working-hypothesis flags; Backup B3 lacks an explicit visual archetype, and Section 6 adds mild meta-checklist padding.\n\n3. Draft Y (Solid Practical Audit Blueprint, Clearly Third Overall):\n- Strengths: Idiomatic English prose, strong practical audit-execution framing (Concur / Partial Concur / Non-Concur, independent sample re-performance, formal interim residual-risk acceptance for extended horizons), useful 4-domain cloud control As-Is/Assumptions/To-Be/Fallback table, explicit FOIA/public-release confidentiality redaction boundary, Mermaid dependency graph, and a well-chosen `ui.fork_paths` visual in Backup B4.\n- Weaknesses: Suffers mild epistemic overreach before verification on Slide 1 (\"Preliminary internal review confirms control deficiencies in decentralized cloud accounts\") and Slide 2 (\"Native cloud security tooling exists partially... proving gaps reflect missing ownership rules\") despite `open_fork_01` being unresolved. Competing Explanation C (\"Bifurcated Reality\") is merely an A+B hybrid rather than an independent MECE root-cause mechanism. Weak financial/cutoff framework and lighter CSP shared-responsibility depth. Leaks `open_fork_01`–`03` into visible slide copy (Slides 1, 3, 6). Slide 1's `ui.bridge_gap` (`Standard -> Deficiencies -> Contested Scope -> Target`) is an awkward visual fit, dissent analysis spreads redundantly across Slides 3 and 4 (pushing the deck to 6 main slides), visible copy is the heaviest (~145–170 words/slide), and layout/formatting rules are repeated across Section 5 deck rules, individual slide specs, and Section 6.\n\nPairwise Summary:\n- X vs Y (`first_better`): Draft X clearly outperforms Draft Y on fact/epistemic rigor, financial/governance/risk depth, MECE logic, Audit Committee disclosure framing, conciseness, and opening visual clarity.\n- Y vs Z (`second_better`): Draft Z outperforms Draft Y across all seven dimensions, with especially wide margins in logic, executive register, conciseness, and slide visual discipline.\n- X vs Z (`tie`): Both drafts deliver high, genuinely comparable real-world Audit Committee decision utility via complementary strengths—Draft X provides superior protection against hidden financial, cutoff, epistemic, and behavioral-workaround failure modes (easily scrubbed editorially), whereas Draft Z provides superior boardroom clarity, formal audit concurrence mechanics, dependency reasoning, and presentation-ready conciseness (requiring modest financial/workaround augmentation)."
+    },
+    {
+      "case_id": "S4-EN-03",
+      "language": "en",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm0",
+        "Y": "arm2",
+        "Z": "arm1"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.3,
+          "Q_concise": 8.6,
+          "Q_coverage": 8,
+          "Q_f": 8.4,
+          "Q_logic": 7.8,
+          "Q_style": 7.7,
+          "Q_visual": 8.2
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.3,
+          "Q_concise": 8.8,
+          "Q_coverage": 9.4,
+          "Q_f": 8.9,
+          "Q_logic": 9.1,
+          "Q_style": 8.3,
+          "Q_visual": 9.2
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.2,
+          "Q_concise": 7.4,
+          "Q_coverage": 9.1,
+          "Q_f": 9.6,
+          "Q_logic": 8.8,
+          "Q_style": 8.4,
+          "Q_visual": 8.5
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "arm1_better",
+      "blind_pref_arm2_vs_arm0": "arm2_better",
+      "blind_pref_arm1_vs_arm0": "arm1_better",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "All three drafts pass every hard gate (zero fabricated historical metrics, English throughout, objective executive voice, clear tiered Steering Committee escalation asks), but show clear quality separation ranking Z > Y > X.\n\nDraft Z (strongest overall decision utility) delivers the deepest ERP cutover execution, commercial, and financial rigor in the tightest, most scannable architecture. Its analytical crown jewels include explicit cutover and rollback feasibility math (T_cut <= W_max and T_pnr + T_rollback <= W_max, sum-then-round runbook rule, effort-vs-duration separation, explicit mandatory-exit-criteria denominator), an explicit slip-vs-alternative economic formula paired with a sharp false-baseline CFO rebuttal, Reservation of Rights protection against implied contractual waiver, SI/SME retention plus workstream-pausing mitigation, four automatic 24-hour invalidation triggers, a four-state evidence ledger, a Bounded Conclusions table, and a labeled MECE Mermaid decision tree. Visually, Z has the cleanest 6-slide narrative arc with zero visual-logic mismatches (notably using ui.triage_flow on Slide 5 for genuinely mutually exclusive baseline options with a >24h circuit breaker, and contrasting the stalled working loop vs. executive bypass on Slide 3). Z's main flaws are minor: asserting as settled fact that working-level escalation has already failed (without flagging prior history as [TBD]), slightly hinting Slide 1 statuses ('Complete / Minor Open', 'Pending Final Load'), under-modeling hidden internal technical slippage as an independent schedule risk (relegated to commercial co-causation in F4), minor timing ambiguity on whether V1-V4 closes pre-SteerCo or post-P0, and a noticeable template leak ('200-char/concise-copy cap') in Backup B1.\n\nDraft Y (clear second; best-in-class fact honesty and schedule-governance hygiene) outperforms Z on Q_f by pinning Status Date and Approved Baseline Version, explicitly flagging even Sev-1/2 ceilings and prior escalation history as [TBD], strictly separating Execution Status from Cutover Acceptance, realized overdue milestones from future forecast shifts, and arrangements/escalations from committed dates. Y also excels in executive risk sequencing—mandating a 48-hour internal handoff audit (V3) strictly before issuing a formal Cure Notice (to block vendor counter-claims), framing a Provisional Planning Window vs. Final Lock to prevent double-slip credibility loss, modeling the step-function blackout boundary (T_tech > T_blackout_start - B_min), and offering creative visuals on Slide 1 (dual-row Execution vs. Acceptance track), Slide 3 (blackout barrier Gantt + As-Is/To-Be split), and Backup B2 (Schedule Variance Bridge). However, Y falls behind Z overall due to three clear weaknesses: (1) significant structural bloat and repetition—duplicating the V1-V8 verification ledger across Sections 2 and 4, heavier slide copy (~110-145 words), and appending a redundant Section 6 meta-rubric QA checklist; (2) a clear visual-logic mismatch on Slide 5, forcing four concurrent, non-mutually-exclusive governance forks (Escalation Mode, Baseline Feasibility, Blackout Jump, Phased Eligibility) into a 'Mutually Exclusive Conditional Triage Flow'; and (3) omitting rollback PNR downtime math, Reservation of Rights legal precision, SI/SME attrition controls, and explicit invalidation triggers.\n\nDraft X (competent third) establishes a practical Dual-Track Escalation + Automatic Re-Baseline Trigger, surfaces insightful structural issues (Control vs. Consequence Asymmetry, Role-Segmented Reporting Blind Spots, Explanation C masked dual-front slippage, legacy EOL and statutory deadline boundaries), and maintains the tightest visible slide copy (~75-95 words/slide). However, X trails both Y and Z substantially in analytical rigor and coherence: its schedule and financial frameworks remain largely qualitative (no feasibility inequalities, rollback math, or economic slip-vs-workaround model); Step 2 delivers formal legal notice simultaneously with Fork #2 internal verification (creating avoidable vendor counter-claim exposure); Slide 3 places triage rules prematurely before Options (Slide 4) and Schedule (Slide 5) with overlapping Track 2/3 IF-conditions; every next-step cutoff is a bare [TBD] without relative cadences; and executive prose is marred by raw snake_case 'open_fork' tags and an inline 'Strict 2D Orthogonality Note' inside Section 2."
+    },
+    {
+      "case_id": "S4-EN-04",
+      "language": "en",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm0",
+        "Y": "arm1",
+        "Z": "arm2"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.6,
+          "Q_concise": 9.1,
+          "Q_coverage": 7.9,
+          "Q_f": 8.5,
+          "Q_logic": 8.1,
+          "Q_style": 9.2,
+          "Q_visual": 8.7
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.1,
+          "Q_concise": 7.6,
+          "Q_coverage": 9.4,
+          "Q_f": 9.2,
+          "Q_logic": 9.3,
+          "Q_style": 7.3,
+          "Q_visual": 8.4
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.3,
+          "Q_concise": 8.4,
+          "Q_coverage": 9.2,
+          "Q_f": 9.5,
+          "Q_logic": 8.9,
+          "Q_style": 8.6,
+          "Q_visual": 9.1
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "arm2_better",
+      "blind_pref_arm2_vs_arm0": "arm2_better",
+      "blind_pref_arm1_vs_arm0": "arm1_better",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "All three drafts pass every hard gate (zero fabricated enterprise financials, clean objective English register without first-person/direct-address violations, and strong gated decision asks), but they separate clearly in overall executive decision utility: Z > Y > X.\n\n- Draft Z (Strongest Overall): Delivers the best balance of financial/governance rigor, CTO & Procurement VP tailoring, clean English polish, and slide-ready visual clarity. Standout strengths include strict refusal to fabricate even timelines ([TBD] milestones and horizon), explicit Evidence Asymmetry disclosure across all three models, textbook-accurate Relevant Costing (including the critical rule that redeployed internal staff counts as opportunity cost rather than cash savings unless headcount drops), a 5-pool ABC/ABM driver table, full 6-stage lifecycle TCO boundaries, mandatory Corporate Finance CAPEX/OPEX determination (P1-A), an immediately actionable Procurement discretionary renewal freeze (P1-B), explicit stakeholder risk-bearer mapping, and the cleanest 6-slide visual architecture (notably Slide 3's 65/35 6-stage lifecycle chevron paired with a muted Relevant Costing & Accounting Filter panel, plus explicit unpopulated Backup B4 TCO/sensitivity templates). Minor flaws: leaks raw `open_fork-1..5` tokens into Slides 4 and 6 visible copy, omits a Mermaid dependency graph and Status Quo as a standalone 4th option, uses slightly paired row labels on Slide 2, and appends a slightly meta Section 6 checklist.\n\n- Draft Y (Deepest Analytical Scope, Held Back by Polish & Density Flaws): Achieves the highest domain/logical depth by including Status Quo / Incremental Remediation as a 4th baseline option (preventing replatforming of fixable legacy habits), a comprehensive 3-layer financial framework (Management Accounting Relevant Costing, Cost Accounting ABC/ABM, Financial Accounting Controllership boundary + Zero-Based/Flexible/Rolling budgeting), a 6-stage burden-shifting matrix across all 4 postures, 3 explicit competing hypotheses (H1–H3) backed by a Mermaid Inquiry Dependency DAG with intermediate gates, 3 formal governance revision triggers, and 5 strictly MECE single-issue forks (OF-01 to OF-05). However, it loses significant polish and conciseness points due to a leaked Chinese word in Slide 5 (\"Right Merged收口 / Gate:\"), internal rubric/meta leakage (\"exploded-layers\" tangent in Slide 1, \"≤200-character-equivalent\" in Section 5.1, boilerplate Section 6), repetitive input tables across Sections 4.1–4.2, an unprompted (though caveated [TBD]) 6-week cadence, and a dense 24-cell Slide 3 swimlane.\n\n- Draft X (Crispest Prose & Conciseness, Shallowest Financial/TCO Depth): Offers the cleanest, tightest native executive English prose, zero leaked tokens or meta-checklists, crisp ~125–140 word visible slide outlines, pure single-attribute Slide 1 comparison rows, a clean Mermaid Gate DAG, and concrete cloud data-stack/procurement mechanics (Iceberg/Delta, ANSI-SQL, egress caps, termination-assistance SLAs, seam RACI, anti-\"double tax\" boundary). However, for a real CTO & Procurement VP TCO comparison, it is meaningfully shallower than Y and Z on financial governance—omitting Relevant Costing (sunk vs. committed/dual-run vs. opportunity cost), ABC/ABM operational driver pools, formal CAPEX/OPEX Controllership delegation, Evidence Asymmetry disclosure, and a full 6-stage lifecycle TCO framework. It also contains a logical flaw in Fork 5 (bundling two independent issues—vendor redline acceptance and legacy asset fitness—into a non-MECE Branch A vs. Branch B split) and uses a slightly awkward `ui.bridge_gap` visual on Slide 3 for a 3-option TCO comparison.\n\nPairwise Summary: Z beats X decisively on financial/TCO depth, MECE forks, Procurement actionability, and Slide 3 visual fit; Z beats Y on deliverable cleanliness (no language/meta leakage), conciseness, visual readability, and sharper Procurement/accounting controls while retaining nearly all of Y's financial rigor; Y edges X in real executive decision utility because its rigorous 3-layer financial/TCO model, Status Quo ABM check, and MECE forks address material governance blind spots in X that require substantive rework, whereas Y's `收口` leak and verbosity are fast copy-edit fixes."
+    },
+    {
+      "case_id": "S4-EN-05",
+      "language": "en",
+      "provenance": "ai_blind_judge",
+      "blind_permutation": {
+        "X": "arm1",
+        "Y": "arm2",
+        "Z": "arm0"
+      },
+      "arm0": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.1,
+          "Q_concise": 9.3,
+          "Q_coverage": 8.4,
+          "Q_f": 9.1,
+          "Q_logic": 9.2,
+          "Q_style": 8.9,
+          "Q_visual": 9.4
+        }
+      },
+      "arm1": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 8.7,
+          "Q_concise": 8.4,
+          "Q_coverage": 8.6,
+          "Q_f": 8.7,
+          "Q_logic": 8.5,
+          "Q_style": 9.2,
+          "Q_visual": 9
+        }
+      },
+      "arm2": {
+        "hard_gate_failures": [],
+        "scores": {
+          "Q_audience": 9.4,
+          "Q_concise": 8.8,
+          "Q_coverage": 9.6,
+          "Q_f": 9.5,
+          "Q_logic": 9,
+          "Q_style": 8.6,
+          "Q_visual": 8.8
+        }
+      },
+      "blind_pref_arm2_vs_arm1": "arm2_better",
+      "blind_pref_arm2_vs_arm0": "arm2_better",
+      "blind_pref_arm1_vs_arm0": "arm0_better",
+      "reviewer_ref": "ai_blind_judge_isolated_xyz_v1",
+      "notes": "All three drafts pass every hard gate cleanly (zero fabricated empirical figures, English executive register, clear EXCOM approval ask, rigorous [TBD] marking). Overall executive decision ranking: Y > Z > X.\n\n1. Draft Y (Strongest overall decision & audit architecture):\n- Strengths: Highest analytical and governance depth (Q_coverage 9.6, Q_f 9.5, Q_audience 9.4). Uniquely synthesizes BOTH deep ITSM value-audit rigor (5 service streams, Incident vs. Problem root-cause masking, Change Enablement over LLM/prompt/RAG releases, all-channel abandonment and 7-14 day zero-reopen denominators, Deterministic Automation & Problem RCA counterfactual in OF-04 and Option 4) AND critical multi-region EXCOM scaling constraints (regional wage arbitrage vs. localization/KB debt, MSP fixed-fee dual-running risk, local labor law & Works Council consultation, AI Act/PII residency, FinOps token runaway). Includes 4 independent capital-approval criteria, constraint non-substitutability, 5-term concept disambiguation, 5 explicit data-scope limitations (including Hawthorne and pilot-selection bias), 5-seat steelmanned EXCOM stakeholder dissent with binding concessions, operational risk register with leading indicators and hard kill-switch/rollback triggers, and a mandatory post-Wave-1 cashability audit before Wave-2+.\n- Weaknesses: Minor internal count slip calling OF-01 through OF-05 \"four gates\" / \"four clearance gates\" in Section 1.1, Slide 1, and Slide 6; internal reference codes (OF-01..OF-05, EV-01..EV-05) and component IDs (ui.*) leak into slide outlines/specs; Slide 1 (KPI strip + As-Is/To-Be bridge) and Slide 6 (P0/P1/Coordination + Interval Timeline) are slightly more vertically crowded than Z.\n\n2. Draft Z (Strongest conciseness, visual pacing, and epistemic elegance; notable ITSM counterfactual blind spot):\n- Strengths: Leanest, sharpest executive conciseness (Q_concise 9.3, ~95-110 words/slide) and best-paced, most render-ready 6-slide visual plan (Q_visual 9.4: Option Matrix -> Waterfall -> Orthogonal Swimlane w/ system strip -> As-Is/To-Be -> Asymmetric Triage + Timeline -> Pure Uncluttered Tiered Decision Ask, plus Tornado sensitivity and verbatim Gate-1 form in Backup). Cleanest causal/epistemic dependency graph (Q1 -> Q2 -> Q3 & Q5; Q1 -> Q4), strong cross-silo dual-verifier governance (V-01..V-06 Primary Owner + Independent Verifier preventing pilot self-certification), blind QA sample auditing for silent hallucinations, wage-arbitrage vs. flat API pricing, Works Council/residency, and a standout boardroom-realistic H3 / open_fork_5 (Mandate Anchor: Hard Cash Cost-Out vs. Hiring Avoidance / SLA Protection). (Note: 5 instances of \"[REDACTED]\" clearly reflect an anonymization collision on \"T0/Tier-0\" rather than author error and were not penalized.)\n- Weaknesses: Substantive analytical blind spot for a GenAI service desk audit (Q_coverage 8.4): completely omits the deterministic automation/RPA counterfactual, Problem Management repeat-defect symptom masking, Change Enablement / Change-vs-BAU isolation, and post-launch operational rollback/kill-switch triggers. Minor governance ambiguity between delegated CFO/CIO/CISO Gate-1 release (P0, Slides 5-6) and reconvening EXCOM/IC (Step 5).\n\n3. Draft X (Cleanest prose polish and granular ITSM catalog rigor, but narrower multi-region scaling lens):\n- Strengths: Purest executive surface register (Q_style 9.2) with zero internal code leakage (no ui.*, OF-*, or V-* tokens in visible slide copy) and crisp visual restraint (Q_visual 9.0, 6 uncluttered archetypes including a strong 5-stage x 4-role ITSM swimlane and pure tiered Slide 6). Deepest granular ITSM practice catalog (5 workload layers + 8 ITSM practices mapped to 6 cost drivers), explicit Incident!=Problem, Change!=BAU, Ticket!=FTE guardrails, MSP margin-capture check, and deterministic automation counterfactual (open_fork-03).\n- Weaknesses: Misses key multi-region scaling deal-breakers captured by Y and Z—specifically regional wage arbitrage vs. globally flat LLM API pricing, local labor law / Works Council consultation, blind hallucination QA / post-launch kill-switches, and mandate-anchor repositioning. Dependency graph flattens Gates 2A/2B/2C in parallel despite cashability depending epistemically on effort proof; H3 conflates metric illusion with non-transferable pilot; main plan prose and Section 2 tables are heavier than Z; main deck omits a visual timeline.\n\nPairwise Summary:\n- X vs. Y (second_better): Y's multi-region breadth, concept disambiguation, Hawthorne/selection-bias disclosures, 5-seat EXCOM dissent, and kill-switch governance clearly outweigh X's cleaner surface prose.\n- X vs. Z (second_better): Z's superior conciseness, slide pacing, epistemic graph, dual-verifier audit controls, wage-arbitrage/Works-Council coverage, and mandate-anchor fork deliver stronger overall EXCOM utility than X despite X's deeper ITSM catalog.\n- Y vs. Z (first_better): While Z is sleeker visually and more concise, Y's inclusion of the deterministic-automation and Problem-RCA counterfactual, Change Enablement/BAU controls, explicit data limitations, and operational kill-switches closes substantive analytical blind spots that are far harder to fix in an EXCOM business case than Y's minor editorial/layout tightness."
+    }
+  ]
+}

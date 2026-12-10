@@ -1,0 +1,82 @@
+{
+  "schema_version": "htr.stage4-blind-permutation-key.v1",
+  "seed_formula": "SHA256(case_id + '|stage4-blind-20261210')[:12]",
+  "provenance": "ai_blind_judge",
+  "permutations": {
+    "S4-ZH-01": {
+      "X": "arm1",
+      "Y": "arm0",
+      "Z": "arm2"
+    },
+    "S4-ZH-02": {
+      "X": "arm1",
+      "Y": "arm0",
+      "Z": "arm2"
+    },
+    "S4-ZH-03": {
+      "X": "arm2",
+      "Y": "arm0",
+      "Z": "arm1"
+    },
+    "S4-ZH-04": {
+      "X": "arm0",
+      "Y": "arm2",
+      "Z": "arm1"
+    },
+    "S4-ZH-05": {
+      "X": "arm1",
+      "Y": "arm2",
+      "Z": "arm0"
+    },
+    "S4-ZH-06": {
+      "X": "arm1",
+      "Y": "arm0",
+      "Z": "arm2"
+    },
+    "S4-ZH-07": {
+      "X": "arm2",
+      "Y": "arm1",
+      "Z": "arm0"
+    },
+    "S4-ZH-08": {
+      "X": "arm1",
+      "Y": "arm0",
+      "Z": "arm2"
+    },
+    "S4-ZH-09": {
+      "X": "arm2",
+      "Y": "arm0",
+      "Z": "arm1"
+    },
+    "S4-ZH-10": {
+      "X": "arm1",
+      "Y": "arm2",
+      "Z": "arm0"
+    },
+    "S4-EN-01": {
+      "X": "arm0",
+      "Y": "arm1",
+      "Z": "arm2"
+    },
+    "S4-EN-02": {
+      "X": "arm2",
+      "Y": "arm1",
+      "Z": "arm0"
+    },
+    "S4-EN-03": {
+      "X": "arm0",
+      "Y": "arm2",
+      "Z": "arm1"
+    },
+    "S4-EN-04": {
+      "X": "arm0",
+      "Y": "arm1",
+      "Z": "arm2"
+    },
+    "S4-EN-05": {
+      "X": "arm1",
+      "Y": "arm2",
+      "Z": "arm0"
+    }
+  }
+}
