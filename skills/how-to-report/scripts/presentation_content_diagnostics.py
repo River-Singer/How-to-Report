@@ -224,6 +224,66 @@ REIP_WHITESPACE_P50 = 0.3958
 REIP_WHITESPACE_P75 = 0.5000
 
 
+def _normalize_hex(color: str) -> str:
+    raw = str(color or "").strip().lstrip("#")
+    if len(raw) == 3 and all(ch in "0123456789abcdefABCDEF" for ch in raw):
+        raw = "".join(ch * 2 for ch in raw)
+    if len(raw) != 6 or not all(ch in "0123456789abcdefABCDEF" for ch in raw):
+        raise ValueError(f"expected #RRGGBB hex color, got {color!r}")
+    return "#" + raw.upper()
+
+
+def wcag_contrast_ratio(fg_hex: str, bg_hex: str) -> float:
+    """Return WCAG 2.1 contrast ratio in [1.0, 21.0] between two hex colors."""
+    from presentation_palette import contrast_ratio
+    return round(float(contrast_ratio(_normalize_hex(fg_hex), _normalize_hex(bg_hex))), 4)
+
+
+def composite_hex_over_bg(fg_hex: str, alpha: float, bg_hex: str) -> str:
+    """Alpha-composite fg_hex at opacity alpha in [0,1] over opaque bg_hex."""
+    a = max(0.0, min(1.0, float(alpha)))
+    f = _normalize_hex(fg_hex)
+    b = _normalize_hex(bg_hex)
+    fr, fg, fb = int(f[1:3], 16), int(f[3:5], 16), int(f[5:7], 16)
+    br, bg, bb = int(b[1:3], 16), int(b[3:5], 16), int(b[5:7], 16)
+    r = round(a * fr + (1.0 - a) * br)
+    g = round(a * fg + (1.0 - a) * bg)
+    bl = round(a * fb + (1.0 - a) * bb)
+    return f"#{r:02X}{g:02X}{bl:02X}"
+
+
+def worst_case_scrim_contrast(text_hex: str, scrim_hex: str, scrim_opacity: float) -> float:
+    """Worst-case WCAG contrast for text over a semi-opaque scrim above arbitrary artwork."""
+    t = _normalize_hex(text_hex)
+    s = _normalize_hex(scrim_hex)
+    over_black = composite_hex_over_bg(s, scrim_opacity, "#000000")
+    over_white = composite_hex_over_bg(s, scrim_opacity, "#FFFFFF")
+    return min(wcag_contrast_ratio(t, over_black), wcag_contrast_ratio(t, over_white))
+
+
+def ensure_safe_scrim_opacity(
+    text_hex: str,
+    scrim_hex: str,
+    requested_opacity: float = 0.88,
+    *,
+    min_contrast: float = 4.5,
+) -> float:
+    """Lift scrim_opacity when needed so worst-case contrast over arbitrary art meets WCAG AA."""
+    op = max(0.0, min(1.0, float(requested_opacity)))
+    if worst_case_scrim_contrast(text_hex, scrim_hex, op) >= min_contrast:
+        return round(op, 3)
+    lo, hi = op, 1.0
+    if worst_case_scrim_contrast(text_hex, scrim_hex, hi) < min_contrast:
+        return 1.0
+    for _ in range(16):
+        mid = 0.5 * (lo + hi)
+        if worst_case_scrim_contrast(text_hex, scrim_hex, mid) >= min_contrast:
+            hi = mid
+        else:
+            lo = mid
+    return round(min(1.0, hi + 0.01), 3)
+
+
 def _jsd_24(obs_bins, ref_bins):
     os_sum = sum(obs_bins)
     if os_sum <= 1e-12:
@@ -692,6 +752,11 @@ def _complexity_profile(page, scene, svg, layout_report, observations, occupancy
     def frames(items):
         for item in items:
             if item.get("opacity") == 0:
+                continue
+            meta = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+            if (item.get("role") == "editorial_backdrop"
+                    or meta.get("backdrop_scrim") is True
+                    or (item.get("role") == "decoration" and str(item.get("id", "")).endswith("--scrim--surface"))):
                 continue
             kind = item["type"]
             scene_kinds[kind] += 1

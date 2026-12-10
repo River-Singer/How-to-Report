@@ -1,4 +1,4 @@
-"""Phase 2.2 Tests: PLE-M06 Template Visual Fields (25/25) & UI Block Negative Space (71/71) Advisory."""
+"""Phase 2.2 Tests: PLE-M06 Template Visual Fields (25/25) & UI Block Negative Space (75/75) Advisory."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -35,9 +35,9 @@ class Phase22VisualFieldAdvisoryTests(unittest.TestCase):
             self.assertIn("placement_blocked", spec)
             self.assertTrue(spec["composition_intent"])
 
-    def test_02_all_71_ui_blocks_declare_visual_intent_and_reserved_negative_space(self):
+    def test_02_all_ui_blocks_declare_visual_intent_and_reserved_negative_space(self):
         bmap = pvf.build_block_visual_intents()
-        self.assertEqual(len(pub.UI_BLOCKS), 71)
+        self.assertEqual(len(pub.UI_BLOCKS), 75)
         self.assertEqual(set(bmap.keys()), set(pub.UI_BLOCKS.keys()))
         for bid, info in bmap.items():
             self.assertTrue(info["visual_intent"], f"{bid} missing visual_intent")

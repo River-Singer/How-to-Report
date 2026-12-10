@@ -105,9 +105,14 @@ def _needs_stretched_height(node):
     """Recognize indefinite leaves through their private margin padding box."""
     if "_margin_for" in node:
         node = node["children"][0]
-    return (node["type"] == "leaf" and node["element"]["type"] not in {"text", "canvas_svg"}
-            and _dimension(node, "y") is None and "aspect_ratio" not in node
-            and node.get("sizing") != "intrinsic")
+    if node["type"] != "leaf" or _dimension(node, "y") is not None or "aspect_ratio" in node or node.get("sizing") == "intrinsic":
+        return False
+    el = node["element"]
+    if el["type"] == "text":
+        return False
+    if el["type"] == "canvas_svg":
+        return el.get("fit") == "cover"
+    return True
 
 
 def _span_dag_min_widths(base_values, columns, cells, requirements, gap):
@@ -315,9 +320,13 @@ def validate_layout_page(page):
                 if "aspect_ratio" in node:
                     _fail(node, path, "intrinsic sizing cannot be combined with aspect_ratio")
             if "aspect_ratio" in node:
-                _number(node["aspect_ratio"], node, path + ".aspect_ratio", positive=True)
-                if element["type"] == "text":
-                    _fail(node, path, "text uses measured height, without aspect_ratio")
+                if node["aspect_ratio"] == "auto":
+                    if element["type"] != "canvas_svg":
+                        _fail(node, path + ".aspect_ratio", 'aspect_ratio="auto" is supported only on canvas_svg leaves')
+                else:
+                    _number(node["aspect_ratio"], node, path + ".aspect_ratio", positive=True)
+                    if element["type"] == "text":
+                        _fail(node, path, "text uses measured height, without aspect_ratio")
             if element["type"] == "text" and "text" in element and "runs" in element:
                 _fail(node, path + ".element", "text and runs are mutually exclusive")
             finite_json(element, node, path + ".element")
@@ -346,7 +355,7 @@ def validate_layout_page(page):
                 _fail(node, path, "unsupported align/justify")
             if "surface" in node:
                 surface = node["surface"]
-                if not isinstance(surface, dict) or set(surface) - {"fill", "stroke", "stroke_width", "shape", "accent"}:
+                if not isinstance(surface, dict) or set(surface) - {"fill", "stroke", "stroke_width", "shape", "accent", "rx", "opacity"}:
                     _fail(node, path + ".surface", "unsupported surface fields")
                 for field in ("fill", "stroke", "shape"):
                     if field in surface and (not isinstance(surface[field], str) or not surface[field]):
@@ -355,6 +364,12 @@ def validate_layout_page(page):
                     _fail(node, path + ".surface.shape", "surface requires an area shape")
                 if "stroke_width" in surface:
                     _number(surface["stroke_width"], node, path + ".surface.stroke_width")
+                if "rx" in surface:
+                    _number(surface["rx"], node, path + ".surface.rx")
+                if "opacity" in surface:
+                    op = _number(surface["opacity"], node, path + ".surface.opacity")
+                    if op > 1.0:
+                        _fail(node, path + ".surface.opacity", "opacity must be between 0 and 1")
                 surfaces.append((identifier + "--surface", node, path))
                 if "accent" in surface:
                     accent = surface["accent"]
@@ -747,8 +762,17 @@ class _Solver:
             else:
                 natural = _dimension(node, "y")
                 if natural is None and "aspect_ratio" in node:
-                    natural = width / node["aspect_ratio"]
-                if natural is None and node["element"]["type"] == "canvas_svg":
+                    ar = node["aspect_ratio"]
+                    if ar == "auto":
+                        from presentation_canvas_svg import inspect_canvas_svg
+                        try:
+                            ratio = inspect_canvas_svg(node["element"], asset_root=self.asset_root)["aspect_ratio"]
+                        except (ValueError, OSError) as exc:
+                            _fail(node, path + ".element", str(exc), code="layout_measurement")
+                        natural = width / ratio
+                    else:
+                        natural = width / ar
+                if natural is None and node["element"]["type"] == "canvas_svg" and node["element"].get("fit") != "cover":
                     from presentation_canvas_svg import inspect_canvas_svg
                     try:
                         ratio = inspect_canvas_svg(node["element"], asset_root=self.asset_root)["aspect_ratio"]

@@ -1,0 +1,920 @@
+"""Editorial SVG Composition Blocks (Phase B — Dual-Track Illustration Layout).
+
+Four mid-level Storybook UI blocks that compose AI-drawn SVG artwork/illustrations
+with engine-measured native PowerPoint typography, leader callouts, and WCAG-verified
+scrim panels:
+  1. ui.editorial_split         — Magazine split: structured argument cards + cover/contain SVG artwork
+  2. ui.annotated_illustration  — Illustration + auto-sorted native PowerPoint callouts + exact vector leader lines
+  3. ui.hero_backdrop           — Full-bleed cover SVG backdrop + WCAG AA translucent scrim + hero typography
+  4. ui.spot_card_grid          — 2–4 column editorial cards with uniform-height bespoke spot SVG illustrations
+
+All four compile strictly to pure `presentation_layout.py` trees (zero bypassed frame hacks).
+"""
+from __future__ import annotations
+
+import copy
+import re
+
+from presentation_canvas_svg import inspect_canvas_svg
+from presentation_content_diagnostics import ensure_safe_scrim_opacity, worst_case_scrim_contrast
+from presentation_ui_diagrams import _tint
+from report_ppt import TemplateInputError
+
+
+def _resolve_hex(color_token, tokens):
+    if isinstance(color_token, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", color_token):
+        return color_token
+    if isinstance(tokens, dict):
+        from presentation_palette import palette_color
+        c = palette_color(tokens, color_token)
+        if c:
+            return c
+        role = tokens.get("color", {}).get("roles", {}).get(color_token, color_token)
+        slot = tokens.get("theme", {}).get("slots", {}).get(role)
+        if isinstance(slot, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", slot):
+            return slot
+    return "#333F48"
+
+
+def _text_leaf(node_id, text_or_runs, *, role="body", style=None, highlight=None, highlight_color="secondary", **extra):
+    el = {"type": "text", "role": role}
+    if isinstance(text_or_runs, list) and text_or_runs and isinstance(text_or_runs[0], dict) and "text" in text_or_runs[0]:
+        el["runs"] = copy.deepcopy(text_or_runs)
+    elif highlight and isinstance(text_or_runs, str) and highlight in text_or_runs:
+        before, sep, after = text_or_runs.partition(highlight)
+        runs = []
+        if before:
+            runs.append({"text": before})
+        runs.append({"text": sep, "color": highlight_color, "weight": 700})
+        if after:
+            runs.append({"text": after})
+        el["runs"] = runs
+    else:
+        el["text"] = copy.deepcopy(text_or_runs)
+    if style:
+        el["style"] = copy.deepcopy(style)
+    return {"id": node_id, "type": "leaf", "element": el, **extra}
+
+
+def _col(node_id, children, *, gap=12, **extra):
+    return {"id": node_id, "type": "column", "gap": gap, "children": children, **extra}
+
+
+def _grid(node_id, children, weights, *, gap=20, column_gap=None, row_gap=None, **extra):
+    node = {
+        "id": node_id,
+        "type": "grid",
+        "columns": [{"fr": float(w)} if not isinstance(w, dict) else copy.deepcopy(w) for w in weights],
+        "children": children,
+        **extra,
+    }
+    if column_gap is not None or row_gap is not None:
+        if column_gap is not None:
+            node["column_gap"] = column_gap
+        if row_gap is not None:
+            node["row_gap"] = row_gap
+    else:
+        node["gap"] = gap
+    return node
+
+
+def _build_svg_element(
+    spec: dict,
+    *,
+    where: str,
+    default_role: str = "illustration",
+    default_fit: str = "contain",
+    default_clip_rx: float = 0.0,
+    default_render_mode: str = "auto",
+    default_alt: str = "illustration",
+) -> dict:
+    has_inline = isinstance(spec.get("svg"), str) and bool(spec["svg"].strip())
+    has_path = isinstance(spec.get("svg_path"), str) and bool(spec["svg_path"].strip())
+    if has_inline == has_path:
+        raise TemplateInputError(f"{where}: provide exactly one of 'svg' (inline SVG) or 'svg_path'")
+    role = str(spec.get("role") or default_role).strip().lower()
+    fit = str(spec.get("fit") or default_fit).strip().lower()
+    render_mode = str(spec.get("render_mode") or default_render_mode).strip().lower()
+    default_fb = (
+        "allow"
+        if (role in {"illustration", "editorial_backdrop", "spot_accent"} or render_mode == "vector_picture" or fit == "cover")
+        else "reject"
+    )
+    el: dict = {
+        "type": "canvas_svg",
+        "role": role,
+        "fit": fit,
+        "align": str(spec.get("align") or "center"),
+        "render_mode": render_mode,
+        "fallback": str(spec.get("fallback", default_fb)),
+        "min_text_pt": float(spec.get("min_text_pt", 9.0)),
+        "strict_shape_bounds": bool(spec.get("strict_shape_bounds", False)),
+        "alt": str(spec.get("alt") or default_alt),
+    }
+    clip_rx = spec.get("clip_rx", default_clip_rx)
+    if clip_rx is not None and float(clip_rx) > 0:
+        el["clip_rx"] = float(clip_rx)
+    if spec.get("opacity") is not None:
+        el["opacity"] = float(spec["opacity"])
+    if has_inline:
+        el["svg"] = spec["svg"]
+    else:
+        el["svg_path"] = spec["svg_path"]
+    return el
+
+
+def _parse_ratio(ratio_spec, default=(52.0, 48.0)):
+    if ratio_spec is None:
+        return default
+    if isinstance(ratio_spec, (list, tuple)) and len(ratio_spec) == 2:
+        a, b = float(ratio_spec[0]), float(ratio_spec[1])
+        if a > 0 and b > 0:
+            return (a, b)
+    if isinstance(ratio_spec, str) and ":" in ratio_spec:
+        parts = ratio_spec.split(":", 1)
+        try:
+            a, b = float(parts[0].strip()), float(parts[1].strip())
+            if a > 0 and b > 0:
+                return (a, b)
+        except ValueError:
+            pass
+    raise TemplateInputError(f"ratio must be 'A:B' (e.g. '55:45') or [A, B], got {ratio_spec!r}")
+
+
+def _tone_accent(tone: str | None, tokens) -> tuple[str, str, str]:
+    """Return (accent_hex, card_fill_hex, border_hex) for focus / risk / success / neutral."""
+    t = str(tone or "neutral").strip().lower()
+    if t in {"focus", "accent", "recommend", "primary"}:
+        acc = _resolve_hex("secondary", tokens)
+        return acc, _tint(acc, 0.93), acc
+    if t in {"risk", "danger", "negative", "warn"}:
+        acc = _resolve_hex("danger", tokens)
+        return acc, _tint(acc, 0.93), acc
+    if t in {"success", "positive"}:
+        acc = _resolve_hex("positive", tokens)
+        return acc, _tint(acc, 0.93), acc
+    return _resolve_hex("primary", tokens), "#FFFFFF", _resolve_hex("border", tokens)
+
+
+# ============================================================================
+# 1. ui.editorial_split
+# ============================================================================
+
+def compile_editorial_split(bid, spec, tokens):
+    """Magazine editorial split: structured narrative cards paired with bespoke SVG artwork."""
+    items = spec.get("items")
+    if not isinstance(items, list) or not 1 <= len(items) <= 5:
+        raise TemplateInputError(f"{bid} (editorial_split): items must be a list of 1..5 entries")
+
+    side = str(spec.get("side") or "right").strip().lower()
+    if side not in {"left", "right"}:
+        raise TemplateInputError(f"{bid} (editorial_split): side must be 'left' or 'right', got {side!r}")
+
+    w_text, w_art = _parse_ratio(spec.get("ratio"), default=(52.0, 48.0))
+    role = str(spec.get("role") or "illustration").strip().lower()
+    default_fit = "contain" if role == "diagram" else "cover"
+    fit = str(spec.get("fit") or default_fit).strip().lower()
+    default_rx = 14.0 if fit == "cover" else 0.0
+
+    svg_el = _build_svg_element(
+        spec,
+        where=f"{bid} (editorial_split)",
+        default_role=role,
+        default_fit=fit,
+        default_clip_rx=default_rx,
+        default_alt=str(spec.get("art_title") or spec.get("heading") or "editorial illustration"),
+    )
+
+    slot_w = float(spec.get("_slot_width") or 1180.0)
+    slot_h = float(spec.get("_slot_height") or 445.0)
+    col_gap = float(spec.get("column_gap", 28.0))
+    usable_w = max(400.0, slot_w - col_gap)
+    art_col_w = usable_w * (w_art / (w_text + w_art))
+
+    # Build narrative column
+    nar_children = []
+    if spec.get("eyebrow"):
+        nar_children.append(_text_leaf(
+            f"{bid}--eyebrow", str(spec["eyebrow"]), role="labelStrong",
+            style={"color": "secondary", "font_size": 12.5, "weight": 700},
+        ))
+
+    compact = len(items) >= 4 or slot_h < 420
+    item_gap = 10 if compact else 14
+    card_pad = [14, 10, 14, 10] if compact else [16, 12, 16, 12]
+    title_sz = 14.5 if compact else 15.5
+    detail_sz = 12.5 if compact else 13.5
+
+    for idx, raw_item in enumerate(items):
+        if isinstance(raw_item, str):
+            raw_item = {"title": raw_item}
+        if not isinstance(raw_item, dict) or not raw_item.get("title"):
+            raise TemplateInputError(f"{bid} (editorial_split): items[{idx}] requires 'title'")
+        tone = raw_item.get("tone")
+        acc_hex, fill_hex, border_hex = _tone_accent(tone, tokens)
+        is_emph = str(tone or "").strip().lower() in {"focus", "accent", "recommend", "risk", "danger", "success"}
+        card_children = []
+
+        # Top row: optional badge/metric alongside title
+        badge = raw_item.get("badge")
+        metric = raw_item.get("metric")
+        if badge and not metric:
+            card_children.append(_text_leaf(
+                f"{bid}--it{idx}-badge", str(badge), role="caption",
+                style={"color": acc_hex if is_emph else "muted", "font_size": 11.5, "weight": 700},
+            ))
+        if metric:
+            title_leaf = _text_leaf(
+                f"{bid}--it{idx}-title", str(raw_item["title"]), role="heading",
+                style={"color": acc_hex if is_emph else "primary", "font_size": title_sz, "weight": 700},
+            )
+            metric_leaf = _text_leaf(
+                f"{bid}--it{idx}-metric", str(metric), role="labelStrong",
+                style={"color": acc_hex, "font_size": title_sz + 0.5, "weight": 700, "align": "right"},
+            )
+            card_children.append(_grid(f"{bid}--it{idx}-hdr", [title_leaf, metric_leaf], [3.2, 1.2], column_gap=10, row_gap=0))
+            if badge:
+                card_children.append(_text_leaf(
+                    f"{bid}--it{idx}-badge", str(badge), role="caption",
+                    style={"color": "muted", "font_size": 11.5, "weight": 600},
+                ))
+        else:
+            card_children.append(_text_leaf(
+                f"{bid}--it{idx}-title", str(raw_item["title"]), role="heading",
+                style={"color": acc_hex if is_emph else "primary", "font_size": title_sz, "weight": 700},
+            ))
+
+        if raw_item.get("detail"):
+            card_children.append(_text_leaf(
+                f"{bid}--it{idx}-detail", str(raw_item["detail"]), role="body",
+                style={"color": "text", "font_size": detail_sz, "line_height": 1.32},
+            ))
+
+        surface: dict = {
+            "fill": fill_hex,
+            "stroke": border_hex,
+            "stroke_width": 1.25 if is_emph else 1.0,
+            "shape": "roundRect",
+            "rx": 10,
+        }
+        if is_emph:
+            surface["accent"] = {"kind": "rail", "color": acc_hex, "thickness": 3.5, "gap": 10}
+        nar_children.append(_col(f"{bid}--it{idx}", card_children, gap=5, padding=card_pad, surface=surface))
+
+    if spec.get("takeaway"):
+        nar_children.append(_col(
+            f"{bid}--takeaway",
+            [_text_leaf(
+                f"{bid}--takeaway-txt", str(spec["takeaway"]), role="body",
+                style={"color": "primary", "font_size": 13.0, "weight": 600, "line_height": 1.3},
+            )],
+            gap=0,
+            padding=[12, 8, 12, 8],
+            surface={
+                "fill": "accentSurface",
+                "stroke": "none",
+                "shape": "roundRect",
+                "rx": 8,
+                "accent": {"kind": "rail", "color": "secondary", "thickness": 3, "gap": 10},
+            },
+        ))
+
+    narrative_col = _col(f"{bid}--narrative", nar_children, gap=item_gap, justify="center")
+
+    # Build artwork column/leaf
+    has_art_chrome = bool(spec.get("art_title") or spec.get("art_caption"))
+    target_art_h = spec.get("height")
+    if target_art_h is None and (has_art_chrome or fit == "contain"):
+        chrome_h = (28.0 if spec.get("art_title") else 0.0) + (24.0 if spec.get("art_caption") else 0.0)
+        avail_h = max(210.0, min(465.0, slot_h - (36.0 if spec.get("heading") else 0.0) - chrome_h - 10.0))
+        if fit == "contain" and "svg" in svg_el:
+            info = inspect_canvas_svg(svg_el)
+            nat_h = art_col_w / float(info["aspect_ratio"])
+            target_art_h = round(min(avail_h, max(200.0, nat_h)), 1)
+        else:
+            target_art_h = round(avail_h, 1)
+
+    art_leaf: dict = {"id": f"{bid}--art", "type": "leaf", "element": svg_el}
+    if target_art_h is not None:
+        art_leaf["height"] = float(target_art_h)
+    elif fit == "cover":
+        # Stretches cleanly to match sibling narrative column height in grid!
+        art_leaf["min_height"] = 240.0
+    else:
+        art_leaf["aspect_ratio"] = "auto"
+
+    if has_art_chrome:
+        art_children = []
+        if spec.get("art_title"):
+            art_children.append(_text_leaf(
+                f"{bid}--art-title", str(spec["art_title"]), role="labelStrong",
+                style={"color": "primary", "font_size": 13.5, "weight": 700},
+            ))
+        art_children.append(art_leaf)
+        if spec.get("art_caption"):
+            art_children.append(_text_leaf(
+                f"{bid}--art-caption", str(spec["art_caption"]), role="caption",
+                style={"color": "muted", "font_size": 11.5, "align": "center"},
+            ))
+        art_node = _col(f"{bid}--art-wrap", art_children, gap=8, justify="center")
+    else:
+        art_node = art_leaf
+
+    if side == "right":
+        split_grid = _grid(f"{bid}--split", [narrative_col, art_node], [w_text, w_art], column_gap=col_gap, row_gap=0)
+    else:
+        split_grid = _grid(f"{bid}--split", [art_node, narrative_col], [w_art, w_text], column_gap=col_gap, row_gap=0)
+
+    if spec.get("heading"):
+        return _col(bid, [_text_leaf(f"{bid}--heading", str(spec["heading"]), role="heading"), split_grid], gap=10)
+    split_grid["id"] = bid
+    return split_grid
+
+
+# ============================================================================
+# 2. ui.annotated_illustration
+# ============================================================================
+
+def compile_annotated_illustration(bid, spec, tokens):
+    """Illustration with auto-sorted native PowerPoint callout cards and exact vector leader lines."""
+    callouts = spec.get("callouts")
+    if not isinstance(callouts, list) or not 1 <= len(callouts) <= 6:
+        raise TemplateInputError(f"{bid} (annotated_illustration): callouts must be a list of 1..6 items")
+
+    fit = str(spec.get("fit") or "contain").strip().lower()
+    if fit not in {"contain", "cover"}:
+        raise TemplateInputError(f"{bid} (annotated_illustration): fit must be 'contain' or 'cover'")
+    role = str(spec.get("role") or "illustration").strip().lower()
+
+    svg_el = _build_svg_element(
+        spec,
+        where=f"{bid} (annotated_illustration)",
+        default_role=role,
+        default_fit=fit,
+        default_clip_rx=float(spec.get("clip_rx", 12.0 if fit == "cover" else 0.0)),
+        default_alt=str(spec.get("heading") or "annotated illustration"),
+    )
+
+    layout_mode = str(spec.get("layout_mode") or "auto").strip().lower()
+    if layout_mode not in {"auto", "both", "right", "left"}:
+        raise TemplateInputError(f"{bid} (annotated_illustration): layout_mode must be auto|both|right|left")
+
+    # Normalize & validate callouts
+    norm = []
+    for idx, c in enumerate(callouts):
+        if not isinstance(c, dict) or not c.get("label"):
+            raise TemplateInputError(f"{bid} (annotated_illustration): callouts[{idx}] requires 'label'")
+        anc = c.get("anchor")
+        if not isinstance(anc, (list, tuple)) or len(anc) != 2:
+            raise TemplateInputError(f"{bid} (annotated_illustration): callouts[{idx}].anchor must be [ax, ay] in [0, 1]")
+        ax, ay = float(anc[0]), float(anc[1])
+        if not (0.0 <= ax <= 1.0 and 0.0 <= ay <= 1.0):
+            raise TemplateInputError(f"{bid} (annotated_illustration): callouts[{idx}].anchor values must be within [0, 1]")
+        c_side = str(c.get("side") or "").strip().lower()
+        if c_side not in {"", "left", "right"}:
+            raise TemplateInputError(f"{bid} (annotated_illustration): callouts[{idx}].side must be 'left' or 'right'")
+        if not c_side:
+            if layout_mode == "right":
+                c_side = "right"
+            elif layout_mode == "left":
+                c_side = "left"
+            elif layout_mode == "both":
+                c_side = "left" if ax < 0.5 else "right"
+            else:
+                # auto: split when >= 4 callouts spanning both halves, else place all cleanly on right
+                c_side = "left" if (len(callouts) >= 4 and ax < 0.45) else "right"
+        norm.append({
+            "idx": idx,
+            "label": str(c["label"]),
+            "detail": str(c.get("detail") or ""),
+            "badge": str(c.get("badge") or ""),
+            "tone": c.get("tone"),
+            "ax": ax,
+            "ay": ay,
+            "side": c_side,
+        })
+
+    left_items = sorted([c for c in norm if c["side"] == "left"], key=lambda r: (r["ay"], r["idx"]))
+    right_items = sorted([c for c in norm if c["side"] == "right"], key=lambda r: (r["ay"], r["idx"]))
+
+    slot_w = float(spec.get("_slot_width") or 1180.0)
+    heading_h = 36.0 if spec.get("heading") else 0.0
+    caption_h = 24.0 if spec.get("caption") else 0.0
+    raw_h = spec.get("height")
+    if raw_h is not None:
+        total_h = float(raw_h)
+    else:
+        avail = float(spec.get("_slot_height") or 452.0) - heading_h - caption_h
+        max_side_n = max(len(left_items), len(right_items), 1)
+        min_needed = max_side_n * 76.0 + max(0, max_side_n - 1) * 12.0
+        total_h = round(max(min_needed, min(445.0, avail - 4.0)), 1)
+
+    row_gap = 12.0
+
+    # Compute exact column widths in px so leader lines align with mathematical precision!
+    if left_items and right_items:
+        left_w = round(slot_w * 0.265, 2)
+        right_w = round(slot_w * 0.265, 2)
+        col_gap = round(slot_w * 0.025, 2)
+        art_w = round(slot_w - left_w - right_w - 2.0 * col_gap, 2)
+        art_x = left_w + col_gap
+        grid_tracks = [left_w, art_w, right_w]
+    elif right_items:
+        col_gap = round(slot_w * 0.032, 2)
+        art_w = round((slot_w - col_gap) * 0.58, 2)
+        right_w = round(slot_w - col_gap - art_w, 2)
+        left_w = 0.0
+        art_x = 0.0
+        grid_tracks = [art_w, right_w]
+    else:
+        col_gap = round(slot_w * 0.032, 2)
+        left_w = round((slot_w - col_gap) * 0.38, 2)
+        art_w = round(slot_w - col_gap - left_w, 2)
+        right_w = 0.0
+        art_x = left_w + col_gap
+        grid_tracks = [left_w, art_w]
+
+    # Resolve exact fitted artwork bounding box inside (art_x, 0, art_w, total_h)
+    art_ar = art_w / max(1.0, total_h)
+    if "svg" in svg_el:
+        try:
+            art_ar = float(inspect_canvas_svg(svg_el)["aspect_ratio"])
+        except Exception:
+            pass
+    if fit == "contain":
+        slot_ar = art_w / max(1.0, total_h)
+        if slot_ar > art_ar:
+            fh = total_h
+            fw = total_h * art_ar
+            fx = art_x + (art_w - fw) * 0.5
+            fy = 0.0
+        else:
+            fw = art_w
+            fh = art_w / max(1e-6, art_ar)
+            fx = art_x
+            fy = (total_h - fh) * 0.5
+    else:
+        fx, fy, fw, fh = art_x, 0.0, art_w, total_h
+
+    def _build_callout_col(col_id: str, items_list: list[dict], side_name: str):
+        n = len(items_list)
+        card_nodes = []
+        row_h = (total_h - row_gap * max(0, n - 1)) / max(1, n)
+        compact_card = row_h < 102.0
+        for pos, item in enumerate(items_list):
+            acc_hex, fill_hex, border_hex = _tone_accent(item["tone"], tokens)
+            is_emph = str(item["tone"] or "").strip().lower() in {"focus", "accent", "recommend", "risk", "danger", "success"}
+            num_badge = item["badge"] or f"{pos + 1:02d}"
+            title_runs = [
+                {"text": f"{num_badge}  ", "color": acc_hex, "weight": 700},
+                {"text": item["label"], "color": acc_hex if is_emph else "primary", "weight": 700},
+            ]
+            inner = [
+                _text_leaf(
+                    f"{col_id}-c{pos}-lbl", title_runs, role="labelStrong",
+                    style={"font_size": 12.5 if compact_card else 13.5, "line_height": 1.25},
+                )
+            ]
+            if item["detail"]:
+                inner.append(_text_leaf(
+                    f"{col_id}-c{pos}-dtl", item["detail"], role="body",
+                    style={"color": "muted", "font_size": 11.2 if compact_card else 12.0, "line_height": 1.28},
+                ))
+            surf: dict = {
+                "fill": fill_hex,
+                "stroke": border_hex,
+                "stroke_width": 1.25 if is_emph else 1.0,
+                "shape": "roundRect",
+                "rx": 8,
+            }
+            if is_emph:
+                surf["accent"] = {"kind": "rail", "color": acc_hex, "thickness": 3, "gap": 8}
+            card_nodes.append(_col(
+                f"{col_id}-c{pos}", inner,
+                gap=3 if compact_card else 4,
+                padding=[11, 7, 11, 7] if compact_card else [13, 9, 13, 9],
+                justify="center",
+                surface=surf,
+            ))
+        return {
+            "id": col_id,
+            "type": "grid",
+            "columns": [{"fr": 1}],
+            "rows": [{"fr": 1}] * n,
+            "row_gap": row_gap,
+            "column_gap": 0,
+            "height": total_h,
+            "children": card_nodes,
+        }
+
+    # Build crisp native vector leader lines + target dots SVG
+    leader_parts = []
+    stub_len = max(12.0, min(22.0, col_gap * 0.62))
+
+    def _emit_leaders(items_list: list[dict], side_name: str):
+        n = len(items_list)
+        if not n:
+            return
+        row_h = (total_h - row_gap * max(0, n - 1)) / n
+        edge_x = left_w if side_name == "left" else (slot_w - right_w)
+        direction = 1.0 if side_name == "left" else -1.0
+        for pos, item in enumerate(items_list):
+            cy = pos * (row_h + row_gap) + row_h * 0.5
+            px = fx + item["ax"] * fw
+            py = fy + item["ay"] * fh
+            acc_hex, _, _ = _tone_accent(item["tone"], tokens)
+            is_emph = str(item["tone"] or "").strip().lower() in {"focus", "accent", "recommend", "risk", "danger", "success"}
+            line_col = acc_hex if is_emph else _resolve_hex("secondary", tokens)
+            elbow_x = edge_x + direction * stub_len
+            # Clean two-segment leader: card edge -> horizontal stub -> straight to target dot
+            pts = f"{edge_x:.1f},{cy:.1f} {elbow_x:.1f},{cy:.1f} {px:.1f},{py:.1f}"
+            # Subtle white casing under line for readability over rich artwork
+            leader_parts.append(
+                f'<polyline points="{pts}" fill="none" stroke="#FFFFFF" stroke-width="3.6" '
+                f'stroke-linecap="round" stroke-linejoin="round" opacity="0.88"/>'
+            )
+            leader_parts.append(
+                f'<polyline points="{pts}" fill="none" stroke="{line_col}" stroke-width="1.8" '
+                f'stroke-linecap="round" stroke-linejoin="round"/>'
+            )
+            # Card-edge anchor dot + artwork target dot with crisp white halo
+            leader_parts.append(f'<circle cx="{edge_x:.1f}" cy="{cy:.1f}" r="3.0" fill="{line_col}"/>')
+            leader_parts.append(
+                f'<circle cx="{px:.1f}" cy="{py:.1f}" r="6.8" fill="#FFFFFF" stroke="{line_col}" stroke-width="2.0"/>'
+            )
+            leader_parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="3.1" fill="{line_col}"/>')
+
+    _emit_leaders(left_items, "left")
+    _emit_leaders(right_items, "right")
+
+    leader_svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {slot_w:g} {total_h:g}" '
+        f'width="{slot_w:g}" height="{total_h:g}">'
+        + "".join(leader_parts)
+        + "</svg>"
+    )
+
+    art_leaf = {
+        "id": f"{bid}--art",
+        "type": "leaf",
+        "height": total_h,
+        "element": svg_el,
+    }
+
+    grid_children = []
+    if left_items:
+        grid_children.append(_build_callout_col(f"{bid}--left", left_items, "left"))
+    grid_children.append(art_leaf)
+    if right_items:
+        grid_children.append(_build_callout_col(f"{bid}--right", right_items, "right"))
+
+    base_grid = {
+        "id": f"{bid}--grid",
+        "type": "grid",
+        "columns": [{"fr": float(w)} for w in grid_tracks],
+        "column_gap": col_gap,
+        "row_gap": 0,
+        "height": total_h,
+        "children": grid_children,
+    }
+
+    leader_leaf = {
+        "id": f"{bid}--leaders",
+        "type": "leaf",
+        "height": total_h,
+        "element": {
+            "type": "canvas_svg",
+            "role": "diagram",
+            "svg": leader_svg,
+            "fallback": "reject",
+            "min_text_pt": 9.0,
+            "alt": "callout leader lines",
+        },
+    }
+
+    stage = {
+        "id": f"{bid}--stage",
+        "type": "overlay",
+        "height": total_h,
+        "paint_order": [f"{bid}--grid", f"{bid}--leaders"],
+        "children": [base_grid, leader_leaf],
+    }
+
+    children = []
+    if spec.get("heading"):
+        children.append(_text_leaf(f"{bid}--heading", str(spec["heading"]), role="heading"))
+    children.append(stage)
+    if spec.get("caption"):
+        children.append(_text_leaf(f"{bid}--caption", str(spec["caption"]), role="caption", style={"color": "muted", "align": "center"}))
+
+    if len(children) == 1:
+        stage["id"] = bid
+        return stage
+    return _col(bid, children, gap=8)
+
+
+# ============================================================================
+# 3. ui.hero_backdrop
+# ============================================================================
+
+def compile_hero_backdrop(bid, spec, tokens):
+    """Full-bleed AI SVG backdrop + WCAG AA verified translucent scrim + native hero typography."""
+    headline = spec.get("headline")
+    if not isinstance(headline, str) or not headline.strip():
+        raise TemplateInputError(f"{bid} (hero_backdrop): requires nonempty 'headline'")
+
+    scrim_side = str(spec.get("scrim_side") or "left").strip().lower()
+    if scrim_side not in {"left", "right", "bottom", "full"}:
+        raise TemplateInputError(f"{bid} (hero_backdrop): scrim_side must be left|right|bottom|full")
+
+    scrim_tone = str(spec.get("scrim_tone") or "light").strip().lower()
+    if scrim_tone not in {"light", "dark"}:
+        raise TemplateInputError(f"{bid} (hero_backdrop): scrim_tone must be 'light' or 'dark'")
+
+    clip_rx = float(spec.get("clip_rx", 16.0))
+    svg_el = _build_svg_element(
+        spec,
+        where=f"{bid} (hero_backdrop)",
+        default_role="editorial_backdrop",
+        default_fit="cover",
+        default_clip_rx=clip_rx,
+        default_render_mode="vector_picture",
+        default_alt=str(spec.get("alt") or headline),
+    )
+
+    if scrim_tone == "dark":
+        scrim_hex = "#0F172A"
+        fg_title = "#FFFFFF"
+        fg_sub = "#E2E8F0"
+        fg_eyebrow = "#38BDF8"
+        border_hex = "#334155"
+        req_opacity = float(spec.get("scrim_opacity", 0.86))
+    else:
+        scrim_hex = "#FFFFFF"
+        fg_title = _resolve_hex("primary", tokens)
+        fg_sub = "#475569"
+        fg_eyebrow = _resolve_hex("secondary", tokens)
+        border_hex = _resolve_hex("border", tokens)
+        req_opacity = float(spec.get("scrim_opacity", 0.90))
+
+    # Guarantee WCAG AA >= 4.5:1 even for secondary subtitle text over arbitrary artwork colors!
+    safe_opacity = ensure_safe_scrim_opacity(fg_sub, scrim_hex, req_opacity, min_contrast=4.5)
+    verified_title_contrast = worst_case_scrim_contrast(fg_title, scrim_hex, safe_opacity)
+    verified_sub_contrast = worst_case_scrim_contrast(fg_sub, scrim_hex, safe_opacity)
+
+    slot_h = float(spec.get("_slot_height") or 450.0)
+    total_h = float(spec.get("height") or max(320.0, min(620.0, slot_h)))
+
+    card_children = []
+    if spec.get("eyebrow"):
+        card_children.append(_text_leaf(
+            f"{bid}--eyebrow", str(spec["eyebrow"]), role="labelStrong",
+            style={"color": fg_eyebrow, "font_size": 13.0, "weight": 700},
+        ))
+    card_children.append(_text_leaf(
+        f"{bid}--headline", headline.strip(), role="title",
+        style={"color": fg_title, "font_size": float(spec.get("headline_size", 30.0 if scrim_side != "bottom" else 24.0)), "weight": 700, "line_height": 1.18},
+    ))
+    if spec.get("subtitle"):
+        card_children.append(_text_leaf(
+            f"{bid}--subtitle", str(spec["subtitle"]), role="body",
+            style={"color": fg_sub, "font_size": 15.0 if scrim_side != "bottom" else 13.5, "line_height": 1.35},
+        ))
+
+    metrics = spec.get("metrics")
+    if isinstance(metrics, list) and metrics:
+        if len(metrics) > 3:
+            raise TemplateInputError(f"{bid} (hero_backdrop): metrics supports at most 3 items")
+        m_nodes = []
+        for idx, m in enumerate(metrics):
+            if not isinstance(m, dict) or not m.get("value"):
+                raise TemplateInputError(f"{bid} (hero_backdrop): metrics[{idx}] requires 'value'")
+            m_inner = [
+                _text_leaf(
+                    f"{bid}--m{idx}-val", str(m["value"]), role="heading",
+                    style={"color": fg_eyebrow if idx == 0 else fg_title, "font_size": 20.0, "weight": 700},
+                )
+            ]
+            if m.get("label"):
+                m_inner.append(_text_leaf(
+                    f"{bid}--m{idx}-lbl", str(m["label"]), role="caption",
+                    style={"color": fg_sub, "font_size": 11.5},
+                ))
+            m_nodes.append(_col(f"{bid}--m{idx}", m_inner, gap=2))
+        card_children.append(_grid(f"{bid}--metrics", m_nodes, [1] * len(m_nodes), column_gap=14, row_gap=0))
+
+    if spec.get("takeaway"):
+        card_children.append(_text_leaf(
+            f"{bid}--takeaway", str(spec["takeaway"]), role="body",
+            style={"color": fg_eyebrow, "font_size": 13.5, "weight": 600, "line_height": 1.3},
+        ))
+
+    scrim_surface = {
+        "fill": scrim_hex,
+        "stroke": border_hex,
+        "stroke_width": 1.0,
+        "shape": "roundRect",
+        "rx": 14,
+        "opacity": safe_opacity,
+    }
+    scrim_card = _col(
+        f"{bid}--scrim", card_children,
+        gap=12 if scrim_side != "bottom" else 8,
+        padding=[28, 24, 28, 24] if scrim_side != "bottom" else [24, 16, 24, 16],
+        justify="center",
+        surface=scrim_surface,
+        metadata={
+            "backdrop_scrim": True,
+            "scrim_tone": scrim_tone,
+            "effective_scrim_opacity": safe_opacity,
+            "wcag_title_contrast": verified_title_contrast,
+            "wcag_sub_contrast": verified_sub_contrast,
+        },
+    )
+
+    spacer = {
+        "id": f"{bid}--open-window",
+        "type": "leaf",
+        "height": 20,
+        "element": {"type": "shape", "shape": "rect", "fill": "none", "stroke": "none", "opacity": 0},
+    }
+
+    scrim_ratio = float(spec.get("scrim_ratio", 0.54))
+    scrim_ratio = max(0.32, min(0.85, scrim_ratio))
+    open_ratio = round(1.0 - scrim_ratio, 4)
+
+    if scrim_side == "left":
+        fg_box = _col(
+            f"{bid}--fg",
+            [_grid(f"{bid}--fg-grid", [scrim_card, spacer], [scrim_ratio, open_ratio], column_gap=16, row_gap=0)],
+            gap=0, padding=[28, 28, 28, 28], justify="center", height=total_h,
+        )
+    elif scrim_side == "right":
+        fg_box = _col(
+            f"{bid}--fg",
+            [_grid(f"{bid}--fg-grid", [spacer, scrim_card], [open_ratio, scrim_ratio], column_gap=16, row_gap=0)],
+            gap=0, padding=[28, 28, 28, 28], justify="center", height=total_h,
+        )
+    elif scrim_side == "bottom":
+        fg_box = _col(
+            f"{bid}--fg",
+            [scrim_card],
+            gap=0, padding=[28, 24, 28, 24], justify="end", height=total_h,
+        )
+    else:
+        fg_box = _col(
+            f"{bid}--fg",
+            [scrim_card],
+            gap=0, padding=[36, 32, 36, 32], justify="center", height=total_h,
+        )
+
+    backdrop_leaf = {
+        "id": f"{bid}--backdrop",
+        "type": "leaf",
+        "height": total_h,
+        "element": svg_el,
+        "metadata": {"editorial_backdrop": True},
+    }
+
+    return {
+        "id": bid,
+        "type": "overlay",
+        "height": total_h,
+        "paint_order": [f"{bid}--backdrop", f"{bid}--fg"],
+        "children": [backdrop_leaf, fg_box],
+        "metadata": {
+            "editorial_block": "ui.hero_backdrop",
+            "effective_scrim_opacity": safe_opacity,
+            "wcag_title_contrast": verified_title_contrast,
+            "wcag_sub_contrast": verified_sub_contrast,
+        },
+    }
+
+
+# ============================================================================
+# 4. ui.spot_card_grid
+# ============================================================================
+
+def compile_spot_card_grid(bid, spec, tokens):
+    """2–4 column editorial cards pairing uniform-height bespoke spot SVG illustrations with native copy."""
+    cards = spec.get("cards")
+    if not isinstance(cards, list) or not 2 <= len(cards) <= 4:
+        raise TemplateInputError(f"{bid} (spot_card_grid): cards must be a list of 2..4 items")
+
+    art_position = str(spec.get("art_position") or "top").strip().lower()
+    if art_position not in {"top", "left"}:
+        raise TemplateInputError(f"{bid} (spot_card_grid): art_position must be 'top' or 'left'")
+
+    cols = int(spec.get("columns") or (len(cards) if art_position == "top" else min(2, len(cards))))
+    if not 1 <= cols <= 4:
+        raise TemplateInputError(f"{bid} (spot_card_grid): columns must be 1..4")
+
+    slot_h = float(spec.get("_slot_height") or 460.0)
+    default_art_h = 136.0 if art_position == "top" else 92.0
+    if slot_h < 360 and art_position == "top":
+        default_art_h = 104.0
+    art_h = float(spec.get("art_height", default_art_h))
+
+    card_nodes = []
+    for idx, card in enumerate(cards):
+        if not isinstance(card, dict) or not card.get("title"):
+            raise TemplateInputError(f"{bid} (spot_card_grid): cards[{idx}] requires 'title'")
+
+        tone = card.get("tone")
+        acc_hex, fill_hex, border_hex = _tone_accent(tone, tokens)
+        is_emph = str(tone or "").strip().lower() in {"focus", "accent", "recommend", "risk", "danger", "success"}
+
+        art_spec = {
+            "svg": card.get("svg"),
+            "svg_path": card.get("svg_path"),
+            "role": card.get("role") or "spot_accent",
+            "fit": card.get("fit") or "contain",
+            "align": card.get("align") or "center",
+            "render_mode": card.get("render_mode") or "auto",
+            "clip_rx": card.get("clip_rx", 10.0),
+            "alt": card.get("alt") or card["title"],
+        }
+        svg_el = _build_svg_element(
+            art_spec,
+            where=f"{bid} (spot_card_grid).cards[{idx}]",
+            default_role="spot_accent",
+            default_fit="contain",
+            default_clip_rx=10.0,
+            default_alt=str(card["title"]),
+        )
+
+        # Text block inside card
+        txt_children = []
+        if card.get("badge") or card.get("metric"):
+            meta_parts = []
+            if card.get("badge"):
+                meta_parts.append({"text": str(card["badge"]), "color": acc_hex if is_emph else "muted", "weight": 700})
+            if card.get("badge") and card.get("metric"):
+                meta_parts.append({"text": "  ·  ", "color": "muted", "weight": 400})
+            if card.get("metric"):
+                meta_parts.append({"text": str(card["metric"]), "color": acc_hex, "weight": 700})
+            txt_children.append(_text_leaf(
+                f"{bid}--c{idx}-meta", meta_parts, role="caption",
+                style={"font_size": 11.5},
+            ))
+        txt_children.append(_text_leaf(
+            f"{bid}--c{idx}-title", str(card["title"]), role="heading",
+            style={"color": acc_hex if is_emph else "primary", "font_size": 15.0 if cols <= 3 else 13.8, "weight": 700, "line_height": 1.24},
+        ))
+        if card.get("detail"):
+            txt_children.append(_text_leaf(
+                f"{bid}--c{idx}-detail", str(card["detail"]), role="body",
+                style={"color": "text", "font_size": 12.5 if cols <= 3 else 11.8, "line_height": 1.34},
+            ))
+
+        art_well_fill = _tint(acc_hex, 0.94) if is_emph else "#F8FAFC"
+        if art_position == "top":
+            art_leaf = {"id": f"{bid}--c{idx}-art", "type": "leaf", "height": art_h, "element": svg_el}
+            art_well = _col(
+                f"{bid}--c{idx}-well", [art_leaf],
+                gap=0, padding=[10, 10, 10, 10],
+                surface={"fill": art_well_fill, "stroke": "none", "shape": "roundRect", "rx": 10},
+            )
+            card_inner = [art_well, _col(f"{bid}--c{idx}-txt", txt_children, gap=6)]
+            card_gap = 12
+        else:
+            art_leaf = {"id": f"{bid}--c{idx}-art", "type": "leaf", "width": art_h, "height": art_h, "element": svg_el}
+            art_well = _col(
+                f"{bid}--c{idx}-well", [art_leaf],
+                gap=0, padding=[8, 8, 8, 8],
+                surface={"fill": art_well_fill, "stroke": "none", "shape": "roundRect", "rx": 10},
+                align="center", justify="center",
+            )
+            card_inner = [_grid(f"{bid}--c{idx}-row", [art_well, _col(f"{bid}--c{idx}-txt", txt_children, gap=5, justify="center")], [art_h + 16.0, {"fr": 1}], column_gap=14, row_gap=0)]
+            card_gap = 0
+
+        card_surface: dict = {
+            "fill": fill_hex,
+            "stroke": border_hex,
+            "stroke_width": 1.3 if is_emph else 1.0,
+            "shape": "roundRect",
+            "rx": 12,
+        }
+        if is_emph:
+            card_surface["accent"] = {"kind": "rule", "color": acc_hex, "thickness": 3.5, "gap": 8}
+
+        card_nodes.append(_col(
+            f"{bid}--c{idx}", card_inner,
+            gap=card_gap,
+            padding=[14, 14, 14, 14],
+            surface=card_surface,
+        ))
+
+    grid_node = _grid(f"{bid}--grid", card_nodes, [1] * cols, column_gap=18, row_gap=16)
+    if spec.get("heading"):
+        return _col(bid, [_text_leaf(f"{bid}--heading", str(spec["heading"]), role="heading"), grid_node], gap=10)
+    grid_node["id"] = bid
+    return grid_node
+
+
+EDITORIAL_SVG_COMPILERS = {
+    "editorial_split": compile_editorial_split,
+    "annotated_illustration": compile_annotated_illustration,
+    "hero_backdrop": compile_hero_backdrop,
+    "spot_card_grid": compile_spot_card_grid,
+}

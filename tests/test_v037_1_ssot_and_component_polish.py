@@ -50,13 +50,13 @@ class V0371SSOTAndComponentPolishTests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         disc = json.loads(proc.stdout)
-        self.assertEqual(disc["ui_blocks_count"], 71)
+        self.assertEqual(disc["ui_blocks_count"], 75)
         self.assertEqual(disc["active_templates_count"], 25)
         self.assertEqual(disc["prototype_templates_count"], 19)
         self.assertEqual(disc["executive_templates_count"], 6)
         self.assertEqual(disc["ft_charts_count"], 68)
         self.assertEqual(disc["style_skins_count"], 24)
-        self.assertEqual(disc["total_registered_assets"], 164)
+        self.assertEqual(disc["total_registered_assets"], 168)
 
         proc_tpl = subprocess.run(
             [sys.executable, "-X", "utf8", str(HTR_SCRIPTS / "report_engine.py"), "discover", "--templates"],

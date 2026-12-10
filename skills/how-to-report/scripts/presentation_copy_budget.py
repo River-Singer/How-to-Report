@@ -43,6 +43,9 @@ SKIP_KEYS = frozenset({
     "table_style", "card_style", "flow_style", "chart_style", "style_variant", "design",
     "highlight_categories", "lane", "polarity", "loop_type", "deck_skin_lock",
     "preserved_terms", "confidentiality_level",
+    "fit", "render_mode", "clip_rx", "ratio", "scrim_side", "scrim_tone",
+    "scrim_opacity", "scrim_ratio", "art_position", "art_height", "layout_mode",
+    "anchor", "opacity", "columns", "headline_size",
 })
 PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "justify",
                             "design_brief", "background", "page_role", "section", "verbatim_artifact",
@@ -65,6 +68,8 @@ VISUAL_TOPOLOGY_BLOCKS = frozenset({
     "service_blueprint", "vsm_flow", "kanban_board", "option_cards", "pros_cons_balance",
     "organic_split_focus", "milestone_wave", "issue_tree", "bpmn_gateway_flow",
     "causal_loop", "executive_dashboard", "governance_escalation", "data_lineage_flow",
+    # v0.37.3 editorial SVG illustration composition blocks
+    "editorial_split", "annotated_illustration", "hero_backdrop", "spot_card_grid",
 })
 VERBATIM_ARTIFACT_BLOCKS = frozenset({"form_template"})
 NON_CONTENT_INTENTS = frozenset({"cover", "toc", "chapter", "section", "ending", "closing", "divider", "demo"})

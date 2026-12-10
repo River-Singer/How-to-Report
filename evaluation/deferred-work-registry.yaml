@@ -1,18 +1,18 @@
 # HTR Deferred & Staged Work Registry (Single Source of Truth)
 # Schema: htr.deferred-work-registry.v1
-# Base Commit: b3efa5e (v0.37.1 SSOT + Component Polish; SSOT Assets: 71 ui_blocks / 25 page_templates / 68 ft_charts = 164; 24 skins)
+# Base Commit: v0.37.3 SVG Dual-Track Illustration & Editorial Layout (SSOT Assets: 75 ui_blocks / 25 page_templates / 68 ft_charts = 168; 24 skins)
 # Maturity States: RESEARCH | EXPERIMENTAL | PRODUCTION
 # Tracks: A_cognitive | B_engine | C_data_eval
 
-registry_version: "1.1"
-base_version: "v0.37.1"
-base_commit: "b3efa5e"
+registry_version: "1.2"
+base_version: "v0.37.3"
+base_commit: "e739723"
 ssot_asset_counts:
-  ui_block: 71
+  ui_block: 75
   page_template: 25
   ft_chart: 68
   style_skins: 24
-  total_registered: 164
+  total_registered: 168
 
 items:
   - id: "vcb-benchmark-curation"

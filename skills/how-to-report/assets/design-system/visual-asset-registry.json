@@ -9,7 +9,7 @@
     "3": "explicit task justification and readability review required; not blanket ban"
   },
   "counts": {
-    "ui_block": 71,
+    "ui_block": 75,
     "page_template": 25,
     "ft_chart": 68
   },
@@ -4090,6 +4090,110 @@
         0.8,
         0.87,
         0.06
+      ]
+    },
+    {
+      "id": "ui.editorial_split",
+      "asset_type": "ui_block",
+      "relations": [
+        "editorial-illustration",
+        "concept-visual",
+        "split-narrative"
+      ],
+      "task": "illustrate_concept_with_arguments",
+      "tier": 1,
+      "when": "抽象产品机制、业务场景或空间隐喻需以概念插画配 1-5 条结构化论点",
+      "avoid": "严禁替代量化数据图表（用 ft_chart）或精细核对表/审批单",
+      "alternatives": [
+        "annotated_illustration",
+        "custom_svg"
+      ],
+      "change": "v0.37.3 双流无损 SVG 原画与杂志级图文编排积木",
+      "family": "editorial_visual",
+      "capability_phi": [
+        0.92,
+        0.94,
+        0.72,
+        0.88,
+        0.08
+      ]
+    },
+    {
+      "id": "ui.annotated_illustration",
+      "asset_type": "ui_block",
+      "relations": [
+        "annotated-illustration",
+        "cutaway-diagram",
+        "callout-leaders"
+      ],
+      "task": "annotate_visual_mechanism",
+      "tier": 1,
+      "when": "复杂设备/物理剖面/概念原画需由引擎纵排原生 PowerPoint 批注卡与零交叉引线拆解 2-6 个机制点",
+      "avoid": "勿把长段中文塞进 SVG 内部；标准流程图直接用参数化积木",
+      "alternatives": [
+        "editorial_split",
+        "annotated_figure"
+      ],
+      "change": "v0.37.3 双流无损 SVG 原画与杂志级图文编排积木",
+      "family": "editorial_visual",
+      "capability_phi": [
+        0.95,
+        0.93,
+        0.82,
+        0.86,
+        0.06
+      ]
+    },
+    {
+      "id": "ui.hero_backdrop",
+      "asset_type": "ui_block",
+      "relations": [
+        "hero-backdrop",
+        "cover-artwork",
+        "chapter-vision"
+      ],
+      "task": "anchor_hero_or_vision_slide",
+      "tier": 2,
+      "when": "封面、章节过渡或战略愿景页用满幅无损 SVG 氛围原画配 WCAG 高对比半透明遮罩承载大标题",
+      "avoid": "企业 Theme Pack 已锁定封面/母版装饰时勿覆盖冲突；常规分析页禁用满幅背景图",
+      "alternatives": [
+        "template_design",
+        "editorial_split"
+      ],
+      "change": "v0.37.3 双流无损 SVG 原画与杂志级图文编排积木",
+      "family": "editorial_visual",
+      "capability_phi": [
+        0.89,
+        0.92,
+        0.65,
+        0.9,
+        0.12
+      ]
+    },
+    {
+      "id": "ui.spot_card_grid",
+      "asset_type": "ui_block",
+      "relations": [
+        "spot-illustrations",
+        "concept-cards",
+        "editorial-grid"
+      ],
+      "task": "illustrate_parallel_pillars",
+      "tier": 1,
+      "when": "2-4 项并列核心支柱/场景价值配风格统一的高质感微插画，取代单调纯文字多列卡",
+      "avoid": "存在先后顺序用 step_sequence；量化方案对比用 option_cards 或 ft_chart",
+      "alternatives": [
+        "editorial_split",
+        "option_cards"
+      ],
+      "change": "v0.37.3 双流无损 SVG 原画与杂志级图文编排积木",
+      "family": "editorial_visual",
+      "capability_phi": [
+        0.9,
+        0.92,
+        0.74,
+        0.89,
+        0.09
       ]
     }
   ]

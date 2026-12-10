@@ -1,11 +1,11 @@
-"""PLE-M06 Template Visual Fields (25/25) & UI Block Negative-Space Declarations (71/71).
+"""PLE-M06 Template Visual Fields (25/25) & UI Block Negative-Space Declarations (75/75).
 
 Strictly ADVISORY-ONLY diagnostics (per architecture review §4.4):
 - Never acts as a hard quality gate before 30-50 real slides of human false-positive review.
 - Explicitly distinguishes intentional strategic whitespace (`reserved_negative_space`)
   from accidental crowding or blocked-zone intrusion (`placement_blocked`).
 - Pure Python stdlib, deterministic, 100% SSOT-aligned with all 25 page templates
-  and all 71 active UI blocks.
+  and all 75 active UI blocks.
 """
 from __future__ import annotations
 
@@ -396,11 +396,35 @@ _BLOCK_OVERRIDES: dict[str, dict[str, Any]] = {
         "reserved_negative_space": ((0.02, 0.88, 0.96, 0.10),),
         "allows_strategic_whitespace": True,
     },
+    "editorial_split": {
+        "visual_intent": "editorial_narrative_paired_with_bespoke_svg_illustration",
+        "target_whitespace_range": (0.24, 0.52),
+        "reserved_negative_space": ((0.47, 0.14, 0.06, 0.76),),
+        "allows_strategic_whitespace": True,
+    },
+    "annotated_illustration": {
+        "visual_intent": "clean_center_illustration_with_leader_callout_margins",
+        "target_whitespace_range": (0.26, 0.56),
+        "reserved_negative_space": ((0.25, 0.10, 0.06, 0.80), (0.69, 0.10, 0.06, 0.80)),
+        "allows_strategic_whitespace": True,
+    },
+    "hero_backdrop": {
+        "visual_intent": "full_bleed_atmospheric_svg_backdrop_with_wcag_scrim",
+        "target_whitespace_range": (0.15, 0.55),
+        "reserved_negative_space": ((0.54, 0.10, 0.42, 0.80),),
+        "allows_strategic_whitespace": True,
+    },
+    "spot_card_grid": {
+        "visual_intent": "uniform_editorial_cards_with_cohesive_spot_illustrations",
+        "target_whitespace_range": (0.26, 0.54),
+        "reserved_negative_space": ((0.02, 0.88, 0.96, 0.10),),
+        "allows_strategic_whitespace": True,
+    },
 }
 
 
 def build_block_visual_intents() -> dict[str, dict[str, Any]]:
-    """Return complete visual_intent + reserved_negative_space map for all 71 active UI blocks."""
+    """Return complete visual_intent + reserved_negative_space map for all 75 active UI blocks."""
     import presentation_ui_blocks as pub
 
     out: dict[str, dict[str, Any]] = {}

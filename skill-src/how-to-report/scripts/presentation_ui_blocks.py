@@ -1,8 +1,8 @@
 """Curated mid-level Storybook UI blocks DSL lowered to presentation_layout.py trees.
 
-71 active curated blocks (incl. 55 parameterized diagrams + 68 FT charts + 25 page templates + 24 orthogonal skins)
+75 active curated blocks (incl. 55 parameterized diagrams + 4 editorial SVG blocks + 68 FT charts + 25 page templates + 24 orthogonal skins)
 across 7 groups + `split` (horizontal) & `stack` (vertical) composites:
-- Single Source of Truth: assets/design-system/visual-asset-registry.json (164 registered assets total).
+- Single Source of Truth: assets/design-system/visual-asset-registry.json (168 registered assets total).
 - Every block compiles deterministically to pure geometry-free presentation_layout.py
   nodes, preserving full text measurement, automatic reflow, live fact references, and
   active Theme Pack / palette color inheritance while cutting typical single-slide JSON
@@ -40,9 +40,9 @@ CONTACT_SHEETS = {
     },
     "architecture": {
         "id": "sheet-04-architecture-review",
-        "title": "04 · 系统架构、能力地图、实体拓扑、辐射、组织、导图与手画 SVG（9 项）",
+        "title": "04 · 系统架构、能力地图、实体拓扑、辐射、组织、导图与手画/编排 SVG（13 项）",
         "path": "assets/design-system/contact-sheets/04-architecture-review-blocks.png",
-        "blocks": ["architecture_frame", "business_capability_map", "entity_topology", "hub_spoke", "input_platform_output", "annotated_figure", "org_chart", "mind_map", "custom_svg"],
+        "blocks": ["architecture_frame", "business_capability_map", "entity_topology", "hub_spoke", "input_platform_output", "annotated_figure", "org_chart", "mind_map", "custom_svg", "editorial_split", "annotated_illustration", "hero_backdrop", "spot_card_grid"],
     },
     "diagram": {
         "id": "sheet-05-argument-diagrams",
@@ -1078,6 +1078,13 @@ def _b_template_design(bid, spec, tokens):
     return subtree
 
 
+def _editorial_svg_block(name):
+    def _compile(bid, spec, tokens):
+        from presentation_ui_svg_editorial import EDITORIAL_SVG_COMPILERS
+        return EDITORIAL_SVG_COMPILERS[name](bid, spec, tokens)
+    return _compile
+
+
 # ============================================================================
 # Registry & Discovery Catalog
 # ============================================================================
@@ -1197,10 +1204,10 @@ UI_BLOCKS = {
         "example": {"id": "afig", "block": "annotated_figure", "heading": "核心流程与瓶颈定位", "figure": {"type": "canvas_svg", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 480 220'><rect x='16' y='60' width='120' height='80' rx='10' fill='#333F48'/><icon name='clock' cx='76' cy='82' size='18' color='#FFFFFF'/><text x='76' y='112' font-size='16' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>夜班处置</text><path d='M 144 100 H 192 M 184 93 L 192 100 L 184 107' fill='none' stroke='#A6BBC8' stroke-width='3'/><rect x='200' y='60' width='120' height='80' rx='10' fill='#CB333B'/><icon name='warning' cx='260' cy='82' size='18' color='#FFFFFF'/><text x='260' y='112' font-size='16' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>记录断层</text><path d='M 328 100 H 376 M 368 93 L 376 100 L 368 107' fill='none' stroke='#A6BBC8' stroke-width='3'/><rect x='384' y='60' width='80' height='80' rx='10' fill='#0077C8'/><icon name='sync' cx='424' cy='82' size='18' color='#FFFFFF'/><text x='424' y='112' font-size='16' font-weight='700' fill='#FFFFFF' text-anchor='middle' dominant-baseline='middle'>重录</text></svg>"}, "annotations_heading": "关键洞察", "annotations": [{"label": "断点", "text": "夜班临时恢复下班前补录，白班接手不可见"}, {"label": "动作", "text": "先零成本打通跨班记录，再核真实复发"}]},
     },
     "custom_svg": {
-        "group": "architecture", "label": "手画原生可编辑 SVG（支持 <icon/> 矢量图标宏）",
-        "purpose": "物理设备拓扑、空间隐喻或定制混合图示直写原生可编辑 SVG，内嵌 <icon/> 矢量宏",
-        "relations": ["custom-diagram", "spatial-metaphor", "physical-schematic", "architecture", "diagram"],
-        "required": [], "optional": ["svg", "svg_path", "heading", "caption", "aspect_ratio", "height", "min_text_pt", "fallback", "strict_shape_bounds", "alt"],
+        "group": "architecture", "label": "手画原生可编辑 SVG / 双流无损插画（支持渐变与 <icon/> 宏）",
+        "purpose": "物理设备拓扑、空间隐喻、概念原画或定制混合图示直写 SVG：diagram 轨转 PowerPoint 原生可编辑形状组（含原生渐变），illustration 轨走双流 svgBlip 无损矢量",
+        "relations": ["custom-diagram", "spatial-metaphor", "physical-schematic", "illustration", "architecture", "diagram"],
+        "required": [], "optional": ["svg", "svg_path", "role", "fit", "align", "render_mode", "clip_rx", "opacity", "heading", "caption", "aspect_ratio", "height", "min_text_pt", "fallback", "strict_shape_bounds", "alt"],
         "compiler": _b_custom_svg,
         "example": {"id": "csvg", "block": "custom_svg", "heading": "旧 PLC 物理旁路网关验证拓扑（不中断主产线）", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 250'><rect x='20' y='52' width='220' height='126' rx='8' fill='#F4F6F8' stroke='#333F48' stroke-width='1.5'/><icon name='router' cx='130' cy='86' size='24' color='#333F48' badge-fill='#FFFFFF' badge-pad='6'/><text x='130' y='132' font-size='16' font-weight='700' fill='#333F48' text-anchor='middle'>旧产线 PLC 集群</text><text x='130' y='156' font-size='13' fill='#5A6772' text-anchor='middle'>2 台协议封闭 · 严禁停机</text><line x1='240' y1='115' x2='364' y2='115' stroke='#0077C8' stroke-width='2.5'/><polygon points='372,115 362,109 362,121' fill='#0077C8'/><text x='306' y='100' font-size='13' font-weight='700' fill='#0077C8' text-anchor='middle'>只读串口镜像</text><rect x='374' y='34' width='230' height='162' rx='8' fill='#EBF5FC' stroke='#0077C8' stroke-width='2'/><icon name='shield' cx='489' cy='74' size='26' color='#0077C8' badge-fill='#FFFFFF' badge-pad='7'/><text x='489' y='124' font-size='16' font-weight='700' fill='#0077C8' text-anchor='middle'>旁路验证网关（25 万）</text><text x='489' y='150' font-size='13' fill='#333F48' text-anchor='middle'>单向解析 · 零反控风险</text><text x='489' y='174' font-size='13' font-weight='700' fill='#0077C8' text-anchor='middle'>10 日内完成 40 点位采验</text><line x1='604' y1='115' x2='718' y2='115' stroke='#333F48' stroke-width='2.5'/><polygon points='726,115 716,109 716,121' fill='#333F48'/><rect x='728' y='52' width='212' height='126' rx='8' fill='#333F48'/><icon name='server' cx='834' cy='86' size='24' color='#FFFFFF'/><text x='834' y='132' font-size='16' font-weight='700' fill='#FFFFFF' text-anchor='middle'>集团数据中台</text><text x='834' y='156' font-size='13' fill='#D5E0E8' text-anchor='middle'>过关后放行 120 万整线</text></svg>", "caption": "注：采用 htr-svg-editable-0.2 原生矢量形状组与 <icon/> 宏，导出 PPTX 后每个框线、文字与图标均可独立编辑。"},
     },
@@ -1652,6 +1659,38 @@ UI_BLOCKS = {
         "compiler": _diagram_block("data_lineage_flow"),
         "example": {"id": "dlin", "block": "data_lineage_flow", "layers": [{"title": "上游源系统", "nodes": [{"id": "s1", "label": "飞书用量日志", "sub": "日度明细"}, {"id": "s2", "label": "HR 组织架构", "sub": "R1/R2 关系"}, {"id": "s3", "label": "财务预算台账", "sub": "企业池总额"}]}, {"title": "治理与计算中枢", "tone": "accent", "nodes": [{"id": "m1", "label": "配额监控与预警引擎", "sub": "80% 阈值触发", "highlight": True}, {"id": "m2", "label": "飞书审批流中枢", "sub": "A/B/C/D 分流"}]}, {"title": "下游消费与执行", "nodes": [{"id": "d1", "label": "资产管理后台", "sub": "自动下发限额"}, {"id": "d2", "label": "季末复核看板", "sub": "闲置回收"}]}], "links": [{"from": "s1", "to": "m1", "style": "focus"}, {"from": "s2", "to": "m2"}, {"from": "s3", "to": "m1"}, {"from": "m1", "to": "d1", "style": "focus"}, {"from": "m2", "to": "d1"}, {"from": "m1", "to": "d2"}]},
     },
+    "editorial_split": {
+        "group": "architecture", "label": "杂志级图文分栏插画页（结构化论点卡 + 双流无损 SVG 原画）",
+        "purpose": "以非对称双栏将 1–5 条结构化业务论点与一幅 AI 手画概念插画/机制图并置，支持圆角满幅裁切（cover）与比例适配（contain）",
+        "relations": ["editorial-illustration", "concept-visual", "split-narrative", "architecture"],
+        "required": ["items"], "optional": ["svg", "svg_path", "side", "ratio", "role", "fit", "align", "render_mode", "clip_rx", "opacity", "eyebrow", "takeaway", "art_title", "art_caption", "heading", "height", "column_gap", "alt"],
+        "compiler": _editorial_svg_block("editorial_split"),
+        "example": {"id": "esplit", "block": "editorial_split", "side": "right", "ratio": "52:48", "eyebrow": "架构升级主线", "items": [{"badge": "01", "title": "矢量原生与无损双轨并行", "detail": "结构框图导原生可编辑形状组，高阶原画走 svgBlip 无损内嵌", "tone": "focus"}, {"badge": "02", "title": "版面几何全由引擎自动测算", "detail": "图文分栏、留白比例与防溢出严格受 layout 约束"}], "takeaway": "让 AI 专注高价值视觉隐喻，引擎兜底版式秩序与可读性", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 440'><defs><linearGradient id='eg' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='#0F172A'/><stop offset='100%' stop-color='#0077C8'/></linearGradient></defs><rect width='600' height='440' fill='url(#eg)'/><circle cx='300' cy='220' r='128' fill='#38BDF8' opacity='0.22'/><circle cx='300' cy='220' r='74' fill='#FFFFFF' opacity='0.92'/></svg>"},
+    },
+    "annotated_illustration": {
+        "group": "architecture", "label": "原画带精确引线批注图（无字插画 + 引擎自动排序原生批注卡 + 矢量引线）",
+        "purpose": "让 AI 绘制干净无拥挤文字的概念剖面图/机制原画，引擎按归一化锚点 [ax,ay] 自动纵排原生 PowerPoint 批注卡并连出零交叉矢量引线与目标靶点",
+        "relations": ["annotated-illustration", "cutaway-diagram", "callout-leaders", "architecture"],
+        "required": ["callouts"], "optional": ["svg", "svg_path", "layout_mode", "role", "fit", "align", "render_mode", "clip_rx", "heading", "caption", "height", "alt"],
+        "compiler": _editorial_svg_block("annotated_illustration"),
+        "example": {"id": "aill", "block": "annotated_illustration", "layout_mode": "both", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 520 420'><defs><linearGradient id='ag' x1='0' y1='0' x2='0' y2='1'><stop offset='0%' stop-color='#E0F2FE'/><stop offset='100%' stop-color='#F8FAFC'/></linearGradient></defs><rect x='20' y='20' width='480' height='380' rx='24' fill='url(#ag)' stroke='#CBD5E1' stroke-width='2'/><circle cx='260' cy='210' r='110' fill='#0077C8' opacity='0.18'/><circle cx='260' cy='210' r='62' fill='#0077C8'/></svg>", "callouts": [{"label": "边缘感知层", "detail": "采集端侧状态并前置清洗", "anchor": [0.28, 0.32], "side": "left"}, {"label": "核心决策核", "detail": "集中完成策略路由与门控校验", "anchor": [0.50, 0.50], "side": "right", "tone": "focus"}, {"label": "执行回执层", "detail": "异步回写台账与审计日志", "anchor": [0.72, 0.72], "side": "right"}]},
+    },
+    "hero_backdrop": {
+        "group": "architecture", "label": "大气原画底图 + WCAG 高对比半透明遮罩英雄页",
+        "purpose": "用于封面、章节愿景或关键转型锚点页：底层满幅无损 SVG 氛围原画 + 引擎自动校验 WCAG AA ≥4.5:1 的半透明遮罩面板 + 原生大字主标题/核心指标",
+        "relations": ["hero-backdrop", "cover-artwork", "chapter-vision", "architecture"],
+        "required": ["headline"], "optional": ["svg", "svg_path", "eyebrow", "subtitle", "metrics", "takeaway", "scrim_side", "scrim_tone", "scrim_opacity", "scrim_ratio", "clip_rx", "headline_size", "height", "align", "alt"],
+        "compiler": _editorial_svg_block("hero_backdrop"),
+        "example": {"id": "hbg", "block": "hero_backdrop", "scrim_side": "left", "scrim_tone": "dark", "eyebrow": "2027 架构演进蓝图", "headline": "构建原生可编辑的下一代智能汇报体系", "subtitle": "用双流矢量原画提升视觉理解力，用确定性排版守住交付底线", "metrics": [{"value": "75", "label": "中层积木"}, {"value": "2048px", "label": "高分预览"}], "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 540'><defs><linearGradient id='hg' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='#0B192C'/><stop offset='55%' stop-color='#1E3A5F'/><stop offset='100%' stop-color='#0077C8'/></linearGradient></defs><rect width='1200' height='540' fill='url(#hg)'/><circle cx='920' cy='250' r='190' fill='#38BDF8' opacity='0.22'/><circle cx='920' cy='250' r='105' fill='#7DD3FC' opacity='0.28'/></svg>"},
+    },
+    "spot_card_grid": {
+        "group": "architecture", "label": "定制微插画概念卡片网格（2–4 列统一高度微原画 + 原生论点）",
+        "purpose": "以 2–4 列等高网格承载风格一致的 AI 手画概念微插画（spot_accent），配原生 PowerPoint 标题、徽标与精炼论点，替代单调纯文字三列卡",
+        "relations": ["spot-illustrations", "concept-cards", "editorial-grid", "architecture"],
+        "required": ["cards"], "optional": ["columns", "art_position", "art_height", "heading", "alt"],
+        "compiler": _editorial_svg_block("spot_card_grid"),
+        "example": {"id": "scg", "block": "spot_card_grid", "cards": [{"badge": "01", "title": "机制可视化", "detail": "把抽象系统机制转化为具象空间隐喻", "tone": "focus", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 140'><circle cx='120' cy='70' r='44' fill='#0077C8' opacity='0.2'/><circle cx='120' cy='70' r='22' fill='#0077C8'/></svg>"}, {"badge": "02", "title": "版式强秩序", "detail": "统一图槽高度与原生文字换行，零错位", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 140'><rect x='60' y='30' width='120' height='80' rx='14' fill='#333F48' opacity='0.15'/><rect x='84' y='48' width='72' height='44' rx='8' fill='#333F48'/></svg>"}, {"badge": "03", "title": "高保真交付", "detail": "PowerPoint 任意缩放无锯齿且文本全可改", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 140'><polygon points='120,24 176,112 64,112' fill='#0077C8' opacity='0.25'/><circle cx='120' cy='82' r='16' fill='#0077C8'/></svg>"}]},
+    },
 }
 
 DIAGRAM_BLOCKS = frozenset({
@@ -1673,7 +1712,11 @@ DIAGRAM_BLOCKS = frozenset({
 ELASTIC_VARIANTS = {
     "kpi_strip": "1..6 卡（1–5 卡单行，6 卡自动 3×2）；每卡支持 icon + sparkline 走势或 progress/target_mark 达标条",
     "ft_chart": "全量 68 种 FT 图表；支持 legend_position (top|bottom|right|direct|none)、highlight_categories、annotations (diff|cagr|pp|bracket)、reference_lines (target|average|median|linear_trend) 与 formulas 公式条；在 split/stack 中自动按槽宽与剩余高度自适应",
-    "custom_svg": "任意几何/物理拓扑/空间隐喻；支持 <icon name='...'/> 宏嵌入 74 枚语义矢量图标与主题 Token，严守 ≥9pt 导出原生可编辑矢量形状组",
+    "custom_svg": "任意几何/物理拓扑/概念原画；diagram 轨原生支持 <a:gradFill> 渐变与 <icon name='...'/> 矢量图标宏并转原生可编辑形状组；illustration/editorial_backdrop 轨走 OOXML 双流 <asvg:svgBlip> 无损矢量 + 2048px 兼容图，支持 fit=cover/contain、9 锚点 align 与圆角裁切 clip_rx",
+    "editorial_split": "1..5 条结构化论点卡 + 左/右任意侧（side=left|right、ratio=52:48 等）AI 手画概念插画或机制图；支持 cover 圆角裁切与 contain 完整留白，原生文字与矢量图无缝对齐",
+    "annotated_illustration": "1 幅干净无拥挤字的 AI 概念原画/系统剖面图 + 1..6 条引擎按 anchor[ax,ay] 自动纵排的原生 PowerPoint 批注卡（layout_mode=auto|both|left|right）+ 零交叉原生矢量引线与目标靶点",
+    "hero_backdrop": "满幅 cover 圆角氛围/概念 SVG 底图 + 引擎自动保底 WCAG AA ≥4.5:1 的半透明遮罩面板（scrim_side=left|right|bottom|full、scrim_tone=light|dark）+ 原生大标题/指标/结论",
+    "spot_card_grid": "2..4 列等高概念卡网格，每卡等高内置 1 枚风格统一的 AI 手画微插画（art_position=top|left、art_height 自适应）配原生标题/指标/说明",
     "template_design": "25 套精选非重叠结构页模板（19 套基础原型 cover/toc/chapter/kpi/parallel/comparison/image/ending/matrix + 6 套 v0.37 高管非对称正文模板 split/chart-left-insight-right、split/asymmetric-1-plus-3、table/annotated-focus、summary/exec-one-pager、case/before-after-metric、timeline/roadmap-banded）",
     "swimlane_flow": "2..8 阶段 × 2..7 泳道（最多 42 节点，支持 6×5）；支持 lanes[].group 两级嵌套主体竖向合并列（主体 | 部门/角色）、底部独立 system_strip 系统载体栏、orientation='horizontal'|'vertical'|'auto' 及图标",
     "step_sequence": "2..10 步：2–5 步单行展开，6–10 步自动（或 variant='serpentine'）切 S 形双行带折返箭头；支持每步 icon",
@@ -2233,6 +2276,34 @@ BLOCK_SEMANTICS = {
         "when_not_to_use": ["纯静态能力模块清点用 ui.business_capability_map；单线三步转换用 ui.input_platform_output"],
         "pair_with": ["ui.architecture_frame", "ui.executive_dashboard"],
         "focus_cue": "常规血缘中性灰线，主链路或断裂风险链路以主色/红色实虚线突出",
+    },
+    "editorial_split": {
+        "logic_relation": "结构化业务论点 × AI 手画概念原画/机制插图的双栏图文共鸣",
+        "when_to_use": ["抽象产品机制、业务场景转型、空间隐喻或方法论阐释，需要高质量概念插画辅助理解与提振视觉质感"],
+        "when_not_to_use": ["严禁用插画替代量化数据图表（用 ui.ft_chart）、严禁替代精细核算表/审批单（用 ui.evidence_table/ui.form_template）"],
+        "pair_with": ["ui.slide_header", "ui.source_footer"],
+        "focus_cue": "文字侧仅 1 张核心论点卡标 focus/risk，插画配色与全稿主辅色统一",
+    },
+    "annotated_illustration": {
+        "logic_relation": "干净概念原画/物理剖面图 + 引擎精确引线与原生 PowerPoint 批注拆解",
+        "when_to_use": ["复杂物理设备、硬件/软硬协同架构、业务现场剖面或机制图需拆解 2–6 个关键部件/机制点"],
+        "when_not_to_use": ["禁止把所有长文字塞进 SVG 内部导致缩放不可读；标准组织/流程拓扑优先用参数化弹性积木"],
+        "pair_with": ["ui.slide_header", "ui.callout_banner"],
+        "focus_cue": "原画本身少字或无字，全部核心解读交由两侧原生批注卡与靶点引线承担，仅 1–2 个关键靶点用强调色",
+    },
+    "hero_backdrop": {
+        "logic_relation": "氛围原画底图 + 高对比度半透明遮罩承载封面、章节过渡或战略愿景锚点",
+        "when_to_use": ["报告封面、核心章节开篇、重大转型/战略愿景定调页（全稿克制使用 1–2 页）"],
+        "when_not_to_use": ["企业母版 Theme Pack 已锁定封面/背景装饰时严禁覆盖冲突；常规分析论证页不用满幅背景图"],
+        "pair_with": ["ui.source_footer"],
+        "focus_cue": "遮罩只占一侧（scrim_side=left/right/bottom）留出原画视觉呼吸窗，引擎自动校验文字对比度 ≥4.5:1",
+    },
+    "spot_card_grid": {
+        "logic_relation": "2–4 项并列核心支柱/场景/原则，每项配一枚风格统一的定制微插画",
+        "when_to_use": ["3–4 大业务支柱、场景价值或核心原则展示，需以具象视觉锚点取代单调纯文字多列卡"],
+        "when_not_to_use": ["存在严格先后步骤用 ui.step_sequence；存在量化分项对比用 ui.option_cards 或 ui.ft_chart"],
+        "pair_with": ["ui.slide_header", "ui.callout_banner"],
+        "focus_cue": "全部微插画保持同一线宽、留白与调色盘，仅唯一主攻卡标 focus 高亮",
     },
 }
 
