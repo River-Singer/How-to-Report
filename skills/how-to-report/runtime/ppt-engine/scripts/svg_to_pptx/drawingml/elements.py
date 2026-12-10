@@ -5102,7 +5102,8 @@ def convert_image(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
     if svg_profile is not None:
         # The marker requested validation above; it is never a pass flag.
         from ..pptx_package.media import render_svg_bytes
-        fallback, _preview = render_svg_bytes(img_data, *observed['preview_size'])
+        edge_cap = 2048 if svg_profile == 'htr-svg-illustration-0.2' else 1024
+        fallback, _preview = render_svg_bytes(img_data, *observed['preview_size'], max_edge=edge_cap)
         svg_rid = _register_image_media(ctx, 'svg', img_data)
         r_id = _register_image_media(ctx, 'png', fallback)
     else:

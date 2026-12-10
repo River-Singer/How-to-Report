@@ -15,9 +15,32 @@ from .drawingml.utils import parse_transform_matrix, matrix_multiply, transform_
 from .use_expander import expand_local_use_references
 
 PROFILE = "htr-svg-static-0.1"
+ILLUSTRATION_PROFILE = "htr-svg-illustration-0.2"
 SVG = "http://www.w3.org/2000/svg"
 LIMITS = {"bytes": 262144, "elements": 512, "depth": 20, "commands": 4096,
           "attributes": 24, "number": 1000000, "preview_edge": 1024}
+ILLUSTRATION_LIMITS = {
+    "bytes": 524288,
+    "elements": 1500,
+    "depth": 24,
+    "commands": 12000,
+    "attributes": 40,
+    "number": 1000000,
+    "preview_edge": 2048,
+}
+ILLUSTRATION_ALLOWED_TAGS = frozenset({
+    "svg", "g", "defs", "symbol", "use", "title", "desc",
+    "rect", "circle", "ellipse", "line", "polygon", "polyline", "path",
+    "text", "tspan",
+    "linearGradient", "radialGradient", "stop",
+    "clipPath", "mask", "pattern", "marker", "style",
+    "filter", "feGaussianBlur", "feOffset", "feFlood", "feComposite",
+    "feMerge", "feMergeNode", "feDropShadow", "feColorMatrix",
+})
+ILLUSTRATION_FORBIDDEN_TAGS = frozenset({
+    "script", "foreignObject", "iframe", "object", "embed", "audio", "video",
+    "animate", "animateMotion", "animateTransform", "set", "handler", "image",
+})
 NUMBER = re.compile(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?\Z")
 STYLE = {"fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin",
          "stroke-miterlimit", "fill-rule", "fill-opacity", "stroke-opacity", "opacity"}
@@ -243,8 +266,164 @@ def _geometry(root, viewbox):
     return [min(b[0] for b in bounds), min(b[1] for b in bounds), max(b[2] for b in bounds), max(b[3] for b in bounds)]
 
 
+class _BoundedIllustrationTree(ET.TreeBuilder):
+    def __init__(self):
+        super().__init__()
+        self.depth = self.count = 0
+
+    def start(self, tag, attrs):
+        self.depth += 1
+        self.count += 1
+        if (
+            self.depth > ILLUSTRATION_LIMITS["depth"]
+            or self.count > ILLUSTRATION_LIMITS["elements"]
+            or len(attrs) > ILLUSTRATION_LIMITS["attributes"]
+        ):
+            raise ValueError(f"{ILLUSTRATION_PROFILE}: XML complexity budget exceeded")
+        return super().start(tag, attrs)
+
+    def end(self, tag):
+        self.depth -= 1
+        return super().end(tag)
+
+    def doctype(self, *args):
+        raise ValueError(f"{ILLUSTRATION_PROFILE}: DOCTYPE and entities are unsupported")
+
+    def pi(self, *args):
+        raise ValueError(f"{ILLUSTRATION_PROFILE}: processing instructions are unsupported")
+
+
+def _validate_illustration_svg_bytes(raw):
+    """Validate and normalize rich AI illustration SVG for OOXML dual-stream svgBlip embedding."""
+    def _ifail(msg):
+        raise ValueError(f"{ILLUSTRATION_PROFILE}: {msg}")
+
+    if not isinstance(raw, bytes) or not raw or len(raw) > ILLUSTRATION_LIMITS["bytes"]:
+        _ifail("SVG byte budget exceeded or empty input")
+    try:
+        text = raw.decode("utf-8-sig")
+        if "\x00" in text:
+            _ifail("only UTF-8 SVG is supported")
+        root = ET.fromstring(text, parser=ET.XMLParser(target=_BoundedIllustrationTree()))
+    except ValueError:
+        raise
+    except (UnicodeError, ET.ParseError) as error:
+        _ifail(f"invalid UTF-8/XML: {error}")
+
+    def _local(node):
+        if not isinstance(node.tag, str):
+            _ifail("non-element XML node")
+        if node.tag.startswith("{" + SVG + "}"):
+            return node.tag.split("}", 1)[1]
+        if "}" not in node.tag:
+            return node.tag
+        _ifail(f"unsupported namespace in {node.tag}")
+
+    if _local(root) != "svg":
+        _ifail("root must be svg")
+
+    vb_raw = root.get("viewBox")
+    if vb_raw:
+        viewbox = _viewbox(vb_raw)
+    else:
+        w_raw = (root.get("width") or "").strip().removesuffix("px").strip()
+        h_raw = (root.get("height") or "").strip().removesuffix("px").strip()
+        if not w_raw or not h_raw:
+            _ifail("requires viewBox or explicit width and height")
+        vw, vh = _number(w_raw), _number(h_raw)
+        if vw <= 0 or vh <= 0:
+            _ifail("width and height must be positive")
+        viewbox = (0.0, 0.0, vw, vh)
+        root.set("viewBox", f"0 0 {vw:g} {vh:g}")
+
+    count = 0
+    commands = 0
+    has_drawable = False
+    features = {"gradients": False, "filters": False, "clip_or_mask": False, "text": False}
+    drawable_tags = {"rect", "circle", "ellipse", "line", "polygon", "polyline", "path", "text", "use"}
+    for elem in root.iter():
+        count += 1
+        if count > ILLUSTRATION_LIMITS["elements"]:
+            _ifail("element budget exceeded")
+        tag = _local(elem)
+        if tag in ILLUSTRATION_FORBIDDEN_TAGS:
+            _ifail(f"forbidden element <{tag}>")
+        if tag not in ILLUSTRATION_ALLOWED_TAGS:
+            _ifail(f"unsupported element <{tag}>")
+        if tag in drawable_tags:
+            has_drawable = True
+        if tag in {"linearGradient", "radialGradient"}:
+            features["gradients"] = True
+        elif tag == "filter":
+            features["filters"] = True
+        elif tag in {"clipPath", "mask"}:
+            features["clip_or_mask"] = True
+        elif tag == "text":
+            features["text"] = True
+        if tag == "style":
+            css = (elem.text or "")
+            if "@import" in css.lower() or re.search(r"url\(\s*['\"]?\s*(?!#)", css, re.I) or "javascript:" in css.lower():
+                _ifail("external URL or @import inside <style> is forbidden")
+        for attr_k, attr_v in elem.attrib.items():
+            lk = attr_k.split("}", 1)[-1]
+            val = str(attr_v).strip()
+            if lk.lower().startswith("on"):
+                _ifail(f"event handler {lk!r} is forbidden")
+            if "javascript:" in val.lower():
+                _ifail("javascript: URI is forbidden")
+            if lk == "href":
+                if not re.fullmatch(r"#[A-Za-z_][\w.-]*", val):
+                    _ifail(f"external or invalid href {val!r} is forbidden")
+            if "url(" in val.lower():
+                for m in re.finditer(r"url\(\s*['\"]?([^)'\"\s]+)['\"]?\s*\)", val, re.I):
+                    if not m.group(1).startswith("#"):
+                        _ifail(f"external url() reference {m.group(1)!r} is forbidden")
+            if lk == "d" and tag == "path":
+                parsed = parse_svg_path(val)
+                commands += len(parsed)
+                if commands > ILLUSTRATION_LIMITS["commands"]:
+                    _ifail("path command budget exceeded")
+            elif lk == "points" and tag in {"polygon", "polyline"}:
+                pts = parse_svg_points(val, min_points=3 if tag == "polygon" else 2)
+                commands += len(pts)
+                if commands > ILLUSTRATION_LIMITS["commands"]:
+                    _ifail("path command budget exceeded")
+    if not has_drawable:
+        _ifail("illustration has no visible drawable geometry")
+
+    vw, vh = viewbox[2], viewbox[3]
+    # Target crisp HiDPI preview PNG up to 2048px (upscaling small viewBoxes up to 2x)
+    target_scale = min(2.0, ILLUSTRATION_LIMITS["preview_edge"] / max(vw, vh))
+    dimensions = [
+        max(1, min(ILLUSTRATION_LIMITS["preview_edge"], round(vw * target_scale))),
+        max(1, min(ILLUSTRATION_LIMITS["preview_edge"], round(vh * target_scale))),
+    ]
+    root.set("width", f"{vw:g}")
+    root.set("height", f"{vh:g}")
+    for node in root.iter():
+        if isinstance(node.tag, str) and "}" in node.tag:
+            node.tag = node.tag.split("}", 1)[1]
+    root.set("xmlns", SVG)
+    normalized = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    return normalized, {
+        "profile": ILLUSTRATION_PROFILE,
+        "source_sha256": hashlib.sha256(raw).hexdigest(),
+        "svg_sha256": hashlib.sha256(normalized).hexdigest(),
+        "viewBox": list(viewbox),
+        "preview_size": dimensions,
+        "elements": count,
+        "path_commands": commands,
+        "features": features,
+        "limits": dict(ILLUSTRATION_LIMITS),
+        "semantic_quality": "not_assessed",
+        "visual_quality": "not_assessed",
+    }
+
+
 def validate_svg_bytes(raw, profile=PROFILE):
     """Return normalized SVG bytes and deterministic observations; never render."""
+    if profile == ILLUSTRATION_PROFILE:
+        return _validate_illustration_svg_bytes(raw)
     if profile != PROFILE or not isinstance(profile, str):
         _fail("unsupported profile")
     if not isinstance(raw, bytes) or not raw or len(raw) > LIMITS["bytes"]:

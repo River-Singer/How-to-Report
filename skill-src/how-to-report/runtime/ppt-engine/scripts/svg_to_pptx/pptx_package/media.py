@@ -25,7 +25,106 @@ except (ImportError, OSError):
         pass
 
 
-def render_svg_bytes(svg_bytes: bytes, width: int, height: int) -> tuple[bytes, dict]:
+def _flatten_svglib_gradients_for_preview(svg_bytes: bytes) -> bytes:
+    """Replace linearGradient/radialGradient url(#id) refs with midpoint solid stops ONLY for svglib PNG preview.
+
+    svglib 2.0.2 + rlPyCairo crashes with AttributeError ('NoneType' object has no attribute 'moveTo')
+    when rendering gradients to a bitmap canvas. The embedded OOXML <asvg:svgBlip> still preserves
+    the 100% original untouched vector SVG with full gradients for PowerPoint 2019/365/WPS.
+    """
+    import re
+    from xml.etree import ElementTree as ET
+
+    if b"Gradient" not in svg_bytes and b"gradient" not in svg_bytes:
+        return svg_bytes
+    try:
+        root = ET.fromstring(svg_bytes)
+    except ET.ParseError:
+        return svg_bytes
+
+    def _ltag(el):
+        return el.tag.rsplit("}", 1)[-1] if isinstance(el.tag, str) else ""
+
+    grad_fallbacks: dict[str, tuple[str, float | None]] = {}
+    for el in root.iter():
+        if _ltag(el) not in {"linearGradient", "radialGradient"}:
+            continue
+        gid = el.get("id")
+        if not gid:
+            continue
+        stops: list[tuple[str, float]] = []
+        for ch in el:
+            if _ltag(ch) != "stop":
+                continue
+            sc = (ch.get("stop-color") or "").strip()
+            sop = ch.get("stop-opacity")
+            st = ch.get("style") or ""
+            if st:
+                for decl in st.split(";"):
+                    if ":" not in decl:
+                        continue
+                    k, v = decl.split(":", 1)
+                    k, v = k.strip().lower(), v.strip()
+                    if k == "stop-color" and not sc:
+                        sc = v
+                    elif k == "stop-opacity" and sop is None:
+                        sop = v
+            if sc:
+                try:
+                    op_val = float(sop) if sop is not None else 1.0
+                except ValueError:
+                    op_val = 1.0
+                stops.append((sc, max(0.0, min(1.0, op_val))))
+        if stops:
+            # Prefer a visible (higher-opacity) stop near the middle for faithful solid preview
+            visible = [s for s in stops if s[1] > 0.05] or stops
+            pick = visible[len(visible) // 2]
+            grad_fallbacks[gid] = (pick[0], pick[1] if pick[1] < 0.999 else None)
+
+    if not grad_fallbacks:
+        return svg_bytes
+
+    url_re = re.compile(r"url\(\s*['\"]?#([A-Za-z_][\w.-]*)['\"]?\s*\)", re.I)
+
+    def _replace_paint(val: str) -> tuple[str, float | None]:
+        m = url_re.fullmatch(val.strip())
+        if m and m.group(1) in grad_fallbacks:
+            return grad_fallbacks[m.group(1)]
+        return val, None
+
+    for el in root.iter():
+        for attr, op_attr in (("fill", "fill-opacity"), ("stroke", "stroke-opacity")):
+            if attr in el.attrib and "url(" in el.attrib[attr].lower():
+                new_c, new_op = _replace_paint(el.attrib[attr])
+                el.set(attr, new_c)
+                if new_op is not None and op_attr not in el.attrib:
+                    el.set(op_attr, f"{new_op:.3f}".rstrip("0").rstrip("."))
+        if "style" in el.attrib and "url(" in el.attrib["style"].lower():
+            parts = []
+            for decl in el.attrib["style"].split(";"):
+                if ":" not in decl:
+                    if decl.strip():
+                        parts.append(decl)
+                    continue
+                k, v = decl.split(":", 1)
+                lk = k.strip().lower()
+                if lk in {"fill", "stroke"} and "url(" in v.lower():
+                    new_c, _ = _replace_paint(v)
+                    parts.append(f"{k.strip()}:{new_c}")
+                else:
+                    parts.append(decl)
+            el.set("style", ";".join(parts))
+
+    # Remove gradient definitions so svglib never instantiates broken Gradient nodes
+    for parent in root.iter():
+        for ch in list(parent):
+            if _ltag(ch) in {"linearGradient", "radialGradient"}:
+                parent.remove(ch)
+
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def render_svg_bytes(svg_bytes: bytes, width: int, height: int, *, max_edge: int = 1024) -> tuple[bytes, dict]:
     """Render previously validated closed SVG to bounded transparent RGBA.
 
     No cache or file IO. Callers must apply their SVG resource/profile checks
@@ -34,14 +133,16 @@ def render_svg_bytes(svg_bytes: bytes, width: int, height: int) -> tuple[bytes, 
     from PIL import Image
     if not isinstance(svg_bytes, bytes) or not svg_bytes:
         raise ValueError("SVG rendering requires actual bytes")
-    if any(type(v) is not int or not 1 <= v <= 1024 for v in (width, height)):
-        raise ValueError("SVG preview dimensions must be integers in 1..1024")
+    cap = 2048 if max_edge == 2048 else 1024
+    if any(type(v) is not int or not 1 <= v <= cap for v in (width, height)):
+        raise ValueError(f"SVG preview dimensions must be integers in 1..{cap}")
     try:
         if PNG_RENDERER == 'cairosvg':
             png = cairosvg.svg2png(bytestring=svg_bytes, output_width=width,
                                   output_height=height, background_color=None)
         elif PNG_RENDERER == 'svglib':
-            drawing = svg2rlg(io.BytesIO(svg_bytes))
+            preview_svg = _flatten_svglib_gradients_for_preview(svg_bytes)
+            drawing = svg2rlg(io.BytesIO(preview_svg))
             if drawing is None or drawing.width <= 0 or drawing.height <= 0:
                 raise ValueError("SVG renderer produced no positive drawing")
             drawing.scale(width / drawing.width, height / drawing.height)

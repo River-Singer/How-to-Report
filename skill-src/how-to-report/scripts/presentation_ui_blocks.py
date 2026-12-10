@@ -960,18 +960,24 @@ def _b_ft_chart(bid, spec, tokens):
 
 
 def _b_custom_svg(bid, spec, tokens):
-    """First-class hand-drawn native-editable SVG block (htr-svg-editable-0.2) with <icon/> macro & theme tokens."""
+    """First-class hand-drawn SVG block (native shapes + gradients, or dual-stream svgBlip artwork)."""
     has_inline = isinstance(spec.get("svg"), str) and bool(spec["svg"].strip())
     has_path = isinstance(spec.get("svg_path"), str) and bool(spec["svg_path"].strip())
     if has_inline == has_path:
         raise TemplateInputError(f"{bid} (custom_svg): provide exactly one of 'svg' (inline SVG) or 'svg_path'")
+    role = str(spec.get("role") or "diagram").strip().lower()
+    default_fb = "allow" if role in {"illustration", "editorial_backdrop", "spot_accent"} or spec.get("render_mode") == "vector_picture" else "reject"
     svg_el = {
         "type": "canvas_svg",
-        "fallback": str(spec.get("fallback", "reject")),
+        "role": role,
+        "fallback": str(spec.get("fallback", default_fb)),
         "min_text_pt": float(spec.get("min_text_pt", 9.0)),
         "strict_shape_bounds": bool(spec.get("strict_shape_bounds", False)),
         "alt": spec.get("alt") or spec.get("heading") or "custom_svg",
     }
+    for opt_k in ("fit", "align", "render_mode", "clip_rx", "opacity"):
+        if opt_k in spec and spec[opt_k] is not None:
+            svg_el[opt_k] = spec[opt_k]
     if has_inline:
         svg_el["svg"] = spec["svg"]
     else:

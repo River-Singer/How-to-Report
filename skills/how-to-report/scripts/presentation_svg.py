@@ -57,7 +57,7 @@ def scene_contracts():
         "shape":{"shape","frame","fill","stroke","stroke_width","rotation","d","rx"},
         "chart":{"frame","chart_type","categories","series","style","axes","show_legend","data_labels","plot_padding","hole_size","text_roles","title","legend_position","asset","data","options"},
         "image":{"frame","path","asset_ref","fit","position","alt"},
-        "canvas_svg":{"frame","svg","svg_path","alt","min_text_pt","fit","fallback","strict_shape_bounds"},
+        "canvas_svg":{"frame","svg","svg_path","alt","min_text_pt","fit","align","render_mode","clip_rx","fallback","strict_shape_bounds"},
         "table":{"frame","table_payload"},
         "source-region":{"frame","design","content","field_roles"},
         "connector":{"from","to","from_port","to_port","stroke","stroke_width","preset","arrow","stroke_dash","start_marker","end_marker","waypoints","adjustments"},
@@ -328,6 +328,7 @@ class SceneRenderer:
             asset_root=self.asset_root_raw,
             source_shape_id=self.source_ids[item["id"]],
             page_id=self.page["id"],
+            defs_container=self.definitions,
         )
         for name, payload in extra_assets.items():
             if name in self.assets and self.assets[name] != payload:

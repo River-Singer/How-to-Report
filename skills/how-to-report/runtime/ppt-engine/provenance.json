@@ -711,7 +711,7 @@
     },
     {
       "path": "scripts/svg_to_pptx/drawingml/elements.py",
-      "sha256": "b27813d7f788c8c15fe935e62bd3a3ae4f6110d5c871712f32d926c01cf02a79",
+      "sha256": "1d05b6fa1479384131b6af20c1a9431797872cf36e1a52335f6ca5249f3421b5",
       "source_path": "scripts/svg_to_pptx/drawingml/elements.py",
       "source_sha256": "186b5d54fd858e3f6f94be21aa454b3f22657bb9c4f6f433165f096397ed6ce6",
       "adapted": true
@@ -963,7 +963,7 @@
     },
     {
       "path": "scripts/svg_to_pptx/pptx_package/media.py",
-      "sha256": "15612f0f63d95c2ce350d5ea94364b86c99d870235c86ebe28586f5a20114c50",
+      "sha256": "365eb4a4c12a214152faa1898364796cecc65c85250922fe8721239047bb5228",
       "source_path": "scripts/svg_to_pptx/pptx_package/media.py",
       "source_sha256": "5d359bfc890d151160a980b46ebc3299efe89972fc5d3972956897c88eef87a3",
       "adapted": true
@@ -1012,8 +1012,9 @@
     },
     {
       "path": "scripts/svg_to_pptx/svg_asset_profile.py",
-      "sha256": "d6aaecaf7ffddab96b3dc74ea4258d2a4c7ba6eaf0cf66264613571f99253762",
-      "origin": "How-to-Report local static SVG asset and dual-resource picture support"
+      "sha256": "44c26b21e2825d6c99bf1397c52d694a0ba1a1decf2766877ea0a4f3d6c13da0",
+      "origin": "How-to-Report local static SVG asset and dual-resource picture support",
+      "adapted": true
     },
     {
       "path": "scripts/svg_to_pptx/svg_picture.py",

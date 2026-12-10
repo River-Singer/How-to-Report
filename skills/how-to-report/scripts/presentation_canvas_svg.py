@@ -22,20 +22,37 @@ from xml.etree import ElementTree as ET
 from report_ppt import SVG_NS, TemplateInputError
 
 PROFILE = "htr-svg-editable-0.2"
+ILLUSTRATION_PROFILE = "htr-svg-illustration-0.2"
 LIMITS = {
-    "bytes": 262144,
-    "elements": 512,
-    "depth": 20,
-    "commands": 4096,
-    "attributes": 32,
+    "bytes": 524288,
+    "elements": 1500,
+    "depth": 24,
+    "commands": 12000,
+    "attributes": 40,
     "number": 1_000_000,
-    "preview_edge": 1024,
+    "preview_edge": 2048,
 }
+VALID_ROLES = frozenset({"diagram", "illustration", "editorial_backdrop", "spot_accent"})
+VALID_RENDER_MODES = frozenset({"auto", "native", "vector_picture"})
+VALID_FITS = frozenset({"contain", "cover"})
+ALIGN_SPECS = {
+    "center": ("xMidYMid", 0.5, 0.5),
+    "top-left": ("xMinYMin", 0.0, 0.0),
+    "top": ("xMidYMin", 0.5, 0.0),
+    "top-right": ("xMaxYMin", 1.0, 0.0),
+    "left": ("xMinYMid", 0.0, 0.5),
+    "right": ("xMaxYMid", 1.0, 0.5),
+    "bottom-left": ("xMinYMax", 0.0, 1.0),
+    "bottom": ("xMidYMax", 0.5, 1.0),
+    "bottom-right": ("xMaxYMax", 1.0, 1.0),
+}
+URL_REF_RE = re.compile(r"^url\(\s*['\"]?#([A-Za-z_][\w.-]*)['\"]?\s*\)$", re.I)
 
 NATIVE_TAGS = {
     "svg", "g", "defs", "symbol", "use", "title", "desc",
     "rect", "circle", "ellipse", "line", "polygon", "polyline", "path",
     "text", "tspan",
+    "linearGradient", "radialGradient", "stop",
 }
 FALLBACK_SAFE_TAGS = NATIVE_TAGS | {
     "linearGradient", "radialGradient", "stop", "clipPath", "mask", "pattern",
@@ -360,11 +377,96 @@ def _extract_viewbox(root, helpers):
     return (float(vx), float(vy), float(vw), float(vh))
 
 
+def _parse_ratio_01(raw, default=0.0):
+    if raw is None:
+        return float(default)
+    s = str(raw).strip()
+    if not s:
+        return float(default)
+    if s.endswith("%"):
+        val = float(s[:-1].strip()) / 100.0
+    else:
+        val = float(s)
+    if not math.isfinite(val):
+        raise ValueError(f"non-finite ratio {raw!r}")
+    return val
+
+
+def _collect_native_gradients(root):
+    """Identify <linearGradient>/<radialGradient> nodes convertible directly to DrawingML <a:gradFill>."""
+    eligible = {}
+    ineligible = {}
+    for elem in root.iter():
+        tag = _local_tag(elem)
+        if tag not in {"linearGradient", "radialGradient"}:
+            continue
+        gid = (elem.get("id") or "").strip()
+        if not gid:
+            continue
+        reasons = []
+        gunits = (elem.get("gradientUnits") or "objectBoundingBox").strip()
+        if gunits != "objectBoundingBox":
+            reasons.append(f"gradient #{gid} gradientUnits={gunits!r}")
+        if elem.get("gradientTransform"):
+            reasons.append(f"gradient #{gid} uses gradientTransform")
+        spread = (elem.get("spreadMethod") or "pad").strip()
+        if spread != "pad":
+            reasons.append(f"gradient #{gid} spreadMethod={spread!r}")
+        if any(k.split("}", 1)[-1] == "href" for k in elem.attrib):
+            reasons.append(f"gradient #{gid} uses href inheritance")
+        stops = [ch for ch in elem if _local_tag(ch) == "stop"]
+        if len(stops) < 2:
+            reasons.append(f"gradient #{gid} requires at least 2 stops")
+        else:
+            for st in stops:
+                off = st.get("offset")
+                if off is None:
+                    reasons.append(f"gradient #{gid} stop missing offset")
+                    break
+                try:
+                    v = _parse_ratio_01(off)
+                    if not (0.0 <= v <= 1.0):
+                        reasons.append(f"gradient #{gid} stop offset out of [0,1]")
+                        break
+                except ValueError:
+                    reasons.append(f"gradient #{gid} invalid stop offset {off!r}")
+                    break
+        if tag == "radialGradient" and not reasons:
+            try:
+                fx = _parse_ratio_01(elem.get("fx", elem.get("cx", "0.5")), 0.5)
+                fy = _parse_ratio_01(elem.get("fy", elem.get("cy", "0.5")), 0.5)
+                if math.hypot(fx - 0.5, fy - 0.5) > 0.5 + 1e-6:
+                    reasons.append(f"radialGradient #{gid} focus ({fx},{fy}) outside canonical circle")
+            except ValueError:
+                reasons.append(f"radialGradient #{gid} invalid focus coordinates")
+        if reasons:
+            ineligible[gid] = reasons[0]
+        else:
+            eligible[gid] = elem
+    return eligible, ineligible
+
+
 def _security_and_capability_scan(root, helpers):
-    """Reject dangerous XML/links and detect whether native shapes or vector_picture fallback applies."""
+    """Reject dangerous XML/links and detect whether native shapes or dual-stream svgBlip applies."""
     fallback_reasons = []
     has_use = False
     command_count = 0
+    eligible_grads, ineligible_grads = _collect_native_gradients(root)
+    referenced_native_grads = set()
+
+    def _check_paint_url(prop_name, val_str):
+        m = URL_REF_RE.match(val_str)
+        if not m:
+            fallback_reasons.append(f"{prop_name}={val_str} paint server requires vector_picture fallback")
+            return
+        gid = m.group(1)
+        if prop_name == "fill" and gid in eligible_grads:
+            referenced_native_grads.add(gid)
+        elif gid in ineligible_grads:
+            fallback_reasons.append(f"{ineligible_grads[gid]} requires vector_picture fallback")
+        else:
+            fallback_reasons.append(f"{prop_name}={val_str} paint server requires vector_picture fallback")
+
     for elem in root.iter():
         tag = _local_tag(elem)
         if tag in FORBIDDEN_TAGS:
@@ -377,6 +479,10 @@ def _security_and_capability_scan(root, helpers):
             has_use = True
         if tag == "svg" and elem is not root:
             fallback_reasons.append("nested <svg> requires vector_picture fallback")
+        if tag == "style":
+            css = (elem.text or "")
+            if "@import" in css.lower() or re.search(r"url\(\s*['\"]?\s*(?!#)", css, re.I) or "javascript:" in css.lower():
+                raise CanvasSvgError(f"{PROFILE}: external URL or @import inside <style> is forbidden")
         for attr_key, attr_val in elem.attrib.items():
             local_attr = attr_key.split("}", 1)[-1]
             if local_attr.lower().startswith("on"):
@@ -387,10 +493,14 @@ def _security_and_capability_scan(root, helpers):
             if local_attr in {"href"}:
                 if not re.fullmatch(r"#[A-Za-z_][\w.-]*", val_str):
                     raise CanvasSvgError(f"{PROFILE}: external or invalid href {val_str!r} is forbidden")
+            if "url(" in val_str.lower():
+                for um in re.finditer(r"url\(\s*['\"]?([^)'\"\s]+)['\"]?\s*\)", val_str, re.I):
+                    if not um.group(1).startswith("#"):
+                        raise CanvasSvgError(f"{PROFILE}: external url() reference {um.group(1)!r} is forbidden")
             if local_attr in {"filter", "mask", "clip-path"} and val_str and val_str != "none":
                 fallback_reasons.append(f"attribute {local_attr} requires vector_picture fallback")
             if local_attr in {"fill", "stroke"} and "url(" in val_str.lower():
-                fallback_reasons.append(f"{local_attr}={val_str} paint server requires vector_picture fallback")
+                _check_paint_url(local_attr, val_str)
             if local_attr == "fill-rule" and val_str == "evenodd":
                 fallback_reasons.append("fill-rule=evenodd requires vector_picture fallback")
             if local_attr == "transform" and val_str:
@@ -406,37 +516,88 @@ def _security_and_capability_scan(root, helpers):
                     if sk in {"filter", "mask", "clip-path"} and sv != "none":
                         fallback_reasons.append(f"style {sk} requires vector_picture fallback")
                     if sk in {"fill", "stroke"} and "url(" in sv.lower():
-                        fallback_reasons.append(f"style {sk} paint server requires vector_picture fallback")
+                        _check_paint_url(sk, sv)
             if local_attr == "d" and tag == "path":
                 parsed_cmds = helpers["parse_svg_path"](val_str)
                 command_count += len(parsed_cmds)
                 if command_count > LIMITS["commands"]:
                     raise CanvasSvgError(f"{PROFILE}: path command budget ({LIMITS['commands']}) exceeded")
     dedup_reasons = list(dict.fromkeys(fallback_reasons))
-    return has_use, dedup_reasons
+    return has_use, dedup_reasons, sorted(referenced_native_grads)
+
+
+def _normalize_options(item):
+    role = str(item.get("role") or "diagram").strip().lower()
+    if role not in VALID_ROLES:
+        raise CanvasSvgError(f"{PROFILE}: unsupported role {role!r}; expected one of {sorted(VALID_ROLES)}")
+    render_mode = str(item.get("render_mode") or "auto").strip().lower()
+    if render_mode not in VALID_RENDER_MODES:
+        raise CanvasSvgError(f"{PROFILE}: unsupported render_mode {render_mode!r}; expected one of {sorted(VALID_RENDER_MODES)}")
+    fit = str(item.get("fit") or "contain").strip().lower()
+    if fit not in VALID_FITS:
+        raise CanvasSvgError(f"{PROFILE}: unsupported fit {fit!r}; expected one of {sorted(VALID_FITS)}")
+    align = str(item.get("align") or "center").strip().lower()
+    if align not in ALIGN_SPECS:
+        raise CanvasSvgError(f"{PROFILE}: unsupported align {align!r}; expected one of {sorted(ALIGN_SPECS)}")
+    clip_rx_raw = item.get("clip_rx", 0.0)
+    clip_rx = _parse_number(clip_rx_raw, 0.0) if clip_rx_raw is not None else 0.0
+    if clip_rx < 0:
+        raise CanvasSvgError(f"{PROFILE}: clip_rx must be non-negative")
+    return role, render_mode, fit, align, clip_rx
 
 
 def inspect_canvas_svg(item, asset_root=None):
-    """Auto-compute sha256, viewBox, aspect_ratio and native-editability status."""
+    """Auto-compute sha256, viewBox, aspect_ratio, role, fit/align and dual-track editability."""
+    role, render_mode, fit, align, clip_rx = _normalize_options(item)
     raw, resolved_path = _read_canvas_bytes(item, asset_root=asset_root)
     helpers = _engine_helpers()
     root = _parse_svg_root(raw)
     vx, vy, vw, vh = _extract_viewbox(root, helpers)
-    has_use, fallback_reasons = _security_and_capability_scan(root, helpers)
-    editability = "vector_picture_fallback" if fallback_reasons else "native_shapes"
-    if fallback_reasons and item.get("fallback") == "reject":
-        raise CanvasSvgError(
-            f"{PROFILE}: native shapes requested (fallback='reject') but SVG uses unsupported features: {fallback_reasons[0]}",
-            {"code": "canvas_svg_native_unsupported", "reasons": fallback_reasons},
-        )
+    has_use, fallback_reasons, native_grad_ids = _security_and_capability_scan(root, helpers)
+
+    intentional_vector_picture = (
+        render_mode == "vector_picture"
+        or (render_mode == "auto" and role in {"illustration", "editorial_backdrop", "spot_accent"})
+        or fit == "cover"
+        or clip_rx > 0.0
+    )
+    if render_mode == "native":
+        if fallback_reasons:
+            raise CanvasSvgError(
+                f"{PROFILE}: render_mode='native' requested but SVG uses unsupported features: {fallback_reasons[0]}",
+                {"code": "canvas_svg_native_unsupported", "reasons": fallback_reasons},
+            )
+        if fit == "cover" or clip_rx > 0.0:
+            raise CanvasSvgError(
+                f"{PROFILE}: render_mode='native' cannot combine with fit='cover' or clip_rx; use render_mode='auto' or 'vector_picture'"
+            )
+        editability = "native_shapes"
+    elif fallback_reasons and not intentional_vector_picture:
+        if item.get("fallback") == "reject":
+            raise CanvasSvgError(
+                f"{PROFILE}: native shapes requested (fallback='reject') but SVG uses unsupported features: {fallback_reasons[0]}",
+                {"code": "canvas_svg_native_unsupported", "reasons": fallback_reasons},
+            )
+        editability = "vector_picture_fallback"
+    elif intentional_vector_picture:
+        editability = "vector_picture_svgblip"
+    else:
+        editability = "native_shapes"
+
     return {
-        "profile": PROFILE,
+        "profile": ILLUSTRATION_PROFILE if editability != "native_shapes" else PROFILE,
         "sha256": hashlib.sha256(raw).hexdigest(),
         "raw": raw,
         "resolved_path": str(resolved_path) if resolved_path else None,
         "viewBox": [vx, vy, vw, vh],
         "aspect_ratio": vw / vh,
         "has_use": has_use,
+        "role": role,
+        "render_mode": render_mode,
+        "fit": fit,
+        "align": align,
+        "clip_rx": clip_rx,
+        "native_gradient_ids": native_grad_ids,
         "editability": editability,
         "fallback_reasons": fallback_reasons,
     }
@@ -505,13 +666,18 @@ def _merged_style(elem, inherited, helpers):
     return style
 
 
-def _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, *, is_line=False):
+def _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, *, is_line=False, gradient_id_map=None):
     local_opacity = _parse_number(style.get("opacity"), 1.0)
     eff_opacity = max(0.0, min(1.0, parent_opacity * local_opacity))
 
     fill_raw = style.get("fill", "none" if is_line else "#000000")
-    fill_color, fill_rgb_alpha = _normalize_color(fill_raw, tokens)
-    attrs["fill"] = "none" if is_line else (fill_color or "#000000")
+    m_grad = URL_REF_RE.match(str(fill_raw).strip()) if fill_raw is not None else None
+    if not is_line and m_grad and gradient_id_map and m_grad.group(1) in gradient_id_map:
+        attrs["fill"] = f"url(#{gradient_id_map[m_grad.group(1)]})"
+        fill_rgb_alpha = None
+    else:
+        fill_color, fill_rgb_alpha = _normalize_color(fill_raw, tokens)
+        attrs["fill"] = "none" if is_line else (fill_color or "#000000")
 
     fill_op = _parse_number(style.get("fill-opacity"), 1.0)
     if fill_rgb_alpha is not None:
@@ -608,8 +774,46 @@ def _extract_text_lines(text_elem, x_default, y_default, scaled_size, sy):
     return lines or [{"text": "", "x": x_default, "y": y_default, "runs": []}]
 
 
-def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_id=100, page_id="page"):
-    """Lower a canvas_svg leaf into a native <g data-pptx-object='group'> or fallback <image>.
+def _hoist_native_gradients(root, item_id, defs_container, tokens, helpers):
+    """Clone native-eligible linear/radial gradients into slide <defs> with collision-free scoped IDs."""
+    eligible, _ = _collect_native_gradients(root)
+    if not eligible or defs_container is None:
+        return {}
+    id_map = {}
+    for orig_id, grad in eligible.items():
+        tag = _local_tag(grad)
+        safe_orig = re.sub(r"[^A-Za-z0-9_.-]+", "-", orig_id)
+        scoped_id = f"{item_id}--grad-{safe_orig}"
+        id_map[orig_id] = scoped_id
+        g_attrs = {"id": scoped_id}
+        if tag == "linearGradient":
+            for k in ("x1", "y1", "x2", "y2"):
+                if k in grad.attrib:
+                    g_attrs[k] = str(grad.attrib[k]).strip()
+        else:
+            for k in ("cx", "cy", "r", "fx", "fy"):
+                if k in grad.attrib:
+                    g_attrs[k] = str(grad.attrib[k]).strip()
+        out_grad = ET.SubElement(defs_container, f"{{{SVG_NS}}}{tag}", g_attrs)
+        for ch in grad:
+            if _local_tag(ch) != "stop":
+                continue
+            st_style = helpers["parse_inline_style"](ch.get("style", ""))
+            raw_col = ch.get("stop-color") or st_style.get("stop-color") or "#000000"
+            col_hex, col_alpha = _normalize_color(raw_col, tokens)
+            raw_op = ch.get("stop-opacity") if "stop-opacity" in ch.attrib else st_style.get("stop-opacity")
+            op_val = _parse_number(raw_op, 1.0) if raw_op is not None else 1.0
+            if col_alpha is not None:
+                op_val *= col_alpha
+            st_attrs = {"offset": str(ch.get("offset", "0")).strip(), "stop-color": col_hex or "#000000"}
+            if op_val < 0.999:
+                st_attrs["stop-opacity"] = _fmt(max(0.0, min(1.0, op_val)))
+            ET.SubElement(out_grad, f"{{{SVG_NS}}}stop", st_attrs)
+    return id_map
+
+
+def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_id=100, page_id="page", defs_container=None):
+    """Lower a canvas_svg leaf into a native <g data-pptx-object='group'> or OOXML dual-stream svgBlip <image>.
 
     Returns (svg_element, extra_assets_dict, receipt_dict).
     """
@@ -617,9 +821,10 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
     info = inspect_canvas_svg(item, asset_root=asset_root)
     helpers = _engine_helpers()
     vx, vy, vw, vh = info["viewBox"]
-    scale = min(fw / vw, fh / vh)
-    ox = fx + (fw - vw * scale) / 2.0 - vx * scale
-    oy = fy + (fh - vh * scale) / 2.0 - vy * scale
+    par_align, ax, ay = ALIGN_SPECS[info["align"]]
+    scale = max(fw / vw, fh / vh) if info["fit"] == "cover" else min(fw / vw, fh / vh)
+    ox = fx + (fw - vw * scale) * ax - vx * scale
+    oy = fy + (fh - vh * scale) * ay - vy * scale
     fit_matrix = (scale, 0.0, 0.0, scale, ox, oy)
 
     min_text_pt = float(item.get("min_text_pt", 9.0))
@@ -627,51 +832,70 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
         min_text_pt = 9.0
     strict_shape_bounds = bool(item.get("strict_shape_bounds", False))
 
-    # Fallback to vector_picture when SVG uses unsupported DrawingML effects.
-    if info["editability"] == "vector_picture_fallback":
-        from svg_to_pptx.pptx_package.media import render_svg_bytes
-        edge = LIMITS["preview_edge"]
-        if vw >= vh:
-            pw = max(64, min(edge, round(vw * 2)))
-            ph = max(64, round(pw * vh / vw))
-        else:
-            ph = max(64, min(edge, round(vh * 2)))
-            pw = max(64, round(ph * vw / vh))
-        png_bytes, preview_meta = render_svg_bytes(info["raw"], pw, ph)
-        png_rel = f"images/canvas-{info['sha256'][:24]}.png"
-        img_elem = ET.Element(f"{{{SVG_NS}}}image", {
+    # Dual-stream OOXML <asvg:svgBlip> + HiDPI PNG path (for illustrations, backdrops, cover-crop, clip_rx, or effect fallback)
+    if info["editability"] in {"vector_picture_fallback", "vector_picture_svgblip"}:
+        from svg_to_pptx.svg_asset_profile import validate_svg_bytes
+        root_expanded = _parse_svg_root(info["raw"])
+        for node in root_expanded.iter():
+            if isinstance(node.tag, str) and "}" in node.tag:
+                node.tag = node.tag.split("}", 1)[1]
+        root_expanded.set("xmlns", SVG_NS)
+        expanded_bytes = ET.tostring(root_expanded, encoding="utf-8", xml_declaration=True)
+        norm_svg_bytes, val_obs = validate_svg_bytes(expanded_bytes, ILLUSTRATION_PROFILE)
+        svg_rel = f"images/canvas-{val_obs['svg_sha256'][:24]}.svg"
+        par_mode = "slice" if info["fit"] == "cover" else "meet"
+        img_attrs = {
             "id": item["id"],
             "data-pptx-shape-id": str(source_shape_id),
             "data-pptx-shape-scope": "slide",
             "data-pptx-shape-name": item["id"],
+            "data-pptx-svg-profile": ILLUSTRATION_PROFILE,
             "x": _fmt(fx), "y": _fmt(fy), "width": _fmt(fw), "height": _fmt(fh),
-            "href": "../" + png_rel,
-            "preserveAspectRatio": "xMidYMid meet",
-        })
+            "href": "../" + svg_rel,
+            "preserveAspectRatio": f"{par_align} {par_mode}",
+        }
+        if info["clip_rx"] > 0.0 and defs_container is not None:
+            clip_id = f"{item['id']}--clip"
+            cp = ET.SubElement(defs_container, f"{{{SVG_NS}}}clipPath", {"id": clip_id})
+            ET.SubElement(cp, f"{{{SVG_NS}}}rect", {
+                "x": _fmt(fx), "y": _fmt(fy), "width": _fmt(fw), "height": _fmt(fh),
+                "rx": _fmt(info["clip_rx"]), "ry": _fmt(info["clip_rx"]),
+            })
+            img_attrs["clip-path"] = f"url(#{clip_id})"
+        img_elem = ET.Element(f"{{{SVG_NS}}}image", img_attrs)
         if item.get("alt"):
             desc = ET.SubElement(img_elem, f"{{{SVG_NS}}}desc")
             desc.text = str(item["alt"])
         receipt = {
             "node_id": item["id"],
             "page_id": page_id,
-            "profile": PROFILE,
+            "profile": ILLUSTRATION_PROFILE,
+            "svg_profile": ILLUSTRATION_PROFILE,
+            "dual_stream_svg": True,
+            "role": info["role"],
+            "render_mode": info["render_mode"],
+            "fit": info["fit"],
+            "align": info["align"],
+            "clip_rx": info["clip_rx"],
             "sha256": info["sha256"],
             "viewBox": info["viewBox"],
             "aspect_ratio": round(info["aspect_ratio"], 6),
             "scale": round(scale, 6),
-            "editability": "vector_picture_fallback",
+            "editability": info["editability"],
             "fallback_reasons": info["fallback_reasons"],
-            "shape_count": 0,
+            "shape_count": val_obs["elements"],
             "text_count": 0,
             "text_box_warnings": [],
-            "preview": preview_meta,
+            "validation": val_obs,
+            "slot_frame": [round(fx, 1), round(fy, 1), round(fw, 1), round(fh, 1)],
         }
-        return img_elem, {png_rel: png_bytes}, receipt
+        return img_elem, {svg_rel: norm_svg_bytes}, receipt
 
-    # Native editable PowerPoint shape group path
+    # Native editable PowerPoint shape group path (now supporting native <a:gradFill>!)
     root = _parse_svg_root(info["raw"])
     if info["has_use"]:
         helpers["expand_use"](root)
+    gradient_id_map = _hoist_native_gradients(root, item["id"], defs_container, tokens, helpers)
 
     group = ET.Element(f"{{{SVG_NS}}}g", {
         "id": item["id"],
@@ -740,7 +964,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
 
     def visit(node, parent_matrix, inherited, parent_opacity, sibling_boxes, pill_boxes):
         tag = _local_tag(node)
-        if tag in {"defs", "symbol", "title", "desc"}:
+        if tag in {"defs", "symbol", "title", "desc", "linearGradient", "radialGradient", "stop"}:
             return
         local_m = helpers["parse_transform_matrix"](node.get("transform", "")) if tag != "svg" else (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
         m = helpers["matrix_multiply"](parent_matrix, local_m)
@@ -777,7 +1001,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                 rx = ry
             attrs = {"id": cid}
             _register_snap_node(node, attrs)
-            _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens)
+            _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, gradient_id_map=gradient_id_map)
             if axis_aligned:
                 nx, ny, nw, nh = a * x + e, d * y + f, a * w, d * h
                 attrs.update({"x": _fmt(nx), "y": _fmt(ny), "width": _fmt(nw), "height": _fmt(nh)})
@@ -811,7 +1035,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                 return
             attrs = {"id": cid}
             _register_snap_node(node, attrs)
-            _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens)
+            _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, gradient_id_map=gradient_id_map)
             if axis_aligned and abs(a - d) < 1e-5:
                 ncx, ncy, nrx, nry = a * cx + e, d * cy + f, a * rx, d * ry
                 if tag == "circle":
@@ -860,7 +1084,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             raw_pts = helpers["parse_svg_points"](node.get("points", ""), min_points=3 if tag == "polygon" else 2)
             tpts = [helpers["transform_point"](m, px, py) for px, py in raw_pts]
             attrs = {"id": cid, "points": " ".join(f"{_fmt(px)},{_fmt(py)}" for px, py in tpts)}
-            _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, is_line=(tag == "polyline"))
+            _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, is_line=(tag == "polyline"), gradient_id_map=gradient_id_map)
             ET.SubElement(group, f"{{{SVG_NS}}}{tag}", attrs)
             for px, py in tpts:
                 record_ink(px, py, px, py)
@@ -875,7 +1099,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             norm_cmds = helpers["normalize_path_commands"](abs_cmds)
             transformed = helpers["transform_path_commands"](norm_cmds, m)
             attrs = {"id": cid, "d": _commands_to_d(transformed)}
-            _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens)
+            _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, gradient_id_map=gradient_id_map)
             ET.SubElement(group, f"{{{SVG_NS}}}path", attrs)
             record_path_ink(transformed)
             return
@@ -1094,6 +1318,13 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
         "node_id": item["id"],
         "page_id": page_id,
         "profile": PROFILE,
+        "dual_stream_svg": False,
+        "role": info["role"],
+        "render_mode": info["render_mode"],
+        "fit": info["fit"],
+        "align": info["align"],
+        "clip_rx": info["clip_rx"],
+        "native_gradients": sorted(gradient_id_map.values()),
         "sha256": info["sha256"],
         "viewBox": info["viewBox"],
         "aspect_ratio": round(info["aspect_ratio"], 6),
