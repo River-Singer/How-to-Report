@@ -103,7 +103,7 @@
     "scripts/discovery_state.py": "02991683c94957e2cfc9f5fc810aa9a994a9692dd321d4ccc2b5cef7e41386b0",
     "scripts/dmm_shadow.py": "8bbe63a077ac0aad34042df1f06a5301e022b100e6d7f3cfc2356e8218f02bfb",
     "scripts/facet_router.py": "dd1fe2e29239017ae622b11aceb1fb8640918ebdf016d1779c8748e24e587913",
-    "scripts/knowledge_pack.py": "bb89b985bc1686e99010e2b7a34018b09e32525009b17ae14fba53c893ea7b79",
+    "scripts/knowledge_pack.py": "557427e7f39eaa71a60a88694d488302d81d6f76a7e1de4fbaccf97bbc7dcdea",
     "scripts/quality_calibration.py": "7570e839ad4205abb2cee5317703777035844aab7ff40cd9902dc30a8349d5e7",
     "scripts/run_store.py": "2322e772378619564456690f6b3d06da11e55b0f1fd6e2cc68ad71527146455f",
     "scripts/validate_run.py": "76026ec39f894c3c2d32c1907e2223f70f9fac08ebc22dfdc6b0bba4b8b69ba5",

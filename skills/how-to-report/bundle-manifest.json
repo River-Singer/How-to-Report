@@ -737,7 +737,7 @@
     "scripts/discovery_state.py": "02991683c94957e2cfc9f5fc810aa9a994a9692dd321d4ccc2b5cef7e41386b0",
     "scripts/dmm_shadow.py": "8bbe63a077ac0aad34042df1f06a5301e022b100e6d7f3cfc2356e8218f02bfb",
     "scripts/facet_router.py": "dd1fe2e29239017ae622b11aceb1fb8640918ebdf016d1779c8748e24e587913",
-    "scripts/knowledge_pack.py": "bb89b985bc1686e99010e2b7a34018b09e32525009b17ae14fba53c893ea7b79",
+    "scripts/knowledge_pack.py": "557427e7f39eaa71a60a88694d488302d81d6f76a7e1de4fbaccf97bbc7dcdea",
     "scripts/ppt_runtime.py": "a94911fd0ac895875723710c455ef70857d55640bc1df506ad853fc31372e094",
     "scripts/presentation_acceptance.py": "260fee5c2ca6352993136355ecd0486aca3487c83be187117d453772d2cfd23c",
     "scripts/presentation_assets.py": "a44210795f878b68dcc1f2eb4c62e3bea1b9875cac1d186c67585bc4e5cf7fd3",

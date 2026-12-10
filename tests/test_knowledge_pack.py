@@ -104,6 +104,50 @@ class KnowledgePackTests(unittest.TestCase):
             self.assertIn("budget-method", cli_data["loaded_ids"])
             self.assertNotIn("text", cli_data["documents"][0])
 
+    def test_stage4_micro_iteration_max4_visual_slot_and_recency_anchor(self):
+        idx = kp.KnowledgeIndex(scope="all")
+        # 1. Default max_items tightened from 6 -> 4 (conciseness tax fix) + reserved visual slot
+        out_zh = idx.pack(
+            "年度IT预算超支18%差异归因与追加320万元额度审批汇报",
+            budget_chars=24000,
+            include_bodies=False,
+        )
+        self.assertEqual(out_zh["max_items"], 4)
+        self.assertLessEqual(len(out_zh["selected_optional"]), 4)
+        self.assertTrue(out_zh["visual_slot_reserved"])
+        self.assertIn(out_zh["visual_slot_id"], kp.VISUAL_CARD_IDS)
+        self.assertIn(out_zh["visual_slot_id"], out_zh["loaded_ids"])
+        # Tail recency anchor present as final top-level key for ZH voice/conciseness protection
+        self.assertEqual(list(out_zh.keys())[-1], "recency_anchor")
+        self.assertEqual(out_zh["recency_anchor"]["language"], "zh")
+        self.assertIn("我/我们", out_zh["recency_anchor"]["rule_summary"])
+        self.assertIn("请您/您看", out_zh["recency_anchor"]["rule_summary"])
+
+        # 2. English query gets EN recency anchor AND retains visual slot without crowding out domain cards
+        out_en = idx.pack(
+            "Annual CAPEX budget overrun root cause diagnosis and supplemental funding approval for CFO",
+            budget_chars=24000,
+            include_bodies=False,
+        )
+        self.assertEqual(out_en["recency_anchor"]["language"], "en")
+        self.assertIn(out_en["visual_slot_id"], kp.VISUAL_CARD_IDS)
+        self.assertIn("open_fork", out_en["recency_anchor"]["rule_summary"])
+
+        # 3. Explicit reserve_visual_slot=False & OOS & scope='bd' cleanly disable visual slot
+        out_no_vis = idx.pack(
+            "年度IT预算超支18%差异归因与追加320万元额度审批汇报",
+            budget_chars=24000,
+            include_bodies=False,
+            reserve_visual_slot=False,
+        )
+        self.assertFalse(out_no_vis["visual_slot_reserved"])
+        self.assertFalse(any(s.get("slot_role") == "visual_reserved" for s in out_no_vis["selected_optional"]))
+
+        idx_bd = kp.KnowledgeIndex(scope="bd")
+        out_bd = idx_bd.pack("年度IT预算超支审批", budget_chars=18000, include_bodies=False)
+        self.assertFalse(out_bd["visual_slot_reserved"])
+        self.assertIsNone(out_bd["visual_slot_id"])
+
 
 if __name__ == "__main__":
     unittest.main()

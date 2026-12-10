@@ -66,6 +66,42 @@ TIER2_REF_FILES = frozenset({
     "graph-model.md",
 })
 
+# Compact high-ROI presentation/visual guidance cards eligible for the reserved visual quota slot
+# (ordered by general cross-scenario utility when domain/method cards fill the primary slots).
+VISUAL_SLOT_CANDIDATES: tuple[str, ...] = (
+    "ref-ppt-data-display",
+    "ref-storyline-to-ppt-bridge",
+    "ref-ppt-grid-design",
+    "ref-ppt-visual-recipes",
+    "ref-ppt-explanatory-content",
+    "ref-ppt-visual-design",
+)
+VISUAL_CARD_IDS = frozenset(VISUAL_SLOT_CANDIDATES) | frozenset({
+    "ref-diagram-logic-and-focus",
+    "ref-ppt-chart-usage",
+    "ref-ppt-component-system",
+    "ref-ppt-layout",
+    "ref-ppt-storybook",
+    "ref-ppt-tables",
+})
+
+DEFAULT_MAX_ITEMS = 4
+
+ZH_RECENCY_ANCHOR = (
+    "尾部复述红线（report-standard.md 锁定，严禁被多份领域参考文档稀释）："
+    "(1) 书面议论体（论点—论据—论证—下一步安排）；"
+    "(2) 隐性第一人称，禁写“我/我们/本人/笔者”；"
+    "(3) 不对听众说话，禁写“请您/您看/各位领导/大家好”；"
+    "(4) 未提供的数据严禁编造，显式标为【待核实/open_fork】；"
+    "(5) 仅调用与当前决策直接相关的框架要点，严禁为展示知识卡而堆砌篇幅。"
+)
+EN_RECENCY_ANCHOR = (
+    "Tail Recency Anchor (report-standard.md — do not dilute under multi-card context): "
+    "(1) Crisp executive claim-evidence-reasoning-next-steps prose; "
+    "(2) Never fabricate unprovided metrics — mark gaps explicitly as [TBD / open_fork]; "
+    "(3) Stay concise: apply only decision-relevant frameworks without stuffing every loaded card."
+)
+
 CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
 LATIN_WORD_RE = re.compile(r"[a-z0-9][a-z0-9_-]{1,}", re.IGNORECASE)
 MD_H1_RE = re.compile(r"(?m)^#\s+(.+?)\s*$")
@@ -279,7 +315,7 @@ class KnowledgeIndex:
         query: str,
         *,
         budget_chars: int = 24000,
-        max_items: int = 6,
+        max_items: int = DEFAULT_MAX_ITEMS,
         expand_ids: list[str] | None = None,
         mandatory_ids: list[str] | None = None,
         include_theory: bool = False,
@@ -287,6 +323,7 @@ class KnowledgeIndex:
         user_facts_chars: int = 0,
         priors_path: Path | None = None,
         use_priors: bool = True,
+        reserve_visual_slot: bool | None = None,
     ) -> dict[str, Any]:
         if budget_chars < 500:
             raise ValueError("budget_chars must be >= 500")
@@ -448,14 +485,44 @@ class KnowledgeIndex:
 
         # 5. Greedy marginal-coverage-per-char knapsack with prerequisite closure (AKR-05).
         # If AKR-01 explicitly flags OUT_OF_SCOPE_FALLBACK, skip domain-card injection (keep Tier-0 lean).
+        # Stage 4 micro-iteration: reserve 1 compact visual/layout quota slot when scope includes HTR visual
+        # references (`scope != 'bd'`), `max_items >= 2`, and the query is in-scope, preventing domain cards
+        # from crowding out presentation/visual guidance (`Q_visual` squeeze fix).
         current_score = _coverage_score(selected_set)
         optional_selected: list[dict[str, Any]] = []
         remaining_budget = max(0, budget_chars - used_chars)
         skip_optional_due_to_oos = bool(
             facet_route is not None and facet_route.get("routing_status") == "OUT_OF_SCOPE_FALLBACK"
         )
+        available_visual_cands = [
+            vid for vid in VISUAL_SLOT_CANDIDATES
+            if vid in self.items and vid not in selected_set and self.items[vid]["tier"] != "tier2_cold_theory"
+        ]
+        min_visual_chars = min((self.items[v]["chars"] for v in available_visual_cands), default=0)
+        if reserve_visual_slot is None:
+            want_visual_slot = bool(
+                self.scope != "bd"
+                and max_items >= 2
+                and not skip_optional_due_to_oos
+                and available_visual_cands
+                and not (selected_set & VISUAL_CARD_IDS)
+            )
+        else:
+            want_visual_slot = bool(
+                reserve_visual_slot
+                and max_items >= 1
+                and not skip_optional_due_to_oos
+                and available_visual_cands
+                and not (selected_set & VISUAL_CARD_IDS)
+            )
 
-        while not skip_optional_due_to_oos and len(optional_selected) < max_items and remaining_budget > 0:
+        domain_slot_limit = (max_items - 1) if (want_visual_slot and max_items >= 2) else max_items
+        visual_reserved_chars = min_visual_chars if (want_visual_slot and remaining_budget >= min_visual_chars) else 0
+
+        while not skip_optional_due_to_oos and len(optional_selected) < domain_slot_limit and remaining_budget > 0:
+            # Keep minimal headroom for the reserved visual card unless a visual card is already picked.
+            has_visual_now = bool(selected_set & VISUAL_CARD_IDS)
+            eff_budget = remaining_budget if has_visual_now else max(0, remaining_budget - visual_reserved_chars)
             best_choice: tuple[float, float, int, str, list[str]] | None = None
             for cand in candidates:
                 if cand in selected_set:
@@ -466,7 +533,8 @@ class KnowledgeIndex:
                 ):
                     continue
                 bundle_chars = sum(self.items[x]["chars"] for x in bundle)
-                if bundle_chars > remaining_budget:
+                cand_is_visual = bool(set(bundle) & VISUAL_CARD_IDS)
+                if bundle_chars > (remaining_budget if cand_is_visual else eff_budget):
                     continue
                 new_score = _coverage_score(selected_set | set(bundle))
                 delta = new_score - current_score
@@ -493,7 +561,54 @@ class KnowledgeIndex:
                 "marginal_coverage_gain": round(delta, 4),
                 "gain_per_1k_chars": round(density * 1000.0, 4),
                 "bundle_chars": sum(self.items[x]["chars"] for x in bundle),
+                "slot_role": "visual" if (set(bundle) & VISUAL_CARD_IDS) else "domain",
             })
+
+        # Fill reserved visual/presentation quota slot if no visual card was already selected.
+        visual_slot_id: str | None = None
+        if (
+            want_visual_slot
+            and len(optional_selected) < max_items
+            and remaining_budget > 0
+            and not (selected_set & VISUAL_CARD_IDS)
+        ):
+            best_vis: tuple[float, int, int, str, list[str]] | None = None
+            for idx_pref, vid in enumerate(available_visual_cands):
+                if vid in selected_set:
+                    continue
+                bundle = [x for x in self.close_requires([vid]) if x not in selected_set]
+                bundle_chars = sum(self.items[x]["chars"] for x in bundle)
+                if bundle_chars > remaining_budget:
+                    continue
+                new_score = _coverage_score(selected_set | set(bundle))
+                delta = new_score - current_score
+                # Rank by coverage delta first, then curated priority order, then tighter char footprint
+                vis_key = (round(delta, 6), -idx_pref, -bundle_chars, vid)
+                if best_vis is None or vis_key > best_vis[:4]:
+                    best_vis = (*vis_key, bundle)
+            if best_vis is not None:
+                delta, _, _, chosen_vid, bundle = best_vis
+                for x in bundle:
+                    selected.append(x)
+                    selected_set.add(x)
+                    used_chars += self.items[x]["chars"]
+                    remaining_budget = max(0, budget_chars - used_chars)
+                current_score += delta
+                visual_slot_id = chosen_vid
+                optional_selected.append({
+                    "id": chosen_vid,
+                    "bundle_added": bundle,
+                    "marginal_coverage_gain": round(delta, 4),
+                    "gain_per_1k_chars": round((delta / max(1500.0, float(sum(self.items[x]["chars"] for x in bundle)))) * 1000.0, 4),
+                    "bundle_chars": sum(self.items[x]["chars"] for x in bundle),
+                    "slot_role": "visual_reserved",
+                })
+        elif selected_set & VISUAL_CARD_IDS:
+            # Record existing visual card if domain loop naturally chose one
+            for iid in selected:
+                if iid in VISUAL_CARD_IDS:
+                    visual_slot_id = iid
+                    break
 
         baseline_full_chars = sum(it["chars"] for it in self.items.values())
         baseline_full_tokens = sum(it["est_tokens"] for it in self.items.values())
@@ -551,6 +666,9 @@ class KnowledgeIndex:
                     f"Stage 1 审计/审批实证提醒（GovReport-QS GAO）：规范评审中 {gao_dis}% 披露异议、{gao_lim}% 披露数据口径局限，建议执行正反双极性核查（Coverage^-）。"
                 )
 
+        has_cjk_query = bool(CJK_CHAR_RE.search(query))
+        recency_anchor = ZH_RECENCY_ANCHOR if has_cjk_query else EN_RECENCY_ANCHOR
+
         return {
             "schema_version": SCHEMA_VERSION,
             "mode": "pack",
@@ -559,6 +677,9 @@ class KnowledgeIndex:
             "architecture_red_line": "mandatory_tier0_and_user_facts_never_pruned",
             "user_facts_reserved_chars": user_facts_chars,
             "budget_chars": budget_chars,
+            "max_items": max_items,
+            "visual_slot_reserved": want_visual_slot,
+            "visual_slot_id": visual_slot_id,
             "prior_status": prior_status,
             "facet_routing": (
                 {
@@ -595,6 +716,11 @@ class KnowledgeIndex:
                 "relevant_cold_theory_hints": cold_suggestions,
             },
             "documents": documents,
+            "recency_anchor": {
+                "source": "references/report-standard.md",
+                "language": "zh" if has_cjk_query else "en",
+                "rule_summary": recency_anchor,
+            },
         }
 
 
@@ -612,7 +738,7 @@ def main(argv: list[str] | None = None) -> int:
     pk = sub.add_parser("pack", help="Build a budget-constrained, dependency-closed Context Pack for a reporting query")
     pk.add_argument("--query", required=True, help="Reporting goal, topic, or cognitive bottleneck")
     pk.add_argument("--budget-chars", type=int, default=24000)
-    pk.add_argument("--max-items", type=int, default=6)
+    pk.add_argument("--max-items", type=int, default=DEFAULT_MAX_ITEMS)
     pk.add_argument("--expand", action="append", default=[], help="Explicitly include a Tier-1 or Tier-2 knowledge id")
     pk.add_argument("--mandatory-id", action="append", default=None, help="Override auto Tier-0 mandatory ids")
     pk.add_argument("--include-theory", action="store_true", help="Allow Tier-2 deep theory into automatic selection")
@@ -620,6 +746,9 @@ def main(argv: list[str] | None = None) -> int:
     pk.add_argument("--user-facts-chars", type=int, default=0, help="Declare user business-fact chars (tracked, never pruned)")
     pk.add_argument("--priors", type=Path, default=None, help="Optional verified GCP empirical priors JSON path")
     pk.add_argument("--no-priors", action="store_true", help="Disable empirical priors (force pure deterministic BM25 fallback)")
+    vis_grp = pk.add_mutually_exclusive_group()
+    vis_grp.add_argument("--reserve-visual-slot", dest="reserve_visual_slot", action="store_true", default=None, help="Force reserving 1 compact visual/layout card slot")
+    vis_grp.add_argument("--no-visual-slot", dest="reserve_visual_slot", action="store_false", help="Disable automatic visual/layout card slot reservation")
 
     args = p.parse_args(argv)
     try:
@@ -638,6 +767,7 @@ def main(argv: list[str] | None = None) -> int:
                 user_facts_chars=args.user_facts_chars,
                 priors_path=args.priors,
                 use_priors=not args.no_priors,
+                reserve_visual_slot=args.reserve_visual_slot,
             )
         else:
             raise ValueError(args.cmd)
