@@ -1,7 +1,7 @@
 {
   "files": {
     "LICENSE": "1c2a08e792b1d7a47c02ac0318a0d8a4221522a161c3249255c26c3267b7c6bc",
-    "SKILL.md": "99c098434db49a061cefe698d96309816d14471c0037f522d1ef0dee234959c8",
+    "SKILL.md": "63a2071b3e37ecbbe66b61077b19f27d85a15dc67ce5ee68d83e1c30909c07d9",
     "THIRD_PARTY_NOTICES.md": "f2431e0b6cfaab857b426c344fbac0bd77b34d8a9d435f969d67077758fd5907",
     "assets/audit-run/audit.md": "47c7a46b6cc45ac8f3d4ff5d37cb948cfd80791090ff5f2e260e06c92e895206",
     "assets/audit-run/run.json": "e9c794a10c2e1b885a1c40626b39df5639ad6ebd38f4c5eb215851cdddf4fbe1",
@@ -203,7 +203,7 @@
     "references/business-discovery-graph.md": "9caac7d3f5541965d28534fdf95bc2808a4abb7b5adfc5abc4977f61f1c99a4a",
     "references/business-discovery-state.md": "722c20456c2c3da805fae1ad26e3a29a4b2c1eb4f5daecff9cf93b0f8d524071",
     "references/content-decisions.md": "ed4609610d3cec04fd00a2aba27b464df026d1a589876680c301cfc02be7961a",
-    "references/diagram-logic-and-focus.md": "0d093948c9b971c67b229759de6d7d8a0922492d60360aa2eb205f11df455690",
+    "references/diagram-logic-and-focus.md": "b337b0da4538c3f5b2da23c9e2939d18700ea7fe7b658b962de99796f7b1891c",
     "references/directed-challenge.md": "c390c1c86fbdcaafdba282a07d016023370d607445c330fafb8d27a35f796113",
     "references/evidence-handoff.md": "5b6e47d7e8650f29d230bf8ecf18b17c6b44df0ab2e5ff8cecfdd3a812b05095",
     "references/goal-discovery.md": "0fbe2803fb2c16fb2712d7e9771b758c1f339bdfddcbd953fa1596db1417b98e",

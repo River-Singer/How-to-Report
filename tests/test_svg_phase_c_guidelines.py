@@ -37,10 +37,24 @@ class SVGPhaseCGuidelinesAndSnapArrowTests(unittest.TestCase):
                     "ui.annotated_illustration",
                     "ui.spot_card_grid",
                     "asvg:svgBlip",
+                    "删图检验",
+                    "不为画而画",
+                    "IT / 网络 / 安全部署架构",
+                    "服务器、数据库圆柱、防火墙",
+                    "渐变谨慎使用硬红线",
+                    "正文默认纯色扁平",
                     "严禁替代量化数据图表",
                     "严禁替代明细核对表与原样审批单",
                     "严禁覆盖企业母版（Theme Pack）锁定外壳",
                     "≤ 25–30%",
+                ],
+            ),
+            (
+                PROJECT_ROOT / "skill-src" / "shared" / "references" / "diagram-logic-and-focus.md",
+                [
+                    "IT/网络/安全部署架构",
+                    "严禁为画而画",
+                    "默认纯色扁平、禁用花哨渐变",
                 ],
             ),
             (
@@ -63,7 +77,9 @@ class SVGPhaseCGuidelinesAndSnapArrowTests(unittest.TestCase):
             (
                 PROJECT_ROOT / "skill-src" / "report-audit" / "SKILL.md",
                 [
-                    "AI 手画 SVG 插画越界滥用",
+                    "AI 手画 SVG 插画越界或风格滥用",
+                    "为画而画的纯装饰插画",
+                    "正文架构图/框图/卡片滥用花哨渐变",
                     "ui.annotated_illustration",
                     "ui.hero_backdrop",
                     "<4.5:1",
