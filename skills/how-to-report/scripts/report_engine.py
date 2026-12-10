@@ -1174,11 +1174,14 @@ def execute(args):
             s = str(raw_val or "").strip()
             if not s:
                 return None
-            p = Path(s)
-            if p.is_file():
-                return json.loads(p.read_text(encoding="utf-8"))
             if s.startswith("{") or s.startswith("["):
                 return json.loads(s)
+            p = Path(s)
+            try:
+                if p.is_file():
+                    return json.loads(p.read_text(encoding="utf-8"))
+            except OSError:
+                pass
             return s if allow_plain_str else json.loads(s)
 
         return route_visual(

@@ -117,7 +117,7 @@ class V037Batch3Tests(unittest.TestCase):
         # Curve restraint guidance present in both HTR ppt-handoff.md and bd-htr-handoff.md + i18n calibration doc
         ppt_handoff = (PROJECT_ROOT / "skill-src/how-to-report/references/ppt-handoff.md").read_text(encoding="utf-8")
         bd_handoff = (PROJECT_ROOT / "skill-src/how-to-report/references/bd-htr-handoff.md").read_text(encoding="utf-8")
-        i18n_doc = (PROJECT_ROOT / "docs/multilingual-text-width-calibration.md").read_text(encoding="utf-8")
+        i18n_doc = (PROJECT_ROOT / "skill-src/how-to-report/references/multilingual-text-width-calibration.md").read_text(encoding="utf-8")
         self.assertIn("最多 1–2 页", ppt_handoff)
         self.assertIn("render_bezier_curve_svg", ppt_handoff)
         self.assertIn("不得默认要求画曲线", bd_handoff)

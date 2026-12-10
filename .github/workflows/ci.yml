@@ -17,10 +17,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install PPT Engine dependencies
+      - name: Install PPT Engine, SVG preview, and research verification dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libcairo2-dev pkg-config
           python -m pip install --upgrade pip
           pip install -r skills/how-to-report/runtime/ppt-engine/requirements.txt
+          pip install -r skills/how-to-report/runtime/ppt-engine/requirements-svg-assets.txt
+          pip install numpy
 
       - name: Verify SSOT, LICENSE parity, and Skill package integrity
         run: python -X utf8 tools/package_skills.py check
