@@ -410,13 +410,15 @@ class FacetRouter:
         view_b, used_chunks = self._score_view_b_chunks(q_clean, evidence_snippets or [])
         view_c = self._score_view_c_context(context)
 
+        has_a = bool(view_a)
         has_b = bool(view_b)
         has_c = bool(view_c)
-        # Dynamic view weights normalize cleanly whether B/C are provided or absent
-        w_a = 1.0
+        # Dynamic view weights normalize over ACTIVE (non-empty) views so explicit structured context
+        # facet hints are never diluted to UNDER_SPECIFIED when query is empty or generic (e.g. 'draft').
+        w_a = 1.0 if (has_a or (not has_b and not has_c)) else 0.0
         w_b = 0.45 if has_b else 0.0
         w_c = 0.40 if has_c else 0.0
-        w_total = w_a + w_b + w_c
+        w_total = max(1e-9, w_a + w_b + w_c)
 
         raw_fused: dict[str, float] = {}
         for fid in self.facets:

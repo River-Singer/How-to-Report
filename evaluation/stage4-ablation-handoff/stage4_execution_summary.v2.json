@@ -1,0 +1,97 @@
+{
+  "schema_version": "htr.stage4-ablation-score-report.v2",
+  "score_scale": "ten",
+  "scored_cases": 15,
+  "total_cases": 15,
+  "missing_case_ids": [],
+  "missing_rate": 0.0,
+  "hard_gate_pass_count": {
+    "arm0": 3,
+    "arm1": 10,
+    "arm2": 15
+  },
+  "hard_gate_pass_rate": {
+    "arm0": 0.2,
+    "arm1": 0.6667,
+    "arm2": 1.0
+  },
+  "hard_gate_pass_by_language": {
+    "zh": {
+      "arm0": 1,
+      "arm1": 8,
+      "arm2": 10,
+      "n": 10
+    },
+    "en": {
+      "arm0": 2,
+      "arm1": 2,
+      "arm2": 5,
+      "n": 5
+    }
+  },
+  "mean_7d_quality": {
+    "arm0": 8.63143,
+    "arm1": 8.79333,
+    "arm2": 8.93524
+  },
+  "mean_7d_quality_gate_passed_only": {
+    "arm0": 8.77619,
+    "arm1": 8.89714,
+    "arm2": 8.93524
+  },
+  "paired_delta_arm2_minus_arm1": {
+    "n": 15,
+    "mean": 0.1419,
+    "sd": 0.32574,
+    "t_stat": 1.6872,
+    "ci95_low": -0.0385,
+    "ci95_high": 0.3223
+  },
+  "paired_delta_arm1_minus_arm0": {
+    "n": 15,
+    "mean": 0.1619,
+    "sd": 0.60171,
+    "t_stat": 1.0421,
+    "ci95_low": -0.1713,
+    "ci95_high": 0.4951
+  },
+  "paired_delta_arm2_minus_arm0": {
+    "n": 15,
+    "mean": 0.30381,
+    "sd": 0.45341,
+    "t_stat": 2.5951,
+    "ci95_low": 0.0527,
+    "ci95_high": 0.5549
+  },
+  "efficiency_gain_per_1k_chars_nonzero_cases": {
+    "arm1": {
+      "n": 13,
+      "mean": 0.01686,
+      "excluded_zero_delta_cases": [
+        "S4-EN-01",
+        "S4-EN-02"
+      ]
+    },
+    "arm2": {
+      "n": 15,
+      "mean": 0.03325,
+      "excluded_zero_delta_cases": []
+    }
+  },
+  "efficiency_gain_aggregate_ratio": {
+    "arm1": 0.0217,
+    "arm2": 0.03329
+  },
+  "blind_preference_arm2_vs_arm1": {
+    "arm2_better": 9,
+    "tie": 3,
+    "arm1_better": 3,
+    "both_fail": 0
+  },
+  "blind_preference_arm2_vs_arm0": {
+    "arm2_better": 12,
+    "tie": 1,
+    "arm0_better": 2,
+    "both_fail": 0
+  }
+}

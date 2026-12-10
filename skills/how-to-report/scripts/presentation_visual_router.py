@@ -1539,8 +1539,28 @@ def route_visual(
                 for alt in wr.get("alternatives") or []:
                     warned_alternatives[alt] = warned_alternatives.get(alt, 0) + 1
 
+    verbatim_required = bool(
+        (isinstance(features, dict) and features.get("verbatim_carrier") is True)
+        or (isinstance(aud_ctx_info, dict) and (aud_ctx_info.get("formalized_constraints") or {}).get("verbatim_carrier_required"))
+    )
+    VERBATIM_ALLOWED_TARGETS = frozenset({"ui.form_template"})
+
     for rule, gate in zip(rules_all, gates_cache):
         target_id = rule.get("template_id") or rule.get("ft_asset") or rule["target"]
+
+        # Non-compensatory full-pool verbatim_carrier gate (applies to ALL assets including newly added charts!)
+        if verbatim_required and rule["target"] not in VERBATIM_ALLOWED_TARGETS:
+            blocked_candidates.append({
+                "target": rule["target"],
+                "ft_asset": rule.get("ft_asset"),
+                "template_id": rule.get("template_id"),
+                "blocked_rules": list(gate["blocked_rules"]) + [{
+                    "id": "VERB-01-FULL-POOL",
+                    "reason": "verbatim_carrier=true 强制保留原始表单/单据字段，禁止抽象改写为图表或概念图示，仅允许 ui.form_template。",
+                    "alternatives": ["ui.form_template"],
+                }],
+            })
+            continue
 
         if has_features and gate["is_blocked"]:
             blocked_candidates.append({
@@ -1631,18 +1651,25 @@ def route_visual(
                 -it[7] if ctx_active else 0.0,
                 pool_idx[it[2]["target"]],
             ))
+            full_ranked = cand_items
             picks = cand_items[:top_k]
         else:
+            full_ranked = scored
             picks = scored[:max(1, min(top_k, len(scored)))]
     else:
+        full_ranked = scored
         picks = scored[:max(1, min(top_k, len(scored)))]
 
-    # Compute IIA-proof Nested Logit probabilities over top shortlist & M05 error-box dominance
+    # Compute IIA-proof Nested Logit probabilities over top shortlist & M05 error-box dominance over FULL feasible pool
+    # (NEVER let top_k=1 truncation turn an uncertified tie into strict dominance!)
+    def _rank_utility(it) -> float:
+        return float(it[7]) + 0.15 * max(0.0, float(it[0]))
+
     shortlist_for_nest = [
         {
             "id": it[2].get("template_id") or it[2].get("ft_asset") or it[2]["target"],
             "family": it[6]["family"],
-            "utility": it[7] + 0.15 * max(0.0, it[0]),
+            "utility": _rank_utility(it),
         }
         for it in picks
     ]
@@ -1651,12 +1678,13 @@ def route_visual(
         tau=float(scoring_model.get("family_nested_tau", 0.5)),
         temperature=float(scoring_model.get("temperature", 1.0)),
     )
-    eff_w_ref = picks[0][8]
-    u1 = picks[0][7] + 0.15 * max(0.0, picks[0][0])
-    u2 = (picks[1][7] + 0.15 * max(0.0, picks[1][0])) if len(picks) >= 2 else None
+    eff_w_ref = full_ranked[0][8]
+    u1 = _rank_utility(full_ranked[0])
+    u2 = max((_rank_utility(it) for it in full_ranked[1:]), default=None) if len(full_ranked) >= 2 else None
     m05_dom = certify_m05_dominance(
         u1, u2, eff_w_ref, feature_error_b=float(scoring_model.get("m05_feature_error_b", 0.04))
     )
+    m05_dom["evaluated_feasible_pool_size"] = len(full_ranked)
 
     def _format_pick(entry, include_skeleton: bool) -> dict:
         fscore, raw_score, rule, mkw, rnote, gate, profile, ctx_u, _ = entry
@@ -1722,15 +1750,26 @@ def route_visual(
                 f"存在模板单调轮换风险；本页优先切入 `{primary['target']}`" + (f" ({primary['ft_asset']})" if primary.get("ft_asset") else "")
             )
 
+    n_tpl_rules = sum(1 for r in rules_all if r.get("template_id"))
+    n_ft_rules = sum(1 for r in rules_all if r.get("ft_asset"))
+    n_ui_rules = sum(1 for r in rules_all if not r.get("template_id") and not r.get("ft_asset"))
+    n_icons = len(SEMANTIC_ICONS)
     return {
         "intent": intent,
         "data_shape": shape or "auto",
-        "routable_assets": {"elastic_topologies": 42, "ft_charts": 68, "bespoke_svg": 1, "structural_templates": 19, "semantic_icons": len(SEMANTIC_ICONS), "style_variants": 20},
+        "routable_assets": {
+            "elastic_topologies": n_ui_rules,
+            "ft_charts": n_ft_rules,
+            "bespoke_svg": 1,
+            "structural_templates": n_tpl_rules,
+            "semantic_icons": n_icons,
+            "style_variants": 24,
+        },
         "abstract_to_visual_steps": [
             "1. 剥壳定逻辑：识别论据关系（定量对比 / 跨部流转 / 排期依赖 / 层级架构 / 因果闸门 / 空间隐喻）",
             "2. 拒绝阉割维数：先用参数化弹性变式（如 6×5 泳道、S 形 8 步、4×4 矩阵、纵横切换），超 9pt 极限再拆页或升 ui.custom_svg",
             "3. 多图组合不溢不挤：同页最多 1 主 + 1 辅，用 65:35 非对称 split（辅栏支持 stack 纵向叠加）与 focus_role='focal'/'context'",
-            "4. 文本四化与皮肤锁定：数字进图/进 sparkline、贴 74 枚语义图标；图示随逻辑变化，皮肤按 skin_recommendation + deck_skin_lock 全稿统一",
+            f"4. 文本四化与皮肤锁定：数字进图/进 sparkline、贴 {n_icons} 枚内置语义图标；图示随逻辑变化，皮肤按 skin_recommendation + deck_skin_lock 全稿统一",
         ],
         "dimension_analysis": dim_info,
         "suggested_icons": suggested_icons,

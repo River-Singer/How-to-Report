@@ -15,7 +15,7 @@ from __future__ import annotations
 import copy
 import re
 
-from presentation_canvas_svg import inspect_canvas_svg
+from presentation_canvas_svg import ALIGN_SPECS, inspect_canvas_svg
 from presentation_content_diagnostics import ensure_safe_scrim_opacity, worst_case_scrim_contrast
 from presentation_ui_diagrams import _tint
 from report_ppt import TemplateInputError
@@ -432,27 +432,24 @@ def compile_annotated_illustration(bid, spec, tokens):
         art_x = left_w + col_gap
         grid_tracks = [left_w, art_w]
 
-    # Resolve exact fitted artwork bounding box inside (art_x, 0, art_w, total_h)
-    art_ar = art_w / max(1.0, total_h)
-    if "svg" in svg_el:
-        try:
-            art_ar = float(inspect_canvas_svg(svg_el)["aspect_ratio"])
-        except Exception:
-            pass
-    if fit == "contain":
-        slot_ar = art_w / max(1.0, total_h)
-        if slot_ar > art_ar:
-            fh = total_h
-            fw = total_h * art_ar
-            fx = art_x + (art_w - fw) * 0.5
-            fy = 0.0
-        else:
-            fw = art_w
-            fh = art_w / max(1e-6, art_ar)
-            fx = art_x
-            fy = (total_h - fh) * 0.5
-    else:
-        fx, fy, fw, fh = art_x, 0.0, art_w, total_h
+    # Resolve exact fitted artwork transform matching presentation_canvas_svg.lower_canvas_svg()
+    # across both inline `svg` AND external `svg_path`, honoring `fit` (contain|cover) and `align`!
+    asset_root = spec.get("_asset_root")
+    align_key = str(svg_el.get("align") or "center").strip().lower()
+    if align_key not in ALIGN_SPECS:
+        align_key = "center"
+    _, align_x, align_y = ALIGN_SPECS[align_key]
+    vw, vh = float(art_w), float(max(1.0, total_h))
+    try:
+        svg_info = inspect_canvas_svg(svg_el, asset_root=asset_root)
+        _, _, vw, vh = [float(v) for v in svg_info["viewBox"]]
+    except Exception:
+        pass
+    scale = max(art_w / max(1e-6, vw), total_h / max(1e-6, vh)) if fit == "cover" else min(art_w / max(1e-6, vw), total_h / max(1e-6, vh))
+    fw = vw * scale
+    fh = vh * scale
+    fx = art_x + (art_w - fw) * align_x
+    fy = 0.0 + (total_h - fh) * align_y
 
     def _col_vertical_metrics(n: int) -> tuple[float, float]:
         """Keep 1-3 card columns visually tight instead of stretching into tall empty boxes."""
@@ -517,6 +514,8 @@ def compile_annotated_illustration(bid, spec, tokens):
 
     # Build crisp native vector leader lines + target dots SVG
     leader_parts = []
+    cropped_anchors: list[dict] = []
+    anchor_targets: list[dict] = []
     stub_len = max(12.0, min(22.0, col_gap * 0.62))
 
     def _emit_leaders(items_list: list[dict], side_name: str):
@@ -528,8 +527,25 @@ def compile_annotated_illustration(bid, spec, tokens):
         direction = 1.0 if side_name == "left" else -1.0
         for pos, item in enumerate(items_list):
             cy = vpad + pos * (row_h + row_gap) + row_h * 0.5
-            px = fx + item["ax"] * fw
-            py = fy + item["ay"] * fh
+            px_raw = fx + item["ax"] * fw
+            py_raw = fy + item["ay"] * fh
+            in_bounds = (art_x - 0.5 <= px_raw <= art_x + art_w + 0.5) and (-0.5 <= py_raw <= total_h + 0.5)
+            px = max(art_x, min(art_x + art_w, px_raw))
+            py = max(0.0, min(total_h, py_raw))
+            anchor_targets.append({
+                "label": item["label"],
+                "anchor": [item["ax"], item["ay"]],
+                "rendered_px": [round(px_raw, 2), round(py_raw, 2)],
+                "clamped_px": [round(px, 2), round(py, 2)],
+                "cropped_out_of_frame": not in_bounds,
+            })
+            if not in_bounds:
+                cropped_anchors.append({
+                    "label": item["label"],
+                    "anchor": [item["ax"], item["ay"]],
+                    "computed_px": [round(px_raw, 2), round(py_raw, 2)],
+                    "artwork_slot_px": [round(art_x, 2), 0.0, round(art_w, 2), round(total_h, 2)],
+                })
             acc_hex, _, _ = _tone_accent(item["tone"], tokens)
             is_emph = str(item["tone"] or "").strip().lower() in {"focus", "accent", "recommend", "risk", "danger", "success"}
             line_col = acc_hex if is_emph else _resolve_hex("secondary", tokens)
@@ -606,6 +622,17 @@ def compile_annotated_illustration(bid, spec, tokens):
         "height": total_h,
         "paint_order": [f"{bid}--grid", f"{bid}--leaders"],
         "children": [base_grid, leader_leaf],
+        "metadata": {
+            "annotated_illustration_diagnostics": {
+                "fit": fit,
+                "align": align_key,
+                "artwork_slot_px": [round(art_x, 2), 0.0, round(art_w, 2), round(total_h, 2)],
+                "artwork_fitted_px": [round(fx, 2), round(fy, 2), round(fw, 2), round(fh, 2)],
+                "viewBox_size": [round(vw, 2), round(vh, 2)],
+                "anchor_targets": anchor_targets,
+                "cropped_anchors": cropped_anchors,
+            }
+        },
     }
 
     children = []
@@ -657,6 +684,9 @@ def compile_hero_backdrop(bid, spec, tokens):
         fg_eyebrow = "#38BDF8"
         border_hex = "#334155"
         req_opacity = float(spec.get("scrim_opacity", 0.86))
+        safe_fallback_title = "#FFFFFF"
+        safe_fallback_sub = "#E2E8F0"
+        safe_fallback_eyebrow = "#38BDF8"
     else:
         scrim_hex = "#FFFFFF"
         fg_title = _resolve_hex("primary", tokens)
@@ -664,11 +694,34 @@ def compile_hero_backdrop(bid, spec, tokens):
         fg_eyebrow = _resolve_hex("secondary", tokens)
         border_hex = _resolve_hex("border", tokens)
         req_opacity = float(spec.get("scrim_opacity", 0.90))
+        safe_fallback_title = "#0F172A"
+        safe_fallback_sub = "#334155"
+        safe_fallback_eyebrow = "#0369A1"
 
-    # Guarantee WCAG AA >= 4.5:1 even for secondary subtitle text over arbitrary artwork colors!
-    safe_opacity = ensure_safe_scrim_opacity(fg_sub, scrim_hex, req_opacity, min_contrast=4.5)
+    # Verify ALL rendered foreground roles (title, subtitle, eyebrow/accent metric) against the scrim!
+    # If a theme role color (e.g., white primary from a dark theme on a light scrim) cannot reach WCAG AA >= 4.5
+    # even at opaque scrim, automatically substitute the scrim-safe fallback ink and record the override.
+    contrast_overrides: dict[str, dict[str, str]] = {}
+    if worst_case_scrim_contrast(fg_title, scrim_hex, 1.0) < 4.5:
+        contrast_overrides["title"] = {"requested": fg_title, "resolved": safe_fallback_title}
+        fg_title = safe_fallback_title
+    if worst_case_scrim_contrast(fg_sub, scrim_hex, 1.0) < 4.5:
+        contrast_overrides["subtitle"] = {"requested": fg_sub, "resolved": safe_fallback_sub}
+        fg_sub = safe_fallback_sub
+    if (spec.get("eyebrow") or spec.get("metrics") or spec.get("takeaway")) and worst_case_scrim_contrast(fg_eyebrow, scrim_hex, 1.0) < 4.5:
+        contrast_overrides["eyebrow"] = {"requested": fg_eyebrow, "resolved": safe_fallback_eyebrow}
+        fg_eyebrow = safe_fallback_eyebrow
+
+    active_fgs = [fg_title, fg_sub]
+    if spec.get("eyebrow") or spec.get("metrics") or spec.get("takeaway"):
+        active_fgs.append(fg_eyebrow)
+    safe_opacity = max(
+        ensure_safe_scrim_opacity(fg, scrim_hex, req_opacity, min_contrast=4.5)
+        for fg in active_fgs
+    )
     verified_title_contrast = worst_case_scrim_contrast(fg_title, scrim_hex, safe_opacity)
     verified_sub_contrast = worst_case_scrim_contrast(fg_sub, scrim_hex, safe_opacity)
+    verified_eyebrow_contrast = worst_case_scrim_contrast(fg_eyebrow, scrim_hex, safe_opacity)
 
     slot_h = float(spec.get("_slot_height") or 450.0)
     total_h = float(spec.get("height") or max(320.0, min(620.0, slot_h)))
@@ -735,8 +788,11 @@ def compile_hero_backdrop(bid, spec, tokens):
             "backdrop_scrim": True,
             "scrim_tone": scrim_tone,
             "effective_scrim_opacity": safe_opacity,
-            "wcag_title_contrast": verified_title_contrast,
-            "wcag_sub_contrast": verified_sub_contrast,
+            "wcag_title_contrast": round(verified_title_contrast, 4),
+            "wcag_sub_contrast": round(verified_sub_contrast, 4),
+            "wcag_eyebrow_contrast": round(verified_eyebrow_contrast, 4),
+            "contrast_overrides": contrast_overrides,
+            "contrast_guarantee_scope": "arbitrary_underlying_artwork_worst_case_luminance_interval",
         },
     )
 

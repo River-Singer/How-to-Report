@@ -102,6 +102,77 @@ EN_RECENCY_ANCHOR = (
     "(3) Stay concise: apply only decision-relevant frameworks without stuffing every loaded card."
 )
 
+# High-frequency HTR reference reading prerequisites (mirrors explicit cross-doc prerequisites)
+HTR_REF_PREREQUISITES: dict[str, tuple[str, ...]] = {
+    "ref-ppt-grid-design": ("ref-ppt-handoff",),
+    "ref-ppt-grid-patterns": ("ref-ppt-grid-design",),
+    "ref-ppt-tables": ("ref-ppt-data-display",),
+}
+
+_EXPLICIT_EN_OUTPUT_RE = re.compile(
+    r"(?:用英文|以英文|纯英文|全英文|英文版|英文撰写|英文写|英文汇报|英文小结|\bin\s+english\b|\benglish\s+(?:version|summary|memo|brief|report|deck|slides?)\b)",
+    re.IGNORECASE,
+)
+_EXPLICIT_ZH_OUTPUT_RE = re.compile(
+    r"(?:用中文|以中文|纯中文|中文版|中文撰写|中文写|中文汇报|中文小结|\bin\s+chinese\b|\bchinese\s+(?:version|summary|memo|brief|report|deck|slides?)\b)",
+    re.IGNORECASE,
+)
+_EXPLICIT_NO_PPT_RE = re.compile(
+    r"(?:不制作\s*ppt|不做\s*ppt|不要\s*ppt|不用\s*ppt|无须\s*ppt|无需\s*ppt|非\s*ppt|仅交付段落|仅文字|纯文字|书面小结|文字汇报|一页纸摘要|邮件汇报|只改一段|局部修改|\bno\s+(?:ppt|pptx|slides?|deck)\b|\btext[- ]only\b|\bwritten\s+(?:summary|memo|brief|paragraph)\b|\bplain\s+text\b|\bemail\s+(?:summary|brief|update)\b)",
+    re.IGNORECASE,
+)
+_EXPLICIT_PPT_RE = re.compile(
+    r"(?:\bpptx?\b|\bslides?\b|\bdeck\b|演示文稿|幻灯片|做\s*ppt|生成\s*ppt|排页|版式|母版|图示)",
+    re.IGNORECASE,
+)
+_MD_HEADING_RE = re.compile(r"(?m)^(#{1,3})\s+(.+?)\s*$")
+
+
+def resolve_target_output_language(query: str, explicit: str = "auto") -> str:
+    """Resolve target deliverable language ('zh' | 'en') from explicit directive BEFORE query script."""
+    e = str(explicit or "auto").strip().lower()
+    if e in ("zh", "en"):
+        return e
+    q = str(query or "")
+    has_en_dir = bool(_EXPLICIT_EN_OUTPUT_RE.search(q))
+    has_zh_dir = bool(_EXPLICIT_ZH_OUTPUT_RE.search(q))
+    if has_en_dir and not has_zh_dir:
+        return "en"
+    if has_zh_dir and not has_en_dir:
+        return "zh"
+    return "zh" if CJK_CHAR_RE.search(q) else "en"
+
+
+def resolve_deliverable_mode(query: str, explicit: str = "auto") -> str:
+    """Resolve deliverable modality ('ppt' | 'plain_text' | 'patch' | 'report_plan')."""
+    e = str(explicit or "auto").strip().lower()
+    if e in ("ppt", "slides", "deck"):
+        return "ppt"
+    if e in ("memo", "brief", "email", "doc", "text", "plain_text"):
+        return "plain_text"
+    if e in ("patch", "edit"):
+        return "patch"
+    q = str(query or "")
+    if _EXPLICIT_NO_PPT_RE.search(q):
+        return "plain_text"
+    if _EXPLICIT_PPT_RE.search(q):
+        return "ppt"
+    return "report_plan"
+
+
+def _extract_section_anchors(text: str, max_sections: int = 8) -> list[dict[str, Any]]:
+    """Extract lightweight H1-H3 section anchors (heading + char offset) for long reference docs."""
+    anchors: list[dict[str, Any]] = []
+    for m in _MD_HEADING_RE.finditer(text):
+        anchors.append({
+            "level": len(m.group(1)),
+            "heading": m.group(2).strip()[:90],
+            "char_offset": m.start(),
+        })
+        if len(anchors) >= max_sections:
+            break
+    return anchors
+
 CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
 LATIN_WORD_RE = re.compile(r"[a-z0-9][a-z0-9_-]{1,}", re.IGNORECASE)
 MD_H1_RE = re.compile(r"(?m)^#\s+(.+?)\s*$")
@@ -236,6 +307,7 @@ class KnowledgeIndex:
                     if rid in self.items:
                         rid = f"htr-{rid}"
                     tier = _classify_ref_tier(fp.name)
+                    reqs = list(HTR_REF_PREREQUISITES.get(rid, ()))
                     self.items[rid] = {
                         "id": rid,
                         "source": "references",
@@ -244,11 +316,12 @@ class KnowledgeIndex:
                         "summary": summary,
                         "path": f"references/{fp.name}",
                         "abs_path": fp_checked,
-                        "requires": [],
+                        "requires": reqs,
                         "related": [],
                         "chars": len(text),
                         "est_tokens": _estimate_tokens(text),
                         "sha256": digest(raw),
+                        "section_anchors": _extract_section_anchors(text) if len(text) >= 3500 else [],
                     }
 
     def close_requires(self, ids: list[str]) -> list[str]:
@@ -324,11 +397,17 @@ class KnowledgeIndex:
         priors_path: Path | None = None,
         use_priors: bool = True,
         reserve_visual_slot: bool | None = None,
+        output_language: str = "auto",
+        deliverable: str = "auto",
     ) -> dict[str, Any]:
         if budget_chars < 500:
             raise ValueError("budget_chars must be >= 500")
         if user_facts_chars < 0:
             raise ValueError("user_facts_chars must be >= 0")
+
+        target_language = resolve_target_output_language(query, explicit=output_language)
+        deliverable_mode = resolve_deliverable_mode(query, explicit=deliverable)
+        is_text_only_deliverable = deliverable_mode in ("plain_text", "patch")
 
         q_tokens = tokenize_bilingual(query)
         q_unique = list(dict.fromkeys(q_tokens))
@@ -359,15 +438,16 @@ class KnowledgeIndex:
                 facet_route = None
 
         # 1. Resolve mandatory Tier-0 protections + caller-specified mandatory IDs (NEVER pruned).
-        auto_mandatory = [
+        # Always union locked Tier-0 (workflow + report-standard) with any caller-supplied mandatory_ids
+        # so explicit mandatory_ids can NEVER accidentally drop report-standard.md!
+        auto_mandatory = sorted(
             iid for iid, it in self.items.items()
             if it["tier"] == "tier0_mandatory"
-        ]
-        # Respect explicit mandatory_ids override if provided; always protect report-standard if present.
+        )
         if mandatory_ids is not None:
-            mand_seed = list(dict.fromkeys(mandatory_ids))
+            mand_seed = list(dict.fromkeys([*auto_mandatory, *mandatory_ids]))
         else:
-            mand_seed = sorted(auto_mandatory)
+            mand_seed = auto_mandatory
         mand_closed = self.close_requires(mand_seed) if mand_seed else []
 
         # 2. Resolve explicit --expand IDs (escape hatch allowing Tier-2 deep theory on demand).
@@ -377,8 +457,13 @@ class KnowledgeIndex:
         selected: list[str] = [*mand_closed, *exp_closed]
         selected_set: set[str] = set(selected)
         used_chars = sum(self.items[iid]["chars"] for iid in selected)
+        min_required_budget_chars = user_facts_chars + used_chars
+        budget_feasible = min_required_budget_chars <= budget_chars
+        budget_shortfall_chars = max(0, min_required_budget_chars - budget_chars)
+        effective_knowledge_budget = max(0, budget_chars - user_facts_chars)
 
         # 3. Filter candidate pool (Tier-2 excluded by default unless include_theory=True).
+        # Plain-text / patch deliverables exclude PPT-only layout/visual references unless explicitly expanded.
         cold_excluded: list[str] = []
         candidates: list[str] = []
         for iid, it in self.items.items():
@@ -386,6 +471,8 @@ class KnowledgeIndex:
                 continue
             if it["tier"] == "tier2_cold_theory" and not include_theory:
                 cold_excluded.append(iid)
+                continue
+            if is_text_only_deliverable and (iid.startswith("ref-ppt-") or iid in VISUAL_CARD_IDS):
                 continue
             candidates.append(iid)
 
@@ -490,9 +577,10 @@ class KnowledgeIndex:
         # from crowding out presentation/visual guidance (`Q_visual` squeeze fix).
         current_score = _coverage_score(selected_set)
         optional_selected: list[dict[str, Any]] = []
-        remaining_budget = max(0, budget_chars - used_chars)
+        remaining_budget = max(0, effective_knowledge_budget - used_chars)
         skip_optional_due_to_oos = bool(
-            facet_route is not None and facet_route.get("routing_status") == "OUT_OF_SCOPE_FALLBACK"
+            (not budget_feasible)
+            or (facet_route is not None and facet_route.get("routing_status") == "OUT_OF_SCOPE_FALLBACK")
         )
         available_visual_cands = [
             vid for vid in VISUAL_SLOT_CANDIDATES
@@ -502,6 +590,7 @@ class KnowledgeIndex:
         if reserve_visual_slot is None:
             want_visual_slot = bool(
                 self.scope != "bd"
+                and not is_text_only_deliverable
                 and max_items >= 2
                 and not skip_optional_due_to_oos
                 and available_visual_cands
@@ -553,7 +642,7 @@ class KnowledgeIndex:
                 selected.append(x)
                 selected_set.add(x)
                 used_chars += self.items[x]["chars"]
-                remaining_budget = max(0, budget_chars - used_chars)
+                remaining_budget = max(0, effective_knowledge_budget - used_chars)
             current_score += delta
             optional_selected.append({
                 "id": chosen_id,
@@ -592,7 +681,7 @@ class KnowledgeIndex:
                     selected.append(x)
                     selected_set.add(x)
                     used_chars += self.items[x]["chars"]
-                    remaining_budget = max(0, budget_chars - used_chars)
+                    remaining_budget = max(0, effective_knowledge_budget - used_chars)
                 current_score += delta
                 visual_slot_id = chosen_vid
                 optional_selected.append({
@@ -629,6 +718,8 @@ class KnowledgeIndex:
                 "sha256": it["sha256"],
                 "requires": it["requires"],
             }
+            if it.get("section_anchors"):
+                doc_entry["section_anchors"] = it["section_anchors"]
             if include_bodies:
                 doc_entry["text"] = it["abs_path"].read_text(encoding="utf-8-sig")
             documents.append(doc_entry)
@@ -657,26 +748,31 @@ class KnowledgeIndex:
                 num_rate = round(float(corp.get("vcsum_zh_numeric_anchor_rate", 0.033)) * 100, 1)
                 dis_rate = round(float(corp.get("vcsum_zh_dissent_retention_rate", 0.004)) * 100, 1)
                 empirical_advisories.append(
-                    f"Stage 1 ZH 实证提醒（VCSum）：中文高压缩汇总易出现无数据建议与共识抹平（公开基线仅 {num_rate}% 保留数字、{dis_rate}% 保留异议），务必显式保留量化锚点与未决分歧。"
+                    f"Stage 1 ZH 语料统计提醒（VCSum）：公开中文会议摘要中数字关键词出现率仅 {num_rate}%、异议关键词出现率仅 {dis_rate}%（关键词命中口径，非原文保留率），撰写正式汇报时请显式核对量化锚点与未决分歧。"
                 )
             if {"D_RISK_AUDIT_COMPLIANCE", "I_DISCLOSE_AUDIT", "I_APPROVE_DECIDE"} & active_ids:
                 gao_dis = round(float(corp.get("gao_agency_dissent_disclosure_rate", 0.237)) * 100, 1)
                 gao_lim = round(float(corp.get("gao_data_limitation_disclosure_rate", 0.194)) * 100, 1)
                 empirical_advisories.append(
-                    f"Stage 1 审计/审批实证提醒（GovReport-QS GAO）：规范评审中 {gao_dis}% 披露异议、{gao_lim}% 披露数据口径局限，建议执行正反双极性核查（Coverage^-）。"
+                    f"Stage 1 审计/审批语料统计提醒（GovReport-QS GAO）：公开样本中异议关键词出现率 {gao_dis}%、口径局限关键词出现率 {gao_lim}%，建议执行正反双极性核查（Coverage^-）。"
                 )
 
-        has_cjk_query = bool(CJK_CHAR_RE.search(query))
-        recency_anchor = ZH_RECENCY_ANCHOR if has_cjk_query else EN_RECENCY_ANCHOR
+        recency_anchor = ZH_RECENCY_ANCHOR if target_language == "zh" else EN_RECENCY_ANCHOR
 
         return {
             "schema_version": SCHEMA_VERSION,
             "mode": "pack",
             "scope": self.scope,
             "query": query,
+            "target_output_language": target_language,
+            "deliverable_mode": deliverable_mode,
             "architecture_red_line": "mandatory_tier0_and_user_facts_never_pruned",
             "user_facts_reserved_chars": user_facts_chars,
             "budget_chars": budget_chars,
+            "effective_knowledge_budget_chars": effective_knowledge_budget,
+            "budget_feasible": budget_feasible,
+            "min_required_budget_chars": min_required_budget_chars,
+            "budget_shortfall_chars": budget_shortfall_chars,
             "max_items": max_items,
             "visual_slot_reserved": want_visual_slot,
             "visual_slot_id": visual_slot_id,
@@ -702,11 +798,12 @@ class KnowledgeIndex:
                 "loaded_count": len(selected),
                 "total_index_count": len(self.items),
                 "loaded_chars": used_chars,
+                "total_combined_chars": used_chars + user_facts_chars,
                 "baseline_full_chars": baseline_full_chars,
                 "char_savings_ratio": char_savings_ratio,
                 "loaded_est_tokens": pack_tokens,
                 "baseline_full_est_tokens": baseline_full_tokens,
-                "budget_remaining_chars": max(0, budget_chars - used_chars),
+                "budget_remaining_chars": max(0, effective_knowledge_budget - used_chars),
                 "coverage_score": round(current_score, 4),
                 "excluded_cold_theory_count": len(cold_excluded),
             },
@@ -718,7 +815,8 @@ class KnowledgeIndex:
             "documents": documents,
             "recency_anchor": {
                 "source": "references/report-standard.md",
-                "language": "zh" if has_cjk_query else "en",
+                "language": target_language,
+                "deliverable_mode": deliverable_mode,
                 "rule_summary": recency_anchor,
             },
         }
@@ -749,6 +847,8 @@ def main(argv: list[str] | None = None) -> int:
     vis_grp = pk.add_mutually_exclusive_group()
     vis_grp.add_argument("--reserve-visual-slot", dest="reserve_visual_slot", action="store_true", default=None, help="Force reserving 1 compact visual/layout card slot")
     vis_grp.add_argument("--no-visual-slot", dest="reserve_visual_slot", action="store_false", help="Disable automatic visual/layout card slot reservation")
+    pk.add_argument("--output-language", choices=("auto", "zh", "en"), default="auto", help="Explicit target output language (overrides query script detection)")
+    pk.add_argument("--deliverable", choices=("auto", "ppt", "memo", "brief", "email", "doc", "patch"), default="auto", help="Explicit deliverable modality (plain-text modes disable PPT visual slot)")
 
     args = p.parse_args(argv)
     try:
@@ -768,6 +868,8 @@ def main(argv: list[str] | None = None) -> int:
                 priors_path=args.priors,
                 use_priors=not args.no_priors,
                 reserve_visual_slot=args.reserve_visual_slot,
+                output_language=args.output_language,
+                deliverable=args.deliverable,
             )
         else:
             raise ValueError(args.cmd)

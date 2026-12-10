@@ -176,15 +176,22 @@ def validate_blind_preference_submissions(
     submissions: list[dict[str, Any]],
     unblind_key: dict[str, Any],
 ) -> dict[str, Any]:
-    """Validate reviewer independence, reject LLM self-votes, and unblind aggregated win counts."""
+    """Validate reviewer independence, reject duplicates and LLM self-votes, and require genuine per-pair 3-reviewer overlap."""
     mapping = unblind_key.get("mapping") or {}
     errors: list[str] = []
     human_reviewers: set[str] = set()
     origin_wins: Counter[str] = Counter()
     choice_counts: Counter[str] = Counter()
     valid_pairs: set[str] = set()
+    raters_per_pair: dict[str, set[str]] = {}
+    choices_per_pair: dict[str, set[str]] = {}
+    seen_pair_reviewer: set[tuple[str, str]] = set()
+    valid_judgment_count = 0
 
     for idx, rec in enumerate(submissions):
+        if not isinstance(rec, dict):
+            errors.append(f"row {idx}: record must be a JSON object")
+            continue
         pid = rec.get("pair_id")
         if pid not in mapping:
             errors.append(f"row {idx}: unknown pair_id {pid!r}")
@@ -197,6 +204,9 @@ def validate_blind_preference_submissions(
         if rtype in {"llm", "model", "ai", "synthetic"} or rid.lower().startswith(("llm", "gpt", "claude", "gemini")):
             errors.append(f"row {idx}: non-human reviewer rejected for M04/M05 gold preference ({rid!r})")
             continue
+        if (pid, rid) in seen_pair_reviewer:
+            errors.append(f"row {idx}: duplicate submission by reviewer {rid!r} on pair {pid!r}")
+            continue
         choice = rec.get("choice")
         if choice not in VALID_CHOICES:
             errors.append(f"row {idx}: invalid choice {choice!r}")
@@ -205,8 +215,12 @@ def validate_blind_preference_submissions(
         if not isinstance(reasons, list) or not any(str(r).strip() for r in reasons):
             errors.append(f"row {idx}: non-empty reasons required for {pid}")
             continue
+        seen_pair_reviewer.add((pid, rid))
         human_reviewers.add(rid)
         valid_pairs.add(pid)
+        raters_per_pair.setdefault(pid, set()).add(rid)
+        choices_per_pair.setdefault(pid, set()).add(choice)
+        valid_judgment_count += 1
         choice_counts[choice] += 1
         m = mapping[pid]
         if choice == "X_better":
@@ -216,14 +230,32 @@ def validate_blind_preference_submissions(
         else:
             origin_wins[choice] += 1
 
+    pairs_with_3plus_reviewers = sum(1 for rset in raters_per_pair.values() if len(rset) >= 3)
+    disagreement_pairs = sum(1 for cset in choices_per_pair.values() if len(cset) > 1)
+    coverage_ratio = round(pairs_with_3plus_reviewers / len(valid_pairs), 4) if valid_pairs else 0.0
     return {
         "valid": len(errors) == 0,
         "errors": errors,
+        "total_raw_submissions": len(submissions),
+        "total_valid_judgments": valid_judgment_count,
         "independent_human_reviewers": sorted(human_reviewers),
         "independent_human_reviewer_count": len(human_reviewers),
         "unique_pairs_labeled": len(valid_pairs),
+        "pairs_with_3plus_independent_reviewers": pairs_with_3plus_reviewers,
+        "per_pair_3reviewer_coverage_ratio": coverage_ratio,
+        "disagreement_pairs": disagreement_pairs,
         "m04_300_pair_gate_met": len(valid_pairs) >= 300 and len(errors) == 0,
-        "m05_3_reviewer_gate_met": len(human_reviewers) >= 3 and len(errors) == 0,
+        "m05_3_reviewer_gate_met": (
+            len(human_reviewers) >= 3
+            and pairs_with_3plus_reviewers > 0
+            and pairs_with_3plus_reviewers == len(valid_pairs)
+            and len(errors) == 0
+        ),
+        "m05_full_300x3_gate_met": (
+            len(human_reviewers) >= 3
+            and pairs_with_3plus_reviewers >= 300
+            and len(errors) == 0
+        ),
         "choice_counts": dict(choice_counts),
         "unblinded_origin_outcomes": dict(origin_wins),
     }

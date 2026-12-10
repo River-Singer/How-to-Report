@@ -497,10 +497,18 @@ def normalize_audience_context(
         beh = str(obs.get("behavior") or "").strip()
         if not beh:
             raise ValueError(f"audience_context.observations[{idx}].behavior must be non-empty")
-        ep = str(obs.get("provenance") or obs.get("epistemic_status") or "observed").strip().lower()
+        src_ref = str(obs.get("source_ref") or "").strip()
+        raw_ep = obs.get("provenance") or obs.get("epistemic_status")
+        if raw_ep is None or not str(raw_ep).strip():
+            # Unsourced observation without explicit provenance defaults to 'inferred' (untrusted), NEVER 'observed'
+            ep = "observed" if src_ref else "inferred"
+        else:
+            ep = str(raw_ep).strip().lower()
         if ep not in VALID_OBSERVATION_EPISTEMIC:
             raise ValueError(f"audience_context.observations[{idx}].epistemic_status invalid: {ep!r}")
-        if ep not in HARD_TRUSTED_PROVENANCE:
+        # Hard constraints require explicit/confirmed provenance OR an 'observed' entry backed by a non-empty source_ref
+        trusted_hard = (ep in {"explicit", "confirmed"}) or (ep == "observed" and bool(src_ref))
+        if not trusted_hard:
             unverified_or_stale_count += 1
         app_ctx = obs.get("applicable_context")
         if isinstance(app_ctx, str):
@@ -516,10 +524,10 @@ def normalize_audience_context(
         )
         entry = {
             "behavior": beh,
-            "source_ref": str(obs.get("source_ref") or ""),
+            "source_ref": src_ref,
             "epistemic_status": ep,
             "provenance": ep,
-            "trusted_for_hard_constraints": ep in HARD_TRUSTED_PROVENANCE,
+            "trusted_for_hard_constraints": trusted_hard,
             "applicable_context": ctx_list or ["general"],
         }
         if matches_task and ep != "stale":
@@ -543,6 +551,7 @@ def normalize_audience_context(
     }
 
     # ADUM v2 Topic-Scoped Knowledge Gap G_j = max(0, E_j - K_{r,d}) (AKR-02 L8148)
+    # When reader's knowledge in domain t_dom is UNKNOWN (missing), NEVER fabricate K_{r,d}=0.0!
     raw_reqs = audience_context.get("topic_knowledge_requirements") or []
     if not isinstance(raw_reqs, list):
         raise ValueError("audience_context.topic_knowledge_requirements must be a list")
@@ -556,16 +565,30 @@ def normalize_audience_context(
         if not topic or not _is_finite_number(e_req):
             raise ValueError(f"topic_knowledge_requirements[{idx}] requires topic and numeric required_level in [0,1]")
         e_val = _clamp(float(e_req), 0.0, 1.0)
-        k_val = domain_knowledge.get(t_dom, 0.0)
-        gap = round(max(0.0, e_val - k_val), 4)
-        topic_knowledge_gaps.append({
-            "topic": topic,
-            "domain": t_dom,
-            "required_level": round(e_val, 4),
-            "reader_level": round(k_val, 4),
-            "gap": gap,
-            "needs_background_context": gap > 0.15,
-        })
+        if t_dom not in domain_knowledge:
+            topic_knowledge_gaps.append({
+                "topic": topic,
+                "domain": t_dom,
+                "required_level": round(e_val, 4),
+                "reader_level": None,
+                "gap": None,
+                "gap_status": "unknown_reader_knowledge",
+                "needs_background_context": False,
+                "needs_knowledge_check": True,
+            })
+        else:
+            k_val = domain_knowledge[t_dom]
+            gap = round(max(0.0, e_val - k_val), 4)
+            topic_knowledge_gaps.append({
+                "topic": topic,
+                "domain": t_dom,
+                "required_level": round(e_val, 4),
+                "reader_level": round(k_val, 4),
+                "gap": gap,
+                "gap_status": "estimated_gap" if gap > 0.15 else "sufficient_knowledge",
+                "needs_background_context": gap > 0.15,
+                "needs_knowledge_check": False,
+            })
 
     # ADUM v2 Multi-Stakeholder Non-Averaged Pareto Mandatory Union (AKR-02 L8222-8250)
     active_prefs = [str(x).strip() for x in (audience_context.get("active_preferences") or []) if str(x).strip()]
@@ -613,28 +636,67 @@ def normalize_audience_context(
             task_vec[0] -= 0.20
 
     trusted_obs_behaviors = [o["behavior"] for o in active_obs if o["trusted_for_hard_constraints"]]
-    signal_blob = " ".join(
-        [objective, domain, sensitivity]
-        + trusted_obs_behaviors
-        + obligations
-    ).casefold()
+    signal_clauses = [
+        str(x).strip()
+        for x in ([objective, domain, sensitivity] + trusted_obs_behaviors + obligations)
+        if str(x).strip()
+    ]
+    _NEG_PAT = re.compile(
+        r"(?:\bno\b|\bnot\s+required\b|\bnot\s+needed\b|\bwithout\b|\bexempt\s+from\b|\bskip\b|\bdo\s+not\s+require\b|无需|不需要|不必|免于|豁免|不要求)",
+        re.IGNORECASE,
+    )
 
-    if any(k in signal_blob for k in ("风险", "risk", "安全", "security", "合规", "compliance", "保密", "sensitive")):
+    def _classify_signal(keywords: tuple[str, ...]) -> tuple[bool, bool]:
+        pos_hit = False
+        neg_hit = False
+        for clause in signal_clauses:
+            low_c = clause.casefold()
+            if any(k in low_c for k in keywords):
+                if _NEG_PAT.search(low_c):
+                    neg_hit = True
+                else:
+                    pos_hit = True
+        return pos_hit, neg_hit
+
+    explicit_exemptions: list[str] = []
+    risk_pos, risk_neg = _classify_signal(("风险", "risk", "安全", "security", "合规", "compliance", "保密", "sensitive"))
+    if risk_pos:
         formalized["risk_disclosure_required"] = True
         task_vec[2] += 0.55
-    if any(k in signal_blob for k in ("审计", "audit", "财务", "finance", "投资回报", "roi", "预算", "budget", "口径", "精确", "对账")):
+    elif risk_neg:
+        explicit_exemptions.append("risk_disclosure_exempted")
+
+    ev_pos, ev_neg = _classify_signal(("审计", "audit", "财务", "finance", "投资回报", "roi", "预算", "budget", "口径", "精确", "对账"))
+    if ev_pos:
         formalized["evidence_precision_required"] = True
         task_vec[1] += 0.55
-    if any(k in signal_blob for k in ("原样", "verbatim", "表单", "form_template", "审批单")):
+    elif ev_neg:
+        explicit_exemptions.append("evidence_precision_exempted")
+
+    verb_pos, verb_neg = _classify_signal(("原样", "verbatim", "表单", "form_template", "审批单"))
+    if verb_pos:
         formalized["verbatim_carrier_required"] = True
-    if any(k in signal_blob for k in ("技术细节", "technical_detail", "架构安全", "控制措施")):
+    elif verb_neg:
+        explicit_exemptions.append("verbatim_carrier_exempted")
+
+    tech_pos, tech_neg = _classify_signal(("技术细节", "technical_detail", "架构安全", "控制措施"))
+    if tech_pos:
         formalized["technical_detail_required"] = True
         task_vec[1] += 0.25
+    elif tech_neg:
+        explicit_exemptions.append("technical_detail_exempted")
+
+    if explicit_exemptions:
+        formalized["explicit_exemptions"] = explicit_exemptions
     if obligations:
         formalized["mandatory_obligation_count"] = len(obligations)
     if any(g["needs_background_context"] for g in topic_knowledge_gaps):
         formalized["background_context_required_topics"] = [
             g["topic"] for g in topic_knowledge_gaps if g["needs_background_context"]
+        ]
+    if any(g.get("needs_knowledge_check") for g in topic_knowledge_gaps):
+        formalized["unknown_reader_knowledge_topics"] = [
+            g["topic"] for g in topic_knowledge_gaps if g.get("needs_knowledge_check")
         ]
     if veto_roles:
         formalized["stakeholder_veto_roles"] = veto_roles
@@ -808,8 +870,9 @@ def certify_m05_dominance(
         return {
             "margin_top1_vs_top2": None,
             "error_box_radius": round(radius, 4),
-            "certified_strict_dominance": True,
-            "author_discretion_tie": False,
+            "certified_strict_dominance": False,
+            "dominance_status": "insufficient_candidates",
+            "author_discretion_tie": True,
         }
     margin = float(top1_utility) - float(top2_utility)
     strict = margin > radius
@@ -817,6 +880,7 @@ def certify_m05_dominance(
         "margin_top1_vs_top2": round(margin, 4),
         "error_box_radius": round(radius, 4),
         "certified_strict_dominance": strict,
+        "dominance_status": "certified_strict_dominance" if strict else "within_error_box_tie",
         "author_discretion_tie": not strict,
     }
 

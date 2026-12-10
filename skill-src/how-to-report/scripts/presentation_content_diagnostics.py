@@ -233,6 +233,16 @@ def _normalize_hex(color: str) -> str:
     return "#" + raw.upper()
 
 
+def _relative_luminance(hex_color: str) -> float:
+    """WCAG 2.1 relative luminance in [0.0, 1.0] for an #RRGGBB color."""
+    c = _normalize_hex(hex_color)
+    vals = []
+    for i in (1, 3, 5):
+        s = int(c[i : i + 2], 16) / 255.0
+        vals.append(s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * vals[0] + 0.7152 * vals[1] + 0.0722 * vals[2]
+
+
 def wcag_contrast_ratio(fg_hex: str, bg_hex: str) -> float:
     """Return WCAG 2.1 contrast ratio in [1.0, 21.0] between two hex colors."""
     from presentation_palette import contrast_ratio
@@ -253,11 +263,22 @@ def composite_hex_over_bg(fg_hex: str, alpha: float, bg_hex: str) -> str:
 
 
 def worst_case_scrim_contrast(text_hex: str, scrim_hex: str, scrim_opacity: float) -> float:
-    """Worst-case WCAG contrast for text over a semi-opaque scrim above arbitrary artwork."""
+    """Worst-case WCAG contrast for text over a semi-opaque scrim above arbitrary artwork.
+
+    Since alpha-compositing over any opaque RGB background spans the continuous
+    relative-luminance interval [L(over_black), L(over_white)], if the foreground
+    text luminance lies inside that interval, some valid artwork color matches
+    the text luminance exactly, giving true worst-case contrast 1.0.
+    """
     t = _normalize_hex(text_hex)
     s = _normalize_hex(scrim_hex)
     over_black = composite_hex_over_bg(s, scrim_opacity, "#000000")
     over_white = composite_hex_over_bg(s, scrim_opacity, "#FFFFFF")
+    lt = _relative_luminance(t)
+    l_lo = _relative_luminance(over_black)
+    l_hi = _relative_luminance(over_white)
+    if min(l_lo, l_hi) - 1e-12 <= lt <= max(l_lo, l_hi) + 1e-12:
+        return 1.0
     return min(wcag_contrast_ratio(t, over_black), wcag_contrast_ratio(t, over_white))
 
 
@@ -301,10 +322,10 @@ def _jsd_24(obs_bins, ref_bins):
     return round(div, 4)
 
 
-def compute_spatial_field_diagnostics(rectangles, bounds, *, template_id=None, block_ids=()):
+def compute_spatial_field_diagnostics(rectangles, bounds, *, template_id=None, block_ids=(), block_instances=None):
     """Advisory PLE-M06 spatial geometry telemetry: exact union coverage, MER empty ratio,
     centroid balance, REIP (23,072-slide) calibrated whitespace & 6x4 JSD prior, plus
-    template-aware target_visual / reserved_negative_space / EDT Advisory."""
+    template-aware target_visual / per-instance reserved_negative_space / EDT Advisory."""
     bx, by, bw, bh = [float(v) for v in bounds]
     total_area = max(1e-9, bw * bh)
     union_area = rectangle_union_area(rectangles)
@@ -346,7 +367,12 @@ def compute_spatial_field_diagnostics(rectangles, bounds, *, template_id=None, b
         band = "balanced"
     from presentation_visual_fields import compute_template_visual_field_advisory
     tpl_advisory = compute_template_visual_field_advisory(
-        rectangles, bounds, bins_24, template_id=template_id, block_ids=block_ids
+        rectangles,
+        bounds,
+        bins_24,
+        template_id=template_id,
+        block_ids=block_ids,
+        block_instances=block_instances,
     )
     return {
         "union_area_px2": round(union_area, 4),
@@ -361,6 +387,81 @@ def compute_spatial_field_diagnostics(rectangles, bounds, *, template_id=None, b
         "centroid_offset_norm": round(offset_norm, 4),
         "visual_field_advisory": tpl_advisory,
     }
+
+
+def extract_page_visual_field(page, scene, canvas, *, layout_report=None):
+    """Extract content leaf rectangles, template ID, and per-instance block frames from normal build/measure."""
+    bounds = [0.0, 0.0, float(canvas[0]), float(canvas[1])]
+    rectangles = []
+    if isinstance(scene, dict):
+        def _collect_rects(items):
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                if it.get("opacity") == 0:
+                    continue
+                meta = it.get("metadata") if isinstance(it.get("metadata"), dict) else {}
+                if meta.get("decorative") is True or it.get("role") == "editorial_backdrop" or meta.get("backdrop_scrim") is True:
+                    continue
+                kind = it.get("type")
+                if kind == "group":
+                    _collect_rects(it.get("children") or [])
+                elif "frame" in it and isinstance(it["frame"], (list, tuple)) and len(it["frame"]) == 4:
+                    # Exclude full-canvas background fills and invisible spacers
+                    if kind == "shape" and it.get("role") == "decoration":
+                        fx, fy, fw, fh = [float(v) for v in it["frame"]]
+                        if fw >= canvas[0] * 0.96 and fh >= canvas[1] * 0.96:
+                            continue
+                        if str(it.get("fill") or "").lower() == "none" and str(it.get("stroke") or "").lower() == "none":
+                            continue
+                    box = _clip([float(v) for v in it["frame"]], canvas)
+                    if box[2] > 0 and box[3] > 0:
+                        rectangles.append(box)
+        _collect_rects(scene.get("elements") or [])
+
+    template_id = None
+    tpl_obj = page.get("template") if isinstance(page, dict) else None
+    if isinstance(tpl_obj, dict) and tpl_obj.get("family") and tpl_obj.get("variant"):
+        template_id = f"design.{tpl_obj['family']}/{tpl_obj['variant']}"
+    elif isinstance(page, dict) and isinstance(page.get("template_id"), str) and page["template_id"].strip():
+        template_id = page["template_id"].strip()
+    elif isinstance(page, dict) and isinstance(page.get("design"), str) and page["design"].strip():
+        template_id = page["design"].strip()
+
+    block_instances = []
+    block_ids = []
+    for node in ((layout_report or {}).get("nodes") or []):
+        if not isinstance(node, dict):
+            continue
+        meta = node.get("metadata") if isinstance(node.get("metadata"), dict) else {}
+        if template_id is None and isinstance(meta.get("template_design_id"), str) and meta["template_design_id"].strip():
+            template_id = meta["template_design_id"].strip()
+        bid = meta.get("ui_block_id")
+        if isinstance(bid, str) and bid.strip():
+            block_ids.append(bid.strip())
+            frame = node.get("frame")
+            if isinstance(frame, (list, tuple)) and len(frame) == 4:
+                block_instances.append({
+                    "instance_id": str(meta.get("ui_block_instance_id") or node.get("id") or bid),
+                    "block_id": bid.strip(),
+                    "frame": [float(v) for v in frame],
+                })
+    if not block_ids and isinstance(page, dict) and isinstance(page.get("blocks"), list):
+        for blk in page["blocks"]:
+            if isinstance(blk, dict) and isinstance(blk.get("block"), str):
+                bname = blk["block"].removeprefix("ui.").strip()
+                if bname not in {"split", "stack"}:
+                    block_ids.append(bname)
+                if template_id is None and bname == "template_design" and isinstance(blk.get("design"), str):
+                    template_id = blk["design"].strip()
+
+    return compute_spatial_field_diagnostics(
+        rectangles,
+        bounds,
+        template_id=template_id,
+        block_ids=block_ids,
+        block_instances=block_instances or None,
+    )
 
 
 def _clip(rect, canvas):
@@ -896,6 +997,25 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
     occupancy = _occupancy(page, scene, texts, canvas, layout_report, svg_root, measurements)
     result["occupancy"] = occupancy
     result["visual_complexity_profile"] = _complexity_profile(page, scene, svg_root, layout_report, result["observations"], occupancy, canvas)
+    result["visual_field"] = extract_page_visual_field(page, scene, canvas, layout_report=layout_report)
+    # Surface any cropped annotated_illustration callout anchors recorded during editorial block lowering
+    cropped_anchor_issues: list[dict] = []
+    for node in ((layout_report or {}).get("nodes") or []):
+        meta = node.get("metadata") if isinstance(node, dict) else None
+        if isinstance(meta, dict) and isinstance(meta.get("annotated_illustration_diagnostics"), dict):
+            diag_ai = meta["annotated_illustration_diagnostics"]
+            if diag_ai.get("cropped_anchors"):
+                cropped_anchor_issues.append({
+                    "node_id": node.get("id"),
+                    "fit": diag_ai.get("fit"),
+                    "align": diag_ai.get("align"),
+                    "cropped_anchors": diag_ai["cropped_anchors"],
+                })
+    if cropped_anchor_issues:
+        result["observations"]["cropped_illustration_anchors"] = cropped_anchor_issues
+        warn("cropped_illustration_anchor", [c["node_id"] or page["id"] for c in cropped_anchor_issues],
+             f"{len(cropped_anchor_issues)} annotated_illustration block(s) contain callout anchor(s) cropped outside the visible artwork frame.",
+             "Adjust fit ('contain'), align, or anchor coordinates so every leader target stays inside the visible illustration frame.")
     if occupancy["status"] == "partial":
         warn("measurement_incomplete", occupancy["unknown_visual_ids"],
              "Some visible chart, table or image content is not supported by the footprint estimator; total content/blank fractions remain unknown.",

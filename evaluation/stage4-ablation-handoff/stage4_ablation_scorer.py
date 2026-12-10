@@ -154,86 +154,234 @@ def build_handoff_pack(out_dir: Path, *, budget_chars: int = 24000, max_items: i
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     (out_dir / "blind_scores_template.json").write_text(
-        json.dumps({"schema_version": "htr.stage4-blind-scores.v1", "entries": blind_sheet_rows}, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(
+            {
+                "schema_version": "htr.stage4-blind-scores.v1",
+                "score_scale": "ten",
+                "entries": blind_sheet_rows,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
         encoding="utf-8",
     )
     return manifest
 
 
-def score_blind_results(tasks_path: Path, scores_path: Path) -> dict[str, Any]:
-    """Deterministically score completed user-run blind evaluation results across Arm-0 / Arm-1 / Arm-2."""
+# Two-sided 95% Student-t critical values for df = 1..30 (exact standard table)
+_T95_CRIT: dict[int, float] = {
+    1: 12.7062, 2: 4.3027, 3: 3.1824, 4: 2.7764, 5: 2.5706,
+    6: 2.4469, 7: 2.3646, 8: 2.3060, 9: 2.2622, 10: 2.2281,
+    11: 2.2010, 12: 2.1788, 13: 2.1604, 14: 2.1448, 15: 2.1314,
+    16: 2.1199, 17: 2.1098, 18: 2.1009, 19: 2.0930, 20: 2.0860,
+    21: 2.0796, 22: 2.0739, 23: 2.0687, 24: 2.0639, 25: 2.0595,
+    26: 2.0555, 27: 2.0518, 28: 2.0484, 29: 2.0452, 30: 2.0423,
+}
+
+
+def _paired_summary(xs: list[float]) -> dict[str, float | None]:
+    n = len(xs)
+    if n == 0:
+        return {"n": 0, "mean": None, "sd": None, "t_stat": None, "ci95_low": None, "ci95_high": None}
+    m = sum(xs) / n
+    if n < 2:
+        return {"n": n, "mean": round(m, 5), "sd": None, "t_stat": None, "ci95_low": None, "ci95_high": None}
+    var = sum((x - m) ** 2 for x in xs) / (n - 1)
+    sd = math.sqrt(var)
+    se = sd / math.sqrt(n)
+    t_stat = (m / se) if se > 1e-12 else 0.0
+    t_crit = _T95_CRIT.get(n - 1, 1.9600)
+    margin = t_crit * se
+    return {
+        "n": n,
+        "mean": round(m, 5),
+        "sd": round(sd, 5),
+        "t_stat": round(t_stat, 4),
+        "ci95_low": round(m - margin, 4),
+        "ci95_high": round(m + margin, 4),
+    }
+
+
+def score_blind_results(
+    tasks_path: Path,
+    scores_path: Path,
+    *,
+    score_scale: str | None = None,
+    allow_incomplete: bool = False,
+) -> dict[str, Any]:
+    """Deterministically score completed blind evaluation results across Arm-0 / Arm-1 / Arm-2.
+
+    Strict input contract (Audit 2026-12-11 P0/P1 remediation):
+      - Rejects duplicate case_id, unknown case_id, non-finite (NaN/Inf), missing dimensions,
+        and out-of-scale scores.
+      - Normalizes scores explicitly via `score_scale` ('ten' [0,10] or 'unit' [0,1]) before
+        applying [0,1] non-compensatory hard-gate floors (`Q_f>=0.90, Q_coverage>=0.70, Q_visual>=0.65`).
+      - Separates all-case means from gate-passed-only means, reports missing cases explicitly,
+        and excludes zero-delta-char pairs from per-case efficiency ratios while reporting aggregate ratio.
+    """
     tasks_data = json.loads(tasks_path.read_text(encoding="utf-8"))
     scores_data = json.loads(scores_path.read_text(encoding="utf-8"))
     task_map = {c["case_id"]: c for c in tasks_data.get("cases", [])}
 
-    entries = scores_data.get("entries") or []
+    entries = scores_data.get("entries")
+    if not isinstance(entries, list):
+        raise ValueError("scores JSON must contain a list under 'entries'")
+
+    resolved_scale = score_scale or scores_data.get("score_scale")
+    if resolved_scale is None:
+        # Infer safely ONLY if all numeric scores lie strictly within [0, 1]; if any score > 1.0,
+        # require explicit score_scale='ten' so 0-10 scores can NEVER silently bypass [0,1] gates.
+        max_seen = 0.0
+        for row in entries:
+            for a in ("arm0", "arm1", "arm2"):
+                sc = (row.get(a) or {}).get("scores") or {}
+                for v in sc.values():
+                    if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(float(v)):
+                        max_seen = max(max_seen, float(v))
+        if max_seen > 1.0:
+            raise ValueError(
+                f"Detected scores up to {max_seen} (>1.0) without declared score_scale. "
+                "Specify score_scale='ten' explicitly so [0,10] scores are normalized before [0,1] hard gates."
+            )
+        resolved_scale = "unit"
+    if resolved_scale not in ("unit", "ten"):
+        raise ValueError(f"unsupported score_scale={resolved_scale!r}; expected 'unit' or 'ten'")
+    scale_max = 10.0 if resolved_scale == "ten" else 1.0
+
     arm_pass = {"arm0": 0, "arm1": 0, "arm2": 0}
-    arm_means: dict[str, list[float]] = {"arm0": [], "arm1": [], "arm2": []}
-    arm_eff: dict[str, list[float]] = {"arm1": [], "arm2": []}
+    arm_pass_by_lang: dict[str, dict[str, int]] = {
+        "zh": {"arm0": 0, "arm1": 0, "arm2": 0, "n": 0},
+        "en": {"arm0": 0, "arm1": 0, "arm2": 0, "n": 0},
+    }
+    arm_means_all: dict[str, list[float]] = {"arm0": [], "arm1": [], "arm2": []}
+    arm_means_passed: dict[str, list[float]] = {"arm0": [], "arm1": [], "arm2": []}
+    arm_eff_nonzero: dict[str, list[float]] = {"arm1": [], "arm2": []}
+    arm_zero_delta_cases: dict[str, list[str]] = {"arm1": [], "arm2": []}
+    arm_total_dq: dict[str, float] = {"arm1": 0.0, "arm2": 0.0}
+    arm_total_dkchars: dict[str, float] = {"arm1": 0.0, "arm2": 0.0}
     paired_2v1: list[float] = []
     paired_1v0: list[float] = []
+    paired_2v0: list[float] = []
     pref_2v1 = {"arm2_better": 0, "tie": 0, "arm1_better": 0, "both_fail": 0}
+    pref_2v0 = {"arm2_better": 0, "tie": 0, "arm0_better": 0, "both_fail": 0}
+    seen_ids: set[str] = set()
     scored_count = 0
 
     for row in entries:
         cid = row.get("case_id")
         if cid not in task_map:
+            raise ValueError(f"unknown case_id in scores: {cid!r}")
+        if cid in seen_ids:
+            raise ValueError(f"duplicate case_id in scores: {cid!r}")
+        seen_ids.add(cid)
+
+        # Validate completeness, finiteness, and scale bounds for all 3 arms x 7 dims
+        arm_raw_vals: dict[str, dict[str, float]] = {}
+        for a in ("arm0", "arm1", "arm2"):
+            arm_obj = row.get(a)
+            if not isinstance(arm_obj, dict) or not isinstance(arm_obj.get("scores"), dict):
+                raise ValueError(f"{cid}.{a} missing 'scores' object")
+            sc = arm_obj["scores"]
+            if all(sc.get(d) is None for d in QUALITY_DIMS):
+                if allow_incomplete:
+                    arm_raw_vals = {}
+                    break
+                raise ValueError(f"{cid}.{a} has empty null scores (set allow_incomplete=True to skip)")
+            parsed_sc: dict[str, float] = {}
+            for d in QUALITY_DIMS:
+                v = sc.get(d)
+                if v is None or isinstance(v, bool) or not isinstance(v, (int, float)):
+                    raise ValueError(f"{cid}.{a}.{d} missing or non-numeric: {v!r}")
+                fv = float(v)
+                if not math.isfinite(fv):
+                    raise ValueError(f"{cid}.{a}.{d} is non-finite: {v!r}")
+                if fv < 0.0 or fv > scale_max:
+                    raise ValueError(f"{cid}.{a}.{d}={fv} out of declared '{resolved_scale}' bounds [0, {scale_max}]")
+                parsed_sc[d] = fv
+            arm_raw_vals[a] = parsed_sc
+        if not arm_raw_vals:
             continue
-        if any(row.get(a, {}).get("scores", {}).get("Q_f") is None for a in ("arm0", "arm1", "arm2")):
-            continue
+
         scored_count += 1
+        lang = str(task_map[cid].get("language") or "zh").lower()
+        if lang in arm_pass_by_lang:
+            arm_pass_by_lang[lang]["n"] += 1
+
         cands = [
-            {"id": a, "scores": row[a]["scores"], "hard_gate_failures": row[a].get("hard_gate_failures", [])}
+            {"id": a, "scores": arm_raw_vals[a], "hard_gate_failures": row[a].get("hard_gate_failures", [])}
             for a in ("arm0", "arm1", "arm2")
         ]
-        pareto = evaluate_pareto_quality(cands)
+        pareto = evaluate_pareto_quality(cands, score_scale=resolved_scale)
         feas = set(pareto["feasible_ids"])
         vals: dict[str, float] = {}
         for a in ("arm0", "arm1", "arm2"):
+            vals[a] = sum(arm_raw_vals[a][d] for d in QUALITY_DIMS) / len(QUALITY_DIMS)
+            arm_means_all[a].append(vals[a])
             if a in feas:
                 arm_pass[a] += 1
-            sc = row[a]["scores"]
-            vals[a] = sum(float(sc[d]) for d in QUALITY_DIMS) / len(QUALITY_DIMS)
-            arm_means[a].append(vals[a])
+                if lang in arm_pass_by_lang:
+                    arm_pass_by_lang[lang][a] += 1
+                arm_means_passed[a].append(vals[a])
 
         paired_2v1.append(vals["arm2"] - vals["arm1"])
         paired_1v0.append(vals["arm1"] - vals["arm0"])
+        paired_2v0.append(vals["arm2"] - vals["arm0"])
 
-        # Token efficiency: (Q_arm - Q_arm0) per 1,000 extra chars
+        # Token/char efficiency: explicitly separate zero-delta-char cases (undefined per-case ratio)
         c0 = task_map[cid]["arms"]["arm0_tier0_only"]["loaded_chars"]
         c1 = task_map[cid]["arms"]["arm1_bm25_pack"]["loaded_chars"]
         c2 = task_map[cid]["arms"]["arm2_vertex_semantic_synergy_pack"]["loaded_chars"]
-        arm_eff["arm1"].append((vals["arm1"] - vals["arm0"]) / max(1.0, (c1 - c0) / 1000.0))
-        arm_eff["arm2"].append((vals["arm2"] - vals["arm0"]) / max(1.0, (c2 - c0) / 1000.0))
+        for arm_key, c_arm in (("arm1", c1), ("arm2", c2)):
+            dq = vals[arm_key] - vals["arm0"]
+            dk = (c_arm - c0) / 1000.0
+            arm_total_dq[arm_key] += dq
+            arm_total_dkchars[arm_key] += max(0.0, dk)
+            if dk <= 1e-9:
+                arm_zero_delta_cases[arm_key].append(cid)
+            else:
+                arm_eff_nonzero[arm_key].append(dq / dk)
 
         p21 = str(row.get("blind_pref_arm2_vs_arm1") or "").strip().lower()
         if p21 in pref_2v1:
             pref_2v1[p21] += 1
+        p20 = str(row.get("blind_pref_arm2_vs_arm0") or "").strip().lower()
+        if p20 in pref_2v0:
+            pref_2v0[p20] += 1
+
+    missing_ids = sorted(set(task_map.keys()) - seen_ids)
 
     def _mean(xs: list[float]) -> float | None:
         return round(sum(xs) / len(xs), 5) if xs else None
 
-    def _paired_t(xs: list[float]) -> float | None:
-        if len(xs) < 2:
-            return None
-        m = sum(xs) / len(xs)
-        var = sum((x - m) ** 2 for x in xs) / (len(xs) - 1)
-        sd = math.sqrt(var)
-        return round(m / (sd / math.sqrt(len(xs))), 4) if sd > 1e-12 else 0.0
-
     return {
-        "schema_version": "htr.stage4-ablation-score-report.v1",
+        "schema_version": "htr.stage4-ablation-score-report.v2",
+        "score_scale": resolved_scale,
         "scored_cases": scored_count,
         "total_cases": len(task_map),
+        "missing_case_ids": missing_ids,
+        "missing_rate": round(len(missing_ids) / max(1, len(task_map)), 4),
+        "hard_gate_pass_count": arm_pass,
         "hard_gate_pass_rate": {
             a: round(arm_pass[a] / max(1, scored_count), 4) if scored_count else None
             for a in ("arm0", "arm1", "arm2")
         },
-        "mean_7d_quality": {a: _mean(arm_means[a]) for a in ("arm0", "arm1", "arm2")},
-        "paired_delta_arm2_minus_arm1": {"mean": _mean(paired_2v1), "t_stat": _paired_t(paired_2v1)},
-        "paired_delta_arm1_minus_arm0": {"mean": _mean(paired_1v0), "t_stat": _paired_t(paired_1v0)},
-        "efficiency_gain_per_1k_chars": {"arm1": _mean(arm_eff["arm1"]), "arm2": _mean(arm_eff["arm2"])},
+        "hard_gate_pass_by_language": arm_pass_by_lang,
+        "mean_7d_quality": {a: _mean(arm_means_all[a]) for a in ("arm0", "arm1", "arm2")},
+        "mean_7d_quality_gate_passed_only": {a: _mean(arm_means_passed[a]) for a in ("arm0", "arm1", "arm2")},
+        "paired_delta_arm2_minus_arm1": _paired_summary(paired_2v1),
+        "paired_delta_arm1_minus_arm0": _paired_summary(paired_1v0),
+        "paired_delta_arm2_minus_arm0": _paired_summary(paired_2v0),
+        "efficiency_gain_per_1k_chars_nonzero_cases": {
+            "arm1": {"n": len(arm_eff_nonzero["arm1"]), "mean": _mean(arm_eff_nonzero["arm1"]), "excluded_zero_delta_cases": arm_zero_delta_cases["arm1"]},
+            "arm2": {"n": len(arm_eff_nonzero["arm2"]), "mean": _mean(arm_eff_nonzero["arm2"]), "excluded_zero_delta_cases": arm_zero_delta_cases["arm2"]},
+        },
+        "efficiency_gain_aggregate_ratio": {
+            a: round(arm_total_dq[a] / arm_total_dkchars[a], 5) if arm_total_dkchars[a] > 1e-9 else None
+            for a in ("arm1", "arm2")
+        },
         "blind_preference_arm2_vs_arm1": pref_2v1,
+        "blind_preference_arm2_vs_arm0": pref_2v0,
     }
 
 
@@ -250,6 +398,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("score", help="Score completed user-run blind evaluation results")
     s.add_argument("--tasks", type=Path, required=True)
     s.add_argument("--scores", type=Path, required=True)
+    s.add_argument("--score-scale", choices=("unit", "ten"), default=None)
+    s.add_argument("--allow-incomplete", action="store_true")
+    s.add_argument("--out", type=Path, default=None)
 
     args = p.parse_args(argv)
     if args.cmd == "build":
@@ -263,7 +414,16 @@ def main(argv: list[str] | None = None) -> int:
             "arm2_priors_sha256": res["arm2_priors_sha256"],
         }, ensure_ascii=False, indent=2))
     elif args.cmd == "score":
-        print(json.dumps(score_blind_results(args.tasks, args.scores), ensure_ascii=False, indent=2))
+        rep = score_blind_results(
+            args.tasks,
+            args.scores,
+            score_scale=args.score_scale,
+            allow_incomplete=args.allow_incomplete,
+        )
+        text = json.dumps(rep, ensure_ascii=False, indent=2) + "\n"
+        if args.out is not None:
+            args.out.write_text(text, encoding="utf-8")
+        print(text)
     return 0
 
 

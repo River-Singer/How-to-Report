@@ -298,6 +298,21 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         copy_entry = _copy_entry(review_pages, pid)
         if copy_entry:
             page_entry["copy_review"] = copy_entry
+        vf = d_rec.get("visual_field")
+        if isinstance(vf, dict):
+            vfa = vf.get("visual_field_advisory") if isinstance(vf.get("visual_field_advisory"), dict) else {}
+            edt = vfa.get("edt") if isinstance(vfa.get("edt"), dict) else {}
+            page_entry["visual_field_summary"] = {
+                "advisory_only": True,
+                "template_id": vfa.get("template_id"),
+                "template_support_status": vfa.get("template_support_status"),
+                "template_target_jsd": vfa.get("template_target_jsd"),
+                "reip_spatial_jsd": vf.get("reip_spatial_jsd"),
+                "whitespace_ratio": vf.get("whitespace_ratio"),
+                "edt_mean_clearance_px": edt.get("edt_mean_clearance_px"),
+                "blocked_zone_intrusion_ratio": edt.get("blocked_zone_intrusion_ratio"),
+                "block_instance_count": len(vfa.get("block_instance_zones") or []),
+            }
         pages_out.append(page_entry)
 
     objectives = [{"id": oid, "focus": desc, "required": True} for oid, desc in CORE_OBJECTIVES]
@@ -307,6 +322,14 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         "required": bool(a8_pages),
         "triggered_pages": a8_pages,
         "required_fields_per_page": ["page_id", "preserved", "simplified", "omitted", "critical_distortion"],
+        "recommended_relation_fidelity_fields": [
+            "source_node", "target_node", "visual_relation", "evidence_relation", "evidence_ref"
+        ],
+        "relation_escalation_rules": [
+            "causal_overclaim_from_correlation (evidence=correlation/co_occurrence -> visual=causal)",
+            "parallel_as_sequence (evidence=parallel/independent -> visual=sequence/causal/dependency)",
+            "sequence_as_dependency (evidence=sequence/chronological -> visual=dependency/prerequisite/causal)",
+        ],
     })
 
     checklist = {
@@ -497,6 +520,45 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
             checked_ids.add(pc["page_id"])
             if pc["critical_distortion"] and pc.get("resolved") is not True:
                 a8_distortions.append({"page_id": pc["page_id"], "omitted": pc["omitted"], "note": pc.get("note", "")})
+            # Structured A8 relation fidelity check: detect visual arrows escalating evidence relation
+            rel_checks = pc.get("relation_fidelity_checks")
+            if rel_checks is not None:
+                if not isinstance(rel_checks, list):
+                    raise AuditValidationError(f"{A8_ID}.page_checks[{pc['page_id']}].relation_fidelity_checks must be a list")
+                for ridx, rc in enumerate(rel_checks):
+                    if not isinstance(rc, dict):
+                        raise AuditValidationError(
+                            f"{A8_ID}.page_checks[{pc['page_id']}].relation_fidelity_checks[{ridx}] must be an object"
+                        )
+                    for req_rf in ("source_node", "target_node", "visual_relation", "evidence_relation"):
+                        if not isinstance(rc.get(req_rf), str) or not rc[req_rf].strip():
+                            raise AuditValidationError(
+                                f"{A8_ID}.page_checks[{pc['page_id']}].relation_fidelity_checks[{ridx}].{req_rf} requires non-empty string"
+                            )
+                    vis_rel = rc["visual_relation"].strip().lower()
+                    ev_rel = rc["evidence_relation"].strip().lower()
+                    escalation_code = None
+                    if ev_rel in {"correlation", "co_occurrence", "co-occurrence", "temporal_coincidence", "concurrent"} and vis_rel in {"causal", "cause", "causes", "causes_effect"}:
+                        escalation_code = "causal_overclaim_from_correlation"
+                    elif ev_rel in {"parallel", "independent", "categorical", "unordered"} and vis_rel in {"sequence", "sequential", "causal", "dependency", "prerequisite"}:
+                        escalation_code = "parallel_as_sequence"
+                    elif ev_rel in {"sequence", "sequential", "chronological", "temporal_order"} and vis_rel in {"dependency", "prerequisite", "blocking_dependency", "causal"}:
+                        escalation_code = "sequence_as_dependency"
+                    elif isinstance(rc.get("distortion_type"), str) and rc["distortion_type"].strip().lower() in {
+                        "causal_overclaim_from_correlation", "parallel_as_sequence", "sequence_as_dependency"
+                    }:
+                        escalation_code = rc["distortion_type"].strip().lower()
+                    if escalation_code and rc.get("resolved") is not True:
+                        a8_distortions.append({
+                            "page_id": pc["page_id"],
+                            "distortion_type": escalation_code,
+                            "source_node": rc["source_node"],
+                            "target_node": rc["target_node"],
+                            "visual_relation": rc["visual_relation"],
+                            "evidence_relation": rc["evidence_relation"],
+                            "evidence_ref": rc.get("evidence_ref"),
+                            "note": rc.get("note", f"visual edge escalates {ev_rel} to {vis_rel}"),
+                        })
         missing_a8 = [pid for pid in triggered_a8 if pid not in checked_ids]
         if missing_a8:
             raise AuditValidationError(f"{A8_ID}.page_checks missing triggered pages: {missing_a8}")
@@ -559,6 +621,8 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
         computed_gate = "pass"
 
     declared_gate = results.get("gate_status")
+    effective_gate = computed_gate
+    auditor_stricter_override = False
     if declared_gate is not None:
         if declared_gate not in VALID_GATE_STATES:
             raise AuditValidationError(f"invalid audit-results.gate_status: {declared_gate!r}")
@@ -567,10 +631,16 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
             raise AuditValidationError(
                 f"audit-results overclaims gate_status={declared_gate!r} when computed gate is {computed_gate!r}"
             )
+        if rank[declared_gate] < rank[computed_gate]:
+            effective_gate = declared_gate
+            auditor_stricter_override = True
 
     return {
         "valid": True,
-        "gate_status": computed_gate,
+        "gate_status": effective_gate,
+        "computed_gate_status": computed_gate,
+        "declared_gate_status": declared_gate,
+        "auditor_stricter_override": auditor_stricter_override,
         "independent_audit_verified": independent_audit_verified,
         "project_id": checklist["project_id"],
         "revision": checklist["revision"],

@@ -108,6 +108,20 @@ def _validate_sha64(value: Any, label: str) -> None:
         raise ValueError(f"{label} must be a 64-hex lowercase SHA-256")
 
 
+def _immutable_handoff_payload(handoff: dict[str, Any]) -> dict[str, Any]:
+    """Canonical immutable business payload hashed by `handoff_sha256`."""
+    return {
+        "schema_version": handoff.get("schema_version"),
+        "authority_boundary": handoff.get("authority_boundary"),
+        "created_utc": handoff.get("created_utc"),
+        "bd_reference": handoff.get("bd_reference"),
+        "htr_signals": handoff.get("htr_signals"),
+        "bd_triage_decisions": handoff.get("bd_triage_decisions"),
+        "open_forks": handoff.get("open_forks"),
+        "proof_obligations": handoff.get("proof_obligations"),
+    }
+
+
 def create_handoff(
     bd_snapshot_summary: dict[str, Any],
     htr_signals: dict[str, Any],
@@ -147,7 +161,7 @@ def create_handoff(
     errors = validate_handoff(body)
     if errors:
         raise ValueError("Invalid BD-HTR handoff: " + "; ".join(errors))
-    body["handoff_sha256"] = canonical_sha256(body)
+    body["handoff_sha256"] = canonical_sha256(_immutable_handoff_payload(body))
     return body
 
 
@@ -204,15 +218,17 @@ def validate_handoff(handoff: dict[str, Any]) -> list[str]:
             user_ask_count += 1
             flip = dec.get("decision_flip")
             mandatory_ref = dec.get("mandatory_obligation_ref")
-            has_valid_flip = (
-                isinstance(flip, dict)
-                and bool(str(flip.get("if_A_then") or "").strip())
-                and bool(str(flip.get("if_B_then") or "").strip())
-            )
+            branch_a = str(flip.get("if_A_then") or "").strip() if isinstance(flip, dict) else ""
+            branch_b = str(flip.get("if_B_then") or "").strip() if isinstance(flip, dict) else ""
+            has_valid_flip = bool(branch_a) and bool(branch_b) and (branch_a.casefold() != branch_b.casefold())
+            if isinstance(flip, dict) and branch_a and branch_b and branch_a.casefold() == branch_b.casefold():
+                errors.append(
+                    f"bd_triage_decisions[{idx}] ({field}): degenerate decision_flip where if_A_then and if_B_then yield the same decision"
+                )
             has_mandatory = isinstance(mandatory_ref, str) and bool(mandatory_ref.strip())
             if not has_valid_flip and not has_mandatory:
                 errors.append(
-                    f"bd_triage_decisions[{idx}] ({field}): decision_flipping_ask requires non-empty "
+                    f"bd_triage_decisions[{idx}] ({field}): decision_flipping_ask requires distinct non-empty "
                     "decision_flip {{if_A_then, if_B_then}} or mandatory_obligation_ref (never auto-ask on missing field alone)"
                 )
             if not str(dec.get("question") or "").strip():
@@ -223,6 +239,12 @@ def validate_handoff(handoff: dict[str, Any]) -> list[str]:
             checklist = dec.get("minimal_evidence_checklist")
             if not isinstance(cond, list) or len(cond) < 2:
                 errors.append(f"bd_triage_decisions[{idx}] ({field}): open_fork_conditional requires >=2 conditional_branches")
+            else:
+                norm_branches = {json.dumps(b, ensure_ascii=False, sort_keys=True).casefold() for b in cond}
+                if len(norm_branches) < 2:
+                    errors.append(
+                        f"bd_triage_decisions[{idx}] ({field}): open_fork_conditional has identical degenerate branches"
+                    )
             if not isinstance(checklist, list) or not checklist:
                 errors.append(f"bd_triage_decisions[{idx}] ({field}): open_fork_conditional requires non-empty minimal_evidence_checklist")
 
@@ -243,6 +265,18 @@ def validate_handoff(handoff: dict[str, Any]) -> list[str]:
         if mf not in triaged_fields:
             errors.append(f"missing_evidence_field {mf!r} was not triaged by BD")
 
+    # Verify cryptographic content integrity whenever handoff_sha256 is sealed
+    declared_sha = handoff.get("handoff_sha256")
+    if declared_sha is not None:
+        if not isinstance(declared_sha, str) or not HEX64_RE.match(declared_sha):
+            errors.append("handoff_sha256 must be a 64-hex lowercase SHA-256")
+        else:
+            actual_sha = canonical_sha256(_immutable_handoff_payload(handoff))
+            if actual_sha != declared_sha:
+                errors.append(
+                    f"handoff_sha256 integrity mismatch: sealed content was modified (expected {declared_sha[:12]}..., got {actual_sha[:12]}...)"
+                )
+
     return errors
 
 
@@ -252,9 +286,17 @@ def check_handoff_freshness(
     *,
     retracted_evidence_ids: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Check whether a handoff still matches the current BD Run revision; mark stale on any drift or retraction."""
+    """Check whether a handoff still matches the current BD Run revision AND has intact sealed content."""
     bd_ref = handoff.get("bd_reference") or {}
     reasons: list[str] = []
+    content_intact = True
+
+    declared_sha = handoff.get("handoff_sha256")
+    if declared_sha is not None:
+        actual_sha = canonical_sha256(_immutable_handoff_payload(handoff))
+        if actual_sha != declared_sha:
+            content_intact = False
+            reasons.append("handoff_content_tampered_sha256_mismatch")
 
     if str(current_bd_snapshot_summary.get("run_id") or "") != str(bd_ref.get("run_id") or ""):
         reasons.append("run_id_mismatch")
@@ -275,9 +317,17 @@ def check_handoff_freshness(
         if hit:
             reasons.append(f"evidence_retracted:{','.join(hit)}")
 
+    if not content_intact:
+        f_status = "TAMPERED_REQUIRES_RECOMPILE"
+    elif reasons:
+        f_status = "STALE_REQUIRES_RECOMPILE"
+    else:
+        f_status = "FRESH"
+
     return {
         "valid": not reasons,
-        "freshness_status": "FRESH" if not reasons else "STALE_REQUIRES_RECOMPILE",
+        "freshness_status": f_status,
+        "content_integrity_status": "INTACT" if content_intact else "TAMPERED_OR_MODIFIED",
         "stale_reasons": reasons,
         "pinned_run_sha256": bd_ref.get("run_record_sha256"),
         "current_run_sha256": current_bd_snapshot_summary.get("run_record_sha256"),

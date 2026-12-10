@@ -1208,7 +1208,9 @@ def execute(args):
             if shared_scripts.is_dir() and str(shared_scripts) not in sys.path:
                 sys.path.insert(0, str(shared_scripts))
             import bd_htr_handoff
-            signals = bd_htr_handoff.build_htr_signal_packet(routed, audience_context=aud_ctx_parsed)
+            norm_aud = (routed.get("semantic_compiler") or {}).get("audience_context")
+            eff_aud = norm_aud if (isinstance(norm_aud, dict) and norm_aud.get("active")) else aud_ctx_parsed
+            signals = bd_htr_handoff.build_htr_signal_packet(routed, audience_context=eff_aud)
             sig_dest = external_target(emit_signals_path)
             sig_dest.parent.mkdir(parents=True, exist_ok=True)
             sig_dest.write_text(json.dumps(signals, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

@@ -269,7 +269,10 @@ def validate_preference_records(records: list[dict[str, Any]]) -> dict[str, Any]
     unique_cases: set[str] = set()
     unique_reviewers: set[str] = set()
     raters_per_case: dict[str, set[str]] = {}
+    prefs_per_case: dict[str, set[str]] = {}
+    seen_case_reviewer: set[tuple[str, str]] = set()
     hard_gate_failed_cases = 0
+    valid_judgments = 0
     pref_counts: Counter[str] = Counter()
 
     for idx, rec in enumerate(records):
@@ -282,8 +285,13 @@ def validate_preference_records(records: list[dict[str, Any]]) -> dict[str, Any]
         rid = str(rec.get("reviewer_id") or "").strip()
         if len(cid) < 2:
             errors.append(f"row[{idx}]: invalid case_id")
+            continue
         if not REVIEWER_RE.match(rid):
             errors.append(f"row[{idx}]: reviewer_id must be anonymized R-* token, got {rid!r}")
+            continue
+        if (cid, rid) in seen_case_reviewer:
+            errors.append(f"row[{idx}]: duplicate rating by {rid} on {cid}")
+            continue
         if rec.get("blind") is not True or rec.get("left_right_randomized") is not True:
             errors.append(f"row[{idx}]: blind and left_right_randomized must both be true")
         hg = rec.get("hard_gate")
@@ -301,8 +309,7 @@ def validate_preference_records(records: list[dict[str, Any]]) -> dict[str, Any]
         pref = rec.get("preference")
         if pref not in {"A_better", "B_better", "tie", "both_unacceptable"}:
             errors.append(f"row[{idx}]: invalid preference {pref!r}")
-        else:
-            pref_counts[pref] += 1
+            continue
         # Stage 1 -> Stage 2 non-compensatory rule: factually/obligationally broken slide cannot win preference!
         if not hg_pass and pref in {"A_better", "B_better"}:
             hard_gate_failed_cases += 1
@@ -310,25 +317,42 @@ def validate_preference_records(records: list[dict[str, Any]]) -> dict[str, Any]
                 f"row[{idx}] ({cid}/{rid}): hard_gate failed (factual/obligation/visual gate false) "
                 f"but preference={pref!r} promoted a winner; must mark 'both_unacceptable' or gate-reject first"
             )
-        if cid and rid:
-            unique_cases.add(cid)
-            unique_reviewers.add(rid)
-            raters_per_case.setdefault(cid, set())
-            if rid in raters_per_case[cid]:
-                errors.append(f"row[{idx}]: duplicate rating by {rid} on {cid}")
-            raters_per_case[cid].add(rid)
+            continue
+        seen_case_reviewer.add((cid, rid))
+        unique_cases.add(cid)
+        unique_reviewers.add(rid)
+        raters_per_case.setdefault(cid, set()).add(rid)
+        prefs_per_case.setdefault(cid, set()).add(pref)
+        pref_counts[pref] += 1
+        valid_judgments += 1
 
     cases_with_3plus_raters = sum(1 for rset in raters_per_case.values() if len(rset) >= 3)
+    disagreement_cases = sum(1 for pset in prefs_per_case.values() if len(pset) > 1)
+    coverage_ratio = round(cases_with_3plus_raters / len(unique_cases), 4) if unique_cases else 0.0
     return {
         "valid": not errors,
         "total_raw_judgments": len(records),
+        "total_valid_judgments": valid_judgments,
         "independent_cases": len(unique_cases),
         "independent_reviewers": len(unique_reviewers),
         "cases_with_3plus_independent_reviewers": cases_with_3plus_raters,
+        "per_case_3reviewer_coverage_ratio": coverage_ratio,
+        "disagreement_cases": disagreement_cases,
+        "hard_gate_failed_cases": hard_gate_failed_cases,
         "preference_distribution": dict(sorted(pref_counts.items())),
         "unlock_readiness": {
-            "m04_300_independent_pairs": len(unique_cases) >= 300,
-            "m05_3_independent_reviewers": len(unique_reviewers) >= 3 and cases_with_3plus_raters > 0,
+            "m04_300_independent_pairs": len(unique_cases) >= 300 and not errors,
+            "m05_3_independent_reviewers_on_shared_cases": (
+                len(unique_reviewers) >= 3
+                and cases_with_3plus_raters > 0
+                and cases_with_3plus_raters == len(unique_cases)
+                and not errors
+            ),
+            "m05_full_300x3_gold_gate": (
+                len(unique_reviewers) >= 3
+                and cases_with_3plus_raters >= 300
+                and not errors
+            ),
         },
         "errors": errors,
     }

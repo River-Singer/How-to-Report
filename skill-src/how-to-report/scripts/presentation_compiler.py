@@ -271,7 +271,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
     from presentation_ui_blocks import expand_ui_blocks_in_document
     authored_data = data
     authored_hash = fingerprint(authored_data)
-    data, ui_block_usage = expand_ui_blocks_in_document(data, tokens=values)
+    data, ui_block_usage = expand_ui_blocks_in_document(data, tokens=values, asset_root=assets_root)
     from presentation_registration import validate_registered, stable_registrations, _IdentityScope
     has_registered_pages = any(page.get("registration") is not None for page in data["pages"])
     registration_scope = (_IdentityScope(root, compiler_files=compiler_identity, template_hash=template_hash)

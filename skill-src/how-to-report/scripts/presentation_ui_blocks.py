@@ -2492,7 +2492,16 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None):
         compile_spec["_slot_width"] = slot_width
     if slot_height is not None and "_slot_height" not in compile_spec:
         compile_spec["_slot_height"] = slot_height
+    if isinstance(tokens, dict) and tokens.get("_asset_root") is not None and "_asset_root" not in compile_spec:
+        compile_spec["_asset_root"] = tokens.get("_asset_root")
     node = entry["compiler"](bid, compile_spec, tokens)
+    if isinstance(node, dict):
+        meta = dict(node.get("metadata") or {}) if isinstance(node.get("metadata"), dict) else {}
+        meta.setdefault("ui_block_id", clean)
+        meta.setdefault("ui_block_instance_id", bid)
+        if clean == "template_design" and spec.get("design"):
+            meta.setdefault("template_design_id", str(spec["design"]))
+        node["metadata"] = meta
     node = _apply_focus_role(bid, spec, node, tokens)
     return _copy_refs(spec, node)
 
@@ -2559,13 +2568,19 @@ def _effective_page_tokens(page, tokens):
     return scoped
 
 
-def expand_ui_blocks_in_page(page, tokens=None):
+def expand_ui_blocks_in_page(page, tokens=None, *, asset_root=None):
     """Return a standard layout page with all ui_blocks lowered (no mutation of input)."""
     if not page_has_ui_blocks(page):
         return page, []
     result = copy.deepcopy(page)
     used_blocks = []
     page_tokens = _effective_page_tokens(result, tokens)
+    if asset_root is not None:
+        if isinstance(page_tokens, dict):
+            page_tokens = dict(page_tokens)
+            page_tokens["_asset_root"] = asset_root
+        else:
+            page_tokens = {"_asset_root": asset_root}
 
     def _track(node):
         if not isinstance(node, dict):
@@ -2644,7 +2659,7 @@ def expand_ui_blocks_in_page(page, tokens=None):
     return result, used_blocks
 
 
-def expand_ui_blocks_in_document(document, tokens=None):
+def expand_ui_blocks_in_document(document, tokens=None, *, asset_root=None):
     """Lower ui_blocks across all pages of an author document (returning a copy and usage map)."""
     if not isinstance(document, dict) or not isinstance(document.get("pages"), list):
         return document, {}
@@ -2654,7 +2669,7 @@ def expand_ui_blocks_in_document(document, tokens=None):
     usage = {}
     new_pages = []
     for page in out["pages"]:
-        expanded, used = expand_ui_blocks_in_page(page, tokens=tokens)
+        expanded, used = expand_ui_blocks_in_page(page, tokens=tokens, asset_root=asset_root)
         new_pages.append(expanded)
         if used:
             usage[expanded["id"]] = used

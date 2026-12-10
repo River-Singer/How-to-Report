@@ -138,28 +138,50 @@ def resolve_language_temperature(
     language: str,
     *,
     priors_payload: dict[str, Any] | None = None,
+    model_id: str | None = None,
 ) -> tuple[float, str]:
-    """Return calibrated temperature T_L for language ('zh' | 'en') or safe T=1.0 fallback."""
+    """Return calibrated temperature T_L for language ('zh' | 'en') or safe T=1.0 fallback.
+
+    When `model_id` is provided, binds calibration strictly to the registered model_id in the prior
+    bundle so temperature parameters fitted on one model/feature set are never silently applied to
+    an unrelated model (e.g., Davidson scores or arbitrary logits).
+    """
     lang = "zh" if str(language or "").strip().lower().startswith("zh") else "en"
     if isinstance(priors_payload, dict):
-        rec = (priors_payload.get("akr06_split_language_calibration") or {}).get("recommended_temperatures") or {}
-        if lang in rec and isinstance(rec[lang], (int, float)) and float(rec[lang]) > 0.05:
+        cal_block = priors_payload.get("akr06_split_language_calibration") or {}
+        registered_model_id = cal_block.get("model_id") or "wpbench_7d_logreg_v1"
+        if model_id is not None and str(model_id).strip() != str(registered_model_id):
+            return 1.0, "uncalibrated_model_mismatch"
+        rec = cal_block.get("recommended_temperatures") or {}
+        if lang in rec and isinstance(rec[lang], (int, float)) and math.isfinite(float(rec[lang])) and float(rec[lang]) > 0.05:
             return float(rec[lang]), f"calibrated_{lang}"
     return 1.0, "fallback_identity"
 
 
-def calibrate_logit(logit: float, *, language: str = "zh", temperature: float | None = None, priors_payload: dict[str, Any] | None = None) -> dict[str, Any]:
+def calibrate_logit(
+    logit: float,
+    *,
+    language: str = "zh",
+    temperature: float | None = None,
+    priors_payload: dict[str, Any] | None = None,
+    model_id: str | None = None,
+) -> dict[str, Any]:
     """Calibrate a raw preference or confidence logit using split-language Temperature Scaling."""
+    if not isinstance(logit, (int, float)) or isinstance(logit, bool) or not math.isfinite(float(logit)):
+        raise ValueError("logit must be a finite number")
     if temperature is not None:
-        if temperature <= 0:
-            raise ValueError("temperature must be positive")
+        if not math.isfinite(float(temperature)) or temperature <= 0:
+            raise ValueError("temperature must be a finite positive number")
         t_val, source = float(temperature), "explicit_override"
     else:
-        t_val, source = resolve_language_temperature(language, priors_payload=priors_payload)
+        t_val, source = resolve_language_temperature(language, priors_payload=priors_payload, model_id=model_id)
     raw_p = _sigmoid(float(logit))
     cal_p = _sigmoid(float(logit) / t_val)
+    calibrated = source.startswith("calibrated_") or source == "explicit_override"
     return {
         "language": "zh" if str(language).lower().startswith("zh") else "en",
+        "model_id": model_id,
+        "calibrated": calibrated,
         "raw_logit": round(float(logit), 5),
         "temperature_T": round(t_val, 4),
         "temperature_source": source,
@@ -252,14 +274,20 @@ def evaluate_pareto_quality(
     candidates: list[dict[str, Any]],
     *,
     hard_gate_floors: dict[str, float] | None = None,
+    score_scale: str = "unit",
 ) -> dict[str, Any]:
     """Apply Non-Compensatory Hard Gates first, then extract the Pareto frontier over feasible candidates.
 
     Each candidate dict requires:
       - `id`: str
-      - `scores`: dict mapping QUALITY_DIMS (Q_f..Q_visual) to float in [0, 1]
+      - `scores`: dict mapping ALL 7 QUALITY_DIMS (Q_f..Q_visual) to finite floats in [0, 1] (`score_scale='unit'`)
+        or [0, 10] (`score_scale='ten'`, normalized by /10.0 against [0, 1] hard-gate floors).
       - optional `hard_gate_failures`: list[str] (explicit factual/compliance/overflow hard failures)
     """
+    if score_scale not in ("unit", "ten"):
+        raise ValueError(f"unsupported score_scale={score_scale!r}; expected 'unit' or 'ten'")
+    scale_max = 10.0 if score_scale == "ten" else 1.0
+
     floors = dict(DEFAULT_HARD_GATE_FLOORS)
     if hard_gate_floors:
         floors.update(hard_gate_floors)
@@ -268,17 +296,34 @@ def evaluate_pareto_quality(
     rejected: list[dict[str, Any]] = []
     for cand in candidates:
         cid = str(cand.get("id") or "")
-        scores = cand.get("scores") or {}
+        scores = cand.get("scores")
         failures = list(cand.get("hard_gate_failures") or [])
-        for dim, floor in floors.items():
-            val = scores.get(dim)
-            if val is None or float(val) < float(floor):
-                failures.append(f"{dim}_below_floor({val}<{floor})")
+        norm_vec: dict[str, float] = {}
+        if not isinstance(scores, dict):
+            failures.append("scores_not_a_dict")
+        else:
+            for d in QUALITY_DIMS:
+                raw_v = scores.get(d)
+                if raw_v is None or isinstance(raw_v, bool) or not isinstance(raw_v, (int, float)):
+                    failures.append(f"{d}_missing_or_non_numeric({raw_v!r})")
+                    continue
+                fv = float(raw_v)
+                if not math.isfinite(fv):
+                    failures.append(f"{d}_non_finite({raw_v!r})")
+                    continue
+                if fv < 0.0 or fv > scale_max:
+                    failures.append(f"{d}_out_of_scale({fv} not in [0,{scale_max}])")
+                    continue
+                norm_vec[d] = fv / scale_max
+
+            for dim, floor in floors.items():
+                if dim in norm_vec and norm_vec[dim] < float(floor) - 1e-12:
+                    failures.append(f"{dim}_below_floor({norm_vec[dim]:.4f}<{floor})")
+
         if failures:
             rejected.append({"id": cid, "hard_gate_failures": failures})
         else:
-            vec = {d: float(scores.get(d, 0.0)) for d in QUALITY_DIMS}
-            feasible.append({"id": cid, "scores": vec})
+            feasible.append({"id": cid, "scores": norm_vec})
 
     # Compute Pareto non-dominated frontier among feasible candidates ONLY
     frontier: list[str] = []
@@ -300,6 +345,7 @@ def evaluate_pareto_quality(
     return {
         "schema_version": SCHEMA_VERSION,
         "policy": "non_compensatory_hard_gates_before_pareto",
+        "score_scale": score_scale,
         "hard_gate_floors": floors,
         "feasible_ids": [c["id"] for c in feasible],
         "pareto_frontier_ids": sorted(frontier),
@@ -321,15 +367,18 @@ def main(argv: list[str] | None = None) -> int:
     cal = sub.add_parser("calibrate", help="Calibrate a raw preference/confidence logit by language (ZH/EN)")
     cal.add_argument("--logit", type=float, required=True)
     cal.add_argument("--language", default="zh")
+    cal.add_argument("--model-id", default=None, help="Source model_id (must match prior model_id to apply T_L)")
 
     dav = sub.add_parser("davidson", help="Compute Davidson tie-aware preference probabilities")
     dav.add_argument("--score-a", type=float, required=True)
     dav.add_argument("--score-b", type=float, required=True)
     dav.add_argument("--nu", type=float, default=None)
+    dav.add_argument("--temperature", type=float, default=None, help="Explicit temperature override (defaults to 1.0; never cross-applies WP-Bench T_L)")
     dav.add_argument("--language", default="en")
 
     par = sub.add_parser("pareto", help="Evaluate 7D quality candidates with non-compensatory hard gates + Pareto frontier")
     par.add_argument("--input", type=Path, required=True, help="JSON file with list of candidate quality objects")
+    par.add_argument("--score-scale", choices=("unit", "ten"), default="unit")
 
     sub.add_parser("status", help="Inspect Stage 3 empirical calibration prior verification status")
 
@@ -346,10 +395,14 @@ def main(argv: list[str] | None = None) -> int:
             out = {
                 "schema_version": SCHEMA_VERSION,
                 "prior_status": st,
-                **calibrate_logit(args.logit, language=args.language, priors_payload=payload),
+                **calibrate_logit(args.logit, language=args.language, priors_payload=payload, model_id=args.model_id),
             }
         elif args.cmd == "davidson":
-            t_val, t_src = resolve_language_temperature(args.language, priors_payload=payload)
+            if args.temperature is not None:
+                t_val, t_src = float(args.temperature), "explicit_override"
+            else:
+                # Never cross-apply WP-Bench logistic temperature to HelpSteer2 Davidson logits
+                t_val, t_src = 1.0, "uncalibrated_cross_model_guard"
             nu_val = args.nu
             if nu_val is None:
                 nu_val = float((payload or {}).get("akr06_helpsteer2_davidson_model", {}).get("davidson_tie_nu", 0.0))
@@ -363,7 +416,10 @@ def main(argv: list[str] | None = None) -> int:
             }
         elif args.cmd == "pareto":
             cands = json.loads(args.input.read_text(encoding="utf-8-sig"))
-            out = evaluate_pareto_quality(cands if isinstance(cands, list) else cands.get("candidates", []))
+            out = evaluate_pareto_quality(
+                cands if isinstance(cands, list) else cands.get("candidates", []),
+                score_scale=args.score_scale,
+            )
         else:
             raise ValueError(args.cmd)
         sys.stdout.buffer.write((json.dumps(out, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))

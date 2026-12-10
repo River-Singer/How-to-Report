@@ -409,12 +409,122 @@ def clamp_search_budget(total_node_budget: int, audit_reserve_nodes: int, reques
     }
 
 
+def verify_obligation_faithfulness(
+    frozen: dict[str, Any],
+    env: dict[str, dict[str, Any]],
+    ext_vals: dict[str, int],
+    decision_ids: list[str],
+    domains: list[list[int]],
+    best_assign: dict[str, int],
+    *,
+    required_obligations: list[str] | None = None,
+    obligation_assertions: list[dict[str, Any]] | None = None,
+    sample_cap: int = 4096,
+) -> dict[str, Any]:
+    """Independent post-solve obligation faithfulness check.
+
+    Detects two failure modes that a candidate Model IR could otherwise sneak past
+    syntactic `obligation_ids` coverage checks:
+      1. Vacuous obligation constraints: a constraint tagged with a required
+         `obligation_id` evaluates to True for 100% of domain assignments (e.g.,
+         relaxing `x_risk == 1` to `x_risk >= 0` on domain `{0, 1}`).
+      2. External obligation breach: when independent business `obligation_assertions`
+         (outside candidate Model IR) are provided, evaluate `best_assign` against
+         every assertion and flag any breached `obligation_id`.
+    """
+    req_set = set(required_obligations or [])
+    constraints = frozen.get("constraints") or []
+    space_size = prod(len(d) for d in domains) if domains else 1
+    combos = (
+        list(itertools.product(*domains))
+        if domains and space_size <= sample_cap
+        else []
+    )
+
+    vacuous_obligations: list[dict[str, Any]] = []
+    if req_set and combos and len(combos) >= 2:
+        for oid in sorted(req_set):
+            bound = [
+                c for c in constraints
+                if c.get("id") == oid or oid in (c.get("obligation_ids") or [])
+            ]
+            if not bound:
+                vacuous_obligations.append({
+                    "obligation_id": oid,
+                    "reason": "no_constraint_bound_to_obligation",
+                })
+                continue
+            any_excludes = False
+            for combo in combos:
+                vals = dict(ext_vals)
+                for sid, v in zip(decision_ids, combo):
+                    vals[sid] = v
+                if not all(_eval_ast(c["expr"], vals, env) for c in bound):
+                    any_excludes = True
+                    break
+            if not any_excludes:
+                vacuous_obligations.append({
+                    "obligation_id": oid,
+                    "constraint_ids": [c.get("id") for c in bound],
+                    "reason": "tautological_or_weakened_constraint_excludes_zero_domain_assignments",
+                })
+
+    breached_assertions: list[dict[str, Any]] = []
+    checked_assertions = 0
+    verify_vals = {**ext_vals, **best_assign}
+    for spec in (obligation_assertions or []):
+        if not isinstance(spec, dict):
+            continue
+        oid = str(spec.get("obligation_id") or "").strip()
+        if not oid:
+            continue
+        checked_assertions += 1
+        passed = True
+        detail = ""
+        if "expr" in spec:
+            passed = bool(_eval_ast(spec["expr"], verify_vals, env))
+            detail = "independent_expr_false"
+        elif "var_id" in spec:
+            vid = str(spec["var_id"])
+            actual = verify_vals.get(vid)
+            if actual is None:
+                passed = False
+                detail = f"missing_var:{vid}"
+            else:
+                if "equals" in spec and actual != spec["equals"]:
+                    passed = False
+                    detail = f"{vid}={actual} != required {spec['equals']}"
+                if "min_value" in spec and actual < spec["min_value"]:
+                    passed = False
+                    detail = f"{vid}={actual} < min_value {spec['min_value']}"
+                if "max_value" in spec and actual > spec["max_value"]:
+                    passed = False
+                    detail = f"{vid}={actual} > max_value {spec['max_value']}"
+        if not passed:
+            breached_assertions.append({
+                "obligation_id": oid,
+                "detail": detail or "independent_obligation_assertion_failed",
+                "description": str(spec.get("description") or ""),
+            })
+
+    faithful = (not vacuous_obligations) and (not breached_assertions)
+    return {
+        "faithful": faithful,
+        "checked_required_obligations": sorted(req_set),
+        "checked_external_assertions": checked_assertions,
+        "vacuous_obligations": vacuous_obligations,
+        "breached_obligations": breached_assertions,
+        "vacuity_check_performed": bool(req_set and combos and len(combos) >= 2),
+    }
+
+
 def solve_shadow_model(
     model: dict[str, Any],
     evidence: dict[str, dict[str, Any]],
     *,
     required_obligations: list[str] | None = None,
     required_evidence_refs: list[str] | None = None,
+    obligation_assertions: list[dict[str, Any]] | None = None,
     bd_reference: dict[str, Any] | None = None,
     total_node_budget: int = 100_000,
     audit_reserve_nodes: int = 2_000,
@@ -558,11 +668,40 @@ def solve_shadow_model(
             diagnostics={"error": "incumbent_failed_original_ast_verification"},
         )
 
+    # Independent post-solve obligation faithfulness verification (catches weakened/vacuous obligations!)
+    obl_check = verify_obligation_faithfulness(
+        frozen,
+        env,
+        ext_vals,
+        decision_ids,
+        domains,
+        best_assign,
+        required_obligations=req_obs,
+        obligation_assertions=obligation_assertions,
+    )
+    if not obl_check["faithful"]:
+        return _emit(
+            evidence_status="READY",
+            model_status="OBLIGATION_WEAKENED_OR_BREACHED",
+            solver_status="OPTIMAL",
+            audit_status="OBLIGATION_CHECK_FAILED",
+            release_status="SHADOW_BLOCKED",
+            assignment=best_assign,
+            objectives=best_objs,
+            diagnostics={
+                "examined": examined,
+                "feasible_count": len(feasible_assignments),
+                "optimal_ties": len(optimal),
+                "incumbent_verified": True,
+                "obligation_faithfulness": obl_check,
+            },
+        )
+
     return _emit(
         evidence_status="READY",
         model_status="VALID",
         solver_status="OPTIMAL",
-        audit_status="NOT_RUN",
+        audit_status="OBLIGATION_CHECK_PASSED" if (req_obs or obligation_assertions) else "NOT_RUN",
         release_status="SHADOW_CONDITIONAL",
         assignment=best_assign,
         objectives=best_objs,
@@ -571,6 +710,7 @@ def solve_shadow_model(
             "feasible_count": len(feasible_assignments),
             "optimal_ties": len(optimal),
             "incumbent_verified": True,
+            "obligation_faithfulness": obl_check,
         },
     )
 
@@ -755,7 +895,15 @@ def analyze_affine_threshold(
         min_d, max_d = min(d_lo, d_hi), max(d_lo, d_hi)
         result["delta_interval_exact"] = [str(min_d), str(max_d)]
         result["delta_interval_float"] = [round(float(min_d), 6), round(float(max_d), 6)]
-        if sense == "min":
+        # Strict sign-change definition: flipping requires A-B to take BOTH strictly positive and
+        # strictly negative values inside the interval; identical options or endpoint-only ties do NOT flip!
+        if d0 == 0 and d1 == 0:
+            winner = "IDENTICAL_INDIFFERENT"
+            flips = False
+        elif min_d < 0 and max_d > 0:
+            winner = "DECISION_FLIP_INSIDE_INTERVAL"
+            flips = True
+        elif sense == "min":
             # A better iff A - B < 0
             if max_d < 0:
                 winner = "COMMON_OPTIMUM_A"
@@ -763,9 +911,15 @@ def analyze_affine_threshold(
             elif min_d > 0:
                 winner = "COMMON_OPTIMUM_B"
                 flips = False
+            elif max_d == 0 and min_d < 0:
+                winner = "BOUNDARY_TIE_ONLY_A"
+                flips = False
+            elif min_d == 0 and max_d > 0:
+                winner = "BOUNDARY_TIE_ONLY_B"
+                flips = False
             else:
-                winner = "DECISION_FLIP_INSIDE_INTERVAL"
-                flips = True
+                winner = "IDENTICAL_INDIFFERENT"
+                flips = False
         else:
             # max: A better iff A - B > 0
             if min_d > 0:
@@ -774,9 +928,15 @@ def analyze_affine_threshold(
             elif max_d < 0:
                 winner = "COMMON_OPTIMUM_B"
                 flips = False
+            elif min_d == 0 and max_d > 0:
+                winner = "BOUNDARY_TIE_ONLY_A"
+                flips = False
+            elif max_d == 0 and min_d < 0:
+                winner = "BOUNDARY_TIE_ONLY_B"
+                flips = False
             else:
-                winner = "DECISION_FLIP_INSIDE_INTERVAL"
-                flips = True
+                winner = "IDENTICAL_INDIFFERENT"
+                flips = False
         result["decision_relevance"] = winner
         result["flips_decision"] = flips
 
@@ -808,6 +968,7 @@ def main(argv: list[str] | None = None) -> int:
             bundle["evidence"],
             required_obligations=bundle.get("required_obligations"),
             required_evidence_refs=bundle.get("required_evidence_refs"),
+            obligation_assertions=bundle.get("obligation_assertions"),
             bd_reference=bundle.get("bd_reference"),
             total_node_budget=int(bundle.get("total_node_budget", 100_000)),
             audit_reserve_nodes=int(bundle.get("audit_reserve_nodes", 2_000)),

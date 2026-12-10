@@ -68,13 +68,13 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
         )
     from presentation_ui_blocks import expand_ui_blocks_in_document
     authored_hash = fingerprint(data)
-    data, _ = expand_ui_blocks_in_document(data, tokens=values)
+    assets = asset_root or (source.parent if source else None)
+    data, _ = expand_ui_blocks_in_document(data, tokens=values, asset_root=assets)
     from presentation_registration import validate_registered, stable_registrations
     registrations = validate_registered(data, template_root=root, values=values, geometry_policy=geometry_policy)
     facts = evaluate_facts(data)
     prepared = perf_counter()
     canvas = (values["canvas"]["width"], values["canvas"]["height"])
-    assets = asset_root or (source.parent if source else None)
     from presentation_visual_assets import VisualAssetSnapshot
     visual_snapshot = VisualAssetSnapshot(data, assets)
     reports = []
@@ -126,6 +126,10 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                                           literal_list_markers=geometry_policy == "computed").render()
                 result["canvas_svgs"] = [copy.deepcopy(m["canvas_svg"]) for m in mapping if "canvas_svg" in m]
             validate_profile_text_floor(data, page, svg, geometry_policy)
+            from presentation_content_diagnostics import extract_page_visual_field
+            result["visual_field"] = extract_page_visual_field(
+                page, expanded, canvas, layout_report=result.get("layout")
+            )
             timings[stage] = (perf_counter()-stage_started)*1000
             if page_observer is not None:
                 stage, stage_started = "measurement", perf_counter()

@@ -554,16 +554,30 @@ def compute_template_visual_field_advisory(
     *,
     template_id: str | None = None,
     block_ids: Sequence[str] = (),
+    block_instances: Sequence[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Compute template-aware & block-aware EDT + JSD visual field Advisory telemetry."""
-    tpl = TEMPLATE_VISUAL_FIELDS.get(str(template_id or ""))
+    """Compute template-aware & per-instance block-aware EDT + JSD visual field Advisory telemetry."""
+    bx, by, bw, bh = [float(v) for v in bounds]
+    safe_bw = max(1e-9, bw)
+    safe_bh = max(1e-9, bh)
+
+    tpl_raw = str(template_id).strip() if template_id is not None else ""
+    tpl = TEMPLATE_VISUAL_FIELDS.get(tpl_raw) if tpl_raw else None
+    if tpl is not None:
+        template_support_status = "supported"
+    elif tpl_raw:
+        template_support_status = "unknown"
+    else:
+        template_support_status = "undeclared"
+
     block_map = build_block_visual_intents()
     matched_blocks = [block_map[b.removeprefix("ui.")] for b in block_ids if b.removeprefix("ui.") in block_map]
 
     reserved_zones: list[Sequence[float]] = []
     blocked_zones: list[Sequence[float]] = []
+    block_instance_zones: list[dict[str, Any]] = []
     allows_strategic_ws = False
-    composition_intent = "generic_reip_prior"
+    composition_intent = "unknown" if template_support_status == "unknown" else "generic_reip_prior"
     target_jsd = None
 
     if tpl is not None:
@@ -572,10 +586,55 @@ def compute_template_visual_field_advisory(
         blocked_zones.extend(tpl.get("placement_blocked") or ())
         allows_strategic_ws = bool(tpl.get("allows_strategic_whitespace"))
         target_jsd = _jsd_24(obs_bins_24, tpl["target_visual"])
-    for bm in matched_blocks:
-        reserved_zones.extend(bm.get("reserved_negative_space") or ())
-        if bm.get("allows_strategic_whitespace"):
-            allows_strategic_ws = True
+
+    if block_instances:
+        seen_instance_blocks: list[str] = []
+        for inst in block_instances:
+            if not isinstance(inst, dict):
+                continue
+            bid_clean = str(inst.get("block_id") or "").removeprefix("ui.").strip()
+            bm = block_map.get(bid_clean)
+            if bm is None:
+                continue
+            seen_instance_blocks.append(bid_clean)
+            if bm.get("allows_strategic_whitespace"):
+                allows_strategic_ws = True
+            frame = inst.get("frame")
+            if isinstance(frame, (list, tuple)) and len(frame) == 4:
+                ix, iy, iw, ih = [float(v) for v in frame]
+                inst_norm_zones: list[list[float]] = []
+                inst_px_zones: list[list[float]] = []
+                for rx, ry, rw, rh in (bm.get("reserved_negative_space") or ()):
+                    zx = ix + float(rx) * iw
+                    zy = iy + float(ry) * ih
+                    zw = float(rw) * iw
+                    zh = float(rh) * ih
+                    nx1 = max(0.0, min(1.0, (zx - bx) / safe_bw))
+                    ny1 = max(0.0, min(1.0, (zy - by) / safe_bh))
+                    nx2 = max(0.0, min(1.0, (zx + zw - bx) / safe_bw))
+                    ny2 = max(0.0, min(1.0, (zy + zh - by) / safe_bh))
+                    if nx2 > nx1 and ny2 > ny1:
+                        nz = [round(nx1, 4), round(ny1, 4), round(nx2 - nx1, 4), round(ny2 - ny1, 4)]
+                        reserved_zones.append(nz)
+                        inst_norm_zones.append(nz)
+                        inst_px_zones.append([round(zx, 2), round(zy, 2), round(zw, 2), round(zh, 2)])
+                block_instance_zones.append({
+                    "instance_id": str(inst.get("instance_id") or bid_clean),
+                    "block_id": bid_clean,
+                    "slot_frame_px": [round(ix, 2), round(iy, 2), round(iw, 2), round(ih, 2)],
+                    "reserved_negative_space_px": inst_px_zones,
+                    "reserved_negative_space_norm": inst_norm_zones,
+                    "allows_strategic_whitespace": bool(bm.get("allows_strategic_whitespace")),
+                })
+            else:
+                reserved_zones.extend(bm.get("reserved_negative_space") or ())
+        if not matched_blocks and seen_instance_blocks:
+            matched_blocks = [block_map[b] for b in seen_instance_blocks]
+    else:
+        for bm in matched_blocks:
+            reserved_zones.extend(bm.get("reserved_negative_space") or ())
+            if bm.get("allows_strategic_whitespace"):
+                allows_strategic_ws = True
 
     edt = compute_edt_grid_metrics(
         rectangles,
@@ -584,6 +643,10 @@ def compute_template_visual_field_advisory(
         placement_blocked=blocked_zones,
     )
     notes: list[str] = []
+    if template_support_status == "unknown":
+        notes.append(
+            f"Template {tpl_raw!r} is outside supported TEMPLATE_VISUAL_FIELDS; template_target_jsd is unknown (null) and only EDT/REIP spatial geometry is reported."
+        )
     if edt["blocked_zone_intrusion_ratio"] is not None and edt["blocked_zone_intrusion_ratio"] > 0.15:
         notes.append(
             f"Advisory: {edt['blocked_zone_intrusion_ratio']:.0%} of placement_blocked chrome region overlaps content; verify logo/footer clearance."
@@ -598,8 +661,11 @@ def compute_template_visual_field_advisory(
     return {
         "advisory_only": True,
         "hard_gate": False,
-        "template_id": template_id,
+        "template_id": tpl_raw or None,
+        "template_support_status": template_support_status,
         "matched_block_ids": [bm["block_id"] for bm in matched_blocks],
+        "block_instance_zones": block_instance_zones,
+        "reserved_zone_coordinate_mode": "instance_slot_transformed" if block_instance_zones else "block_type_normalized_fallback",
         "composition_intent": composition_intent,
         "allows_strategic_whitespace": allows_strategic_ws,
         "template_target_jsd": target_jsd,

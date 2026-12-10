@@ -183,9 +183,13 @@ def _walk(node, base: Path | None, acc: dict) -> None:
             # Footer copy is excluded from visible_chars budget, but still checked for internal jargon / placeholder leaks.
             _collect_strings(node, acc.setdefault("footer", []))
             return
+        # Unified SVG visible-text extraction across BOTH low-level `type='canvas_svg'` AND author blocks
+        # (`block='ui.custom_svg'`, `editorial_split`, `annotated_illustration`, `hero_backdrop`, `spot_card_grid`)
         if node.get("type") == "canvas_svg":
             acc["svg"].extend(_svg_texts(node, base))
             return
+        if "svg" in node or "svg_path" in node:
+            acc["svg"].extend(_svg_texts(node, base))
         for key, value in node.items():
             if key in SKIP_KEYS:
                 continue
@@ -217,10 +221,16 @@ def voice_flags(
     language: str = "zh",
 ) -> list[dict]:
     found = {}
-    rules = EN_VOICE_RULES if language == "en" else VOICE_RULES
     cleaned_terms = sorted({str(t).strip() for t in (preserved_terms or []) if str(t).strip()}, key=len, reverse=True)
     for text in texts:
-        for category, pattern, advice in rules:
+        if not isinstance(text, str) or not text:
+            continue
+        # Mixed-language per-segment check: even on predominantly EN slides, any segment containing CJK
+        # characters MUST still be audited against Chinese VOICE_RULES (prevents hiding "请您/我建议" behind EN text).
+        active_rules = list(EN_VOICE_RULES if language == "en" else VOICE_RULES)
+        if language == "en" and _CJK_RE.search(text):
+            active_rules.extend(VOICE_RULES)
+        for category, pattern, advice in active_rules:
             if categories is not None and category not in categories:
                 continue
             target = _mask_preserved(text, cleaned_terms) if (category == "empty_slogan" and cleaned_terms) else text
@@ -835,15 +845,22 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
     if lang_profile == "en":
         if is_verbatim and (visible_words > EN_RECOMMENDED_MAX_WORDS or total > LIMIT):
             status = "verbatim_exempt"
+            user_hard_line_status = "verbatim_exempt"
         else:
             status = "ok" if visible_words <= EN_RECOMMENDED_MAX_WORDS else ("dense" if visible_words <= EN_LIMIT_WORDS else "over")
+            user_hard_line_status = "en_word_budget_ok" if visible_words <= EN_RECOMMENDED_MAX_WORDS else "en_word_budget_exceeded"
+        exceeds_user_200 = False
         text_wall_hit = visible_words >= 45
         text_wall_unit = f"{visible_words} words"
     else:
-        if is_verbatim and total > LIMIT:
+        if is_verbatim and total > RECOMMENDED_MAX:
             status = "verbatim_exempt"
+            user_hard_line_status = "verbatim_exempt"
+            exceeds_user_200 = False
         else:
             status = "ok" if total <= RECOMMENDED_MAX else ("dense" if total <= LIMIT else "over")
+            exceeds_user_200 = total > RECOMMENDED_MAX
+            user_hard_line_status = "compliant_le_200" if not exceeds_user_200 else "exceeds_200_hard_line"
         text_wall_hit = total >= 90
         text_wall_unit = f"{total} 字"
     icon_cnt, micro_cnt, table_blocks = _count_visual_anchors(page)
@@ -888,6 +905,8 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
         "page_id": page.get("id"), "section": _page_section_label(page),
         "language_profile": lang_profile,
         "visible_chars": total, "visible_words": visible_words, "svg_chars": svg_chars, "status": status,
+        "exceeds_user_200_limit": exceeds_user_200,
+        "user_hard_line_status": user_hard_line_status,
         "verbatim_artifact": is_verbatim,
         "voice_flags": _merge_voice_flags(body_voice, footer_leaks),
         "notes_voice_flags": voice_flags([notes], preserved_terms=preserved_terms, language=notes_lang) if isinstance(notes, str) else [],
@@ -949,12 +968,84 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
             "advice": "改用 page.blocks 积木轨，每页先运行 `report_engine.py route --intent \"...\" --used \"...\"` 匹配 29 弹性拓扑 / 68 FT 图表 / ui.custom_svg",
         })
 
+    def _series_scale_signature(raw_page: dict) -> dict[str, Any]:
+        """Extract declared series units / time window / scale for comparability verification."""
+        units: set[str] = set()
+        windows: set[str] = set()
+        scales: set[str] = set()
+        if raw_page.get("series_unit"):
+            units.add(str(raw_page["series_unit"]).strip())
+        if raw_page.get("series_time_window"):
+            windows.add(str(raw_page["series_time_window"]).strip())
+        if raw_page.get("series_scale"):
+            scales.add(str(raw_page["series_scale"]).strip())
+        stack = list(raw_page.get("blocks") or [])
+        while stack:
+            blk = stack.pop()
+            if not isinstance(blk, dict):
+                continue
+            if blk.get("unit"):
+                units.add(str(blk["unit"]).strip())
+            if blk.get("categories") and isinstance(blk["categories"], list):
+                windows.add("|".join(str(x).strip() for x in blk["categories"]))
+            if blk.get("baseline") is not None:
+                scales.add(f"baseline:{blk['baseline']}")
+            if blk.get("scenario"):
+                scales.add(f"scenario:{blk['scenario']}")
+            for k in ("items", "children"):
+                if isinstance(blk.get(k), list):
+                    stack.extend(blk[k])
+        return {
+            "units": sorted(units),
+            "time_windows": sorted(windows),
+            "scales": sorted(scales),
+        }
+
+    def _check_series_consistency(page_ids: list[str]) -> tuple[bool, list[str], str]:
+        """Verify declared series_consistency / shared comparison_group_id AND comparable units/scales."""
+        if len(page_ids) < 2:
+            return False, [], ""
+        raws = [author_map.get(pid, {}) for pid in page_ids]
+        group_ids = [str(r.get("comparison_group_id") or "").strip() for r in raws]
+        all_same_group = bool(group_ids[0]) and all(g == group_ids[0] for g in group_ids)
+        all_series_flag = all(r.get("series_consistency") is True for r in raws)
+        if not (all_same_group or all_series_flag):
+            return False, [], ""
+        sigs = [_series_scale_signature(r) for r in raws]
+        mismatches: list[str] = []
+        nonempty_units = [tuple(s["units"]) for s in sigs if s["units"]]
+        if len(nonempty_units) >= 2 and len(set(nonempty_units)) > 1:
+            mismatches.append(f"unit_mismatch:{sorted(set(nonempty_units))}")
+        nonempty_windows = [tuple(s["time_windows"]) for s in sigs if s["time_windows"]]
+        if len(nonempty_windows) >= 2 and len(set(nonempty_windows)) > 1:
+            mismatches.append(f"time_window_mismatch:{sorted(set(nonempty_windows))}")
+        nonempty_scales = [tuple(s["scales"]) for s in sigs if s["scales"]]
+        if len(nonempty_scales) >= 2 and len(set(nonempty_scales)) > 1:
+            mismatches.append(f"scale_mismatch:{sorted(set(nonempty_scales))}")
+        basis = f"comparison_group_id={group_ids[0]}" if all_same_group else "series_consistency=true"
+        return (len(mismatches) == 0), mismatches, basis
+
+    series_consistency_exemptions: list[dict] = []
     for (pid1, v1), (pid2, v2) in zip(content_visuals, content_visuals[1:]):
         if v1 == v2:
-            raw1, raw2 = author_map.get(pid1, {}), author_map.get(pid2, {})
-            g1 = str(raw1.get("comparison_group_id") or "").strip()
-            g2 = str(raw2.get("comparison_group_id") or "").strip()
-            if (g1 and g1 == g2) or (raw1.get("series_consistency") is True and raw2.get("series_consistency") is True):
+            ok_exempt, mismatches, basis = _check_series_consistency([pid1, pid2])
+            if ok_exempt:
+                series_consistency_exemptions.append({
+                    "scope": "consecutive_pair",
+                    "pages": [pid1, pid2],
+                    "visual": v1,
+                    "basis": basis,
+                })
+                continue
+            if mismatches:
+                deck_visual_flags.append({
+                    "category": "series_consistency_scale_mismatch",
+                    "pages": [pid1, pid2],
+                    "visual": v1,
+                    "mismatches": mismatches,
+                    "summary": f"相邻两页 ({pid1}, {pid2}) 声明系列一致但单位/时间窗/基线口径不一致（{'; '.join(mismatches)}）",
+                    "advice": "跨页系列对比必须保持相同单位、时间窗与坐标基线；若口径不同请明确标注差异或切换互补视觉形态",
+                })
                 continue
             deck_visual_flags.append({
                 "category": "consecutive_same_visual",
@@ -967,25 +1058,48 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
     variety_score = None
     if content_visuals:
         counts: dict[str, int] = {}
-        for _, v in content_visuals:
+        visual_pages: dict[str, list[str]] = {}
+        for pid, v in content_visuals:
             counts[v] = counts.get(v, 0) + 1
+            visual_pages.setdefault(v, []).append(pid)
         denom = len(content_visuals) + len(text_wall_pages)
         variety_score = round(len(counts) / max(1, denom), 2)
         if len(content_visuals) >= 4:
             top_v, top_c = max(counts.items(), key=lambda kv: kv[1])
             if (top_c >= 3 and top_c / len(content_visuals) >= 0.5) or len(counts) <= 2:
-                deck_visual_flags.append({
-                    "category": "deck_template_monotony",
-                    "dominant_visual": top_v,
-                    "distinct_visuals": len(counts),
-                    "content_slides": len(content_visuals),
-                    "summary": f"整套 {len(content_visuals)} 页正文仅使用 {len(counts)} 种视觉形态（{top_v} 重复 {top_c} 次），存在模板单调轮换",
-                    "advice": "按各页核心逻辑关系用 `report_engine.py route --intent ... --used ...` 匹配专属拓扑、FT 68 图表或 ui.custom_svg",
-                })
+                top_pids = visual_pages.get(top_v, [])
+                ok_deck_exempt, deck_mismatches, deck_basis = _check_series_consistency(top_pids)
+                if ok_deck_exempt:
+                    series_consistency_exemptions.append({
+                        "scope": "deck_series",
+                        "pages": top_pids,
+                        "visual": top_v,
+                        "basis": deck_basis,
+                        "verified_comparability": True,
+                    })
+                elif deck_mismatches:
+                    deck_visual_flags.append({
+                        "category": "series_consistency_scale_mismatch",
+                        "pages": top_pids,
+                        "visual": top_v,
+                        "mismatches": deck_mismatches,
+                        "summary": f"整套重复系列 {top_v} ({len(top_pids)} 页) 声明系列一致但单位/时间窗/坐标尺度不一致（{'; '.join(deck_mismatches)}）",
+                        "advice": "统一同系列各页的单位、时间窗与坐标基线后再保留 series_consistency 豁免，避免跨页不可比误读",
+                    })
+                else:
+                    deck_visual_flags.append({
+                        "category": "deck_template_monotony",
+                        "dominant_visual": top_v,
+                        "distinct_visuals": len(counts),
+                        "content_slides": len(content_visuals),
+                        "summary": f"整套 {len(content_visuals)} 页正文仅使用 {len(counts)} 种视觉形态（{top_v} 重复 {top_c} 次），存在模板单调轮换",
+                        "advice": "按各页核心逻辑关系用 `report_engine.py route --intent ... --used ...` 匹配专属拓扑、FT 68 图表或 ui.custom_svg",
+                    })
     elif len(body_content_pages) >= 3:
         variety_score = 0.0
 
     over = [p["page_id"] for p in pages if p["status"] == "over"]
+    exceeds_user_200_pages = [p["page_id"] for p in pages if p.get("exceeds_user_200_limit")]
     flagged = [p["page_id"] for p in pages if p["voice_flags"] or p["notes_voice_flags"]]
     focus_flagged = [p["page_id"] for p in pages if p.get("focus_flags")]
     visual_flagged = [p["page_id"] for p in pages if p.get("visual_flags")]
@@ -1035,6 +1149,7 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         "backup_page_count": backup_page_count,
         "pages": pages,
         "over_limit_pages": over,
+        "exceeds_user_200_pages": exceeds_user_200_pages,
         "voice_flagged_pages": flagged,
         "focus_flagged_pages": focus_flagged,
         "visual_flagged_pages": visual_flagged,
@@ -1045,6 +1160,7 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         "orthogonality_flagged_pages": orthogonality_flagged,
         "archetype_flagged_pages": archetype_flagged,
         "deck_visual_flags": deck_visual_flags,
+        "series_consistency_exemptions": series_consistency_exemptions,
         "visual_variety_score": variety_score,
         "advice": advice or None,
     }
