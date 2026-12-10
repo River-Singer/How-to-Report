@@ -1,0 +1,331 @@
+{
+  "schema_version": "htr.stage3-priors.v1",
+  "generated_at_utc": "2026-12-10T14:23:16Z",
+  "payload_sha256": "56af891f6fb9a2a0837bce55de201c6b7e13fec5df81eadc8a9380108af13de0",
+  "payload": {
+    "source_provenance": {
+      "gcp_project": "how-to-report-ml-2026",
+      "gcs_stage2_prefix": "gs://htr-ml-research-how-to-report-ml-2026/datasets/public/stage2/",
+      "public_open_license_only": true,
+      "corporate_data_included": false,
+      "datasets": [
+        {
+          "name": "GUM",
+          "license": "CC-BY-4.0",
+          "docs": 130
+        },
+        {
+          "name": "GCDT",
+          "license": "CC-BY-4.0",
+          "docs": 50
+        },
+        {
+          "name": "HelpSteer2",
+          "license": "CC-BY-4.0",
+          "matched_pairs": 9125
+        },
+        {
+          "name": "Writing-Preference-Bench",
+          "license": "Apache-2.0",
+          "pairs": 1800
+        }
+      ],
+      "caveat": "HelpSteer2 and Writing-Preference-Bench are general/writing open preference benchmarks used to calibrate AKR-06 methods and split-language temperatures; corporate reporting domain preferences still require >=300 real blind preference pairs before online adaptation."
+    },
+    "akr03_bilingual_rst_priors": {
+      "shared_genres_controlled": [
+        "academic",
+        "bio",
+        "interview",
+        "news",
+        "whow"
+      ],
+      "gcdt_zh": {
+        "doc_count": 50,
+        "edu_count": 9717,
+        "total_relations": 12674,
+        "genre_counts": {
+          "academic": 10,
+          "bio": 10,
+          "interview": 10,
+          "news": 10,
+          "whow": 10
+        },
+        "mononuclear_ratio": 0.4501,
+        "multinuclear_ratio": 0.5499,
+        "coarse_relation_distribution": {
+          "joint": 0.3268,
+          "same-unit": 0.1874,
+          "elaboration": 0.1217,
+          "context": 0.0552,
+          "adversative": 0.0551,
+          "explanation": 0.0534,
+          "attribution": 0.0458,
+          "organization": 0.0431,
+          "causal": 0.0285,
+          "contingency": 0.018,
+          "purpose": 0.0173,
+          "mode": 0.0163,
+          "restatement": 0.0161,
+          "evaluation": 0.0107,
+          "topic": 0.0046
+        }
+      },
+      "gum_en_genre_matched": {
+        "doc_count": 100,
+        "edu_count": 10771,
+        "total_relations": 12842,
+        "genre_counts": {
+          "academic": 18,
+          "bio": 20,
+          "interview": 19,
+          "news": 24,
+          "whow": 19
+        },
+        "mononuclear_ratio": 0.5823,
+        "multinuclear_ratio": 0.4177,
+        "coarse_relation_distribution": {
+          "joint": 0.2809,
+          "elaboration": 0.1861,
+          "same-unit": 0.1,
+          "context": 0.0742,
+          "adversative": 0.0628,
+          "explanation": 0.0575,
+          "attribution": 0.047,
+          "organization": 0.0431,
+          "purpose": 0.0364,
+          "causal": 0.0311,
+          "restatement": 0.0207,
+          "contingency": 0.0173,
+          "mode": 0.0163,
+          "evaluation": 0.016,
+          "topic": 0.0104
+        }
+      },
+      "gum_en_full": {
+        "doc_count": 130,
+        "edu_count": 14714,
+        "total_relations": 17647,
+        "genre_counts": {
+          "academic": 18,
+          "bio": 20,
+          "interview": 19,
+          "news": 24,
+          "speech": 15,
+          "textbook": 15,
+          "whow": 19
+        },
+        "mononuclear_ratio": 0.5828,
+        "multinuclear_ratio": 0.4172,
+        "coarse_relation_distribution": {
+          "joint": 0.2729,
+          "elaboration": 0.1871,
+          "same-unit": 0.1042,
+          "context": 0.0733,
+          "adversative": 0.0638,
+          "explanation": 0.0559,
+          "attribution": 0.0475,
+          "organization": 0.0439,
+          "purpose": 0.0366,
+          "causal": 0.0311,
+          "restatement": 0.0233,
+          "evaluation": 0.0179,
+          "mode": 0.0174,
+          "contingency": 0.016,
+          "topic": 0.0092
+        }
+      },
+      "cross_lingual_coarse_relation_delta": {
+        "adversative": {
+          "zh_gcdt_prob": 0.0551,
+          "en_gum_genre_matched_prob": 0.0628,
+          "delta_zh_minus_en": -0.0077
+        },
+        "attribution": {
+          "zh_gcdt_prob": 0.0458,
+          "en_gum_genre_matched_prob": 0.047,
+          "delta_zh_minus_en": -0.0012
+        },
+        "causal": {
+          "zh_gcdt_prob": 0.0285,
+          "en_gum_genre_matched_prob": 0.0311,
+          "delta_zh_minus_en": -0.0026
+        },
+        "context": {
+          "zh_gcdt_prob": 0.0552,
+          "en_gum_genre_matched_prob": 0.0742,
+          "delta_zh_minus_en": -0.019
+        },
+        "contingency": {
+          "zh_gcdt_prob": 0.018,
+          "en_gum_genre_matched_prob": 0.0173,
+          "delta_zh_minus_en": 0.0007
+        },
+        "elaboration": {
+          "zh_gcdt_prob": 0.1217,
+          "en_gum_genre_matched_prob": 0.1861,
+          "delta_zh_minus_en": -0.0644
+        },
+        "evaluation": {
+          "zh_gcdt_prob": 0.0107,
+          "en_gum_genre_matched_prob": 0.016,
+          "delta_zh_minus_en": -0.0053
+        },
+        "explanation": {
+          "zh_gcdt_prob": 0.0534,
+          "en_gum_genre_matched_prob": 0.0575,
+          "delta_zh_minus_en": -0.0041
+        },
+        "joint": {
+          "zh_gcdt_prob": 0.3268,
+          "en_gum_genre_matched_prob": 0.2809,
+          "delta_zh_minus_en": 0.0459
+        },
+        "mode": {
+          "zh_gcdt_prob": 0.0163,
+          "en_gum_genre_matched_prob": 0.0163,
+          "delta_zh_minus_en": 0.0
+        },
+        "organization": {
+          "zh_gcdt_prob": 0.0431,
+          "en_gum_genre_matched_prob": 0.0431,
+          "delta_zh_minus_en": 0.0
+        },
+        "purpose": {
+          "zh_gcdt_prob": 0.0173,
+          "en_gum_genre_matched_prob": 0.0364,
+          "delta_zh_minus_en": -0.0191
+        },
+        "restatement": {
+          "zh_gcdt_prob": 0.0161,
+          "en_gum_genre_matched_prob": 0.0207,
+          "delta_zh_minus_en": -0.0046
+        },
+        "same-unit": {
+          "zh_gcdt_prob": 0.1874,
+          "en_gum_genre_matched_prob": 0.1,
+          "delta_zh_minus_en": 0.0874
+        },
+        "topic": {
+          "zh_gcdt_prob": 0.0046,
+          "en_gum_genre_matched_prob": 0.0104,
+          "delta_zh_minus_en": -0.0058
+        }
+      },
+      "multinuclear_shift_zh_minus_en": 0.1322
+    },
+    "akr06_helpsteer2_davidson_model": {
+      "n_total_pairs": 9125,
+      "n_train": 7248,
+      "n_heldout_test": 1877,
+      "tie_share_in_dataset": 0.2199,
+      "davidson_tie_nu": 2.0512,
+      "davidson_5d_weights": {
+        "helpfulness": 2.0979,
+        "correctness": 1.4127,
+        "coherence": 1.0649,
+        "complexity": 0.3385,
+        "verbosity": 0.0947
+      },
+      "bt_5d_weights_nontie": {
+        "helpfulness": 1.7487,
+        "correctness": 0.824,
+        "coherence": 1.2018,
+        "complexity": 0.4307,
+        "verbosity": 0.069
+      },
+      "heldout_3way_eval": {
+        "davidson_log_loss": 0.51291,
+        "davidson_brier_3way": 0.28875,
+        "davidson_accuracy": 0.7922,
+        "tie_blind_bt_log_loss": 1.99159,
+        "tie_blind_bt_brier_3way": 0.41743,
+        "nll_improvement_over_tie_blind_bt": 1.47868
+      },
+      "heldout_nontie_bt_calibration": {
+        "temperature_T": 0.9882,
+        "pre_calibration": {
+          "brier_score": 0.0546,
+          "log_loss": 0.18319,
+          "ece_10bin": 0.01438,
+          "accuracy": 0.9134
+        },
+        "post_calibration": {
+          "brier_score": 0.05459,
+          "log_loss": 0.18322,
+          "ece_10bin": 0.014,
+          "accuracy": 0.9134
+        }
+      }
+    },
+    "akr06_split_language_calibration": {
+      "zh": {
+        "n_total_pairs": 600,
+        "n_train": 360,
+        "n_calibration": 120,
+        "n_heldout_test": 120,
+        "temperature_T": 1.5463,
+        "heldout_pre_calibration": {
+          "brier_score": 0.25378,
+          "log_loss": 0.70884,
+          "ece_10bin": 0.13023,
+          "accuracy": 0.5417
+        },
+        "heldout_post_calibration": {
+          "brier_score": 0.24358,
+          "log_loss": 0.68051,
+          "ece_10bin": 0.10489,
+          "accuracy": 0.5417
+        },
+        "brier_delta": -0.0102,
+        "log_loss_delta": -0.02833,
+        "ece_delta": -0.02534,
+        "bt_feature_weights": {
+          "log_len": 0.4438,
+          "avg_sent_len": -0.4935,
+          "lex_div": -0.4077,
+          "conn_rate": 0.1498,
+          "num_rate": 0.1144,
+          "struct_rate": -0.5384,
+          "prompt_overlap": -0.2938
+        }
+      },
+      "en": {
+        "n_total_pairs": 1200,
+        "n_train": 720,
+        "n_calibration": 240,
+        "n_heldout_test": 240,
+        "temperature_T": 1.4883,
+        "heldout_pre_calibration": {
+          "brier_score": 0.19321,
+          "log_loss": 0.58029,
+          "ece_10bin": 0.08576,
+          "accuracy": 0.6875
+        },
+        "heldout_post_calibration": {
+          "brier_score": 0.19457,
+          "log_loss": 0.57463,
+          "ece_10bin": 0.06302,
+          "accuracy": 0.6875
+        },
+        "brier_delta": 0.00136,
+        "log_loss_delta": -0.00566,
+        "ece_delta": -0.02274,
+        "bt_feature_weights": {
+          "log_len": 2.0846,
+          "avg_sent_len": -0.2051,
+          "lex_div": -0.1901,
+          "conn_rate": 0.3465,
+          "num_rate": 0.4186,
+          "struct_rate": 0.0677,
+          "prompt_overlap": -0.3091
+        }
+      },
+      "recommended_temperatures": {
+        "zh": 1.5463,
+        "en": 1.4883,
+        "default": 1.5173
+      }
+    }
+  }
+}

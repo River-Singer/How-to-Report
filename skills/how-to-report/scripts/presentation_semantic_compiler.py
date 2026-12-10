@@ -413,7 +413,10 @@ def normalize_audience_profile(
     }
 
 
-VALID_OBSERVATION_EPISTEMIC = frozenset({"observed", "reported", "inferred", "unknown"})
+VALID_OBSERVATION_EPISTEMIC = frozenset({
+    "explicit", "confirmed", "observed", "reported", "inferred", "unknown", "stale",
+})
+HARD_TRUSTED_PROVENANCE = frozenset({"explicit", "confirmed", "observed", "reported"})
 
 
 def normalize_audience_context(
@@ -434,11 +437,19 @@ def normalize_audience_context(
             "schema_version": "htr.audience-context.v1",
             "active": False,
             "raw_description": "",
+            "reader_profile": {"role": None, "authority": None, "domain_knowledge": {}},
             "current_task": {"objective": "", "time_budget_seconds": None},
             "active_observations": [],
             "inactive_observations_count": 0,
+            "unverified_or_stale_observations_count": 0,
             "active_preferences": [],
             "mandatory_obligations": [],
+            "topic_knowledge_gaps": [],
+            "stakeholders_summary": {
+                "count": 0,
+                "policy": "pareto_non_averaged_mandatory_union",
+                "veto_roles": [],
+            },
             "unknowns": [],
             "conflicts": [],
             "formalized_constraints": {},
@@ -479,15 +490,18 @@ def normalize_audience_context(
 
     active_obs: list[dict[str, Any]] = []
     inactive_count = 0
+    unverified_or_stale_count = 0
     for idx, obs in enumerate(raw_obs):
         if not isinstance(obs, dict):
             raise ValueError(f"audience_context.observations[{idx}] must be an object")
         beh = str(obs.get("behavior") or "").strip()
         if not beh:
             raise ValueError(f"audience_context.observations[{idx}].behavior must be non-empty")
-        ep = str(obs.get("epistemic_status") or "observed").strip().lower()
+        ep = str(obs.get("provenance") or obs.get("epistemic_status") or "observed").strip().lower()
         if ep not in VALID_OBSERVATION_EPISTEMIC:
             raise ValueError(f"audience_context.observations[{idx}].epistemic_status invalid: {ep!r}")
+        if ep not in HARD_TRUSTED_PROVENANCE:
+            unverified_or_stale_count += 1
         app_ctx = obs.get("applicable_context")
         if isinstance(app_ctx, str):
             ctx_list = [c.strip().casefold() for c in app_ctx.split(",") if c.strip()]
@@ -504,19 +518,89 @@ def normalize_audience_context(
             "behavior": beh,
             "source_ref": str(obs.get("source_ref") or ""),
             "epistemic_status": ep,
+            "provenance": ep,
+            "trusted_for_hard_constraints": ep in HARD_TRUSTED_PROVENANCE,
             "applicable_context": ctx_list or ["general"],
         }
-        if matches_task:
+        if matches_task and ep != "stale":
             active_obs.append(entry)
         else:
             inactive_count += 1
 
+    # ADUM v2 Reader Layer: topic-scoped domain knowledge K_{r,d} (never global technical_level)
+    raw_reader = audience_context.get("reader_profile") if isinstance(audience_context.get("reader_profile"), dict) else {}
+    if "personality_score" in raw_reader or "personality_scores" in raw_reader:
+        raise ValueError("reader_profile forbids personality_score")
+    raw_dk = raw_reader.get("domain_knowledge") if isinstance(raw_reader.get("domain_knowledge"), dict) else {}
+    domain_knowledge: dict[str, float] = {}
+    for dk_k, dk_v in raw_dk.items():
+        if _is_finite_number(dk_v):
+            domain_knowledge[str(dk_k).strip().casefold()] = round(_clamp(float(dk_v), 0.0, 1.0), 4)
+    reader_profile = {
+        "role": str(raw_reader.get("role") or "").strip() or None,
+        "authority": str(raw_reader.get("authority") or "").strip() or None,
+        "domain_knowledge": domain_knowledge,
+    }
+
+    # ADUM v2 Topic-Scoped Knowledge Gap G_j = max(0, E_j - K_{r,d}) (AKR-02 L8148)
+    raw_reqs = audience_context.get("topic_knowledge_requirements") or []
+    if not isinstance(raw_reqs, list):
+        raise ValueError("audience_context.topic_knowledge_requirements must be a list")
+    topic_knowledge_gaps: list[dict[str, Any]] = []
+    for idx, req in enumerate(raw_reqs):
+        if not isinstance(req, dict):
+            raise ValueError(f"topic_knowledge_requirements[{idx}] must be an object")
+        topic = str(req.get("topic") or "").strip()
+        t_dom = str(req.get("domain") or topic).strip().casefold()
+        e_req = req.get("required_level")
+        if not topic or not _is_finite_number(e_req):
+            raise ValueError(f"topic_knowledge_requirements[{idx}] requires topic and numeric required_level in [0,1]")
+        e_val = _clamp(float(e_req), 0.0, 1.0)
+        k_val = domain_knowledge.get(t_dom, 0.0)
+        gap = round(max(0.0, e_val - k_val), 4)
+        topic_knowledge_gaps.append({
+            "topic": topic,
+            "domain": t_dom,
+            "required_level": round(e_val, 4),
+            "reader_level": round(k_val, 4),
+            "gap": gap,
+            "needs_background_context": gap > 0.15,
+        })
+
+    # ADUM v2 Multi-Stakeholder Non-Averaged Pareto Mandatory Union (AKR-02 L8222-8250)
     active_prefs = [str(x).strip() for x in (audience_context.get("active_preferences") or []) if str(x).strip()]
     obligations = [str(x).strip() for x in (audience_context.get("mandatory_obligations") or []) if str(x).strip()]
     unknowns = [str(x).strip() for x in (audience_context.get("unknowns") or []) if str(x).strip()]
     conflicts = [str(x).strip() for x in (audience_context.get("conflicts") or []) if str(x).strip()]
 
-    # Formalize ONLY observable, task-relevant measurable constraints (never personality scores)
+    raw_stakeholders = audience_context.get("stakeholders") or []
+    if not isinstance(raw_stakeholders, list):
+        raise ValueError("audience_context.stakeholders must be a list")
+    veto_roles: list[str] = []
+    for idx, sh in enumerate(raw_stakeholders):
+        if not isinstance(sh, dict):
+            raise ValueError(f"audience_context.stakeholders[{idx}] must be an object")
+        if "personality_score" in sh or "personality_scores" in sh:
+            raise ValueError(f"stakeholders[{idx}] forbids personality_score")
+        sh_role = str(sh.get("role") or f"stakeholder_{idx}").strip()
+        auth = str(sh.get("authority") or "").strip().lower()
+        if auth in {"veto", "approver", "decision_maker", "final_approver"}:
+            veto_roles.append(sh_role)
+        # Mandatory obligations are UNIONED (never averaged!) across all stakeholders
+        for ob in (sh.get("mandatory_obligations") or []):
+            ob_s = str(ob).strip()
+            if ob_s and ob_s not in obligations:
+                obligations.append(ob_s)
+        for uk in (sh.get("unknowns") or []):
+            uk_s = str(uk).strip()
+            if uk_s and uk_s not in unknowns:
+                unknowns.append(uk_s)
+        for cf in (sh.get("conflicts") or []):
+            cf_s = str(cf).strip()
+            if cf_s and cf_s not in conflicts:
+                conflicts.append(cf_s)
+
+    # Formalize ONLY observable, task-relevant measurable constraints (exclude unverified inferred/unknown!)
     formalized: dict[str, Any] = {}
     task_vec = [0.0, 0.0, 0.0]  # [time_pressure, audit_precision, risk_governance]
     if time_budget_sec is not None:
@@ -528,9 +612,10 @@ def normalize_audience_context(
         elif time_budget_sec >= 2400:
             task_vec[0] -= 0.20
 
+    trusted_obs_behaviors = [o["behavior"] for o in active_obs if o["trusted_for_hard_constraints"]]
     signal_blob = " ".join(
         [objective, domain, sensitivity]
-        + [o["behavior"] for o in active_obs]
+        + trusted_obs_behaviors
         + obligations
     ).casefold()
 
@@ -547,6 +632,12 @@ def normalize_audience_context(
         task_vec[1] += 0.25
     if obligations:
         formalized["mandatory_obligation_count"] = len(obligations)
+    if any(g["needs_background_context"] for g in topic_knowledge_gaps):
+        formalized["background_context_required_topics"] = [
+            g["topic"] for g in topic_knowledge_gaps if g["needs_background_context"]
+        ]
+    if veto_roles:
+        formalized["stakeholder_veto_roles"] = veto_roles
 
     # Combine with optional legacy prior if explicitly passed inside audience_context or parameter
     inner_legacy = audience_context.get("legacy_audience_profile")
@@ -563,6 +654,7 @@ def normalize_audience_context(
         "schema_version": "htr.audience-context.v1",
         "active": True,
         "raw_description": raw_desc,
+        "reader_profile": reader_profile,
         "current_task": {
             "objective": objective,
             "domain": domain or None,
@@ -571,8 +663,15 @@ def normalize_audience_context(
         },
         "active_observations": active_obs,
         "inactive_observations_count": inactive_count,
+        "unverified_or_stale_observations_count": unverified_or_stale_count,
         "active_preferences": active_prefs,
         "mandatory_obligations": obligations,
+        "topic_knowledge_gaps": topic_knowledge_gaps,
+        "stakeholders_summary": {
+            "count": len(raw_stakeholders),
+            "policy": "pareto_non_averaged_mandatory_union",
+            "veto_roles": veto_roles,
+        },
         "unknowns": unknowns,
         "conflicts": conflicts,
         "formalized_constraints": formalized,

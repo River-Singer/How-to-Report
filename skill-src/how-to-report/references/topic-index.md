@@ -52,7 +52,7 @@
 | 材料最小证据交接、Run 目录与版本追溯 | [最小证据](evidence-handoff.md) · [生成Run](report-run.md) · [版本操作](version-lifecycle.md) |
 | 复用或沉淀已确认的汇报画像与私有经验 | [画像](report-profile.md) · [私有经验](report-experience.md) |
 | 多图视图、工作区边界、宿主工具限制与真实子 Agent 委派 | [多图视图](graph-model.md) · [工作区契约](workspace-contract.md) · [宿主能力](host-capabilities.md) · [外部制作 Skill](host-capabilities.md#外部制作-skill) · [可选并行协作](host-capabilities.md#可选并行协作) · [委派契约](agent-delegation.md) |
-| 包内脚本入口与轻量双文件审计校验器 | [PPT 引擎 CLI](../scripts/report_engine.py) · [轻量双文件审计校验](../scripts/audit_checklist.py) · [五维场景因子路由](../scripts/facet_router.py) · [预算知识装包](../scripts/knowledge_pack.py) · [BD交接](../scripts/bd_htr_handoff.py) · [无状态翻转求解](../scripts/dmm_shadow.py) |
+| 包内脚本入口与轻量双文件审计校验器 | [PPT 引擎 CLI](../scripts/report_engine.py) · [轻量双文件审计校验](../scripts/audit_checklist.py) · [五维场景因子路由](../scripts/facet_router.py) · [预算知识装包](../scripts/knowledge_pack.py) · [BD交接](../scripts/bd_htr_handoff.py) · [无状态翻转求解](../scripts/dmm_shadow.py) · [质量与校准内核](../scripts/quality_calibration.py) |
 
 ## 四、内部 / 兼容 CLI 子命令（向后兼容保留）
 

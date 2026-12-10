@@ -1,14 +1,14 @@
 {
   "how-to-report": {
     "shared_prefixes": ["knowledge/", "assets/examples/", "references/priors/"],
-    "shared_files": ["LICENSE", "references/facet-registry.json", "scripts/discovery_state.py", "scripts/discovery_context.py", "scripts/discovery_review.py", "scripts/audit_checklist.py", "scripts/bd_htr_handoff.py", "scripts/dmm_shadow.py", "scripts/facet_router.py", "scripts/knowledge_pack.py"]
+    "shared_files": ["LICENSE", "references/facet-registry.json", "scripts/discovery_state.py", "scripts/discovery_context.py", "scripts/discovery_review.py", "scripts/audit_checklist.py", "scripts/bd_htr_handoff.py", "scripts/dmm_shadow.py", "scripts/facet_router.py", "scripts/knowledge_pack.py", "scripts/quality_calibration.py"]
   },
   "report-audit": {
-    "shared_prefixes": ["knowledge/", "assets/examples/"],
-    "shared_files": ["LICENSE", "scripts/discovery_context.py", "scripts/audit_checklist.py"]
+    "shared_prefixes": ["knowledge/", "assets/examples/", "references/priors/"],
+    "shared_files": ["LICENSE", "scripts/discovery_context.py", "scripts/audit_checklist.py", "scripts/quality_calibration.py"]
   },
   "business-discovery": {
     "shared_prefixes": ["knowledge/business-discovery/", "references/priors/"],
-    "shared_files": ["LICENSE", "references/facet-registry.json", "scripts/discovery_state.py", "scripts/discovery_context.py", "scripts/discovery_review.py", "scripts/bd_htr_handoff.py", "scripts/dmm_shadow.py", "scripts/facet_router.py", "scripts/knowledge_pack.py"]
+    "shared_files": ["LICENSE", "references/facet-registry.json", "scripts/discovery_state.py", "scripts/discovery_context.py", "scripts/discovery_review.py", "scripts/bd_htr_handoff.py", "scripts/dmm_shadow.py", "scripts/facet_router.py", "scripts/knowledge_pack.py", "scripts/quality_calibration.py"]
   }
 }

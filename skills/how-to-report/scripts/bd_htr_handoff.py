@@ -68,9 +68,24 @@ def build_htr_signal_packet(
     aud_ctx = audience_context if isinstance(audience_context, dict) else sc.get("audience_context")
     obligations: list[str] = []
     aud_unknowns: list[str] = []
+    topic_gaps: list[dict[str, Any]] = []
     if isinstance(aud_ctx, dict):
         obligations = [str(x) for x in (aud_ctx.get("mandatory_obligations") or []) if str(x).strip()]
         aud_unknowns = [str(x) for x in (aud_ctx.get("unknowns") or []) if str(x).strip()]
+        # Multi-stakeholder Pareto union if raw stakeholders[] passed directly
+        for sh in (aud_ctx.get("stakeholders") or []):
+            if isinstance(sh, dict):
+                for ob in (sh.get("mandatory_obligations") or []):
+                    ob_s = str(ob).strip()
+                    if ob_s and ob_s not in obligations:
+                        obligations.append(ob_s)
+        for tg in (aud_ctx.get("topic_knowledge_gaps") or []):
+            if isinstance(tg, dict) and tg.get("needs_background_context"):
+                topic_gaps.append({
+                    "topic": tg.get("topic"),
+                    "domain": tg.get("domain"),
+                    "gap": tg.get("gap"),
+                })
 
     return {
         "schema_version": "htr.gate-signals.v1",
@@ -82,6 +97,7 @@ def build_htr_signal_packet(
         "missing_evidence_fields": missing_fields,
         "audience_mandatory_obligations": obligations,
         "audience_unknowns": aud_unknowns,
+        "audience_topic_knowledge_gaps": topic_gaps,
         "pending_math_variables": list(pending_math_variables or []),
         "triage_rule": "missing_evidence_fields are clues only; BD decides whether to ignore, self-verify, ask (with decision_flip), or emit open_fork",
     }
