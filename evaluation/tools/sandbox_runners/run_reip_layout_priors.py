@@ -117,6 +117,7 @@ def run_reip_priors(input_path: Path, *, export_id: str = "reip-ple-priors-v1") 
     intra_gaps: list[float] = []
     inter_gaps: list[float] = []
     nn_gaps: list[float] = []
+    # Train-only accumulators (ZERO validation data may ever touch fitted priors!)
     ink_ratios: list[float] = []
     whitespace_ratios: list[float] = []
     left_margins: list[float] = []
@@ -125,9 +126,39 @@ def run_reip_priors(input_path: Path, *, export_id: str = "reip-ple-priors-v1") 
     bottom_margins: list[float] = []
     elem_counts: list[float] = []
     etype_counts: dict[str, int] = {}
+    # Validation-only scoring accumulators (strictly isolated from training statistics)
+    val_ink_ratios: list[float] = []
+    val_whitespace_ratios: list[float] = []
     # 6x4 normalized spatial visual-density grid (24 bins) for PLE-M06 EDT/JSD target priors
     train_grid = [0.0] * 24
     val_grid = [0.0] * 24
+
+    def _exact_union_area_norm(rects: list[tuple[float, float, float, float]]) -> float:
+        """Exact coordinate-compressed rectangle union area in [0, 1] matching runtime diagnostics."""
+        if not rects:
+            return 0.0
+        xs = sorted({x for r in rects for x in (r[0], r[2])})
+        if len(xs) < 2:
+            return 0.0
+        area = 0.0
+        for i in range(len(xs) - 1):
+            x_lo, x_hi = xs[i], xs[i + 1]
+            if x_hi <= x_lo:
+                continue
+            ys = sorted((r[1], r[3]) for r in rects if r[0] <= x_lo + 1e-12 and r[2] >= x_hi - 1e-12)
+            if not ys:
+                continue
+            cur_s, cur_e = ys[0]
+            covered_y = 0.0
+            for s, e in ys[1:]:
+                if s <= cur_e:
+                    cur_e = max(cur_e, e)
+                else:
+                    covered_y += max(0.0, cur_e - cur_s)
+                    cur_s, cur_e = s, e
+            covered_y += max(0.0, cur_e - cur_s)
+            area += (x_hi - x_lo) * covered_y
+        return max(0.0, min(1.0, area))
 
     for idx, sl in enumerate(slides):
         sid = str(sl.get("slide_id") or sl.get("id") or f"slide-{idx}")
@@ -140,7 +171,8 @@ def run_reip_priors(input_path: Path, *, export_id: str = "reip-ple-priors-v1") 
         fg_boxes: list[tuple[float, float, float, float]] = []
         for el in elems:
             et = str(el.get("element_type") or "unknown")
-            etype_counts[et] = etype_counts.get(et, 0) + 1
+            if not is_val:
+                etype_counts[et] = etype_counts.get(et, 0) + 1
             bb = el.get("bbox")
             if isinstance(bb, list) and len(bb) == 4:
                 x1, y1, x2, y2 = (float(v) for v in bb)
@@ -167,27 +199,11 @@ def run_reip_priors(input_path: Path, *, export_id: str = "reip-ple-priors-v1") 
 
         if not norm_boxes:
             continue
-        elem_counts.append(float(len(norm_boxes)))
         use_fg = fg_boxes or [b[1] for b in norm_boxes]
-        left_margins.append(min(r[0] for r in use_fg))
-        right_margins.append(1.0 - max(r[2] for r in use_fg))
-        top_margins.append(min(r[1] for r in use_fg))
-        bottom_margins.append(1.0 - max(r[3] for r in use_fg))
+        # Exact rectangle union occupancy matching presentation_content_diagnostics.rectangle_union_area()
+        occ_ratio = _exact_union_area_norm(use_fg)
 
-        # Rasterized 24x14 occupancy grid (deduplicates overlapping boxes accurately!)
-        occ = [0] * (24 * 14)
-        for rx1, ry1, rx2, ry2 in use_fg:
-            gx1, gx2 = max(0, min(23, int(rx1 * 24))), max(0, min(23, int(math.ceil(rx2 * 24)) - 1))
-            gy1, gy2 = max(0, min(13, int(ry1 * 14))), max(0, min(13, int(math.ceil(ry2 * 14)) - 1))
-            for gy in range(gy1, gy2 + 1):
-                row_off = gy * 24
-                for gx in range(gx1, gx2 + 1):
-                    occ[row_off + gx] = 1
-        occ_ratio = sum(occ) / float(24 * 14)
-        ink_ratios.append(occ_ratio)
-        whitespace_ratios.append(1.0 - occ_ratio)
-
-        # Accumulate 6x4 target visual-density distribution on train vs val
+        # Accumulate 6x4 target visual-density distribution on train vs val separately
         target_grid = val_grid if is_val else train_grid
         for rx1, ry1, rx2, ry2 in use_fg:
             cx, cy = 0.5 * (rx1 + rx2), 0.5 * (ry1 + ry2)
@@ -195,31 +211,43 @@ def run_reip_priors(input_path: Path, *, export_id: str = "reip-ple-priors-v1") 
             by = min(3, max(0, int(cy * 4)))
             target_grid[by * 6 + bx] += (rx2 - rx1) * (ry2 - ry1)
 
-        # Accumulate train-split priors only (prevent val leakage)
-        if not is_val:
-            has_groups = any(g != "ungrouped" for g, _ in norm_boxes)
-            if has_groups:
-                for i in range(len(norm_boxes)):
-                    g1, r1 = norm_boxes[i]
-                    for j in range(i + 1, len(norm_boxes)):
-                        g2, r2 = norm_boxes[j]
-                        gap = _rect_gap(r1, r2)
-                        if g1 != "ungrouped" and g1 == g2:
-                            intra_gaps.append(gap)
-                        elif g1 != g2:
-                            inter_gaps.append(gap)
-            # Sampled nearest-neighbor non-overlapping gap on foreground boxes (cap N<=40/slide for speed)
-            sample_fg = use_fg[:40]
-            for i in range(len(sample_fg)):
-                best = None
-                for j in range(len(sample_fg)):
-                    if i == j:
-                        continue
-                    g = _rect_gap(sample_fg[i], sample_fg[j])
-                    if g > 1e-4 and (best is None or g < best):
-                        best = g
-                if best is not None:
-                    nn_gaps.append(best)
+        if is_val:
+            val_ink_ratios.append(occ_ratio)
+            val_whitespace_ratios.append(1.0 - occ_ratio)
+            continue
+
+        # Train-only prior statistics (strictly isolated from validation split!)
+        elem_counts.append(float(len(norm_boxes)))
+        left_margins.append(min(r[0] for r in use_fg))
+        right_margins.append(1.0 - max(r[2] for r in use_fg))
+        top_margins.append(min(r[1] for r in use_fg))
+        bottom_margins.append(1.0 - max(r[3] for r in use_fg))
+        ink_ratios.append(occ_ratio)
+        whitespace_ratios.append(1.0 - occ_ratio)
+
+        has_groups = any(g != "ungrouped" for g, _ in norm_boxes)
+        if has_groups:
+            for i in range(len(norm_boxes)):
+                g1, r1 = norm_boxes[i]
+                for j in range(i + 1, len(norm_boxes)):
+                    g2, r2 = norm_boxes[j]
+                    gap = _rect_gap(r1, r2)
+                    if g1 != "ungrouped" and g1 == g2:
+                        intra_gaps.append(gap)
+                    elif g1 != g2:
+                        inter_gaps.append(gap)
+        # Sampled nearest-neighbor non-overlapping gap on foreground boxes (cap N<=40/slide for speed)
+        sample_fg = use_fg[:40]
+        for i in range(len(sample_fg)):
+            best = None
+            for j in range(len(sample_fg)):
+                if i == j:
+                    continue
+                g = _rect_gap(sample_fg[i], sample_fg[j])
+                if g > 1e-4 and (best is None or g < best):
+                    best = g
+            if best is not None:
+                nn_gaps.append(best)
 
     intra_med = _quantile(intra_gaps, 0.50) or 0.0
     inter_med = _quantile(inter_gaps, 0.50) or 0.0
@@ -230,17 +258,27 @@ def run_reip_priors(input_path: Path, *, export_id: str = "reip-ple-priors-v1") 
         for r in range(4)
     ]
     split_jsd = _jsd(train_grid, val_grid) if val_ids else 0.0
+    leakage_cnt = len(train_ids & val_ids)
 
     payload = {
         "training_scope": "ple_layout_priors",
+        "occupancy_definition": "exact_rectangle_union_area_normalized",
+        "prior_fitting_split": "train_only_strict_zero_val_leakage",
         "slide_grouped_split": {
             "train_slides": len(train_ids),
             "val_slides": len(val_ids),
-            "leakage_count": len(train_ids & val_ids),
+            "leakage_count": leakage_cnt,
             "train_val_spatial_jsd": split_jsd,
         },
+        "validation_only_eval": {
+            "val_slides_scored": len(val_ink_ratios),
+            "val_ink_coverage_p50": _quantile(val_ink_ratios, 0.50),
+            "val_whitespace_ratio_p25": _quantile(val_whitespace_ratios, 0.25),
+            "val_whitespace_ratio_p50": _quantile(val_whitespace_ratios, 0.50),
+            "val_whitespace_ratio_p75": _quantile(val_whitespace_ratios, 0.75),
+        },
         "element_statistics": {
-            "total_elements": sum(etype_counts.values()),
+            "total_elements_train": sum(etype_counts.values()),
             "elements_per_slide_p25": _quantile(elem_counts, 0.25),
             "elements_per_slide_p50": _quantile(elem_counts, 0.50),
             "elements_per_slide_p75": _quantile(elem_counts, 0.75),
@@ -280,7 +318,10 @@ def run_reip_priors(input_path: Path, *, export_id: str = "reip-ple-priors-v1") 
                 "dataset_id": "REIP",
                 "tier": "direct_available",
                 "sample_count": len(slides),
-                "split_grouped_by_source": True,
+                "train_count": len(train_ids),
+                "val_count": len(val_ids),
+                "source_id_overlap_count": leakage_cnt,
+                "split_grouped_by_source": bool(val_ids and leakage_cnt == 0),
             }
         ],
         "htr_domain_evidence": {
@@ -288,16 +329,19 @@ def run_reip_priors(input_path: Path, *, export_id: str = "reip-ple-priors-v1") 
             "independent_reviewers": 0,
             "individual_annotator_ids_preserved": False,
             "target_task_labeled_pool": len(slides),
-            "grouped_holdout_verified": len(train_ids & val_ids) == 0,
+            "grouped_holdout_verified": bool(val_ids and leakage_cnt == 0),
             "real_behavioral_trajectories": 0,
         },
         "metrics": {
             "slides_processed": len(slides),
-            "total_elements": sum(etype_counts.values()),
+            "train_slides": len(train_ids),
+            "val_slides": len(val_ids),
+            "total_elements_train": sum(etype_counts.values()),
             "intra_group_pairs": len(intra_gaps),
             "inter_group_pairs": len(inter_gaps),
             "inter_to_intra_ratio": separation_ratio,
-            "whitespace_ratio_p50": _quantile(whitespace_ratios, 0.50),
+            "whitespace_ratio_p50_train": _quantile(whitespace_ratios, 0.50),
+            "whitespace_ratio_p50_val": _quantile(val_whitespace_ratios, 0.50),
             "train_val_spatial_jsd": split_jsd,
         },
         "artifact_kind": "ple_layout_priors",

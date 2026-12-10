@@ -92,7 +92,7 @@
     "references/business-discovery-state.md": "722c20456c2c3da805fae1ad26e3a29a4b2c1eb4f5daecff9cf93b0f8d524071",
     "references/facet-registry.json": "8d39cd15212f77a9f3e66aa6899e14cb5cdf089c8fafa1a330aa4cb3cdc84631",
     "references/priors/stage1_empirical_priors.v1.json": "4888b64c373436f9a2a741639ac930fe3b340f31a2663ac030fbd0b172de6460",
-    "references/priors/stage3_rst_and_calibration_priors.v1.json": "6bc25b065fd27708e8362a3d66c2faab7cfbc29b607496285916c1e0f3996252",
+    "references/priors/stage3_rst_and_calibration_priors.v1.json": "c9bd1b0a013f5ee22b1f0311d3f817c848f7095fd51564d2629b614e614a29b2",
     "references/report-standard.md": "3f3cf5d9aee0ada9d3b7edbf9059487d5c3fa6c214c02318caa1234e4d27480b",
     "scripts/bd_htr_handoff.py": "0d1e9fb5e59f0b1e1f0d2b8b360733fbc5e39735f11123f51910681e9bcbfdd7",
     "scripts/discovery_context.py": "d6d24a568f368ed4bf5033634663d012cf82633aea899186eb86e19e18241bf8",

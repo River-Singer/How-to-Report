@@ -207,7 +207,9 @@ def run_viseval(input_path: Path, *, htr_scripts_dir: Path, export_id: str = "vi
                 "dataset_id": "VisEval",
                 "tier": "direct_available",
                 "sample_count": n,
-                "split_grouped_by_source": True,
+                "distinct_databases": len(db_groups),
+                "evaluation_mode": "zero_shot_router_eval_no_training_fit",
+                "split_grouped_by_source": False,
             }
         ],
         "htr_domain_evidence": {
@@ -215,7 +217,7 @@ def run_viseval(input_path: Path, *, htr_scripts_dir: Path, export_id: str = "vi
             "independent_reviewers": 0,
             "individual_annotator_ids_preserved": False,
             "target_task_labeled_pool": n,
-            "grouped_holdout_verified": True,
+            "grouped_holdout_verified": False,
             "real_behavioral_trajectories": 0,
         },
         "metrics": {

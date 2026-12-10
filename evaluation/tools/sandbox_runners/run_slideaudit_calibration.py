@@ -111,11 +111,26 @@ def run_calibration(annotations_dir: Path, *, export_id: str = "slideaudit-calib
                     bbox_area_ratios.append(min(1.0, (bw * bh) / slide_area))
 
     cov_rate = round(sum(covered_by_htr.values()) / max(1, positive_defects), 4)
+    # Compute honest deck-grouped split stats (no hardcoded True!)
+    deck_train: set[str] = set()
+    deck_val: set[str] = set()
+    for fpath in files:
+        deck_id = fpath.stem.rsplit("_slide", 1)[0] if "_slide" in fpath.stem else fpath.parent.name
+        bkt = int(hashlib.sha256(deck_id.encode("utf-8")).hexdigest()[:8], 16) % 5
+        (deck_val if (bkt == 0 and len(files) >= 5) else deck_train).add(deck_id)
+    deck_overlap = len(deck_train & deck_val)
     payload = {
         "training_scope": "advisory_threshold_calibration",
+        "evaluation_nature": "defect_taxonomy_name_coverage_audit_not_heldout_pixel_prediction",
+        "deck_grouped_split": {
+            "train_decks": len(deck_train),
+            "val_decks": len(deck_val),
+            "source_id_overlap_count": deck_overlap,
+        },
         "slides_analyzed": total_slides,
         "positive_defects": positive_defects,
         "strong_agreement_defects": strong_agreement_defects,
+        "htr_rule_name_coverage_rate": cov_rate,
         "htr_rule_coverage_rate": cov_rate,
         "defects_by_category": dict(by_category.most_common()),
         "top_defects": dict(by_subtype.most_common(19)),
@@ -144,7 +159,10 @@ def run_calibration(annotations_dir: Path, *, export_id: str = "slideaudit-calib
                 "dataset_id": "SlideAudit",
                 "tier": "direct_available",
                 "sample_count": total_slides,
-                "split_grouped_by_source": True,
+                "train_decks": len(deck_train),
+                "val_decks": len(deck_val),
+                "source_id_overlap_count": deck_overlap,
+                "split_grouped_by_source": bool(deck_val and deck_overlap == 0),
             }
         ],
         "htr_domain_evidence": {
@@ -152,7 +170,7 @@ def run_calibration(annotations_dir: Path, *, export_id: str = "slideaudit-calib
             "independent_reviewers": 0,
             "individual_annotator_ids_preserved": False,
             "target_task_labeled_pool": total_slides,
-            "grouped_holdout_verified": True,
+            "grouped_holdout_verified": bool(deck_val and deck_overlap == 0),
             "real_behavioral_trajectories": 0,
         },
         "metrics": {

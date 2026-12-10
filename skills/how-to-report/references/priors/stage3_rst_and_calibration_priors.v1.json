@@ -1,7 +1,7 @@
 {
   "schema_version": "htr.stage3-priors.v1",
-  "generated_at_utc": "2026-12-10T14:23:16Z",
-  "payload_sha256": "56af891f6fb9a2a0837bce55de201c6b7e13fec5df81eadc8a9380108af13de0",
+  "generated_at_utc": "2026-12-10T17:23:14Z",
+  "payload_sha256": "fd8e0633bf00e0d0c769890d6b434c73139b965b2e7af199da0100ad46947931",
   "payload": {
     "source_provenance": {
       "gcp_project": "how-to-report-ml-2026",
@@ -26,11 +26,12 @@
         },
         {
           "name": "Writing-Preference-Bench",
-          "license": "Apache-2.0",
+          "license": "Apache-2.0 (HF card YAML) / ODC-BY-1.0 (dataset card prose)",
+          "license_audit_note": "Dual license signals exist between HF card metadata and dataset card body; retain open-research attribution and verify before redistribution.",
           "pairs": 1800
         }
       ],
-      "caveat": "HelpSteer2 and Writing-Preference-Bench are general/writing open preference benchmarks used to calibrate AKR-06 methods and split-language temperatures; corporate reporting domain preferences still require >=300 real blind preference pairs before online adaptation."
+      "caveat": "HelpSteer2 and Writing-Preference-Bench are general/writing open preference benchmarks used to calibrate AKR-06 methods and model-bound split-language temperatures; corporate reporting domain preferences still require >=300 real blind preference pairs before online adaptation."
     },
     "akr03_bilingual_rst_priors": {
       "shared_genres_controlled": [
@@ -44,6 +45,7 @@
         "doc_count": 50,
         "edu_count": 9717,
         "total_relations": 12674,
+        "excluded_relations": [],
         "genre_counts": {
           "academic": 10,
           "bio": 10,
@@ -53,6 +55,7 @@
         },
         "mononuclear_ratio": 0.4501,
         "multinuclear_ratio": 0.5499,
+        "equal_genre_weighted_multinuclear_ratio": 0.5497,
         "coarse_relation_distribution": {
           "joint": 0.3268,
           "same-unit": 0.1874,
@@ -69,12 +72,30 @@
           "restatement": 0.0161,
           "evaluation": 0.0107,
           "topic": 0.0046
+        },
+        "equal_genre_weighted_relation_distribution": {
+          "joint": 0.326,
+          "same-unit": 0.1879,
+          "elaboration": 0.1219,
+          "context": 0.0557,
+          "adversative": 0.0553,
+          "explanation": 0.0518,
+          "attribution": 0.0482,
+          "organization": 0.0424,
+          "causal": 0.0284,
+          "contingency": 0.0174,
+          "purpose": 0.0171,
+          "mode": 0.0161,
+          "restatement": 0.0161,
+          "evaluation": 0.0108,
+          "topic": 0.005
         }
       },
       "gum_en_genre_matched": {
         "doc_count": 100,
         "edu_count": 10771,
         "total_relations": 12842,
+        "excluded_relations": [],
         "genre_counts": {
           "academic": 18,
           "bio": 20,
@@ -84,6 +105,7 @@
         },
         "mononuclear_ratio": 0.5823,
         "multinuclear_ratio": 0.4177,
+        "equal_genre_weighted_multinuclear_ratio": 0.4165,
         "coarse_relation_distribution": {
           "joint": 0.2809,
           "elaboration": 0.1861,
@@ -100,12 +122,30 @@
           "mode": 0.0163,
           "evaluation": 0.016,
           "topic": 0.0104
+        },
+        "equal_genre_weighted_relation_distribution": {
+          "joint": 0.278,
+          "elaboration": 0.1885,
+          "same-unit": 0.1021,
+          "context": 0.0745,
+          "adversative": 0.062,
+          "explanation": 0.058,
+          "attribution": 0.0484,
+          "organization": 0.0424,
+          "purpose": 0.0364,
+          "causal": 0.0314,
+          "restatement": 0.0204,
+          "contingency": 0.0163,
+          "mode": 0.0162,
+          "evaluation": 0.0158,
+          "topic": 0.0096
         }
       },
       "gum_en_full": {
         "doc_count": 130,
         "edu_count": 14714,
         "total_relations": 17647,
+        "excluded_relations": [],
         "genre_counts": {
           "academic": 18,
           "bio": 20,
@@ -117,6 +157,7 @@
         },
         "mononuclear_ratio": 0.5828,
         "multinuclear_ratio": 0.4172,
+        "equal_genre_weighted_multinuclear_ratio": 0.4164,
         "coarse_relation_distribution": {
           "joint": 0.2729,
           "elaboration": 0.1871,
@@ -133,88 +174,229 @@
           "mode": 0.0174,
           "contingency": 0.016,
           "topic": 0.0092
+        },
+        "equal_genre_weighted_relation_distribution": {
+          "joint": 0.2706,
+          "elaboration": 0.1888,
+          "same-unit": 0.1059,
+          "context": 0.0734,
+          "adversative": 0.0632,
+          "explanation": 0.0562,
+          "attribution": 0.0485,
+          "organization": 0.0433,
+          "purpose": 0.0365,
+          "causal": 0.0313,
+          "restatement": 0.0233,
+          "evaluation": 0.0178,
+          "mode": 0.0174,
+          "contingency": 0.0151,
+          "topic": 0.0086
+        }
+      },
+      "sensitivity_without_same_unit": {
+        "gcdt_zh": {
+          "doc_count": 50,
+          "edu_count": 9717,
+          "total_relations": 10299,
+          "excluded_relations": [
+            "same-unit"
+          ],
+          "genre_counts": {
+            "academic": 10,
+            "bio": 10,
+            "interview": 10,
+            "news": 10,
+            "whow": 10
+          },
+          "mononuclear_ratio": 0.4501,
+          "multinuclear_ratio": 0.5499,
+          "equal_genre_weighted_multinuclear_ratio": 0.5497,
+          "coarse_relation_distribution": {
+            "joint": 0.4022,
+            "elaboration": 0.1498,
+            "context": 0.068,
+            "adversative": 0.0678,
+            "explanation": 0.0657,
+            "attribution": 0.0563,
+            "organization": 0.053,
+            "causal": 0.0351,
+            "contingency": 0.0221,
+            "purpose": 0.0213,
+            "mode": 0.0201,
+            "restatement": 0.0198,
+            "evaluation": 0.0132,
+            "topic": 0.0056
+          },
+          "equal_genre_weighted_relation_distribution": {
+            "joint": 0.4006,
+            "elaboration": 0.1503,
+            "context": 0.0687,
+            "adversative": 0.0683,
+            "explanation": 0.0635,
+            "attribution": 0.0595,
+            "organization": 0.0523,
+            "causal": 0.035,
+            "contingency": 0.0215,
+            "purpose": 0.021,
+            "restatement": 0.0198,
+            "mode": 0.0198,
+            "evaluation": 0.0133,
+            "topic": 0.0063
+          }
+        },
+        "gum_en_genre_matched": {
+          "doc_count": 100,
+          "edu_count": 10771,
+          "total_relations": 11558,
+          "excluded_relations": [
+            "same-unit"
+          ],
+          "genre_counts": {
+            "academic": 18,
+            "bio": 20,
+            "interview": 19,
+            "news": 24,
+            "whow": 19
+          },
+          "mononuclear_ratio": 0.5823,
+          "multinuclear_ratio": 0.4177,
+          "equal_genre_weighted_multinuclear_ratio": 0.4165,
+          "coarse_relation_distribution": {
+            "joint": 0.3121,
+            "elaboration": 0.2068,
+            "context": 0.0825,
+            "adversative": 0.0698,
+            "explanation": 0.0639,
+            "attribution": 0.0523,
+            "organization": 0.0479,
+            "purpose": 0.0405,
+            "causal": 0.0346,
+            "restatement": 0.023,
+            "contingency": 0.0192,
+            "mode": 0.0181,
+            "evaluation": 0.0178,
+            "topic": 0.0115
+          },
+          "equal_genre_weighted_relation_distribution": {
+            "joint": 0.3089,
+            "elaboration": 0.2111,
+            "context": 0.0828,
+            "adversative": 0.0689,
+            "explanation": 0.0656,
+            "attribution": 0.0536,
+            "organization": 0.0471,
+            "purpose": 0.0406,
+            "causal": 0.0349,
+            "restatement": 0.0227,
+            "mode": 0.0181,
+            "contingency": 0.0178,
+            "evaluation": 0.0174,
+            "topic": 0.0104
+          }
         }
       },
       "cross_lingual_coarse_relation_delta": {
         "adversative": {
           "zh_gcdt_prob": 0.0551,
           "en_gum_genre_matched_prob": 0.0628,
-          "delta_zh_minus_en": -0.0077
+          "delta_zh_minus_en": -0.0077,
+          "equal_genre_delta_zh_minus_en": -0.0067
         },
         "attribution": {
           "zh_gcdt_prob": 0.0458,
           "en_gum_genre_matched_prob": 0.047,
-          "delta_zh_minus_en": -0.0012
+          "delta_zh_minus_en": -0.0012,
+          "equal_genre_delta_zh_minus_en": -0.0002
         },
         "causal": {
           "zh_gcdt_prob": 0.0285,
           "en_gum_genre_matched_prob": 0.0311,
-          "delta_zh_minus_en": -0.0026
+          "delta_zh_minus_en": -0.0026,
+          "equal_genre_delta_zh_minus_en": -0.003
         },
         "context": {
           "zh_gcdt_prob": 0.0552,
           "en_gum_genre_matched_prob": 0.0742,
-          "delta_zh_minus_en": -0.019
+          "delta_zh_minus_en": -0.019,
+          "equal_genre_delta_zh_minus_en": -0.0188
         },
         "contingency": {
           "zh_gcdt_prob": 0.018,
           "en_gum_genre_matched_prob": 0.0173,
-          "delta_zh_minus_en": 0.0007
+          "delta_zh_minus_en": 0.0007,
+          "equal_genre_delta_zh_minus_en": 0.0011
         },
         "elaboration": {
           "zh_gcdt_prob": 0.1217,
           "en_gum_genre_matched_prob": 0.1861,
-          "delta_zh_minus_en": -0.0644
+          "delta_zh_minus_en": -0.0644,
+          "equal_genre_delta_zh_minus_en": -0.0666
         },
         "evaluation": {
           "zh_gcdt_prob": 0.0107,
           "en_gum_genre_matched_prob": 0.016,
-          "delta_zh_minus_en": -0.0053
+          "delta_zh_minus_en": -0.0053,
+          "equal_genre_delta_zh_minus_en": -0.005
         },
         "explanation": {
           "zh_gcdt_prob": 0.0534,
           "en_gum_genre_matched_prob": 0.0575,
-          "delta_zh_minus_en": -0.0041
+          "delta_zh_minus_en": -0.0041,
+          "equal_genre_delta_zh_minus_en": -0.0062
         },
         "joint": {
           "zh_gcdt_prob": 0.3268,
           "en_gum_genre_matched_prob": 0.2809,
-          "delta_zh_minus_en": 0.0459
+          "delta_zh_minus_en": 0.0459,
+          "equal_genre_delta_zh_minus_en": 0.048
         },
         "mode": {
           "zh_gcdt_prob": 0.0163,
           "en_gum_genre_matched_prob": 0.0163,
-          "delta_zh_minus_en": 0.0
+          "delta_zh_minus_en": 0.0,
+          "equal_genre_delta_zh_minus_en": -0.0001
         },
         "organization": {
           "zh_gcdt_prob": 0.0431,
           "en_gum_genre_matched_prob": 0.0431,
-          "delta_zh_minus_en": 0.0
+          "delta_zh_minus_en": 0.0,
+          "equal_genre_delta_zh_minus_en": 0.0
         },
         "purpose": {
           "zh_gcdt_prob": 0.0173,
           "en_gum_genre_matched_prob": 0.0364,
-          "delta_zh_minus_en": -0.0191
+          "delta_zh_minus_en": -0.0191,
+          "equal_genre_delta_zh_minus_en": -0.0193
         },
         "restatement": {
           "zh_gcdt_prob": 0.0161,
           "en_gum_genre_matched_prob": 0.0207,
-          "delta_zh_minus_en": -0.0046
+          "delta_zh_minus_en": -0.0046,
+          "equal_genre_delta_zh_minus_en": -0.0043
         },
         "same-unit": {
           "zh_gcdt_prob": 0.1874,
           "en_gum_genre_matched_prob": 0.1,
-          "delta_zh_minus_en": 0.0874
+          "delta_zh_minus_en": 0.0874,
+          "equal_genre_delta_zh_minus_en": 0.0858
         },
         "topic": {
           "zh_gcdt_prob": 0.0046,
           "en_gum_genre_matched_prob": 0.0104,
-          "delta_zh_minus_en": -0.0058
+          "delta_zh_minus_en": -0.0058,
+          "equal_genre_delta_zh_minus_en": -0.0046
         }
       },
-      "multinuclear_shift_zh_minus_en": 0.1322
+      "multinuclear_shift_zh_minus_en": 0.1322,
+      "equal_genre_multinuclear_shift_zh_minus_en": 0.1332
     },
     "akr06_helpsteer2_davidson_model": {
+      "model_id": "helpsteer2_5d_davidson_v1",
+      "outcome_encoding": {
+        "0": "A_wins",
+        "1": "tie",
+        "2": "B_wins"
+      },
       "n_total_pairs": 9125,
       "n_train": 7248,
       "n_heldout_test": 1877,
@@ -238,6 +420,10 @@
         "davidson_log_loss": 0.51291,
         "davidson_brier_3way": 0.28875,
         "davidson_accuracy": 0.7922,
+        "empirical_tie_rate_bt_log_loss": 0.64914,
+        "empirical_tie_rate_bt_brier_3way": 0.3626,
+        "nll_improvement_over_empirical_tie_bt": 0.13623,
+        "nll_relative_gain_over_empirical_tie_bt_pct": 20.99,
         "tie_blind_bt_log_loss": 1.99159,
         "tie_blind_bt_brier_3way": 0.41743,
         "nll_improvement_over_tie_blind_bt": 1.47868
@@ -259,72 +445,147 @@
       }
     },
     "akr06_split_language_calibration": {
+      "model_id": "wpbench_7d_logreg_v1",
+      "split_unit": "prompt_id",
       "zh": {
+        "model_id": "wpbench_7d_logreg_v1",
+        "split_unit": "prompt_id",
+        "prompt_overlap_train_test": 0,
+        "prompt_overlap_train_cal": 0,
+        "prompt_overlap_cal_test": 0,
+        "unique_prompts_total": 204,
+        "unique_prompts_train": 122,
+        "unique_prompts_calibration": 41,
+        "unique_prompts_heldout_test": 41,
         "n_total_pairs": 600,
-        "n_train": 360,
-        "n_calibration": 120,
-        "n_heldout_test": 120,
-        "temperature_T": 1.5463,
+        "n_train": 357,
+        "n_calibration": 122,
+        "n_heldout_test": 121,
+        "temperature_T": 1.1534,
         "heldout_pre_calibration": {
-          "brier_score": 0.25378,
-          "log_loss": 0.70884,
-          "ece_10bin": 0.13023,
-          "accuracy": 0.5417
+          "brier_score": 0.22862,
+          "log_loss": 0.6515,
+          "ece_10bin": 0.10227,
+          "accuracy": 0.6612
         },
         "heldout_post_calibration": {
-          "brier_score": 0.24358,
-          "log_loss": 0.68051,
-          "ece_10bin": 0.10489,
-          "accuracy": 0.5417
+          "brier_score": 0.22814,
+          "log_loss": 0.64938,
+          "ece_10bin": 0.09182,
+          "accuracy": 0.6612
         },
-        "brier_delta": -0.0102,
-        "log_loss_delta": -0.02833,
-        "ece_delta": -0.02534,
+        "brier_delta": -0.00048,
+        "log_loss_delta": -0.00212,
+        "ece_delta": -0.01045,
+        "feature_order": [
+          "log_len",
+          "avg_sent_len",
+          "lex_div",
+          "conn_rate",
+          "num_rate",
+          "struct_rate",
+          "prompt_overlap"
+        ],
+        "scaler_mean": [
+          -0.045704,
+          -0.031717,
+          0.009311,
+          0.015558,
+          0.053612,
+          -0.005631,
+          -0.007866
+        ],
+        "scaler_std": [
+          0.83978,
+          0.402092,
+          0.142675,
+          0.306367,
+          1.427147,
+          0.187339,
+          0.146161
+        ],
         "bt_feature_weights": {
-          "log_len": 0.4438,
-          "avg_sent_len": -0.4935,
-          "lex_div": -0.4077,
-          "conn_rate": 0.1498,
-          "num_rate": 0.1144,
-          "struct_rate": -0.5384,
-          "prompt_overlap": -0.2938
+          "log_len": 0.34,
+          "avg_sent_len": -0.1939,
+          "lex_div": -0.3668,
+          "conn_rate": 0.2413,
+          "num_rate": 0.3267,
+          "struct_rate": -0.4655,
+          "prompt_overlap": -0.3056
         }
       },
       "en": {
+        "model_id": "wpbench_7d_logreg_v1",
+        "split_unit": "prompt_id",
+        "prompt_overlap_train_test": 0,
+        "prompt_overlap_train_cal": 0,
+        "prompt_overlap_cal_test": 0,
+        "unique_prompts_total": 352,
+        "unique_prompts_train": 211,
+        "unique_prompts_calibration": 70,
+        "unique_prompts_heldout_test": 71,
         "n_total_pairs": 1200,
         "n_train": 720,
-        "n_calibration": 240,
-        "n_heldout_test": 240,
-        "temperature_T": 1.4883,
+        "n_calibration": 237,
+        "n_heldout_test": 243,
+        "temperature_T": 1.138,
         "heldout_pre_calibration": {
-          "brier_score": 0.19321,
-          "log_loss": 0.58029,
-          "ece_10bin": 0.08576,
-          "accuracy": 0.6875
+          "brier_score": 0.19003,
+          "log_loss": 0.57616,
+          "ece_10bin": 0.09991,
+          "accuracy": 0.7202
         },
         "heldout_post_calibration": {
-          "brier_score": 0.19457,
-          "log_loss": 0.57463,
-          "ece_10bin": 0.06302,
-          "accuracy": 0.6875
+          "brier_score": 0.19106,
+          "log_loss": 0.57412,
+          "ece_10bin": 0.09583,
+          "accuracy": 0.7202
         },
-        "brier_delta": 0.00136,
-        "log_loss_delta": -0.00566,
-        "ece_delta": -0.02274,
+        "brier_delta": 0.00103,
+        "log_loss_delta": -0.00204,
+        "ece_delta": -0.00408,
+        "feature_order": [
+          "log_len",
+          "avg_sent_len",
+          "lex_div",
+          "conn_rate",
+          "num_rate",
+          "struct_rate",
+          "prompt_overlap"
+        ],
+        "scaler_mean": [
+          -0.009238,
+          0.029695,
+          0.002179,
+          -0.039659,
+          -0.025907,
+          0.008291,
+          -0.000836
+        ],
+        "scaler_std": [
+          1.145575,
+          0.527323,
+          0.149769,
+          0.620749,
+          9.905395,
+          0.141348,
+          0.15156
+        ],
         "bt_feature_weights": {
-          "log_len": 2.0846,
-          "avg_sent_len": -0.2051,
-          "lex_div": -0.1901,
-          "conn_rate": 0.3465,
-          "num_rate": 0.4186,
-          "struct_rate": 0.0677,
-          "prompt_overlap": -0.3091
+          "log_len": 2.1493,
+          "avg_sent_len": -0.3883,
+          "lex_div": -0.2907,
+          "conn_rate": 0.234,
+          "num_rate": 0.5755,
+          "struct_rate": 0.0964,
+          "prompt_overlap": -0.2969
         }
       },
       "recommended_temperatures": {
-        "zh": 1.5463,
-        "en": 1.4883,
-        "default": 1.5173
+        "model_id": "wpbench_7d_logreg_v1",
+        "zh": 1.1534,
+        "en": 1.138,
+        "default": 1.1457
       }
     }
   }

@@ -129,25 +129,51 @@ def compute_attributions(
     else:
         exact_mode = False
         rng = np.random.default_rng(seed)
-        acc = {i: 0.0 for i in item_ids}
+        # Precompute exact normalized Beta coalition-size weights so Beta-Shapley is genuinely
+        # importance-weighted (distinct from uniform Shapley when alpha != beta) & dummy-invariant!
+        raw_bw = [_beta_weight(s, n, beta_alpha, beta_beta) for s in range(n)]
+        size_masses = [math.comb(n - 1, s) * raw_bw[s] for s in range(n)]
+        norm_mass = sum(size_masses) or 1.0
+        imp_weight_by_pos = [n * (m / norm_mass) for m in size_masses]
+
+        acc_sh = {i: 0.0 for i in item_ids}
+        acc_beta = {i: 0.0 for i in item_ids}
         for _ in range(mc_perms):
             perm = list(rng.permutation(item_ids))
             cur = frozenset()
             v_cur = v(cur)
-            for item in perm:
+            for pos, item in enumerate(perm):
                 nxt = cur | frozenset([item])
                 v_nxt = v(nxt)
-                acc[item] += (v_nxt - v_cur)
+                delta = v_nxt - v_cur
+                acc_sh[item] += delta
+                acc_beta[item] += imp_weight_by_pos[pos] * delta
                 cur, v_cur = nxt, v_nxt
         for i in item_ids:
-            shapley[i] = round(acc[i] / mc_perms, 6)
-            beta_shapley[i] = shapley[i]
+            shapley[i] = round(acc_sh[i] / mc_perms, 6)
+            beta_shapley[i] = round(acc_beta[i] / mc_perms, 6)
+
+        # True full-coalition 2nd-order SII via uniform coalition-size Monte Carlo over S subseteq N\{i,j}
+        sii_samples = max(64, min(mc_perms, 200))
         for i, j in combinations(item_ids, 2):
             key = f"{i}__{j}"
             empty_pair[key] = round(
                 v(frozenset([i, j])) - v(frozenset([i])) - v(frozenset([j])) + v_empty, 6
             )
-            sii_full[key] = empty_pair[key]
+            others = [x for x in item_ids if x not in (i, j)]
+            sii_acc = 0.0
+            for _ in range(sii_samples):
+                s_sz = int(rng.integers(0, len(others) + 1))
+                sub = rng.choice(others, size=s_sz, replace=False).tolist() if s_sz > 0 else []
+                sf = frozenset(sub)
+                d2 = (
+                    v(sf | frozenset([i, j]))
+                    - v(sf | frozenset([i]))
+                    - v(sf | frozenset([j]))
+                    + v(sf)
+                )
+                sii_acc += d2
+            sii_full[key] = round(sii_acc / sii_samples, 6)
 
     sii_vs_empty_max_diff = (
         round(max(abs(sii_full[k] - empty_pair[k]) for k in sii_full), 6) if sii_full else 0.0
@@ -472,9 +498,35 @@ def run_5arm_mf_benchmark(
                     k_cold_l.append(j)
                     y_cold_l.append(U_true[i, j])
 
-    t_tr, k_tr, y_tr, w_ips = np.array(t_tr_l), np.array(k_tr_l), np.array(y_tr_l), np.array(w_ips_l)
+    t_tr, k_tr, y_tr, w_ips_oracle = np.array(t_tr_l), np.array(k_tr_l), np.array(y_tr_l), np.array(w_ips_l)
     t_warm, k_warm, y_warm = np.array(t_warm_l), np.array(k_warm_l), np.array(y_warm_l)
     t_cold, k_cold, y_cold = np.array(t_cold_l), np.array(k_cold_l), np.array(y_cold_l)
+
+    # Estimate deployable propensity pi_hat(i, j) STRICTLY from observable (X_t, Z_k, observed_indicator)
+    # on warm cells — ZERO access to ground-truth U_true or oracle pi_full!
+    obs_set = {(int(ti), int(ki)) for ti, ki in zip(t_tr_l, k_tr_l)}
+    prop_X_rows: list[np.ndarray] = []
+    prop_y_rows: list[float] = []
+    for i in range(warm_t_cut):
+        for j in range(warm_k_cut):
+            prop_X_rows.append(np.concatenate(([1.0], X_t[i], Z_k[j])))
+            prop_y_rows.append(1.0 if (i, j) in obs_set else 0.0)
+    Xp = np.asarray(prop_X_rows, dtype=np.float64)
+    yp = np.asarray(prop_y_rows, dtype=np.float64)
+    wp = np.zeros(Xp.shape[1], dtype=np.float64)
+    for _ in range(25):
+        zp = np.clip(Xp @ wp, -20.0, 20.0)
+        pp = 1.0 / (1.0 + np.exp(-zp))
+        grad_p = (Xp.T @ (pp - yp)) / len(yp) + (2.0 / len(yp)) * wp
+        Wp = np.clip(pp * (1.0 - pp), 1e-6, 0.25)
+        Hp = (Xp.T * Wp) @ Xp / len(yp) + (2.0 / len(yp)) * np.eye(Xp.shape[1])
+        step_p = np.linalg.solve(Hp, grad_p)
+        wp -= step_p
+        if float(np.linalg.norm(step_p)) < 1e-6:
+            break
+    Xp_tr = np.hstack([np.ones((len(t_tr), 1)), X_t[t_tr], Z_k[k_tr]])
+    pi_hat_tr = np.clip(1.0 / (1.0 + np.exp(-np.clip(Xp_tr @ wp, -20.0, 20.0))), 0.05, 0.90)
+    w_ips_estimated = np.minimum(8.0, 1.0 / pi_hat_tr)
 
     # Arm A: Global Mean
     mu_a = float(np.mean(y_tr))
@@ -491,23 +543,25 @@ def run_5arm_mf_benchmark(
     arm_c_warm = _eval_preds(y_warm, mu_c + bt_c[t_warm] + bk_c[k_warm] + np.sum(P_c[t_warm] * Q_c[k_warm], axis=1))
     arm_c_cold = _eval_preds(y_cold, mu_c + bt_c[t_cold] + bk_c[k_cold] + np.sum(P_c[t_cold] * Q_c[k_cold], axis=1))
 
-    # Arm D: Hybrid Context-Aware MF + Clipped IPS + Huber + Bootstrap Uncertainty
-    boot_warm: list[np.ndarray] = []
-    boot_cold: list[np.ndarray] = []
-    for b in range(n_bootstrap):
-        b_idx = rng.integers(0, len(y_tr), size=len(y_tr))
-        m_d = HybridContextMF(n_tasks, n_items, n_parents, dx, dz, k=6, seed=seed + b + 1)
-        m_d.fit(t_tr[b_idx], k_tr[b_idx], y_tr[b_idx], w_ips[b_idx], X_t, Z_k, parent_of_k)
-        boot_warm.append(m_d.predict(t_warm, k_warm, X_t, Z_k, parent_of_k))
-        boot_cold.append(m_d.predict(t_cold, k_cold, X_t, Z_k, parent_of_k))
-    bw_mat = np.stack(boot_warm, axis=0)
-    bc_mat = np.stack(boot_cold, axis=0)
-    arm_d_warm_pred = np.mean(bw_mat, axis=0)
-    arm_d_cold_pred = np.mean(bc_mat, axis=0)
-    arm_d_warm_sigma = np.std(bw_mat, axis=0, ddof=1)
-    arm_d_cold_sigma = np.std(bc_mat, axis=0, ddof=1)
-    arm_d_warm = {**_eval_preds(y_warm, arm_d_warm_pred), "mean_bootstrap_sigma": round(float(np.mean(arm_d_warm_sigma)), 4)}
-    arm_d_cold = {**_eval_preds(y_cold, arm_d_cold_pred), "mean_bootstrap_sigma": round(float(np.mean(arm_d_cold_sigma)), 4)}
+    def _fit_arm_d_bootstrap(w_ips_vec: np.ndarray, seed_offset: int) -> tuple[dict[str, float], dict[str, float]]:
+        b_rng = np.random.default_rng(seed + seed_offset)
+        bw_list, bc_list = [], []
+        for b in range(n_bootstrap):
+            b_idx = b_rng.integers(0, len(y_tr), size=len(y_tr))
+            m_d = HybridContextMF(n_tasks, n_items, n_parents, dx, dz, k=6, seed=seed + seed_offset + b + 1)
+            m_d.fit(t_tr[b_idx], k_tr[b_idx], y_tr[b_idx], w_ips_vec[b_idx], X_t, Z_k, parent_of_k)
+            bw_list.append(m_d.predict(t_warm, k_warm, X_t, Z_k, parent_of_k))
+            bc_list.append(m_d.predict(t_cold, k_cold, X_t, Z_k, parent_of_k))
+        bw_m = np.stack(bw_list, axis=0)
+        bc_m = np.stack(bc_list, axis=0)
+        return (
+            {**_eval_preds(y_warm, np.mean(bw_m, axis=0)), "mean_bootstrap_sigma": round(float(np.mean(np.std(bw_m, axis=0, ddof=1))), 4)},
+            {**_eval_preds(y_cold, np.mean(bc_m, axis=0)), "mean_bootstrap_sigma": round(float(np.mean(np.std(bc_m, axis=0, ddof=1))), 4)},
+        )
+
+    # Arm D (Estimated IPS - realistic deployable) vs Arm D (Oracle IPS - theoretical upper bound)
+    arm_d_est_warm, arm_d_est_cold = _fit_arm_d_bootstrap(w_ips_estimated, seed_offset=0)
+    arm_d_orc_warm, arm_d_orc_cold = _fit_arm_d_bootstrap(w_ips_oracle, seed_offset=100)
 
     # Arm E: 2nd-Order Factorization Machine on concatenated [X_t, Z_k]
     F_tr = np.hstack([X_t[t_tr], Z_k[k_tr]])
@@ -518,25 +572,33 @@ def run_5arm_mf_benchmark(
     arm_e_cold = _eval_preds(y_cold, _predict_fm(F_cold, w0_e, w_e, V_e))
 
     return {
-        "schema_version": "htr.akr04-5arm-benchmark.v1",
+        "schema_version": "htr.akr04-5arm-benchmark.v2",
+        "propensity_audit": {
+            "estimated_ips_uses_oracle_u_true": False,
+            "oracle_ips_reported_separately_as_upper_bound": True,
+        },
         "counts": {"train_obs": int(len(y_tr)), "warm_test": int(len(y_warm)), "cold_start_test": int(len(y_cold))},
         "warm_heldout": {
             "A_global_mean": arm_a_warm,
             "B_task_item_bias": arm_b_warm,
             "C_biased_mf": arm_c_warm,
-            "D_hybrid_context_mf_ips_huber": arm_d_warm,
+            "D_hybrid_context_mf_estimated_ips_huber": arm_d_est_warm,
+            "D_hybrid_context_mf_oracle_ips_upper_bound": arm_d_orc_warm,
+            "D_hybrid_context_mf_ips_huber": arm_d_est_warm,
             "E_factorization_machine": arm_e_warm,
         },
         "cold_start_heldout": {
             "A_global_mean": arm_a_cold,
             "B_task_item_bias": arm_b_cold,
             "C_biased_mf": arm_c_cold,
-            "D_hybrid_context_mf_ips_huber": arm_d_cold,
+            "D_hybrid_context_mf_estimated_ips_huber": arm_d_est_cold,
+            "D_hybrid_context_mf_oracle_ips_upper_bound": arm_d_orc_cold,
+            "D_hybrid_context_mf_ips_huber": arm_d_est_cold,
             "E_factorization_machine": arm_e_cold,
         },
         "promotion_gate_passed": bool(
-            arm_d_cold["rmse"] < min(arm_a_cold["rmse"], arm_b_cold["rmse"], arm_c_cold["rmse"])
-            and arm_d_warm["rmse"] < arm_b_warm["rmse"]
+            arm_d_est_cold["rmse"] < min(arm_a_cold["rmse"], arm_b_cold["rmse"], arm_c_cold["rmse"])
+            and arm_d_est_warm["rmse"] < arm_b_warm["rmse"]
         ),
     }
 

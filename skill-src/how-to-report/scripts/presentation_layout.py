@@ -116,30 +116,56 @@ def _needs_stretched_height(node):
 
 
 def _span_dag_min_widths(base_values, columns, cells, requirements, gap):
-    """PLE-M02-B: Exact O(c + s) prefix-sum DAG longest path for cross-column span min-widths.
+    """PLE-M02-B: Exact difference-constraint longest path for cross-column span min-widths.
 
-    Eliminates heuristic false-overflow (e.g. 150px -> 110px on overlapping spans) when
-    columns are flexible (non-fixed). Returns None if fixed track bounds cannot be met.
+    Handles BOTH pure flexible grids AND mixed fixed + flexible (`fr`/`auto`) grids by
+    encoding fixed tracks as exact equalities:
+      prefix[i+1] - prefix[i] >= fixed_i  AND  prefix[i] - prefix[i+1] >= -fixed_i
+    Flexible tracks have prefix[i+1] - prefix[i] >= base_i; spans have
+    prefix[col+span] - prefix[col] >= required - gap*(span-1).
+    Solved via Bellman-Ford longest path from prefix[0] = 0 (at most 12 columns => O(c*(c+s))).
+    Returns None iff a positive cycle proves true infeasibility under fixed track constraints.
     """
     c = len(base_values)
-    # Fixed columns have exact width lower=upper=fixed; handle general flexible grids cleanly
-    if any(isinstance(col, (int, float)) for col in columns):
-        return None
-    by_end = {}
+    edges: list[tuple[int, int, float]] = []
+    for i in range(c):
+        col = columns[i]
+        if isinstance(col, (int, float)):
+            fv = float(col)
+            edges.append((i, i + 1, fv))
+            edges.append((i + 1, i, -fv))
+        else:
+            edges.append((i, i + 1, float(base_values[i])))
     for (_, column, span), required in zip(cells, requirements):
         if span > 1 and required > TOLERANCE:
             net_req = float(required) - float(gap) * (span - 1)
             if net_req > TOLERANCE:
-                by_end.setdefault(column + span, []).append((column, net_req))
-    prefix = [0.0] * (c + 1)
-    for v in range(1, c + 1):
-        best = prefix[v - 1] + float(base_values[v - 1])
-        for u, net_req in by_end.get(v, ()):
-            cand = prefix[u] + net_req
-            if cand > best:
-                best = cand
-        prefix[v] = best
-    return [prefix[i + 1] - prefix[i] for i in range(c)]
+                edges.append((column, column + span, net_req))
+
+    prefix = [-math.inf] * (c + 1)
+    prefix[0] = 0.0
+    for _ in range(c + 1):
+        updated = False
+        for u, v, w in edges:
+            if prefix[u] > -math.inf and prefix[u] + w > prefix[v] + 1e-11:
+                prefix[v] = prefix[u] + w
+                updated = True
+        if not updated:
+            break
+    # Positive cycle detection => fixed tracks cannot satisfy span constraints
+    for u, v, w in edges:
+        if prefix[u] > -math.inf and prefix[u] + w > prefix[v] + 1e-7:
+            return None
+    widths = [prefix[i + 1] - prefix[i] for i in range(c)]
+    # Verify non-negativity and exact fixed track preservation
+    for i, col in enumerate(columns):
+        if isinstance(col, (int, float)):
+            if abs(widths[i] - float(col)) > 1e-5:
+                return None
+            widths[i] = float(col)
+        elif widths[i] < float(base_values[i]) - 1e-5:
+            return None
+    return widths
 
 
 def _span_requirements(values, columns, cells, requirements, gap, node, path, *, strict=True, available=None):

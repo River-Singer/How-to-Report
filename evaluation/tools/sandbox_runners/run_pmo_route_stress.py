@@ -164,6 +164,7 @@ def run_pmo_stress(input_path: Path, *, htr_scripts_dir: Path, export_id: str = 
         "obstacle_penetration_count": obstacle_penetrations,
         "sample_failures": failures,
     }
+    model_ids = {str(m.get("model_id") or f"pmo-{i}") for i, m in enumerate(models)}
     return {
         "schema_version": "htr.sandbox-export.v1",
         "export_id": export_id,
@@ -176,7 +177,9 @@ def run_pmo_stress(input_path: Path, *, htr_scripts_dir: Path, export_id: str = 
                 "dataset_id": "PMo-Dataset",
                 "tier": "direct_available",
                 "sample_count": len(models),
-                "split_grouped_by_source": True,
+                "distinct_source_models": len(model_ids),
+                "evaluation_mode": "deterministic_algorithm_stress_no_training_fit",
+                "split_grouped_by_source": False,
             }
         ],
         "htr_domain_evidence": {
@@ -184,7 +187,7 @@ def run_pmo_stress(input_path: Path, *, htr_scripts_dir: Path, export_id: str = 
             "independent_reviewers": 0,
             "individual_annotator_ids_preserved": False,
             "target_task_labeled_pool": len(models),
-            "grouped_holdout_verified": True,
+            "grouped_holdout_verified": False,
             "real_behavioral_trajectories": 0,
         },
         "metrics": {

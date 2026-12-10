@@ -212,28 +212,61 @@ def parse_rst_xml_bytes(xml_bytes: bytes, doc_name: str, language: str) -> dict[
     }
 
 
-def summarize_rst_corpus(docs: list[dict[str, Any]], *, genres_filter: tuple[str, ...] | None = None) -> dict[str, Any]:
+def summarize_rst_corpus(
+    docs: list[dict[str, Any]],
+    *,
+    genres_filter: tuple[str, ...] | None = None,
+    exclude_relations: tuple[str, ...] = (),
+) -> dict[str, Any]:
     subset = [d for d in docs if (genres_filter is None or d["genre"] in genres_filter)]
+    excl = set(exclude_relations)
     total_edu = sum(d["edu_count"] for d in subset)
     total_mono = sum(d["mononuclear_edges"] for d in subset)
     total_multi = sum(d["multinuclear_edges"] for d in subset)
     coarse_tot: Counter[str] = Counter()
     by_genre: Counter[str] = Counter()
+    by_genre_docs: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for d in subset:
         by_genre[d["genre"]] += 1
+        by_genre_docs[d["genre"]].append(d)
         for k, v in d["coarse_relation_counts"].items():
-            coarse_tot[k] += v
+            if k not in excl:
+                coarse_tot[k] += v
     total_rel = max(1, sum(coarse_tot.values()))
     total_nuc = max(1, total_mono + total_multi)
     dist = {k: round(v / total_rel, 4) for k, v in coarse_tot.most_common()}
+
+    # Equal-genre-weighted macro multinuclear ratio & relation distribution (controls for genre skew!)
+    eq_multi_vals: list[float] = []
+    eq_rel_accum: dict[str, float] = defaultdict(float)
+    active_genres = sorted(by_genre_docs.keys())
+    for g in active_genres:
+        g_docs = by_genre_docs[g]
+        g_mono = sum(d["mononuclear_edges"] for d in g_docs)
+        g_multi = sum(d["multinuclear_edges"] for d in g_docs)
+        eq_multi_vals.append(g_multi / max(1, g_mono + g_multi))
+        g_rel: Counter[str] = Counter()
+        for d in g_docs:
+            for k, v in d["coarse_relation_counts"].items():
+                if k not in excl:
+                    g_rel[k] += v
+        g_rel_tot = max(1, sum(g_rel.values()))
+        for k, v in g_rel.items():
+            eq_rel_accum[k] += (v / g_rel_tot) / max(1, len(active_genres))
+
     return {
         "doc_count": len(subset),
         "edu_count": total_edu,
         "total_relations": sum(coarse_tot.values()),
+        "excluded_relations": sorted(excl),
         "genre_counts": dict(sorted(by_genre.items())),
         "mononuclear_ratio": round(total_mono / total_nuc, 4),
         "multinuclear_ratio": round(total_multi / total_nuc, 4),
+        "equal_genre_weighted_multinuclear_ratio": round(float(np.mean(eq_multi_vals)) if eq_multi_vals else 0.0, 4),
         "coarse_relation_distribution": dist,
+        "equal_genre_weighted_relation_distribution": {
+            k: round(v, 4) for k, v in sorted(eq_rel_accum.items(), key=lambda kv: -kv[1])
+        },
     }
 
 
@@ -529,6 +562,8 @@ def run_stage3_pipeline(
     gcdt_summary = summarize_rst_corpus(gcdt_docs)
     gum_full_summary = summarize_rst_corpus(gum_docs)
     gum_matched_summary = summarize_rst_corpus(gum_docs, genres_filter=SHARED_RST_GENRES)
+    gcdt_no_sameunit = summarize_rst_corpus(gcdt_docs, exclude_relations=("same-unit",))
+    gum_matched_no_sameunit = summarize_rst_corpus(gum_docs, genres_filter=SHARED_RST_GENRES, exclude_relations=("same-unit",))
 
     # Genre-controlled cross-lingual relation shift Delta_i = P_ZH(r_i) - P_EN(r_i)
     all_coarse = sorted(
@@ -538,10 +573,13 @@ def run_stage3_pipeline(
     for rel in all_coarse:
         p_zh = float(gcdt_summary["coarse_relation_distribution"].get(rel, 0.0))
         p_en = float(gum_matched_summary["coarse_relation_distribution"].get(rel, 0.0))
+        p_zh_eq = float(gcdt_summary["equal_genre_weighted_relation_distribution"].get(rel, 0.0))
+        p_en_eq = float(gum_matched_summary["equal_genre_weighted_relation_distribution"].get(rel, 0.0))
         rst_cross_lingual_delta[rel] = {
             "zh_gcdt_prob": round(p_zh, 4),
             "en_gum_genre_matched_prob": round(p_en, 4),
             "delta_zh_minus_en": round(p_zh - p_en, 4),
+            "equal_genre_delta_zh_minus_en": round(p_zh_eq - p_en_eq, 4),
         }
 
     # ------------------------------------------------------------------
@@ -642,10 +680,20 @@ def run_stage3_pipeline(
     bt_3way_nll = float(-np.mean(np.log(np.clip(bt_3way_probs[np.arange(len(y_hs_te)), y_hs_te], 1e-7, 1.0))))
     bt_3way_brier = float(np.mean(np.sum((bt_3way_probs - y_onehot) ** 2, axis=1)))
 
+    # Fair empirical-tie-rate BT baseline: mixes train empirical tie share p_tie_tr with non-tie BT probs
+    p_tie_tr = float(np.mean(y_hs_tr == 1))
+    bt_emptie_probs = np.stack(
+        [bt_all_p * (1.0 - p_tie_tr), np.full_like(bt_all_p, p_tie_tr), (1.0 - bt_all_p) * (1.0 - p_tie_tr)],
+        axis=1,
+    )
+    bt_emptie_nll = float(-np.mean(np.log(np.clip(bt_emptie_probs[np.arange(len(y_hs_te)), y_hs_te], 1e-7, 1.0))))
+    bt_emptie_brier = float(np.mean(np.sum((bt_emptie_probs - y_onehot) ** 2, axis=1)))
+
     # ------------------------------------------------------------------
     # Step D: AKR-06.2 Split-Language Calibration on Writing-Preference-Bench (ZH vs EN)
+    # STRICT prompt_id-grouped split (0% prompt overlap across train/cal/test!)
     # ------------------------------------------------------------------
-    print("[stage3] Fitting Split-Language BT & Temperature Calibration on Writing-Preference-Bench (ZH + EN)...", flush=True)
+    print("[stage3] Fitting Split-Language BT & Temperature Calibration on Writing-Preference-Bench (ZH + EN, strict prompt_id split)...", flush=True)
     wp_zh_raw = json.loads(wp_zh_path.read_text(encoding="utf-8"))
     wp_en_raw = json.loads(wp_en1_path.read_text(encoding="utf-8")) + json.loads(wp_en2_path.read_text(encoding="utf-8"))
 
@@ -653,16 +701,19 @@ def run_stage3_pipeline(
     wp_norm_rows: list[dict[str, Any]] = []
     split_cal_results: dict[str, Any] = {}
     feature_names = ["log_len", "avg_sent_len", "lex_div", "conn_rate", "num_rate", "struct_rate", "prompt_overlap"]
+    wp_model_id = "wpbench_7d_logreg_v1"
 
     for lang, raw_list in (("zh", wp_zh_raw), ("en", wp_en_raw)):
         X_list: list[np.ndarray] = []
         y_list: list[float] = []
+        prompt_ids: list[str] = []
         for idx, rec in enumerate(raw_list):
             pr = str(rec.get("prompt") or "")
             ch = str((rec.get("chosen") or {}).get("response") or "")
             rj = str((rec.get("rejected") or {}).get("response") or "")
             if not ch or not rj:
                 continue
+            pid_hash = hashlib.sha256(pr.strip().encode("utf-8")).hexdigest()[:16]
             f_ch = extract_bilingual_style_features(pr, ch, lang)
             f_rj = extract_bilingual_style_features(pr, rj, lang)
             # Randomize A/B presentation order symmetrically so P(y=1)=0.5 (prevents position bias!)
@@ -675,12 +726,14 @@ def run_stage3_pipeline(
                 label = 0.0
             X_list.append(diff)
             y_list.append(label)
+            prompt_ids.append(pid_hash)
             wp_norm_rows.append({
                 "schema_version": "htr.public-pref.v1",
                 "dataset": "Writing-Preference-Bench",
-                "license": "Apache-2.0",
+                "license": "Apache-2.0 (HF card YAML) / ODC-BY-1.0 (dataset card prose)",
                 "language": lang,
                 "pair_id": f"wp-{lang}-{idx:04d}",
+                "prompt_id": pid_hash,
                 "genre_tag": str(rec.get("tag") or ""),
                 "feature_diff_a_minus_b": [round(float(v), 5) for v in diff],
                 "label_a_preferred": int(label),
@@ -688,11 +741,19 @@ def run_stage3_pipeline(
 
         X_all = np.asarray(X_list, dtype=np.float64)
         y_all = np.asarray(y_list, dtype=np.float64)
-        # Standardize features using train split only (60% train / 20% cal / 20% held-out test)
-        perm = rng.permutation(len(y_all))
-        n_tr = int(0.60 * len(y_all))
-        n_cal = int(0.80 * len(y_all))
-        tr_idx, cal_idx, te_idx = perm[:n_tr], perm[n_tr:n_cal], perm[n_cal:]
+        # Group strictly by prompt_id (60% train / 20% cal / 20% held-out test prompts -> ZERO prompt overlap!)
+        uniq_prompts = sorted(set(prompt_ids))
+        p_perm = rng.permutation(len(uniq_prompts))
+        n_p_tr = max(1, int(0.60 * len(uniq_prompts)))
+        n_p_cal = max(n_p_tr + 1, int(0.80 * len(uniq_prompts)))
+        tr_prompts = {uniq_prompts[i] for i in p_perm[:n_p_tr]}
+        cal_prompts = {uniq_prompts[i] for i in p_perm[n_p_tr:n_p_cal]}
+        te_prompts = {uniq_prompts[i] for i in p_perm[n_p_cal:]}
+        assert not (tr_prompts & cal_prompts) and not (tr_prompts & te_prompts) and not (cal_prompts & te_prompts)
+
+        tr_idx = np.array([i for i, p in enumerate(prompt_ids) if p in tr_prompts], dtype=np.int64)
+        cal_idx = np.array([i for i, p in enumerate(prompt_ids) if p in cal_prompts], dtype=np.int64)
+        te_idx = np.array([i for i, p in enumerate(prompt_ids) if p in te_prompts], dtype=np.int64)
 
         mu = np.mean(X_all[tr_idx], axis=0)
         sd = np.std(X_all[tr_idx], axis=0)
@@ -701,17 +762,25 @@ def run_stage3_pipeline(
         X_cal = (X_all[cal_idx] - mu) / sd
         X_te = (X_all[te_idx] - mu) / sd
 
-        # Intentionally compare mild-regularization raw BT vs temperature-calibrated BT on held-out test
         w_lang = fit_logistic_bt(X_tr, y_all[tr_idx], l2=0.25)
         cal_logits = X_cal @ w_lang
         te_logits = X_te @ w_lang
 
-        # Fit independent language temperature T_L on calibration split ONLY
+        # Fit independent language temperature T_L on prompt-disjoint calibration split ONLY
         t_opt = fit_temperature_scaling(cal_logits, y_all[cal_idx])
         pre_m = binary_metrics(_sigmoid(te_logits), y_all[te_idx])
         post_m = binary_metrics(_sigmoid(te_logits / t_opt), y_all[te_idx])
 
         split_cal_results[lang] = {
+            "model_id": wp_model_id,
+            "split_unit": "prompt_id",
+            "prompt_overlap_train_test": len(tr_prompts & te_prompts),
+            "prompt_overlap_train_cal": len(tr_prompts & cal_prompts),
+            "prompt_overlap_cal_test": len(cal_prompts & te_prompts),
+            "unique_prompts_total": len(uniq_prompts),
+            "unique_prompts_train": len(tr_prompts),
+            "unique_prompts_calibration": len(cal_prompts),
+            "unique_prompts_heldout_test": len(te_prompts),
             "n_total_pairs": int(len(y_all)),
             "n_train": int(len(tr_idx)),
             "n_calibration": int(len(cal_idx)),
@@ -722,6 +791,9 @@ def run_stage3_pipeline(
             "brier_delta": round(post_m["brier_score"] - pre_m["brier_score"], 5),
             "log_loss_delta": round(post_m["log_loss"] - pre_m["log_loss"], 5),
             "ece_delta": round(post_m["ece_10bin"] - pre_m["ece_10bin"], 5),
+            "feature_order": list(feature_names),
+            "scaler_mean": [round(float(v), 6) for v in mu],
+            "scaler_std": [round(float(v), 6) for v in sd],
             "bt_feature_weights": {fn: round(float(w_lang[i]), 4) for i, fn in enumerate(feature_names)},
         }
 
@@ -742,21 +814,35 @@ def run_stage3_pipeline(
                 {"name": "GUM", "license": "CC-BY-4.0", "docs": len(gum_docs)},
                 {"name": "GCDT", "license": "CC-BY-4.0", "docs": len(gcdt_docs)},
                 {"name": "HelpSteer2", "license": "CC-BY-4.0", "matched_pairs": len(hs2_pairs)},
-                {"name": "Writing-Preference-Bench", "license": "Apache-2.0", "pairs": len(wp_norm_rows)},
+                {
+                    "name": "Writing-Preference-Bench",
+                    "license": "Apache-2.0 (HF card YAML) / ODC-BY-1.0 (dataset card prose)",
+                    "license_audit_note": "Dual license signals exist between HF card metadata and dataset card body; retain open-research attribution and verify before redistribution.",
+                    "pairs": len(wp_norm_rows),
+                },
             ],
-            "caveat": "HelpSteer2 and Writing-Preference-Bench are general/writing open preference benchmarks used to calibrate AKR-06 methods and split-language temperatures; corporate reporting domain preferences still require >=300 real blind preference pairs before online adaptation.",
+            "caveat": "HelpSteer2 and Writing-Preference-Bench are general/writing open preference benchmarks used to calibrate AKR-06 methods and model-bound split-language temperatures; corporate reporting domain preferences still require >=300 real blind preference pairs before online adaptation.",
         },
         "akr03_bilingual_rst_priors": {
             "shared_genres_controlled": list(SHARED_RST_GENRES),
             "gcdt_zh": gcdt_summary,
             "gum_en_genre_matched": gum_matched_summary,
             "gum_en_full": gum_full_summary,
+            "sensitivity_without_same_unit": {
+                "gcdt_zh": gcdt_no_sameunit,
+                "gum_en_genre_matched": gum_matched_no_sameunit,
+            },
             "cross_lingual_coarse_relation_delta": rst_cross_lingual_delta,
             "multinuclear_shift_zh_minus_en": round(
                 gcdt_summary["multinuclear_ratio"] - gum_matched_summary["multinuclear_ratio"], 4
             ),
+            "equal_genre_multinuclear_shift_zh_minus_en": round(
+                gcdt_summary["equal_genre_weighted_multinuclear_ratio"] - gum_matched_summary["equal_genre_weighted_multinuclear_ratio"], 4
+            ),
         },
         "akr06_helpsteer2_davidson_model": {
+            "model_id": "helpsteer2_5d_davidson_v1",
+            "outcome_encoding": {"0": "A_wins", "1": "tie", "2": "B_wins"},
             "n_total_pairs": len(hs2_pairs),
             "n_train": len(hs2_train),
             "n_heldout_test": len(hs2_test),
@@ -768,6 +854,10 @@ def run_stage3_pipeline(
                 "davidson_log_loss": round(dav_3way_nll, 5),
                 "davidson_brier_3way": round(dav_3way_brier, 5),
                 "davidson_accuracy": round(dav_3way_acc, 4),
+                "empirical_tie_rate_bt_log_loss": round(bt_emptie_nll, 5),
+                "empirical_tie_rate_bt_brier_3way": round(bt_emptie_brier, 5),
+                "nll_improvement_over_empirical_tie_bt": round(bt_emptie_nll - dav_3way_nll, 5),
+                "nll_relative_gain_over_empirical_tie_bt_pct": round(((bt_emptie_nll - dav_3way_nll) / max(1e-9, bt_emptie_nll)) * 100.0, 2),
                 "tie_blind_bt_log_loss": round(bt_3way_nll, 5),
                 "tie_blind_bt_brier_3way": round(bt_3way_brier, 5),
                 "nll_improvement_over_tie_blind_bt": round(bt_3way_nll - dav_3way_nll, 5),
@@ -779,9 +869,12 @@ def run_stage3_pipeline(
             },
         },
         "akr06_split_language_calibration": {
+            "model_id": wp_model_id,
+            "split_unit": "prompt_id",
             "zh": split_cal_results["zh"],
             "en": split_cal_results["en"],
             "recommended_temperatures": {
+                "model_id": wp_model_id,
                 "zh": split_cal_results["zh"]["temperature_T"],
                 "en": split_cal_results["en"]["temperature_T"],
                 "default": round(0.5 * (split_cal_results["zh"]["temperature_T"] + split_cal_results["en"]["temperature_T"]), 4),

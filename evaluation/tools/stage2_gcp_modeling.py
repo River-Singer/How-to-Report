@@ -280,19 +280,29 @@ def extract_full_corpus_priors(stage1_dir: Path) -> dict[str, Any]:
                 if has_pos and has_neg:
                     dual_polarity_parents += 1
 
+    gao_move_positions: dict[str, list[float]] = defaultdict(list)
+    gao_trans_counts: Counter[tuple[str, str]] = Counter()
+    crs_move_positions: dict[str, list[float]] = defaultdict(list)
+    crs_trans_counts: Counter[tuple[str, str]] = Counter()
+    crs_count = 0
+    gao_docs_with_2plus_moves = 0
+    crs_docs_with_2plus_moves = 0
     for row in gov:
         meta = row.get("metadata") or {}
         src_org = str(row.get("agency") or meta.get("source_org") or "").upper()
         ref = str(row.get("reference_answer") or row.get("reference_output") or "")
         src = str(row.get("source_text") or "")
         sections = row.get("highlight_sections") or []
-        if src_org == "GAO" or "GAO" in str(row.get("case_id") or "").upper():
+        is_gao = (src_org == "GAO" or "GAO" in str(row.get("case_id") or "").upper())
+        if is_gao:
             gao_count += 1
             text_probe = ref + "\n" + src[:12000]
             if EN_DISSENT_RE.search(text_probe):
                 gao_dissent += 1
             if EN_LIMIT_RE.search(text_probe):
                 gao_limit += 1
+        else:
+            crs_count += 1
 
         # Extract ordered moves from highlight_sections first, then bracketed headers / paragraphs
         segs: list[str] = []
@@ -312,8 +322,21 @@ def extract_full_corpus_priors(stage1_dir: Path) -> dict[str, Any]:
             for pos_i, (_, mid) in enumerate(found_moves):
                 move_positions[mid].append(pos_i / denom)
                 move_totals[mid] += 1
+                if is_gao:
+                    gao_move_positions[mid].append(pos_i / denom)
+                else:
+                    crs_move_positions[mid].append(pos_i / denom)
             for k in range(len(found_moves) - 1):
-                trans_counts[(found_moves[k][1], found_moves[k + 1][1])] += 1
+                pair = (found_moves[k][1], found_moves[k + 1][1])
+                trans_counts[pair] += 1
+                if is_gao:
+                    gao_trans_counts[pair] += 1
+                else:
+                    crs_trans_counts[pair] += 1
+            if is_gao:
+                gao_docs_with_2plus_moves += 1
+            else:
+                crs_docs_with_2plus_moves += 1
 
         hq = row.get("hierarchical_questions")
         if isinstance(hq, list) and hq:
@@ -324,26 +347,37 @@ def extract_full_corpus_priors(stage1_dir: Path) -> dict[str, Any]:
                 _walk_nested_questions(qtree, 1)
 
     # Laplace-smoothed 1st-order Markov transition matrix P(M_j | M_i), alpha = 1.0 (AKR-03 L49496)
+    # Computed STRICTLY on GAO documents (separate from CRS!) plus combined GovReport-QS for transparency.
     move_ids = [m[0] for m in GAO_MOVE_RULES]
     k_moves = len(move_ids)
     alpha = 1.0
-    markov_matrix: dict[str, dict[str, float]] = {}
-    for mi in move_ids:
-        ni = sum(trans_counts[(mi, mj)] for mj in move_ids)
-        markov_matrix[mi] = {
-            mj: round((trans_counts[(mi, mj)] + alpha) / (ni + alpha * k_moves), 4)
-            for mj in move_ids
+
+    def _build_markov(tc: Counter[tuple[str, str]]) -> dict[str, dict[str, float]]:
+        mat: dict[str, dict[str, float]] = {}
+        for mi in move_ids:
+            ni = sum(tc[(mi, mj)] for mj in move_ids)
+            mat[mi] = {
+                mj: round((tc[(mi, mj)] + alpha) / (ni + alpha * k_moves), 4)
+                for mj in move_ids
+            }
+        return mat
+
+    def _summarize_pos(mp: dict[str, list[float]]) -> dict[str, dict[str, Any]]:
+        return {
+            mid: {
+                "mean_position": round(float(np.mean(vals)), 4),
+                "std_position": round(float(np.std(vals)), 4),
+                "n_docs": len(vals),
+            }
+            for mid, vals in mp.items()
+            if vals
         }
 
-    move_pos_summary = {
-        mid: {
-            "mean_position": round(float(np.mean(vals)), 4),
-            "std_position": round(float(np.std(vals)), 4),
-            "n_docs": len(vals),
-        }
-        for mid, vals in move_positions.items()
-        if vals
-    }
+    markov_matrix = _build_markov(gao_trans_counts)
+    move_pos_summary = _summarize_pos(gao_move_positions)
+    combined_markov_matrix = _build_markov(trans_counts)
+    combined_move_pos_summary = _summarize_pos(move_positions)
+    crs_move_pos_summary = _summarize_pos(crs_move_positions)
 
     return {
         "corpus_totals": {
@@ -360,8 +394,18 @@ def extract_full_corpus_priors(stage1_dir: Path) -> dict[str, Any]:
             "recommended_view_b_top_k_chunks": max(3, min(8, int(round(float(np.percentile(qm_span_counts, 75)))) if qm_span_counts else 5)),
         },
         "akr03_discourse_and_move_priors": {
+            "agency_denominators": {
+                "govreport_total_docs": gov_n,
+                "gao_total_docs": gao_count,
+                "crs_total_docs": crs_count,
+                "gao_docs_with_2plus_moves": gao_docs_with_2plus_moves,
+                "crs_docs_with_2plus_moves": crs_docs_with_2plus_moves,
+            },
             "gao_move_normalized_positions": move_pos_summary,
             "gao_move_markov_transitions_alpha1": markov_matrix,
+            "crs_move_normalized_positions": crs_move_pos_summary,
+            "combined_govreport_move_normalized_positions": combined_move_pos_summary,
+            "combined_govreport_markov_transitions_alpha1": combined_markov_matrix,
             "gao_agency_dissent_disclosure_rate": round(gao_dissent / max(1, gao_count), 4),
             "gao_data_limitation_disclosure_rate": round(gao_limit / max(1, gao_count), 4),
             "vcsum_zh_advice_presence_rate": round(vc_advice / max(1, vc_n), 4),
@@ -446,23 +490,28 @@ def run_stage2_modeling(
         pick = rng.sample(rows, min(sample_per_dataset, len(rows)))
         for r in pick:
             q_txt = str(r.get("title") or r.get("query") or r.get("query_or_goal") or "").strip()
-            ref_txt = str(r.get("reference_answer") or r.get("reference_output") or "").strip()
-            # For VCSum where query is generic, combine topic slice from reference_answer
+            src_txt = str(r.get("source_text") or r.get("source_preview") or "").strip()
+            # ZERO reference-answer leakage: construct retrieval queries strictly from user-visible
+            # inputs (query / title / hierarchical question / source transcript excerpt), NEVER reference_answer!
             if ds_name == "vcsum":
-                short_q = ref_txt[:220]
+                short_q = (q_txt + " " + src_txt[:220]).strip()
+                user_visible_text = (q_txt + " " + src_txt[:450]).strip()
             elif ds_name == "govreport_qs":
                 hq_first = ""
                 if isinstance(r.get("hierarchical_questions"), list) and r["hierarchical_questions"]:
                     hq_first = " " + str(r["hierarchical_questions"][0].get("question") or "")
-                short_q = (q_txt + hq_first)[:320]
+                short_q = (q_txt + hq_first)[:320].strip()
+                user_visible_text = (q_txt + hq_first + " " + src_txt[:260]).strip()
             else:
-                short_q = (q_txt + " " + ref_txt[:160])[:320]
+                short_q = q_txt[:320].strip()
+                user_visible_text = (q_txt + " " + src_txt[:300]).strip()
             sampled_cases.append({
                 "dataset": ds_name,
                 "case_id": r["case_id"],
                 "lang": r.get("language", "en"),
-                "query_text": (q_txt + " " + ref_txt[:450]).strip(),
-                "short_query": short_q.strip(),
+                "query_text": user_visible_text or q_txt,
+                "short_query": short_q or q_txt,
+                "uses_reference_answer": False,
             })
 
     # 3. Call Vertex AI text-multilingual-embedding-002 on GCP how-to-report-ml-2026

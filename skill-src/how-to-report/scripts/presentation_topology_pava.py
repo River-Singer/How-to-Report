@@ -31,6 +31,8 @@ class PAVAResult:
     max_bound_violation: float
     iterations: int
     reason: str = ""
+    optimality_status: str = "OPTIMAL"  # "OPTIMAL" | "FEASIBLE_NOT_CERTIFIED" | "INFEASIBLE"
+    kkt_residual: float = 0.0
 
 
 def _unconstrained_weighted_pava(targets: Sequence[float], weights: Sequence[float]) -> list[float]:
@@ -58,6 +60,101 @@ def _unconstrained_weighted_pava(targets: Sequence[float], weights: Sequence[flo
     return out
 
 
+def _clipped_block_pava(
+    z_targets: Sequence[float],
+    weights: Sequence[float],
+    l_mono: Sequence[float],
+    u_mono: Sequence[float],
+) -> list[float]:
+    """Exact O(k) clipped-block PAVA for monotonic box bounds l_0<=...<=l_{k-1}, u_0<=...<=u_{k-1}."""
+    # Each block: [start_idx, end_idx, sum_w, sum_wt, clipped_val]
+    blocks: list[list[float | int]] = []
+    for i, (t, w) in enumerate(zip(z_targets, weights)):
+        wf = float(w)
+        tf = float(t)
+        val = min(float(u_mono[i]), max(float(l_mono[i]), tf))
+        blocks.append([i, i, wf, wf * tf, val])
+        while len(blocks) >= 2 and float(blocks[-2][4]) > float(blocks[-1][4]) + 1e-15:
+            a = int(blocks[-2][0])
+            b = int(blocks[-1][1])
+            # Adjacent blocks can only merge if their shared constant interval [l_b, u_a] is non-empty
+            if float(l_mono[b]) > float(u_mono[a]) + 1e-12:
+                break
+            b_right = blocks.pop()
+            b_left = blocks[-1]
+            sw = float(b_left[2]) + float(b_right[2])
+            swt = float(b_left[3]) + float(b_right[3])
+            raw_mean = swt / sw
+            clipped = min(float(u_mono[a]), max(float(l_mono[b]), raw_mean))
+            b_left[1] = b_right[1]
+            b_left[2] = sw
+            b_left[3] = swt
+            b_left[4] = clipped
+    out = [0.0] * len(z_targets)
+    for blk in blocks:
+        val = float(blk[4])
+        for idx in range(int(blk[0]), int(blk[1]) + 1):
+            out[idx] = val
+    return out
+
+
+def _kkt_residual_bounded_isotonic(
+    z: Sequence[float],
+    z_targets: Sequence[float],
+    weights: Sequence[float],
+    l_mono: Sequence[float],
+    u_mono: Sequence[float],
+    *,
+    active_tol: float = 1e-7,
+) -> float:
+    """Exact O(k) necessary-and-sufficient KKT optimality residual for bounded weighted isotonic QP.
+
+    Checks primal feasibility (monotonicity + box bounds) and dual feasibility on every
+    maximal constant block [a..b] via exact interval propagation for multipliers mu_r >= 0,
+    alpha_i >= 0 (active iff z_i == l_i), beta_i >= 0 (active iff z_i == u_i).
+    Returns 0.0 iff z is the exact global optimum.
+    """
+    k = len(z)
+    if k == 0:
+        return 0.0
+    max_viol = 0.0
+    for i in range(k):
+        max_viol = max(max_viol, float(l_mono[i]) - float(z[i]), float(z[i]) - float(u_mono[i]))
+    for i in range(k - 1):
+        max_viol = max(max_viol, float(z[i]) - float(z[i + 1]))
+
+    # Partition into maximal constant blocks (within active_tol)
+    i = 0
+    while i < k:
+        j = i
+        while j + 1 < k and abs(float(z[j + 1]) - float(z[i])) <= active_tol:
+            j += 1
+        # Propagate feasible interval [mu_lo, mu_hi] for prefix dual sum mu_r across r in [i..j]
+        mu_lo = 0.0
+        mu_hi = 0.0
+        for r in range(i, j + 1):
+            g_r = float(weights[r]) * (float(z[r]) - float(z_targets[r]))
+            mu_lo -= g_r
+            mu_hi -= g_r
+            if float(z[r]) <= float(l_mono[r]) + active_tol:
+                mu_hi = math.inf
+            if float(z[r]) >= float(u_mono[r]) - active_tol:
+                mu_lo = -math.inf
+            if r < j:
+                if mu_hi < 0.0:
+                    max_viol = max(max_viol, -mu_hi)
+                    mu_hi = 0.0
+                if mu_lo < 0.0:
+                    mu_lo = 0.0
+        # End of block requires mu_j == 0 in [mu_lo, mu_hi]
+        if mu_lo > 0.0:
+            max_viol = max(max_viol, mu_lo)
+        if mu_hi < 0.0:
+            max_viol = max(max_viol, -mu_hi)
+        i = j + 1
+    return float(max_viol)
+
+
 def solve_bounded_weighted_pava(
     targets: Sequence[float],
     weights: Sequence[float],
@@ -65,13 +162,13 @@ def solve_bounded_weighted_pava(
     lower_bounds: Sequence[float],
     upper_bounds: Sequence[float],
     *,
-    max_dykstra_iters: int = 200,
+    max_dykstra_iters: int = 500,
     tol: float = 1e-9,
 ) -> PAVAResult:
     """Solve min sum_i a_i (x_i - t_i)^2 s.t. x_{i+1}-x_i >= g_i and L_i <= x_i <= U_i."""
     k = len(targets)
     if k == 0:
-        return PAVAResult("FEASIBLE", [], 0.0, 0.0, 0.0, 0)
+        return PAVAResult("FEASIBLE", [], 0.0, 0.0, 0.0, 0, optimality_status="OPTIMAL", kkt_residual=0.0)
     if len(weights) != k or len(lower_bounds) != k or len(upper_bounds) != k or len(min_gaps) != max(0, k - 1):
         raise ValueError("Input sequence lengths mismatch for bounded weighted PAVA")
     if any(float(w) <= 0.0 or not math.isfinite(float(w)) for w in weights):
@@ -109,12 +206,14 @@ def solve_bounded_weighted_pava(
                 max_bound_violation=l_mono[i] - u_mono[i],
                 iterations=0,
                 reason=f"Empty feasible interval at node {i}: l={l_mono[i]:.3f} > u={u_mono[i]:.3f}",
+                optimality_status="INFEASIBLE",
+                kkt_residual=math.inf,
             )
         if l_mono[i] > u_mono[i]:
             mid = 0.5 * (l_mono[i] + u_mono[i])
             l_mono[i] = u_mono[i] = mid
 
-    # 2. Check constant-bound fast path (exact Barlow et al. KKT theorem)
+    # 2. Fast exact path: constant bounds OR clipped-block PAVA certified by exact O(k) KKT check!
     const_bounds = (
         max(l_mono) - min(l_mono) <= 1e-11
         and max(u_mono) - min(u_mono) <= 1e-11
@@ -123,28 +222,48 @@ def solve_bounded_weighted_pava(
         z_unc = _unconstrained_weighted_pava(z_targets, weights)
         z_sol = [min(u_mono[i], max(l_mono[i], z_unc[i])) for i in range(k)]
         iters = 1
+        kkt_res = _kkt_residual_bounded_isotonic(z_sol, z_targets, weights, l_mono, u_mono)
     else:
-        # Exact Dykstra alternating projections in weighted norm <u, v>_W = sum_i w_i u_i v_i
-        # Both projections (weighted PAVA onto monotone cone, pointwise clip onto [l_mono, u_mono])
-        # are exact orthogonal projections in the W-inner product!
-        z_sol = list(z_targets)
-        p_iso = [0.0] * k
-        p_box = [0.0] * k
-        iters = 0
-        for it in range(1, max_dykstra_iters + 1):
-            iters = it
-            y_in = [z_sol[i] + p_iso[i] for i in range(k)]
-            y_proj = _unconstrained_weighted_pava(y_in, weights)
-            p_iso = [y_in[i] - y_proj[i] for i in range(k)]
+        z_cand = _clipped_block_pava(z_targets, weights, l_mono, u_mono)
+        kkt_cand = _kkt_residual_bounded_isotonic(z_cand, z_targets, weights, l_mono, u_mono)
+        if kkt_cand <= max(tol * 10.0, 1e-8):
+            z_sol = z_cand
+            iters = 1
+            kkt_res = kkt_cand
+        else:
+            # General fallback: Dykstra alternating projections with Birgin-Raydan primal+dual
+            # AND exact KKT stopping criterion (NEVER stops prematurely while dual increments move!)
+            z_sol = list(z_targets)
+            p_iso = [0.0] * k
+            p_box = [0.0] * k
+            best_z = list(z_cand)
+            best_kkt = kkt_cand
+            iters = 0
+            for it in range(1, max_dykstra_iters + 1):
+                iters = it
+                y_in = [z_sol[i] + p_iso[i] for i in range(k)]
+                y_proj = _unconstrained_weighted_pava(y_in, weights)
+                new_p_iso = [y_in[i] - y_proj[i] for i in range(k)]
 
-            z_in = [y_proj[i] + p_box[i] for i in range(k)]
-            z_new = [min(u_mono[i], max(l_mono[i], z_in[i])) for i in range(k)]
-            p_box = [z_in[i] - z_new[i] for i in range(k)]
+                z_in = [y_proj[i] + p_box[i] for i in range(k)]
+                z_new = [min(u_mono[i], max(l_mono[i], z_in[i])) for i in range(k)]
+                new_p_box = [z_in[i] - z_new[i] for i in range(k)]
 
-            diff = max(abs(z_new[i] - z_sol[i]) for i in range(k))
-            z_sol = z_new
-            if diff <= tol:
-                break
+                primal_diff = max(abs(z_new[i] - z_sol[i]) for i in range(k))
+                dual_diff = max(
+                    max(abs(new_p_iso[i] - p_iso[i]) for i in range(k)),
+                    max(abs(new_p_box[i] - p_box[i]) for i in range(k)),
+                )
+                z_sol, p_iso, p_box = z_new, new_p_iso, new_p_box
+
+                cur_kkt = _kkt_residual_bounded_isotonic(z_sol, z_targets, weights, l_mono, u_mono)
+                if cur_kkt < best_kkt:
+                    best_kkt = cur_kkt
+                    best_z = list(z_sol)
+                if cur_kkt <= max(tol * 10.0, 1e-7) or (primal_diff <= tol and dual_diff <= tol):
+                    break
+            z_sol = best_z
+            kkt_res = best_kkt
 
     x_sol = [z_sol[i] + offsets[i] for i in range(k)]
     obj = sum(float(weights[i]) * (x_sol[i] - float(targets[i])) ** 2 for i in range(k))
@@ -156,6 +275,7 @@ def solve_bounded_weighted_pava(
         (max(0.0, float(lower_bounds[i]) - x_sol[i], x_sol[i] - float(upper_bounds[i])) for i in range(k)),
         default=0.0,
     )
+    opt_status = "OPTIMAL" if (kkt_res <= 1e-6 and max_gap_viol <= 1e-6 and max_bnd_viol <= 1e-6) else "FEASIBLE_NOT_CERTIFIED"
     return PAVAResult(
         status="FEASIBLE",
         positions=x_sol,
@@ -163,6 +283,8 @@ def solve_bounded_weighted_pava(
         max_gap_violation=max_gap_viol,
         max_bound_violation=max_bnd_viol,
         iterations=iters,
+        optimality_status=opt_status,
+        kkt_residual=round(kkt_res, 12),
     )
 
 
