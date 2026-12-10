@@ -51,7 +51,9 @@
 
 asset_ref 使用稳定 ID，实际版本和 SHA 由该工程 item 确定，不能同时给 `path`。原图片 path 路径保留旧合同，不自动获得新 profile 的认证。资产可被多页使用；使用页和节点从实际渲染调用派生，不维护另一份 page_refs / claim_refs。没有前版历史，工具不能证明版本曾递增；修改记录沿原作者修订机制保留。
 
-## 已支持的静态 profile
+## 已支持的静态与高阶插画 profile
+
+除下述严格静态图标/图形档 `htr-svg-static-0.1` 外，v0.37.3 新增面向 AI 手画原画与编辑插画的 **`htr-svg-illustration-0.2`** 档（512 KiB、1,500 元素、24 层、12,000 路径命令、`2048px` 高分透明 PNG 回退），允许 `<linearGradient>` / `<radialGradient>`、`<clipPath>`、`<mask>`、`<pattern>`、`<filter>`、圆弧 `A/a` 与透明叠层，仍严格拒绝脚本、事件句柄、`foreignObject`、动画与外链，并经 OOXML 双流 `<asvg:svgBlip>` 无损嵌入 PowerPoint。四类原画编排积木（`ui.editorial_split` / `ui.annotated_illustration` / `ui.hero_backdrop` / `ui.spot_card_grid`）及克制红线见 [AI 手画 SVG 原画与插图使用与排版规范](ppt-handoff.md#ai-手画-svg-原画与插图使用与排版规范)。
 
 `htr-svg-static-0.1` 只接收 UTF-8、SVG namespace、有效正尺寸 viewBox。支持 g、defs、title/desc、基础几何、无圆弧命令的 path，以及经过既有展开器处理的同文档 use/symbol。根 svg 的 transform 明确拒绝（可改用子 g 的 transform）；形状/use 下不能嵌套图形子节点，避免渲染器忽略它们却被记成已显示。文本标签应由原生 text leaf 绘制。路径/点列/transform 使用既有完整语法解析，不容忍未消费后缀。
 

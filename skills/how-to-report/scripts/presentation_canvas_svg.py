@@ -1068,13 +1068,24 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                 attrs["data-pptx-prst"] = prst
                 attrs["data-pptx-frame"] = f"{_fmt(sx_c)} {_fmt(sy_c)} {_fmt(sw_c)} {_fmt(sh_c)}"
                 attrs["data-pptx-shape-scope"] = "slide"
+                end_mk = str(node.get("data-htr-end-arrow") or node.get("data-end-marker") or "").strip().lower()
+                if end_mk in {"arrow", "triangle", "stealth"} and defs_container is not None:
+                    stroke_col = attrs.get("stroke") or "#0077C8"
+                    mk_id = f"csvg-arrow-end-{stroke_col.lstrip('#')}"
+                    if not any(ch.get("id") == mk_id for ch in defs_container):
+                        mk = ET.SubElement(defs_container, f"{{{SVG_NS}}}marker", {
+                            "id": mk_id, "markerWidth": "8", "markerHeight": "8",
+                            "refX": "7", "refY": "4", "orient": "auto", "markerUnits": "strokeWidth",
+                        })
+                        ET.SubElement(mk, f"{{{SVG_NS}}}path", {"d": "M0 0 L8 4 L0 8 Z", "fill": stroke_col})
+                    attrs["marker-end"] = f"url(#{mk_id})"
             line_el = ET.SubElement(group, f"{{{SVG_NS}}}line", attrs)
             if is_snap_conn:
                 pending_snap_connectors.append((
                     line_el,
-                    (node.get("data-htr-start-node") or "").strip() or None,
+                    (node.get("data-htr-start-node") or node.get("data-from-node") or "").strip() or None,
                     (node.get("data-htr-start-site") or "").strip() or None,
-                    (node.get("data-htr-end-node") or "").strip() or None,
+                    (node.get("data-htr-end-node") or node.get("data-to-node") or "").strip() or None,
                     (node.get("data-htr-end-site") or "").strip() or None,
                 ))
             record_ink(x1, y1, x2, y2, is_line=True)

@@ -253,12 +253,10 @@ def compile_editorial_split(bid, spec, tokens):
         surface: dict = {
             "fill": fill_hex,
             "stroke": border_hex,
-            "stroke_width": 1.25 if is_emph else 1.0,
+            "stroke_width": 2.0 if is_emph else 1.0,
             "shape": "roundRect",
             "rx": 10,
         }
-        if is_emph:
-            surface["accent"] = {"kind": "rail", "color": acc_hex, "thickness": 3.5, "gap": 10}
         nar_children.append(_col(f"{bid}--it{idx}", card_children, gap=5, padding=card_pad, surface=surface))
 
     if spec.get("takeaway"):
@@ -456,10 +454,21 @@ def compile_annotated_illustration(bid, spec, tokens):
     else:
         fx, fy, fw, fh = art_x, 0.0, art_w, total_h
 
+    def _col_vertical_metrics(n: int) -> tuple[float, float]:
+        """Keep 1-3 card columns visually tight instead of stretching into tall empty boxes."""
+        if n <= 0:
+            return 0.0, total_h
+        max_card_h = 132.0 if n <= 2 else 128.0
+        target_stack = n * max_card_h + max(0, n - 1) * row_gap
+        vpad = max(0.0, round((total_h - target_stack) * 0.5, 2))
+        inner_h = max(60.0, total_h - 2.0 * vpad)
+        row_h = (inner_h - row_gap * max(0, n - 1)) / n
+        return vpad, row_h
+
     def _build_callout_col(col_id: str, items_list: list[dict], side_name: str):
         n = len(items_list)
         card_nodes = []
-        row_h = (total_h - row_gap * max(0, n - 1)) / max(1, n)
+        vpad, row_h = _col_vertical_metrics(n)
         compact_card = row_h < 102.0
         for pos, item in enumerate(items_list):
             acc_hex, fill_hex, border_hex = _tone_accent(item["tone"], tokens)
@@ -478,21 +487,19 @@ def compile_annotated_illustration(bid, spec, tokens):
             if item["detail"]:
                 inner.append(_text_leaf(
                     f"{col_id}-c{pos}-dtl", item["detail"], role="body",
-                    style={"color": "muted", "font_size": 11.2 if compact_card else 12.0, "line_height": 1.28},
+                    style={"color": "muted", "font_size": 11.2 if compact_card else 12.2, "line_height": 1.3},
                 ))
             surf: dict = {
                 "fill": fill_hex,
                 "stroke": border_hex,
-                "stroke_width": 1.25 if is_emph else 1.0,
+                "stroke_width": 2.0 if is_emph else 1.0,
                 "shape": "roundRect",
-                "rx": 8,
+                "rx": 10,
             }
-            if is_emph:
-                surf["accent"] = {"kind": "rail", "color": acc_hex, "thickness": 3, "gap": 8}
             card_nodes.append(_col(
                 f"{col_id}-c{pos}", inner,
-                gap=3 if compact_card else 4,
-                padding=[11, 7, 11, 7] if compact_card else [13, 9, 13, 9],
+                gap=4 if compact_card else 6,
+                padding=[12, 8, 12, 8] if compact_card else [15, 11, 15, 11],
                 justify="center",
                 surface=surf,
             ))
@@ -501,6 +508,7 @@ def compile_annotated_illustration(bid, spec, tokens):
             "type": "grid",
             "columns": [{"fr": 1}],
             "rows": [{"fr": 1}] * n,
+            "padding": [0, vpad, 0, vpad],
             "row_gap": row_gap,
             "column_gap": 0,
             "height": total_h,
@@ -515,11 +523,11 @@ def compile_annotated_illustration(bid, spec, tokens):
         n = len(items_list)
         if not n:
             return
-        row_h = (total_h - row_gap * max(0, n - 1)) / n
+        vpad, row_h = _col_vertical_metrics(n)
         edge_x = left_w if side_name == "left" else (slot_w - right_w)
         direction = 1.0 if side_name == "left" else -1.0
         for pos, item in enumerate(items_list):
-            cy = pos * (row_h + row_gap) + row_h * 0.5
+            cy = vpad + pos * (row_h + row_gap) + row_h * 0.5
             px = fx + item["ax"] * fw
             py = fy + item["ay"] * fh
             acc_hex, _, _ = _tone_accent(item["tone"], tokens)
@@ -810,9 +818,9 @@ def compile_spot_card_grid(bid, spec, tokens):
         raise TemplateInputError(f"{bid} (spot_card_grid): columns must be 1..4")
 
     slot_h = float(spec.get("_slot_height") or 460.0)
-    default_art_h = 136.0 if art_position == "top" else 92.0
-    if slot_h < 360 and art_position == "top":
-        default_art_h = 104.0
+    default_art_h = 176.0 if art_position == "top" else 96.0
+    if slot_h < 380 and art_position == "top":
+        default_art_h = 112.0
     art_h = float(spec.get("art_height", default_art_h))
 
     card_nodes = []
@@ -891,17 +899,15 @@ def compile_spot_card_grid(bid, spec, tokens):
         card_surface: dict = {
             "fill": fill_hex,
             "stroke": border_hex,
-            "stroke_width": 1.3 if is_emph else 1.0,
+            "stroke_width": 2.0 if is_emph else 1.0,
             "shape": "roundRect",
             "rx": 12,
         }
-        if is_emph:
-            card_surface["accent"] = {"kind": "rule", "color": acc_hex, "thickness": 3.5, "gap": 8}
 
         card_nodes.append(_col(
             f"{bid}--c{idx}", card_inner,
             gap=card_gap,
-            padding=[14, 14, 14, 14],
+            padding=[16, 16, 16, 16],
             surface=card_surface,
         ))
 

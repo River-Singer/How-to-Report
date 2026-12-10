@@ -91,3 +91,21 @@ HTR的定向挑战与独立审计继续按[真实委派](agent-delegation.md)执
    - 优先直接调用上述正式语义积木；确需在 `custom_svg` 里手画局部曲线时，**必须**调用 `presentation_ui_styles.py` 提供的 `render_bezier_curve_svg`、`render_quadratic_spline_svg` 或 `render_elliptical_arc_svg`（自动执行 de Casteljau / W3C F.6.5 曲线截断 + `anchor="tip"` 90° 正交切线箭头），**严禁**手写箭头三角形坐标、**严禁**曲线不截断斜穿箭头底边。
    - 单页最多 1 条区域分隔曲线 + 1 条视线牵引弧，严禁 ≥2 条视线牵引曲线互相交叉；起点紧贴源卡外边，箭头尖端精确轻触目标卡外边（0 越界、0 留缝）。
 4. **多语言测字基准**：涉及中/英/德混排或德文长复合词时，遵守 [中英德混排实测测字误差表](multilingual-text-width-calibration.md) 边界，预留 ≥12px 右内边距。
+
+## AI 手画 SVG 原画与插图使用与排版规范
+
+AI 手画 SVG 是提升抽象机制理解、视觉质感与叙事节奏的高杠杆手段，但必须服务于页面论点与排版秩序，严守双轨渲染与克制边界：
+
+1. **双轨渲染分工（`diagram` vs `illustration`）**：
+   - **结构图/物理拓扑轨（`role="diagram"`，默认）**：面向框图、设备拓扑、示意链路，经 `presentation_canvas_svg.py` 转为 PowerPoint 原生可编辑形状组（`<p:grpSp>`），原生支持 `<a:gradFill>` 线性与径向渐变、`<icon name="..."/>` 矢量宏与动态吸附连接符；
+   - **原画/插画轨（`role="illustration" | "editorial_backdrop" | "spot_accent"`）**：面向光影原画、氛围背景、概念剖面图与微插画（支持渐变、滤镜、裁切、蒙版与圆弧，单图上限 512 KiB / 1500 元素 / 12000 路径命令，严格拦截脚本与外链），经 OOXML 双流 `<asvg:svgBlip>` 无损矢量 + `2048px` 透明 PNG 兼容回退嵌入，任意缩放零锯齿且可在 PowerPoint 中右键「转换为形状」；支持 `fit="cover" | "contain"`、9 锚点 `align`、`clip_rx` 圆角裁切与 `aspect_ratio="auto"`。
+2. **四类原画编排积木的精准选型**：
+   - **`ui.hero_backdrop`**：封面、章节过渡或战略愿景定调页；满幅 `cover` 原画配引擎自动保底 WCAG AA（≥4.5:1）的半透明遮罩（`scrim_side="left"|"right"|"bottom"` 留出原画呼吸窗）与原生大字标题/核心指标。
+   - **`ui.editorial_split`**：产品机制、转型场景或方法论阐释页；非对称双栏并置 1–5 条结构化论点卡与圆角满幅/留白概念插画。
+   - **`ui.annotated_illustration`**：物理设备、软硬协同架构或复杂机制剖面拆解；**原画本身保持干净无拥挤文字**，全部中英文解说交给引擎按 `[ax, ay]` 自动纵排的原生 PowerPoint 批注卡与零交叉矢量引线/靶点。
+   - **`ui.spot_card_grid`**：2–4 项并列核心支柱或场景价值；等高图槽内置风格统一的概念微插画（`spot_accent`），取代单调纯文字多列卡。
+3. **绝对反触发与克制红线**：
+   - **严禁替代量化数据图表**：趋势、对比、占比、排序、偏差与财务拆解必须使用 `ui.ft_chart`（68 种图表）或 `ui.budget_bridge`，不得手画无刻度假图表。
+   - **严禁替代明细核对表与原样审批单**：逐项核算用 `ui.evidence_table`，可直接落地的审批/申请单用 `ui.form_template` 原样承载。
+   - **严禁覆盖企业母版（Theme Pack）锁定外壳**：已启用企业母版且锁定封面/页眉/保密栏/背景时，不用 `ui.hero_backdrop` 强行覆盖母版装饰，仅在正文安全区内使用 `editorial_split` / `annotated_illustration` / `spot_card_grid`。
+   - **全稿克制配额与风格一致**：正式汇报中原画/插画页建议控制在全稿 **≤ 25–30%**（如封面 + 1–3 个核心机制/转型页）；同稿插画必须统一调色盘、线宽与视觉语言，严禁把长段正文塞进 SVG 内部文字导致缩放不可读。
