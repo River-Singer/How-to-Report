@@ -30,6 +30,11 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from discovery_context import Catalog, DEFAULT_CATALOG, digest, regular  # noqa: E402
+try:
+    from facet_router import FacetRouter, load_verified_priors  # noqa: E402
+except Exception:  # pragma: no cover - defensive fallback if shipped standalone
+    FacetRouter = None  # type: ignore[assignment]
+    load_verified_priors = None  # type: ignore[assignment]
 
 SCHEMA_VERSION = "htr.knowledge-pack.v1"
 
@@ -152,6 +157,7 @@ class KnowledgeIndex:
     def __init__(self, *, root: Path | None = None, scope: str = "all"):
         if scope not in ("all", "bd", "htr"):
             raise ValueError(f"unsupported scope {scope!r}; expected all, bd, or htr")
+        self.root = root.resolve() if root is not None else None
         self.scope = scope
         locs = _discover_roots(root)
         self.bd_catalog: Catalog | None = None
@@ -279,6 +285,8 @@ class KnowledgeIndex:
         include_theory: bool = False,
         include_bodies: bool = True,
         user_facts_chars: int = 0,
+        priors_path: Path | None = None,
+        use_priors: bool = True,
     ) -> dict[str, Any]:
         if budget_chars < 500:
             raise ValueError("budget_chars must be >= 500")
@@ -287,6 +295,31 @@ class KnowledgeIndex:
 
         q_tokens = tokenize_bilingual(query)
         q_unique = list(dict.fromkeys(q_tokens))
+
+        # 0. Optional GCP empirical prior hot-plug + AKR-01 5D facet routing (Level-1 Hard Fallback).
+        priors_payload: dict[str, Any] | None = None
+        prior_status: dict[str, Any] = {
+            "priors_loaded": False,
+            "fallback_mode": "deterministic_baseline",
+            "reason": "disabled_by_caller" if not use_priors else "router_unavailable",
+            "path": None,
+            "payload_sha256": None,
+        }
+        facet_route: dict[str, Any] | None = None
+        if use_priors and load_verified_priors is not None:
+            priors_payload, prior_status = load_verified_priors(
+                priors_path, root=self.root, allow_auto_discover=True
+            )
+        if FacetRouter is not None:
+            try:
+                router = FacetRouter(
+                    priors_path=priors_path if use_priors else None,
+                    root=self.root,
+                    use_priors=use_priors and prior_status.get("priors_loaded", False),
+                )
+                facet_route = router.classify(query)
+            except (OSError, ValueError):
+                facet_route = None
 
         # 1. Resolve mandatory Tier-0 protections + caller-specified mandatory IDs (NEVER pruned).
         auto_mandatory = [
@@ -363,21 +396,66 @@ class KnowledgeIndex:
                     c_map[tok] = min(0.95, 1.0 - math.exp(-0.8 * bm25))
             cov[iid] = c_map
 
+        # Optional AKR-04/05 multilingual semantic facet coverage & sparse synergy from verified priors
+        active_facet_weights: dict[str, float] = {}
+        doc_facet_cov: dict[str, dict[str, float]] = {}
+        synergy_pairs: list[tuple[str, str, float]] = []
+        if priors_payload is not None and facet_route is not None:
+            for dim_items in (facet_route.get("active_facets") or {}).values():
+                for fi in dim_items:
+                    active_facet_weights[fi["id"]] = max(
+                        active_facet_weights.get(fi["id"], 0.0),
+                        2.6 * float(fi.get("prob", 0.4)),
+                    )
+            # If UNDER_SPECIFIED / few active facets, take top-2 scenario facets softly
+            if not active_facet_weights and facet_route.get("routing_status") != "OUT_OF_SCOPE_FALLBACK":
+                for sc in (facet_route.get("top_scenarios") or [])[:1]:
+                    for vals in (sc.get("facets") or {}).values():
+                        for fid in vals:
+                            active_facet_weights[fid] = 1.0
+            raw_cov = priors_payload.get("doc_facet_coverage") or {}
+            if isinstance(raw_cov, dict):
+                doc_facet_cov = raw_cov
+            for sp in priors_payload.get("sparse_synergy_pairs") or []:
+                a, b = sp.get("a"), sp.get("b")
+                bonus = float(sp.get("synergy_bonus", 0.0))
+                if a in self.items and b in self.items and bonus > 0:
+                    synergy_pairs.append((a, b, bonus))
+
         def _coverage_score(id_set: set[str]) -> float:
+            # 1) Deterministic bilingual BM25 probabilistic coverage F_cov^lex(S)
             total = 0.0
             for tok, w in term_weights.items():
                 miss_prob = 1.0
                 for iid in id_set:
                     miss_prob *= (1.0 - cov.get(iid, {}).get(tok, 0.0))
                 total += w * (1.0 - miss_prob)
+            # 2) Optional GCP multilingual facet coverage F_cov^sem(S) (bridges EN queries -> ZH MDs)
+            if active_facet_weights and doc_facet_cov:
+                for fid, wf in active_facet_weights.items():
+                    miss_f = 1.0
+                    for iid in id_set:
+                        p_jf = float(doc_facet_cov.get(iid, {}).get(fid, 0.0))
+                        if p_jf > 0.0:
+                            miss_f *= (1.0 - min(0.95, p_jf))
+                    total += wf * (1.0 - miss_f)
+            # 3) Optional sparse complementary synergy F_syn(S) = sum_{(j,k) in E+} s_{jk} x_j x_k
+            if synergy_pairs:
+                for a, b, bonus in synergy_pairs:
+                    if a in id_set and b in id_set:
+                        total += bonus
             return total
 
         # 5. Greedy marginal-coverage-per-char knapsack with prerequisite closure (AKR-05).
+        # If AKR-01 explicitly flags OUT_OF_SCOPE_FALLBACK, skip domain-card injection (keep Tier-0 lean).
         current_score = _coverage_score(selected_set)
         optional_selected: list[dict[str, Any]] = []
         remaining_budget = max(0, budget_chars - used_chars)
+        skip_optional_due_to_oos = bool(
+            facet_route is not None and facet_route.get("routing_status") == "OUT_OF_SCOPE_FALLBACK"
+        )
 
-        while len(optional_selected) < max_items and remaining_budget > 0:
+        while not skip_optional_due_to_oos and len(optional_selected) < max_items and remaining_budget > 0:
             best_choice: tuple[float, float, int, str, list[str]] | None = None
             for cand in candidates:
                 if cand in selected_set:
@@ -454,6 +532,25 @@ class KnowledgeIndex:
         )
         cold_suggestions = [c for c in cold_suggestions if c["score"] > 0][:3]
 
+        # Surface empirical advisories from verified Stage 1 corpus priors (lightweight, non-blocking)
+        empirical_advisories: list[str] = []
+        if priors_payload is not None:
+            corp = (priors_payload.get("empirical_corpus_priors") or {}).get("akr03_discourse_and_move_priors") or {}
+            has_cjk = bool(CJK_CHAR_RE.search(query))
+            active_ids = set(facet_route.get("active_facet_ids", [])) if facet_route else set()
+            if has_cjk and ({"T_ROUTINE_SYNC", "I_REPORT_STATUS", "I_REVIEW_RETRO"} & active_ids or not active_ids):
+                num_rate = round(float(corp.get("vcsum_zh_numeric_anchor_rate", 0.033)) * 100, 1)
+                dis_rate = round(float(corp.get("vcsum_zh_dissent_retention_rate", 0.004)) * 100, 1)
+                empirical_advisories.append(
+                    f"Stage 1 ZH 实证提醒（VCSum）：中文高压缩汇总易出现无数据建议与共识抹平（公开基线仅 {num_rate}% 保留数字、{dis_rate}% 保留异议），务必显式保留量化锚点与未决分歧。"
+                )
+            if {"D_RISK_AUDIT_COMPLIANCE", "I_DISCLOSE_AUDIT", "I_APPROVE_DECIDE"} & active_ids:
+                gao_dis = round(float(corp.get("gao_agency_dissent_disclosure_rate", 0.237)) * 100, 1)
+                gao_lim = round(float(corp.get("gao_data_limitation_disclosure_rate", 0.194)) * 100, 1)
+                empirical_advisories.append(
+                    f"Stage 1 审计/审批实证提醒（GovReport-QS GAO）：规范评审中 {gao_dis}% 披露异议、{gao_lim}% 披露数据口径局限，建议执行正反双极性核查（Coverage^-）。"
+                )
+
         return {
             "schema_version": SCHEMA_VERSION,
             "mode": "pack",
@@ -462,6 +559,20 @@ class KnowledgeIndex:
             "architecture_red_line": "mandatory_tier0_and_user_facts_never_pruned",
             "user_facts_reserved_chars": user_facts_chars,
             "budget_chars": budget_chars,
+            "prior_status": prior_status,
+            "facet_routing": (
+                {
+                    "scope": facet_route["scope"],
+                    "routing_status": facet_route["routing_status"],
+                    "recommended_action": facet_route["recommended_action"],
+                    "active_facet_ids": facet_route["active_facet_ids"],
+                    "missing_facets": facet_route["missing_facets"],
+                    "selected_scenario_ids": [s["id"] for s in facet_route["selected_scenarios"]],
+                }
+                if facet_route is not None
+                else None
+            ),
+            "empirical_advisories": empirical_advisories,
             "mandatory_ids": mand_closed,
             "expanded_ids": exp_closed,
             "selected_optional": optional_selected,
@@ -507,6 +618,8 @@ def main(argv: list[str] | None = None) -> int:
     pk.add_argument("--include-theory", action="store_true", help="Allow Tier-2 deep theory into automatic selection")
     pk.add_argument("--metadata-only", action="store_true", help="Return selection metadata without full document text")
     pk.add_argument("--user-facts-chars", type=int, default=0, help="Declare user business-fact chars (tracked, never pruned)")
+    pk.add_argument("--priors", type=Path, default=None, help="Optional verified GCP empirical priors JSON path")
+    pk.add_argument("--no-priors", action="store_true", help="Disable empirical priors (force pure deterministic BM25 fallback)")
 
     args = p.parse_args(argv)
     try:
@@ -523,6 +636,8 @@ def main(argv: list[str] | None = None) -> int:
                 include_theory=args.include_theory,
                 include_bodies=not args.metadata_only,
                 user_facts_chars=args.user_facts_chars,
+                priors_path=args.priors,
+                use_priors=not args.no_priors,
             )
         else:
             raise ValueError(args.cmd)

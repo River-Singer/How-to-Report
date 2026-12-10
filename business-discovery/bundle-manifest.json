@@ -90,6 +90,8 @@
     "knowledge/business-discovery/workflow.md": "7755b03af4ae7eae18563f05e1942e3cbd150798b982096e3f028ea3819632a3",
     "references/business-discovery-graph.md": "9caac7d3f5541965d28534fdf95bc2808a4abb7b5adfc5abc4977f61f1c99a4a",
     "references/business-discovery-state.md": "722c20456c2c3da805fae1ad26e3a29a4b2c1eb4f5daecff9cf93b0f8d524071",
+    "references/facet-registry.json": "8d39cd15212f77a9f3e66aa6899e14cb5cdf089c8fafa1a330aa4cb3cdc84631",
+    "references/priors/stage1_empirical_priors.v1.json": "4888b64c373436f9a2a741639ac930fe3b340f31a2663ac030fbd0b172de6460",
     "references/report-standard.md": "3f3cf5d9aee0ada9d3b7edbf9059487d5c3fa6c214c02318caa1234e4d27480b",
     "scripts/bd_htr_handoff.py": "228d20162ed31b41652193447d74d40aeacd21ce4c5745402a49167db05603fd",
     "scripts/discovery_context.py": "d6d24a568f368ed4bf5033634663d012cf82633aea899186eb86e19e18241bf8",
@@ -99,7 +101,8 @@
     "scripts/discovery_review.py": "7ee7e1fd63e944f1df4de551f087bde4adb47f8208527bb5165e7c02c40636c1",
     "scripts/discovery_state.py": "02991683c94957e2cfc9f5fc810aa9a994a9692dd321d4ccc2b5cef7e41386b0",
     "scripts/dmm_shadow.py": "8bbe63a077ac0aad34042df1f06a5301e022b100e6d7f3cfc2356e8218f02bfb",
-    "scripts/knowledge_pack.py": "c6310ae3ee2aef403f5209cf8a6bc0f0bc892911a3dabc360e278dde9e0e4e52",
+    "scripts/facet_router.py": "dd1fe2e29239017ae622b11aceb1fb8640918ebdf016d1779c8748e24e587913",
+    "scripts/knowledge_pack.py": "bb89b985bc1686e99010e2b7a34018b09e32525009b17ae14fba53c893ea7b79",
     "scripts/run_store.py": "2322e772378619564456690f6b3d06da11e55b0f1fd6e2cc68ad71527146455f",
     "scripts/validate_run.py": "76026ec39f894c3c2d32c1907e2223f70f9fac08ebc22dfdc6b0bba4b8b69ba5",
     "scripts/write_boundary.py": "b3a900dd463e1463a39e4a6069514196b179d52991979f7afa5029916fbe8224"

@@ -19,7 +19,7 @@ CORE_OBJECTIVES = (
     ("A1_goal", "汇报目标与详略：正文主片是否直击本场核心决策/沟通问题、未偷换窄题，且非主线说明文/背景定义/细项明细已下沉至末尾 Backup 备查组"),
     ("A2_audience", "听众适配：是否以在场汇报人视角面向约定听众，匹配其权责、背景与阅读/口播方式"),
     ("A3_narrative_voice", "叙事与文体：书面议论体（论点-论据-论证-下一步）、隐性第一人称无“我/您”、无对话腔与口头俗语、无套话与政论腔、单页文字精简"),
-    ("A4_argument_facts", "论证与事实口径：主张有依据、数字/分母/单位/归属/未知边界 100% 忠实于原资料"),
+    ("A4_argument_facts", "论证与事实口径：主张有依据、数字/分母/单位/归属/未知边界 100% 忠实于原资料，建议页须覆盖关键反证/风险义务（Coverage^-）且不得静默抹除利益相关方异议与数据口径局限"),
     ("A5_visual_craft", "视觉与版式实查：真看每页渲染 PNG，核去文本墙与主图示直观表达、载体保真表单与视觉转译边界得当、卡内无大面积单侧死空（intra_card_horizontal_void）、胶囊/徽标底边与下方正文净距充足（无 pill_text_vertical_crowding 贴边）、全域二维泳道与对比矩阵正交分类纯度（禁复合假维度行/管道符拼格/以横评矩阵硬装条件分流）、决策/资源请示页采用重要性分级视觉结构（禁平权表格）、黑灰白主色+点缀色克制（禁正文误用强调蓝）、页脚贴底无半屏悬空、主次焦点明确（双拓扑不均分、非重点退居灰阶）、无遮挡/溢出/截断"),
 )
 A8_ID = "A8_cognitive_translation"
@@ -175,6 +175,68 @@ def _diag_crushed_pages(diag_pages: list[dict], author_pages: dict[str, dict]) -
     return crushed
 
 
+_ZH_PRESCRIPTIVE_RE = re.compile(r"建议|推进|优化|加强|落实|完善|提升|加快|强化|推动|确保")
+_NUM_ANCHOR_RE = re.compile(r"\d")
+_LIGHTWEIGHT_GARBLE_RE = re.compile(r"\ufffd|\?{3,}|(那个|呃|嗯)\1{1,}")
+
+
+def _extract_visible_strings(node, out: list[str]) -> None:
+    if isinstance(node, str):
+        s = node.strip()
+        if s:
+            out.append(s)
+    elif isinstance(node, list):
+        for item in node:
+            _extract_visible_strings(item, out)
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            if k in {"id", "block", "type", "kind", "intent", "job", "notes", "svg", "svg_path", "source_ref", "style", "tone", "variant"}:
+                continue
+            _extract_visible_strings(v, out)
+
+
+def _compute_empirical_quality_checks(author: dict) -> dict:
+    """Deterministic non-blocking Stage 1 empirical audit checks (zero forbidden verdict keys).
+
+    Covers:
+    - ZH consensus-smoothing / no-data-advice check (VCSum empirical bias);
+    - Lightweight 1-line source garble / ASR sanity advisory (zero heavy ASR pipeline);
+    - Explicit auditor prompts for disconfirming coverage (Coverage^-) and dissent/data limitations (GAO).
+    """
+    non_content = {"cover", "toc", "chapter", "section", "ending", "closing", "divider", "demo"}
+    zh_no_data_advice_pages: list[str] = []
+    garble_advisory_pages: list[str] = []
+    for page in (author.get("pages") or []):
+        if not isinstance(page, dict):
+            continue
+        pid = str(page.get("id") or "")
+        intent = str(page.get("intent") or "").strip().lower()
+        if not pid or intent in non_content:
+            continue
+        chunks: list[str] = []
+        _extract_visible_strings(page, chunks)
+        joined = " ".join(chunks)
+        if not joined:
+            continue
+        cjk_count = len(re.findall(r"[\u4e00-\u9fff]", joined))
+        if cjk_count >= 25 and len(_ZH_PRESCRIPTIVE_RE.findall(joined)) >= 2 and not _NUM_ANCHOR_RE.search(joined):
+            zh_no_data_advice_pages.append(pid)
+        if _LIGHTWEIGHT_GARBLE_RE.search(joined):
+            garble_advisory_pages.append(pid)
+
+    checks = {
+        "disconfirming_coverage_focus": "核查推荐/决策页是否披露关键反证、风险敞口或被否决替代方案的代价（Coverage^- > 0），防止确认偏误",
+        "dissent_and_limitation_focus": "核查是否保留了原资料中的部门/专家异议与统计口径/数据局限，严禁为行文顺滑静默抹平分歧",
+        "zh_no_data_advice_pages": zh_no_data_advice_pages,
+        "lightweight_source_garble_pages": garble_advisory_pages,
+    }
+    if garble_advisory_pages:
+        checks["lightweight_source_garble_note"] = (
+            "检测到疑似原文乱码或口语重复转写痕迹（非 HTR 清洗范围），请人工核对原始输入文本准确性。"
+        )
+    return checks
+
+
 def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_review=None) -> dict:
     """Build an author-unfilled lightweight 2-file Audit checklist from a built project directory."""
     root = Path(build_dir).resolve()
@@ -262,6 +324,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         "objectives": objectives,
         "a8_triggered_pages": a8_pages,
         "writing_standard": "references/report-standard.md",
+        "empirical_quality_checks": _compute_empirical_quality_checks(author),
         "author_policy": "generator emits scope and bindings only; independent clean-context auditor writes audit-results.json after blind first-read and PNG visual review",
     }
     if copy_review:
