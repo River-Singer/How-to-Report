@@ -221,7 +221,7 @@ def compile_editorial_split(bid, spec, tokens):
         if badge and not metric:
             card_children.append(_text_leaf(
                 f"{bid}--it{idx}-badge", str(badge), role="caption",
-                style={"color": acc_hex if is_emph else "muted", "font_size": 11.5, "weight": 700},
+                style={"color": acc_hex if is_emph else "muted", "font_size": 12.0, "weight": 700},
             ))
         if metric:
             title_leaf = _text_leaf(
@@ -236,7 +236,7 @@ def compile_editorial_split(bid, spec, tokens):
             if badge:
                 card_children.append(_text_leaf(
                     f"{bid}--it{idx}-badge", str(badge), role="caption",
-                    style={"color": "muted", "font_size": 11.5, "weight": 600},
+                    style={"color": "muted", "font_size": 12.0, "weight": 600},
                 ))
         else:
             card_children.append(_text_leaf(
@@ -312,7 +312,7 @@ def compile_editorial_split(bid, spec, tokens):
         if spec.get("art_caption"):
             art_children.append(_text_leaf(
                 f"{bid}--art-caption", str(spec["art_caption"]), role="caption",
-                style={"color": "muted", "font_size": 11.5, "align": "center"},
+                style={"color": "muted", "font_size": 12.0, "align": "center"},
             ))
         art_node = _col(f"{bid}--art-wrap", art_children, gap=8, justify="center")
     else:
@@ -487,7 +487,7 @@ def compile_annotated_illustration(bid, spec, tokens):
             if item["detail"]:
                 inner.append(_text_leaf(
                     f"{col_id}-c{pos}-dtl", item["detail"], role="body",
-                    style={"color": "muted", "font_size": 11.2 if compact_card else 12.2, "line_height": 1.3},
+                    style={"color": "muted", "font_size": 12.0 if compact_card else 12.5, "line_height": 1.3},
                 ))
             surf: dict = {
                 "fill": fill_hex,
@@ -706,7 +706,7 @@ def compile_hero_backdrop(bid, spec, tokens):
             if m.get("label"):
                 m_inner.append(_text_leaf(
                     f"{bid}--m{idx}-lbl", str(m["label"]), role="caption",
-                    style={"color": fg_sub, "font_size": 11.5},
+                    style={"color": fg_sub, "font_size": 12.0},
                 ))
             m_nodes.append(_col(f"{bid}--m{idx}", m_inner, gap=2))
         card_children.append(_grid(f"{bid}--metrics", m_nodes, [1] * len(m_nodes), column_gap=14, row_gap=0))
@@ -863,7 +863,7 @@ def compile_spot_card_grid(bid, spec, tokens):
                 meta_parts.append({"text": str(card["metric"]), "color": acc_hex, "weight": 700})
             txt_children.append(_text_leaf(
                 f"{bid}--c{idx}-meta", meta_parts, role="caption",
-                style={"font_size": 11.5},
+                style={"font_size": 12.0},
             ))
         txt_children.append(_text_leaf(
             f"{bid}--c{idx}-title", str(card["title"]), role="heading",
@@ -872,7 +872,7 @@ def compile_spot_card_grid(bid, spec, tokens):
         if card.get("detail"):
             txt_children.append(_text_leaf(
                 f"{bid}--c{idx}-detail", str(card["detail"]), role="body",
-                style={"color": "text", "font_size": 12.5 if cols <= 3 else 11.8, "line_height": 1.34},
+                style={"color": "text", "font_size": 12.5 if cols <= 3 else 12.0, "line_height": 1.34},
             ))
 
         art_well_fill = _tint(acc_hex, 0.94) if is_emph else "#F8FAFC"
