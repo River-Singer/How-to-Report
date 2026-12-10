@@ -126,9 +126,12 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                                           literal_list_markers=geometry_policy == "computed").render()
                 result["canvas_svgs"] = [copy.deepcopy(m["canvas_svg"]) for m in mapping if "canvas_svg" in m]
             validate_profile_text_floor(data, page, svg, geometry_policy)
-            from presentation_content_diagnostics import extract_page_visual_field
+            from presentation_content_diagnostics import compute_attention_contract, extract_page_visual_field
             result["visual_field"] = extract_page_visual_field(
                 page, expanded, canvas, layout_report=result.get("layout")
+            )
+            result["attention_contract"] = compute_attention_contract(
+                page, expanded, None, None, canvas, layout_report=result.get("layout")
             )
             timings[stage] = (perf_counter()-stage_started)*1000
             if page_observer is not None:

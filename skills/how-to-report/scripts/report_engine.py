@@ -362,6 +362,7 @@ def parser():
     route.add_argument("--has-theme-pack", action="store_true", help="Flag indicating a corporate Theme Pack is bound for skin harmony")
     route.add_argument("--theme-dark-canvas", action="store_true", help="Flag indicating dark content canvas to block low-contrast skins")
     route.add_argument("--deck-skin-lock", default="", help="Deck-level skin lock JSON or skin name to enforce cross-slide skin coherence")
+    route.add_argument("--delivery-mode", choices=("live_oral", "async_read", "hybrid"), default="hybrid", help="Presentation delivery modality for Item 2 Modality Allocation")
     route.add_argument("--emit-gate-signals", type=Path, default=None, help="Optional output path to emit htr.gate-signals.v1 JSON for BD handoff triage")
     route.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     draft = commands.add_parser("draft", help="[Primary] Scaffold a page.blocks author draft, compile storyline.json -> author.json, bind a BD Run, or extract a corporate Theme Pack")
@@ -1201,6 +1202,14 @@ def execute(args):
             has_theme_pack=bool(getattr(args, "has_theme_pack", False)),
             theme_dark_canvas=bool(getattr(args, "theme_dark_canvas", False)),
             deck_skin_lock=_parse_opt_json(getattr(args, "deck_skin_lock", ""), allow_plain_str=True),
+        )
+        from presentation_modality import allocate_modality
+        from presentation_vrc import classify_visual_task
+        routed["vrc_plan"] = classify_visual_task(args.intent, data_shape=args.data_shape)
+        routed["modality_profile"] = allocate_modality(
+            {"intent": args.intent, "blocks": []},
+            delivery_mode=getattr(args, "delivery_mode", "hybrid"),
+            audience_context=aud_ctx_parsed,
         )
         emit_signals_path = getattr(args, "emit_gate_signals", None)
         if emit_signals_path is not None:

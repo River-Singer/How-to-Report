@@ -6,8 +6,10 @@ change geometry, infer business evidence, or certify the quality of a page.
 from __future__ import annotations
 
 from collections import Counter
+import hashlib
 import json
 import math
+from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
@@ -998,6 +1000,9 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
     result["occupancy"] = occupancy
     result["visual_complexity_profile"] = _complexity_profile(page, scene, svg_root, layout_report, result["observations"], occupancy, canvas)
     result["visual_field"] = extract_page_visual_field(page, scene, canvas, layout_report=layout_report)
+    result["attention_contract"] = compute_attention_contract(
+        page, scene, result["observations"], occupancy, canvas, layout_report=layout_report,
+    )
     # Surface any cropped annotated_illustration callout anchors recorded during editorial block lowering
     cropped_anchor_issues: list[dict] = []
     for node in ((layout_report or {}).get("nodes") or []):
@@ -1098,3 +1103,183 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
              "Ensure every RACI activity row assigns exactly one Accountable owner (A or A/R); split shared activities or clarify final sign-off.")
     result.update(status="review_required" if result["warnings"] else "observed", review_required=bool(result["warnings"]))
     return result
+
+
+ITEM2_PRIORS_SCHEMA = "htr.item2-visual-calibration-priors.v1"
+
+
+def load_verified_item2_priors(priors_path: Path | None = None) -> tuple[dict | None, dict]:
+    """Load and SHA-256 verify Item 2 SlideAudit/Slides-Align priors with Level-1 hard fallback."""
+    candidates: list[Path] = []
+    if priors_path is not None:
+        candidates.append(Path(priors_path))
+    else:
+        here = Path(__file__).resolve()
+        candidates.extend([
+            here.parent.parent / "assets" / "design-system" / "item2_visual_calibration_priors.v1.json",
+            here.parents[2] / "how-to-report" / "assets" / "design-system" / "item2_visual_calibration_priors.v1.json",
+        ])
+    chosen = next((c for c in candidates if c.is_file()), None)
+    if chosen is None:
+        return None, {"priors_loaded": False, "mode": "level1_hard_fallback", "reason": "prior_file_not_found"}
+    try:
+        doc = json.loads(chosen.read_text(encoding="utf-8-sig"))
+    except Exception as exc:
+        return None, {"priors_loaded": False, "mode": "level1_hard_fallback", "reason": f"json_error:{exc}"}
+    if not isinstance(doc, dict) or doc.get("schema_version") != ITEM2_PRIORS_SCHEMA or not isinstance(doc.get("payload"), dict):
+        return None, {"priors_loaded": False, "mode": "level1_hard_fallback", "reason": "invalid_schema"}
+    expected_sha = str(doc.get("payload_sha256") or "")
+    canonical = json.dumps(doc["payload"], ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    actual_sha = hashlib.sha256(canonical).hexdigest()
+    if actual_sha != expected_sha:
+        return None, {"priors_loaded": False, "mode": "level1_hard_fallback", "reason": "payload_sha256_mismatch_tampered"}
+    return doc["payload"], {"priors_loaded": True, "mode": "verified_signed_priors", "path": str(chosen), "payload_sha256": actual_sha}
+
+
+def compute_attention_contract(
+    page: dict,
+    scene: dict | None,
+    observations: dict | None,
+    occupancy: dict | None,
+    canvas: tuple[float, float],
+    *,
+    layout_report: dict | None = None,
+    delivery_mode: str = "hybrid",
+    priors_path: Path | None = None,
+) -> dict:
+    """Compute advisory Attention Contract, SlideAudit-calibrated clutter index, segmentation & cross-modal fidelity."""
+    from presentation_modality import allocate_modality
+    from presentation_segmentation import plan_cognitive_segmentation
+    from presentation_vrc import audit_cross_modal_fidelity
+
+    payload, p_status = load_verified_item2_priors(priors_path=priors_path)
+    thresholds = (payload or {}).get("attention_contract_thresholds") or {}
+    focal_min = float(thresholds.get("focal_dominance_min_advisory", 1.75))
+    clutter_med = float(thresholds.get("clutter_index_medium_advisory", 0.45))
+    clutter_high = float(thresholds.get("clutter_index_high_advisory", 0.65))
+    max_elems = int(thresholds.get("max_elements_clean_advisory", 12))
+    entity_ceil = int(thresholds.get("cognitive_chunk_entity_ceiling", 7))
+    edge_ceil = int(thresholds.get("cognitive_chunk_edge_ceiling", 9))
+
+    w_c, h_c = float(canvas[0] or 1280.0), float(canvas[1] or 720.0)
+    c_area = max(1.0, w_c * h_c)
+
+    # Extract element areas from layout_report nodes or occupancy regions
+    areas: list[float] = []
+    if isinstance(layout_report, dict):
+        for nd in layout_report.get("nodes") or []:
+            if not isinstance(nd, dict):
+                continue
+            fr = nd.get("frame")
+            if isinstance(fr, list) and len(fr) == 4:
+                fw, fh = float(fr[2]), float(fr[3])
+                if fw > 0 and fh > 0 and not (fw >= 0.94 * w_c and fh >= 0.94 * h_c):
+                    areas.append(min(1.0, (fw * fh) / c_area))
+    if not areas and isinstance(occupancy, dict):
+        for ar in occupancy.get("allocation_regions") or []:
+            rect = ar.get("rectangle") if isinstance(ar, dict) else None
+            if isinstance(rect, list) and len(rect) == 4:
+                fw, fh = float(rect[2]), float(rect[3])
+                if fw > 0 and fh > 0 and not (fw >= 0.94 * w_c and fh >= 0.94 * h_c):
+                    areas.append(min(1.0, (fw * fh) / c_area))
+    if not areas and isinstance(observations, dict):
+        for tr in observations.get("text_regions") or []:
+            rect = tr.get("rectangle") if isinstance(tr, dict) else None
+            if isinstance(rect, list) and len(rect) == 4:
+                fw, fh = float(rect[2]), float(rect[3])
+                if fw > 0 and fh > 0:
+                    areas.append(min(1.0, (fw * fh) / c_area))
+
+    if len(areas) >= 2:
+        sa = sorted(areas)
+        med_a = sa[len(sa) // 2]
+        focal_dom = round(min(25.0, max(sa) / max(0.005, med_a)), 3)
+    elif len(areas) == 1:
+        focal_dom = 2.0
+    else:
+        focal_dom = 1.0
+
+    # Compute clutter_index in [0, 1] using verified SlideAudit logistic weights when loaded, else Level-1 hard formula
+    elem_n = len(areas) or len(page.get("blocks") or [])
+    seg = plan_cognitive_segmentation(page, entity_ceiling=entity_ceil, edge_ceiling=edge_ceil)
+    cjk_n = int(seg["metrics"]["visible_cjk_chars"])
+    occ_frac = None
+    if isinstance(occupancy, dict) and occupancy.get("estimated_content_fraction") is not None:
+        occ_frac = float(occupancy["estimated_content_fraction"])
+    elif areas:
+        occ_frac = min(1.0, sum(areas))
+    else:
+        occ_frac = 0.40
+    ws_frac = max(0.0, min(1.0, 1.0 - occ_frac))
+
+    clutter_score_source = "level1_hard_formula"
+    clutter_index = min(
+        1.0,
+        max(
+            0.0,
+            0.35 * min(1.0, elem_n / max(1.0, float(max_elems)))
+            + 0.35 * min(1.0, cjk_n / 220.0)
+            + 0.30 * max(0.0, 1.0 - ws_frac / 0.45),
+        ),
+    )
+    sa_cal = (payload or {}).get("slideaudit_visual_calibration") if isinstance(payload, dict) else None
+    if isinstance(sa_cal, dict) and isinstance(sa_cal.get("defect_models"), dict) and "cluttered_layout" in sa_cal["defect_models"]:
+        try:
+            cm = sa_cal["defect_models"]["cluttered_layout"]
+            f_order = sa_cal["feature_order"]
+            mu = sa_cal["scaler_mean"]
+            sd = sa_cal["scaler_std"]
+            w_map = cm["weights"]
+            bias = float(cm["bias"])
+            tb_n = int((observations or {}).get("text_block_count") or max(1, len(page.get("blocks") or [])))
+            vb_n = max(0, len((observations or {}).get("data_visualizations") or []) + len((observations or {}).get("topologies") or []) + len((observations or {}).get("images") or []))
+            raw_feats = {
+                "log_element_count": math.log1p(max(0, elem_n)),
+                "text_box_ratio": tb_n / max(1.0, float(tb_n + vb_n)),
+                "visual_box_count": math.log1p(vb_n),
+                "log_total_chars": math.log1p(max(0, cjk_n)),
+                "union_occupied_ratio": occ_frac,
+                "whitespace_ratio": ws_frac,
+                "focal_dominance_ratio": math.log1p(max(0.0, focal_dom)),
+                "overlap_pair_ratio": 0.0,
+                "alignment_edge_count": math.log1p(max(4, elem_n * 2)),
+            }
+            z = bias
+            for idx, fn in enumerate(f_order):
+                val = (float(raw_feats.get(fn, 0.0)) - float(mu[idx])) / max(1e-6, float(sd[idx]))
+                z += val * float(w_map.get(fn, 0.0))
+            z = max(-25.0, min(25.0, z))
+            clutter_index = 1.0 / (1.0 + math.exp(-z))
+            clutter_score_source = "slideaudit_calibrated_logistic_v1"
+        except Exception:
+            clutter_score_source = "level1_hard_formula_fallback"
+
+    clutter_index = round(float(clutter_index), 4)
+    if clutter_index >= clutter_high:
+        clutter_risk = "high"
+    elif clutter_index >= clutter_med:
+        clutter_risk = "medium"
+    else:
+        clutter_risk = "low"
+
+    cross_modal = audit_cross_modal_fidelity(page)
+    modality = allocate_modality(page, delivery_mode=delivery_mode)
+    intent_low = str(page.get("intent") or "").strip().lower()
+    focal_ok = True if intent_low in LOW_CONTENT_EXEMPT else (focal_dom >= focal_min)
+
+    return {
+        "advisory_only": True,
+        "hard_gate": False,
+        "item2_priors_status": p_status,
+        "clutter_score_source": clutter_score_source,
+        "focal_dominance_ratio": focal_dom,
+        "focal_dominance_min_advisory": focal_min,
+        "focal_hierarchy_ok": focal_ok,
+        "clutter_index": clutter_index,
+        "clutter_risk_level": clutter_risk,
+        "split_attention_risk": seg["split_attention_risk"],
+        "progressive_disclosure_recommended": seg["progressive_disclosure"]["recommended"],
+        "cognitive_segmentation": seg,
+        "cross_modal_fidelity": cross_modal,
+        "modality_allocation": modality,
+    }

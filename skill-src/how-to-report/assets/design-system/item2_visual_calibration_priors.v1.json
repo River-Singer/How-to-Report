@@ -1,0 +1,229 @@
+{
+  "schema_version": "htr.item2-visual-calibration-priors.v1",
+  "generated_at_utc": "2026-12-10T17:38:52Z",
+  "payload_sha256": "b67d54f2d996d0c23d48287b89bcf15e3ee781224e67fd24d35d1dc0b978195b",
+  "payload": {
+    "source_provenance": {
+      "gcp_project": "how-to-report-ml-2026",
+      "gcs_prefix": "gs://htr-ml-research-how-to-report-ml-2026/datasets/public/item2/",
+      "public_open_license_only": true,
+      "corporate_data_included": false,
+      "datasets": [
+        {
+          "name": "SlideAudit",
+          "license": "CC-BY-4.0",
+          "n_slides": 2400,
+          "n_deck_clusters": 593,
+          "split_unit": "deck_text_cluster_id",
+          "train_test_group_overlap": 0
+        },
+        {
+          "name": "Slides-Align1.5k",
+          "repo": "Yqy6/Slides-Align",
+          "license": "MIT",
+          "n_deck_evaluations": 1326,
+          "n_pairwise_comparisons": 4221,
+          "n_topic_groups": 187,
+          "split_unit": "scenario_topic_group_id",
+          "train_test_group_overlap": 0
+        }
+      ]
+    },
+    "slideaudit_visual_calibration": {
+      "model_id": "item2_slideaudit_geometry_v1",
+      "split_unit": "deck_text_cluster_id",
+      "deck_group_overlap_train_test": 0,
+      "n_train_slides": 1920,
+      "n_heldout_test_slides": 480,
+      "feature_order": [
+        "log_element_count",
+        "text_box_ratio",
+        "visual_box_count",
+        "log_total_chars",
+        "union_occupied_ratio",
+        "whitespace_ratio",
+        "focal_dominance_ratio",
+        "overlap_pair_ratio",
+        "alignment_edge_count"
+      ],
+      "scaler_mean": [
+        1.5839,
+        0.785095,
+        0.567952,
+        5.6302,
+        0.657917,
+        0.342083,
+        1.403033,
+        0.162131,
+        2.404227
+      ],
+      "scaler_std": [
+        0.542926,
+        0.180591,
+        0.512132,
+        0.857737,
+        0.165717,
+        0.165717,
+        0.689045,
+        0.258165,
+        0.399547
+      ],
+      "defect_models": {
+        "cluttered_layout": {
+          "heldout_eval": {
+            "accuracy": 0.85,
+            "roc_auc": 0.7213,
+            "brier_score": 0.10644,
+            "log_loss": 0.35941,
+            "positive_rate": 0.1333
+          },
+          "weights": {
+            "log_element_count": 0.4548,
+            "text_box_ratio": 0.3542,
+            "visual_box_count": 0.3646,
+            "log_total_chars": 0.0664,
+            "union_occupied_ratio": -0.0078,
+            "whitespace_ratio": 0.0078,
+            "focal_dominance_ratio": -0.1784,
+            "overlap_pair_ratio": 0.2704,
+            "alignment_edge_count": 0.3783
+          },
+          "bias": -2.3977
+        },
+        "poor_visual_hierarchy": {
+          "heldout_eval": {
+            "accuracy": 0.8083,
+            "roc_auc": 0.5522,
+            "brier_score": 0.15353,
+            "log_loss": 0.48852,
+            "positive_rate": 0.1875
+          },
+          "weights": {
+            "log_element_count": 0.1518,
+            "text_box_ratio": 0.5444,
+            "visual_box_count": 0.2101,
+            "log_total_chars": -0.1543,
+            "union_occupied_ratio": 0.0374,
+            "whitespace_ratio": -0.0374,
+            "focal_dominance_ratio": -0.0746,
+            "overlap_pair_ratio": 0.1061,
+            "alignment_edge_count": 0.2363
+          },
+          "bias": -1.6806
+        },
+        "excessive_text": {
+          "heldout_eval": {
+            "accuracy": 0.8938,
+            "roc_auc": 0.8244,
+            "brier_score": 0.08024,
+            "log_loss": 0.28639,
+            "positive_rate": 0.1146
+          },
+          "weights": {
+            "log_element_count": -0.0777,
+            "text_box_ratio": 0.2734,
+            "visual_box_count": -0.0756,
+            "log_total_chars": 1.5669,
+            "union_occupied_ratio": 0.1364,
+            "whitespace_ratio": -0.1364,
+            "focal_dominance_ratio": 0.0162,
+            "overlap_pair_ratio": 0.0303,
+            "alignment_edge_count": -0.0469
+          },
+          "bias": -3.4218
+        },
+        "overlap_or_overflow": {
+          "heldout_eval": {
+            "accuracy": 0.7625,
+            "roc_auc": 0.6366,
+            "brier_score": 0.17711,
+            "log_loss": 0.53937,
+            "positive_rate": 0.25
+          },
+          "weights": {
+            "log_element_count": -0.523,
+            "text_box_ratio": 0.2229,
+            "visual_box_count": 0.4736,
+            "log_total_chars": 0.3493,
+            "union_occupied_ratio": -0.1793,
+            "whitespace_ratio": 0.1793,
+            "focal_dominance_ratio": -0.0133,
+            "overlap_pair_ratio": 0.5478,
+            "alignment_edge_count": 0.5061
+          },
+          "bias": -1.278
+        }
+      },
+      "top_defect_counts": {
+        "Improper Font Sizing": 374,
+        "Occluded Content": 372,
+        "Unbalanced Space Distribution": 320,
+        "Cluttered Layout": 278,
+        "Content Overflow/Cut-off": 273,
+        "Poor Visual Hierarchy": 265,
+        "Content Alignment Issues": 226,
+        "Poor Text Hierarchy": 209,
+        "Excessive Text Volume": 189,
+        "Improper Text Styling": 149,
+        "Excessive or Inconsistent Color Usage": 133,
+        "Insufficient Color Contrast for Readability": 113
+      },
+      "train_split_quantiles": {
+        "clean_slides_n": 1147,
+        "cluttered_slides_n": 214,
+        "poor_hierarchy_slides_n": 326,
+        "clean_element_count_p75": 3.0,
+        "cluttered_element_count_p50": 7.0,
+        "clean_whitespace_p25": 0.223,
+        "clean_whitespace_p75": 0.3846,
+        "clean_focal_dominance_p25": 1.568,
+        "clean_overlap_pair_ratio_p75": 0.1333
+      }
+    },
+    "slides_align_scenario_calibration": {
+      "model_id": "item2_slides_align_bt_v1",
+      "split_unit": "scenario_topic_group_id",
+      "topic_group_overlap_train_test": 0,
+      "n_train_pairs": 3321,
+      "n_heldout_test_pairs": 900,
+      "heldout_pairwise_eval": {
+        "accuracy": 0.78,
+        "roc_auc": 0.868,
+        "brier_score": 0.14157,
+        "log_loss": 0.43115,
+        "positive_rate": 0.4556
+      },
+      "scenario_topic_counts": {
+        "brand_promote": 15,
+        "business_plan": 8,
+        "course_preparation": 15,
+        "personal_statement": 20,
+        "product_launch": 23,
+        "topic_introduction": 93,
+        "work_report": 13
+      },
+      "generator_bt_strengths": {
+        "Skywork-Banana": 2.1063,
+        "NotebookLM": 2.0406,
+        "Kimi-Banana": 1.4683,
+        "Zhipu": -0.5363,
+        "Quake": -0.5801,
+        "Skywork": -0.8936,
+        "Kimi-Smart": -1.1409,
+        "Kimi-Standard": -1.2153,
+        "Gamma": -1.249
+      }
+    },
+    "attention_contract_thresholds": {
+      "focal_dominance_min_advisory": 1.57,
+      "clutter_index_medium_advisory": 0.45,
+      "clutter_index_high_advisory": 0.65,
+      "max_elements_clean_advisory": 8,
+      "whitespace_min_advisory": 0.223,
+      "whitespace_max_advisory": 0.55,
+      "overlap_pair_ratio_advisory": 0.1,
+      "cognitive_chunk_entity_ceiling": 7,
+      "cognitive_chunk_edge_ceiling": 9
+    }
+  }
+}
