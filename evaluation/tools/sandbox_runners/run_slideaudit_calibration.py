@@ -112,12 +112,25 @@ def run_calibration(annotations_dir: Path, *, export_id: str = "slideaudit-calib
 
     cov_rate = round(sum(covered_by_htr.values()) / max(1, positive_defects), 4)
     # Compute honest deck-grouped split stats (no hardcoded True!)
+    deck_ids_ordered: list[str] = []
+    for fpath in files:
+        deck_id = fpath.stem.rsplit("_slide", 1)[0] if "_slide" in fpath.stem else fpath.stem
+        deck_ids_ordered.append(deck_id)
+    uniq_decks = sorted(set(deck_ids_ordered))
     deck_train: set[str] = set()
     deck_val: set[str] = set()
-    for fpath in files:
-        deck_id = fpath.stem.rsplit("_slide", 1)[0] if "_slide" in fpath.stem else fpath.parent.name
-        bkt = int(hashlib.sha256(deck_id.encode("utf-8")).hexdigest()[:8], 16) % 5
-        (deck_val if (bkt == 0 and len(files) >= 5) else deck_train).add(deck_id)
+    if len(uniq_decks) >= 2:
+        for d_id in uniq_decks:
+            bkt = int(hashlib.sha256(d_id.encode("utf-8")).hexdigest()[:8], 16) % 5
+            (deck_val if bkt == 0 else deck_train).add(d_id)
+        if not deck_val:
+            deck_val.add(uniq_decks[-1])
+            deck_train.discard(uniq_decks[-1])
+        if not deck_train:
+            deck_train.add(uniq_decks[0])
+            deck_val.discard(uniq_decks[0])
+    else:
+        deck_train.update(uniq_decks)
     deck_overlap = len(deck_train & deck_val)
     payload = {
         "training_scope": "advisory_threshold_calibration",

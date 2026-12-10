@@ -914,7 +914,7 @@ def run_m09_controlled_cec_stress(n_trajectories: int = 50, seed: int = 42) -> d
         # --- Uncontrolled Greedy Loop (unified termination schema, K_max = 10) ---
         gd, gr, gv = d0, r0, v0
         g_facts = dict(locked_facts)
-        g_seen: set[str] = {hashlib.sha1(f"{gd:.2f}|{gr:.2f}|{gv:.2f}".encode()).hexdigest()[:10]}
+        g_seen: set[str] = {hashlib.sha1(f"{gd:.2f}|{gr:.2f}".encode()).hexdigest()[:10]}
         g_term = "BUDGET_EXHAUSTED"
         for _step in range(10):
             if _potential(gd, gr, gv) <= 0.08:
@@ -923,11 +923,11 @@ def run_m09_controlled_cec_stress(n_trajectories: int = 50, seed: int = 42) -> d
             if gd >= gr:
                 if gd > 0.65:
                     g_facts["mandatory_risk"] = "DELETED_BY_TRIM"
-                gd, gr = max(0.05, gd - 0.55), min(1.0, gr + 0.42)
+                gd, gr = max(0.05, gd - 0.45), min(1.0, gr + 0.45)
             else:
-                gr, gd = max(0.05, gr - 0.50), min(1.0, gd + 0.48)
-            gv = max(0.05, gv - 0.10)
-            gh = hashlib.sha1(f"{gd:.2f}|{gr:.2f}|{gv:.2f}".encode()).hexdigest()[:10]
+                gr, gd = max(0.05, gr - 0.45), min(1.0, gd + 0.45)
+            gv = max(0.05, gv - 0.05)
+            gh = hashlib.sha1(f"{gd:.2f}|{gr:.2f}".encode()).hexdigest()[:10]
             if gh in g_seen:
                 g_term = "CYCLE_DETECTED"
                 break

@@ -340,6 +340,7 @@ def run_reip_priors(input_path: Path, *, export_id: str = "reip-ple-priors-v1") 
             "intra_group_pairs": len(intra_gaps),
             "inter_group_pairs": len(inter_gaps),
             "inter_to_intra_ratio": separation_ratio,
+            "whitespace_ratio_p50": _quantile(whitespace_ratios, 0.50),
             "whitespace_ratio_p50_train": _quantile(whitespace_ratios, 0.50),
             "whitespace_ratio_p50_val": _quantile(val_whitespace_ratios, 0.50),
             "train_val_spatial_jsd": split_jsd,

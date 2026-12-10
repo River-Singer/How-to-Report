@@ -342,6 +342,12 @@ def validate_preference_records(records: list[dict[str, Any]]) -> dict[str, Any]
         "preference_distribution": dict(sorted(pref_counts.items())),
         "unlock_readiness": {
             "m04_300_independent_pairs": len(unique_cases) >= 300 and not errors,
+            "m05_3_independent_reviewers": (
+                len(unique_reviewers) >= 3
+                and cases_with_3plus_raters > 0
+                and cases_with_3plus_raters == len(unique_cases)
+                and not errors
+            ),
             "m05_3_independent_reviewers_on_shared_cases": (
                 len(unique_reviewers) >= 3
                 and cases_with_3plus_raters > 0
@@ -457,15 +463,24 @@ def ingest_sandbox_export(
     if not isinstance(datasets, list) or not datasets:
         errors.append("datasets_used must be non-empty list")
     has_htr_self_built = any(isinstance(d, dict) and d.get("tier") == "htr_self_built" for d in datasets)
+    target_mod = str(raw.get("target_module") or "")
+    target_mat = str(raw.get("target_maturity") or "RESEARCH")
+    no_fit_eval_modes = {
+        "zero_shot_router_eval_no_training_fit",
+        "deterministic_algorithm_stress_no_training_fit",
+    }
     for idx, ds in enumerate(datasets):
         if not isinstance(ds, dict):
             errors.append(f"datasets_used[{idx}] must be object")
             continue
-        if ds.get("split_grouped_by_source") is not True:
+        is_no_fit_eval = (
+            ds.get("evaluation_mode") in no_fit_eval_modes
+            and target_mat != "PRODUCTION"
+            and raw.get("artifact_kind") != "visual_policy_shadow_weights"
+        )
+        if ds.get("split_grouped_by_source") is not True and not is_no_fit_eval:
             errors.append(f"datasets_used[{idx}] ({ds.get('dataset_id')}): split_grouped_by_source must be true (prevents slide/group leakage)")
 
-    target_mod = str(raw.get("target_module") or "")
-    target_mat = str(raw.get("target_maturity") or "RESEARCH")
     ev = raw.get("htr_domain_evidence") or {}
 
     # Hard anti-proxy laundering & unlock-threshold enforcement for PRODUCTION promotion
@@ -667,6 +682,15 @@ def _write_smoke_samples(samples_dir: Path) -> list[str]:
         ],
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     written.append(str(sa_file))
+    sa_file2 = sa_dir / "slide_0002.json"
+    sa_file2.write_text(json.dumps({
+        "slide_id": "slide_0002",
+        "image_dimensions": {"width": 1920, "height": 1080},
+        "annotations": [
+            {"design_deficiency_category": "Layout", "design_deficiency": "Cluttered Layout", "response": True, "has_strong_agreement": True, "bounding_boxes": [{"x": 120, "y": 140, "width": 620, "height": 340}]},
+        ],
+    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    written.append(str(sa_file2))
 
     # 2. REIP human-grouped slide sample (6 slides so 80/20 grouped split exercises both train & val)
     reip_slides = []
