@@ -19,21 +19,21 @@ class IndependentIconTests(unittest.TestCase):
         found, offset = [], 0
         while True:
             result = icon_catalog(offset=offset, limit=100)
-            self.assertEqual((result["source_asset_count"], result["legacy_alias_count"]), (74, 24))
+            self.assertEqual((result["source_asset_count"], result["legacy_alias_count"]), (82, 24))
             found.extend(result["items"])
             offset += len(result["items"])
             if offset == result["total"]:
                 break
-        self.assertEqual(len({item["key"] for item in found}), 98)
-        source = [item for item in found if item["key"].startswith("ppt-icons-")]
-        self.assertEqual(len({(item["source"]["slide"], item["source"]["shape_id"]) for item in source}), 74)
+        self.assertEqual(len({item["key"] for item in found}), 106)
+        source = [item for item in found if item["key"].startswith(("ppt-icons-", "htr-icons-"))]
+        self.assertEqual(len({(item["source"]["slide"], item["source"]["shape_id"]) for item in source}), 82)
         for item in source:
             root = ET.parse(ICON_ROOT / item["file"]).getroot()
             self.assertTrue(root.findall(".//{*}path"))
             self.assertFalse(root.findall(".//{*}image"))
             self.assertGreater(min(map(float, root.get("viewBox").split()[2:])), 0)
         for item in found:
-            if not item["key"].startswith("ppt-icons-"):
+            if not item["key"].startswith(("ppt-icons-", "htr-icons-")):
                 self.assertIn(item["alias_of"], {row["key"] for row in source})
 
     def test_bounded_query_and_single_description(self):

@@ -179,14 +179,14 @@ class V028VariantsCombosAndRouterTests(unittest.TestCase):
         self.assertIn("2..7", sw["elastic_variants"])
         self.assertGreaterEqual(len(UI_BLOCKS), 71)
         self.assertEqual(len(list(ICON_ROOT.glob("*.svg"))), len(SEMANTIC_ICONS))
-        self.assertEqual(len(SEMANTIC_ICONS), 74)
+        self.assertEqual(len(SEMANTIC_ICONS), 82)
         self.assertFalse((ICON_ROOT / "gallery.html").exists())
         res = subprocess.run([sys.executable, "-X", "utf8", str(ENGINE), "discover"],
                              capture_output=True, text=True, check=True)
         payload = json.loads(res.stdout)
         self.assertEqual(payload["ui_blocks_count"], len(UI_BLOCKS))
         self.assertEqual(payload["ft_charts_count"], 68)
-        self.assertEqual(payload["semantic_icons_count"], 74)
+        self.assertEqual(payload["semantic_icons_count"], 82)
         self.assertGreaterEqual(payload["active_templates_count"], 19)
         self.assertIn("composites", payload)
 

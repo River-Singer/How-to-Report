@@ -165,7 +165,7 @@ def _compose_ft_chart_sheet(sheet_meta, chart_recs, tile_pngs, dest_path):
 
 
 def _generate_icon_sheet(dest: Path) -> tuple[int, int]:
-    """Render Sheet 11: all 74 curated semantic vector icons grouped by 8 business categories."""
+    """Render Sheet 11: all 82 curated semantic vector icons grouped by 8 business categories."""
     from playwright.sync_api import sync_playwright
     cols = 10
     cell_w, cell_h = 152, 86
@@ -217,7 +217,7 @@ def _generate_icon_sheet(dest: Path) -> tuple[int, int]:
         f'<text x="{pad_x}" y="38" font-family="Arial, Microsoft YaHei" font-size="24" font-weight="700" fill="#FFFFFF">'
         f'HTR 语义矢量图标库 Contact Sheet | {ICON_CONTACT_SHEET["title"]}</text>',
         f'<text x="{pad_x}" y="66" font-family="Arial, Microsoft YaHei" font-size="13" fill="#CBD5E1">'
-        f'用法：积木字段 icon: "&lt;name&gt;"（亦支持中文关键词如 "风控"）| 手画 SVG 宏 &lt;icon name="&lt;name&gt;" cx="..." cy="..." size="24" color="#0077C8"/&gt; | 74 枚精选原生可编辑矢量图标</text>',
+        f'用法：积木字段 icon: "&lt;name&gt;"（亦支持中文关键词如 "防火墙"/"数据库"）| 手画 SVG 宏 &lt;icon name="&lt;name&gt;" cx="..." cy="..." size="24" color="#0077C8"/&gt; | {len(SEMANTIC_ICONS)} 枚精选原生可编辑矢量图标</text>',
         *body_parts,
         "</svg>",
     ]

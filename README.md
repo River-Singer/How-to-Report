@@ -17,7 +17,7 @@
 **How-to-Report（HTR）** 是一套可直接接入 AI 编程/办公助手（Claude Code、Codex、Antigravity、Cursor 等）的 Skill 套件，把做汇报拆成三件扎实的事：
 
 1. **先想清楚，再动笔**：先从零散材料里找出核心矛盾、正反权衡和待拍板事项，写出一份书面议论体《汇报方案.md》；缺的数据如实标明，不编数、不写空话。
-2. **内容决定图型，而不是内容迁就模板**：内置 **75 个活跃积木**（含 **55 种弹性拓扑** + **4 类原画/插画编排积木**）、**68 种 FT 量化图表**、**25 套整页骨架模板**、**24 套正交视觉皮肤** 与 **74 枚语义图标**；需要时可直接套用公司自己的 `.pptx` 母版，也可以绑定本地 Excel / CSV 一键更新数据。
+2. **内容决定图型，而不是内容迁就模板**：内置 **75 个活跃积木**（含 **55 种弹性拓扑** + **4 类原画/插画编排积木**）、**68 种 FT 量化图表**、**25 套整页骨架模板**、**24 套正交视觉皮肤** 与 **82 枚语义图标**（含数据库、防火墙、负载均衡、API 网关、外部应用、容器、消息队列、缓存等 IT 架构专用图标）；需要时可直接套用公司自己的 `.pptx` 母版，也可以绑定本地 Excel / CSV 一键更新数据。
 3. **100% 原生可编辑 + 独立验收**：引擎自动测字排布，防止重叠、溢出与中文孤字换行，导出为 PowerPoint 原生形状与表格；交付前由独立上下文盲读成图复核，避免 AI 自卖自夸。
 
 ---
@@ -70,8 +70,8 @@ pip install -r How-to-Report/skills/how-to-report/runtime/ppt-engine/requirement
       <br /><sub><b>全量 68 种 FT 量化图表</b>（含瀑布桥、马赛克、桑基流、散点回归与差异标注）</sub>
     </td>
     <td width="50%">
-      <img src="skills/how-to-report/assets/design-system/contact-sheets/11-semantic-icons-gallery.png" alt="74 枚语义矢量图标图谱" />
-      <br /><sub><b>74 枚原生矢量图标</b>（支持中英文名称直接调用，导出后可自由换色）</sub>
+      <img src="skills/how-to-report/assets/design-system/contact-sheets/11-semantic-icons-gallery.png" alt="82 枚语义矢量图标图谱" />
+      <br /><sub><b>82 枚原生矢量图标</b>（含 IT/网络部署架构专用图标，支持中英文名称直接调用，导出后可自由换色）</sub>
     </td>
   </tr>
 </table>

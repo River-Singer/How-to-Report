@@ -8,13 +8,13 @@
 
 全局配色的注册色卡、来源、语义角色、对比度与调用方式见[色彩标准](ppt-color-standard.md)。AI通过`palettes [ID]`查询并选择工程级`palette_id`，由engine统一解析；需要套用用户企业 PPTX 母版时使用下方 `Theme Pack`；原生源保真取用保留源色。
 
-## 双轨创作：75 个活跃中层积木（55 种弹性拓扑 + 4 类原画插画编排 + 手画 `ui.custom_svg` + 68 种 FT 图表 `ui.ft_chart` + 74 语义图标 + 25 套整页骨架模板 + 24 套正交皮肤）、`route` 路由引擎与企业母版 Theme Pack
+## 双轨创作：75 个活跃中层积木（55 种弹性拓扑 + 4 类原画插画编排 + 手画 `ui.custom_svg` + 68 种 FT 图表 `ui.ft_chart` + 82 语义图标 + 25 套整页骨架模板 + 24 套正交皮肤）、`route` 路由引擎与企业母版 Theme Pack
 
 **分工：主图示/FT 图表/手画 SVG 承担论证，积木骨架承担版面；先用 `route` 把抽象思路路由到精准拓扑与弹性变式，严禁阉割维数或单调轮换模板。** 总规则见[汇报材料通用规范](report-standard.md)第 6–10 条；抽象→直观转化、三层弹性变式（如 6×5 泳道、S 形 10 步、5×5 矩阵）、图标与手画 SVG 激活规则详见[主次焦点编排与图示逻辑选型](diagram-logic-and-focus.md)。可用 `report_engine.py route --intent "..."`、`discover --styles`、`discover --icons`、`discover --logic <词>`、`discover --templates` 或 `discover --charts --category <类>` 按需检索（唯一资产真相源为 `assets/design-system/visual-asset-registry.json`，共 168 类注册资产）。
 
 所有主图示积木生成原生可编辑 `canvas_svg`（含 55 种弹性拓扑：如 `swimlane_flow`、`step_sequence`、`sequence_diagram`、`bpmn_gateway_flow` A\* 避障网关流、`organic_split_focus` 有机 S 曲线聚焦、`milestone_wave`、`issue_tree`、`data_lineage_flow`、`raci_matrix`、`executive_dashboard`、`governance_escalation`、`causal_loop`、`triage_flow`、`form_template`、`service_blueprint`、`vsm_flow`、`kanban_board`、`swot_grid`、`risk_heatmap`、`maturity_ladder`、`okr_cascade`、`option_cards`、`pros_cons_balance` 等，及直写原生 SVG + `<icon/>` 宏的 `ui.custom_svg`），并支持 `split`（横向 2–4 列）与 `stack`（列内纵向 2–4 块）嵌套组合、四族 24 套正交视觉皮肤与 `deck_skin_lock` 全稿统一。**单拓扑页自动顶部居中（页眉线下 16px 紧贴 + 水平居中，页脚贴底）；双拓扑页保持 16px 顶距 + 非对称 65:35 聚焦**。118 套冗余静态模板、797 枚无标/重复旧图标及 6 个被替代的旧积木已物理清理，保持资产包精简高效。
 
-### 1. Track A：75 个精选 Storybook 积木 + 25 套整页模板 + 68 种 FT 图表 + 24 套正交皮肤 + 74 语义图标 + 11 张视觉 Contact Sheets
+### 1. Track A：75 个精选 Storybook 积木 + 25 套整页模板 + 68 种 FT 图表 + 24 套正交皮肤 + 82 语义图标 + 11 张视觉 Contact Sheets
 
 | 分组 | 随包视觉总览（Contact Sheet PNG） | 包含资产 |
 |---|---|---|
@@ -28,7 +28,7 @@
 | 08 FT 图表一（26） | [08-ft-charts-compare-rank.png](../assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) | 偏差（4）/ 相关性（5）/ 排序（7）/ 规模对比（10）共 26 种 FT 图表 |
 | 09 FT 图表二（20） | [09-ft-charts-time-dist.png](../assets/design-system/contact-sheets/09-ft-charts-time-dist.png) | 分布与离散（9）/ 趋势与时序（11）共 20 种 FT 图表 |
 | 10 FT 图表三（22） | [10-ft-charts-part-flow-spatial.png](../assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png) | 构成与占比（11）/ 空间与地理（8）/ 流向与网络（3）共 22 种 FT 图表 |
-| 11 语义矢量图标库（74） | [11-semantic-icons-gallery.png](../assets/design-system/contact-sheets/11-semantic-icons-gallery.png) | 8 大场景 74 枚精选原生可编辑语义矢量图标（含 24 枚历史别名），支持积木 `icon` 字段与 SVG `<icon/>` 宏 |
+| 11 语义矢量图标库（82） | [11-semantic-icons-gallery.png](../assets/design-system/contact-sheets/11-semantic-icons-gallery.png) | 8 大场景 82 枚精选原生可编辑语义矢量图标（含数据库/防火墙/负载均衡/API 网关/外部应用/容器/消息队列/缓存等 IT 架构专用图标 + 24 枚历史别名），支持积木 `icon` 字段与 SVG `<icon/>` 宏 |
 
 ```text
 python <Skill>/scripts/report_engine.py ui-blocks --sheets

@@ -40,7 +40,7 @@ class SVGPhaseCGuidelinesAndSnapArrowTests(unittest.TestCase):
                     "删图检验",
                     "不为画而画",
                     "IT / 网络 / 安全部署架构",
-                    "服务器、数据库圆柱、防火墙",
+                    "external-app|firewall|load-balancer|api-gateway",
                     "渐变谨慎使用硬红线",
                     "正文默认纯色扁平",
                     "严禁替代量化数据图表",

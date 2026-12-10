@@ -88,7 +88,7 @@ FT_CHART_SHEETS = {
 
 ICON_CONTACT_SHEET = {
     "id": "sheet-11-semantic-icons",
-    "title": "11 · 74 个常用语义矢量图标速查（8 大场景 · 原生可编辑路径）",
+    "title": "11 · 82 个常用语义矢量图标速查（8 大场景 · 含 IT 架构专用图标 · 原生可编辑路径）",
     "path": "assets/design-system/contact-sheets/11-semantic-icons-gallery.png",
 }
 

@@ -2902,5 +2902,301 @@
     "source_shape_id": "51",
     "source_sha256": "4d679d6a58e59d3b173a308e3bdb7fb89214a6bf69e9e7d0fd8b71985b4c94cf",
     "alias_of": "ppt-icons-p12-shape-51"
+  },
+  "htr-icons-database": {
+    "file": "htr-icons-database.svg",
+    "source_slide": 0,
+    "source_shape_id": "htr-database",
+    "source_sha256": "dc26dfd688a775bec19dce22dca7ad5672ae35a66ad8d8067aed8349b86f22ec",
+    "title": "HTR 原生架构图标 · 数据库/关系库",
+    "tags": [
+      "htr-icon",
+      "tech",
+      "database",
+      "数据库/关系库"
+    ],
+    "aliases": [],
+    "source_frame": [
+      0.0,
+      0.0,
+      40.0,
+      40.0
+    ],
+    "source": {
+      "file": "assets/templates/business-blue-v1/icons/htr-icons-database.svg",
+      "sha256": "dc26dfd688a775bec19dce22dca7ad5672ae35a66ad8d8067aed8349b86f22ec",
+      "slide": 0,
+      "shape_id": "htr-database",
+      "origin": "htr-authored-vector",
+      "geometry": "custGeom",
+      "group_depth": 0
+    },
+    "asset_sha256": "dc26dfd688a775bec19dce22dca7ad5672ae35a66ad8d8067aed8349b86f22ec",
+    "path_count": 4,
+    "normalized_vector_bounds": [
+      0,
+      0,
+      40.0,
+      40.0
+    ]
+  },
+  "htr-icons-firewall": {
+    "file": "htr-icons-firewall.svg",
+    "source_slide": 0,
+    "source_shape_id": "htr-firewall",
+    "source_sha256": "c9bfa55b53bf19432c612fa55adbd99edce408d80c532011bed569aedbfd5285",
+    "title": "HTR 原生架构图标 · 防火墙/WAF",
+    "tags": [
+      "htr-icon",
+      "tech",
+      "firewall",
+      "防火墙/WAF"
+    ],
+    "aliases": [],
+    "source_frame": [
+      0.0,
+      0.0,
+      40.0,
+      40.0
+    ],
+    "source": {
+      "file": "assets/templates/business-blue-v1/icons/htr-icons-firewall.svg",
+      "sha256": "c9bfa55b53bf19432c612fa55adbd99edce408d80c532011bed569aedbfd5285",
+      "slide": 0,
+      "shape_id": "htr-firewall",
+      "origin": "htr-authored-vector",
+      "geometry": "custGeom",
+      "group_depth": 0
+    },
+    "asset_sha256": "c9bfa55b53bf19432c612fa55adbd99edce408d80c532011bed569aedbfd5285",
+    "path_count": 8,
+    "normalized_vector_bounds": [
+      0,
+      0,
+      40.0,
+      40.0
+    ]
+  },
+  "htr-icons-load-balancer": {
+    "file": "htr-icons-load-balancer.svg",
+    "source_slide": 0,
+    "source_shape_id": "htr-load-balancer",
+    "source_sha256": "cf7fe14bbe1972a9570d21e9518576530f611bfe5f9cd665ef0bc79f4336d9af",
+    "title": "HTR 原生架构图标 · 负载均衡/分流",
+    "tags": [
+      "htr-icon",
+      "tech",
+      "load-balancer",
+      "负载均衡/分流"
+    ],
+    "aliases": [],
+    "source_frame": [
+      0.0,
+      0.0,
+      40.0,
+      40.0
+    ],
+    "source": {
+      "file": "assets/templates/business-blue-v1/icons/htr-icons-load-balancer.svg",
+      "sha256": "cf7fe14bbe1972a9570d21e9518576530f611bfe5f9cd665ef0bc79f4336d9af",
+      "slide": 0,
+      "shape_id": "htr-load-balancer",
+      "origin": "htr-authored-vector",
+      "geometry": "custGeom",
+      "group_depth": 0
+    },
+    "asset_sha256": "cf7fe14bbe1972a9570d21e9518576530f611bfe5f9cd665ef0bc79f4336d9af",
+    "path_count": 6,
+    "normalized_vector_bounds": [
+      0,
+      0,
+      40.0,
+      40.0
+    ]
+  },
+  "htr-icons-api-gateway": {
+    "file": "htr-icons-api-gateway.svg",
+    "source_slide": 0,
+    "source_shape_id": "htr-api-gateway",
+    "source_sha256": "f0f840dc66943d77c1428dd38e89f78422c2c4e413fbafc8bfd1b28682a9faf2",
+    "title": "HTR 原生架构图标 · API网关/总线",
+    "tags": [
+      "htr-icon",
+      "tech",
+      "api-gateway",
+      "API网关/总线"
+    ],
+    "aliases": [],
+    "source_frame": [
+      0.0,
+      0.0,
+      40.0,
+      40.0
+    ],
+    "source": {
+      "file": "assets/templates/business-blue-v1/icons/htr-icons-api-gateway.svg",
+      "sha256": "f0f840dc66943d77c1428dd38e89f78422c2c4e413fbafc8bfd1b28682a9faf2",
+      "slide": 0,
+      "shape_id": "htr-api-gateway",
+      "origin": "htr-authored-vector",
+      "geometry": "custGeom",
+      "group_depth": 0
+    },
+    "asset_sha256": "f0f840dc66943d77c1428dd38e89f78422c2c4e413fbafc8bfd1b28682a9faf2",
+    "path_count": 6,
+    "normalized_vector_bounds": [
+      0,
+      0,
+      40.0,
+      40.0
+    ]
+  },
+  "htr-icons-external-app": {
+    "file": "htr-icons-external-app.svg",
+    "source_slide": 0,
+    "source_shape_id": "htr-external-app",
+    "source_sha256": "66d070b6ef429184bfe712c009db894489e1dd9797f6ab5d8637522c294ffef3",
+    "title": "HTR 原生架构图标 · 外部应用/第三方",
+    "tags": [
+      "htr-icon",
+      "tech",
+      "external-app",
+      "外部应用/第三方"
+    ],
+    "aliases": [],
+    "source_frame": [
+      0.0,
+      0.0,
+      40.0,
+      40.0
+    ],
+    "source": {
+      "file": "assets/templates/business-blue-v1/icons/htr-icons-external-app.svg",
+      "sha256": "66d070b6ef429184bfe712c009db894489e1dd9797f6ab5d8637522c294ffef3",
+      "slide": 0,
+      "shape_id": "htr-external-app",
+      "origin": "htr-authored-vector",
+      "geometry": "custGeom",
+      "group_depth": 0
+    },
+    "asset_sha256": "66d070b6ef429184bfe712c009db894489e1dd9797f6ab5d8637522c294ffef3",
+    "path_count": 4,
+    "normalized_vector_bounds": [
+      0,
+      0,
+      40.0,
+      40.0
+    ]
+  },
+  "htr-icons-container": {
+    "file": "htr-icons-container.svg",
+    "source_slide": 0,
+    "source_shape_id": "htr-container",
+    "source_sha256": "6f0b676ef46ca8c4b5c6a8eca7194583c986aa5eaf299169f97377a78a551bb6",
+    "title": "HTR 原生架构图标 · 容器/微服务",
+    "tags": [
+      "htr-icon",
+      "tech",
+      "container",
+      "容器/微服务"
+    ],
+    "aliases": [],
+    "source_frame": [
+      0.0,
+      0.0,
+      40.0,
+      40.0
+    ],
+    "source": {
+      "file": "assets/templates/business-blue-v1/icons/htr-icons-container.svg",
+      "sha256": "6f0b676ef46ca8c4b5c6a8eca7194583c986aa5eaf299169f97377a78a551bb6",
+      "slide": 0,
+      "shape_id": "htr-container",
+      "origin": "htr-authored-vector",
+      "geometry": "custGeom",
+      "group_depth": 0
+    },
+    "asset_sha256": "6f0b676ef46ca8c4b5c6a8eca7194583c986aa5eaf299169f97377a78a551bb6",
+    "path_count": 3,
+    "normalized_vector_bounds": [
+      0,
+      0,
+      40.0,
+      40.0
+    ]
+  },
+  "htr-icons-message-queue": {
+    "file": "htr-icons-message-queue.svg",
+    "source_slide": 0,
+    "source_shape_id": "htr-message-queue",
+    "source_sha256": "51f69c50df390e45415e74ab183f69adb9199f9eb3980b1eed4d9b19c564523d",
+    "title": "HTR 原生架构图标 · 消息队列/事件总线",
+    "tags": [
+      "htr-icon",
+      "tech",
+      "message-queue",
+      "消息队列/事件总线"
+    ],
+    "aliases": [],
+    "source_frame": [
+      0.0,
+      0.0,
+      40.0,
+      40.0
+    ],
+    "source": {
+      "file": "assets/templates/business-blue-v1/icons/htr-icons-message-queue.svg",
+      "sha256": "51f69c50df390e45415e74ab183f69adb9199f9eb3980b1eed4d9b19c564523d",
+      "slide": 0,
+      "shape_id": "htr-message-queue",
+      "origin": "htr-authored-vector",
+      "geometry": "custGeom",
+      "group_depth": 0
+    },
+    "asset_sha256": "51f69c50df390e45415e74ab183f69adb9199f9eb3980b1eed4d9b19c564523d",
+    "path_count": 6,
+    "normalized_vector_bounds": [
+      0,
+      0,
+      40.0,
+      40.0
+    ]
+  },
+  "htr-icons-cache": {
+    "file": "htr-icons-cache.svg",
+    "source_slide": 0,
+    "source_shape_id": "htr-cache",
+    "source_sha256": "401afb6ff5ad37db5f1ae04c988608520369f8ef170c7004bea1b1247063ef50",
+    "title": "HTR 原生架构图标 · 缓存/高速内存",
+    "tags": [
+      "htr-icon",
+      "tech",
+      "cache",
+      "缓存/高速内存"
+    ],
+    "aliases": [],
+    "source_frame": [
+      0.0,
+      0.0,
+      40.0,
+      40.0
+    ],
+    "source": {
+      "file": "assets/templates/business-blue-v1/icons/htr-icons-cache.svg",
+      "sha256": "401afb6ff5ad37db5f1ae04c988608520369f8ef170c7004bea1b1247063ef50",
+      "slide": 0,
+      "shape_id": "htr-cache",
+      "origin": "htr-authored-vector",
+      "geometry": "custGeom",
+      "group_depth": 0
+    },
+    "asset_sha256": "401afb6ff5ad37db5f1ae04c988608520369f8ef170c7004bea1b1247063ef50",
+    "path_count": 3,
+    "normalized_vector_bounds": [
+      0,
+      0,
+      40.0,
+      40.0
+    ]
   }
 }

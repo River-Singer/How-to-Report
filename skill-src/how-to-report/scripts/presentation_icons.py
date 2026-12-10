@@ -1,4 +1,4 @@
-"""Bounded discovery of independently extracted user PPT vector icons + 74-icon semantic registry & SVG renderer."""
+"""Bounded discovery of independently extracted user PPT vector icons + 82-icon semantic registry & SVG renderer."""
 from __future__ import annotations
 
 import copy
@@ -24,7 +24,7 @@ SEMANTIC_ICON_CATEGORIES = {
     "ops": "物流、文档与沟通",
 }
 
-# 74 visually verified native vector icons mapped directly to real SVG assets in PPT图标.pptx.
+# 82 visually verified native vector icons (74 from PPT图标.pptx + 8 HTR flat IT-architecture vector icons).
 # Format: semantic_key -> (source_key, category, label_cn, tuple_of_search_tags)
 SEMANTIC_ICONS: dict[str, dict] = {
     # 1. Business & Org (10)
@@ -57,11 +57,19 @@ SEMANTIC_ICONS: dict[str, dict] = {
     "filter": {"source_key": "ppt-icons-p04-shape-55", "category": "analytics", "label_cn": "漏斗/清洗", "tags": ("漏斗", "清洗", "筛选", "转化", "过滤", "funnel", "clean", "conversion")},
     "dashboard": {"source_key": "ppt-icons-p01-shape-145", "category": "analytics", "label_cn": "监控/效能", "tags": ("监控", "看板", "效能", "性能", "时效", "响应", "dashboard", "performance", "monitor")},
     "sigma": {"source_key": "ppt-icons-p05-shape-120", "category": "analytics", "label_cn": "汇总/测算", "tags": ("汇总", "测算", "公式", "合计", "核算", "模型", "formula", "total", "calc")},
-    # 4. Tech, Cloud & Infra (11)
+    # 4. Tech, Cloud & Infra (19)
     "cloud": {"source_key": "ppt-icons-p12-shape-47", "category": "tech", "label_cn": "云平台/SaaS", "tags": ("云", "云平台", "云端", "saas", "托管", "cloud")},
     "cloud-up": {"source_key": "ppt-icons-p03-shape-5", "category": "tech", "label_cn": "发布/上云", "tags": ("发布", "上云", "部署", "上传", "割接", "deploy", "release", "upload")},
     "cloud-check": {"source_key": "ppt-icons-p03-shape-9", "category": "tech", "label_cn": "校验/同步完成", "tags": ("校验", "核验通过", "同步完成", "云校验", "verified", "synced")},
-    "server": {"source_key": "ppt-icons-p03-shape-68", "category": "tech", "label_cn": "数据库/中台", "tags": ("数据库", "主库", "服务器", "中台", "存储", "台账", "server", "database", "db")},
+    "server": {"source_key": "ppt-icons-p03-shape-68", "category": "tech", "label_cn": "服务器/主机", "tags": ("服务器", "主机", "中台", "机柜", "节点", "应用服", "server", "host", "node")},
+    "database": {"source_key": "htr-icons-database", "category": "tech", "label_cn": "数据库/关系库", "tags": ("数据库", "主库", "数据湖", "数仓", "存储", "关系库", "mysql", "postgres", "oracle", "database", "db", "storage")},
+    "firewall": {"source_key": "htr-icons-firewall", "category": "tech", "label_cn": "防火墙/WAF", "tags": ("防火墙", "waf", "边界防护", "隔离墙", "dmz", "安全网关", "firewall", "perimeter")},
+    "load-balancer": {"source_key": "htr-icons-load-balancer", "category": "tech", "label_cn": "负载均衡/分流", "tags": ("负载均衡", "slb", "nginx", "流量分发", "入口分流", "load-balancer", "lb", "balancer", "ingress")},
+    "api-gateway": {"source_key": "htr-icons-api-gateway", "category": "tech", "label_cn": "API网关/总线", "tags": ("api网关", "接口网关", "服务总线", "esb", "统一入口", "api-gateway", "apigw", "proxy")},
+    "external-app": {"source_key": "htr-icons-external-app", "category": "tech", "label_cn": "外部应用/第三方", "tags": ("外部应用", "第三方", "外部系统", "伙伴系统", "外部接入", "external-app", "external", "third-party")},
+    "container": {"source_key": "htr-icons-container", "category": "tech", "label_cn": "容器/微服务", "tags": ("容器", "微服务", "docker", "k8s", "kubernetes", "pod", "集群服务", "container", "microservice")},
+    "message-queue": {"source_key": "htr-icons-message-queue", "category": "tech", "label_cn": "消息队列/事件总线", "tags": ("消息队列", "事件总线", "异步队列", "kafka", "mq", "消息中间件", "message-queue", "queue", "event-bus")},
+    "cache": {"source_key": "htr-icons-cache", "category": "tech", "label_cn": "缓存/高速内存", "tags": ("缓存", "高速内存", "redis", "cdn", "内存库", "cache", "memory")},
     "cpu": {"source_key": "ppt-icons-p07-shape-41", "category": "tech", "label_cn": "算力/AI引擎", "tags": ("引擎", "算法", "算力", "芯片", "智能", "规则引擎", "ai", "cpu", "engine")},
     "code": {"source_key": "ppt-icons-p03-shape-4", "category": "tech", "label_cn": "研发/API接口", "tags": ("研发", "开发", "接口", "代码", "协议", "api", "code", "dev")},
     "layers": {"source_key": "ppt-icons-p06-shape-48", "category": "tech", "label_cn": "架构/分层", "tags": ("架构", "分层", "平台", "底座", "栈", "体系", "architecture", "layers", "stack")},
@@ -159,7 +167,7 @@ def resolve_icon_key(name: str, *, strict: bool = True) -> tuple[str, str, str] 
         src_key = SEMANTIC_ICONS[low]["source_key"]
         return low, src_key, registry[src_key]["file"]
 
-    # 2. Exact catalog.json key (74 curated source icons + 24 legacy aliases)
+    # 2. Exact catalog.json key (82 curated source icons + 24 legacy aliases)
     if raw_name in registry:
         rec = registry[raw_name]
         src_key = rec.get("alias_of") or raw_name
@@ -304,7 +312,7 @@ def render_icon_standalone_svg(
 
 
 def semantic_icon_catalog(*, category: str = "", query: str = "") -> dict:
-    """Return the curated 74-icon semantic registry for `discover --icons` and Contact Sheet generation."""
+    """Return the curated 82-icon semantic registry for `discover --icons` and Contact Sheet generation."""
     cat_filter = (category or "").strip().lower()
     q_filter = (query or "").strip().casefold()
     items = []
@@ -374,7 +382,7 @@ def icon_catalog(key=None, tokens=None, *, offset=0, limit=20, query="", name=No
         return next(item for item in items if item["key"] == key)
     terms = query.casefold().split()
     matches = [item for item in items if all(term in json.dumps(item, ensure_ascii=False).casefold() for term in terms)]
-    source_count = sum(identifier.startswith("ppt-icons-") for identifier in registry)
+    source_count = sum(identifier.startswith(("ppt-icons-", "htr-icons-")) for identifier in registry)
     return {"contract_version": "0.1", "source_asset_count": source_count,
             "legacy_alias_count": len(registry) - source_count, "semantic_icon_count": len(SEMANTIC_ICONS),
             "total": len(matches), "offset": offset, "limit": limit, "items": matches[offset:offset + limit],

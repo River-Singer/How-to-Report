@@ -46,24 +46,32 @@ def _run_cli(*args: str) -> dict:
 
 
 class VisualIntuitionIconsAndVariantsTests(unittest.TestCase):
-    def test_74_semantic_icons_chinese_resolution_and_svg_icon_macro(self):
-        self.assertEqual(len(SEMANTIC_ICONS), 74)
+    def test_82_semantic_icons_chinese_resolution_and_svg_icon_macro(self):
+        self.assertEqual(len(SEMANTIC_ICONS), 82)
         cat = semantic_icon_catalog()
-        self.assertEqual(cat["count"], 74)
+        self.assertEqual(cat["count"], 82)
         self.assertEqual(len(cat["categories"]), 8)
 
         # Every single curated icon resolves and renders a valid pure-vector SVG fragment
         for name in SEMANTIC_ICONS:
             cname, skey, fname = resolve_icon_key(name)
             self.assertEqual(cname, name)
-            self.assertTrue(skey.startswith("ppt-icons-"))
+            self.assertTrue(skey.startswith(("ppt-icons-", "htr-icons-")))
             frag = render_icon_svg_fragment(name, cx=40, cy=40, size=24, color="#0077C8")
             self.assertIn("<path ", frag)
             self.assertIn(f'data-htr-icon="{name}"', frag)
 
-        # Chinese semantic resolution & inference
+        # Chinese semantic resolution & inference (incl. 8 dedicated IT-architecture icons)
         self.assertEqual(resolve_icon_key("风控")[0], "shield")
-        self.assertEqual(resolve_icon_key("数据库")[0], "server")
+        self.assertEqual(resolve_icon_key("数据库")[0], "database")
+        self.assertEqual(resolve_icon_key("服务器")[0], "server")
+        self.assertEqual(resolve_icon_key("防火墙")[0], "firewall")
+        self.assertEqual(resolve_icon_key("负载均衡")[0], "load-balancer")
+        self.assertEqual(resolve_icon_key("API网关")[0], "api-gateway")
+        self.assertEqual(resolve_icon_key("外部应用")[0], "external-app")
+        self.assertEqual(resolve_icon_key("容器")[0], "container")
+        self.assertEqual(resolve_icon_key("消息队列")[0], "message-queue")
+        self.assertEqual(resolve_icon_key("缓存")[0], "cache")
         self.assertEqual(resolve_icon_key("网关")[0], "router")
         self.assertEqual(infer_semantic_icon("旧 PLC 边缘网关旁路接入"), "router")
 
@@ -88,7 +96,7 @@ class VisualIntuitionIconsAndVariantsTests(unittest.TestCase):
 
         # CLI `discover --icons` + Sheet 11 exists
         cli_ic = _run_cli("discover", "--icons", "--category", "tech")
-        self.assertEqual(cli_ic["count"], 11)
+        self.assertEqual(cli_ic["count"], 19)
         sheet11 = PROJECT / "skill-src/how-to-report" / ICON_CONTACT_SHEET["path"]
         self.assertTrue(sheet11.is_file())
 
