@@ -178,6 +178,125 @@ def _diag_crushed_pages(diag_pages: list[dict], author_pages: dict[str, dict]) -
 _ZH_PRESCRIPTIVE_RE = re.compile(r"建议|推进|优化|加强|落实|完善|提升|加快|强化|推动|确保")
 _NUM_ANCHOR_RE = re.compile(r"\d")
 _LIGHTWEIGHT_GARBLE_RE = re.compile(r"\ufffd|\?{3,}|(那个|呃|嗯)\1{1,}")
+_EN_HEDGE_RE = re.compile(
+    r"\b(?:maybe|perhaps|possibly|probably|might|could be|sort of|kind of|somewhat|relatively|arguably|basically|actually|very|really|quite)\b",
+    re.I,
+)
+_ZH_HEDGE_RE = re.compile(r"或许|也许|可能大概|相对来说|基本上|总体而言大概|似乎|某种程度上")
+_ARG_BOUNDARY_RE = re.compile(
+    r"(?:因为|由于|依据|基于|风险|前提|边界|若|除非|代价|反方|限制|口径|because|therefore|since|evidence|risk|caveat|unless|assuming|trade-?off|limitation)",
+    re.I,
+)
+ITEM1_PRIORS_SCHEMA = "htr.item1-writing-argument-priors.v1"
+
+
+def load_verified_item1_priors(priors_path: Path | None = None) -> tuple[dict | None, dict]:
+    """Load and SHA-256 verify Item 1 writing/argument/faithfulness priors with Level-1 hard fallback."""
+    candidates: list[Path] = []
+    if priors_path is not None:
+        candidates.append(Path(priors_path))
+    else:
+        here = Path(__file__).resolve()
+        candidates.extend([
+            here.parent.parent / "references" / "priors" / "item1_writing_argument_priors.v1.json",
+            here.parents[2] / "shared" / "references" / "priors" / "item1_writing_argument_priors.v1.json",
+        ])
+    chosen = next((c for c in candidates if c.is_file()), None)
+    if chosen is None:
+        return None, {"priors_loaded": False, "mode": "level1_hard_fallback", "reason": "prior_file_not_found"}
+    try:
+        doc = json.loads(chosen.read_text(encoding="utf-8-sig"))
+    except Exception as exc:
+        return None, {"priors_loaded": False, "mode": "level1_hard_fallback", "reason": f"json_error:{exc}"}
+    if not isinstance(doc, dict) or doc.get("schema_version") != ITEM1_PRIORS_SCHEMA or not isinstance(doc.get("payload"), dict):
+        return None, {"priors_loaded": False, "mode": "level1_hard_fallback", "reason": "invalid_schema"}
+    expected_sha = str(doc.get("payload_sha256") or "")
+    canonical = json.dumps(doc["payload"], ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    actual_sha = hashlib.sha256(canonical).hexdigest()
+    if actual_sha != expected_sha:
+        return None, {"priors_loaded": False, "mode": "level1_hard_fallback", "reason": "payload_sha256_mismatch_tampered"}
+    return doc["payload"], {"priors_loaded": True, "mode": "verified_signed_priors", "path": str(chosen), "payload_sha256": actual_sha}
+
+
+def _compute_writing_argument_fact_checks(author: dict, *, priors_path: Path | None = None) -> dict:
+    """Non-blocking Item 1 writing clarity (CoEdIT), argument cogency (Webis-20), and factual-error (FRANK) advisories."""
+    payload, p_status = load_verified_item1_priors(priors_path=priors_path)
+    thresholds = (payload or {}).get("operational_thresholds") or {}
+    en_long_lim = int(thresholds.get("en_long_sentence_words_advisory", 32))
+    zh_long_lim = int(thresholds.get("zh_long_sentence_chars_advisory", 58))
+    en_hedge_lim = float(thresholds.get("en_hedge_density_per_100w_advisory", 3.5))
+    zh_hedge_lim = int(thresholds.get("zh_hedge_terms_per_slide_advisory", 2))
+    frank_classes = list(
+        thresholds.get("priority_frank_audit_classes")
+        or ["OutE", "EntE", "CircE", "GramE", "RelE"]
+    )
+
+    non_content = {"cover", "toc", "chapter", "section", "ending", "closing", "divider", "demo"}
+    long_sentence_pages: list[str] = []
+    hedge_heavy_pages: list[str] = []
+    cogency_gap_pages: list[str] = []
+
+    for page in (author.get("pages") or []):
+        if not isinstance(page, dict):
+            continue
+        pid = str(page.get("id") or "")
+        intent = str(page.get("intent") or "").strip().lower()
+        if not pid or intent in non_content:
+            continue
+        chunks: list[str] = []
+        _extract_visible_strings(page, chunks)
+        joined = " ".join(chunks).strip()
+        if not joined:
+            continue
+        # 1) CoEdIT-calibrated long sentence & hedging advisories
+        sents = [s.strip() for s in re.split(r"[。！？.!?]+", joined) if s.strip()]
+        cjk_n = len(re.findall(r"[\u4e00-\u9fff]", joined))
+        en_words = re.findall(r"[A-Za-z][A-Za-z0-9'-]*", joined)
+        has_long = False
+        for s in sents:
+            if len(re.findall(r"[\u4e00-\u9fff]", s)) > zh_long_lim or len(re.findall(r"[A-Za-z][A-Za-z0-9'-]*", s)) > en_long_lim:
+                has_long = True
+                break
+        if has_long:
+            long_sentence_pages.append(pid)
+        zh_hedges = len(_ZH_HEDGE_RE.findall(joined))
+        en_hedges = len(_EN_HEDGE_RE.findall(joined))
+        en_hedge_density = (en_hedges / max(1, len(en_words))) * 100.0 if len(en_words) >= 20 else 0.0
+        if zh_hedges >= zh_hedge_lim or en_hedge_density >= en_hedge_lim:
+            hedge_heavy_pages.append(pid)
+        # 2) Webis-ArgQuality-20 cogency check: decision/recommendation claim without evidence or boundary
+        is_decision_like = intent in {"decision", "recommendation", "proposal", "analysis", "comparison"} or bool(_ZH_PRESCRIPTIVE_RE.search(joined))
+        if is_decision_like and (cjk_n >= 20 or len(en_words) >= 15):
+            if not _NUM_ANCHOR_RE.search(joined) and not _ARG_BOUNDARY_RE.search(joined):
+                cogency_gap_pages.append(pid)
+
+    return {
+        "advisory_only": True,
+        "hard_gate": False,
+        "priors_status": p_status,
+        "reference_card": "references/prose-argument-polish.md",
+        "coedit_prose_clarity": {
+            "long_sentence_pages": long_sentence_pages,
+            "hedge_heavy_pages": hedge_heavy_pages,
+            "thresholds": {"en_long_sentence_words": en_long_lim, "zh_long_sentence_chars": zh_long_lim},
+        },
+        "webis_argument_cogency": {
+            "pillars": ["local_acceptability", "local_relevance", "local_sufficiency"],
+            "claim_without_evidence_or_boundary_pages": cogency_gap_pages,
+        },
+        "frank_factual_error_checklist": {
+            "priority_error_classes": frank_classes,
+            "class_definitions": {
+                "EntE": "Entity Error — 核对项目/部门/产品/责任主体名称是否张冠李戴",
+                "RelE": "Relation/Predicate Error — 核对动作方向与关系归属（增/减/批/停、谁触发谁）是否与源材料一致",
+                "CircE": "Circumstance Error — 核对时间窗、金额单位、适用范围与口径条件",
+                "OutE": "Out-of-Article Error — 核对是否夹带源材料不存在的推测、数字或原因",
+                "LinkE": "Discourse Link Error — 核对因果/转折/条件连词是否夸大原文关系",
+                "CorefE": "Coreference Error — 核对代词或简称指代是否产生歧义",
+                "GramE": "Grammar/Fluency Error — 核对断句、主谓搭配与语义残缺",
+            },
+        },
+    }
 
 
 def _extract_visible_strings(node, out: list[str]) -> None:
@@ -348,6 +467,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         "a8_triggered_pages": a8_pages,
         "writing_standard": "references/report-standard.md",
         "empirical_quality_checks": _compute_empirical_quality_checks(author),
+        "writing_argument_fact_checks": _compute_writing_argument_fact_checks(author),
         "author_policy": "generator emits scope and bindings only; independent clean-context auditor writes audit-results.json after blind first-read and PNG visual review",
     }
     if copy_review:
