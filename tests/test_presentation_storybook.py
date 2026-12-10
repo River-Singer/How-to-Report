@@ -187,7 +187,8 @@ class BuiltinRequestTests(unittest.TestCase):
 
     def test_icons_and_components_have_computed_requests_without_literal_frames(self):
         records = [r for r in self.records if r["kind"] in {"icon", "component"}]
-        self.assertEqual(sum(r["kind"] == "icon" for r in records), 98)
+        # 24 base storybook icons + 82 semantic icons (incl. 8 IT-architecture icons added in v0.37.3) = 106
+        self.assertEqual(sum(r["kind"] == "icon" for r in records), 106)
         def visit(value):
             if isinstance(value, dict):
                 self.assertNotIn("frame", value)

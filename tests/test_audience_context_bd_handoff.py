@@ -201,6 +201,101 @@ class AudienceContextAndBDHandoffTests(unittest.TestCase):
             self.assertEqual(len(ac["active_observations"]), 1)
             self.assertEqual(ac["inactive_observations_count"], 2)
 
+    def test_wired_cli_route_emit_signals_bd_handoff_create_and_dmm_affine_threshold(self):
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="wired-cli-") as tmp:
+            root = Path(tmp)
+            # 1. Initialize a real BD Run via discovery_state.py
+            bd_run = root / "bd-run"
+            init_proc = subprocess.run(
+                [sys.executable, "-I", "-B", str(SHARED_SCRIPTS / "discovery_state.py"),
+                 "init", str(bd_run), "--run-id", "wired-demo", "--context", "评估6阶段审批流是否需二维泳道"],
+                capture_output=True, text=True, encoding="utf-8", check=False,
+            )
+            self.assertEqual(init_proc.returncode, 0, init_proc.stderr)
+
+            # 2. Run report_engine.py route with --emit-gate-signals
+            sig_path = root / "signals.json"
+            route_proc = subprocess.run(
+                [sys.executable, "-I", "-B", str(HTR_SCRIPTS / "report_engine.py"),
+                 "route", "--intent", "跨部门6阶段审批泳道",
+                 "--features-json", json.dumps({"role_count": 4, "stage_count": 6}),
+                 "--emit-gate-signals", str(sig_path)],
+                capture_output=True, text=True, encoding="utf-8", check=False,
+            )
+            self.assertEqual(route_proc.returncode, 0, route_proc.stderr)
+            route_out = json.loads(route_proc.stdout)
+            self.assertEqual(route_out["gate_signals_output"], str(sig_path.resolve()))
+            signals = json.loads(sig_path.read_text(encoding="utf-8"))
+            self.assertEqual(signals["schema_version"], "htr.gate-signals.v1")
+            self.assertGreater(len(signals["missing_evidence_fields"]), 0)
+
+            # 3. Create validated BD-HTR handoff + missing_input_brief via bd_htr_handoff.py create --run
+            triage_items = []
+            for i, mf in enumerate(signals["missing_evidence_fields"]):
+                if i == 0:
+                    triage_items.append({
+                        "field": mf,
+                        "disposition": "decision_flipping_ask",
+                        "question": "听众是否需按角色×阶段反查移交责任？",
+                        "decision_flip": {"if_A_then": "保留二维泳道", "if_B_then": "改为步序图"},
+                    })
+                elif i == 1:
+                    triage_items.append({
+                        "field": mf,
+                        "disposition": "self_verifiable_from_sources",
+                        "source_locator_plan": "从附件审批SOP第2节核对步骤与角色映射",
+                    })
+                else:
+                    triage_items.append({
+                        "field": mf,
+                        "disposition": "irrelevant_to_decision",
+                        "rationale": "不影响本场审批决策焦点",
+                    })
+            triage_path = root / "triage.json"
+            triage_path.write_text(json.dumps(triage_items, ensure_ascii=False), encoding="utf-8")
+            handoff_path = root / "handoff.json"
+            cr_proc = subprocess.run(
+                [sys.executable, "-I", "-B", str(SHARED_SCRIPTS / "bd_htr_handoff.py"),
+                 "create", "--run", str(bd_run), "--signals", str(sig_path),
+                 "--triage", str(triage_path), "--output", str(handoff_path)],
+                capture_output=True, text=True, encoding="utf-8", check=False,
+            )
+            self.assertEqual(cr_proc.returncode, 0, cr_proc.stderr + cr_proc.stdout)
+            ho = json.loads(handoff_path.read_text(encoding="utf-8"))
+            self.assertEqual(ho["missing_input_brief"]["delivery_mode"], "ask_before_drafting")
+            self.assertFalse(ho["missing_input_brief"]["ready_to_draft_without_asking"])
+            self.assertEqual(len(ho["missing_input_brief"]["blocking_user_asks"]), 1)
+
+            # 4. Verify check-freshness --run directly against the live BD Run
+            fr_proc = subprocess.run(
+                [sys.executable, "-I", "-B", str(SHARED_SCRIPTS / "bd_htr_handoff.py"),
+                 "check-freshness", "--handoff", str(handoff_path), "--run", str(bd_run)],
+                capture_output=True, text=True, encoding="utf-8", check=False,
+            )
+            self.assertEqual(fr_proc.returncode, 0, fr_proc.stderr + fr_proc.stdout)
+            self.assertEqual(json.loads(fr_proc.stdout)["freshness_status"], "FRESH")
+
+            # 5. Verify dmm_shadow.py affine-threshold CLI computes exact break-even flip
+            aff_in = root / "affine.json"
+            aff_in.write_text(json.dumps({
+                "unknown_name": "monthly_gpu_hours",
+                "option_a": {"intercept": 100, "slope": 2},
+                "option_b": {"intercept": 40, "slope": 5},
+                "interval": [10, 30],
+                "sense": "min",
+            }), encoding="utf-8")
+            aff_proc = subprocess.run(
+                [sys.executable, "-I", "-B", str(SHARED_SCRIPTS / "dmm_shadow.py"),
+                 "affine-threshold", "--input", str(aff_in)],
+                capture_output=True, text=True, encoding="utf-8", check=False,
+            )
+            self.assertEqual(aff_proc.returncode, 0, aff_proc.stderr)
+            aff_out = json.loads(aff_proc.stdout)
+            self.assertEqual(aff_out["break_even_exact"], "20")
+            self.assertTrue(aff_out["flips_decision"])
+            self.assertEqual(aff_out["decision_relevance"], "DECISION_FLIP_INSIDE_INTERVAL")
+
 
 if __name__ == "__main__":
     unittest.main()

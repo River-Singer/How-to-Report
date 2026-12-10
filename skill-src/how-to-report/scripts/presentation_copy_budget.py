@@ -17,6 +17,12 @@ from xml.etree import ElementTree
 
 RECOMMENDED_MAX = 200
 LIMIT = 260
+EN_RECOMMENDED_MAX_WORDS = 95
+EN_LIMIT_WORDS = 125
+
+_CJK_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
+_LATIN_CHAR_RE = re.compile(r"[A-Za-z]")
+_WORD_TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*|[\u4e00-\u9fff\u3400-\u4dbf]")
 
 SKIP_KEYS = frozenset({
     "id", "block", "type", "kind", "intent", "job", "notes", "svg_path", "svg", "alt",
@@ -102,9 +108,34 @@ VOICE_RULES = (
      "脚手架草稿占位句未替换：不得残留进正式听众页面或演讲备注"),
 )
 
+# English-only register lint (preserves idiomatic English active executive voice such as "We recommend..."
+# while blocking internal scaffolding leaks, placeholders, and hollow buzzword fillers).
+EN_VOICE_RULES = (
+    ("empty_slogan", re.compile(r"\b(?:synergiz(?:e|ing)|holistic ecosystem|moving forward seamlessly|leverage synergies|in conclusion,\s*as we can see)\b", re.IGNORECASE),
+     "Replace hollow buzzwords with concrete actors, actions, constraints, and quantified outcomes"),
+    ("coaching_narration", re.compile(r"\bui\.[a-z_]+\b|\b(?:open_fork|steelman|focus_role|canvas_svg)\b|presenter should emphasize|speaker note hint", re.IGNORECASE),
+     "Internal scaffolding tokens or authoring narration must not appear on audience-facing slides or footers"),
+    ("draft_placeholder", re.compile(r"\bTODO[:：\s]|TBD_PLACEHOLDER|\[insert real data\]|replace with actual", re.IGNORECASE),
+     "Unresolved draft placeholder text must be replaced before delivery"),
+)
+
 
 def _count(text: str) -> int:
     return len(re.sub(r"\s+", "", text))
+
+
+def _count_words(text: str) -> int:
+    return len(_WORD_TOKEN_RE.findall(text or ""))
+
+
+def _detect_language_profile(texts: list[str]) -> str:
+    """Detect 'en' for predominantly Latin-script slides while keeping Chinese/mixed slides strictly on 'zh'."""
+    joined = " ".join(t for t in texts if isinstance(t, str))
+    cjk = len(_CJK_RE.findall(joined))
+    latin = len(_LATIN_CHAR_RE.findall(joined))
+    if latin >= 20 and (cjk / max(1, cjk + latin)) < 0.20:
+        return "en"
+    return "zh"
 
 
 def _svg_markup(element: dict, base: Path | None) -> str | None:
@@ -178,11 +209,18 @@ def _mask_preserved(text: str, preserved_terms: list[str]) -> str:
     return masked
 
 
-def voice_flags(texts, *, preserved_terms: list[str] | None = None, categories: frozenset[str] | set[str] | None = None) -> list[dict]:
+def voice_flags(
+    texts,
+    *,
+    preserved_terms: list[str] | None = None,
+    categories: frozenset[str] | set[str] | None = None,
+    language: str = "zh",
+) -> list[dict]:
     found = {}
+    rules = EN_VOICE_RULES if language == "en" else VOICE_RULES
     cleaned_terms = sorted({str(t).strip() for t in (preserved_terms or []) if str(t).strip()}, key=len, reverse=True)
     for text in texts:
-        for category, pattern, advice in VOICE_RULES:
+        for category, pattern, advice in rules:
             if categories is not None and category not in categories:
                 continue
             target = _mask_preserved(text, cleaned_terms) if (category == "empty_slogan" and cleaned_terms) else text
@@ -784,26 +822,39 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
                 acc["text"].append(value)
         else:
             _walk(value, base, acc)
+    visible_texts = acc["text"] + acc["svg"]
+    lang_profile = _detect_language_profile(visible_texts)
     svg_chars = sum(_count(t) for t in acc["svg"])
     total = sum(_count(t) for t in acc["text"]) + svg_chars
+    visible_words = sum(_count_words(t) for t in visible_texts)
     notes = page.get("notes")
     focus = page_focus_review(page)
     is_verbatim = bool(page.get("verbatim_artifact")) or any(
         v.removeprefix("ui.") in VERBATIM_ARTIFACT_BLOCKS for v in focus["visual_blocks"]
     )
-    if is_verbatim and total > LIMIT:
-        status = "verbatim_exempt"
+    if lang_profile == "en":
+        if is_verbatim and (visible_words > EN_RECOMMENDED_MAX_WORDS or total > LIMIT):
+            status = "verbatim_exempt"
+        else:
+            status = "ok" if visible_words <= EN_RECOMMENDED_MAX_WORDS else ("dense" if visible_words <= EN_LIMIT_WORDS else "over")
+        text_wall_hit = visible_words >= 45
+        text_wall_unit = f"{visible_words} words"
     else:
-        status = "ok" if total <= RECOMMENDED_MAX else ("dense" if total <= LIMIT else "over")
+        if is_verbatim and total > LIMIT:
+            status = "verbatim_exempt"
+        else:
+            status = "ok" if total <= RECOMMENDED_MAX else ("dense" if total <= LIMIT else "over")
+        text_wall_hit = total >= 90
+        text_wall_unit = f"{total} 字"
     icon_cnt, micro_cnt, table_blocks = _count_visual_anchors(page)
     is_content = _is_content_page(page)
     primary_visual = (focus["visual_blocks"][0] if focus["visual_blocks"]
                       else (table_blocks[0] if table_blocks else None))
     v_flags: list[dict] = []
-    if is_content and total >= 90 and focus["visual_count"] == 0 and micro_cnt == 0:
+    if is_content and text_wall_hit and focus["visual_count"] == 0 and micro_cnt == 0:
         v_flags.append({
             "category": "text_wall_no_visual",
-            "summary": f"正文页含 {total} 字但无任何逻辑拓扑、FT 图表、自定义 SVG 或微图形（去文本墙预警）",
+            "summary": f"正文页含 {text_wall_unit} 但无任何逻辑拓扑、FT 图表、自定义 SVG 或微图形（去文本墙预警）",
             "advice": "先运行 `report_engine.py route --intent \"...\"` 把抽象文字转为对应拓扑/图表/ui.custom_svg，或配语义图标与 sparkline",
         })
         if not _has_structured_layout_source(page):
@@ -830,14 +881,16 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
     v_flags.extend(_audit_matrix_orthogonality(page))
     from presentation_semantic_compiler import audit_page_topology_fit
     v_flags.extend(audit_page_topology_fit(page))
-    body_voice = voice_flags(acc["text"] + acc["svg"], preserved_terms=preserved_terms)
-    footer_leaks = voice_flags(acc["footer"], categories=FOOTER_LEAK_CATEGORIES)
+    body_voice = voice_flags(visible_texts, preserved_terms=preserved_terms, language=lang_profile)
+    footer_leaks = voice_flags(acc["footer"], categories=FOOTER_LEAK_CATEGORIES, language=lang_profile)
+    notes_lang = _detect_language_profile([notes]) if isinstance(notes, str) else lang_profile
     return {
         "page_id": page.get("id"), "section": _page_section_label(page),
-        "visible_chars": total, "svg_chars": svg_chars, "status": status,
+        "language_profile": lang_profile,
+        "visible_chars": total, "visible_words": visible_words, "svg_chars": svg_chars, "status": status,
         "verbatim_artifact": is_verbatim,
         "voice_flags": _merge_voice_flags(body_voice, footer_leaks),
-        "notes_voice_flags": voice_flags([notes], preserved_terms=preserved_terms) if isinstance(notes, str) else [],
+        "notes_voice_flags": voice_flags([notes], preserved_terms=preserved_terms, language=notes_lang) if isinstance(notes, str) else [],
         "visual_count": focus["visual_count"],
         "primary_visual": primary_visual,
         "icon_count": icon_cnt,
@@ -975,6 +1028,8 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         "standard": "references/report-standard.md",
         "recommended_max": RECOMMENDED_MAX,
         "limit": LIMIT,
+        "en_recommended_max_words": EN_RECOMMENDED_MAX_WORDS,
+        "en_limit_words": EN_LIMIT_WORDS,
         "scope": "visible slide copy excluding source footers; voice lint also covers speaker notes and internal-jargon leaks in footers; focus, color & visual intuition review checks topology balance, pure-text decks, accent-blue body abuse, top-crushed layouts, intra-card horizontal voids, pill-to-text vertical crowding, 2D matrix axis orthogonality and deck variety",
         "main_page_count": main_page_count,
         "backup_page_count": backup_page_count,

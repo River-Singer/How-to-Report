@@ -268,6 +268,76 @@ def check_handoff_freshness(
     }
 
 
+def render_missing_input_brief(handoff: dict[str, Any]) -> dict[str, Any]:
+    """Render a deterministic 4-bucket missing-input brief from a validated BD-HTR handoff."""
+    decisions = handoff.get("bd_triage_decisions") or []
+    blocking_asks: list[dict[str, Any]] = []
+    self_verifiable: list[dict[str, Any]] = []
+    conditional_forks: list[dict[str, Any]] = []
+    ignored: list[dict[str, Any]] = []
+
+    for dec in decisions:
+        if not isinstance(dec, dict):
+            continue
+        disp = dec.get("disposition")
+        field = str(dec.get("field") or "")
+        if disp == "decision_flipping_ask":
+            blocking_asks.append({
+                "field": field,
+                "question": dec.get("question"),
+                "decision_flip": dec.get("decision_flip"),
+                "mandatory_obligation_ref": dec.get("mandatory_obligation_ref"),
+            })
+        elif disp == "self_verifiable_from_sources":
+            self_verifiable.append({
+                "field": field,
+                "source_locator_plan": dec.get("source_locator_plan"),
+            })
+        elif disp == "open_fork_conditional":
+            conditional_forks.append({
+                "field": field,
+                "conditional_branches": list(dec.get("conditional_branches") or []),
+                "minimal_evidence_checklist": list(dec.get("minimal_evidence_checklist") or []),
+            })
+        elif disp == "irrelevant_to_decision":
+            ignored.append({
+                "field": field,
+                "rationale": dec.get("rationale"),
+            })
+
+    if blocking_asks:
+        delivery_mode = "ask_before_drafting"
+    elif conditional_forks:
+        delivery_mode = "proceed_conditionally"
+    else:
+        delivery_mode = "proceed"
+
+    return {
+        "schema_version": "htr.missing-input-brief.v1",
+        "delivery_mode": delivery_mode,
+        "ready_to_draft_without_asking": not blocking_asks,
+        "blocking_user_asks": blocking_asks,
+        "self_verifiable_tasks": self_verifiable,
+        "conditional_open_forks": conditional_forks,
+        "ignored_non_blocking": ignored,
+    }
+
+
+def _load_bd_summary_from_run(run_dir: Path) -> dict[str, Any]:
+    script_dir = str(Path(__file__).resolve().parent)
+    if script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
+    from discovery_state import Snapshot
+    snap = Snapshot(run_dir)
+    summary = snap.summary()
+    return {
+        "run_id": summary["run_id"],
+        "work_status": summary.get("work_status", "unknown"),
+        "run_record_sha256": summary["run_record_sha256"],
+        "inputs_sha256": summary["inputs_sha256"],
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -275,22 +345,75 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
 
+    es = sub.add_parser("extract-signals", help="Extract htr.gate-signals.v1 from report_engine.py route JSON")
+    es.add_argument("--route-json", type=Path, required=True)
+    es.add_argument("--audience-context", type=Path, default=None)
+    es.add_argument("--pending-math", type=Path, default=None)
+    es.add_argument("--output", type=Path, default=None)
+
+    cr = sub.add_parser("create", help="Create, validate, and hash-pin a BD-HTR handoff with missing_input_brief")
+    cr.add_argument("--signals", type=Path, required=True)
+    cr.add_argument("--triage", type=Path, required=True)
+    bd_src = cr.add_mutually_exclusive_group(required=True)
+    bd_src.add_argument("--bd-summary", type=Path, default=None)
+    bd_src.add_argument("--run", type=Path, default=None, help="Read BD summary directly from a BD Run directory")
+    cr.add_argument("--contradiction-frame-ref", default=None)
+    cr.add_argument("--open-forks", type=Path, default=None)
+    cr.add_argument("--proof-obligations", type=Path, default=None)
+    cr.add_argument("--output", type=Path, default=None)
+
     v = sub.add_parser("validate", help="Validate a bd-htr-handoff.v1 JSON file")
     v.add_argument("--input", type=Path, required=True)
 
-    f = sub.add_parser("check-freshness", help="Verify handoff against current BD snapshot summary JSON")
+    f = sub.add_parser("check-freshness", help="Verify handoff against current BD snapshot summary JSON or --run")
     f.add_argument("--handoff", type=Path, required=True)
-    f.add_argument("--bd-summary", type=Path, required=True)
+    f_src = f.add_mutually_exclusive_group(required=True)
+    f_src.add_argument("--bd-summary", type=Path, default=None)
+    f_src.add_argument("--run", type=Path, default=None)
     f.add_argument("--retracted", action="append", default=[])
 
     args = p.parse_args(argv)
+    if args.cmd == "extract-signals":
+        route_res = json.loads(args.route_json.read_text(encoding="utf-8-sig"))
+        aud_ctx = json.loads(args.audience_context.read_text(encoding="utf-8-sig")) if args.audience_context else None
+        pending = json.loads(args.pending_math.read_text(encoding="utf-8-sig")) if args.pending_math else None
+        out = build_htr_signal_packet(route_res, audience_context=aud_ctx, pending_math_variables=pending)
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
+    if args.cmd == "create":
+        signals = json.loads(args.signals.read_text(encoding="utf-8-sig"))
+        triage = json.loads(args.triage.read_text(encoding="utf-8-sig"))
+        bd_sum = _load_bd_summary_from_run(args.run) if args.run is not None else json.loads(args.bd_summary.read_text(encoding="utf-8-sig"))
+        forks = json.loads(args.open_forks.read_text(encoding="utf-8-sig")) if args.open_forks else None
+        obligations = json.loads(args.proof_obligations.read_text(encoding="utf-8-sig")) if args.proof_obligations else None
+        try:
+            handoff = create_handoff(
+                bd_sum, signals, triage,
+                contradiction_frame_ref=args.contradiction_frame_ref,
+                open_forks=forks,
+                proof_obligations=obligations,
+            )
+        except ValueError as err:
+            print(json.dumps({"valid": False, "error": str(err)}, ensure_ascii=False, indent=2))
+            return 1
+        handoff["missing_input_brief"] = render_missing_input_brief(handoff)
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(handoff, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(handoff, ensure_ascii=False, indent=2))
+        return 0
     if args.cmd == "validate":
         data = json.loads(args.input.read_text(encoding="utf-8-sig"))
         errs = validate_handoff(data)
         out = {"valid": not errs, "errors": errs}
+        if not errs:
+            out["missing_input_brief"] = render_missing_input_brief(data)
     elif args.cmd == "check-freshness":
         handoff = json.loads(args.handoff.read_text(encoding="utf-8-sig"))
-        bd_sum = json.loads(args.bd_summary.read_text(encoding="utf-8-sig"))
+        bd_sum = _load_bd_summary_from_run(args.run) if args.run is not None else json.loads(args.bd_summary.read_text(encoding="utf-8-sig"))
         out = check_handoff_freshness(handoff, bd_sum, retracted_evidence_ids=args.retracted)
     else:
         raise ValueError(args.cmd)

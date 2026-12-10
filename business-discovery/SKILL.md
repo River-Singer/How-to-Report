@@ -26,7 +26,8 @@ BD 的唯一主目标不是铺开所有分析维度，而是**用最少的关键
 下列专题**不是必须逐项走完的清单**，仅在主漏斗遇到对应认识难点时按需读取（完整目录见[体系索引](knowledge/business-discovery/index.md)）：
 
 - **区分工作假说与实证主导关系**：[主要矛盾](knowledge/business-discovery/philosophy/principal-contradiction.md) · [整体与部分](knowledge/business-discovery/philosophy/whole-part.md)
-- **按认识瓶颈精准选 1–2 枚多学科透镜（哲学/逻辑/运筹/博弈/经济/社会/马哲/毛概/会计/统计/人文/议论文/汇报）**：[多学科透镜总览](knowledge/business-discovery/disciplines/README.md)（可 `discovery_context.py search --query "..."` 检索，禁平铺提问）
+- **按认识瓶颈精准选 1–2 枚多学科透镜（哲学/逻辑/运筹/博弈/经济/社会/马哲/毛概/会计/统计/人文/议论文/汇报）**：[多学科透镜总览](knowledge/business-discovery/disciplines/README.md)（可 `discovery_context.py search --query "..."` 或 `knowledge_pack.py pack --scope bd --query "..."` 按预算打包，默认冷存深层理论，支持 `--expand`，禁平铺提问）
+- **缺口四路分流与数值翻转阈值**：配合 [bd_htr_handoff.py](scripts/bd_htr_handoff.py)（`extract-signals / create / check-freshness`）生成 `missing_input_brief` 防止盲目追问；涉及双方案数值翻转时调用 [dmm_shadow.py](scripts/dmm_shadow.py)（`affine-threshold`）；按预算检索用 [knowledge_pack.py](scripts/knowledge_pack.py)
 - **已有明确行动承诺需反推成立条件**：[反向推导与证明义务](knowledge/business-discovery/contracts/proof-obligation-and-backward-reasoning.md)
 - **产品/投资立项拆解需求、方案与投入必要性**：[产品发现](knowledge/business-discovery/contracts/product-discovery-contract.md)
 - **会前冷读检验缺口**：[受众走查](knowledge/business-discovery/operators/stakeholder-viewpoint-review.md)

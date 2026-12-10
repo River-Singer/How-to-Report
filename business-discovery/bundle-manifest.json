@@ -1,7 +1,7 @@
 {
   "files": {
     "LICENSE": "1c2a08e792b1d7a47c02ac0318a0d8a4221522a161c3249255c26c3267b7c6bc",
-    "SKILL.md": "5ee856d9b2cea7f34e436165b9b25d175f3b8719691ff16c48aeba61b81c620c",
+    "SKILL.md": "e30ce62aabd74bdbfadf640c1e0e3d7f4d52cad494b03047c6b2098fb0c41f3f",
     "knowledge/business-discovery/applications/economics-finance.md": "8a906e1dd9a279239d14aa925edfc0ef19ed7bb65ad48bd49a522ecef1a8ff4e",
     "knowledge/business-discovery/applications/enterprise-management.md": "a820f82762dab128fc6a203b4238e217e1a202902d2e0c4527a5c8c817b57b14",
     "knowledge/business-discovery/applications/it-service-management.md": "60fe69eaa97125994772682bdc028e0866a70c4c7b0ed9e9b63a535ee1a084c8",
@@ -12,7 +12,7 @@
     "knowledge/business-discovery/architecture/cognitive-architecture-and-node-design.md": "deca88f45c0118511ff139ef67a9926c94e53d1a75a7c3444cd0cfb4f74b2b5b",
     "knowledge/business-discovery/argumentation/toulmin-walton-pragma-dialectics.md": "41206a34ebef551c3ce864dcf113590f766506f85998cb208f502f0a6cd6a609",
     "knowledge/business-discovery/catalog.json": "7ebde547a2b9994dabe5100846a86b9f013e2467c385364849ceca934abc1256",
-    "knowledge/business-discovery/contracts/bd-htr-context-handoff.md": "e25dab875d3f567c779d705bb09c8ce74035bde752514d0f731088e8ab69db3c",
+    "knowledge/business-discovery/contracts/bd-htr-context-handoff.md": "99a3ed8e5386641657a9c778d5fa59ef51d50bb74ab7bc8cd13b3699f38b9aa2",
     "knowledge/business-discovery/contracts/claim-evidence-reasoning.md": "9b29463e1c8bf13da21fae3aab5f122ef1661219022bc3757ee44db40e925071",
     "knowledge/business-discovery/contracts/cognitive-quality-contract.md": "fd244a696ea3ffcd435a5250f46544c3023dd6daa082b891fe6f68aad176616c",
     "knowledge/business-discovery/contracts/decision-readiness-and-handoff.md": "864c9173c485af47f32da83af909bf49643b10c9dc049eaeca23448a88a79da1",
@@ -91,12 +91,15 @@
     "references/business-discovery-graph.md": "9caac7d3f5541965d28534fdf95bc2808a4abb7b5adfc5abc4977f61f1c99a4a",
     "references/business-discovery-state.md": "722c20456c2c3da805fae1ad26e3a29a4b2c1eb4f5daecff9cf93b0f8d524071",
     "references/report-standard.md": "3f3cf5d9aee0ada9d3b7edbf9059487d5c3fa6c214c02318caa1234e4d27480b",
+    "scripts/bd_htr_handoff.py": "228d20162ed31b41652193447d74d40aeacd21ce4c5745402a49167db05603fd",
     "scripts/discovery_context.py": "d6d24a568f368ed4bf5033634663d012cf82633aea899186eb86e19e18241bf8",
     "scripts/discovery_feedback.py": "ca98857111035d3a5620f4869182eb8077ffe8ab6f1cc3ce794fadd49a6b8a1f",
     "scripts/discovery_graph.py": "500e307436f1f41e816d6962480073ddf61e540aced4a230411b9b2e171f0d28",
     "scripts/discovery_logic.py": "5df43008f70526279aaafaebf08aa92935dda79c1866c7063362e350a684098a",
     "scripts/discovery_review.py": "7ee7e1fd63e944f1df4de551f087bde4adb47f8208527bb5165e7c02c40636c1",
     "scripts/discovery_state.py": "02991683c94957e2cfc9f5fc810aa9a994a9692dd321d4ccc2b5cef7e41386b0",
+    "scripts/dmm_shadow.py": "8bbe63a077ac0aad34042df1f06a5301e022b100e6d7f3cfc2356e8218f02bfb",
+    "scripts/knowledge_pack.py": "c6310ae3ee2aef403f5209cf8a6bc0f0bc892911a3dabc360e278dde9e0e4e52",
     "scripts/run_store.py": "2322e772378619564456690f6b3d06da11e55b0f1fd6e2cc68ad71527146455f",
     "scripts/validate_run.py": "76026ec39f894c3c2d32c1907e2223f70f9fac08ebc22dfdc6b0bba4b8b69ba5",
     "scripts/write_boundary.py": "b3a900dd463e1463a39e4a6069514196b179d52991979f7afa5029916fbe8224"

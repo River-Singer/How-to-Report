@@ -362,6 +362,7 @@ def parser():
     route.add_argument("--has-theme-pack", action="store_true", help="Flag indicating a corporate Theme Pack is bound for skin harmony")
     route.add_argument("--theme-dark-canvas", action="store_true", help="Flag indicating dark content canvas to block low-contrast skins")
     route.add_argument("--deck-skin-lock", default="", help="Deck-level skin lock JSON or skin name to enforce cross-slide skin coherence")
+    route.add_argument("--emit-gate-signals", type=Path, default=None, help="Optional output path to emit htr.gate-signals.v1 JSON for BD handoff triage")
     route.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     draft = commands.add_parser("draft", help="[Primary] Scaffold a page.blocks author draft, compile storyline.json -> author.json, bind a BD Run, or extract a corporate Theme Pack")
     draft.add_argument("--init", action="store_true", help="Scaffold a visual starter page.blocks author.json")
@@ -1184,14 +1185,15 @@ def execute(args):
                 pass
             return s if allow_plain_str else json.loads(s)
 
-        return route_visual(
+        aud_ctx_parsed = _parse_opt_json(getattr(args, "audience_context_json", ""))
+        routed = route_visual(
             args.intent,
             data_shape=args.data_shape,
             used_blocks=used_list,
             top_k=args.top_k,
             features=_parse_opt_json(getattr(args, "features_json", "")),
             audience_profile=_parse_opt_json(getattr(args, "audience_json", ""), allow_plain_str=True),
-            audience_context=_parse_opt_json(getattr(args, "audience_context_json", "")),
+            audience_context=aud_ctx_parsed,
             bd_context=_parse_opt_json(getattr(args, "bd_context_json", "")),
             comparison_group_id=getattr(args, "comparison_group", "") or None,
             prev_comparison_group=getattr(args, "prev_comparison_group", "") or None,
@@ -1200,6 +1202,18 @@ def execute(args):
             theme_dark_canvas=bool(getattr(args, "theme_dark_canvas", False)),
             deck_skin_lock=_parse_opt_json(getattr(args, "deck_skin_lock", ""), allow_plain_str=True),
         )
+        emit_signals_path = getattr(args, "emit_gate_signals", None)
+        if emit_signals_path is not None:
+            shared_scripts = Path(__file__).resolve().parents[2] / "shared" / "scripts"
+            if shared_scripts.is_dir() and str(shared_scripts) not in sys.path:
+                sys.path.insert(0, str(shared_scripts))
+            import bd_htr_handoff
+            signals = bd_htr_handoff.build_htr_signal_packet(routed, audience_context=aud_ctx_parsed)
+            sig_dest = external_target(emit_signals_path)
+            sig_dest.parent.mkdir(parents=True, exist_ok=True)
+            sig_dest.write_text(json.dumps(signals, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            routed["gate_signals_output"] = str(sig_dest)
+        return routed
     if args.command == "draft":
         if getattr(args, "storyline_template", False):
             from presentation_storyline_bridge import storyline_template

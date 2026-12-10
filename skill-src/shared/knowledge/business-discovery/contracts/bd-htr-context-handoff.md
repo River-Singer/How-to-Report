@@ -206,6 +206,12 @@ HTR 的 `answer_status`、Worker 的 `supported`、Audit 的 `pass` 都不能直
 
 配套的 HTR 安装包可用 `python scripts/report_handoff.py trace RUN --message 消息ID@版本` 查原记录、所据答复、复审和依赖它们的后续同对象版本。已有登记稿时，加 `--report 稿件ID@版本` 核对文件和直接引用；实际段落另以该稿为据。单独使用 BD 时，仍可按这些精确引用与材料位置逐项复核。
 
+当需要将 HTR 视觉/证据门禁缺口回传给 BD 做四路分流（`irrelevant_to_decision` / `self_verifiable_from_sources` / `decision_flipping_ask` / `open_fork_conditional`）并渲染标准化《输入缺口清单》时，可直接使用无状态 CLI：
+- `python scripts/report_engine.py route --intent "..." --emit-gate-signals signals.json`（或 `python scripts/bd_htr_handoff.py extract-signals --route-json route.json --output signals.json`）；
+- `python scripts/bd_htr_handoff.py create --run <BD_RUN> --signals signals.json --triage triage.json --output handoff.json`（内置 `missing_input_brief` 与防盲目追问校验，`check-freshness` 校验 BD SHA-256 过期）；
+- 涉及双方案数值盈亏平衡与决策翻转区间时，用 `python scripts/dmm_shadow.py affine-threshold --input spec.json` 精确求解；
+- 按预算打包最小知识上下文（默认排除 Tier-2 深层理论，保留 `--expand` 逃生舱）用 `python scripts/knowledge_pack.py pack --query "..." --budget-chars 24000`。
+
 ## 8. 合并、版本与唯一权威
 
 继续复用当前 Run、State、Source、semantic、Graph、Task、Artifact 和 Check。BD 的权威认识留在既有 Run/semantic；HTR 的 Communication Context、Audience Model、Message Architecture 和 PLE 资产留在 HTR 原有权威对象中。

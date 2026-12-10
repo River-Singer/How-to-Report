@@ -793,6 +793,13 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--input", type=Path, required=True)
     s.add_argument("--output", type=Path, default=None)
 
+    at = sub.add_parser(
+        "affine-threshold",
+        help="Compute exact rational break-even threshold and decision-flip interval for two affine options",
+    )
+    at.add_argument("--input", type=Path, required=True)
+    at.add_argument("--output", type=Path, default=None)
+
     args = p.parse_args(argv)
     if args.cmd == "solve":
         bundle = json.loads(args.input.read_text(encoding="utf-8-sig"))
@@ -811,6 +818,22 @@ def main(argv: list[str] | None = None) -> int:
             args.output.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(receipt, ensure_ascii=False, indent=2))
         return 0 if receipt["statuses"]["release_status"] != "SHADOW_BLOCKED" else 1
+    if args.cmd == "affine-threshold":
+        spec = json.loads(args.input.read_text(encoding="utf-8-sig"))
+        interval_raw = spec.get("interval")
+        interval_pair = (interval_raw[0], interval_raw[1]) if isinstance(interval_raw, list) and len(interval_raw) == 2 else None
+        out = analyze_affine_threshold(
+            unknown_name=str(spec["unknown_name"]),
+            option_a=spec["option_a"],
+            option_b=spec["option_b"],
+            interval=interval_pair,
+            sense=str(spec.get("sense", "min")),
+        )
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+        return 0
     raise ValueError(args.cmd)
 
 

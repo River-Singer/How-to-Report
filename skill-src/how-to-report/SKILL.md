@@ -26,10 +26,10 @@ description: 从真实处境与材料澄清主要矛盾、交付明确页数与�
 
 包外建目录，用 [report_engine.py](scripts/report_engine.py)（`<HTR>` 换本目录；**规矩锁出口，路径给自由**：可走 `storyline.json` 或直写 `page.blocks`/`ui.custom_svg`）：
 
-1. `route`：单页（`--intent`）或整套（`--storyline storyline.json`）匹配图示/图表防单调。
+1. `route`：单页/整套匹配图示防单调；`--emit-gate-signals` 接 `bd_htr_handoff.py`，按预算打包知识用 `knowledge_pack.py`。
 2. `discover`：查 75 积木（`--logic`）、68 图表（`--charts`）、82 图标（`--icons`）、24 皮肤（`--styles`）、11 图谱（`--sheets`）、25 模板（`--templates`）。
-3. `draft`：`--storyline` 编译（或 `--storyline-template`/`--init`）建 `page.blocks`；`--extract-theme` 抽母版；`refresh` 刷表。
-4. `measure`：预检溢出、`canvas_svg` 与 `copy_budget`（字数/语态/焦点/文本墙/蓝字/悬空/`crowding`/`orthogonality`/`archetype_flagged_pages`）。
+3. `draft`：`--storyline`/`--init` 建 `page.blocks`；`--extract-theme` 抽母版；`refresh` 刷表。
+4. `measure`：预检溢出、`canvas_svg` 与 `copy_budget`（含 `crowding`/`orthogonality`/`archetype_flagged_pages`）。
 5. `build` / `audit`：导 PPTX、渲 PNG（`--render-pngs`）并过独立审计 `audit-results.json`。
 
 ```text

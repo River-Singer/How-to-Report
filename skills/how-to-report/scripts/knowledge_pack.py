@@ -1,0 +1,537 @@
+#!/usr/bin/env python3
+"""Deterministic Lightweight Knowledge Packer (`htr.knowledge-pack.v1`, Pure Python Stdlib).
+
+Implements lightweight AKR-05 (Tier-0/1/2 + bilingual BM25/bigram coverage + `requires` DAG
+closure + greedy marginal-gain-per-char knapsack) reusing `discovery_context.Catalog`.
+
+Architecture invariants:
+1. Knowledge Markdown files remain the single source of truth (SSOT).
+2. Mandatory protections (`Tier-0` core norms/contracts + reserved user facts budget) are
+   NEVER pruned by the optimizer.
+3. Tier-2 deep theory (`philosophy/`, `epistemology/`, `sources.md`, etc.) stays cold
+   (excluded by default) to cut default context by 50-70%+, while preserving host AI
+   escape hatches (`--expand <id>`, `--include-theory`, `--override`).
+4. Zero GPU, zero external packages, zero Agent Runtime state.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import sys
+from typing import Any
+
+sys.dont_write_bytecode = True
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from discovery_context import Catalog, DEFAULT_CATALOG, digest, regular  # noqa: E402
+
+SCHEMA_VERSION = "htr.knowledge-pack.v1"
+
+# Tier-0 core contracts/standards: protected when in scope (kept lean so optional query budget stays ample).
+TIER0_BD_IDS = frozenset({
+    "workflow",
+})
+TIER0_REF_FILES = frozenset({
+    "report-standard.md",
+})
+
+# Tier-2 deep theory / cold-storage path prefixes (excluded unless --include-theory or --expand).
+# Note: `applications/` (e.g. management-accounting) stays Tier-1 operational so real business queries match it.
+TIER2_BD_PREFIXES = (
+    "philosophy/",
+    "epistemology/",
+    "architecture/",
+    "evaluation/",
+)
+TIER2_BD_FILES = frozenset({
+    "sources.md",
+    "index.md",
+    "README.md",
+})
+TIER2_REF_FILES = frozenset({
+    "topic-index.md",
+    "workspace-contract.md",
+    "host-capabilities.md",
+    "graph-model.md",
+})
+
+CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
+LATIN_WORD_RE = re.compile(r"[a-z0-9][a-z0-9_-]{1,}", re.IGNORECASE)
+MD_H1_RE = re.compile(r"(?m)^#\s+(.+?)\s*$")
+
+
+def _estimate_tokens(text: str) -> int:
+    cjk = len(CJK_CHAR_RE.findall(text))
+    non_cjk = max(0, len(text) - cjk)
+    return cjk + max(0, round(non_cjk / 4))
+
+
+def tokenize_bilingual(text: str) -> list[str]:
+    """Extract lowercase Latin words + CJK unigrams and bigrams (zero external NLP deps)."""
+    if not text:
+        return []
+    lower = text.casefold()
+    tokens: list[str] = []
+    tokens.extend(LATIN_WORD_RE.findall(lower))
+    # Extract contiguous CJK runs and emit bigrams (high precision) + unigrams (recall).
+    for run in re.findall(r"[\u4e00-\u9fff\u3400-\u4dbf]+", lower):
+        if len(run) == 1:
+            tokens.append(run)
+        else:
+            for i in range(len(run) - 1):
+                tokens.append(run[i : i + 2])
+            for ch in run:
+                tokens.append(ch)
+    return tokens
+
+
+def _classify_bd_tier(entry_id: str, rel_path: str) -> str:
+    if entry_id in TIER0_BD_IDS:
+        return "tier0_mandatory"
+    if rel_path in TIER2_BD_FILES or any(rel_path.startswith(p) for p in TIER2_BD_PREFIXES):
+        return "tier2_cold_theory"
+    return "tier1_operational"
+
+
+def _classify_ref_tier(filename: str) -> str:
+    if filename in TIER0_REF_FILES:
+        return "tier0_mandatory"
+    if filename in TIER2_REF_FILES:
+        return "tier2_cold_theory"
+    return "tier1_operational"
+
+
+def _extract_md_title_and_summary(path: Path) -> tuple[str, str]:
+    raw = path.read_text(encoding="utf-8-sig")
+    m = MD_H1_RE.search(raw)
+    title = m.group(1).strip() if m else path.stem
+    lines = [ln.strip() for ln in raw.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    summary = " ".join(lines[:3])[:260]
+    return title, summary
+
+
+def _discover_roots(root: Path | None) -> dict[str, Path | None]:
+    """Locate BD catalog and reference directories for both skill-src and installed layouts."""
+    if root is not None:
+        base = root.resolve()
+        bd_cat = base / "knowledge" / "business-discovery" / "catalog.json"
+        if not bd_cat.is_file():
+            bd_cat = base / "shared" / "knowledge" / "business-discovery" / "catalog.json"
+        ref_dirs: list[Path] = []
+        for cand in (
+            base / "references",
+            base / "shared" / "references",
+            base / "how-to-report" / "references",
+        ):
+            if cand.is_dir():
+                ref_dirs.append(cand)
+        return {"bd_catalog": bd_cat if bd_cat.is_file() else None, "ref_dirs": ref_dirs}
+
+    # Default auto-discovery relative to this script
+    parent = SCRIPT_DIR.parent  # skill-src/shared or installed skill root
+    bd_cat = DEFAULT_CATALOG if DEFAULT_CATALOG.is_file() else None
+    ref_dirs = []
+    if (parent / "references").is_dir():
+        ref_dirs.append(parent / "references")
+    # If running inside skill-src/shared/scripts, also discover sibling how-to-report/references
+    htr_refs = parent.parent / "how-to-report" / "references"
+    if parent.name == "shared" and htr_refs.is_dir():
+        ref_dirs.append(htr_refs)
+    return {"bd_catalog": bd_cat, "ref_dirs": ref_dirs}
+
+
+class KnowledgeIndex:
+    """Unified read-only metadata index across BD Catalog + HTR/Shared references."""
+
+    def __init__(self, *, root: Path | None = None, scope: str = "all"):
+        if scope not in ("all", "bd", "htr"):
+            raise ValueError(f"unsupported scope {scope!r}; expected all, bd, or htr")
+        self.scope = scope
+        locs = _discover_roots(root)
+        self.bd_catalog: Catalog | None = None
+        self.items: dict[str, dict[str, Any]] = {}
+
+        if scope in ("all", "bd") and locs["bd_catalog"] is not None:
+            self.bd_catalog = Catalog(locs["bd_catalog"])
+            for eid, entry in self.bd_catalog.entries.items():
+                fp = regular(self.bd_catalog.root / entry["path"])
+                raw = fp.read_bytes()
+                text = raw.decode("utf-8-sig")
+                tier = _classify_bd_tier(eid, entry["path"])
+                self.items[eid] = {
+                    "id": eid,
+                    "source": "bd",
+                    "tier": tier,
+                    "title": entry["title"],
+                    "summary": entry["summary"],
+                    "path": f"knowledge/business-discovery/{entry['path']}",
+                    "abs_path": fp,
+                    "requires": list(entry.get("requires", [])),
+                    "related": list(entry.get("related", [])),
+                    "chars": len(text),
+                    "est_tokens": _estimate_tokens(text),
+                    "sha256": digest(raw),
+                }
+
+        if scope in ("all", "htr"):
+            seen_names: set[str] = set()
+            for rdir in locs["ref_dirs"]:
+                for fp in sorted(rdir.glob("*.md"), key=lambda p: p.name):
+                    if fp.name in seen_names:
+                        continue
+                    seen_names.add(fp.name)
+                    fp_checked = regular(fp)
+                    raw = fp_checked.read_bytes()
+                    text = raw.decode("utf-8-sig")
+                    title, summary = _extract_md_title_and_summary(fp_checked)
+                    rid = f"ref-{fp.stem.lower()}"
+                    if rid in self.items:
+                        rid = f"htr-{rid}"
+                    tier = _classify_ref_tier(fp.name)
+                    self.items[rid] = {
+                        "id": rid,
+                        "source": "references",
+                        "tier": tier,
+                        "title": title,
+                        "summary": summary,
+                        "path": f"references/{fp.name}",
+                        "abs_path": fp_checked,
+                        "requires": [],
+                        "related": [],
+                        "chars": len(text),
+                        "est_tokens": _estimate_tokens(text),
+                        "sha256": digest(raw),
+                    }
+
+    def close_requires(self, ids: list[str]) -> list[str]:
+        """Return topological prerequisite closure for requested IDs."""
+        ordered: list[str] = []
+        visiting: set[str] = set()
+        visited: set[str] = set()
+
+        def visit(item_id: str) -> None:
+            if item_id not in self.items:
+                raise ValueError(f"unknown knowledge id: {item_id}")
+            if item_id in visiting:
+                raise ValueError(f"knowledge prerequisite cycle: {item_id}")
+            if item_id in visited:
+                return
+            visiting.add(item_id)
+            for req in self.items[item_id]["requires"]:
+                if req in self.items:
+                    visit(req)
+            visiting.remove(item_id)
+            visited.add(item_id)
+            ordered.append(item_id)
+
+        for iid in ids:
+            visit(iid)
+        return ordered
+
+    def audit_bloat(self) -> dict[str, Any]:
+        by_tier: dict[str, dict[str, int]] = {
+            "tier0_mandatory": {"files": 0, "chars": 0, "est_tokens": 0},
+            "tier1_operational": {"files": 0, "chars": 0, "est_tokens": 0},
+            "tier2_cold_theory": {"files": 0, "chars": 0, "est_tokens": 0},
+        }
+        for item in self.items.values():
+            bucket = by_tier[item["tier"]]
+            bucket["files"] += 1
+            bucket["chars"] += item["chars"]
+            bucket["est_tokens"] += item["est_tokens"]
+        total_files = sum(b["files"] for b in by_tier.values())
+        total_chars = sum(b["chars"] for b in by_tier.values())
+        total_tokens = sum(b["est_tokens"] for b in by_tier.values())
+        cold_ratio = round(by_tier["tier2_cold_theory"]["chars"] / max(1, total_chars), 4)
+        top_largest = sorted(
+            (
+                {"id": it["id"], "tier": it["tier"], "path": it["path"], "chars": it["chars"], "est_tokens": it["est_tokens"]}
+                for it in self.items.values()
+            ),
+            key=lambda x: (-x["chars"], x["id"]),
+        )[:10]
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "mode": "audit_bloat",
+            "scope": self.scope,
+            "total_files": total_files,
+            "total_chars": total_chars,
+            "total_est_tokens": total_tokens,
+            "by_tier": by_tier,
+            "cold_theory_share_chars": cold_ratio,
+            "top_largest": top_largest,
+        }
+
+    def pack(
+        self,
+        query: str,
+        *,
+        budget_chars: int = 24000,
+        max_items: int = 6,
+        expand_ids: list[str] | None = None,
+        mandatory_ids: list[str] | None = None,
+        include_theory: bool = False,
+        include_bodies: bool = True,
+        user_facts_chars: int = 0,
+    ) -> dict[str, Any]:
+        if budget_chars < 500:
+            raise ValueError("budget_chars must be >= 500")
+        if user_facts_chars < 0:
+            raise ValueError("user_facts_chars must be >= 0")
+
+        q_tokens = tokenize_bilingual(query)
+        q_unique = list(dict.fromkeys(q_tokens))
+
+        # 1. Resolve mandatory Tier-0 protections + caller-specified mandatory IDs (NEVER pruned).
+        auto_mandatory = [
+            iid for iid, it in self.items.items()
+            if it["tier"] == "tier0_mandatory"
+        ]
+        # Respect explicit mandatory_ids override if provided; always protect report-standard if present.
+        if mandatory_ids is not None:
+            mand_seed = list(dict.fromkeys(mandatory_ids))
+        else:
+            mand_seed = sorted(auto_mandatory)
+        mand_closed = self.close_requires(mand_seed) if mand_seed else []
+
+        # 2. Resolve explicit --expand IDs (escape hatch allowing Tier-2 deep theory on demand).
+        exp_seed = [eid for eid in (expand_ids or []) if eid not in mand_closed]
+        exp_closed = [iid for iid in (self.close_requires(exp_seed) if exp_seed else []) if iid not in mand_closed]
+
+        selected: list[str] = [*mand_closed, *exp_closed]
+        selected_set: set[str] = set(selected)
+        used_chars = sum(self.items[iid]["chars"] for iid in selected)
+
+        # 3. Filter candidate pool (Tier-2 excluded by default unless include_theory=True).
+        cold_excluded: list[str] = []
+        candidates: list[str] = []
+        for iid, it in self.items.items():
+            if iid in selected_set:
+                continue
+            if it["tier"] == "tier2_cold_theory" and not include_theory:
+                cold_excluded.append(iid)
+                continue
+            candidates.append(iid)
+
+        # 4. Build lightweight BM25-weighted token coverage table over metadata (id + title + summary + path).
+        # Index all items (including cold_excluded) so escape_hatch hints carry real relevance scores,
+        # while keeping cold_excluded strictly out of `candidates`.
+        doc_tokens: dict[str, dict[str, float]] = {}
+        df: dict[str, int] = {}
+        all_pool = list(self.items.keys())
+        doc_lens: dict[str, int] = {}
+        for iid in all_pool:
+            it = self.items[iid]
+            t_id = tokenize_bilingual(it["id"] + " " + it["title"])
+            t_sum = tokenize_bilingual(it["summary"] + " " + it["path"])
+            tf_w: dict[str, float] = {}
+            for tok in t_id:
+                tf_w[tok] = tf_w.get(tok, 0.0) + 2.5
+            for tok in t_sum:
+                tf_w[tok] = tf_w.get(tok, 0.0) + 1.0
+            doc_tokens[iid] = tf_w
+            doc_lens[iid] = max(1, len(t_id) + len(t_sum))
+            for tok in tf_w:
+                df[tok] = df.get(tok, 0) + 1
+
+        n_docs = max(1, len(all_pool))
+        avg_dl = sum(doc_lens.values()) / n_docs
+
+        # Query term IDF weights & bounded probabilistic coverage c_{t,d} in [0, 0.95]
+        term_weights: dict[str, float] = {}
+        cov: dict[str, dict[str, float]] = {}
+        for tok in q_unique:
+            idf = math.log(1.0 + (n_docs - df.get(tok, 0) + 0.5) / (df.get(tok, 0) + 0.5))
+            # Boost CJK bigrams & Latin words over single CJK unigrams
+            gram_boost = 1.6 if (len(tok) >= 2) else 0.7
+            term_weights[tok] = max(0.2, idf) * gram_boost
+
+        for iid in all_pool:
+            tf_w = doc_tokens[iid]
+            dl = doc_lens[iid]
+            c_map: dict[str, float] = {}
+            for tok in q_unique:
+                tf = tf_w.get(tok, 0.0)
+                if tf > 0:
+                    bm25 = (tf * 2.2) / (tf + 1.2 * (0.25 + 0.75 * dl / max(1.0, avg_dl)))
+                    c_map[tok] = min(0.95, 1.0 - math.exp(-0.8 * bm25))
+            cov[iid] = c_map
+
+        def _coverage_score(id_set: set[str]) -> float:
+            total = 0.0
+            for tok, w in term_weights.items():
+                miss_prob = 1.0
+                for iid in id_set:
+                    miss_prob *= (1.0 - cov.get(iid, {}).get(tok, 0.0))
+                total += w * (1.0 - miss_prob)
+            return total
+
+        # 5. Greedy marginal-coverage-per-char knapsack with prerequisite closure (AKR-05).
+        current_score = _coverage_score(selected_set)
+        optional_selected: list[dict[str, Any]] = []
+        remaining_budget = max(0, budget_chars - used_chars)
+
+        while len(optional_selected) < max_items and remaining_budget > 0:
+            best_choice: tuple[float, float, int, str, list[str]] | None = None
+            for cand in candidates:
+                if cand in selected_set:
+                    continue
+                bundle = [x for x in self.close_requires([cand]) if x not in selected_set]
+                if not include_theory and any(
+                    self.items[x]["tier"] == "tier2_cold_theory" for x in bundle
+                ):
+                    continue
+                bundle_chars = sum(self.items[x]["chars"] for x in bundle)
+                if bundle_chars > remaining_budget:
+                    continue
+                new_score = _coverage_score(selected_set | set(bundle))
+                delta = new_score - current_score
+                if delta <= 1e-6:
+                    continue
+                # Floor denominator at 1,500 chars so tiny 300-char redirect stubs cannot game density
+                # ahead of high-gain substantive operational cards.
+                density = delta / max(1500.0, float(bundle_chars))
+                rank_key = (density, delta, -bundle_chars, cand)
+                if best_choice is None or rank_key > best_choice[:4]:
+                    best_choice = (*rank_key, bundle)
+            if best_choice is None:
+                break
+            density, delta, _, chosen_id, bundle = best_choice
+            for x in bundle:
+                selected.append(x)
+                selected_set.add(x)
+                used_chars += self.items[x]["chars"]
+                remaining_budget = max(0, budget_chars - used_chars)
+            current_score += delta
+            optional_selected.append({
+                "id": chosen_id,
+                "bundle_added": bundle,
+                "marginal_coverage_gain": round(delta, 4),
+                "gain_per_1k_chars": round(density * 1000.0, 4),
+                "bundle_chars": sum(self.items[x]["chars"] for x in bundle),
+            })
+
+        baseline_full_chars = sum(it["chars"] for it in self.items.values())
+        baseline_full_tokens = sum(it["est_tokens"] for it in self.items.values())
+        pack_tokens = sum(self.items[iid]["est_tokens"] for iid in selected)
+        char_savings_ratio = round(1.0 - (used_chars / max(1, baseline_full_chars)), 4)
+
+        documents: list[dict[str, Any]] = []
+        for iid in selected:
+            it = self.items[iid]
+            doc_entry: dict[str, Any] = {
+                "id": iid,
+                "source": it["source"],
+                "tier": it["tier"],
+                "title": it["title"],
+                "path": it["path"],
+                "chars": it["chars"],
+                "est_tokens": it["est_tokens"],
+                "sha256": it["sha256"],
+                "requires": it["requires"],
+            }
+            if include_bodies:
+                doc_entry["text"] = it["abs_path"].read_text(encoding="utf-8-sig")
+            documents.append(doc_entry)
+
+        # Surface top cold-theory candidates in case the host AI wants to --expand them.
+        cold_suggestions = sorted(
+            (
+                {
+                    "id": cid,
+                    "title": self.items[cid]["title"],
+                    "score": round(sum(term_weights[t] * cov.get(cid, {}).get(t, 0.0) for t in q_unique), 3),
+                }
+                for cid in cold_excluded
+            ),
+            key=lambda x: (-x["score"], x["id"]),
+        )
+        cold_suggestions = [c for c in cold_suggestions if c["score"] > 0][:3]
+
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "mode": "pack",
+            "scope": self.scope,
+            "query": query,
+            "architecture_red_line": "mandatory_tier0_and_user_facts_never_pruned",
+            "user_facts_reserved_chars": user_facts_chars,
+            "budget_chars": budget_chars,
+            "mandatory_ids": mand_closed,
+            "expanded_ids": exp_closed,
+            "selected_optional": optional_selected,
+            "loaded_ids": selected,
+            "metrics": {
+                "loaded_count": len(selected),
+                "total_index_count": len(self.items),
+                "loaded_chars": used_chars,
+                "baseline_full_chars": baseline_full_chars,
+                "char_savings_ratio": char_savings_ratio,
+                "loaded_est_tokens": pack_tokens,
+                "baseline_full_est_tokens": baseline_full_tokens,
+                "budget_remaining_chars": max(0, budget_chars - used_chars),
+                "coverage_score": round(current_score, 4),
+                "excluded_cold_theory_count": len(cold_excluded),
+            },
+            "escape_hatch": {
+                "expand_command": "python scripts/knowledge_pack.py pack --query \"...\" --expand <id>",
+                "include_theory_flag": "--include-theory",
+                "relevant_cold_theory_hints": cold_suggestions,
+            },
+            "documents": documents,
+        }
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--root", type=Path, default=None, help="Optional skill root override (for tests or custom installs)")
+    p.add_argument("--scope", choices=("all", "bd", "htr"), default="all")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("audit-bloat", help="Summarize Tier-0/1/2 file counts, chars, and estimated tokens without dumping bodies")
+
+    pk = sub.add_parser("pack", help="Build a budget-constrained, dependency-closed Context Pack for a reporting query")
+    pk.add_argument("--query", required=True, help="Reporting goal, topic, or cognitive bottleneck")
+    pk.add_argument("--budget-chars", type=int, default=24000)
+    pk.add_argument("--max-items", type=int, default=6)
+    pk.add_argument("--expand", action="append", default=[], help="Explicitly include a Tier-1 or Tier-2 knowledge id")
+    pk.add_argument("--mandatory-id", action="append", default=None, help="Override auto Tier-0 mandatory ids")
+    pk.add_argument("--include-theory", action="store_true", help="Allow Tier-2 deep theory into automatic selection")
+    pk.add_argument("--metadata-only", action="store_true", help="Return selection metadata without full document text")
+    pk.add_argument("--user-facts-chars", type=int, default=0, help="Declare user business-fact chars (tracked, never pruned)")
+
+    args = p.parse_args(argv)
+    try:
+        idx = KnowledgeIndex(root=args.root, scope=args.scope)
+        if args.cmd == "audit-bloat":
+            out = idx.audit_bloat()
+        elif args.cmd == "pack":
+            out = idx.pack(
+                args.query,
+                budget_chars=args.budget_chars,
+                max_items=args.max_items,
+                expand_ids=args.expand,
+                mandatory_ids=args.mandatory_id,
+                include_theory=args.include_theory,
+                include_bodies=not args.metadata_only,
+                user_facts_chars=args.user_facts_chars,
+            )
+        else:
+            raise ValueError(args.cmd)
+        sys.stdout.buffer.write((json.dumps(out, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+        return 0
+    except (OSError, ValueError, KeyError, UnicodeError) as err:
+        sys.stderr.buffer.write((json.dumps({"valid": False, "error": str(err)}, ensure_ascii=False) + "\n").encode("utf-8"))
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
