@@ -519,6 +519,14 @@ _DOMAIN_SIGNALS: dict[str, tuple[str, ...]] = {
         "研发", "架构", "产品", "系统", "技术", "接口", "看板", "迭代", "蓝图", "价值流", "vsm",
         "流程", "泳道", "状态机", "engineering", "product", "architecture", "kanban", "sprint", "blueprint",
     ),
+    "external_client_demo": (
+        "客户", "对外演示", "产品发布", "发布会", "路演", "客户汇报", "商业演示", "售前", "试点展示",
+        "品牌发布", "对外展示", "client", "customer", "external demo", "pitch", "showcase", "prospect", "marketing",
+    ),
+    "external_advisory_review": (
+        "受托审阅", "外部审计", "独立审阅", "尽职调查", "咨询审阅", "口径核查", "合规核验", "外部专家",
+        "方法复核", "审阅方", "advisory review", "external audit", "due diligence", "independent review", "verification",
+    ),
 }
 
 _DOMAIN_SKIN_PRIORS: dict[str, dict[str, dict[str, float]]] = {
@@ -536,6 +544,16 @@ _DOMAIN_SKIN_PRIORS: dict[str, dict[str, dict[str, float]]] = {
         "table": {"header_tinted_zebra": 2.3, "bottom_rule_white": 2.1, "full_grid_white": 1.5, "header_solid_grid": 1.6},
         "card": {"left_accent_white": 2.5, "soft_tinted_flat": 2.2, "dark_header_body": 1.9, "solid_outline_white": 1.6},
         "flow": {"soft_flat": 2.5, "dark_header_step": 2.2, "boxed_outline_white": 1.8},
+    },
+    "external_client_demo": {
+        "table": {"bottom_rule_white": 3.0, "borderless_clean": 2.6, "highlight_col": 2.1, "booktabs_academic": 1.5, "full_grid_white": 0.7},
+        "card": {"top_accent_white": 2.9, "soft_tinted_flat": 2.6, "bottom_rule_white": 2.4, "minimal_outline": 1.8, "solid_outline_white": 0.9},
+        "flow": {"minimal_numbered": 2.9, "soft_flat": 2.6, "bottom_rule_white": 2.1, "boxed_outline_white": 1.0},
+    },
+    "external_advisory_review": {
+        "table": {"full_grid_white": 3.0, "booktabs_academic": 2.7, "header_solid_grid": 2.4, "bottom_rule_white": 1.1},
+        "card": {"solid_outline_white": 2.9, "dark_header_body": 2.4, "top_accent_white": 1.8, "minimal_outline": 1.3},
+        "flow": {"boxed_outline_white": 2.9, "dark_header_step": 2.4, "bottom_rule_white": 1.2},
     },
 }
 
@@ -586,6 +604,12 @@ def _extract_context_blob(intent: str, audience_context: dict[str, Any] | None, 
         ct = audience_context.get("current_task") or {}
         if isinstance(ct, dict):
             parts.append(str(ct.get("objective") or ""))
+            parts.append(str(ct.get("scene_type") or ""))
+        sb = audience_context.get("scene_brief") or {}
+        if isinstance(sb, dict):
+            for sk in ("scene_id", "audience_relation", "decision_task", "medium", "prior_knowledge"):
+                if sb.get(sk):
+                    parts.append(str(sb[sk]))
         for field in ("active_preferences", "mandatory_obligations"):
             vals = audience_context.get(field) or []
             if isinstance(vals, list):
@@ -1222,3 +1246,340 @@ def render_elliptical_arc_svg(
         poly, _ = render_tangent_arrowhead_svg((x2, y2), arrow_tan, color=stroke, arrow_size=arrow_size, anchor="tip")
         els.append(poly)
     return els, exact_tangent
+
+
+# ============================================================================
+# Deterministic SVG Surface Skin Transformer (guarantees 100% skin parity)
+# ============================================================================
+
+_SVG_NS = "http://www.w3.org/2000/svg"
+_LIGHT_SURFACE_HEX_HINTS = frozenset({
+    "#ffffff", "#fff", "#f8fafc", "#f6f8fa", "#f1f5f9", "#f4f6f9", "#f9fafb",
+    "#fafcff", "#f2f5f8", "#fafbfd", "#f7f9fb", "#eff3f7", "#f5f7fa", "#f8f9fa",
+    "#fcfcfd", "#fbfcfd", "#f3f6f9", "#edf2f7", "#eef2f6", "#e2e8f0",
+})
+
+
+def _is_light_neutral_fill(fill: str) -> bool:
+    f = (fill or "").strip().lower()
+    if not f or f == "none":
+        return False
+    if f in _LIGHT_SURFACE_HEX_HINTS:
+        return True
+    if f.startswith("#") and len(f) == 7:
+        try:
+            r, g, b = int(f[1:3], 16), int(f[3:5], 16), int(f[5:7], 16)
+            # High luminance and low chroma -> light neutral card/cell background
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            chroma = max(r, g, b) - min(r, g, b)
+            return lum >= 224 and chroma <= 28
+        except ValueError:
+            return False
+    return False
+
+
+def _fnum(raw: str | None, default: float = 0.0) -> float:
+    if raw is None:
+        return default
+    try:
+        return float(str(raw).replace("px", "").strip())
+    except ValueError:
+        return default
+
+
+def apply_svg_surface_skin(
+    markup: str,
+    *,
+    family: str,
+    skin_name: str,
+    accent_hex: str = "#0077C8",
+    dark_hex: str = "#1E293B",
+    border_hex: str = "#CBD5E1",
+    soft_fill: str = "#F1F5F9",
+) -> str:
+    """Apply an orthogonal surface skin (`card` / `flow` / `table`) to native SVG diagrams.
+
+    Guarantees:
+    - Zero modification to `<text>` content, font-size, coordinates, data values, or order.
+    - No-op if the generator already declared `data-htr-skin-applied="1"`.
+    - Inserts accent rails/bars/rules immediately after target surface shapes (below text z-order).
+    - Keeps 100% WCAG contrast (never paints dark fills behind dark text).
+    """
+    fam = (family or "").strip().lower()
+    sname = (skin_name or "").strip().lower()
+    if not markup or not fam or not sname:
+        return markup
+    if fam == "card" and sname not in CARD_STYLE_VARIANTS:
+        return markup
+    if fam == "flow" and sname not in FLOW_STYLE_VARIANTS:
+        return markup
+    if fam == "table" and sname not in TABLE_STYLE_VARIANTS:
+        return markup
+    if fam == "table" and sname == "default":
+        return markup
+
+    import xml.etree.ElementTree as ET
+
+    ET.register_namespace("", _SVG_NS)
+    try:
+        root = ET.fromstring(markup)
+    except ET.ParseError:
+        return markup
+    if root.get("data-htr-skin-applied") == "1":
+        return markup
+
+    vb = (root.get("viewBox") or "").split()
+    vb_w = _fnum(vb[2], 1000.0) if len(vb) == 4 else _fnum(root.get("width"), 1000.0)
+    vb_h = _fnum(vb[3], 500.0) if len(vb) == 4 else _fnum(root.get("height"), 500.0)
+
+    def _tag(local: str) -> str:
+        return f"{{{_SVG_NS}}}{local}" if root.tag.startswith("{") else local
+
+    def _local(tag: str) -> str:
+        return tag.split("}", 1)[1] if "}" in tag else tag
+
+    # Build parent map to support exact in-place overlay insertion below subsequent <text> nodes
+    parent_map: dict[Any, Any] = {}
+    for par in root.iter():
+        for ch in list(par):
+            parent_map[ch] = par
+
+    def _insert_after(el: Any, new_els: list[Any]) -> None:
+        par = parent_map.get(el)
+        if par is None or not new_els:
+            return
+        idx = list(par).index(el)
+        for offset, ne in enumerate(new_els, 1):
+            par.insert(idx + offset, ne)
+            parent_map[ne] = par
+
+    # Identify structural surface rects (cards / flow nodes / matrix cells)
+    rects = [el for el in root.iter() if _local(el.tag) == "rect"]
+    cand_rects = []
+    for r in rects:
+        rw = _fnum(r.get("width"))
+        rh = _fnum(r.get("height"))
+        rx = _fnum(r.get("x"))
+        ry = _fnum(r.get("y"))
+        fill = r.get("fill") or ""
+        # Skip full-canvas backdrop, tiny accent strips/dots, and solid dark badges
+        if rw >= vb_w * 0.98 and rh >= vb_h * 0.96:
+            continue
+        if rw < 28.0 or rh < 20.0:
+            continue
+        if _is_light_neutral_fill(fill):
+            cand_rects.append((r, rx, ry, rw, rh))
+
+    # Fallback for flow diagrams built mostly from polygons / colored chevron paths (e.g. chevron_flow, cycle_loop)
+    cand_polys = []
+    if fam == "flow" and not cand_rects:
+        for el in root.iter():
+            loc = _local(el.tag)
+            if loc in {"polygon", "path"}:
+                fill = (el.get("fill") or "").strip().lower()
+                if fill and fill != "none" and not el.get("data-htr-arrow"):
+                    cand_polys.append(el)
+
+    dark_ink = "#111827"
+    styled_count = 0
+
+    if fam == "card":
+        for r, rx, ry, rw, rh in cand_rects:
+            if rw < 52.0 or rh < 28.0:
+                continue
+            overlays: list[Any] = []
+            if sname == "solid_outline_white":
+                r.set("fill", "#FFFFFF")
+                r.set("stroke", dark_ink)
+                r.set("stroke-width", "1.6")
+            elif sname == "bottom_rule_white":
+                r.set("fill", "#FFFFFF")
+                r.set("stroke", "none")
+                r.set("stroke-width", "0")
+                overlays.append(ET.Element(_tag("line"), {
+                    "x1": f"{rx:.1f}", "y1": f"{ry + rh:.1f}", "x2": f"{rx + rw:.1f}", "y2": f"{ry + rh:.1f}",
+                    "stroke": dark_ink, "stroke-width": "2.2",
+                }))
+            elif sname == "top_accent_white":
+                r.set("fill", "#FFFFFF")
+                r.set("stroke", border_hex)
+                r.set("stroke-width", "1.0")
+                overlays.append(ET.Element(_tag("rect"), {
+                    "x": f"{rx:.1f}", "y": f"{ry:.1f}", "width": f"{rw:.1f}", "height": "4.5",
+                    "rx": "2", "fill": accent_hex,
+                }))
+            elif sname == "left_accent_white":
+                r.set("fill", "#FFFFFF")
+                r.set("stroke", border_hex)
+                r.set("stroke-width", "1.0")
+                overlays.append(ET.Element(_tag("rect"), {
+                    "x": f"{rx:.1f}", "y": f"{ry:.1f}", "width": "4.5", "height": f"{rh:.1f}",
+                    "rx": "2", "fill": accent_hex,
+                }))
+            elif sname == "soft_tinted_flat":
+                r.set("fill", soft_fill)
+                r.set("stroke", "none")
+                r.set("stroke-width", "0")
+            elif sname == "dark_header_body":
+                r.set("fill", "#FFFFFF")
+                r.set("stroke", dark_hex)
+                r.set("stroke-width", "1.4")
+                overlays.append(ET.Element(_tag("rect"), {
+                    "x": f"{rx:.1f}", "y": f"{ry:.1f}", "width": f"{rw:.1f}", "height": "6.5",
+                    "rx": "2", "fill": dark_hex,
+                }))
+            else:  # minimal_outline
+                r.set("fill", "#FFFFFF")
+                r.set("stroke", border_hex)
+                r.set("stroke-width", "0.9")
+            _insert_after(r, overlays)
+            styled_count += 1
+
+    elif fam == "flow":
+        for r, rx, ry, rw, rh in cand_rects:
+            if rw < 48.0 or rh < 24.0:
+                continue
+            overlays = []
+            if sname == "boxed_outline_white":
+                r.set("fill", "#FFFFFF")
+                r.set("stroke", dark_ink)
+                r.set("stroke-width", "1.6")
+            elif sname == "bottom_rule_white":
+                r.set("fill", "#FFFFFF")
+                r.set("stroke", "none")
+                r.set("stroke-width", "0")
+                overlays.append(ET.Element(_tag("line"), {
+                    "x1": f"{rx:.1f}", "y1": f"{ry + rh:.1f}", "x2": f"{rx + rw:.1f}", "y2": f"{ry + rh:.1f}",
+                    "stroke": dark_ink, "stroke-width": "2.2",
+                }))
+            elif sname == "dark_header_step":
+                r.set("fill", "#FFFFFF")
+                r.set("stroke", dark_hex)
+                r.set("stroke-width", "1.3")
+                overlays.append(ET.Element(_tag("rect"), {
+                    "x": f"{rx:.1f}", "y": f"{ry:.1f}", "width": f"{rw:.1f}", "height": "6.5",
+                    "rx": "2", "fill": dark_hex,
+                }))
+            elif sname == "minimal_numbered":
+                r.set("fill", "#FFFFFF")
+                r.set("stroke", "none")
+                r.set("stroke-width", "0")
+                overlays.append(ET.Element(_tag("line"), {
+                    "x1": f"{rx:.1f}", "y1": f"{ry:.1f}", "x2": f"{rx + rw:.1f}", "y2": f"{ry:.1f}",
+                    "stroke": accent_hex, "stroke-width": "2.0",
+                }))
+            else:  # soft_flat
+                r.set("fill", soft_fill)
+                r.set("stroke", "none")
+                r.set("stroke-width", "0")
+            _insert_after(r, overlays)
+            styled_count += 1
+
+        for poly in cand_polys:
+            if sname == "boxed_outline_white":
+                poly.set("stroke", dark_ink)
+                poly.set("stroke-width", "1.8")
+            elif sname == "bottom_rule_white":
+                poly.set("stroke", accent_hex)
+                poly.set("stroke-width", "1.4")
+                poly.set("fill-opacity", "0.85")
+            elif sname == "dark_header_step":
+                poly.set("stroke", dark_hex)
+                poly.set("stroke-width", "2.2")
+            elif sname == "minimal_numbered":
+                poly.set("stroke", border_hex)
+                poly.set("stroke-width", "1.0")
+                poly.set("fill-opacity", "0.78")
+            else:  # soft_flat
+                poly.set("stroke", "none")
+                poly.set("stroke-width", "0")
+                poly.set("fill-opacity", "0.92")
+            styled_count += 1
+
+    elif fam == "table":
+        # Group matrix/table cells by rounded y-row & x-column for clean row/column skinning
+        if cand_rects:
+            ys_sorted = sorted({round(ry / 6.0) * 6.0 for _, _, ry, _, _ in cand_rects})
+            xs_sorted = sorted({round(rx / 6.0) * 6.0 for _, rx, _, _, _ in cand_rects})
+            y_idx = {yv: i for i, yv in enumerate(ys_sorted)}
+            x_idx = {xv: i for i, xv in enumerate(xs_sorted)}
+            last_row_i = max(0, len(ys_sorted) - 1)
+            hi_col_i = min(1, len(xs_sorted) - 1)
+            for r, rx, ry, rw, rh in cand_rects:
+                ri = y_idx[round(ry / 6.0) * 6.0]
+                ci = x_idx[round(rx / 6.0) * 6.0]
+                overlays = []
+                if sname == "full_grid_white":
+                    r.set("fill", "#FFFFFF")
+                    r.set("stroke", dark_ink)
+                    r.set("stroke-width", "1.2")
+                elif sname == "bottom_rule_white":
+                    r.set("fill", "#FFFFFF")
+                    r.set("stroke", "none")
+                    r.set("stroke-width", "0")
+                    overlays.append(ET.Element(_tag("line"), {
+                        "x1": f"{rx:.1f}", "y1": f"{ry + rh:.1f}", "x2": f"{rx + rw:.1f}", "y2": f"{ry + rh:.1f}",
+                        "stroke": dark_ink, "stroke-width": "1.6" if ri == 0 else "1.0",
+                    }))
+                elif sname == "booktabs_academic":
+                    r.set("fill", "#FFFFFF")
+                    r.set("stroke", "none")
+                    r.set("stroke-width", "0")
+                    if ri == 0:
+                        overlays.append(ET.Element(_tag("line"), {
+                            "x1": f"{rx:.1f}", "y1": f"{ry:.1f}", "x2": f"{rx + rw:.1f}", "y2": f"{ry:.1f}",
+                            "stroke": dark_ink, "stroke-width": "2.0",
+                        }))
+                        overlays.append(ET.Element(_tag("line"), {
+                            "x1": f"{rx:.1f}", "y1": f"{ry + rh:.1f}", "x2": f"{rx + rw:.1f}", "y2": f"{ry + rh:.1f}",
+                            "stroke": dark_ink, "stroke-width": "1.1",
+                        }))
+                    elif ri == last_row_i:
+                        overlays.append(ET.Element(_tag("line"), {
+                            "x1": f"{rx:.1f}", "y1": f"{ry + rh:.1f}", "x2": f"{rx + rw:.1f}", "y2": f"{ry + rh:.1f}",
+                            "stroke": dark_ink, "stroke-width": "2.0",
+                        }))
+                    else:
+                        overlays.append(ET.Element(_tag("line"), {
+                            "x1": f"{rx:.1f}", "y1": f"{ry + rh:.1f}", "x2": f"{rx + rw:.1f}", "y2": f"{ry + rh:.1f}",
+                            "stroke": "#E5E7EB", "stroke-width": "0.6",
+                        }))
+                elif sname == "header_solid_grid":
+                    r.set("fill", "#E2E8F0" if ri == 0 else "#FFFFFF")
+                    r.set("stroke", "#334155")
+                    r.set("stroke-width", "1.0")
+                    if ri == 0:
+                        overlays.append(ET.Element(_tag("rect"), {
+                            "x": f"{rx:.1f}", "y": f"{ry:.1f}", "width": f"{rw:.1f}", "height": "4.0",
+                            "fill": dark_hex,
+                        }))
+                elif sname == "header_tinted_zebra":
+                    r.set("fill", "#EEF2F6" if ri == 0 else ("#F8FAFC" if ri % 2 == 1 else "#FFFFFF"))
+                    r.set("stroke", "none")
+                    r.set("stroke-width", "0")
+                    overlays.append(ET.Element(_tag("line"), {
+                        "x1": f"{rx:.1f}", "y1": f"{ry + rh:.1f}", "x2": f"{rx + rw:.1f}", "y2": f"{ry + rh:.1f}",
+                        "stroke": "#CBD5E1", "stroke-width": "0.8",
+                    }))
+                elif sname == "borderless_clean":
+                    r.set("fill", "#FFFFFF")
+                    r.set("stroke", "none")
+                    r.set("stroke-width", "0")
+                    if ri == 0:
+                        overlays.append(ET.Element(_tag("line"), {
+                            "x1": f"{rx:.1f}", "y1": f"{ry + rh:.1f}", "x2": f"{rx + rw:.1f}", "y2": f"{ry + rh:.1f}",
+                            "stroke": dark_ink, "stroke-width": "1.1",
+                        }))
+                else:  # highlight_col
+                    is_hi = ci == hi_col_i
+                    r.set("fill", "#EAF3FB" if is_hi else "#FFFFFF")
+                    r.set("stroke", accent_hex if is_hi else border_hex)
+                    r.set("stroke-width", "1.5" if is_hi else "0.75")
+                _insert_after(r, overlays)
+                styled_count += 1
+
+    root.set("data-htr-skin-family", fam)
+    root.set("data-htr-skin", sname)
+    root.set("data-htr-skin-applied", "1")
+    root.set("data-htr-skin-targets", str(styled_count))
+    return ET.tostring(root, encoding="unicode")

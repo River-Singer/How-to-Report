@@ -18,6 +18,7 @@ import re
 from presentation_chart_assets import describe_chart_asset
 from presentation_library import profile_identity
 from presentation_ui_blocks import UI_BLOCKS
+from presentation_ui_styles import recommend_visual_skin
 from presentation_visual_router import route_visual
 
 STORYLINE_VERSION = "0.1"
@@ -389,11 +390,66 @@ def _compact_for_split(blk: dict) -> dict:
     return out
 
 
-def _build_split_combo(left_tok: str, right_tok: str, page_id: str, page: dict) -> tuple[dict, list[str], str]:
+def _apply_skin_to_block(
+    blk: dict,
+    token: str,
+    *,
+    intent_text: str,
+    audience_ctx: dict | None,
+    deck_skin_lock: dict[str, str] | None,
+    page: dict | None = None,
+) -> tuple[dict, dict[str, str]]:
+    """Recommend and attach orthogonal visual skin to any block (auto, explicit_hint, or split child)."""
+    lock_next = dict(deck_skin_lock or {})
+    if not isinstance(blk, dict):
+        return {}, lock_next
+    clean_tok = str(token or blk.get("block") or "").strip().removeprefix("ui.")
+    page_obj = page or {}
+    rec = recommend_visual_skin(
+        clean_tok,
+        intent=intent_text,
+        audience_context=audience_ctx,
+        deck_skin_lock=lock_next,
+    )
+    param = rec.get("skin_param")
+    skin = rec.get("recommended_skin")
+    if param and page_obj.get(param):
+        skin = str(page_obj[param]).strip().lower()
+    elif page_obj.get("style_variant") and param in {"card_style", "table_style", "flow_style"}:
+        skin = str(page_obj["style_variant"]).strip().lower()
+
+    if param and skin:
+        if blk.get("block") == "ft_chart" or param == "chart_style":
+            opts = blk.setdefault("options", {})
+            if isinstance(opts, dict) and not opts.get("chart_style"):
+                opts["chart_style"] = skin
+        elif not blk.get(param):
+            blk[param] = skin
+        if param in {"table_style", "card_style", "flow_style"} and param not in lock_next:
+            lock_next[param] = skin
+    return rec, lock_next
+
+
+def _build_split_combo(
+    left_tok: str,
+    right_tok: str,
+    page_id: str,
+    page: dict,
+    *,
+    intent_text: str = "",
+    audience_ctx: dict | None = None,
+    deck_skin_lock: dict[str, str] | None = None,
+) -> tuple[dict, list[str], str, dict, dict[str, str]]:
     left_blk, left_key, left_lbl = _skeleton_for_token(left_tok, f"{page_id}-left")
     right_blk, right_key, right_lbl = _skeleton_for_token(right_tok, f"{page_id}-right")
     left_blk = _compact_for_split(left_blk)
     right_blk = _compact_for_split(right_blk)
+    rec_l, lock_1 = _apply_skin_to_block(
+        left_blk, left_key, intent_text=intent_text, audience_ctx=audience_ctx, deck_skin_lock=deck_skin_lock, page=page
+    )
+    rec_r, lock_2 = _apply_skin_to_block(
+        right_blk, right_key, intent_text=intent_text, audience_ctx=audience_ctx, deck_skin_lock=lock_1, page=page
+    )
 
     # Enforce asymmetric 65:35 focal/context rule (never equal 1:1!)
     left_is_ctx = left_key in CONTEXT_BIAS_BLOCKS and right_key not in CONTEXT_BIAS_BLOCKS
@@ -424,7 +480,8 @@ def _build_split_combo(left_tok: str, right_tok: str, page_id: str, page: dict) 
         "column_gap": 20,
         "items": [left_blk, right_blk],
     }
-    return split_blk, [left_key, right_key], f"非对称双图 split ({left_lbl} + {right_lbl})"
+    primary_skin = rec_l if rec_l.get("recommended_skin") else rec_r
+    return split_blk, [left_key, right_key], f"非对称双图 split ({left_lbl} + {right_lbl})", primary_skin, lock_2
 
 
 def _route_single_page(
@@ -506,12 +563,23 @@ def _route_single_page(
     vhint = str(page.get("visual_hint") or "").strip()
     sec_hint = str(page.get("secondary_hint") or "").strip()
     sec_logic = str(page.get("secondary_logic") or "").strip()
+    page_intent = "；".join(
+        p for p in (
+            str(page.get("logic_relation") or "").strip(),
+            str(page.get("title") or "").strip(),
+            str(page.get("claim") or "").strip(),
+            str(page.get("evidence_summary") or "").strip(),
+        ) if p
+    )
 
-    # 1. Explicit split:left+right combo
+    # 1. Explicit split:left+right combo (propagates audience_context & deck_skin_lock to both children!)
     if vhint.lower().startswith("split:") and "+" in vhint:
         pair = vhint.split(":", 1)[1]
         left_tok, right_tok = [p.strip() for p in pair.split("+", 1)]
-        blk, keys, label = _build_split_combo(left_tok, right_tok, pid, page)
+        blk, keys, label, s_rec, lock_next = _build_split_combo(
+            left_tok, right_tok, pid, page,
+            intent_text=page_intent, audience_ctx=audience_ctx, deck_skin_lock=deck_skin_lock,
+        )
         return {
             "page_id": page["id"],
             "role": role,
@@ -519,6 +587,9 @@ def _route_single_page(
             "visual_keys": keys,
             "visual_label": label,
             "block": blk,
+            "recommended_skin": s_rec.get("recommended_skin"),
+            "skin_family": s_rec.get("active_skin_family"),
+            "deck_skin_lock_next": lock_next,
             "alternatives": [],
             "dimension_analysis": None,
             "suggested_icons": [],
@@ -527,7 +598,10 @@ def _route_single_page(
     # 2. Explicit single block / chart (with optional secondary_hint / secondary_logic split)
     if vhint:
         if sec_hint:
-            blk, keys, label = _build_split_combo(vhint, sec_hint, pid, page)
+            blk, keys, label, s_rec, lock_next = _build_split_combo(
+                vhint, sec_hint, pid, page,
+                intent_text=page_intent, audience_ctx=audience_ctx, deck_skin_lock=deck_skin_lock,
+            )
             return {
                 "page_id": page["id"],
                 "role": role,
@@ -535,15 +609,24 @@ def _route_single_page(
                 "visual_keys": keys,
                 "visual_label": label,
                 "block": blk,
+                "recommended_skin": s_rec.get("recommended_skin"),
+                "skin_family": s_rec.get("active_skin_family"),
+                "deck_skin_lock_next": lock_next,
                 "alternatives": [],
                 "dimension_analysis": None,
                 "suggested_icons": [],
             }
         if sec_logic:
-            sec_route = route_visual(sec_logic, used_blocks=[*used_blocks, vhint], top_k=2)
+            sec_route = route_visual(
+                sec_logic, used_blocks=[*used_blocks, vhint], top_k=2,
+                audience_context=audience_ctx, deck_skin_lock=deck_skin_lock,
+            )
             sec_pick = sec_route["primary_recommendation"]
             sec_tok = sec_pick.get("ft_asset") or sec_pick["target"]
-            blk, keys, label = _build_split_combo(vhint, sec_tok, pid, page)
+            blk, keys, label, s_rec, lock_next = _build_split_combo(
+                vhint, sec_tok, pid, page,
+                intent_text=page_intent, audience_ctx=audience_ctx, deck_skin_lock=deck_skin_lock,
+            )
             return {
                 "page_id": page["id"],
                 "role": role,
@@ -551,27 +634,27 @@ def _route_single_page(
                 "visual_keys": keys,
                 "visual_label": label,
                 "block": blk,
+                "recommended_skin": s_rec.get("recommended_skin"),
+                "skin_family": s_rec.get("active_skin_family"),
+                "deck_skin_lock_next": lock_next,
                 "alternatives": [a["target"] for a in sec_route.get("alternatives", [])],
                 "dimension_analysis": sec_route.get("dimension_analysis"),
                 "suggested_icons": sec_route.get("suggested_icons", []),
             }
         blk, key, label = _skeleton_for_token(vhint, f"{pid}-vis")
-        hint_intent = "；".join(
-            p for p in (
-                str(page.get("logic_relation") or "").strip(),
-                str(page.get("title") or "").strip(),
-                str(page.get("claim") or "").strip(),
-                str(page.get("evidence_summary") or "").strip(),
-            ) if p
+        s_rec, lock_next = _apply_skin_to_block(
+            blk, key, intent_text=page_intent, audience_ctx=audience_ctx, deck_skin_lock=deck_skin_lock, page=page
         )
         alt_tokens: list[str] = []
         hint_icons: list[dict] = []
-        if hint_intent:
+        if page_intent:
             alt_route = route_visual(
-                hint_intent,
+                page_intent,
                 data_shape=str(page.get("data_shape") or "").strip(),
                 used_blocks=[*used_blocks, key],
                 top_k=4,
+                audience_context=audience_ctx,
+                deck_skin_lock=lock_next,
             )
             hint_icons = alt_route.get("suggested_icons", [])
             cand_list = [alt_route["primary_recommendation"], *alt_route.get("alternatives", [])]
@@ -593,6 +676,9 @@ def _route_single_page(
             "visual_keys": [key],
             "visual_label": label,
             "block": blk,
+            "recommended_skin": s_rec.get("recommended_skin"),
+            "skin_family": s_rec.get("active_skin_family"),
+            "deck_skin_lock_next": lock_next,
             "alternatives": alt_tokens,
             "dimension_analysis": None,
             "suggested_icons": hint_icons,
@@ -635,15 +721,27 @@ def _route_single_page(
         if sec_hint:
             sec_tok = sec_hint
         else:
-            sec_route = route_visual(sec_logic, used_blocks=[*used_blocks, primary_tok], top_k=2)
+            sec_route = route_visual(
+                sec_logic, used_blocks=[*used_blocks, primary_tok], top_k=2,
+                audience_context=audience_ctx, deck_skin_lock=deck_skin_lock,
+            )
             sec_pick = sec_route["primary_recommendation"]
             sec_tok = sec_pick.get("template_id") or sec_pick.get("ft_asset") or sec_pick["target"]
-        blk, keys, label = _build_split_combo(primary_tok, sec_tok, pid, page)
+        blk, keys, label, s_rec, lock_next = _build_split_combo(
+            primary_tok, sec_tok, pid, page,
+            intent_text=combined_intent, audience_ctx=audience_ctx, deck_skin_lock=deck_skin_lock,
+        )
+        skin_rec = s_rec
+        routed_lock_next = lock_next
         mode = "auto_routed_split"
     else:
         blk, key, label = _skeleton_for_token(primary_tok, f"{pid}-vis")
         if skin_rec.get("skin_param") and skin_rec.get("recommended_skin") and isinstance(blk, dict):
-            blk[skin_rec["skin_param"]] = skin_rec["recommended_skin"]
+            if blk.get("block") == "ft_chart" or skin_rec["skin_param"] == "chart_style":
+                blk.setdefault("options", {})["chart_style"] = skin_rec["recommended_skin"]
+            else:
+                blk[skin_rec["skin_param"]] = skin_rec["recommended_skin"]
+        routed_lock_next = routed.get("deck_skin_lock_next")
         keys = [key]
         mode = "auto_routed"
 
@@ -659,7 +757,7 @@ def _route_single_page(
         "focus_cue": primary.get("focus_cue"),
         "recommended_skin": skin_rec.get("recommended_skin"),
         "skin_family": skin_rec.get("active_skin_family"),
-        "deck_skin_lock_next": routed.get("deck_skin_lock_next"),
+        "deck_skin_lock_next": routed_lock_next,
         "alternatives": [
             a.get("template_id") or a.get("ft_asset") or a["target"] for a in routed.get("alternatives", [])
         ],
@@ -679,10 +777,14 @@ def plan_storyline(storyline: dict) -> dict:
     consecutive_repeats: list[str] = []
     prev_primary: str | None = None
     deck_skin_lock: dict[str, str] = {}
-    audience_ctx = {
+    audience_ctx: dict = {
         "raw_description": str(storyline.get("audience") or ""),
         "current_task": {"objective": str(storyline.get("decision_goal") or "")},
     }
+    if isinstance(storyline.get("scene_brief"), dict):
+        audience_ctx["scene_brief"] = copy.deepcopy(storyline["scene_brief"])
+    if isinstance(storyline.get("deck_skin_lock"), dict):
+        deck_skin_lock = {str(k): str(v) for k, v in storyline["deck_skin_lock"].items() if v}
 
     for page in storyline["pages"]:
         entry = _route_single_page(page, used_blocks, audience_ctx=audience_ctx, deck_skin_lock=deck_skin_lock)
@@ -760,6 +862,8 @@ def compile_storyline_to_author(storyline: dict, *, theme_pack: str | None = Non
     }
     if storyline.get("decision_goal"):
         brief["decision_goal"] = str(storyline["decision_goal"])
+    if isinstance(storyline.get("scene_brief"), dict):
+        brief["scene_brief"] = copy.deepcopy(storyline["scene_brief"])
     tp = theme_pack or storyline.get("theme_pack")
     if tp:
         brief["theme_pack"] = str(tp)

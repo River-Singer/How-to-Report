@@ -883,7 +883,23 @@ def _diagram_block(kind):
         if isinstance(spec.get("_slot_height"), (int, float)):
             gen_spec["_max_height"] = max(140.0, float(spec["_slot_height"]) - (36.0 if spec.get("heading") else 0.0))
         gen_spec["_prefix"] = bid.replace(".", "-").replace(":", "-")
-        markup, width, height = gen(gen_spec, _diagram_colors_for(tokens), where=f"{bid} ({kind})")
+        dcolors = _diagram_colors_for(tokens)
+        markup, width, height = gen(gen_spec, dcolors, where=f"{bid} ({kind})")
+        from presentation_ui_styles import SKIN_FAMILY_BY_BLOCK, SKIN_PARAM_BY_FAMILY, apply_svg_surface_skin
+        skin_fam = SKIN_FAMILY_BY_BLOCK.get(kind)
+        if skin_fam:
+            skin_param = SKIN_PARAM_BY_FAMILY.get(skin_fam, "card_style")
+            skin_val = str(spec.get(skin_param) or spec.get("style_variant") or "").strip().lower()
+            if skin_val and skin_val != "default":
+                markup = apply_svg_surface_skin(
+                    markup,
+                    family=skin_fam,
+                    skin_name=skin_val,
+                    accent_hex=dcolors["accent"],
+                    dark_hex=dcolors["dark"],
+                    border_hex=dcolors["rule"],
+                    soft_fill=dcolors["surface"],
+                )
         ratio = round(width / height, 4)
         leaf = {
             "id": f"{bid}--art", "type": "leaf", "aspect_ratio": ratio,

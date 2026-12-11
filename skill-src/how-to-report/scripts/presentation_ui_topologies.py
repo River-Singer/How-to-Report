@@ -1034,19 +1034,37 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
             svg.line(px, y + max_ph, px + pw, y + max_ph, colors["accent"] if hi else colors["dark"], sw=2.2 if hi else 1.5, tag="pilb")
         elif cstyle == "solid_outline_white":
             svg.rect(px, y, pw, max_ph, colors["white"], stroke=colors["accent"] if hi else colors["dark"], sw=1.8 if hi else 1.3, rx=6, tag="pil")
+        elif cstyle == "top_accent_white":
+            svg.rect(px, y, pw, max_ph, colors["white"], stroke=border, sw=1.0, rx=6, tag="pil")
+            svg.rect(px, y, pw, 4.5, colors["accent"] if hi else colors["dark"], rx=2, tag="pilt")
+        elif cstyle == "left_accent_white":
+            svg.rect(px, y, pw, max_ph, colors["white"], stroke=border, sw=1.0, rx=6, tag="pil")
+            svg.rect(px, y, 4.5, max_ph, colors["accent"] if hi else colors["dark"], rx=2, tag="pill")
         elif cstyle == "soft_tinted_flat":
             svg.rect(px, y, pw, max_ph, colors["surface"], stroke="none", sw=0, rx=6, tag="pil")
+        elif cstyle == "dark_header_body":
+            svg.rect(px, y, pw, max_ph, colors["white"], stroke=colors["dark"], sw=1.4, rx=6, tag="pil")
+        elif cstyle == "minimal_outline":
+            svg.rect(px, y, pw, max_ph, colors["white"], stroke=colors["rule"], sw=0.9, rx=6, tag="pil")
         else:
             svg.rect(px, y, pw, max_ph, colors["surface"], stroke=border, sw=1.5 if hi else 1, rx=6, tag="pil")
-        svg.rect(px, y, pw, hdr_h, cap_bg, rx=6, tag="pcap")
-        svg.rect(px, y + hdr_h - 8, pw, 8, cap_bg, rx=0, tag="pcaps")
+        if cstyle in {"minimal_outline", "top_accent_white", "left_accent_white", "bottom_rule_white"}:
+            cap_fill = colors["white"]
+            cap_ink = colors["accent"] if hi else colors["dark"]
+            if cstyle != "bottom_rule_white":
+                svg.line(px + 10, y + hdr_h, px + pw - 10, y + hdr_h, colors["rule"], sw=1.0, tag="pcdiv")
+        else:
+            cap_fill = cap_bg
+            cap_ink = _ink(cap_bg)
+            svg.rect(px, y, pw, hdr_h, cap_fill, rx=6, tag="pcap")
+            svg.rect(px, y + hdr_h - 8, pw, 8, cap_fill, rx=0, tag="pcaps")
         p_icon = p.get("icon")
         if p_icon:
-            svg.icon(p_icon, px + 22, y + hdr_h / 2, 18, _ink(cap_bg))
+            svg.icon(p_icon, px + 22, y + hdr_h / 2, 18, cap_ink)
         ty = y + hdr_h / 2 - (len(t_lines) - 1) * 11
         tx_p = px + (pw + 18) / 2 if p_icon else (px + pw / 2)
         for ln in t_lines:
-            svg.text(tx_p, ty, ln, 16 if len(pillars) >= 5 else 17, _ink(cap_bg), bold=True, anchor="middle", tag="pt")
+            svg.text(tx_p, ty, ln, 16 if len(pillars) >= 5 else 17, cap_ink, bold=True, anchor="middle", tag="pt")
             ty += 22
         iy = y + hdr_h + 14
         for il in item_lines:
@@ -1098,12 +1116,10 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
                 for ln in il:
                     svg.text(rx0 + rail_w / 2, lty, ln, 14, colors["dark"], anchor="middle", tag="rit")
                     lty += 20
-    return svg.markup(bottom_pad=8)
-
-
-# ============================================================================
-# 5. architecture_frame (框架图 / 分层架构框图: 多层模块 + 可选左右贯穿竖栏 + 层间箭头)
-# ============================================================================
+    markup, w_out, h_out = svg.markup(bottom_pad=8)
+    if cstyle:
+        markup = markup.replace("<svg ", f'<svg data-htr-skin-family="card" data-htr-skin="{cstyle}" data-htr-skin-applied="1" ', 1)
+    return markup, w_out, h_out
 
 def architecture_frame_svg(spec, colors, where="architecture_frame"):
     layers = _items(spec, "layers", 2, 7, where)
@@ -2463,12 +2479,43 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
     hero_body_h = max(hero_left_body_h, hero_right_body_h, 132.0 if compact else 156.0)
     hero_h = hero_hdr_h + hero_body_h
 
-    # Hero card shell + brand left anchor bar
-    svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["accent"], sw=1.8, rx=7, tag="hcard")
-    svg.rect(0, y, W, hero_hdr_h, _tint(colors["accent"], 0.91), rx=7, tag="hhdr")
-    svg.rect(0, y + hero_hdr_h - 8, W, 8, _tint(colors["accent"], 0.91), rx=0, tag="hhdrs")
-    svg.line(0, y + hero_hdr_h, W, y + hero_hdr_h, _tint(colors["accent"], 0.72), sw=1, tag="hdiv")
-    svg.rect(0, y, 7, hero_h, colors["accent"], rx=3, tag="hbar")
+    # Hero card shell styled orthogonally by card_style (7 variants + default backward-compat)
+    cstyle = str(spec.get("card_style") or spec.get("style_variant") or "").strip().lower()
+    hdr_own_ink = colors["ink"]
+    ddl_bg = colors["dark"]
+    if cstyle == "dark_header_body":
+        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["dark"], sw=1.5, rx=7, tag="hcard")
+        svg.rect(0, y, W, hero_hdr_h, colors["dark"], rx=7, tag="hhdr")
+        svg.rect(0, y + hero_hdr_h - 8, W, 8, colors["dark"], rx=0, tag="hhdrs")
+        hdr_own_ink = colors["white"]
+        ddl_bg = colors["accent"]
+    elif cstyle == "minimal_outline":
+        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["rule"], sw=1.0, rx=7, tag="hcard")
+        svg.line(14, y + hero_hdr_h, W - 14, y + hero_hdr_h, colors["rule"], sw=1.0, tag="hdiv")
+    elif cstyle == "solid_outline_white":
+        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["dark"], sw=1.6, rx=7, tag="hcard")
+        svg.line(0, y + hero_hdr_h, W, y + hero_hdr_h, colors["dark"], sw=1.0, tag="hdiv")
+    elif cstyle == "bottom_rule_white":
+        svg.rect(0, y, W, hero_h, colors["white"], stroke="none", sw=0, rx=0, tag="hcard")
+        svg.line(0, y + hero_h, W, y + hero_h, colors["dark"], sw=2.4, tag="hbot")
+        svg.line(0, y + hero_hdr_h, W, y + hero_hdr_h, colors["rule"], sw=1.0, tag="hdiv")
+    elif cstyle == "top_accent_white":
+        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["rule"], sw=1.0, rx=7, tag="hcard")
+        svg.rect(0, y, W, 5.0, colors["accent"], rx=2, tag="htop")
+        svg.line(0, y + hero_hdr_h, W, y + hero_hdr_h, colors["rule"], sw=1.0, tag="hdiv")
+    elif cstyle == "left_accent_white":
+        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["rule"], sw=1.0, rx=7, tag="hcard")
+        svg.rect(0, y, 6.0, hero_h, colors["accent"], rx=2, tag="hbar")
+        svg.line(6, y + hero_hdr_h, W, y + hero_hdr_h, colors["rule"], sw=1.0, tag="hdiv")
+    elif cstyle == "soft_tinted_flat":
+        svg.rect(0, y, W, hero_h, colors["surface"], stroke="none", sw=0, rx=7, tag="hcard")
+        svg.line(14, y + hero_hdr_h, W - 14, y + hero_hdr_h, colors["rule"], sw=0.9, tag="hdiv")
+    else:
+        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["accent"], sw=1.8, rx=7, tag="hcard")
+        svg.rect(0, y, W, hero_hdr_h, _tint(colors["accent"], 0.91), rx=7, tag="hhdr")
+        svg.rect(0, y + hero_hdr_h - 8, W, 8, _tint(colors["accent"], 0.91), rx=0, tag="hhdrs")
+        svg.line(0, y + hero_hdr_h, W, y + hero_hdr_h, _tint(colors["accent"], 0.72), sw=1, tag="hdiv")
+        svg.rect(0, y, 7, hero_h, colors["accent"], rx=3, tag="hbar")
 
     # Hero Header: Left P0 Badge + Right Owner & Deadline Pill
     hb_w = text_width(hero_badge, 13.5, True) + 22.0
@@ -2479,10 +2526,10 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
     h_own = str(hero["owner"]).strip()
     ddl_w = min(220.0, text_width(h_ddl, 13.0, True) + 22.0)
     ddl_x = W - ddl_w - 16.0
-    svg.rect(ddl_x, y + (hero_hdr_h - 24) / 2, ddl_w, 24, colors["dark"], rx=4, tag="hddlb")
+    svg.rect(ddl_x, y + (hero_hdr_h - 24) / 2, ddl_w, 24, ddl_bg, rx=4, tag="hddlb")
     svg.text(ddl_x + ddl_w / 2, y + hero_hdr_h / 2, h_ddl, 13.0, colors["white"], bold=True, anchor="middle", tag="hddl")
     own_label = f"拍板方：{h_own}"
-    svg.text(ddl_x - 14.0, y + hero_hdr_h / 2, own_label, 13.5, colors["ink"], bold=True, anchor="end", tag="hown")
+    svg.text(ddl_x - 14.0, y + hero_hdr_h / 2, own_label, 13.5, hdr_own_ink, bold=True, anchor="end", tag="hown")
 
     # Hero Left Body: Topic -> Options -> Highlighted Recommendation Box -> Optional Resource Tag
     ty = y + hero_hdr_h + 22.0
@@ -2551,8 +2598,24 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
 
         for k, (badge, meta_txt, t_lines, o_lines, r_lines, res_lines, i_lines) in enumerate(measured):
             cx0 = k * (card_w + gap_x)
-            svg.rect(cx0, y, card_w, max_sec_h, colors["surface"], stroke=colors["rule"], sw=1.1, rx=6, tag="scard")
-            svg.rect(cx0, y, card_w, 3.5, colors["dark"], rx=2, tag="stop")
+            if cstyle == "dark_header_body":
+                svg.rect(cx0, y, card_w, max_sec_h, colors["white"], stroke=colors["dark"], sw=1.3, rx=6, tag="scard")
+                svg.rect(cx0, y, card_w, 6.0, colors["dark"], rx=2, tag="stop")
+            elif cstyle == "minimal_outline":
+                svg.rect(cx0, y, card_w, max_sec_h, colors["white"], stroke=colors["rule"], sw=0.9, rx=6, tag="scard")
+            elif cstyle == "solid_outline_white":
+                svg.rect(cx0, y, card_w, max_sec_h, colors["white"], stroke=colors["dark"], sw=1.4, rx=6, tag="scard")
+            elif cstyle == "bottom_rule_white":
+                svg.rect(cx0, y, card_w, max_sec_h, colors["white"], stroke="none", sw=0, rx=0, tag="scard")
+                svg.line(cx0, y + max_sec_h, cx0 + card_w, y + max_sec_h, colors["dark"], sw=2.0, tag="sbot")
+            elif cstyle == "left_accent_white":
+                svg.rect(cx0, y, card_w, max_sec_h, colors["white"], stroke=colors["rule"], sw=1.0, rx=6, tag="scard")
+                svg.rect(cx0, y, 4.5, max_sec_h, colors["accent"], rx=2, tag="srail")
+            elif cstyle == "soft_tinted_flat":
+                svg.rect(cx0, y, card_w, max_sec_h, colors["surface"], stroke="none", sw=0, rx=6, tag="scard")
+            else:
+                svg.rect(cx0, y, card_w, max_sec_h, colors["surface"], stroke=colors["rule"], sw=1.1, rx=6, tag="scard")
+                svg.rect(cx0, y, card_w, 3.5, colors["dark"], rx=2, tag="stop")
 
             # Subordinate badge (dark slate, NOT loud accent blue, preserving visual hierarchy!)
             bw = text_width(badge, 12.5, True) + 16.0
@@ -2630,7 +2693,10 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
             svg.text(sx0 + cell_w - 8.0, y + strip_h / 2, meta_fit, 12.5, colors["muted"], bold=True, anchor="end", tag="supm")
         y += strip_h
 
-    return svg.markup(bottom_pad=8)
+    markup, w_out, h_out = svg.markup(bottom_pad=8)
+    if cstyle:
+        markup = markup.replace("<svg ", f'<svg data-htr-skin-family="card" data-htr-skin="{cstyle}" data-htr-skin-applied="1" ', 1)
+    return markup, w_out, h_out
 
 
 TOPOLOGY_GENERATORS = {
