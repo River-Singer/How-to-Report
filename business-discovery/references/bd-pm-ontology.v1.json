@@ -1,0 +1,232 @@
+{
+  "schema_version": "htr.bd-pm-ontology.v1",
+  "description": "Declarative Product Manager Cognitive Space Ontology, Track A/B Economic Guardrails, Contextual Delta Schema, and 14-Parameter Identifiability Registry for Business Discovery (BD).",
+  "pm_dimensions": [
+    "Goal",
+    "Stakeholder",
+    "Problem",
+    "Metric",
+    "Context",
+    "Alternative",
+    "Governance"
+  ],
+  "epistemic_quad": ["T", "F", "B", "N"],
+  "modalities": [
+    "Descriptive",
+    "Normative",
+    "Desired",
+    "Hypothetical",
+    "Inferred",
+    "Predictive"
+  ],
+  "object_types": {
+    "Goal": {"dimension": "Goal", "role": "business_objective"},
+    "Stakeholder": {"dimension": "Stakeholder", "role": "actor_or_authority"},
+    "Scenario": {"dimension": "Context", "role": "operational_context_or_behavior"},
+    "Problem": {"dimension": "Problem", "role": "verified_or_hypothesized_pain"},
+    "Need": {"dimension": "Problem", "role": "underlying_user_or_org_need"},
+    "Opportunity": {"dimension": "Alternative", "role": "solution_space_opportunity"},
+    "ProductCapability": {"dimension": "Alternative", "role": "business_facing_capability"},
+    "ProductFeature": {"dimension": "Alternative", "role": "candidate_feature_or_solution"},
+    "Metric": {"dimension": "Metric", "role": "quantifiable_indicator_or_baseline"},
+    "Constraint": {"dimension": "Governance", "role": "policy_audit_budget_or_legal_rule"}
+  },
+  "relations": {
+    "motivated_by": {
+      "domain": ["Opportunity", "ProductCapability", "ProductFeature", "Need"],
+      "range": ["Goal"],
+      "inverse": "motivates",
+      "dimension": "Goal",
+      "base_weight": 0.90,
+      "edge_layers": ["ontology", "case", "hypothesis"]
+    },
+    "addresses_problem": {
+      "domain": ["Opportunity", "ProductCapability", "ProductFeature"],
+      "range": ["Problem"],
+      "inverse": "addressed_by",
+      "dimension": "Problem",
+      "base_weight": 0.95,
+      "edge_layers": ["ontology", "case", "hypothesis"]
+    },
+    "satisfies_need": {
+      "domain": ["ProductCapability", "ProductFeature", "Opportunity"],
+      "range": ["Need"],
+      "inverse": "satisfied_by",
+      "dimension": "Problem",
+      "base_weight": 0.90,
+      "edge_layers": ["ontology", "case", "hypothesis"]
+    },
+    "realizes_capability": {
+      "domain": ["ProductFeature"],
+      "range": ["ProductCapability"],
+      "inverse": "realized_by_feature",
+      "dimension": "Alternative",
+      "base_weight": 0.80,
+      "edge_layers": ["ontology", "case", "hypothesis"]
+    },
+    "affects_stakeholder": {
+      "domain": ["Goal", "Problem", "Need", "Opportunity", "ProductCapability", "Constraint"],
+      "range": ["Stakeholder"],
+      "inverse": "affected_by",
+      "dimension": "Stakeholder",
+      "base_weight": 0.88,
+      "edge_layers": ["ontology", "case", "hypothesis"]
+    },
+    "occurs_in_scenario": {
+      "domain": ["Problem", "Need", "ProductCapability", "Constraint"],
+      "range": ["Scenario"],
+      "inverse": "hosts_phenomenon",
+      "dimension": "Context",
+      "base_weight": 0.85,
+      "edge_layers": ["ontology", "case", "hypothesis"]
+    },
+    "measured_by": {
+      "domain": ["Goal", "Problem", "Need", "Opportunity", "ProductCapability"],
+      "range": ["Metric"],
+      "inverse": "measures",
+      "dimension": "Metric",
+      "base_weight": 0.95,
+      "edge_layers": ["ontology", "case", "hypothesis"]
+    },
+    "constrained_by": {
+      "domain": ["Goal", "Opportunity", "ProductCapability", "ProductFeature", "Scenario"],
+      "range": ["Constraint"],
+      "inverse": "constrains",
+      "dimension": "Governance",
+      "base_weight": 0.92,
+      "edge_layers": ["ontology", "case", "hypothesis"]
+    },
+    "conflicts_with": {
+      "domain": ["Goal", "Need", "Constraint", "ProductCapability", "Stakeholder"],
+      "range": ["Goal", "Need", "Constraint", "ProductCapability", "Stakeholder"],
+      "inverse": "conflicts_with",
+      "dimension": "Governance",
+      "base_weight": 0.92,
+      "edge_layers": ["ontology", "case", "hypothesis"]
+    },
+    "alternative_to": {
+      "domain": ["Opportunity", "ProductCapability", "ProductFeature"],
+      "range": ["Opportunity", "ProductCapability", "ProductFeature"],
+      "inverse": "alternative_to",
+      "dimension": "Alternative",
+      "base_weight": 0.85,
+      "edge_layers": ["ontology", "case", "hypothesis"]
+    },
+    "depends_on_context": {
+      "domain": ["Problem", "Need", "ProductCapability", "Constraint", "Metric"],
+      "range": ["Scenario"],
+      "inverse": "conditions",
+      "dimension": "Context",
+      "base_weight": 0.86,
+      "edge_layers": ["ontology", "case", "hypothesis"]
+    },
+    "causes_behavior": {
+      "domain": ["ProductCapability", "ProductFeature", "Constraint"],
+      "range": ["Scenario"],
+      "inverse": "caused_by",
+      "dimension": "Context",
+      "base_weight": 0.84,
+      "edge_layers": ["ontology", "case", "hypothesis"]
+    },
+    "related_to": {
+      "domain": ["*"],
+      "range": ["*"],
+      "inverse": "related_to",
+      "dimension": "Context",
+      "base_weight": 0.25,
+      "edge_layers": ["ontology", "case", "hypothesis"]
+    }
+  },
+  "forbidden_engineering_scope": {
+    "policy": "BD is strictly a Product Manager business discovery skill. Technical architecture, database schema, API contracts, tech stack selection, and engineering dev-effort estimation (including RICE/WSJF effort scores) are out of bounds.",
+    "categories": [
+      "system_architecture",
+      "database_schema",
+      "api_protocol",
+      "tech_stack_selection",
+      "dev_effort_estimation",
+      "rice_wsjf_effort_scoring"
+    ],
+    "zh_patterns": [
+      "库表设计", "表结构设计", "建表语句", "接口协议", "API设计", "微服务架构",
+      "技术栈选型", "研发人天", "开发工期估算", "研发工作量", "排期人日", "中间件选型"
+    ],
+    "en_patterns": [
+      "database schema", "ddl design", "api contract", "microservice architecture",
+      "tech stack selection", "story points", "engineering effort", "dev person-days",
+      "\\bRICE\\b", "\\bWSJF\\b"
+    ]
+  },
+  "economic_tracks": {
+    "track_a_internal_efficiency": {
+      "label": "Internal / Administrative Efficiency (Cost, Capacity, Risk Control)",
+      "value_types": ["cash_savings", "cost_avoidance", "capacity_release", "risk_control"],
+      "capacity_release_is_cash_equivalent": false,
+      "required_enterprise_baseline_vars": [
+        "N_volume", "p_rate", "delta_t", "c_unit", "realization_factor_eta"
+      ],
+      "counterfactual_alternatives": [
+        "do_nothing", "defer", "process_rule_fix", "reuse_existing_system", "buy_commercial", "build_custom"
+      ]
+    },
+    "track_b_external_commercial": {
+      "label": "External / Commercial Product (Revenue, Margin, Retention, CAC/LTV)",
+      "value_types": ["incremental_revenue", "contribution_margin", "retention_ltv", "market_share"],
+      "revenue_equals_profit": false,
+      "required_enterprise_baseline_vars": [
+        "customers", "adoption_rate", "frequency", "arpu", "gross_margin", "variable_cost", "cac"
+      ],
+      "counterfactual_alternatives": [
+        "do_nothing", "pricing_or_channel_adjustment", "partner_or_bundle", "buy_or_white_label", "build_product"
+      ]
+    }
+  },
+  "contextual_delta_schema": {
+    "context_factors": ["O", "N", "P", "U", "E", "R", "S", "T"],
+    "diff_operators": [
+      "Add", "Remove", "Override", "Split", "Merge",
+      "ThresholdShift", "AuthorityShift", "Exception"
+    ],
+    "authority_rank": {
+      "legal_regulatory": 4,
+      "corporate_audit_policy": 3,
+      "department_formal_rule": 2,
+      "operational_habit": 1,
+      "informal_preference": 0
+    }
+  },
+  "inquiry_methods": [
+    "AskRequester",
+    "AskStakeholder",
+    "InspectDocument",
+    "QueryData",
+    "Observe",
+    "ExternalResearch",
+    "Defer"
+  ],
+  "measurement_slot_fields": [
+    "construct",
+    "current_value",
+    "reference_threshold",
+    "population",
+    "observation_period",
+    "segmentation",
+    "data_source"
+  ],
+  "parameter_identifiability_registry": [
+    {"id": "P01_theta_s", "module": "CDE-01", "role": "Seed semantic/requirement multi-label mapping", "identifiability_class": "I_supervised_public", "status": "Unidentified", "locked_in_v1": false, "enterprise_only": false},
+    {"id": "P02_beta_r", "module": "CDE-02", "role": "Query-conditioned relation propagation weights", "identifiability_class": "II_algo_prior_domain_recalibrate", "status": "Unidentified", "locked_in_v1": false, "enterprise_only": false},
+    {"id": "P03_alpha", "module": "CDE-03", "role": "Sparse RWR restart probability", "identifiability_class": "III_grid_ablation", "status": "Unidentified", "locked_in_v1": false, "enterprise_only": false},
+    {"id": "P04_epsilon", "module": "CDE-03", "role": "Bounded stochastic branching exploration rate", "identifiability_class": "III_grid_ablation", "status": "Unidentified", "locked_in_v1": false, "enterprise_only": false},
+    {"id": "P05_b_cap", "module": "CDE-03", "role": "Node branching cap", "identifiability_class": "III_budget_pareto", "status": "Unidentified", "locked_in_v1": false, "enterprise_only": false},
+    {"id": "P06_gamma", "module": "CDE-03", "role": "Multi-hop path decay factor", "identifiability_class": "III_grid_ablation", "status": "Unidentified", "locked_in_v1": false, "enterprise_only": false},
+    {"id": "P07_theta_q", "module": "CDE-04", "role": "Clarification question ranking weights", "identifiability_class": "II_public_relevance_gold_value", "status": "Unidentified", "locked_in_v1": false, "enterprise_only": false},
+    {"id": "P08_theta_voi", "module": "CDE-04", "role": "Mode A EVSI / NetVOI utility & cost model", "identifiability_class": "IV_unidentifiable_public_locked", "status": "Unidentified", "locked_in_v1": true, "enterprise_only": true},
+    {"id": "P09_theta_stakeholder", "module": "PD-02/CDE-04", "role": "Multi-stakeholder BT/PL preference weights", "identifiability_class": "IV_method_only_no_org_transfer", "status": "Unidentified", "locked_in_v1": true, "enterprise_only": true},
+    {"id": "P10_theta_revision", "module": "CDE-05", "role": "Claim verification & temporal revision calibration", "identifiability_class": "I_supervised_public", "status": "Unidentified", "locked_in_v1": false, "enterprise_only": false},
+    {"id": "P11_w_j", "module": "CDE-03/06", "role": "7-dimension cognitive coverage weights", "identifiability_class": "III_human_criticality_ablation", "status": "Unidentified", "locked_in_v1": false, "enterprise_only": false},
+    {"id": "P12_tau", "module": "CDE-06", "role": "Sparse activation threshold", "identifiability_class": "III_rate_distortion_ablation", "status": "Unidentified", "locked_in_v1": false, "enterprise_only": false},
+    {"id": "P13_lambda_c", "module": "CDE-06", "role": "Context compression distortion trade-off", "identifiability_class": "III_rate_distortion_eval", "status": "Unidentified", "locked_in_v1": false, "enterprise_only": false},
+    {"id": "P14_theta_causal", "module": "PD-01/03", "role": "Enterprise baseline & economic intervention uplift", "identifiability_class": "IV_enterprise_fact_only", "status": "Unidentified", "locked_in_v1": true, "enterprise_only": true}
+  ]
+}

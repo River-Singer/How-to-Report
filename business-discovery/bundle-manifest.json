@@ -1,7 +1,7 @@
 {
   "files": {
     "LICENSE": "1c2a08e792b1d7a47c02ac0318a0d8a4221522a161c3249255c26c3267b7c6bc",
-    "SKILL.md": "e30ce62aabd74bdbfadf640c1e0e3d7f4d52cad494b03047c6b2098fb0c41f3f",
+    "SKILL.md": "7e883036de022adf98bbfe94d5435c159b23500bedc64ac1293c8a664daa2f54",
     "knowledge/business-discovery/applications/economics-finance.md": "8a906e1dd9a279239d14aa925edfc0ef19ed7bb65ad48bd49a522ecef1a8ff4e",
     "knowledge/business-discovery/applications/enterprise-management.md": "a820f82762dab128fc6a203b4238e217e1a202902d2e0c4527a5c8c817b57b14",
     "knowledge/business-discovery/applications/it-service-management.md": "60fe69eaa97125994772682bdc028e0866a70c4c7b0ed9e9b63a535ee1a084c8",
@@ -88,6 +88,7 @@
     "knowledge/business-discovery/tools/logic-views.md": "bfde93bcfe0537e344691cd0553c8fee438f58d0a9b3a1d9d0777a57181a0fe9",
     "knowledge/business-discovery/workflow.json": "5a91f5e846db81287cb2348e0a1e8d298e3746dc430ed4be95dcb1bab6ab32a4",
     "knowledge/business-discovery/workflow.md": "7755b03af4ae7eae18563f05e1942e3cbd150798b982096e3f028ea3819632a3",
+    "references/bd-pm-ontology.v1.json": "abc6b4c56b2249308ce8a951115300170f4e5efbc072fe9a3a5c86d81d344650",
     "references/business-discovery-graph.md": "9caac7d3f5541965d28534fdf95bc2808a4abb7b5adfc5abc4977f61f1c99a4a",
     "references/business-discovery-state.md": "722c20456c2c3da805fae1ad26e3a29a4b2c1eb4f5daecff9cf93b0f8d524071",
     "references/facet-registry.json": "8d39cd15212f77a9f3e66aa6899e14cb5cdf089c8fafa1a330aa4cb3cdc84631",
@@ -97,6 +98,7 @@
     "references/priors/stage3_rst_and_calibration_priors.v1.json": "c9bd1b0a013f5ee22b1f0311d3f817c848f7095fd51564d2629b614e614a29b2",
     "references/report-standard.md": "3f3cf5d9aee0ada9d3b7edbf9059487d5c3fa6c214c02318caa1234e4d27480b",
     "scripts/bd_htr_handoff.py": "0d1e9fb5e59f0b1e1f0d2b8b360733fbc5e39735f11123f51910681e9bcbfdd7",
+    "scripts/cde_cognitive_core.py": "60f1251565bb7cf8e1174604a3373f2bee7f4a8d0f2d4f7b03d1d264b55c5b12",
     "scripts/discovery_context.py": "d6d24a568f368ed4bf5033634663d012cf82633aea899186eb86e19e18241bf8",
     "scripts/discovery_feedback.py": "ca98857111035d3a5620f4869182eb8077ffe8ab6f1cc3ce794fadd49a6b8a1f",
     "scripts/discovery_graph.py": "500e307436f1f41e816d6962480073ddf61e540aced4a230411b9b2e171f0d28",
@@ -104,6 +106,7 @@
     "scripts/discovery_review.py": "7ee7e1fd63e944f1df4de551f087bde4adb47f8208527bb5165e7c02c40636c1",
     "scripts/discovery_state.py": "02991683c94957e2cfc9f5fc810aa9a994a9692dd321d4ccc2b5cef7e41386b0",
     "scripts/dmm_shadow.py": "9f005bab48af192b50133cc32d50cd8bd34455edf6ac8c5c2e6f23461ef52c0b",
+    "scripts/evidence_fidelity.py": "4d81d54a6985cdc4291136e79539fd2df86c9e4eed21197b53fa985ba85007a9",
     "scripts/facet_router.py": "1e536d1553a0e524b25992ce238e1d64252c7de72dbc1a23547f6710b4ffcdae",
     "scripts/fact_disposition.py": "b70eff8cd7690306b9540153c1a9d084b0fdab490b138533bde0ef2c27515454",
     "scripts/knowledge_pack.py": "b1ed1f545fcb2165c67dfcd293311eb94f949be4af7d3c56076843928ed277f8",
