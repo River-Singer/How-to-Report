@@ -4,9 +4,9 @@
 # Maturity States: RESEARCH | EXPERIMENTAL | PRODUCTION
 # Tracks: A_cognitive | B_engine | C_data_eval
 
-registry_version: "1.5"
+registry_version: "1.6"
 base_version: "v0.38.0"
-base_commit: "34458e7"
+base_commit: "eaa43da"
 ssot_asset_counts:
   ui_block: 75
   page_template: 25
@@ -17,6 +17,33 @@ ssot_asset_counts:
   scenario_aliases: 84
 
 items:
+  - id: "bd-cde-pm-core-v1"
+    title: "BD 独立产品经理认知底座与轻量认知扩散核（PD-01/02 + CDE-01..06 纯标准库 v1）"
+    track: "A_cognitive"
+    iteration: "v0.38.x"
+    maturity: "EXPERIMENTAL"
+    can_start_now: true
+    capability_release: "BD-PM-Cognitive-v1"
+    unlock_conditions:
+      - "[DONE 2026-12-11] 完成 docs/research/20261211-bd-cde-cognitive-architecture/00..06 全量公式与架构收敛（裁撤 SA+RWR 冗余、神经门控与 Graph Condensation，不建第二套事实库）"
+      - "[OPEN Stage 1] 落地双模式 business-discovery 入口（独立 PM / 汇报前置）、bd-pm-ontology.v1.json（含 Track A/B 防坑与非研发红线）、纯 stdlib cde_cognitive_core.py（Seed+7槽可量化+三态门控+关系优先RWR+有界分支+Mode B 缺d翻转路由+Contextual Delta+四值TMS+必留底线Mq选包）与 evidence_fidelity.py 同步打包入 BD"
+      - "[OPEN Stage 1] 通过「AI 供应商管理平台」9 步端到端行为验收、全量单测与 python -I -B 隔离检验"
+    rollback_anchor: "先验缺失或未启用 PM 扩展字段时自动退回 Level-1 经典 discovery_state Run 0.1 聚焦主漏斗，零破坏现有行为"
+
+  - id: "bd-parameter-identifiability-pack"
+    title: "BD 14 参数可识别性注册表、GCP 绿灯 Core Pack 离线标定与 CDE-07 A0-A4 消融剪枝包"
+    track: "C_data_eval"
+    iteration: "v0.38.x"
+    maturity: "RESEARCH"
+    can_start_now: true
+    capability_release: "BD-Eval-CDE-v1"
+    unlock_conditions:
+      - "[DONE 2026-12-11] 完成 14 参数可识别性分类与 20 组公开数据集红/黄/绿商业许可审计"
+      - "[OPEN Stage 2] 仅对商业许可绿灯集（MASSIVE / 14,739 & 8,854 Reqs / KQA Pro / Help Desk V3 / BPI 2019）在 GCP how-to-report-ml-2026 跑零泄漏离线标定，产出 bd_parameter_registry.v1.json 与 SHA-256 签名只读先验（红灯 NC/受限集严禁入公开先验）"
+      - "[OPEN Stage 2] 完成最小 3 件套评测（cde-evaluation-benchmark / engine / report）与 A0-A4 同 Token 消融，凡无显著正增益的扩散/分支算子当场裁剪"
+      - "[LOCKED] P08 (Mode A EVSI/POMDP)、P09 (企业主体权重)、P14 (企业真实经济基线) 保持 Unidentified/LOCKED，严禁公开集替代或 AI 编造"
+    rollback_anchor: "先验缺失或校验失败自动退回 Level-2 纯确定性规则托底"
+
   - id: "option-a-audit-crossmodal-eval-pack"
     title: "Option A 跨模态审计与证据保真离线评测基线包（ChartCheck t2 / RAGTruth / Striking a Balance / CALVI / CFQA）"
     track: "C_data_eval"
