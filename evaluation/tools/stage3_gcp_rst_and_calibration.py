@@ -42,7 +42,10 @@ from xml.etree import ElementTree as ET
 import zipfile
 
 import numpy as np
-import requests
+try:
+    import requests
+except ImportError:  # Offline/CI environments importing pure-NumPy math helpers only
+    requests = None  # type: ignore[assignment]
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parents[1]
@@ -77,6 +80,8 @@ def canonical_sha256(obj: Any) -> str:
 
 
 def download_file(session: requests.Session, url: str, dest: Path) -> Path:
+    if requests is None:
+        raise RuntimeError("`requests` is required for dataset downloads; install via `pip install requests`.")
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.is_file() and dest.stat().st_size > 1024:
         return dest

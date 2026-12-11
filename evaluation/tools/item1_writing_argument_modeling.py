@@ -31,7 +31,10 @@ from typing import Any
 import zipfile
 
 import numpy as np
-import requests
+try:
+    import requests
+except ImportError:  # Offline/CI environments importing pure-NumPy math helpers only
+    requests = None  # type: ignore[assignment]
 
 
 SCHEMA_VERSION = "htr.item1-writing-argument-priors.v1"
@@ -398,6 +401,8 @@ def run_item1_pipeline(*, scratch_dir: Path, prior_out: Path, seed: int = 42) ->
     prior_out.parent.mkdir(parents=True, exist_ok=True)
 
     t0 = time.time()
+    if requests is None:
+        raise RuntimeError("`requests` is required for dataset downloads; install via `pip install requests`.")
     sess = requests.Session()
     sess.headers.update({"User-Agent": "HTR-Item1-Writing-Argument-Research/1.0"})
 

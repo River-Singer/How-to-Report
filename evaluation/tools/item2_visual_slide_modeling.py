@@ -30,7 +30,10 @@ import time
 from typing import Any
 
 import numpy as np
-import requests
+try:
+    import requests
+except ImportError:  # Offline/CI environments importing pure-NumPy math helpers only
+    requests = None  # type: ignore[assignment]
 
 
 SCHEMA_VERSION = "htr.item2-visual-calibration-priors.v1"
@@ -307,6 +310,8 @@ def _extract_slideaudit_rows(slideaudit_dir: Path) -> list[dict[str, Any]]:
 def _fetch_slides_align(raw_dir: Path) -> list[dict[str, Any]]:
     cache_p = raw_dir / "slides_align_raw.json"
     if not cache_p.is_file() or cache_p.stat().st_size < 1000:
+        if requests is None:
+            raise RuntimeError("`requests` is required for Slides-Align download; install via `pip install requests`.")
         resp = requests.get(SLIDES_ALIGN_JSON_URL, timeout=30)
         resp.raise_for_status()
         cache_p.parent.mkdir(parents=True, exist_ok=True)

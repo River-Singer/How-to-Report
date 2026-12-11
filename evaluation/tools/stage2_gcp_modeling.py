@@ -35,7 +35,10 @@ import time
 from typing import Any
 
 import numpy as np
-import requests
+try:
+    import requests
+except ImportError:  # Offline/CI environments importing pure-NumPy math helpers only
+    requests = None  # type: ignore[assignment]
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parents[1]
@@ -120,6 +123,8 @@ def embed_texts_vertex(
     if cur:
         batches.append(cur)
 
+    if requests is None:
+        raise RuntimeError("`requests` is required for Vertex AI HTTP calls; install via `pip install requests`.")
     session = requests.Session()
     session.headers.update(headers)
     for b_idx, chunk in enumerate(batches, 1):
