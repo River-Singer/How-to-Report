@@ -1,12 +1,12 @@
 # HTR Deferred & Staged Work Registry (Single Source of Truth)
 # Schema: htr.deferred-work-registry.v1
-# Base Commit: v0.37.3 SVG Dual-Track Illustration & Editorial Layout (SSOT Assets: 75 ui_blocks / 25 page_templates / 68 ft_charts = 168; 24 skins)
+# Base Release: v0.38.0 Audit Closure, Prose/Visual Packs & Option A Cross-Modal Eval Pack (SSOT Assets: 75 ui_blocks / 25 page_templates / 68 ft_charts = 168; 24 skins)
 # Maturity States: RESEARCH | EXPERIMENTAL | PRODUCTION
 # Tracks: A_cognitive | B_engine | C_data_eval
 
-registry_version: "1.4"
-base_version: "v0.37.3+stage1-5-offline"
-base_commit: "b8d746f"
+registry_version: "1.5"
+base_version: "v0.38.0"
+base_commit: "34458e7"
 ssot_asset_counts:
   ui_block: 75
   page_template: 25
@@ -17,6 +17,19 @@ ssot_asset_counts:
   scenario_aliases: 84
 
 items:
+  - id: "option-a-audit-crossmodal-eval-pack"
+    title: "Option A 跨模态审计与证据保真离线评测基线包（ChartCheck t2 / RAGTruth / Striking a Balance / CALVI / CFQA）"
+    track: "C_data_eval"
+    iteration: "v0.38.0"
+    maturity: "EXPERIMENTAL"
+    can_start_now: true
+    capability_release: "Eval-Audit-Pack-v1"
+    unlock_conditions:
+      - "[DONE v0.38.0] 五套开源公开数据集零泄漏离线标定完成，落盘纯 stdlib evidence_fidelity.py 与 SHA-256 签名先验 audit_crossmodal_eval_priors.v1.json (20.0 KiB)，同步归档至 GCS gs://htr-ml-research-how-to-report-ml-2026/{datasets/public/eval_audit_pack/,models/eval_audit_pack/}"
+      - "[DONE v0.38.0] 零重叠核验通过：ChartCheck t2 未见图 151 张/981 断言 overlap=0（纯文本基线 AUC=0.5768 实证 PNG 目视审计不可替代）；RAGTruth 官方 source_id 切分 450 源/2,675 回复 overlap=0（留出整体 AUC=0.8126、无幻觉零误报率 78.58%）；Striking a Balance (n=302/747) 严格隔离偏好排名与回读理解并加单变量折线图边界声明；CALVI (n=497/14,910) 实测误导图总误判率 61.42%（MD 缺失数据 95.95%、OP 95.85%、MN 89.93%、MS-ISR 81.37%）；CFQA 剔除原集 1 家重叠公司(600237)后公司重叠=0，并严格分列派生中文年报受控变异回归 20 案（忠实 5/5 通过、wrong_year/segment_as_group/undisclosed_as_zero 变异 15/15 检出）"
+      - "[LOCKED: 0/300] 仅作为开放公开评测基线与无阻断审计先验，零企业数据混入；企业真实人类盲评对计数保持 0/300 不变"
+    rollback_anchor: "先验缺失或签名异常时自动退回 Level-1 确定性规则，零崩溃、不阻塞交付"
+
   - id: "vcb-benchmark-curation"
     title: "VCB-100+ 样本清洗、分层契约与补缺"
     track: "C_data_eval"

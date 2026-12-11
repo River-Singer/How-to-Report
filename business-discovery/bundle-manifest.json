@@ -91,6 +91,7 @@
     "references/business-discovery-graph.md": "9caac7d3f5541965d28534fdf95bc2808a4abb7b5adfc5abc4977f61f1c99a4a",
     "references/business-discovery-state.md": "722c20456c2c3da805fae1ad26e3a29a4b2c1eb4f5daecff9cf93b0f8d524071",
     "references/facet-registry.json": "8d39cd15212f77a9f3e66aa6899e14cb5cdf089c8fafa1a330aa4cb3cdc84631",
+    "references/priors/audit_crossmodal_eval_priors.v1.json": "8b3962662399dfbd98b15e709bc42ed9820b71ec6861854a6da3615e1c2806bf",
     "references/priors/item1_writing_argument_priors.v1.json": "aaf6e2a86c449c0e35bcb4c6d97a04b6263f0fde783deeacabb9863e49da599e",
     "references/priors/stage1_empirical_priors.v1.json": "4888b64c373436f9a2a741639ac930fe3b340f31a2663ac030fbd0b172de6460",
     "references/priors/stage3_rst_and_calibration_priors.v1.json": "c9bd1b0a013f5ee22b1f0311d3f817c848f7095fd51564d2629b614e614a29b2",

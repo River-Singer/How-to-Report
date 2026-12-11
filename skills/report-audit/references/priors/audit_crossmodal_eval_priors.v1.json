@@ -1,0 +1,603 @@
+{
+  "schema_version": "htr.audit-crossmodal-eval-priors.v1",
+  "generated_at_utc": "2026-12-11T01:02:57Z",
+  "payload_sha256": "eb8ebe27cb0cf017ffe1a5f0b66310c8428cb60780195d8baa185a5d32098ef5",
+  "payload": {
+    "pack_id": "option_a_audit_crossmodal_eval_v1",
+    "strict_provenance_policy": "Public empirical benchmarks (ChartCheck t2, RAGTruth test, Striking a Balance, CALVI, CFQA index) and derived controlled Chinese annual-report regressions are strictly separated. ZERO corporate data used; enterprise human preference count remains 0/300.",
+    "chartcheck_unseen_t2_calibration": {
+      "dataset": "ChartCheck (mubasharaak/chartfc_dataset_wikicommons)",
+      "provenance": "public_open_benchmark",
+      "split_unit": "chart_img",
+      "train_claims": 7607,
+      "train_charts": 1532,
+      "val_test1_shared_chart_warning": {
+        "val_overlap_with_train": 672,
+        "test1_overlap_with_train": 668,
+        "policy": "val/test1 excluded from unseen-chart evaluation due to chart sharing; strictly use test_two (t2)."
+      },
+      "unseen_t2_charts": 151,
+      "unseen_t2_claims": 981,
+      "unseen_t2_supported": 497,
+      "unseen_t2_refuted": 484,
+      "chart_overlap_train_val_test1_vs_t2": 0,
+      "refuted_claim_error_taxonomy_t2": {
+        "numeric_or_value_mismatch": {
+          "count": 269,
+          "share_of_refuted": 0.5558
+        },
+        "comparison_direction_flip": {
+          "count": 201,
+          "share_of_refuted": 0.4153
+        },
+        "series_or_entity_misread": {
+          "count": 180,
+          "share_of_refuted": 0.3719
+        },
+        "other_visual_discrepancy": {
+          "count": 58,
+          "share_of_refuted": 0.1198
+        },
+        "trend_or_slope_error": {
+          "count": 53,
+          "share_of_refuted": 0.1095
+        },
+        "causal_or_extrapolation": {
+          "count": 14,
+          "share_of_refuted": 0.0289
+        }
+      },
+      "text_only_caption_baseline_on_t2": {
+        "n": 981,
+        "positive_rate": 0.4934,
+        "threshold": 0.5,
+        "accuracy": 0.5484,
+        "roc_auc": 0.5768,
+        "precision": 0.5501,
+        "recall": 0.4649,
+        "false_pass_rate": 0.5351,
+        "false_block_rate": 0.3702,
+        "brier_score": 0.24494,
+        "log_loss": 0.68286
+      },
+      "honest_methodological_finding": "Text-only claim+caption scoring achieves ROC-AUC=0.5768 (false_pass=0.5351, false_block=0.3702) on unseen t2 charts, confirming that chart-vs-claim auditing MUST inspect actual rendered chart data/PNGs rather than headline/caption text alone. Top refuted failure modes on t2 are comparison_direction_flip, numeric_or_value_mismatch, and series_or_entity_misread."
+    },
+    "ragtruth_faithfulness_calibration": {
+      "dataset": "RAGTruth (ParticleMedia/RAGTruth)",
+      "provenance": "public_open_benchmark",
+      "split_unit": "source_id",
+      "n_train_sources": 2515,
+      "n_test_sources": 450,
+      "source_id_overlap_train_test": 0,
+      "n_train_responses": 14942,
+      "n_test_responses": 2675,
+      "feature_names": [
+        "ungrounded_num_ratio",
+        "log_ungrounded_num_count",
+        "ungrounded_year_count",
+        "ungrounded_entity_ratio",
+        "novel_token_ratio",
+        "negation_shift_abs",
+        "len_ratio_log",
+        "is_data2txt",
+        "is_summary",
+        "is_qa"
+      ],
+      "feature_means": {
+        "ungrounded_num_ratio": 0.100425,
+        "log_ungrounded_num_count": 0.231747,
+        "ungrounded_year_count": 0.009303,
+        "ungrounded_entity_ratio": 0.157423,
+        "novel_token_ratio": 0.416362,
+        "negation_shift_abs": 0.041943,
+        "len_ratio_log": -1.047958,
+        "is_data2txt": 0.35437,
+        "is_summary": 0.31823,
+        "is_qa": 0.327399
+      },
+      "feature_stds": {
+        "ungrounded_num_ratio": 0.227175,
+        "log_ungrounded_num_count": 0.445648,
+        "ungrounded_year_count": 0.107199,
+        "ungrounded_entity_ratio": 0.194293,
+        "novel_token_ratio": 0.20335,
+        "negation_shift_abs": 0.166998,
+        "len_ratio_log": 0.569995,
+        "is_data2txt": 0.478322,
+        "is_summary": 0.465789,
+        "is_qa": 0.469264
+      },
+      "weights": {
+        "ungrounded_num_ratio": -0.050853,
+        "log_ungrounded_num_count": 0.268967,
+        "ungrounded_year_count": 0.238399,
+        "ungrounded_entity_ratio": -0.031005,
+        "novel_token_ratio": 1.127065,
+        "negation_shift_abs": -0.138144,
+        "len_ratio_log": 0.24487,
+        "is_data2txt": 0.020904,
+        "is_summary": 0.090106,
+        "is_qa": -0.110747
+      },
+      "bias": -0.281169,
+      "recommended_advisory_threshold": 0.5,
+      "heldout_test_eval": {
+        "n": 2675,
+        "positive_rate": 0.3525,
+        "threshold": 0.5,
+        "accuracy": 0.7574,
+        "roc_auc": 0.8126,
+        "precision": 0.643,
+        "recall": 0.701,
+        "false_pass_rate": 0.299,
+        "false_block_rate": 0.2119,
+        "brier_score": 0.16923,
+        "log_loss": 0.51129
+      },
+      "heldout_operating_curve": {
+        "th_0.35": {
+          "n": 2675,
+          "positive_rate": 0.3525,
+          "threshold": 0.35,
+          "accuracy": 0.7013,
+          "roc_auc": 0.8126,
+          "precision": 0.5514,
+          "recall": 0.8197,
+          "false_pass_rate": 0.1803,
+          "false_block_rate": 0.3632,
+          "brier_score": 0.16923,
+          "log_loss": 0.51129
+        },
+        "th_0.50": {
+          "n": 2675,
+          "positive_rate": 0.3525,
+          "threshold": 0.5,
+          "accuracy": 0.7574,
+          "roc_auc": 0.8126,
+          "precision": 0.643,
+          "recall": 0.701,
+          "false_pass_rate": 0.299,
+          "false_block_rate": 0.2119,
+          "brier_score": 0.16923,
+          "log_loss": 0.51129
+        },
+        "th_0.65": {
+          "n": 2675,
+          "positive_rate": 0.3525,
+          "threshold": 0.65,
+          "accuracy": 0.7581,
+          "roc_auc": 0.8126,
+          "precision": 0.7202,
+          "recall": 0.5133,
+          "false_pass_rate": 0.4867,
+          "false_block_rate": 0.1085,
+          "brier_score": 0.16923,
+          "log_loss": 0.51129
+        }
+      },
+      "heldout_per_task_eval": {
+        "Data2txt": {
+          "n": 900,
+          "positive_rate": 0.6433,
+          "threshold": 0.5,
+          "accuracy": 0.6622,
+          "roc_auc": 0.6621,
+          "precision": 0.6667,
+          "recall": 0.9499,
+          "false_pass_rate": 0.0501,
+          "false_block_rate": 0.8567,
+          "brier_score": 0.21425,
+          "log_loss": 0.61816
+        },
+        "Summary": {
+          "n": 900,
+          "positive_rate": 0.2267,
+          "threshold": 0.5,
+          "accuracy": 0.7778,
+          "roc_auc": 0.666,
+          "precision": 0.5256,
+          "recall": 0.201,
+          "false_pass_rate": 0.799,
+          "false_block_rate": 0.0532,
+          "brier_score": 0.16859,
+          "log_loss": 0.51414
+        },
+        "QA": {
+          "n": 875,
+          "positive_rate": 0.1829,
+          "threshold": 0.5,
+          "accuracy": 0.8343,
+          "roc_auc": 0.8255,
+          "precision": 0.56,
+          "recall": 0.4375,
+          "false_pass_rate": 0.5625,
+          "false_block_rate": 0.0769,
+          "brier_score": 0.12359,
+          "log_loss": 0.39844
+        }
+      },
+      "sentence_span_localization_eval": {
+        "flagged_sentence_tp": 235,
+        "flagged_sentence_fp": 742,
+        "missed_gt_spans": 1314,
+        "sentence_precision": 0.2405,
+        "span_recall_deterministic_num_ent": 0.1517,
+        "clean_response_zero_false_flag_rate": 0.7858,
+        "recall_by_hallucination_type": {
+          "Evident Baseless Info": {
+            "hits": 121,
+            "total": 738,
+            "recall": 0.164
+          },
+          "Evident Conflict": {
+            "hits": 78,
+            "total": 619,
+            "recall": 0.126
+          },
+          "Subtle Baseless Info": {
+            "hits": 20,
+            "total": 160,
+            "recall": 0.125
+          },
+          "Subtle Conflict": {
+            "hits": 0,
+            "total": 16,
+            "recall": 0.0
+          }
+        }
+      }
+    },
+    "striking_balance_comprehension_baseline": {
+      "dataset": "Striking a Balance (Stokes et al., VIS 2022 / MIT CSAIL)",
+      "provenance": "public_human_study",
+      "n_participants": 302,
+      "n_coded_takeaways": 747,
+      "preference_ranking_separate_from_comprehension": {
+        "set_a_chart_vs_text_mix": {
+          "chart_with_equal_text": {
+            "n_participants": 302,
+            "mean_rank_lower_is_better": 1.6026,
+            "median_rank": 1.0,
+            "rank_1_top_choice_share": 0.6291,
+            "rank_last_share": 0.0596
+          },
+          "chart_with_focused_annotations": {
+            "n_participants": 302,
+            "mean_rank_lower_is_better": 2.2715,
+            "median_rank": 2.0,
+            "rank_1_top_choice_share": 0.1722,
+            "rank_last_share": 0.0728
+          },
+          "text_only_no_chart": {
+            "n_participants": 302,
+            "mean_rank_lower_is_better": 2.8444,
+            "median_rank": 3.0,
+            "rank_1_top_choice_share": 0.1391,
+            "rank_last_share": 0.3874
+          },
+          "chart_only_no_text": {
+            "n_participants": 302,
+            "mean_rank_lower_is_better": 3.2815,
+            "median_rank": 3.0,
+            "rank_1_top_choice_share": 0.0596,
+            "rank_last_share": 0.4801
+          }
+        },
+        "set_b_annotation_density": {
+          "chart_high_text_3_annotations": {
+            "n_participants": 302,
+            "mean_rank_lower_is_better": 1.5894,
+            "median_rank": 1.0,
+            "rank_1_top_choice_share": 0.6225,
+            "rank_last_share": 0.2119
+          },
+          "chart_mid_text_2_annotations": {
+            "n_participants": 302,
+            "mean_rank_lower_is_better": 1.9007,
+            "median_rank": 2.0,
+            "rank_1_top_choice_share": 0.2152,
+            "rank_last_share": 0.1159
+          },
+          "chart_low_text_1_annotation": {
+            "n_participants": 302,
+            "mean_rank_lower_is_better": 2.5099,
+            "median_rank": 3.0,
+            "rank_1_top_choice_share": 0.1623,
+            "rank_last_share": 0.6722
+          }
+        }
+      },
+      "readback_comprehension_separate_from_preference": {
+        "overall_takeaway_level_share": {
+          "L0_none_or_off_topic": {
+            "count": 11,
+            "share": 0.0147
+          },
+          "L1_element_or_encoding": {
+            "count": 48,
+            "share": 0.0643
+          },
+          "L2_statistical_value_or_point": {
+            "count": 132,
+            "share": 0.1767
+          },
+          "L3_trend_synthesis_or_comparison": {
+            "count": 446,
+            "share": 0.5971
+          },
+          "L4_external_context_or_domain": {
+            "count": 110,
+            "share": 0.1473
+          }
+        },
+        "by_annotation_semantic_level": {
+          "L1_element_or_encoding": {
+            "n_takeaways": 290,
+            "takeaway_matches_annotation_rate": 0.2345,
+            "reader_takeaway_level_dist": {
+              "L0_none_or_off_topic": 0.0207,
+              "L1_element_or_encoding": 0.0793,
+              "L2_statistical_value_or_point": 0.1621,
+              "L3_trend_synthesis_or_comparison": 0.6586,
+              "L4_external_context_or_domain": 0.0793
+            }
+          },
+          "L2_statistical_value_or_point": {
+            "n_takeaways": 224,
+            "takeaway_matches_annotation_rate": 0.375,
+            "reader_takeaway_level_dist": {
+              "L0_none_or_off_topic": 0.0089,
+              "L1_element_or_encoding": 0.0491,
+              "L2_statistical_value_or_point": 0.25,
+              "L3_trend_synthesis_or_comparison": 0.5848,
+              "L4_external_context_or_domain": 0.1071
+            }
+          },
+          "L3_trend_synthesis_or_comparison": {
+            "n_takeaways": 166,
+            "takeaway_matches_annotation_rate": 0.4458,
+            "reader_takeaway_level_dist": {
+              "L0_none_or_off_topic": 0.012,
+              "L1_element_or_encoding": 0.0723,
+              "L2_statistical_value_or_point": 0.1265,
+              "L3_trend_synthesis_or_comparison": 0.5663,
+              "L4_external_context_or_domain": 0.2229
+            }
+          },
+          "L4_external_context_or_domain": {
+            "n_takeaways": 67,
+            "takeaway_matches_annotation_rate": 0.2836,
+            "reader_takeaway_level_dist": {
+              "L0_none_or_off_topic": 0.0149,
+              "L1_element_or_encoding": 0.0299,
+              "L2_statistical_value_or_point": 0.1194,
+              "L3_trend_synthesis_or_comparison": 0.4478,
+              "L4_external_context_or_domain": 0.3881
+            }
+          }
+        },
+        "mean_info_reliance_1chart_to_5text": 3.734
+      },
+      "scope_caveat": "Empirical findings come from single-variable line-chart stimuli (n=302). Validates annotated chart + concise takeaway headline over pure text walls or unannotated bare charts; MUST NOT be used to set whole-deck word limits or claim approval-decision accuracy."
+    },
+    "calvi_deception_baseline": {
+      "dataset": "CALVI (Ge et al., CHI 2023 / Northwestern MU Collective)",
+      "provenance": "public_human_study",
+      "n_participants": 497,
+      "n_modeled_responses": 14910,
+      "n_curated_trick_items": 52,
+      "trick_item_accuracy": 0.3858,
+      "trick_item_deception_error_rate": 0.6142,
+      "nontrick_control_accuracy": 0.7983,
+      "deception_gap_pp": 41.25,
+      "misleader_ranking": [
+        {
+          "code": "MD",
+          "label_en": "Missing Data",
+          "label_zh": "缺失数据未明示导致平滑错觉",
+          "n_responses": 148,
+          "human_error_rate": 0.9595,
+          "human_accuracy_rate": 0.0405,
+          "median_time_seconds": 28.27
+        },
+        {
+          "code": "OP",
+          "label_en": "Overplotting",
+          "label_zh": "过度堆叠遮挡掩盖真实分布",
+          "n_responses": 289,
+          "human_error_rate": 0.9585,
+          "human_accuracy_rate": 0.0415,
+          "median_time_seconds": null
+        },
+        {
+          "code": "MN",
+          "label_en": "Missing Normalization",
+          "label_zh": "遗漏分母/人均/占比归一化（仅展绝对量）",
+          "n_responses": 149,
+          "human_error_rate": 0.8993,
+          "human_accuracy_rate": 0.1007,
+          "median_time_seconds": null
+        },
+        {
+          "code": "MS-ISR",
+          "label_en": "Manipulated Scale: Inappropriate Scale Range / Truncated Axis",
+          "label_zh": "截断坐标轴或夸大刻度区间",
+          "n_responses": 1283,
+          "human_error_rate": 0.8137,
+          "human_accuracy_rate": 0.1863,
+          "median_time_seconds": 28.11
+        },
+        {
+          "code": "IA",
+          "label_en": "Inverted Axis",
+          "label_zh": "纵/横坐标轴倒置（视觉上升实为下降）",
+          "n_responses": 1318,
+          "human_error_rate": 0.7944,
+          "human_accuracy_rate": 0.2056,
+          "median_time_seconds": 14.56
+        },
+        {
+          "code": "MS-IUSF",
+          "label_en": "Manipulated Scale: Inappropriate Use of Scale Functions",
+          "label_zh": "非线性/对数刻度误用",
+          "n_responses": 533,
+          "human_error_rate": 0.7411,
+          "human_accuracy_rate": 0.2589,
+          "median_time_seconds": 24.34
+        },
+        {
+          "code": "CP",
+          "label_en": "Cherry Picking",
+          "label_zh": "选择性截取局部样本/时间段",
+          "n_responses": 291,
+          "human_error_rate": 0.5258,
+          "human_accuracy_rate": 0.4742,
+          "median_time_seconds": null
+        },
+        {
+          "code": "CU",
+          "label_en": "Concealed Uncertainty",
+          "label_zh": "隐匿置信区间或样本不确定性",
+          "n_responses": 424,
+          "human_error_rate": 0.5094,
+          "human_accuracy_rate": 0.4906,
+          "median_time_seconds": null
+        },
+        {
+          "code": "MS-USD",
+          "label_en": "Manipulated Scale: Unconventional Scale Direction",
+          "label_zh": "坐标轴刻度方向反常/颠倒",
+          "n_responses": 1404,
+          "human_error_rate": 0.443,
+          "human_accuracy_rate": 0.557,
+          "median_time_seconds": 25.79
+        },
+        {
+          "code": "MS-IO",
+          "label_en": "Manipulated Scale: Inappropriate Order",
+          "label_zh": "分类/时间轴排序错乱",
+          "n_responses": 902,
+          "human_error_rate": 0.4102,
+          "human_accuracy_rate": 0.5898,
+          "median_time_seconds": 23.6
+        },
+        {
+          "code": "MA",
+          "label_en": "Misleading Annotations",
+          "label_zh": "误导性图上标注与视觉重点错位",
+          "n_responses": 714,
+          "human_error_rate": 0.2507,
+          "human_accuracy_rate": 0.7493,
+          "median_time_seconds": null
+        }
+      ],
+      "chart_type_trick_error_ranking": [
+        {
+          "chart_type": "Stacked",
+          "n_responses": 423,
+          "human_error_rate": 0.8274
+        },
+        {
+          "chart_type": "Area",
+          "n_responses": 758,
+          "human_error_rate": 0.7507
+        },
+        {
+          "chart_type": "Scatter",
+          "n_responses": 1427,
+          "human_error_rate": 0.6706
+        },
+        {
+          "chart_type": "Pie",
+          "n_responses": 401,
+          "human_error_rate": 0.616
+        },
+        {
+          "chart_type": "Map",
+          "n_responses": 1160,
+          "human_error_rate": 0.6086
+        },
+        {
+          "chart_type": "Line",
+          "n_responses": 1705,
+          "human_error_rate": 0.5695
+        },
+        {
+          "chart_type": "Bar",
+          "n_responses": 1443,
+          "human_error_rate": 0.5218
+        },
+        {
+          "chart_type": "100%",
+          "n_responses": 138,
+          "human_error_rate": 0.1884
+        }
+      ]
+    },
+    "cfqa_chinese_evidence_and_regression": {
+      "public_cfqa_corpus_profile": {
+        "dataset": "CFQA (ygan/CFQA, Chinese Listed Company Annual Reports)",
+        "provenance": "public_open_index_no_pdf",
+        "split_unit": "stock_code_company",
+        "raw_train_test_overlapping_companies_removed": [
+          "600237"
+        ],
+        "clean_company_overlap_train_test": 0,
+        "train": {
+          "n_items": 7250,
+          "n_companies": 372,
+          "answerable_with_page_evidence": 4741,
+          "no_answer_in_report": 1382,
+          "report_unavailable_or_missing_page": 1127,
+          "multi_page_evidence_items": 837,
+          "unanswerable_total_share": 0.3461
+        },
+        "dev": {
+          "n_items": 961,
+          "n_companies": 53,
+          "answerable_with_page_evidence": 696,
+          "no_answer_in_report": 126,
+          "report_unavailable_or_missing_page": 139,
+          "multi_page_evidence_items": 117,
+          "unanswerable_total_share": 0.2758
+        },
+        "test_clean": {
+          "n_items": 2097,
+          "n_companies": 112,
+          "answerable_with_page_evidence": 1369,
+          "no_answer_in_report": 576,
+          "report_unavailable_or_missing_page": 152,
+          "multi_page_evidence_items": 161,
+          "unanswerable_total_share": 0.3472
+        },
+        "note": "Public CFQA JSON provides QAs, answers, and physical PDF page indices; original PDFs must be retrieved separately from public disclosure portals."
+      },
+      "derived_controlled_regression_prototype": {
+        "provenance": "derived_controlled_regression",
+        "strictly_separated_from_public_counts": true,
+        "n_base_excerpts": 5,
+        "n_total_cases": 20,
+        "faithful_pass_count": 5,
+        "faithful_total": 5,
+        "false_block_rate": 0.0,
+        "mutation_exact_catch_count": 15,
+        "mutation_total": 15,
+        "false_pass_rate": 0.0,
+        "catch_by_mutation_type": {
+          "wrong_year": {
+            "caught": 5,
+            "total": 5
+          },
+          "segment_as_group": {
+            "caught": 5,
+            "total": 5
+          },
+          "undisclosed_as_zero": {
+            "caught": 5,
+            "total": 5
+          }
+        }
+      }
+    }
+  }
+}

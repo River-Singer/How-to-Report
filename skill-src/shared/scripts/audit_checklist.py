@@ -299,6 +299,54 @@ def _compute_writing_argument_fact_checks(author: dict, *, priors_path: Path | N
     }
 
 
+def _compute_evidence_fidelity_priors_advisory(*, priors_path: Path | None = None) -> dict:
+    """Non-blocking Option A signed eval prior summary (CALVI / ChartCheck t2 / RAGTruth / CFQA).
+
+    Strictly emits zero FORBIDDEN_CHECKLIST_KEYS so author-side audit-checklist.json remains non-verdict.
+    """
+    here = Path(__file__).resolve().parent
+    if str(here) not in sys.path:
+        sys.path.insert(0, str(here))
+    try:
+        import evidence_fidelity as ef
+        payload, p_meta = ef.load_verified_eval_priors(priors_path)
+    except Exception as exc:
+        payload = None
+        p_meta = {"mode": "fallback_import_error", "verified": False, "error": str(exc)}
+
+    calvi_top: list[dict] = []
+    if isinstance(payload, dict):
+        calvi = payload.get("calvi_deception_baseline") or {}
+        for row in (calvi.get("misleader_ranking") or [])[:5]:
+            if isinstance(row, dict):
+                calvi_top.append({
+                    "code": row.get("code"),
+                    "label_zh": row.get("label_zh"),
+                    "human_error_rate": row.get("human_error_rate"),
+                })
+
+    return {
+        "advisory_only": True,
+        "hard_gate": False,
+        "priors_meta": p_meta,
+        "calvi_top_deception_risks": calvi_top,
+        "chartcheck_unseen_t2_focus": [
+            "numeric_or_value_mismatch",
+            "comparison_direction_flip",
+            "series_or_entity_misread",
+        ],
+        "cfqa_chinese_evidence_checks": [
+            "wrong_year (CircE)",
+            "segment_as_group (EntE)",
+            "undisclosed_as_zero (OutE)",
+            "invalid_page_citation",
+        ],
+        "visual_png_inspection_rationale": (
+            "ChartCheck unseen t2 text-only ROC-AUC=0.5768 proves chart-claim auditing MUST inspect rendered PNGs."
+        ),
+    }
+
+
 def _extract_visible_strings(node, out: list[str]) -> None:
     if isinstance(node, str):
         s = node.strip()
@@ -468,6 +516,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         "writing_standard": "references/report-standard.md",
         "empirical_quality_checks": _compute_empirical_quality_checks(author),
         "writing_argument_fact_checks": _compute_writing_argument_fact_checks(author),
+        "evidence_fidelity_eval_priors": _compute_evidence_fidelity_priors_advisory(),
         "author_policy": "generator emits scope and bindings only; independent clean-context auditor writes audit-results.json after blind first-read and PNG visual review",
     }
     if copy_review:
