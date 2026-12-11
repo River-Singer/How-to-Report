@@ -1,0 +1,69 @@
+{
+  "schema_version": "htr.bd-cde-priors.v1",
+  "generated_at": "2026-12-11T17:15:58.294269+08:00",
+  "payload_sha256": "82602eaa99572f2fcf674866746e8b1a1b14d4b33ef52c00e3e88c9cc631c4eb",
+  "payload": {
+    "calibration_version": "bd-cde-priors-v1.0",
+    "gcp_project": "how-to-report-ml-2026",
+    "license_compliance": "MIT and CC BY 4.0 green-light public corpora only; zero NC/SA; zero corporate data",
+    "diffusion_hyperparams": {
+      "alpha": 0.15,
+      "gamma": 0.85,
+      "epsilon": 0.0,
+      "branch_cap": 3,
+      "max_depth": 3,
+      "epsilon_pruning_note": "Pruned to 0.0 per CDE-07 A4-2 ablation (delta=0.0000 vs deterministic branching)"
+    },
+    "relation_weights": {
+      "addresses_problem": 0.95,
+      "measured_by": 0.95,
+      "constrained_by": 0.92,
+      "conflicts_with": 0.92,
+      "motivated_by": 0.9,
+      "satisfies_need": 0.9,
+      "affects_stakeholder": 0.88,
+      "depends_on_context": 0.86,
+      "occurs_in_scenario": 0.85,
+      "alternative_to": 0.85,
+      "causes_behavior": 0.84,
+      "realizes_capability": 0.8,
+      "related_to": 0.25
+    },
+    "empirical_benchmarks": {
+      "massive_bilingual_seed": {
+        "en_top1": 0.88,
+        "zh_top1": 0.87,
+        "en_to_zh_zero_shot": 0.855,
+        "zh_to_en_zero_shot": 0.865
+      },
+      "reqs14k_pm_ontology": {
+        "total_unique": 7943,
+        "heldout_acc": 0.6687,
+        "heldout_macro_f1": 0.6704
+      },
+      "kqapro_multihop_diffusion": {
+        "selected_alpha": 0.15,
+        "relation_first_mrr": 0.3834,
+        "flat_rw_mrr": 0.1064,
+        "mrr_lift": 0.277,
+        "recall5_lift": 0.6
+      },
+      "helpdesk_v3_skew_advisory": {
+        "valid_closed_tickets": 44112,
+        "mean_hours": 810.79,
+        "median_hours": 221.75,
+        "p90_hours": 2428.13,
+        "mean_to_median_skew_ratio": 3.66
+      }
+    },
+    "locked_unidentified_parameters": [
+      "P07_theta_q",
+      "P08_theta_voi",
+      "P09_theta_stakeholder",
+      "P11_w_j",
+      "P12_tau",
+      "P13_lambda_c",
+      "P14_theta_causal"
+    ]
+  }
+}

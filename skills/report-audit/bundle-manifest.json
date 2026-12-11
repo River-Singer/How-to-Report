@@ -262,6 +262,7 @@
     "references/ppt-visual-design.md": "bd7af76fac73a452a04c13a378eae377f9762703f833a20bf217fa27b023b26a",
     "references/ppt-visual-review.md": "2e2cd32618677fb3ad76dfb2e6644ca80a897fe68ba4d20964022c90820e5de3",
     "references/priors/audit_crossmodal_eval_priors.v1.json": "8b3962662399dfbd98b15e709bc42ed9820b71ec6861854a6da3615e1c2806bf",
+    "references/priors/bd_cde_priors.v1.json": "e2ef09ea4f4a959cb8d701e4fcfaa5462ab347ab39754381d29603ee47fbb789",
     "references/priors/item1_writing_argument_priors.v1.json": "aaf6e2a86c449c0e35bcb4c6d97a04b6263f0fde783deeacabb9863e49da599e",
     "references/priors/stage1_empirical_priors.v1.json": "4888b64c373436f9a2a741639ac930fe3b340f31a2663ac030fbd0b172de6460",
     "references/priors/stage3_rst_and_calibration_priors.v1.json": "c9bd1b0a013f5ee22b1f0311d3f817c848f7095fd51564d2629b614e614a29b2",

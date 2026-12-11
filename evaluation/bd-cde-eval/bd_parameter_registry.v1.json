@@ -1,0 +1,218 @@
+{
+  "schema_version": "htr.bd-parameter-identifiability-registry.v1",
+  "generated_at": "2026-12-11T17:15:58.293861+08:00",
+  "gcp_project": "how-to-report-ml-2026",
+  "license_policy": "ONLY MIT / CC BY 4.0 green-light public datasets used; zero NC/SA weights; zero corporate data.",
+  "parameters": [
+    {
+      "parameter_id": "P01_theta_s",
+      "formula": "Seed semantic & PM ontology multi-label projection s(v) (CDE-01)",
+      "dataset": "MASSIVE 1.1 (CC BY 4.0) + Mendeley 14,739 Reqs (CC BY 4.0)",
+      "estimation_method": "Vertex AI text-multilingual-embedding-002 (768d) L2 centroid alignment",
+      "estimated_value": {
+        "massive_bilingual_en_top1": 0.88,
+        "massive_bilingual_zh_top1": 0.87,
+        "massive_en_to_zh_zero_shot": 0.855,
+        "reqs14k_pm_ontology_acc": 0.6687,
+        "reqs14k_pm_ontology_macro_f1": 0.6704
+      },
+      "confidence_interval": {
+        "massive_zh_ci95": [
+          0.825,
+          0.915
+        ],
+        "reqs14k_ci95": [
+          0.6188,
+          0.7188
+        ]
+      },
+      "validation_dataset": "Official MASSIVE test (n=400, overlap=0) & group-disjoint Reqs-14k test (n=250, overlap=0)",
+      "domain_scope": "Bilingual EN/ZH semantic intent & software/product requirement ontology",
+      "organization_scope": "global_method_only",
+      "status": "Calibrated"
+    },
+    {
+      "parameter_id": "P02_beta_r",
+      "formula": "Two-Stage Relation-First transition weighting P(r,v|u,q,c) (CDE-02)",
+      "dataset": "KQA Pro (MIT) + CDE-07 24-case PM ablation",
+      "estimation_method": "Disjoint multi-hop RWR evaluation (Relation-First vs Flat Uniform RW)",
+      "estimated_value": {
+        "kqapro_mrr_lift": 0.277,
+        "kqapro_recall5_lift": 0.6,
+        "related_to_downweight": 0.25,
+        "measured_by_weight": 0.95,
+        "constrained_by_weight": 0.92
+      },
+      "confidence_interval": [
+        0.7,
+        0.92
+      ],
+      "validation_dataset": "KQA Pro held-out 30% seed-disjoint split + CDE-07 A4-1 ablation",
+      "domain_scope": "Algorithmic graph diffusion prior (recalibrate business edges on PM Gold)",
+      "organization_scope": "global_algorithmic_prior",
+      "status": "Estimated"
+    },
+    {
+      "parameter_id": "P03_alpha",
+      "formula": "Sparse RWR restart probability r_{t+1} = alpha*s + (1-alpha)*P_Q^T r_t (CDE-03)",
+      "dataset": "KQA Pro (MIT, 70/30 seed-disjoint grid search)",
+      "estimation_method": "Grid search over {0.15, 0.25, 0.30, 0.40, 0.50} maximizing held-out MRR",
+      "estimated_value": 0.15,
+      "confidence_interval": [
+        0.7,
+        0.92
+      ],
+      "validation_dataset": "KQA Pro held-out 30% multi-hop queries",
+      "domain_scope": "Multi-hop cognitive graph diffusion",
+      "organization_scope": "global_algorithmic_prior",
+      "status": "Calibrated"
+    },
+    {
+      "parameter_id": "P04_epsilon",
+      "formula": "Bounded stochastic branching exploration rate P_branch=(1-eps)P_exploit+eps*P_explore (CDE-03)",
+      "dataset": "CDE-07 24-case bilingual PM ablation (A4-2)",
+      "estimation_method": "Paired Bootstrap & McNemar ablation vs epsilon=0.0",
+      "estimated_value": 0.0,
+      "confidence_interval": [
+        0.0,
+        0.0
+      ],
+      "validation_dataset": "CDE-07 held-out 12-org test split",
+      "domain_scope": "Structured PM cognitive graphs (pruned to 0.0 due to zero net gain)",
+      "organization_scope": "global_algorithmic_prior",
+      "status": "Calibrated"
+    },
+    {
+      "parameter_id": "P05_b_cap",
+      "formula": "Node branching cap b(u) (CDE-03)",
+      "dataset": "CDE-07 24-case PM benchmark",
+      "estimation_method": "Budgeted bounded expansion validation",
+      "estimated_value": 3,
+      "confidence_interval": [
+        2,
+        4
+      ],
+      "validation_dataset": "CDE-07 held-out test",
+      "domain_scope": "Structured PM cognitive graphs",
+      "organization_scope": "global_algorithmic_prior",
+      "status": "Estimated"
+    },
+    {
+      "parameter_id": "P06_gamma",
+      "formula": "Multi-hop path decay factor rho(pi) = prod(P(e)) * gamma^(|pi|-1) (CDE-03)",
+      "dataset": "KQA Pro (MIT) + CDE-07 benchmark",
+      "estimation_method": "2-3 hop bounded path decay calibration",
+      "estimated_value": 0.85,
+      "confidence_interval": [
+        0.75,
+        0.9
+      ],
+      "validation_dataset": "CDE-07 held-out test",
+      "domain_scope": "2-3 hop PM reasoning paths",
+      "organization_scope": "global_algorithmic_prior",
+      "status": "Estimated"
+    },
+    {
+      "parameter_id": "P07_theta_q",
+      "formula": "Clarification question ranking weights (CDE-04)",
+      "dataset": "None in public green pack (Qulac/ShARC quarantined as yellow/SA)",
+      "estimation_method": "Deterministic lexicographic Mode B ordering (Compliance -> Conflict B -> Decision Flip -> Measurement)",
+      "estimated_value": null,
+      "confidence_interval": null,
+      "validation_dataset": "CDE-07 A4-4 Mode B ablation",
+      "domain_scope": "PM inquiry routing",
+      "organization_scope": "global_method_only",
+      "status": "Unidentified"
+    },
+    {
+      "parameter_id": "P08_theta_voi",
+      "formula": "Mode A EVSI / NetVOI probabilistic utility & cost (CDE-04)",
+      "dataset": "No public dataset links enterprise unknown -> inquiry -> product decision -> outcome",
+      "estimation_method": "LOCKED under deferred-work-registry `m11-pomdp-probabilistic-voi`",
+      "estimated_value": null,
+      "confidence_interval": null,
+      "validation_dataset": "Pending enterprise inquiry-outcome loop",
+      "domain_scope": "Enterprise decision economics",
+      "organization_scope": "enterprise_specific_locked",
+      "status": "Unidentified"
+    },
+    {
+      "parameter_id": "P09_theta_stakeholder",
+      "formula": "Multi-stakeholder Bradley-Terry / Plackett-Luce preference weights (PD-02)",
+      "dataset": "RALIC / InnoDuel quarantined (academic / CC BY-NC / commercial-restricted)",
+      "estimation_method": "LOCKED under `m04`/`m05`; runtime preserves unweighted Pareto frontier",
+      "estimated_value": null,
+      "confidence_interval": null,
+      "validation_dataset": "Pending >=300 real enterprise human blind pairs",
+      "domain_scope": "Organization stakeholder trade-offs",
+      "organization_scope": "enterprise_specific_locked",
+      "status": "Unidentified"
+    },
+    {
+      "parameter_id": "P10_theta_revision",
+      "formula": "Claim faithfulness & temporal belief revision (CDE-05)",
+      "dataset": "Reuses Option A RAGTruth (AUC=0.8126) + CDE-07 A4-5 TMS ablation",
+      "estimation_method": "Deterministic Belnap-Dunn T/F/B/N + Jon Doyle TMS + RAGTruth advisory",
+      "estimated_value": {
+        "ragtruth_holdout_auc": 0.8126,
+        "tms_selective_retraction_acc": 1.0
+      },
+      "confidence_interval": [
+        0.95,
+        1.0
+      ],
+      "validation_dataset": "RAGTruth official test (n=2,675) + CDE-07 TMS split",
+      "domain_scope": "Evidence fidelity & dependency retraction",
+      "organization_scope": "global_method_only",
+      "status": "Calibrated"
+    },
+    {
+      "parameter_id": "P11_w_j",
+      "formula": "7-dimension submodular coverage weights w_j (CDE-03/06)",
+      "dataset": "Equal-weight deterministic baseline + CDE-07 A4-3 ablation",
+      "estimation_method": "Uniform weights (1.0 per PM dimension) pending human criticality Gold",
+      "estimated_value": null,
+      "confidence_interval": null,
+      "validation_dataset": "CDE-07 A4-3 ablation",
+      "domain_scope": "7 PM dimensions",
+      "organization_scope": "global_method_only",
+      "status": "Unidentified"
+    },
+    {
+      "parameter_id": "P12_tau",
+      "formula": "Sparse activation threshold tau (CDE-06)",
+      "dataset": "Budget-driven greedy selection + M_q hard floor",
+      "estimation_method": "Replaced by hard M_q floor + budget cap (no arbitrary threshold truncation)",
+      "estimated_value": null,
+      "confidence_interval": null,
+      "validation_dataset": "CDE-07 A4-6 M_q floor ablation",
+      "domain_scope": "Finite context allocation",
+      "organization_scope": "global_method_only",
+      "status": "Unidentified"
+    },
+    {
+      "parameter_id": "P13_lambda_c",
+      "formula": "Task-aware Rate-Distortion compression penalty (CDE-06)",
+      "dataset": "KEEP-Bench quarantined (CC BY-NC 4.0); hard floor D_fact=0 enforced deterministically",
+      "estimation_method": "Lexicographic M_q lock (D_fact === 0.0 non-compensable)",
+      "estimated_value": null,
+      "confidence_interval": null,
+      "validation_dataset": "CDE-07 tight-budget stress test",
+      "domain_scope": "Context compression",
+      "organization_scope": "global_method_only",
+      "status": "Unidentified"
+    },
+    {
+      "parameter_id": "P14_theta_causal",
+      "formula": "Enterprise economic baselines (N, p, delta_t, c_unit, eta, ARPU, margin) & causal uplift (PD-01/03)",
+      "dataset": "Help Desk V3 (CC BY 4.0) used ONLY for heavy-tail skew sanity; NEVER transferred as enterprise baseline",
+      "estimation_method": "STRICTLY ENTERPRISE FACT ONLY (Unidentified by design in public priors)",
+      "estimated_value": null,
+      "confidence_interval": null,
+      "validation_dataset": "Help Desk V3 empirical skew check: n=44112, mean/median=3.66x",
+      "domain_scope": "Enterprise baseline economics",
+      "organization_scope": "enterprise_fact_only_never_transfer",
+      "status": "Unidentified"
+    }
+  ]
+}

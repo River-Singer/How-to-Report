@@ -505,10 +505,22 @@ def run_cognitive_diffusion(
         deg[e["target"]] += 1
         by_src_rel[e["source"]].setdefault(e["relation"], []).append(e)
 
-    # Two-stage Relation-First Transition Matrix P_Q(u -> v)
+    # Two-stage Relation-First Transition Matrix P_Q(u -> v) (or flat single-stage when ablated via relation_first=False)
+    relation_first = bool(q.get("relation_first", True))
     transitions: dict[str, list[tuple[str, str, float]]] = {nid: [] for nid in nodes_by_id}
     for u, rel_groups in by_src_rel.items():
         if not rel_groups:
+            continue
+        if not relation_first:
+            flat_edges = [e for elist in rel_groups.values() for e in elist]
+            raw_flat = []
+            for e in flat_edges:
+                v = e["target"]
+                ctx_factor = 0.85 if e["context_state"] == "unknown_applicability" else 1.0
+                raw_flat.append((v, e["relation"], ctx_factor))
+            f_sum = sum(w for _, _, w in raw_flat) or 1.0
+            for v, r, w in raw_flat:
+                transitions[u].append((v, r, w / f_sum))
             continue
         # Stage 1: normalize over relation types first so generic `related_to` cannot drown `measured_by`
         rel_scores: dict[str, float] = {}

@@ -26,21 +26,22 @@ items:
     capability_release: "BD-PM-Cognitive-v1"
     unlock_conditions:
       - "[DONE 2026-12-11] 完成 docs/research/20261211-bd-cde-cognitive-architecture/00..06 全量公式与架构收敛（裁撤 SA+RWR 冗余、神经门控与 Graph Condensation，不建第二套事实库）"
-      - "[OPEN Stage 1] 落地双模式 business-discovery 入口（独立 PM / 汇报前置）、bd-pm-ontology.v1.json（含 Track A/B 防坑与非研发红线）、纯 stdlib cde_cognitive_core.py（Seed+7槽可量化+三态门控+关系优先RWR+有界分支+Mode B 缺d翻转路由+Contextual Delta+四值TMS+必留底线Mq选包）与 evidence_fidelity.py 同步打包入 BD"
-      - "[OPEN Stage 1] 通过「AI 供应商管理平台」9 步端到端行为验收、全量单测与 python -I -B 隔离检验"
+      - "[DONE Stage 1 5a7f9b2] 落地双模式 business-discovery 入口（独立 PM / 汇报前置）、bd-pm-ontology.v1.json（含 Track A/B 防坑与非研发红线）、纯 stdlib cde_cognitive_core.py 与 evidence_fidelity.py 同步打包入 BD"
+      - "[DONE Stage 1 5a7f9b2] 通过「AI 供应商管理平台」9 步端到端行为验收、62/62 回归与 python -I -B 隔离检验"
+      - "[OPEN] 积累真实企业 PM 独立发现案例与人工盲评，验证独立交付闭环后晋级 PRODUCTION"
     rollback_anchor: "先验缺失或未启用 PM 扩展字段时自动退回 Level-1 经典 discovery_state Run 0.1 聚焦主漏斗，零破坏现有行为"
 
   - id: "bd-parameter-identifiability-pack"
     title: "BD 14 参数可识别性注册表、GCP 绿灯 Core Pack 离线标定与 CDE-07 A0-A4 消融剪枝包"
     track: "C_data_eval"
     iteration: "v0.38.x"
-    maturity: "RESEARCH"
+    maturity: "EXPERIMENTAL"
     can_start_now: true
     capability_release: "BD-Eval-CDE-v1"
     unlock_conditions:
       - "[DONE 2026-12-11] 完成 14 参数可识别性分类与 20 组公开数据集红/黄/绿商业许可审计"
-      - "[OPEN Stage 2] 仅对商业许可绿灯集（MASSIVE / 14,739 & 8,854 Reqs / KQA Pro / Help Desk V3 / BPI 2019）在 GCP how-to-report-ml-2026 跑零泄漏离线标定，产出 bd_parameter_registry.v1.json 与 SHA-256 签名只读先验（红灯 NC/受限集严禁入公开先验）"
-      - "[OPEN Stage 2] 完成最小 3 件套评测（cde-evaluation-benchmark / engine / report）与 A0-A4 同 Token 消融，凡无显著正增益的扩散/分支算子当场裁剪"
+      - "[DONE Stage 2] 在 GCP how-to-report-ml-2026 完成 4 组 MIT/CC-BY-4.0 绿灯公开集零泄漏离线标定（MASSIVE EN->ZH 85.5%/ZH->EN 86.5%; 14,739 Reqs 跨库 MSHD->PROMISE 4类 66.87%/Macro-F1 0.6704; KQA Pro 关系优先RWR Recall@5 82% vs 扁平 22%/alpha=0.15; Help Desk V3 44,112 真实工单偏态均值/中位 3.66x），签发只读先验 bd_cde_priors.v1.json (SHA-256 82602eaa...) 并归档至 gs://htr-ml-research-how-to-report-ml-2026/models/bd_cde_stage2/"
+      - "[DONE Stage 2] 完成 CDE-07 最小 3 件套评测（24 案跨 24 组织 5 防泄漏全过、A4 严格全过 100%），诚实消融裁剪 A4-2 随机分支 epsilon->0.0，保留 A4-1/3/4/5/6 五项显著正增益机制"
       - "[LOCKED] P08 (Mode A EVSI/POMDP)、P09 (企业主体权重)、P14 (企业真实经济基线) 保持 Unidentified/LOCKED，严禁公开集替代或 AI 编造"
     rollback_anchor: "先验缺失或校验失败自动退回 Level-2 纯确定性规则托底"
 

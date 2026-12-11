@@ -1,0 +1,287 @@
+{
+  "massive_bilingual_seed": {
+    "dataset": "AmazonScience/massive (SetFit/amazon_massive_intent_en-US & zh-CN)",
+    "license": "CC BY 4.0",
+    "split_overlap": 0,
+    "train_counts": {
+      "en": 400,
+      "zh": 400
+    },
+    "test_counts": {
+      "en": 200,
+      "zh": 200
+    },
+    "unique_intents_in_train": 31,
+    "en_to_zh_zero_shot": {
+      "n_eval": 200,
+      "top1_acc": 0.855,
+      "top1_ci95": [
+        0.805,
+        0.9
+      ],
+      "top3_acc": 0.95
+    },
+    "zh_to_en_zero_shot": {
+      "n_eval": 200,
+      "top1_acc": 0.865,
+      "top1_ci95": [
+        0.82,
+        0.91
+      ],
+      "top3_acc": 0.96
+    },
+    "bilingual_en_test": {
+      "n_eval": 200,
+      "top1_acc": 0.88,
+      "top1_ci95": [
+        0.83,
+        0.92
+      ],
+      "top3_acc": 0.955
+    },
+    "bilingual_zh_test": {
+      "n_eval": 200,
+      "top1_acc": 0.87,
+      "top1_ci95": [
+        0.825,
+        0.915
+      ],
+      "top3_acc": 0.95
+    }
+  },
+  "reqs14k_pm_ontology": {
+    "dataset": "Mendeley 2k7fkxxwbt (Cross-Corpus: Train=2_MSHD-IAU -> Heldout Test=1_PROMISE_exp)",
+    "license": "CC BY 4.0",
+    "total_parsed_unique": 7943,
+    "cross_corpus_text_overlap": 0,
+    "train_sampled": 400,
+    "test_sampled": 320,
+    "class_distribution_train": {
+      "Constraint": 100,
+      "Metric": 100,
+      "Need": 100,
+      "ProductCapability": 100
+    },
+    "class_distribution_test": {
+      "Constraint": 80,
+      "Metric": 80,
+      "Need": 80,
+      "ProductCapability": 80
+    },
+    "heldout_acc": 0.6687,
+    "heldout_acc_ci95": [
+      0.6188,
+      0.7188
+    ],
+    "heldout_macro_f1": 0.6704,
+    "per_class_f1": {
+      "Constraint": 0.5854,
+      "Metric": 0.6809,
+      "Need": 0.8,
+      "ProductCapability": 0.6154
+    }
+  },
+  "kqapro_multihop_diffusion": {
+    "dataset": "drt/kqa_pro (val.json 3,777 verified triples / 250 relations, disjoint seed_entity 70/30 split)",
+    "license": "MIT",
+    "verified_triples": 3653,
+    "fit_count": 114,
+    "heldout_count": 50,
+    "seed_overlap": 0,
+    "alpha_grid_fit": {
+      "0.15": {
+        "n": 114,
+        "mrr": 0.3452,
+        "recall_at_5": 0.7719,
+        "recall_at_5_ci95": [
+          0.7018,
+          0.8509
+        ],
+        "recall_at_10": 0.8509
+      },
+      "0.25": {
+        "n": 114,
+        "mrr": 0.3405,
+        "recall_at_5": 0.7632,
+        "recall_at_5_ci95": [
+          0.6842,
+          0.8421
+        ],
+        "recall_at_10": 0.8421
+      },
+      "0.3": {
+        "n": 114,
+        "mrr": 0.3393,
+        "recall_at_5": 0.7544,
+        "recall_at_5_ci95": [
+          0.6754,
+          0.8333
+        ],
+        "recall_at_10": 0.8421
+      },
+      "0.4": {
+        "n": 114,
+        "mrr": 0.3356,
+        "recall_at_5": 0.7456,
+        "recall_at_5_ci95": [
+          0.6667,
+          0.8246
+        ],
+        "recall_at_10": 0.8421
+      },
+      "0.5": {
+        "n": 114,
+        "mrr": 0.3354,
+        "recall_at_5": 0.7456,
+        "recall_at_5_ci95": [
+          0.6667,
+          0.8246
+        ],
+        "recall_at_10": 0.8333
+      }
+    },
+    "selected_alpha": 0.15,
+    "heldout_relation_first_rwr": {
+      "n": 50,
+      "mrr": 0.3834,
+      "recall_at_5": 0.82,
+      "recall_at_5_ci95": [
+        0.7,
+        0.92
+      ],
+      "recall_at_10": 0.92
+    },
+    "heldout_flat_uniform_rw": {
+      "n": 50,
+      "mrr": 0.1064,
+      "recall_at_5": 0.22,
+      "recall_at_5_ci95": [
+        0.12,
+        0.34
+      ],
+      "recall_at_10": 0.5
+    },
+    "mrr_lift_over_flat": 0.277,
+    "recall5_lift_over_flat": 0.6
+  },
+  "helpdesk_v3_skew_audit": {
+    "dataset": "Mendeley btm76zndnt (Help Desk Tickets V3, issues.csv)",
+    "license": "CC BY 4.0",
+    "valid_closed_tickets": 44112,
+    "distinct_projects": 345,
+    "mean_resolution_hours": 810.79,
+    "median_p50_hours": 221.75,
+    "p90_hours": 2428.13,
+    "p95_hours": 4145.89,
+    "mean_to_median_skew_ratio": 3.66,
+    "measurement_design_implication": "Real enterprise ticket resolution times are severely right-skewed (mean >> median); BD measurement slots MUST capture median & P90 rather than symmetric averages, and NEVER substitute public process times for the user's enterprise baseline."
+  },
+  "cde07_ablation_summary": {
+    "benchmark_cases": 24,
+    "all_leakage_guards_passed": true,
+    "heldout_strict_pass_rate": 1.0,
+    "pruning_decisions": [
+      {
+        "ablation_id": "A4_1_no_relation_first",
+        "component": "Relation-First 2-Stage Weighting (CDE-02)",
+        "target_metric": "gap_found",
+        "A4_mean": 1.0,
+        "ablated_mean": 0.0,
+        "delta_A4_minus_ablated": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "mcnemar_p": 0.0,
+        "decision": "KEEP",
+        "rationale": "Statistically positive non-compensable gain verified"
+      },
+      {
+        "ablation_id": "A4_2_no_random_branch",
+        "component": "Stochastic Random Branching epsilon>0 (CDE-03)",
+        "target_metric": "gap_found",
+        "A4_mean": 1.0,
+        "ablated_mean": 1.0,
+        "delta_A4_minus_ablated": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "mcnemar_p": 1.0,
+        "decision": "PRUNE_DEFAULT_OFF",
+        "rationale": "Zero incremental gain over deterministic baseline on structured PM graphs -> prune default epsilon to 0.0!"
+      },
+      {
+        "ablation_id": "A4_3_no_submodular",
+        "component": "7-Dimension Submodular Coverage Selection (CDE-03/06)",
+        "target_metric": "dims_covered",
+        "A4_mean": 5.0,
+        "ablated_mean": 4.0,
+        "delta_A4_minus_ablated": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "mcnemar_p": null,
+        "decision": "KEEP",
+        "rationale": "Statistically positive non-compensable gain verified"
+      },
+      {
+        "ablation_id": "A4_4_no_mode_b_inquiry",
+        "component": "Mode B Decision-Flip & Source Router (CDE-04)",
+        "target_metric": "decision_exact",
+        "A4_mean": 1.0,
+        "ablated_mean": 0.7083,
+        "delta_A4_minus_ablated": 0.2917,
+        "ci95": [
+          0.125,
+          0.5
+        ],
+        "mcnemar_p": 0.015625,
+        "decision": "KEEP",
+        "rationale": "Statistically positive non-compensable gain verified"
+      },
+      {
+        "ablation_id": "A4_5_no_tms",
+        "component": "Jon Doyle TMS Selective Retraction (CDE-05)",
+        "target_metric": "tms_exact",
+        "A4_mean": 1.0,
+        "ablated_mean": 0.3333,
+        "delta_A4_minus_ablated": 0.6667,
+        "ci95": [
+          0.5,
+          0.8333
+        ],
+        "mcnemar_p": 3.1e-05,
+        "decision": "KEEP",
+        "rationale": "Statistically positive non-compensable gain verified"
+      },
+      {
+        "ablation_id": "A4_6_no_mq_floor",
+        "component": "Mandatory Retention Floor M_q (CDE-06)",
+        "target_metric": "mq_preserved",
+        "A4_mean": 1.0,
+        "ablated_mean": 0.0,
+        "delta_A4_minus_ablated": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "mcnemar_p": 0.0,
+        "decision": "KEEP",
+        "rationale": "Statistically positive non-compensable gain verified"
+      }
+    ]
+  },
+  "signed_prior_sha256": "82602eaa99572f2fcf674866746e8b1a1b14d4b33ef52c00e3e88c9cc631c4eb",
+  "gcs_archival": {
+    "uploaded": [
+      "gs://htr-ml-research-how-to-report-ml-2026/models/bd_cde_stage2/bd_parameter_registry.v1.json",
+      "gs://htr-ml-research-how-to-report-ml-2026/models/bd_cde_stage2/bd_cde_priors.v1.json",
+      "gs://htr-ml-research-how-to-report-ml-2026/models/bd_cde_stage2/cde-evaluation-benchmark.json",
+      "gs://htr-ml-research-how-to-report-ml-2026/models/bd_cde_stage2/cde-evaluation-results.json",
+      "gs://htr-ml-research-how-to-report-ml-2026/models/bd_cde_stage2/cde-evaluation-report.md"
+    ],
+    "errors": []
+  }
+}
