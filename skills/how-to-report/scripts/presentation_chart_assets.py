@@ -345,6 +345,8 @@ def _validate(identifier, data, options):
         extras = set(extras) | {"reference_lines", "formulas"}
     if family == "xy":
         extras = set(extras) | {"point_labels"}
+    if identifier == "sankey":
+        extras = set(extras) | {"stage_labels"}
     bridge = identifier == "waterfall" and isinstance(data, dict) and "steps" in data
     required = {"steps"} if bridge else FAMILY_FIELDS[family]
     if bridge:
@@ -364,9 +366,19 @@ def _validate(identifier, data, options):
             raise TemplateInputError(f"{key} must be positive")
     if "bins" in options and (type(options["bins"]) is not int or options["bins"] > 30):
         raise TemplateInputError("bins must be an integer from 1 to 30")
-    for bkey in ("show_values", "show_totals", "show_gridlines"):
+    for bkey in ("show_values", "show_totals", "show_gridlines", "show_percentages", "show_link_values", "sort_nodes"):
         if bkey in options and type(options[bkey]) is not bool:
             raise TemplateInputError(f"{bkey} must be boolean")
+    if "color_mode" in options and options["color_mode"] not in {"source", "target", "semantic", "monochrome"}:
+        raise TemplateInputError("color_mode must be source, target, semantic or monochrome")
+    if "balance_mode" in options and options["balance_mode"] not in {"strict", "auto_residual"}:
+        raise TemplateInputError("balance_mode must be strict or auto_residual")
+    if "residual_label" in options:
+        _label(options["residual_label"], "residual_label")
+    if "ribbon_opacity" in options:
+        rop = _num(options["ribbon_opacity"], "ribbon_opacity")
+        if not (0.15 <= rop <= 0.85):
+            raise TemplateInputError("ribbon_opacity must lie in [0.15, 0.85]")
     if "legend_position" in options and options["legend_position"] not in {"bottom", "top", "right", "direct", "none"}:
         raise TemplateInputError("legend_position must be bottom, top, right, direct or none")
     if "label_content" in options and options["label_content"] not in {"value", "percent", "both", "category_value"}:
@@ -480,18 +492,35 @@ def _validate(identifier, data, options):
         if len({tuple(p) for p in paths}) != len(paths) or any(a != b and a == b[:len(a)] for a in paths for b in paths):
             raise TemplateInputError("paths must be unique leaves, never both parent and child")
     elif family == "graph":
+        sankey_tones = {"neutral", "primary", "positive", "negative", "warning", "muted"}
+        node_allowed = {"id", "label", "stage", "tone", "group"} if identifier == "sankey" else {"id", "label"}
+        link_allowed = {"source", "target", "value", "tone", "label"} if identifier == "sankey" else {"source", "target", "value"}
         nodes = _list(data["nodes"], "nodes", upper=20)
         for node in nodes:
-            _object(node, {"id", "label"}, "node", {"id", "label"})
+            _object(node, node_allowed, "node", {"id", "label"})
             _label(node["id"], "node id")
             _label(node["label"], "node label")
+            if "stage" in node:
+                if type(node["stage"]) is not int or node["stage"] < 0 or node["stage"] > 10:
+                    raise TemplateInputError("sankey node stage must be an integer in 0..10")
+            if "tone" in node and node["tone"] not in sankey_tones:
+                raise TemplateInputError(f"sankey node tone must be one of {sorted(sankey_tones)}")
+            if "group" in node:
+                _label(node["group"], "node group")
         ids = [n["id"] for n in nodes]
         if len(set(ids)) != len(ids):
             raise TemplateInputError("node IDs must be unique")
         for edge in _list(data["links"], "links", upper=80):
-            _object(edge, {"source", "target", "value"}, "link", {"source", "target", "value"})
+            _object(edge, link_allowed, "link", {"source", "target", "value"})
             if edge["source"] not in ids or edge["target"] not in ids or edge["source"] == edge["target"] or _num(edge["value"], "link value") <= 0:
                 raise TemplateInputError("links require distinct existing endpoints and positive values")
+            if "tone" in edge and edge["tone"] not in sankey_tones:
+                raise TemplateInputError(f"sankey link tone must be one of {sorted(sankey_tones)}")
+            if "label" in edge:
+                _label(edge["label"], "link label")
+        if identifier == "sankey" and "stage_labels" in data:
+            for slbl in _list(data["stage_labels"], "stage_labels", 1, 12):
+                _label(slbl, "stage_label")
         if any(not any(e["source"] == node or e["target"] == node for e in data["links"]) for node in ids):
             raise TemplateInputError("each graph node must participate in at least one link")
     elif family in {"geography", "field", "sets", "voronoi"}:
@@ -520,6 +549,8 @@ def _option_fields(identifier):
     if identifier in {"histogram", "frequency-polygons"}: fields.add("bins")
     if identifier == "violin-plot": fields.add("bandwidth")
     if identifier in {"isotype", "grouped-symbol", "arc", "gridplot"}: fields.add("symbol_unit")
+    if identifier == "sankey":
+        fields.update({"color_mode", "show_percentages", "show_link_values", "balance_mode", "residual_label", "sort_nodes", "ribbon_opacity"})
     return fields
 
 
@@ -698,7 +729,13 @@ def _schema(identifier):
     elif family=="hierarchy":
         properties={"paths":arr(arr(label,1,4),1,40,True),"values":arr(positive,1,40)}
     elif family=="graph":
-        properties={"nodes":arr(obj({"id":label,"label":label}),1,20),"links":arr(link,1,80)}
+        if identifier=="sankey":
+            sankey_tone={"enum":["neutral","primary","positive","negative","warning","muted"]}
+            s_node=obj({"id":label,"label":label,"stage":{"type":"integer","minimum":0,"maximum":10},"tone":sankey_tone,"group":label},["id","label"])
+            s_link=obj({"source":label,"target":label,"value":positive,"tone":sankey_tone,"label":label},["source","target","value"])
+            properties={"nodes":arr(s_node,1,20),"links":arr(s_link,1,80),"stage_labels":arr(label,1,12)}
+        else:
+            properties={"nodes":arr(obj({"id":label,"label":label}),1,20),"links":arr(link,1,80)}
     elif family=="geography":
         region=obj({"id":label,"label":label,"boundary":arr(pair,3,300),"value":nonnegative})
         properties={"regions":arr(region,0 if identifier=="dot-density" else 1,30),"coordinates":{"enum":["planar","lonlat"]}}
@@ -713,7 +750,8 @@ def _schema(identifier):
         properties={"sites":arr(obj({"label":label,"point":pair}),2,30),"bounds":arr(number,4,4)}
     else:properties={}
     common = {k: label for k in sorted(COMMON_DATA)}
-    contract = obj({**properties, **common}, properties)
+    required_props = [k for k in properties if not (identifier == "sankey" and k == "stage_labels")]
+    contract = obj({**properties, **common}, required_props)
     if identifier == "waterfall":
         identity = {"id": label, "label": label}
         step = {"oneOf": [
@@ -765,7 +803,7 @@ def _limits(identifier):
         "waterfall":"Use ordered steps with unique IDs: start and delta take signed values; subtotal and final total are cumulative. Optional comparison.from/to bind ending levels by ID. Signed change is divided by a strictly positive source level for the percent label. Legacy categories/series still draws increments from zero. Single bridge, unstacked totals, one comparison. Rebuild from the request to refresh editable PowerPoint shapes.",
         "chord":"Incident arc allocation and ribbon widths represent supplied link values. Aggregated directional endpoints are recorded, but ribbons have no directional arrowheads.",
         "network":"Deterministic circular node layout; line width encodes link weight. No automatic community discovery or force-directed optimization.",
-        "sankey":"Acyclic balanced flow network. Node levels use longest predecessor rank; port offsets and ribbon thickness are computed from conserved quantities.",
+        "sankey":"Acyclic flow network with multi-pass barycenter crossing minimization, port-sorted translucent cubic Bezier ribbons, semantic/source coloring, stage column headers, collision-free labels, strict flow conservation by default, and optional opt-in residual sink/source nodes (balance_mode='auto_residual').",
         "treemap":"Recursive slice-and-dice rectangles. Not a squarified treemap; very small leaves may have no internal label.",
         "sunburst":"Hierarchical leaf paths determine branch totals and arc spans. Maximum four levels; labels appear only where measured capacity permits.",
         "gridplot":"Whole symbols only. Every category count must be an integer multiple of symbol_unit; at most400 symbols.",
@@ -847,6 +885,13 @@ def describe_chart_asset(identifier):
         "center_label": {"type": "string", "minLength": 1, "maxLength": 60},
         "scenario": {"type": "string", "enum": ["actual", "plan", "forecast", "prior_actual"]},
         "favorable_direction": {"type": "string", "enum": ["higher", "lower", "target_band", "unknown"]},
+        "color_mode": {"type": "string", "enum": ["source", "target", "semantic", "monochrome"]},
+        "show_percentages": {"type": "boolean", "default": False},
+        "show_link_values": {"type": "boolean", "default": True},
+        "balance_mode": {"type": "string", "enum": ["strict", "auto_residual"]},
+        "residual_label": {"type": "string", "minLength": 1, "maxLength": 60},
+        "sort_nodes": {"type": "boolean", "default": True},
+        "ribbon_opacity": {"type": "number", "minimum": 0.15, "maximum": 0.85},
     }
     example = _example(key)
     grid_block = {"id": "chart-" + key, "aspect_ratio": 2,
@@ -1985,6 +2030,680 @@ def _hierarchy(c,key,data):
         draw(root,-math.pi/2,math.pi*1.5,0)
 
 
+def _count_bipartite_crossings(left_order, right_order, edges):
+    """Count value-weighted crossings between two adjacent Sankey columns."""
+    l_pos = {n: i for i, n in enumerate(left_order)}
+    r_pos = {n: i for i, n in enumerate(right_order)}
+    pairs = []
+    for e in edges:
+        if e["source"] in l_pos and e["target"] in r_pos:
+            pairs.append((l_pos[e["source"]], r_pos[e["target"]], float(e["value"])))
+    crossings = 0.0
+    n = len(pairs)
+    for i in range(n):
+        u1, v1, w1 = pairs[i]
+        for j in range(i + 1, n):
+            u2, v2, w2 = pairs[j]
+            if (u1 - u2) * (v1 - v2) < 0:
+                crossings += w1 * w2
+    return crossings
+
+
+def compute_sankey_model(data, options=None):
+    """Compute validated Sankey topology, optional auto-residual conservation, and crossing-minimized stage order."""
+    opts = options or {}
+    nodes = [dict(n) for n in data["nodes"]]
+    links = [dict(e) for e in data["links"]]
+    ids = [n["id"] for n in nodes]
+    node_map = {n["id"]: n for n in nodes}
+
+    # 1. Acyclic check (Kahn's algorithm) + longest-predecessor topological rank
+    degrees = {i: sum(e["target"] == i for e in links) for i in ids}
+    topo_ranks = {i: 0 for i in ids}
+    queue = [i for i in ids if degrees[i] == 0]
+    seen = []
+    while queue:
+        cur = queue.pop(0)
+        seen.append(cur)
+        for e in links:
+            if e["source"] == cur:
+                tgt = e["target"]
+                topo_ranks[tgt] = max(topo_ranks[tgt], topo_ranks[cur] + 1)
+                degrees[tgt] -= 1
+                if degrees[tgt] == 0:
+                    queue.append(tgt)
+    if len(seen) != len(ids):
+        raise TemplateInputError("sankey supports acyclic flows only")
+
+    # Respect explicit integer `stage` if supplied, while strictly enforcing left-to-right flow
+    ranks = {i: (node_map[i]["stage"] if "stage" in node_map[i] else topo_ranks[i]) for i in ids}
+    if any("stage" in n for n in nodes):
+        for cur in seen:
+            for e in links:
+                if e["source"] == cur and "stage" not in node_map[e["target"]]:
+                    ranks[e["target"]] = max(ranks[e["target"]], ranks[cur] + 1)
+        for e in links:
+            if ranks[e["source"]] >= ranks[e["target"]]:
+                raise TemplateInputError(
+                    f"sankey stage order must flow strictly left to right ({e['source']} stage {ranks[e['source']]} -> {e['target']} stage {ranks[e['target']]})"
+                )
+
+    incoming = {i: 0.0 for i in ids}
+    outgoing = {i: 0.0 for i in ids}
+    for e in links:
+        incoming[e["target"]] += float(e["value"])
+        outgoing[e["source"]] += float(e["value"])
+
+    # 2. Strict flow conservation (default) or explicit opt-in residual synthesis
+    balance_mode = str(opts.get("balance_mode") or "strict")
+    residual_custom = opts.get("residual_label")
+    residuals_added = []
+    for i in list(ids):
+        inc, out = incoming[i], outgoing[i]
+        if inc > 0 and out > 0 and abs(inc - out) > 1e-8 * max(inc, out):
+            if balance_mode != "auto_residual":
+                raise TemplateInputError("sankey intermediate nodes must conserve flow")
+            diff = inc - out
+            base_lbl = node_map[i]["label"]
+            if diff > 0:
+                rid = f"__residual_out_{i}"
+                while rid in node_map:
+                    rid += "_"
+                rlbl = str(residual_custom) if residual_custom else f"{base_lbl}损耗"
+                rnode = {"id": rid, "label": rlbl, "tone": "negative", "_is_residual": True}
+                rlink = {"source": i, "target": rid, "value": round(diff, 6), "tone": "negative", "_is_residual": True}
+                nodes.append(rnode)
+                links.append(rlink)
+                ids.append(rid)
+                node_map[rid] = rnode
+                ranks[rid] = ranks[i] + 1
+                incoming[rid] = diff
+                outgoing[rid] = 0.0
+                outgoing[i] += diff
+                residuals_added.append({"node_id": rid, "from": i, "kind": "loss_or_unallocated", "value": round(diff, 6)})
+            else:
+                add_val = -diff
+                if ranks[i] == 0:
+                    ranks = {k: v + 1 for k, v in ranks.items()}
+                rid = f"__residual_in_{i}"
+                while rid in node_map:
+                    rid += "_"
+                rlbl = str(residual_custom) if residual_custom else f"{base_lbl}补入"
+                rnode = {"id": rid, "label": rlbl, "tone": "warning", "_is_residual": True}
+                rlink = {"source": rid, "target": i, "value": round(add_val, 6), "tone": "warning", "_is_residual": True}
+                nodes.append(rnode)
+                links.append(rlink)
+                ids.append(rid)
+                node_map[rid] = rnode
+                ranks[rid] = ranks[i] - 1
+                incoming[rid] = 0.0
+                outgoing[rid] = add_val
+                incoming[i] += add_val
+                residuals_added.append({"node_id": rid, "to": i, "kind": "external_inflow", "value": round(add_val, 6)})
+
+    # Compress distinct stage values to contiguous column indices 0..K-1
+    distinct_ranks = sorted(set(ranks.values()))
+    rank_to_col = {r: idx for idx, r in enumerate(distinct_ranks)}
+    cols = {i: rank_to_col[ranks[i]] for i in ids}
+    n_cols = len(distinct_ranks)
+    input_order = {i: idx for idx, i in enumerate(ids)}
+    levels = {col: [i for i in ids if cols[i] == col] for col in range(n_cols)}
+
+    def _total_crossings(lvls):
+        tot = 0.0
+        for col in range(n_cols - 1):
+            tot += _count_bipartite_crossings(lvls[col], lvls[col + 1], links)
+        return tot
+
+    crossings_before = _total_crossings(levels)
+
+    # 3. Deterministic 4-pass Sugiyama weighted barycenter + adjacent-swap crossing minimization
+    if opts.get("sort_nodes", True) and n_cols >= 2:
+        in_edges = {i: [] for i in ids}
+        out_edges = {i: [] for i in ids}
+        for e in links:
+            out_edges[e["source"]].append(e)
+            in_edges[e["target"]].append(e)
+
+        def _barycenter_sort(col_idx, neighbor_lookup):
+            items = levels[col_idx]
+            if len(items) <= 1:
+                return
+            pos_maps = {c_i: {nid: p for p, nid in enumerate(levels[c_i])} for c_i in range(n_cols)}
+            cur_pos = pos_maps[col_idx]
+            scored = []
+            for nid in items:
+                edges_here = neighbor_lookup(nid)
+                wsum = 0.0
+                psum = 0.0
+                for other_id, w in edges_here:
+                    other_col = cols[other_id]
+                    if other_col != col_idx:
+                        denom = max(1, len(levels[other_col]) - 1)
+                        psum += w * (pos_maps[other_col][other_id] / denom)
+                        wsum += w
+                bary = (psum / wsum) if wsum > 0 else (cur_pos[nid] / max(1, len(items) - 1))
+                res_bias = 1 if node_map[nid].get("_is_residual") else 0
+                scored.append((res_bias, bary, input_order[nid], nid))
+            scored.sort()
+            levels[col_idx] = [t[3] for t in scored]
+
+        for _sweep in range(4):
+            for col_idx in range(1, n_cols):
+                _barycenter_sort(col_idx, lambda nid: [(e["source"], float(e["value"])) for e in in_edges[nid]])
+            for col_idx in range(n_cols - 2, -1, -1):
+                _barycenter_sort(col_idx, lambda nid: [(e["target"], float(e["value"])) for e in out_edges[nid]])
+
+        for _pass in range(2):
+            improved = False
+            for col_idx in range(n_cols):
+                arr = levels[col_idx]
+                for idx in range(len(arr) - 1):
+                    if node_map[arr[idx]].get("_is_residual") != node_map[arr[idx + 1]].get("_is_residual"):
+                        continue
+                    cur_c = 0.0
+                    if col_idx > 0:
+                        cur_c += _count_bipartite_crossings(levels[col_idx - 1], arr, links)
+                    if col_idx + 1 < n_cols:
+                        cur_c += _count_bipartite_crossings(arr, levels[col_idx + 1], links)
+                    arr[idx], arr[idx + 1] = arr[idx + 1], arr[idx]
+                    new_c = 0.0
+                    if col_idx > 0:
+                        new_c += _count_bipartite_crossings(levels[col_idx - 1], arr, links)
+                    if col_idx + 1 < n_cols:
+                        new_c += _count_bipartite_crossings(arr, levels[col_idx + 1], links)
+                    if new_c < cur_c - 1e-9:
+                        improved = True
+                    else:
+                        arr[idx], arr[idx + 1] = arr[idx + 1], arr[idx]
+            if not improved:
+                break
+
+    crossings_after = _total_crossings(levels)
+    node_values = {i: max(incoming[i], outgoing[i]) for i in ids}
+    total_flow = sum(node_values[i] for i in levels[0]) if levels.get(0) else max(1e-9, sum(node_values.values()))
+    return {
+        "nodes": nodes,
+        "links": links,
+        "node_map": node_map,
+        "incoming": incoming,
+        "outgoing": outgoing,
+        "node_values": node_values,
+        "cols": cols,
+        "n_cols": n_cols,
+        "levels": levels,
+        "total_flow": total_flow,
+        "residuals_added": residuals_added,
+        "crossings_before": round(crossings_before, 4),
+        "crossings_after": round(crossings_after, 4),
+    }
+
+
+def _sankey_fmt_val(c, value, unit=""):
+    if c.number_format and c.number_format != "auto":
+        return c.fmt(value, unit=unit)
+    num = f"{float(value):,.2f}".rstrip("0").rstrip(".") if abs(value) >= 1000 and unit else f"{float(value):g}"
+    if not unit:
+        return num
+    sep = "" if unit.startswith("%") else " "
+    return f"{num}{sep}{unit}"
+
+
+def _render_sankey(c, data, options):
+    from text_measure import measure_text
+
+    model = compute_sankey_model(data, options)
+    nodes = model["nodes"]
+    links = model["links"]
+    node_map = model["node_map"]
+    node_values = model["node_values"]
+    cols = model["cols"]
+    n_cols = model["n_cols"]
+    levels = model["levels"]
+    total_flow = max(1e-9, model["total_flow"])
+
+    show_values = options.get("show_values", True)
+    show_link_values = options.get("show_link_values", True)
+    show_pct = bool(options.get("show_percentages", False))
+    color_mode = str(options.get("color_mode") or "source")
+    base_ribbon_opacity = float(options.get("ribbon_opacity", 0.36))
+    unit = str(data.get("unit") or "").strip()
+    stage_labels = list(data.get("stage_labels") or [])
+
+    font_size = max(12.0, float(c.size))
+    style_kw = {"size": font_size, "family": c.style["font_family"], "weight": str(c.style["weight"])}
+    bold_kw = {"size": font_size, "family": c.style["font_family"], "weight": "700"}
+
+    # Executive restrained solid-color palette (zero gradients; translucent alpha on ribbons)
+    primary_accent = c.colors[1] if len(c.colors) > 1 else "#005A9C"
+    exec_cycle = [
+        primary_accent,
+        "#2F6F6D",
+        "#4F6D9A",
+        "#C47D2B",
+        "#6B5B8E",
+        "#4A6572",
+        "#8C5E58",
+        "#5B7B53",
+    ]
+    tone_colors = {
+        "primary": primary_accent,
+        "positive": c.positive,
+        "negative": c.negative,
+        "warning": "#D97706",
+        "muted": "#94A3B8",
+        "neutral": "#475569",
+    }
+
+    group_color_map = {}
+    root_color_map = {}
+    for idx, nid in enumerate(levels.get(0, [])):
+        root_color_map[nid] = exec_cycle[idx % len(exec_cycle)]
+
+    in_by_target = {n["id"]: [] for n in nodes}
+    for e in links:
+        in_by_target[e["target"]].append(e)
+
+    # Propagate distinct restrained hues: if a narrow root fans out into wider downstream pools,
+    # differentiate the fan-out stage so multi-column Sankeys stay visually separable without rainbow clutter.
+    fanout_col = 0
+    if color_mode == "source" and n_cols >= 3 and len(levels.get(0, [])) <= 2 and len(levels.get(1, [])) >= 2:
+        fanout_col = 1
+
+    node_colors = {}
+    for col_idx in range(n_cols):
+        for idx, nid in enumerate(levels[col_idx]):
+            nd = node_map[nid]
+            tone = nd.get("tone")
+            grp = nd.get("group")
+            if tone in tone_colors:
+                col_hex = tone_colors[tone]
+            elif grp:
+                if grp not in group_color_map:
+                    group_color_map[grp] = exec_cycle[len(group_color_map) % len(exec_cycle)]
+                col_hex = group_color_map[grp]
+            elif color_mode == "monochrome":
+                col_hex = primary_accent if col_idx == 0 else "#475569"
+            elif col_idx == 0:
+                col_hex = root_color_map[nid]
+            elif col_idx == fanout_col:
+                col_hex = exec_cycle[idx % len(exec_cycle)]
+            elif color_mode == "target" and col_idx == n_cols - 1:
+                col_hex = exec_cycle[idx % len(exec_cycle)]
+            else:
+                inc_links = in_by_target.get(nid) or []
+                if inc_links:
+                    dom_src = max(inc_links, key=lambda e: float(e["value"]))["source"]
+                    col_hex = node_colors.get(dom_src, exec_cycle[idx % len(exec_cycle)])
+                else:
+                    col_hex = exec_cycle[idx % len(exec_cycle)]
+            if c.highlight_categories:
+                is_hi = (nid in c.highlight_categories) or (nd["label"] in c.highlight_categories)
+                if is_hi:
+                    col_hex = c.negative if c.highlight_tone == "risk" else primary_accent
+                elif tone not in {"negative", "warning"}:
+                    col_hex = "#B8C2CC"
+            node_colors[nid] = col_hex
+
+    # Format node labels: preserve single-line 'A (50)' when compact & no unit/pct;
+    # use clean 2-line stacked executive labels (Name / Value · Pct) when unit or percentages present!
+    use_two_line = bool(show_values and (unit or show_pct))
+    node_label_lines = {}
+    for nd in nodes:
+        nid = nd["id"]
+        val = node_values[nid]
+        if show_values:
+            val_txt = _sankey_fmt_val(c, val, unit=unit)
+            if use_two_line:
+                if show_pct:
+                    pct = (val / total_flow) * 100.0
+                    pct_txt = f"{pct:.0f}%" if pct >= 9.95 else f"{pct:.1f}%"
+                    sub_txt = f"{val_txt} · {pct_txt}"
+                else:
+                    sub_txt = val_txt
+                node_label_lines[nid] = [nd["label"], sub_txt]
+            else:
+                node_label_lines[nid] = [f"{nd['label']} ({val_txt})"]
+        else:
+            node_label_lines[nid] = [nd["label"]]
+
+    def _node_label_width(nid):
+        lines = node_label_lines[nid]
+        if len(lines) == 1:
+            return measure_text(lines[0], **bold_kw)
+        return max(measure_text(lines[0], **bold_kw), measure_text(lines[1], **style_kw))
+
+    plot_top = float(c.top)
+    plot_bottom = float(c.bottom)
+    if stage_labels:
+        header_h = font_size * 2.1
+        plot_top = c.top + header_h
+    plot_h = plot_bottom - plot_top
+
+    node_w = 16.0
+    left_label_ws = [_node_label_width(nid) for nid in levels.get(0, [])]
+    right_label_ws = [_node_label_width(nid) for nid in levels.get(n_cols - 1, [])]
+    max_left_w = max(left_label_ws, default=0.0)
+    max_right_w = max(right_label_ws, default=0.0)
+
+    outer_left = (max_left_w + 18.0) <= c.w * 0.24
+    outer_right = (max_right_w + 18.0) <= c.w * 0.24
+    cand_left = (c.x + max_left_w + 14.0) if outer_left else float(c.left)
+    cand_right = (c.x + c.w - max_right_w - 14.0) if outer_right else float(c.right)
+    min_span = max(140.0, (n_cols - 1) * 95.0)
+    if (cand_right - cand_left) < min_span:
+        outer_left = False
+        outer_right = False
+        plot_left = float(c.left)
+        plot_right = float(c.right)
+    else:
+        plot_left = cand_left
+        plot_right = cand_right
+
+    plot_w = max(40.0, plot_right - plot_left)
+
+    max_col_count = max(len(v) for v in levels.values())
+    node_gap = 20.0 if max_col_count <= 5 else (14.0 if max_col_count <= 8 else 10.0)
+    if any(plot_h - node_gap * (len(v) - 1) <= 0 for v in levels.values()):
+        raise TemplateInputError("sankey has too many nodes at one level for the available height; enlarge or split the chart")
+
+    units = min(
+        (plot_h - node_gap * (len(v) - 1)) / max(1e-9, sum(node_values[i] for i in v))
+        for v in levels.values()
+    )
+
+    positions = {}
+    col_x_centers = {}
+    for col_idx in range(n_cols):
+        items = levels[col_idx]
+        col_x = plot_left + (col_idx / max(1, n_cols - 1)) * (plot_w - node_w)
+        col_x_centers[col_idx] = col_x + node_w / 2.0
+        col_total_h = sum(node_values[i] * units for i in items) + node_gap * max(0, len(items) - 1)
+        y = plot_top + max(0.0, (plot_h - col_total_h) / 2.0)
+        for nid in items:
+            nh = max(2.0, node_values[nid] * units)
+            positions[nid] = (col_x, y, nh)
+            y += node_values[nid] * units + node_gap
+
+    placed_boxes = []
+    if stage_labels:
+        hdr_y = c.top + font_size * 1.15
+        c.line(plot_left, plot_top - font_size * 0.45, plot_right, plot_top - font_size * 0.45, "#D8DFE6", 1.0)
+        for col_idx, slbl in enumerate(stage_labels[:n_cols]):
+            sx = col_x_centers[col_idx]
+            sw = measure_text(slbl, **bold_kw)
+            anchor = "middle"
+            if col_idx == 0 and not outer_left:
+                sx = plot_left
+                anchor = "start"
+            elif col_idx == n_cols - 1 and not outer_right:
+                sx = plot_right
+                anchor = "end"
+            else:
+                sx = max(c.x + sw / 2.0 + 2.0, min(c.x + c.w - sw / 2.0 - 2.0, sx))
+            hdr_el = c.add("text", {
+                "x": f"{sx:.2f}",
+                "y": f"{hdr_y:.2f}",
+                "text-anchor": anchor,
+                "font-size": f"{font_size:.1f}",
+                "font-family": c.style["font_family"],
+                "font-weight": "700",
+                "fill": "#334155",
+            })
+            hdr_el.text = slbl
+            bx0 = sx - sw / 2.0 if anchor == "middle" else (sx - sw if anchor == "end" else sx)
+            placed_boxes.append((bx0 - 2, hdr_y - font_size, bx0 + sw + 2, hdr_y + 3))
+
+    out_links_by_src = {n["id"]: [] for n in nodes}
+    in_links_by_tgt = {n["id"]: [] for n in nodes}
+    for idx, e in enumerate(links):
+        out_links_by_src[e["source"]].append((idx, e))
+        in_links_by_tgt[e["target"]].append((idx, e))
+
+    out_offset = {}
+    for src, lst in out_links_by_src.items():
+        lst.sort(key=lambda pair: (positions[pair[1]["target"]][1] + positions[pair[1]["target"]][2] / 2.0, cols[pair[1]["target"]], pair[0]))
+        acc = 0.0
+        for idx, e in lst:
+            out_offset[idx] = acc
+            acc += float(e["value"]) * units
+
+    in_offset = {}
+    for tgt, lst in in_links_by_tgt.items():
+        lst.sort(key=lambda pair: (positions[pair[1]["source"]][1] + positions[pair[1]["source"]][2] / 2.0, cols[pair[1]["source"]], pair[0]))
+        acc = 0.0
+        for idx, e in lst:
+            in_offset[idx] = acc
+            acc += float(e["value"]) * units
+
+    ribbon_records = []
+    draw_order = sorted(
+        range(len(links)),
+        key=lambda idx: (
+            1 if (links[idx].get("tone") in {"negative", "warning"} or links[idx].get("_is_residual")) else 0,
+            -float(links[idx]["value"]),
+        ),
+    )
+    for idx in draw_order:
+        e = links[idx]
+        src, tgt = e["source"], e["target"]
+        x1, ny1, _ = positions[src]
+        x2, ny2, _ = positions[tgt]
+        y1 = ny1 + out_offset[idx]
+        y2 = ny2 + in_offset[idx]
+        w = max(1.0, float(e["value"]) * units)
+        sx0 = x1 + node_w
+        tx0 = x2
+        dx = max(12.0, tx0 - sx0)
+        c1x = sx0 + dx * 0.48
+        c2x = tx0 - dx * 0.48
+
+        etone = e.get("tone")
+        if etone in tone_colors:
+            rcolor = tone_colors[etone]
+        elif color_mode == "target":
+            rcolor = node_colors[tgt]
+        elif color_mode == "semantic":
+            rcolor = tone_colors.get(node_map[tgt].get("tone") or node_map[src].get("tone") or "neutral", primary_accent)
+        else:
+            rcolor = node_colors[src]
+
+        opacity = base_ribbon_opacity
+        if etone in {"negative", "warning"} or e.get("_is_residual"):
+            opacity = min(0.62, max(base_ribbon_opacity + 0.14, 0.48))
+        elif c.highlight_categories:
+            hi_hit = (
+                src in c.highlight_categories or tgt in c.highlight_categories
+                or node_map[src]["label"] in c.highlight_categories or node_map[tgt]["label"] in c.highlight_categories
+            )
+            if hi_hit:
+                rcolor = c.negative if c.highlight_tone == "risk" else primary_accent
+                opacity = min(0.60, max(base_ribbon_opacity + 0.14, 0.48))
+            else:
+                rcolor = "#CBD5E1"
+                opacity = 0.24
+
+        d = (
+            f"M {sx0:.2f} {y1:.2f} "
+            f"C {c1x:.2f} {y1:.2f} {c2x:.2f} {y2:.2f} {tx0:.2f} {y2:.2f} "
+            f"L {tx0:.2f} {y2 + w:.2f} "
+            f"C {c2x:.2f} {y2 + w:.2f} {c1x:.2f} {y1 + w:.2f} {sx0:.2f} {y1 + w:.2f} Z"
+        )
+        attrs = {
+            "d": d,
+            "fill": rcolor,
+            "fill-opacity": f"{opacity:.2f}",
+            "data-sankey-link": f"{src}->{tgt}",
+        }
+        if e.get("_is_residual"):
+            attrs["data-sankey-residual"] = "true"
+        c.add("path", attrs)
+        ribbon_records.append((idx, e, sx0, y1 + w / 2.0, c1x, c2x, tx0, y2 + w / 2.0, w))
+
+    for nd in nodes:
+        nid = nd["id"]
+        nx, ny, nh = positions[nid]
+        attrs = {
+            "x": f"{nx:.2f}",
+            "y": f"{ny:.2f}",
+            "width": f"{node_w:.2f}",
+            "height": f"{nh:.2f}",
+            "rx": "2",
+            "fill": node_colors[nid],
+            "data-sankey-node": nid,
+        }
+        if nd.get("_is_residual"):
+            attrs["data-sankey-residual"] = "true"
+        c.add("rect", attrs)
+
+    def _boxes_overlap(b1, b2, pad=2.0):
+        return not (b1[2] + pad <= b2[0] or b2[2] + pad <= b1[0] or b1[3] + pad <= b2[1] or b2[3] + pad <= b1[1])
+
+    def _draw_label_block(lines, lx, ly_center, anchor, color_hex, *, sub_color="#475569", bold_first=True, halo=False):
+        line_h = font_size * 1.24
+        widths = [
+            measure_text(ln, **(bold_kw if (i == 0 and bold_first) else style_kw))
+            for i, ln in enumerate(lines)
+        ]
+        tw = max(widths)
+        total_h = font_size + line_h * max(0, len(lines) - 1)
+        top_y = ly_center - total_h / 2.0
+        x0 = lx - tw / 2.0 if anchor == "middle" else (lx - tw if anchor == "end" else lx)
+        y0 = top_y
+        x1 = x0 + tw
+        y1 = top_y + total_h
+        if halo:
+            c.add("rect", {
+                "x": f"{x0 - 4.0:.2f}",
+                "y": f"{y0 - 2.0:.2f}",
+                "width": f"{tw + 8.0:.2f}",
+                "height": f"{total_h + 4.0:.2f}",
+                "rx": "3",
+                "fill": "#FFFFFF",
+                "fill-opacity": "0.88",
+            })
+        for i, ln in enumerate(lines):
+            base_y = top_y + font_size * 0.88 + i * line_h
+            t_el = c.add("text", {
+                "x": f"{lx:.2f}",
+                "y": f"{base_y:.2f}",
+                "text-anchor": anchor,
+                "font-size": f"{font_size:.1f}",
+                "font-family": c.style["font_family"],
+                "font-weight": "700" if (i == 0 and bold_first) else str(c.style["weight"]),
+                "fill": color_hex if i == 0 else sub_color,
+            })
+            t_el.text = ln
+        box = (x0 - (4.0 if halo else 1.0), y0 - (2.0 if halo else 1.0), x1 + (4.0 if halo else 1.0), y1 + (2.0 if halo else 1.0))
+        placed_boxes.append(box)
+        return box
+
+    # Place node labels with full cross-column collision awareness
+    line_h = font_size * 1.24
+    for col_idx in range(n_cols):
+        last_y_bottom = plot_top - 2.0
+        for nid in levels[col_idx]:
+            nd = node_map[nid]
+            nx, ny, nh = positions[nid]
+            lines = node_label_lines[nid]
+            tw = _node_label_width(nid)
+            total_h = font_size + line_h * max(0, len(lines) - 1)
+            is_first = col_idx == 0
+            is_last = col_idx == n_cols - 1
+
+            # Build candidate (lx, anchor, need_halo) options and pick first non-colliding inside bounds
+            cands = []
+            if is_first and outer_left:
+                cands.append((nx - 8.0, "end", False))
+            elif is_last and outer_right:
+                cands.append((nx + node_w + 8.0, "start", False))
+            elif is_last:
+                cands.append((nx - 6.0, "end", True))
+                cands.append((nx + node_w + 6.0, "start", True))
+            elif is_first:
+                cands.append((nx + node_w + 6.0, "start", True))
+            else:
+                # Intermediate node: prefer side with less neighbor conflict (right first, then left)
+                if nd.get("_is_residual"):
+                    cands.append((nx - 8.0, "end", True))
+                    cands.append((nx + node_w + 6.0, "start", True))
+                else:
+                    cands.append((nx + node_w + 6.0, "start", True))
+                    cands.append((nx - 8.0, "end", True))
+
+            ly_center = max(plot_top + total_h / 2.0, min(c.y + c.h - total_h / 2.0 - 2.0, ny + nh / 2.0))
+            if ly_center - total_h / 2.0 < last_y_bottom:
+                ly_center = min(c.y + c.h - total_h / 2.0 - 2.0, last_y_bottom + total_h / 2.0 + 3.0)
+
+            chosen = None
+            for lx_c, anc_c, halo_c in cands:
+                x0 = lx_c - tw if anc_c == "end" else lx_c
+                x1 = x0 + tw
+                if x0 < c.x + 2.0 or x1 > c.x + c.w - 2.0:
+                    continue
+                for dy in (0.0, -total_h - 4.0, total_h + 4.0, -nh / 2.0 - total_h / 2.0 - 4.0):
+                    yc = max(plot_top + total_h / 2.0, min(c.y + c.h - total_h / 2.0 - 2.0, ly_center + dy))
+                    box = (x0 - 4.0, yc - total_h / 2.0 - 2.0, x1 + 4.0, yc + total_h / 2.0 + 2.0)
+                    if not any(_boxes_overlap(box, pb, pad=2.0) for pb in placed_boxes):
+                        chosen = (lx_c, yc, anc_c, halo_c)
+                        break
+                if chosen:
+                    break
+            if chosen is None:
+                lx_c, anc_c, halo_c = cands[0]
+                if anc_c == "start" and lx_c + tw > c.x + c.w - 2.0:
+                    lx_c = max(c.x + 2.0, c.x + c.w - 2.0 - tw)
+                elif anc_c == "end" and lx_c - tw < c.x + 2.0:
+                    lx_c = min(c.x + c.w - 2.0, c.x + 2.0 + tw)
+                chosen = (lx_c, ly_center, anc_c, halo_c)
+
+            lx, yc, anc, need_halo = chosen
+            lbl_col = tone_colors["negative"] if nd.get("tone") == "negative" else c.text_color
+            sub_col = tone_colors["negative"] if nd.get("tone") == "negative" else "#475569"
+            box = _draw_label_block(lines, lx, yc, anc, lbl_col, sub_color=sub_col, bold_first=True, halo=need_halo)
+            last_y_bottom = max(last_y_bottom, box[3] + 2.0)
+
+    # Place collision-free link value labels (searching along Bezier t AND vertical band inside thick ribbons)
+    if show_values and show_link_values:
+        for idx, e, sx0, sy0, c1x, c2x, tx0, ty0, w in sorted(ribbon_records, key=lambda r: -r[8]):
+            if w < font_size * 0.72 and len(links) > 6:
+                continue
+            val_txt = _sankey_fmt_val(c, float(e["value"]), unit=unit)
+            if e.get("label"):
+                val_txt = f"{e['label']} {val_txt}"
+            tw = measure_text(val_txt, **style_kw)
+            placed = False
+            v_offsets = [0.0]
+            if w >= font_size * 2.2:
+                shift = min(w * 0.28, font_size * 1.4)
+                v_offsets.extend([shift, -shift])
+            for t in (0.50, 0.64, 0.36, 0.74, 0.26):
+                mt = 1.0 - t
+                bx = (mt ** 3) * sx0 + 3 * (mt ** 2) * t * c1x + 3 * mt * (t ** 2) * c2x + (t ** 3) * tx0
+                by_mid = (mt ** 3) * sy0 + 3 * (mt ** 2) * t * sy0 + 3 * mt * (t ** 2) * ty0 + (t ** 3) * ty0
+                for v_off in v_offsets:
+                    by = by_mid + v_off
+                    box = (bx - tw / 2.0 - 4.0, by - font_size / 2.0 - 2.0, bx + tw / 2.0 + 4.0, by + font_size / 2.0 + 2.0)
+                    if box[0] < c.x + 2.0 or box[2] > c.x + c.w - 2.0 or box[1] < plot_top - 2.0 or box[3] > c.y + c.h - 2.0:
+                        continue
+                    if not any(_boxes_overlap(box, pb, pad=2.0) for pb in placed_boxes):
+                        lcol = tone_colors["negative"] if e.get("tone") == "negative" else "#1E293B"
+                        _draw_label_block([val_txt], bx, by, "middle", lcol, bold_first=False, halo=True)
+                        placed = True
+                        break
+                if placed:
+                    break
+            if not placed and len(links) <= 6:
+                bx = (sx0 + tx0) / 2.0
+                by = (sy0 + ty0) / 2.0
+                _draw_label_block([val_txt], bx, by, "middle", "#1E293B", bold_first=False, halo=True)
+
+    c.node.set("data-sankey-crossings-before", str(model["crossings_before"]))
+    c.node.set("data-sankey-crossings-after", str(model["crossings_after"]))
+    if model["residuals_added"]:
+        c.node.set("data-sankey-residuals", str(len(model["residuals_added"])))
+
+
 def _graph(c,key,data,options):
     nodes,links=data["nodes"],data["links"];ids=[n["id"] for n in nodes];incoming={i:0. for i in ids};outgoing={i:0. for i in ids}
     for e in links:incoming[e["target"]]+=e["value"];outgoing[e["source"]]+=e["value"]
@@ -2007,33 +2726,7 @@ def _graph(c,key,data,options):
             c.add("path",{"d":path,"fill":c.colors[ids.index(e["source"])%6],"fill-opacity":.55})
         return
     if key=="sankey":
-        degrees={i:sum(e["target"]==i for e in links) for i in ids};ranks={i:0 for i in ids};queue=[i for i in ids if not degrees[i]];seen=[]
-        while queue:
-            i=queue.pop(0);seen.append(i)
-            for e in links:
-                if e["source"]==i:
-                    target=e["target"];ranks[target]=max(ranks[target],ranks[i]+1);degrees[target]-=1
-                    if degrees[target]==0:queue.append(target)
-        if len(seen)!=len(ids):raise TemplateInputError("sankey supports acyclic flows only")
-        for i in ids:
-            if incoming[i] and outgoing[i] and abs(incoming[i]-outgoing[i])>1e-8*max(incoming[i],outgoing[i]):raise TemplateInputError("sankey intermediate nodes must conserve flow")
-        levels={r:[i for i in ids if ranks[i]==r] for r in set(ranks.values())}
-        if any(c.height-20*(len(v)-1)<=0 for v in levels.values()):
-            raise TemplateInputError("sankey has too many nodes at one level for the available height; enlarge or split the chart")
-        units=min((c.height-20*(len(v)-1))/sum(max(incoming[i],outgoing[i]) for i in v) for v in levels.values());positions={}
-        for rank,items in levels.items():
-            y=c.top
-            for i in items:positions[i]=(c.left+rank/max(1,max(ranks.values()))*(c.width-15),y);y+=max(incoming[i],outgoing[i])*units+20
-        ins={i:0. for i in ids};outs={i:0. for i in ids}
-        for e in links:
-            a,b=e["source"],e["target"];x1,y1=positions[a];x2,y2=positions[b];w=e["value"]*units;y1+=outs[a];y2+=ins[b];outs[a]+=w;ins[b]+=w;mid=(x1+x2)/2
-            d=f"M {x1+15} {y1} C {mid} {y1} {mid} {y2} {x2} {y2} L {x2} {y2+w} C {mid} {y2+w} {mid} {y1+w} {x1+15} {y1+w} Z"
-            c.add("path",{"d":d,"fill":c.colors[3]})
-            if options.get("show_values",True):c.text(f"{e['value']:g}",mid,(y1+y2+w)/2,"middle")
-        for node in nodes:
-            value=max(incoming[node["id"]],outgoing[node["id"]]);x,y=positions[node["id"]];h=value*units;c.rect(x,y,15,h,c.colors[1])
-            label=f"{node['label']} ({value:g})" if options.get("show_values",True) else node["label"]
-            final=ranks[node["id"]]==max(ranks.values());c.text(label,x-5 if final else x+20,y+c.size,"end" if final else "start")
+        _render_sankey(c, data, options)
         return
     radius=min(c.width,c.height)*.38;cx=c.left+c.width/2;cy=c.top+c.height/2;positions={i:(cx+radius*math.cos(math.tau*j/len(ids)-math.pi/2),cy+radius*math.sin(math.tau*j/len(ids)-math.pi/2)) for j,i in enumerate(ids)}
     maximum=max(e["value"] for e in links)
