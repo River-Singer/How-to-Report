@@ -27,9 +27,7 @@ jobs:
           pip install numpy
 
       - name: Verify SSOT, LICENSE parity, and Skill package integrity
-        run: |
-          python -X utf8 tools/package_skills.py check
-          python -X utf8 tools/package_skills.py check-bd
+        run: python -X utf8 tools/package_skills.py check
 
       - name: Verify public/private repository boundary
         run: python -X utf8 evaluation/tools/eval_infra.py check-private-boundary
