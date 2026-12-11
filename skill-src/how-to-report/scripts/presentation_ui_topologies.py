@@ -162,8 +162,18 @@ def process_flow_svg(spec, colors, where="process_flow"):
 
     svg = _Svg(W, spec.get("_prefix", "pf"))
     has_branch = bool(branch_nodes)
-    row_h = 112.0
-    y_main = 38.0
+    # Detect wide horizontal edge labels so we reserve top headroom and lift pills cleanly above boxes (zero text collision).
+    has_wide_horiz_lbl = False
+    for e in edges:
+        a, b = by_id[e["from"]], by_id[e["to"]]
+        lbl = str(e.get("label") or "").strip()
+        if lbl and a["lane"] == b["lane"] and col_of[b["id"]] == col_of[a["id"]] + 1:
+            pill_w_est = text_width(lbl, 14, True) + 20.0
+            if pill_w_est > gap_x - 8.0:
+                has_wide_horiz_lbl = True
+                break
+    row_h = 124.0 if (not has_branch and ncols <= 5) else 112.0
+    y_main = 64.0 if has_wide_horiz_lbl else (56.0 if not has_branch else 38.0)
     y_branch = y_main + row_h + 74.0
     boxes = {}
 
@@ -187,7 +197,7 @@ def process_flow_svg(spec, colors, where="process_flow"):
                 ty += 20
             boxes[n["id"]] = (cx - dw / 2, cy - dh / 2, dw, dh, cx, cy)
         else:
-            bh = 88.0
+            bh = 104.0 if (not has_branch and ncols <= 5) else 88.0
             rx = 24 if kind in {"start", "end"} else 6
             if kind in {"start", "end"} and tone == "neutral":
                 fill, fg, stroke = colors["dark"], colors["white"], colors["dark"]
@@ -214,16 +224,17 @@ def process_flow_svg(spec, colors, where="process_flow"):
                 if kind == "step" and tone == "neutral":
                     svg.rect(x0, y0, slot_w, 4, colors["dark"], rx=0, tag="top")
             lines = wrap(n["label"], 16, slot_w - 22, 2, f"{where}.{n['id']}.label", bold=True)
-            note = wrap(n["note"], 14, slot_w - 22, 1, f"{where}.{n['id']}.note") if n.get("note") else []
+            note_max_lines = 2 if (not has_branch and ncols <= 5) else 1
+            note = wrap(n["note"], 14, slot_w - 22, note_max_lines, f"{where}.{n['id']}.note") if n.get("note") else []
             total_lines = len(lines) + len(note)
-            ty = cy - (total_lines - 1) * 11
+            ty = cy - (total_lines - 1) * 10.5
             for ln in lines:
                 svg.text(cx, ty, ln, 16, fg, bold=True, anchor="middle", tag="nt")
                 ty += 22
             for ln in note:
                 sub_fg = colors["white"] if fill == colors["dark"] else colors["muted"]
                 svg.text(cx, ty, ln, 14, sub_fg, anchor="middle", tag="ns")
-                ty += 18
+                ty += 19
             boxes[n["id"]] = (x0, y0, slot_w, bh, cx, cy)
 
     # Route edges cleanly
@@ -241,7 +252,16 @@ def process_flow_svg(spec, colors, where="process_flow"):
             svg.line(x1, acy, x2 - 9, bcy, ecol, sw=2.2, tag="ed")
             _arrow_tip(svg, x2, bcy, "right", ecol, size=7)
             if lbl:
-                _badge_pill(svg, (x1 + x2) / 2, acy - 18, lbl, colors["white"], ecol, size=14)
+                mid_x = (x1 + x2) / 2.0
+                pill_w = text_width(lbl, 14, True) + 20.0
+                if pill_w > (x2 - x1) - 8.0:
+                    # Lift wide edge labels cleanly above the adjacent boxes so they NEVER overlap node text.
+                    pill_y = min(ay, by) - 24.0
+                    pill_cx = min(max(mid_x, pill_w / 2.0 + 4.0), W - pill_w / 2.0 - 4.0)
+                    svg.line(mid_x, pill_y + 12.0, mid_x, acy - 3.0, ecol, sw=1.3, dash="3 2", tag="ed_tick")
+                    _badge_pill(svg, pill_cx, pill_y, lbl, colors["surface"], ecol, size=14)
+                else:
+                    _badge_pill(svg, mid_x, acy - 18, lbl, colors["white"], ecol, size=14)
         elif a["lane"] == 0 and b["lane"] == 1:
             sx, sy = acx, ay + ah
             if col_of[a["id"]] == col_of[b["id"]]:
@@ -950,14 +970,16 @@ def gantt_roadmap_svg(spec, colors, where="gantt_roadmap"):
         svg.path(f"M{fx1:.1f} {fy:.1f} H{mid_x:.1f} V{ty:.1f} H{tx0 - 6:.1f}", colors["soft"], sw=1.5, tag="dep")
         _arrow_tip(svg, tx0, ty, "right", colors["soft"], size=5.5)
 
-    # Status / Today vertical dashed line (pill sits cleanly above header band, zero overlap with rows)
+    # Status / Today vertical dashed line: pill above header + top tick + body-only dashed line (never slices header text)
     if spec.get("status_date"):
         sd = _parse_iso(spec["status_date"], f"{where}.status_date")
         if not (d0 <= sd <= d1):
             raise TemplateInputError(f"{where}: status_date must lie inside [{d0}..{d1}]")
         sx = x_of(sd, False)
         scol = colors["risk"]
-        svg.line(sx, top_pad - 2, sx, y, scol, sw=1.8, dash="5 4", tag="today")
+        svg.line(sx, 24.0, sx, top_pad, scol, sw=1.8, tag="today_tick")
+        _poly(svg, [(sx - 4.5, body_top), (sx + 4.5, body_top), (sx, body_top + 6.0)], scol, tag="today_mark")
+        svg.line(sx, body_top + 5.0, sx, y, scol, sw=1.8, dash="5 4", tag="today")
         _badge_pill(svg, min(max(sx, plot_x + 48), plot_x + plot_w - 48), 13.0,
                     spec.get("status_label", f"基准日 {sd.month}/{sd.day}"), scol, colors["white"], size=14)
 

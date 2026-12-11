@@ -1044,6 +1044,21 @@ def _b_template_design(bid, spec, tokens):
     content = copy.deepcopy(spec.get("content"))
     if not isinstance(design_id, str) or not isinstance(content, dict):
         raise TemplateInputError(f"{bid} (template_design): requires string 'design' and object 'content'")
+    # Intuitive alias normalization for design.cover/split:
+    # In design.cover/split, the 36pt visual hero slot is `subtitle` and the 18pt top eyebrow is `title`.
+    # Allow authors to supply explicit `hero_title` / `eyebrow` aliases so cover hierarchy is never inverted.
+    if design_id == "design.cover/split":
+        if "hero_title" in content or "eyebrow" in content:
+            hero = content.pop("hero_title", None)
+            eyebrow = content.pop("eyebrow", None)
+            if hero is not None and not content.get("subtitle"):
+                content["subtitle"] = hero
+            elif hero is not None:
+                if not content.get("topic") and content.get("subtitle"):
+                    content["topic"] = content["subtitle"]
+                content["subtitle"] = hero
+            if eyebrow is not None:
+                content["title"] = eyebrow
     if design_id in EXECUTIVE_PAGE_TEMPLATES:
         subtree = compile_executive_template_block(bid, design_id, content, tokens)
         if spec.get("heading"):
@@ -2316,10 +2331,10 @@ BLOCK_SEMANTICS = {
     },
     "spot_card_grid": {
         "logic_relation": "2–4 项并列核心支柱/场景/原则，每项配一枚风格统一的定制微插画",
-        "when_to_use": ["3–4 大业务支柱、场景价值或核心原则展示，需以具象视觉锚点取代单调纯文字多列卡"],
-        "when_not_to_use": ["存在严格先后步骤用 ui.step_sequence；存在量化分项对比用 ui.option_cards 或 ui.ft_chart"],
+        "when_to_use": ["确有具象空间隐喻或产品机制画面需要轻量矢量微插画辅助理解的 2–4 项核心支柱页"],
+        "when_not_to_use": ["普通行政/党建/文档清单或纯文字并列要点严禁用 spot_card_grid 硬画深底几何简笔画（改用 ui.card_grid / ui.option_cards / ui.evidence_table + 内置语义 icon）；存在先后步骤用 ui.step_sequence；量化对比用 ui.ft_chart"],
         "pair_with": ["ui.slide_header", "ui.callout_banner"],
-        "focus_cue": "全部微插画保持同一线宽、留白与调色盘，仅唯一主攻卡标 focus 高亮",
+        "focus_cue": "微插画内禁塞 <text> 标签（全部文字放原生 badge/metric/title/detail），禁手画粗糙深灰块配简单旗帜/山峰/重复文档框；仅唯一主攻卡标 focus 高亮",
     },
 }
 

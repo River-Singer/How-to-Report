@@ -115,9 +115,25 @@ HTR的定向挑战与独立审计继续按[真实委派](agent-delegation.md)执
    - **`ui.hero_backdrop`**：封面、章节过渡或战略愿景定调页；满幅 `cover` 原画配引擎自动保底 WCAG AA（≥4.5:1）的半透明遮罩（`scrim_side="left"|"right"|"bottom"` 留出原画呼吸窗）与原生大字标题/核心指标。
    - **`ui.editorial_split`**：产品机制、转型场景或方法论阐释页；非对称双栏并置 1–5 条结构化论点卡与圆角满幅/留白概念插画。
    - **`ui.annotated_illustration`**：物理设备、IT 硬件/软硬协同架构或复杂机制剖面拆解；**原画本身保持干净无拥挤文字**，全部中英文解说交给引擎按 `[ax, ay]` 自动纵排的原生 PowerPoint 批注卡与零交叉矢量引线/靶点。
-   - **`ui.spot_card_grid`**：2–4 项并列核心支柱或场景价值；等高图槽内置风格统一的概念微插画（`spot_accent`），取代单调纯文字多列卡。
+   - **`ui.spot_card_grid`**：仅当 2–4 项核心支柱确有具象空间隐喻或产品机制画面需要风格统一的微插画辅助理解时启用；**普通行政/党建/文档清单或纯文字并列盘点严禁用 `spot_card_grid` 硬画深底几何简笔画**（改用 `ui.card_grid` / `ui.option_cards` / `ui.evidence_table` + 内置语义 `icon`）；插画 SVG 内部禁塞 `<text>` 标题，全部文字放在卡片原生 `badge`/`metric`/`title`/`detail` 字段。
 5. **绝对反触发与克制红线**：
    - **严禁替代量化数据图表**：趋势、对比、占比、排序、偏差与财务拆解必须使用 `ui.ft_chart`（68 种图表）或 `ui.budget_bridge`，不得手画无刻度假图表。
    - **严禁替代明细核对表与原样审批单**：逐项核算用 `ui.evidence_table`，可直接落地的审批/申请单用 `ui.form_template` 原样承载。
    - **严禁覆盖企业母版（Theme Pack）锁定外壳**：已启用企业母版且锁定封面/页眉/保密栏/背景时，不用 `ui.hero_backdrop` 强行覆盖母版装饰，仅在正文安全区内使用 `custom_svg` / `editorial_split` / `annotated_illustration` / `spot_card_grid`。
    - **同稿风格一致与文字外置**：同稿插画必须统一调色盘、线宽与视觉语言，严禁把长段正文塞进 SVG 内部文字导致缩放不可读。
+
+## 高效直出与避坑清单（把隐性制作经验沉淀进工作流）
+
+复盘跨环境实战后，以下五条实操经验直接决定制作速度（10 分钟级 vs 1.5 小时）与首版观感质量，制作与审阅须一并遵守：
+
+1. **封面主次不填反（`design.cover/split`）**：`design.cover/split` 底层 `subtitle` 是 36pt 大主标题、`title` 是横线上方 18pt 眉标、`topic` 是副主题。直接写 `hero_title` + `eyebrow` + `topic` 直观别名即可，引擎会自动正确映射并在 `--for-audience` 下拦截倒挂封面。
+2. **反面选型护栏（别为了用复杂积木而用）**：
+   - **长句不硬塞 `ui.mind_map`**：每个叶子框控制在 ≤25 字的凝练短语（引擎已改为自动 2 行折行、放不下直接 `measure` 报错，绝不再静默截断成 `…`）；原话长句明细请下沉 `ui.evidence_table`。
+   - **普通 3–4 列要点严禁硬用 `ui.spot_card_grid` 画深灰简笔画**：行政盘点、三类工作、附件清单优先用 `ui.card_grid` / `ui.option_cards` / `ui.kpi_strip` / `ui.evidence_table` 配 82 枚内置矢量 `icon`。
+   - **跨度极度偏斜的时间点不单独铺满整页 `ui.interval_timeline`**：若前两个日期隔半年、后四个日期挤在 1 个月内（造成左空右挤 + 下半屏 50% 死白），请改用 `ui.step_sequence` / `ui.workstream_roadmap` / `ui.gantt_roadmap`，或用非对称 `split` 把 `interval_timeline` 放在右辅 35% 竖轴。
+   - **单行 3–5 步流程（`ui.process_flow`）优先精炼边标签**：长交接物名称引擎已自动抬升到节点上方独立轨道避免压字，但仍建议边标签 ≤10 字保持视觉清爽。
+3. **不手写 300 行临时脚本绕弯路**：直接走 `storyline.json` → `draft --storyline` → 就地填真实事实 → `measure` → `build --for-audience --render-pngs`；不要给每页硬写 `visual_hint` 绕过自动路由，也不要自己拼接 SVG 简笔画。
+4. **一键提文本与生成审计骨架（把审计构造耗时压到 1 分钟内）**：
+   - 核对渲染文案用 `report_engine.py dump-text --build-dir built`（或 `audit_checklist.py dump-text`），**禁止**手写正则去 `svg_output/*.svg` 抠字；
+   - 启动审计先跑 `report_engine.py audit-scaffold --build-dir built --pptx report.pptx --output audit-results.json`（自动填齐 3 个 SHA-256、页码与 A8 必填字段骨架，所有判定保持 `TODO_REVIEW` 守住独立性），审阅者专注做真实盲读与 PNG 目检。
+5. **PNG 目检 6 条硬核查清单（绝不走过场）**：逐页打开 PNG 实查 ① 封面主标题是否最大且不断词；② 是否存在 `…` 截断或 `□□□` / `☒` 缺字乱码；③ 边标签/基准日红线/图标是否压盖正文；④ 是否存在半屏以上无意义死白或极度左空右挤；⑤ 单页字数与重点色是否克制；⑥ 事实日期/数字/年份（例如严防把往年旧邮件混入本年）是否 100% 忠于原件。

@@ -49,12 +49,12 @@ ROLE_INTENT_MAP = {
     "summary": "summary",
     "diagnosis": "analysis",
     "argument": "analysis",
-    "evidence": "evidence",
+    "evidence": "analysis",
     "debate": "comparison",
     "plan": "process",
     "decision": "decision",
     "ending": "summary",
-    "appendix": "evidence",
+    "appendix": "appendix",
 }
 ROLE_DEFAULT_HINTS = {
     "decision": "decision_ask",

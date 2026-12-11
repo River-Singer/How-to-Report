@@ -879,7 +879,31 @@ def rebuild_native_project(project, output):
         if os.name == "nt":
             os.rename(candidate, output)
         else:
-            os.link(candidate, output)
+            try:
+                os.link(candidate, output)
+            except OSError as exc:
+                import errno
+                import shutil as _shutil
+                fallback_errnos = {
+                    errno.ENOSYS,
+                    errno.EPERM,
+                    errno.EACCES,
+                    errno.EXDEV,
+                    getattr(errno, "ENOTSUP", errno.ENOSYS),
+                    getattr(errno, "EOPNOTSUPP", errno.ENOSYS),
+                }
+                if exc.errno not in fallback_errnos:
+                    raise
+                fd = os.open(os.fspath(output), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+                try:
+                    with os.fdopen(fd, "wb") as dst, open(candidate, "rb") as src:
+                        _shutil.copyfileobj(src, dst)
+                except Exception:
+                    try:
+                        os.unlink(output)
+                    except OSError:
+                        pass
+                    raise
         report.update({"schema": "how-to-report.native-build.v1", "output": str(output),
                        "sha256": _hash(output.read_bytes()), "source_required": False,
                        "xml_serialization": "all XML generated from JSON node trees"})

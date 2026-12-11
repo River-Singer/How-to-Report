@@ -893,6 +893,137 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
     }
 
 
+def extract_rendered_slide_texts(build_dir: Path, *, include_master_layer: bool = False) -> dict:
+    """Extract clean visible rendered text lines directly from built/svg_output/*.svg.
+
+    Replaces fragile ad-hoc SVG regex scraping so auditors and authors can verify
+    exact rendered copy per slide in one deterministic call.
+    """
+    import xml.etree.ElementTree as ET
+
+    root_dir = Path(build_dir).resolve()
+    receipt_path = root_dir / "engine-receipt.json"
+    if not receipt_path.is_file():
+        raise AuditValidationError(f"engine-receipt.json not found in {root_dir}")
+    receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    pages_out = []
+    for idx, page in enumerate(receipt.get("pages") or [], start=1):
+        pid = str(page.get("id") or f"slide-{idx}")
+        svg_rel = page.get("svg")
+        svg_path = (root_dir / svg_rel).resolve() if isinstance(svg_rel, str) else None
+        lines: list[str] = []
+        if svg_path and svg_path.is_file():
+            tree = ET.parse(svg_path)
+            svg_root = tree.getroot()
+            for el in svg_root.iter():
+                tag = el.tag.rsplit("}", 1)[-1]
+                if tag != "text":
+                    continue
+                if not include_master_layer and el.get("data-pptx-layer") in {"master", "layout"}:
+                    continue
+                txt = "".join(el.itertext()).strip()
+                txt = re.sub(r"\s+", " ", txt).strip()
+                if txt:
+                    lines.append(txt)
+        full_text = "\n".join(lines)
+        pages_out.append({
+            "page_index": idx,
+            "page_id": pid,
+            "svg_ref": svg_rel,
+            "line_count": len(lines),
+            "char_count": len(re.sub(r"\s+", "", full_text)),
+            "lines": lines,
+        })
+    return {
+        "schema": "how-to-report.rendered-text-dump.v1",
+        "project_id": receipt.get("project_id"),
+        "revision": receipt.get("revision"),
+        "input_sha256": receipt.get("input_sha256"),
+        "page_count": len(pages_out),
+        "pages": pages_out,
+    }
+
+
+def build_audit_scaffold(
+    checklist_source,
+    *,
+    build_dir: Path | None = None,
+    pptx_path: Path | None = None,
+    context: str = "isolated_clean",
+) -> dict:
+    """Build a hash-bound, verdict-free audit-results.json skeleton from audit-checklist.json.
+
+    Pre-populates exact cryptographic hashes (checklist/input/pptx), page IDs, and required
+    A8 page_checks structural keys while leaving all statuses and critical_distortion decisions
+    explicitly unfilled ('TODO_REVIEW' / None) so verify_audit_results rejects unreviewed output.
+    """
+    if context not in {"isolated_clean", "constrained_host_self_check"}:
+        raise AuditValidationError("scaffold context must be 'isolated_clean' or 'constrained_host_self_check'")
+    checklist, checklist_file_sha = _load_json_and_sha(checklist_source)
+    validate_audit_checklist(checklist)
+
+    pptx_sha = checklist.get("pptx_sha256")
+    if pptx_path is not None:
+        pptx_sha = file_sha256(pptx_path)
+
+    rendered_map: dict[str, list[str]] = {}
+    if build_dir is not None and (Path(build_dir).resolve() / "engine-receipt.json").is_file():
+        dumped = extract_rendered_slide_texts(Path(build_dir))
+        for p in dumped.get("pages") or []:
+            rendered_map[p["page_id"]] = p["lines"]
+
+    all_pages = [p["page_id"] for p in checklist["pages"]]
+    triggered_a8 = list(checklist.get("a8_triggered_pages") or [])
+
+    objectives_obj: dict = {}
+    for oid, desc in CORE_OBJECTIVES:
+        objectives_obj[oid] = {
+            "status": "TODO_REVIEW",
+            "findings": [],
+            "note": f"TODO: 独立审阅并替换为真实核查结论（关注点：{desc[:48]}…）",
+        }
+    if triggered_a8:
+        page_checks = []
+        for pid in triggered_a8:
+            entry = {
+                "page_id": pid,
+                "preserved": [],
+                "simplified": [],
+                "omitted": [],
+                "critical_distortion": None,
+            }
+            if pid in rendered_map:
+                entry["_rendered_text_preview"] = rendered_map[pid][:12]
+            page_checks.append(entry)
+        objectives_obj[A8_ID] = {
+            "status": "TODO_REVIEW",
+            "findings": [],
+            "note": "TODO: 逐页对照原资料与渲染文本填写 preserved/simplified/omitted 及 critical_distortion (true/false)，并在提交前删除 _rendered_text_preview 辅助键或保留均可",
+            "page_checks": page_checks,
+        }
+
+    auditor_block = {
+        "context": context,
+        "method": "TODO: 写清真实审阅路径（盲读与逐页 PNG 目检范围）",
+        "viewed_png_pages": [],
+    }
+    if context == "isolated_clean":
+        auditor_block["blind_first_read"] = False
+
+    scaffold = {
+        "schema": RESULTS_SCHEMA,
+        "checklist_sha256": checklist_file_sha,
+        "input_sha256": checklist["input_sha256"],
+        "pptx_sha256": pptx_sha,
+        "auditor": auditor_block,
+        "pages_covered": all_pages,
+        "objectives": objectives_obj,
+        "gate_status": "TODO_REVIEW",
+        "notes": "TODO: 审核人完成所有判定并将所有 TODO_REVIEW / null 替换为真实结论后再运行 audit verify",
+    }
+    return scaffold
+
+
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -909,6 +1040,16 @@ def main(argv=None):
     ver.add_argument("--results", required=True, type=Path)
     ver.add_argument("--build-dir", type=Path)
     ver.add_argument("--pptx", type=Path)
+    scaf = sub.add_parser("scaffold")
+    scaf.add_argument("--checklist", type=Path)
+    scaf.add_argument("--build-dir", type=Path)
+    scaf.add_argument("--pptx", type=Path)
+    scaf.add_argument("--context", choices=("isolated_clean", "constrained_host_self_check"), default="isolated_clean")
+    scaf.add_argument("--output", type=Path)
+    dump = sub.add_parser("dump-text")
+    dump.add_argument("--build-dir", required=True, type=Path)
+    dump.add_argument("--include-master-layer", action="store_true")
+    dump.add_argument("--output", type=Path)
     args = p.parse_args(argv)
     try:
         if args.command == "generate":
@@ -919,6 +1060,27 @@ def main(argv=None):
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_text(json.dumps(cl, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             print(json.dumps(cl, ensure_ascii=False, indent=2))
+            return 0
+        if args.command == "dump-text":
+            dumped = extract_rendered_slide_texts(args.build_dir, include_master_layer=args.include_master_layer)
+            if args.output:
+                from write_boundary import require_external_write
+                dst = require_external_write(args.output)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_text(json.dumps(dumped, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(dumped, ensure_ascii=False, indent=2))
+            return 0
+        if args.command == "scaffold":
+            cl_src = args.checklist or (args.build_dir / "validation" / "audit-checklist.json" if args.build_dir else None)
+            if cl_src is None:
+                raise AuditValidationError("scaffold requires --checklist or --build-dir")
+            sc = build_audit_scaffold(cl_src, build_dir=args.build_dir, pptx_path=args.pptx, context=args.context)
+            if args.output:
+                from write_boundary import require_external_write
+                dst = require_external_write(args.output)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_text(json.dumps(sc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(sc, ensure_ascii=False, indent=2))
             return 0
         out = verify_audit_results(args.checklist, args.results, build_dir=args.build_dir, pptx_path=args.pptx)
         print(json.dumps(out, ensure_ascii=False, indent=2))

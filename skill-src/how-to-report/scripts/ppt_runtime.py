@@ -15,6 +15,7 @@ import os
 import posixpath
 from pathlib import Path
 import re
+import shutil
 import sys
 import tempfile
 from xml.etree import ElementTree as ET
@@ -214,9 +215,33 @@ def _publish_candidate(candidate, output):
     if os.name == "nt":
         # Windows rename fails when the destination exists.
         os.rename(candidate, output)
-    else:
-        # Linking is an atomic, no-replace publication on POSIX.
+        return
+    # Linking is an atomic, no-replace publication on POSIX filesystems that support hard links.
+    try:
         os.link(candidate, output)
+    except OSError as exc:
+        import errno
+        fallback_errnos = {
+            errno.ENOSYS,
+            errno.EPERM,
+            errno.EACCES,
+            errno.EXDEV,
+            getattr(errno, "ENOTSUP", errno.ENOSYS),
+            getattr(errno, "EOPNOTSUPP", errno.ENOSYS),
+        }
+        if exc.errno not in fallback_errnos:
+            raise
+        # Cloud sandboxes (e.g. hpvs_fs/FUSE) disable hard links; publish via O_CREAT|O_EXCL no-clobber copy.
+        fd = os.open(os.fspath(output), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+        try:
+            with os.fdopen(fd, "wb") as dst, open(candidate, "rb") as src:
+                shutil.copyfileobj(src, dst)
+        except Exception:
+            try:
+                os.unlink(output)
+            except OSError:
+                pass
+            raise
 
 
 def _check_canvas_background(path, width, height, token_data=None):

@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 from xml.sax.saxutils import escape as _xml_escape
 
-from presentation_ui_diagrams import FONT, _tint, text_width
+from presentation_ui_diagrams import FONT, _tint, text_width, wrap
 from report_ppt import TemplateInputError
 
 
@@ -688,50 +688,101 @@ def mind_map_svg(spec, tokens=None, where="mind_map"):
                 right_b.append(b)
 
     rows_max = max(len(left_b), len(right_b), 2)
+    hub_w, hub_h = (200.0, 96.0) if variant == "right" else (180.0, 92.0)
+    hub_x = 12.0 if variant == "right" else (W - hub_w) / 2.0
+    wing_gap = 38.0
+    br_w = 178.0 if variant == "right" else 148.0
+    leaf_gap = 22.0
+    if variant == "right":
+        leaf_w = max(260.0, W - (hub_x + hub_w + wing_gap + br_w + leaf_gap) - 16.0)
+    else:
+        leaf_w = max(180.0, hub_x - wing_gap - br_w - leaf_gap - 10.0)
+
+    # Pre-wrap every branch leaf WITHOUT silent ellipsis truncation:
+    # allow 1-2 clean lines per leaf; overflow raises TemplateInputError so measure/build catches it immediately.
+    max_leaves = 3 if rows_max <= 4 else 2
+    leaf_font = 13.5
+    leaf_lh_1 = 24.0 if rows_max > 4 else 26.0
+    leaf_lh_2 = 40.0
+    leaf_line_step = 16.0
+    leaf_inner_w = leaf_w - 18.0
+
+    def _prepare_wing(w_branches, side_name):
+        prepared = []
+        for idx, b in enumerate(w_branches):
+            b_icon = b.get("icon")
+            br_inner_w = br_w - (34.0 if b_icon else 16.0)
+            b_lbl = str(b["label"])
+            b_size = 14.0
+            if text_width(b_lbl, b_size, bold=True) <= br_inner_w:
+                b_lines = [b_lbl]
+            elif text_width(b_lbl, 12.5, bold=True) <= br_inner_w:
+                b_size = 12.5
+                b_lines = [b_lbl]
+            else:
+                b_size = 12.5
+                b_lines = wrap(b_lbl, b_size, br_inner_w, 2, f"{where}.{side_name}[{idx}].label", bold=True)
+            raw_items = [str(it) for it in (b.get("items") or [])[:max_leaves]]
+            wrapped_items = []
+            for li, item in enumerate(raw_items):
+                max_ln = 2 if (len(raw_items) <= 2 and rows_max <= 4) else 1
+                lines = wrap(item, leaf_font, leaf_inner_w, max_ln, f"{where}.{side_name}[{idx}].items[{li}]")
+                wrapped_items.append(lines)
+            prepared.append((b, b_lines, b_size, wrapped_items))
+        return prepared
+
+    prep_left = _prepare_wing(left_b, "left")
+    prep_right = _prepare_wing(right_b, "right")
+
+    # Compute minimum branch slot height so wrapped 2-line leaves never collide across adjacent branches.
+    min_req_slot = 0.0
+    for prep in (prep_left, prep_right):
+        for _, _, _, w_items in prep:
+            if not w_items:
+                continue
+            lgap_est = 5.0
+            req = sum(leaf_lh_2 if len(lns) >= 2 else leaf_lh_1 for lns in w_items) + max(0, len(w_items) - 1) * lgap_est + 12.0
+            min_req_slot = max(min_req_slot, req)
+
     slot_h = 112.0 if rows_max <= 3 else (88.0 if rows_max == 4 else (68.0 if rows_max == 5 else (62.0 if rows_max == 6 else 54.0)))
+    slot_h = max(slot_h, min_req_slot)
     slot_gap = 14.0 if rows_max <= 4 else 8.0
     max_h = spec.get("_max_height")
     if isinstance(max_h, (int, float)) and max_h > 0:
         avail_h = float(max_h) - top_y - 18.0
         if rows_max * slot_h + (rows_max - 1) * slot_gap > avail_h:
             slot_gap = min(slot_gap, 10.0)
-            min_slot = 84.0 if rows_max <= 3 else 54.0
+            min_slot = max(84.0 if rows_max <= 3 else 54.0, min_req_slot)
             slot_h = max(min_slot, round((avail_h - (rows_max - 1) * slot_gap) / rows_max, 1))
     total_h = rows_max * slot_h + (rows_max - 1) * slot_gap
     H = int(top_y + total_h + 18)
     mid_y = top_y + total_h / 2.0
-
-    hub_w, hub_h = (210.0, 96.0) if variant == "right" else (196.0, 92.0)
-    hub_x = 12.0 if variant == "right" else (W - hub_w) / 2.0
     hub_y = mid_y - hub_h / 2.0
-    wing_gap = 52.0
-    br_w = 186.0 if variant == "right" else 152.0
-    leaf_gap = 28.0
-    if variant == "right":
-        leaf_w = max(240.0, W - (hub_x + hub_w + wing_gap + br_w + leaf_gap) - 16.0)
-    else:
-        leaf_w = max(160.0, hub_x - wing_gap - br_w - leaf_gap - 12.0)
 
     out = [_svg_header(W, H, p["font"])]
     if heading:
         out.append(f'<text x="0" y="24" font-size="16" font-weight="700" fill="{p["ink"]}">{_esc(heading)}</text>')
 
-    # Center / root hub
-    c_title = center["title"] if isinstance(center, dict) else str(center)
-    c_sub = center.get("subtitle", "") if isinstance(center, dict) else ""
+    # Center / root hub (no silent truncation)
+    c_title = str(center["title"] if isinstance(center, dict) else center)
+    c_sub = str(center.get("subtitle", "") if isinstance(center, dict) else "")
     c_icon = center.get("icon") if isinstance(center, dict) else None
+    c_t_lines = wrap(c_title, 16.0, hub_w - 18.0, 2, f"{where}.center.title", bold=True)
+    c_s_lines = wrap(c_sub, 13.5, hub_w - 18.0, 1, f"{where}.center.subtitle") if c_sub else []
     out.append(f'<rect x="{hub_x:.1f}" y="{hub_y:.1f}" width="{hub_w:.1f}" height="{hub_h:.1f}" rx="12" fill="{p["ink"]}"/>')
     if c_icon:
-        out.append(_icon_tag(c_icon, hub_x + hub_w / 2.0, hub_y + 22.0, 20.0, "#FFFFFF"))
-    title_y = mid_y + (8 if c_icon else (-6 if c_sub else 6))
-    out.append(f'<text x="{hub_x + hub_w / 2:.1f}" y="{title_y:.1f}" text-anchor="middle" font-size="16" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(c_title), hub_w - 20, 16))}</text>')
-    if c_sub:
-        out.append(f'<text x="{hub_x + hub_w / 2:.1f}" y="{title_y + 22:.1f}" text-anchor="middle" font-size="13.5" fill="#D5E0E8">{_esc(_fit(str(c_sub), hub_w - 20, 13.5))}</text>')
+        out.append(_icon_tag(c_icon, hub_x + hub_w / 2.0, hub_y + 20.0, 20.0, "#FFFFFF"))
+    title_y = mid_y + (6 if c_icon else (-6 if c_s_lines else 6)) - (len(c_t_lines) - 1) * 9
+    for idx_t, ln in enumerate(c_t_lines):
+        out.append(f'<text x="{hub_x + hub_w / 2:.1f}" y="{title_y + idx_t * 19:.1f}" text-anchor="middle" font-size="16" font-weight="700" fill="#FFFFFF">{_esc(ln)}</text>')
+    if c_s_lines:
+        sub_y = title_y + (len(c_t_lines) - 1) * 19 + 21
+        out.append(f'<text x="{hub_x + hub_w / 2:.1f}" y="{sub_y:.1f}" text-anchor="middle" font-size="13.5" fill="#D5E0E8">{_esc(c_s_lines[0])}</text>')
 
-    def _draw_wing(w_branches, is_left):
-        if not w_branches:
+    def _draw_wing(prepared_branches, is_left):
+        if not prepared_branches:
             return
-        cnt = len(w_branches)
+        cnt = len(prepared_branches)
         wing_h = cnt * slot_h + (cnt - 1) * slot_gap
         start_y = mid_y - wing_h / 2.0
         spine_x = (hub_x - wing_gap / 2.0) if is_left else (hub_x + hub_w + wing_gap / 2.0)
@@ -741,13 +792,13 @@ def mind_map_svg(spec, tokens=None, where="mind_map"):
         if cnt > 1:
             out.append(f'<line x1="{spine_x:.1f}" y1="{ys[0]:.1f}" x2="{spine_x:.1f}" y2="{ys[-1]:.1f}" stroke="{p["border"]}" stroke-width="1.8"/>')
 
-        for i, b in enumerate(w_branches):
+        for i, (b, b_lines, b_size, wrapped_items) in enumerate(prepared_branches):
             by_mid = ys[i]
             tone = b.get("tone")
             bc = _tone_color(tone, p) if tone in {"focus", "recommend", "risk"} else p["ink"]
             bfill = _tone_fill(tone, p) if tone in {"focus", "recommend", "risk"} else p["surface"]
             bx = (hub_x - wing_gap - br_w) if is_left else (hub_x + hub_w + wing_gap)
-            bh = 42.0 if rows_max <= 4 else 36.0
+            bh = (46.0 if len(b_lines) >= 2 else (42.0 if rows_max <= 4 else 36.0))
             by = by_mid - bh / 2.0
             b_edge_hub = (bx + br_w) if is_left else bx
             out.append(f'<line x1="{spine_x:.1f}" y1="{by_mid:.1f}" x2="{b_edge_hub:.1f}" y2="{by_mid:.1f}" stroke="{bc if tone else p["border"]}" stroke-width="{"2.2" if tone else "1.6"}"/>')
@@ -755,32 +806,45 @@ def mind_map_svg(spec, tokens=None, where="mind_map"):
             b_icon = b.get("icon")
             if b_icon:
                 out.append(_icon_tag(b_icon, bx + 18.0, by_mid, 16.0, "#FFFFFF"))
-            out.append(f'<text x="{bx + (br_w + (16 if b_icon else 0)) / 2:.1f}" y="{by_mid + 5:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(b["label"]), br_w - (34 if b_icon else 16), 14))}</text>')
+            tx_center = bx + (br_w + (16 if b_icon else 0)) / 2.0
+            if len(b_lines) == 1:
+                out.append(f'<text x="{tx_center:.1f}" y="{by_mid + 5:.1f}" text-anchor="middle" font-size="{b_size:g}" font-weight="700" fill="#FFFFFF">{_esc(b_lines[0])}</text>')
+            else:
+                out.append(f'<text x="{tx_center:.1f}" y="{by_mid - 3:.1f}" text-anchor="middle" font-size="{b_size:g}" font-weight="700" fill="#FFFFFF">{_esc(b_lines[0])}</text>')
+                out.append(f'<text x="{tx_center:.1f}" y="{by_mid + 13:.1f}" text-anchor="middle" font-size="{b_size:g}" font-weight="700" fill="#FFFFFF">{_esc(b_lines[1])}</text>')
 
-            max_leaves = 3 if rows_max <= 4 else 2
-            items = [str(it) for it in (b.get("items") or [])[:max_leaves]]
-            if not items:
+            if not wrapped_items:
                 continue
-            lh = 24.0 if (rows_max > 4 or slot_h < 96.0) else 26.0
             lgap = 4.0 if slot_h < 96.0 else 5.0
-            ltot = len(items) * lh + (len(items) - 1) * lgap
+            leaf_heights = [leaf_lh_2 if len(lns) >= 2 else (24.0 if (rows_max > 4 or slot_h < 96.0) else 26.0) for lns in wrapped_items]
+            ltot = sum(leaf_heights) + (len(wrapped_items) - 1) * lgap
             ly0 = by_mid - ltot / 2.0
             b_edge_out = bx if is_left else (bx + br_w)
             lx = (bx - leaf_gap - leaf_w) if is_left else (bx + br_w + leaf_gap)
             l_spine = (b_edge_out - leaf_gap / 2.0) if is_left else (b_edge_out + leaf_gap / 2.0)
             out.append(f'<line x1="{b_edge_out:.1f}" y1="{by_mid:.1f}" x2="{l_spine:.1f}" y2="{by_mid:.1f}" stroke="{bc if tone else p["border"]}" stroke-width="1.4"/>')
-            if len(items) > 1:
-                out.append(f'<line x1="{l_spine:.1f}" y1="{ly0 + lh / 2:.1f}" x2="{l_spine:.1f}" y2="{ly0 + ltot - lh / 2:.1f}" stroke="{bc if tone else p["border"]}" stroke-width="1.4"/>')
-            for li, item in enumerate(items):
-                ly = ly0 + li * (lh + lgap)
-                lm = ly + lh / 2.0
+            cur_y = ly0
+            leaf_mids = []
+            for l_h in leaf_heights:
+                leaf_mids.append(cur_y + l_h / 2.0)
+                cur_y += l_h + lgap
+            if len(wrapped_items) > 1:
+                out.append(f'<line x1="{l_spine:.1f}" y1="{leaf_mids[0]:.1f}" x2="{l_spine:.1f}" y2="{leaf_mids[-1]:.1f}" stroke="{bc if tone else p["border"]}" stroke-width="1.4"/>')
+            cur_y = ly0
+            for lines, l_h, lm in zip(wrapped_items, leaf_heights, leaf_mids):
                 l_edge = (lx + leaf_w) if is_left else lx
                 out.append(f'<line x1="{l_spine:.1f}" y1="{lm:.1f}" x2="{l_edge:.1f}" y2="{lm:.1f}" stroke="{bc if tone else p["border"]}" stroke-width="1.2"/>')
-                out.append(f'<rect x="{lx:.1f}" y="{ly:.1f}" width="{leaf_w:.1f}" height="{lh:.1f}" rx="4" fill="{bfill}" stroke="{bc if tone else p["border"]}" stroke-width="{"1.4" if tone else "0.9"}"/>')
-                out.append(f'<text x="{lx + 10:.1f}" y="{lm + 4.5:.1f}" font-size="13.5" fill="{p["ink"]}">{_esc(_fit(item, leaf_w - 20, 13.5))}</text>')
+                out.append(f'<rect x="{lx:.1f}" y="{cur_y:.1f}" width="{leaf_w:.1f}" height="{l_h:.1f}" rx="4" fill="{bfill}" stroke="{bc if tone else p["border"]}" stroke-width="{"1.4" if tone else "0.9"}"/>')
+                if len(lines) == 1:
+                    out.append(f'<text x="{lx + 9:.1f}" y="{lm + 4.5:.1f}" font-size="{leaf_font:g}" fill="{p["ink"]}">{_esc(lines[0])}</text>')
+                else:
+                    y_first = cur_y + (l_h - leaf_line_step) / 2.0 + 4.0
+                    out.append(f'<text x="{lx + 9:.1f}" y="{y_first:.1f}" font-size="{leaf_font:g}" fill="{p["ink"]}">{_esc(lines[0])}</text>')
+                    out.append(f'<text x="{lx + 9:.1f}" y="{y_first + leaf_line_step:.1f}" font-size="{leaf_font:g}" fill="{p["ink"]}">{_esc(lines[1])}</text>')
+                cur_y += l_h + lgap
 
-    _draw_wing(left_b, True)
-    _draw_wing(right_b, False)
+    _draw_wing(prep_left, True)
+    _draw_wing(prep_right, False)
     out.append("</svg>")
     return "\n".join(out), W, H
 

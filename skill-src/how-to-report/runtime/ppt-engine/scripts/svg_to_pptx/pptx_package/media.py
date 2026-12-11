@@ -166,8 +166,19 @@ def render_svg_bytes(svg_bytes: bytes, width: int, height: int, *, max_edge: int
         ) from error
     with Image.open(io.BytesIO(png)) as image:
         image.load()
-        if image.format != "PNG" or image.size != (width, height) or image.mode != "RGBA":
+        if image.format != "PNG" or image.size != (width, height):
             raise ValueError("SVG preview must decode as exact-size RGBA PNG")
+        if image.mode != "RGBA":
+            # CairoSVG >=2.9 strips the alpha channel on fully opaque SVGs and outputs RGB/L/P PNGs.
+            # Losslessly promote to straight RGBA so downstream alpha checks and OOXML embedding succeed.
+            if image.mode in {"RGB", "LA", "L", "P"}:
+                converted = image.convert("RGBA")
+                buf = io.BytesIO()
+                converted.save(buf, format="PNG")
+                png = buf.getvalue()
+                image = converted
+            else:
+                raise ValueError("SVG preview must decode as exact-size RGBA PNG")
         bounds = image.getchannel("A").getbbox()
         if bounds is None:
             raise ValueError("SVG preview has no visible pixels")

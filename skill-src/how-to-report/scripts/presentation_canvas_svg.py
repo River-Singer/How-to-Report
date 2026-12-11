@@ -245,6 +245,26 @@ def _safe_relative_svg(svg_path, asset_root):
     return data, resolved
 
 
+_CJK_SAFE_FONT_STACK = "Microsoft YaHei, PingFang SC, Noto Sans CJK SC, WenQuanYi Micro Hei, DejaVu Sans, sans-serif"
+_SVG_OPEN_TAG_RE = re.compile(rb"<svg\b([^>]*)>", re.IGNORECASE)
+
+
+def _inject_cjk_fallback_font(raw: bytes) -> bytes:
+    """Inject a CJK-safe font-family on root <svg> when <text>/<tspan> exists without font-family.
+
+    Prevents Linux CairoSVG from rendering □□□ tofu boxes for hand-authored inline SVGs
+    that omit font-family while keeping Windows PowerPoint typography consistent.
+    """
+    if b"<text" not in raw and b"<tspan" not in raw:
+        return raw
+    m = _SVG_OPEN_TAG_RE.search(raw)
+    if not m or b"font-family" in m.group(1).lower():
+        return raw
+    injected = f' font-family="{_CJK_SAFE_FONT_STACK}"'.encode("utf-8")
+    pos = m.end(1)
+    return raw[:pos] + injected + raw[pos:]
+
+
 def _read_canvas_bytes(item, asset_root=None):
     has_inline = "svg" in item and item["svg"] is not None
     has_path = "svg_path" in item and item["svg_path"] is not None
@@ -253,11 +273,12 @@ def _read_canvas_bytes(item, asset_root=None):
     if has_inline:
         if not isinstance(item["svg"], str) or not item["svg"].strip():
             raise CanvasSvgError("canvas_svg.svg must be nonempty SVG text")
-        raw = item["svg"].encode("utf-8")
+        raw = _inject_cjk_fallback_font(item["svg"].encode("utf-8"))
         if len(raw) > LIMITS["bytes"]:
             raise CanvasSvgError(f"{PROFILE}: inline SVG exceeds {LIMITS['bytes']} byte budget")
         return raw, None
-    return _safe_relative_svg(item["svg_path"], asset_root)
+    raw, resolved = _safe_relative_svg(item["svg_path"], asset_root)
+    return _inject_cjk_fallback_font(raw), resolved
 
 
 def _expand_icon_macros(root):

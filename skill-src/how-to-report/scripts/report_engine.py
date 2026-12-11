@@ -400,6 +400,16 @@ def parser():
     audit.add_argument("--preview-dir", type=Path)
     audit.add_argument("--write-checklist", type=Path)
     audit.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
+    audit_scaf = commands.add_parser("audit-scaffold", help="[Primary] Generate a hash-bound, verdict-free audit-results.json skeleton from audit-checklist.json")
+    audit_scaf.add_argument("--build-dir", type=Path)
+    audit_scaf.add_argument("--checklist", type=Path)
+    audit_scaf.add_argument("--pptx", type=Path)
+    audit_scaf.add_argument("--context", choices=("isolated_clean", "constrained_host_self_check"), default="isolated_clean")
+    audit_scaf.add_argument("--output", type=Path)
+    dump_text = commands.add_parser("dump-text", help="[Primary] Extract clean per-slide rendered visible text from built/svg_output/*.svg")
+    dump_text.add_argument("--build-dir", required=True, type=Path)
+    dump_text.add_argument("--include-master-layer", action="store_true")
+    dump_text.add_argument("--output", type=Path)
     refresh = commands.add_parser("refresh", help="Refresh author document facts/charts from linked external Excel (.xlsx) or CSV ranges")
     refresh.add_argument("--input", required=True, type=Path)
     refresh.add_argument("--output", required=True, type=Path)
@@ -499,6 +509,7 @@ def build_author(source, args, *, asset_root=None):
             pre_review = copy_budget(authored_pre, pre_base)
             pure_wall = [f for f in pre_review.get("deck_visual_flags", []) if f.get("category") == "deck_pure_text_wall"]
             accent_abuse = pre_review.get("accent_color_abuse_pages", [])
+            cover_inverted = pre_review.get("cover_inverted_pages", [])
             blockers = []
             if pure_wall:
                 blockers.append(
@@ -510,6 +521,11 @@ def build_author(source, args, *, asset_root=None):
                 blockers.append(
                     f"accent-color body text abuse on pages {accent_abuse}: in Classic palette 'secondary' (#0077C8) is bright accent blue, not gray; "
                     f"use 'text' (#000000) or 'muted'/'textMuted' (#505050) for body copy, or use page.blocks"
+                )
+            if cover_inverted:
+                blockers.append(
+                    f"inverted design.cover/split hierarchy on pages {cover_inverted}: in design.cover/split 'subtitle' is the 36pt hero title and 'title' is the 18pt top eyebrow; "
+                    f"swap title/subtitle or use intuitive hero_title + eyebrow + topic aliases"
                 )
             if blockers:
                 raise ValueError("; ".join(blockers))
@@ -561,6 +577,7 @@ def build_author(source, args, *, asset_root=None):
                                      "focus_flagged_pages": copy_review["focus_flagged_pages"],
                                      "visual_flagged_pages": copy_review["visual_flagged_pages"],
                                      "accent_color_abuse_pages": copy_review["accent_color_abuse_pages"],
+                                     "cover_inverted_pages": copy_review.get("cover_inverted_pages", []),
                                      "layout_crushed_pages": copy_review["layout_crushed_pages"],
                                      "void_flagged_pages": copy_review["void_flagged_pages"],
                                      "crowding_flagged_pages": copy_review["crowding_flagged_pages"],
@@ -1324,6 +1341,7 @@ def execute(args):
                 budget["focus_flagged_pages"] = [p for p in budget["focus_flagged_pages"] if p in selected]
                 budget["visual_flagged_pages"] = [p for p in budget["visual_flagged_pages"] if p in selected]
                 budget["accent_color_abuse_pages"] = [p for p in budget["accent_color_abuse_pages"] if p in selected]
+                budget["cover_inverted_pages"] = [p for p in budget.get("cover_inverted_pages", []) if p in selected]
                 budget["layout_crushed_pages"] = [p for p in budget["layout_crushed_pages"] if p in selected]
                 budget["void_flagged_pages"] = [p for p in budget["void_flagged_pages"] if p in selected]
                 budget["crowding_flagged_pages"] = [p for p in budget["crowding_flagged_pages"] if p in selected]
@@ -1356,6 +1374,37 @@ def execute(args):
             return {"valid": True, "checklist_path": str(path), "page_count": checklist["page_count"],
                     "a8_triggered_pages": checklist["a8_triggered_pages"]}
         return checklist
+    if args.command == "audit-scaffold":
+        audit_mod = _import_audit_checklist()
+        cl_source = args.checklist or (args.build_dir / "validation" / "audit-checklist.json" if args.build_dir else None)
+        if cl_source is None:
+            raise ValueError("audit-scaffold requires --checklist or --build-dir")
+        scaffold = audit_mod.build_audit_scaffold(
+            cl_source,
+            build_dir=args.build_dir,
+            pptx_path=args.pptx,
+            context=args.context,
+        )
+        if args.output:
+            path = write_new_json(args.output, scaffold)
+            return {
+                "valid": True,
+                "scaffold_path": str(path),
+                "pages_covered": len(scaffold["pages_covered"]),
+                "a8_triggered_pages": [p["page_id"] for p in (scaffold["objectives"].get("A8_cognitive_translation", {}).get("page_checks") or [])],
+                "next_step": "Fill all TODO_REVIEW statuses, viewed_png_pages, and A8 critical_distortion booleans after genuine blind read + PNG review, then run `report_engine.py audit --checklist ... --results ...`.",
+            }
+        return scaffold
+    if args.command == "dump-text":
+        audit_mod = _import_audit_checklist()
+        dumped = audit_mod.extract_rendered_slide_texts(
+            args.build_dir,
+            include_master_layer=bool(getattr(args, "include_master_layer", False)),
+        )
+        if args.output:
+            path = write_new_json(args.output, dumped)
+            return {"valid": True, "output": str(path), "page_count": dumped["page_count"]}
+        return dumped
 
     import presentation_document as document
     if args.command == "build":

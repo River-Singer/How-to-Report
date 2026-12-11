@@ -30,7 +30,7 @@ description: 从真实处境与材料澄清主要矛盾、交付明确页数与�
 2. `discover`：查 75 积木（`--logic`）、68 图表（`--charts`）、82 图标（`--icons`）、24 皮肤（`--styles`）、11 图谱（`--sheets`）、25 模板（`--templates`）。
 3. `draft`：`--storyline`/`--init` 建 `page.blocks`；`--extract-theme` 抽母版；`refresh` 刷表。
 4. `measure`：预检溢出、`canvas_svg` 与 `copy_budget`（含 `crowding`/`orthogonality`/`archetype_flagged_pages`）。
-5. `build` / `audit`：导 PPTX、渲 PNG（`--render-pngs`）并过独立审计 `audit-results.json`。
+5. `build` / `dump-text` / `audit-scaffold` / `audit`：导 PPTX 渲 PNG，用 `dump-text` 与 `audit-scaffold` 核文案建骨架再 `audit`。
 
 ```text
 python -B "<HTR>/scripts/report_engine.py" draft --storyline storyline.json --output author.json

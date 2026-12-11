@@ -822,6 +822,62 @@ def page_focus_review(page: dict) -> dict:
     return {"visual_blocks": visuals, "visual_count": len(visuals), "focus_flags": flags}
 
 
+def _audit_cover_hierarchy_and_spot_svg(page: dict) -> list[dict]:
+    """Detect counter-intuitive design.cover/split title/subtitle inversion and embedded <text> in spot_card_grid SVGs."""
+    flags: list[dict] = []
+    sub_prefixes = ("重点：", "重点:", "副题：", "副题:", "副标题：", "摘要：", "要点：", "目录：", "Focus:", "Subtitle:")
+    title_signals = ("汇报", "报告", "方案", "复盘", "总结", "计划", "综述", "分析", "评估", "Report", "Review", "Plan")
+
+    def _walk_nodes(node):
+        if isinstance(node, dict):
+            blk = str(node.get("block") or "").removeprefix("ui.")
+            if blk == "template_design" and node.get("design") == "design.cover/split":
+                content = node.get("content") if isinstance(node.get("content"), dict) else {}
+                if "hero_title" not in content and "eyebrow" not in content:
+                    t = str(content.get("title") or "").strip()
+                    s = str(content.get("subtitle") or "").strip()
+                    s_has_prefix = any(s.startswith(px) for px in sub_prefixes)
+                    s_bullet_cnt = s.count("·") + s.count("•") + s.count("、") + s.count("；")
+                    t_looks_like_hero = any(sig in t for sig in title_signals)
+                    s_looks_like_hero = any(sig in s for sig in title_signals)
+                    if s and t and (
+                        s_has_prefix
+                        or (s_bullet_cnt >= 2 and len(s) >= 20 and len(s) > len(t) + 4 and t_looks_like_hero and not s_looks_like_hero)
+                    ):
+                        flags.append({
+                            "category": "cover_hierarchy_inverted",
+                            "title_field": t,
+                            "subtitle_field": s,
+                            "summary": f"design.cover/split 封面主副标题疑似倒挂：36pt 大主标题槽(subtitle)填了较长要点/副说明 '{s[:28]}'，而 18pt 眉标槽(title)填了主标题 '{t}'",
+                            "advice": "design.cover/split 中 subtitle 是 36pt 大主标题、title 是横线上方 18pt 眉标、topic 是副主题；请互换 title/subtitle，或直接改用更直观的 hero_title + eyebrow + topic 字段",
+                        })
+            elif blk == "spot_card_grid":
+                cards = node.get("cards") if isinstance(node.get("cards"), list) else []
+                text_card_idxs = []
+                for idx, c in enumerate(cards):
+                    if isinstance(c, dict) and isinstance(c.get("svg"), str) and re.search(r"<(?:text|tspan)\b", c["svg"], re.I):
+                        text_card_idxs.append(idx)
+                if text_card_idxs:
+                    flags.append({
+                        "category": "spot_svg_embedded_text",
+                        "cards": text_card_idxs,
+                        "summary": f"spot_card_grid 第 {text_card_idxs} 张卡片的内联微插画 SVG 中内嵌了 <text>，小框缩放易与图形重叠或在无中文字体环境中乱码",
+                        "advice": "把所有文字移到卡片原生 badge / metric / title / detail 字段，SVG 仅保留纯几何图形；若仅为常规 3–4 列文字要点请改用 ui.card_grid / ui.option_cards + 内置 icon",
+                    })
+            for k in ("blocks", "items", "children"):
+                if isinstance(node.get(k), list):
+                    for ch in node[k]:
+                        _walk_nodes(ch)
+            if isinstance(node.get("layout"), dict):
+                _walk_nodes(node["layout"])
+        elif isinstance(node, list):
+            for ch in node:
+                _walk_nodes(ch)
+
+    _walk_nodes(page)
+    return flags
+
+
 def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str] | None = None) -> dict:
     acc = {"text": [], "svg": [], "footer": []}
     for key, value in page.items():
@@ -896,6 +952,7 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
             "advice": "正文保持黑色 text (#000000)，次要文字用 muted / textMuted (#505050)，强调蓝仅限 10–15% 核心重点",
         })
     v_flags.extend(_audit_matrix_orthogonality(page))
+    v_flags.extend(_audit_cover_hierarchy_and_spot_svg(page))
     from presentation_semantic_compiler import audit_page_topology_fit
     v_flags.extend(audit_page_topology_fit(page))
     body_voice = voice_flags(visible_texts, preserved_terms=preserved_terms, language=lang_profile)
@@ -1107,6 +1164,10 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         p["page_id"] for p in pages
         if any(f["category"] == "accent_color_body_abuse" for f in p.get("visual_flags", []))
     ]
+    cover_inverted = [
+        p["page_id"] for p in pages
+        if any(f["category"] == "cover_hierarchy_inverted" for f in p.get("visual_flags", []))
+    ]
     orthogonality_flagged = [
         p["page_id"] for p in pages
         if any(f["category"] in {"matrix_compound_dimension", "matrix_row_echoes_header"} for f in p.get("visual_flags", []))
@@ -1124,6 +1185,8 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         advice.append("rebalance visual focus: at most 1 focal + 1 context topology per slide, asymmetric ratios, <=2 highlighted nodes (references/diagram-logic-and-focus.md)")
     if accent_abuse:
         advice.append("fix body text color: Classic 'secondary' (#0077C8) is accent blue; use 'text' (#000000) or 'muted'/'textMuted' (#505050) for body copy")
+    if cover_inverted:
+        advice.append("fix inverted design.cover/split hierarchy: subtitle is the 36pt hero title and title is the 18pt top eyebrow (or use hero_title + eyebrow aliases)")
     if layout_crushed_pages:
         advice.append("fix floating footer / top-crushed slides: use page.blocks (auto bottom-pinned source_footer) or justify='space-between'")
     if void_flagged_pages:
@@ -1154,6 +1217,7 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         "focus_flagged_pages": focus_flagged,
         "visual_flagged_pages": visual_flagged,
         "accent_color_abuse_pages": accent_abuse,
+        "cover_inverted_pages": cover_inverted,
         "layout_crushed_pages": layout_crushed_pages,
         "void_flagged_pages": void_flagged_pages,
         "crowding_flagged_pages": crowding_flagged_pages,
