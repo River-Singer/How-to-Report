@@ -581,7 +581,7 @@
     "runtime/ppt-engine/README.md": "5434bb9b51d5759b8745cce04b94c06689eb08b7127bbe0d7992621b8efa3485",
     "runtime/ppt-engine/contracts/schemas/design_spec.schema.json": "160f60b255bc326038992c150aa5a2e9400b2072b3ad0b099f60ac541e053248",
     "runtime/ppt-engine/contracts/schemas/spec_lock.schema.json": "d8df614a2fe93ceb558f082d97615ed6a62706bc399188a09abb67f7ebeb74c6",
-    "runtime/ppt-engine/provenance.json": "e4f337931e55ebadde6c5cafab60518234222a72807dde3a7dd23b77ec14d181",
+    "runtime/ppt-engine/provenance.json": "ecf5462adff574cd15b000959016aae7b21c7be9b710deee321e83daef3b78bf",
     "runtime/ppt-engine/requirements-svg-assets.txt": "5526a53c26cbe28435294bed73e7951d76beb51d0ba6330c7af4d6eeae109de0",
     "runtime/ppt-engine/requirements.txt": "a4852e1ac8298dc014f021789e149500819bcf603a149641292a910d272c64e8",
     "runtime/ppt-engine/scripts/attribution_guard.py": "3e46dcf344559681bf61e19b09bc05e0b3016b1d92cb1f32e983c7be1bc6e263",
