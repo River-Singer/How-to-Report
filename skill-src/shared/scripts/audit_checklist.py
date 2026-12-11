@@ -347,6 +347,25 @@ def _compute_evidence_fidelity_priors_advisory(*, priors_path: Path | None = Non
     }
 
 
+def _compute_fact_disposition_checks(author: dict) -> dict:
+    """Deterministic multi-scene fact_disposition ledger & disclosure/co-visible gate checks.
+
+    Strictly emits zero FORBIDDEN_CHECKLIST_KEYS so author-side audit-checklist.json remains non-verdict.
+    """
+    here = Path(__file__).resolve().parent
+    if str(here) not in sys.path:
+        sys.path.insert(0, str(here))
+    try:
+        import fact_disposition as fd
+        return fd.audit_deck_fact_disposition(author)
+    except Exception as exc:
+        return {
+            "configured": False,
+            "blocking_violation_count": 0,
+            "import_note": str(exc),
+        }
+
+
 def _extract_visible_strings(node, out: list[str]) -> None:
     if isinstance(node, str):
         s = node.strip()
@@ -517,6 +536,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         "empirical_quality_checks": _compute_empirical_quality_checks(author),
         "writing_argument_fact_checks": _compute_writing_argument_fact_checks(author),
         "evidence_fidelity_eval_priors": _compute_evidence_fidelity_priors_advisory(),
+        "fact_disposition_checks": _compute_fact_disposition_checks(author),
         "author_policy": "generator emits scope and bindings only; independent clean-context auditor writes audit-results.json after blind first-read and PNG visual review",
     }
     if copy_review:
@@ -782,7 +802,52 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
             "summary": f"{len(crushed_pages)}/{len(expected_pages)} pages top-crushed with floating footer and empty lower half",
         })
 
-    if unresolved_p0 or a8_distortions or failed_core or unviewed or objective_visual_blockers:
+    # 6. Cross-check deterministic multi-scene fact_disposition hard gates (disclosure leakage & co-visible qualifiers)
+    objective_fact_blockers = []
+    fd_checks = checklist.get("fact_disposition_checks")
+    if isinstance(fd_checks, dict) and fd_checks.get("configured") and int(fd_checks.get("blocking_violation_count") or 0) > 0:
+        leak_hits = fd_checks.get("unauthorized_leak_hits") or []
+        if leak_hits:
+            objective_fact_blockers.append({
+                "category": "unauthorized_disclosure_leak",
+                "count": len(leak_hits),
+                "hits": leak_hits,
+                "summary": f"{len(leak_hits)} unauthorized disclosure leak hit(s) detected across deck surfaces",
+            })
+        cov_hits = fd_checks.get("missing_co_visible_hits") or []
+        if cov_hits:
+            objective_fact_blockers.append({
+                "category": "missing_co_visible_qualifier",
+                "count": len(cov_hits),
+                "hits": cov_hits,
+                "summary": f"{len(cov_hits)} primary fact occurrence(s) missing required same-page co-visible qualifier",
+            })
+        inc_facts = fd_checks.get("incomplete_disposition_facts") or []
+        if inc_facts:
+            objective_fact_blockers.append({
+                "category": "incomplete_fact_disposition",
+                "count": len(inc_facts),
+                "facts": inc_facts,
+                "summary": f"{len(inc_facts)} frozen fact(s) missing valid fact_disposition entry or rationale",
+            })
+        pm_issues = fd_checks.get("placement_mismatch_issues") or []
+        if pm_issues:
+            objective_fact_blockers.append({
+                "category": "fact_disposition_placement_mismatch",
+                "count": len(pm_issues),
+                "issues": pm_issues,
+                "summary": f"{len(pm_issues)} fact_disposition placement mismatch(es) between declared section and page_ids",
+            })
+        sb_issues = (fd_checks.get("scene_brief_summary") or {}).get("validation_issues") or []
+        if sb_issues:
+            objective_fact_blockers.append({
+                "category": "invalid_scene_brief",
+                "count": len(sb_issues),
+                "issues": sb_issues,
+                "summary": "; ".join(str(x) for x in sb_issues),
+            })
+
+    if unresolved_p0 or a8_distortions or failed_core or unviewed or objective_visual_blockers or objective_fact_blockers:
         computed_gate = "blocked"
     elif unresolved_p1 or conditional_core or not independent_audit_verified:
         computed_gate = "conditional"
@@ -823,6 +888,7 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
         "unresolved_p2": unresolved_p2,
         "a8_critical_distortions": a8_distortions,
         "objective_visual_blockers": objective_visual_blockers,
+        "objective_fact_blockers": objective_fact_blockers,
         "additional_checks_count": len(additional),
     }
 

@@ -13,7 +13,9 @@ and generating visually intuitive, native-editable `page.blocks` decks:
 from __future__ import annotations
 
 import copy
+from pathlib import Path
 import re
+import sys
 
 from presentation_chart_assets import describe_chart_asset
 from presentation_library import profile_identity
@@ -916,7 +918,7 @@ def compile_storyline_to_author(storyline: dict, *, theme_pack: str | None = Non
             "intent": "appendix" if is_backup else ROLE_INTENT_MAP.get(role, "analysis"),
             "section": "backup" if is_backup else "main",
             "job": str(raw_page.get("job") or raw_page.get("logic_relation") or raw_page.get("claim") or raw_page["title"]),
-            "notes": _starter_notes(raw_page),
+            "notes": str(raw_page["notes"]) if raw_page.get("notes") else _starter_notes(raw_page),
             "blocks": [hdr, routed["block"], footer],
         }
         if is_backup:
@@ -1011,7 +1013,21 @@ def compile_storyline_to_author(storyline: dict, *, theme_pack: str | None = Non
         "facts": copy.deepcopy(storyline.get("facts") or {}),
         "pages": author_pages,
     }
+    if storyline.get("fact_registry") is not None:
+        author["fact_registry"] = copy.deepcopy(storyline["fact_registry"])
+    if storyline.get("fact_disposition") is not None:
+        author["fact_disposition"] = copy.deepcopy(storyline["fact_disposition"])
+
     report = {k: v for k, v in plan.items() if k != "_compiled_plans"}
+    try:
+        _here = Path(__file__).resolve()
+        for _cand in (_here.parent, _here.parents[2] / "shared" / "scripts"):
+            if (_cand / "fact_disposition.py").is_file() and str(_cand) not in sys.path:
+                sys.path.insert(0, str(_cand))
+        import fact_disposition as _fd
+        report["fact_disposition_audit"] = _fd.audit_deck_fact_disposition(author)
+    except Exception:
+        pass
     report["next_steps"] = [
         "1. 用真实业务事实、数字、日期、权责与口径替换每个主图示骨架中的示例字段（保留 slide_header + 主图示 + source_footer 结构）",
         "2. 运行 `report_engine.py measure --input author.json` 校验 0 溢出、≥9pt、0 纯文本墙、0 强调蓝正文滥用与 0 悬空页脚",
