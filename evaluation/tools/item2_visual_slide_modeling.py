@@ -238,29 +238,22 @@ def _extract_slideaudit_rows(slideaudit_dir: Path) -> list[dict[str, Any]]:
             y_edges.add(int(round(y * 12)))
             y_edges.add(int(round((y + h) * 12)))
 
-        # Compute exact union area & pairwise overlap ratio
-        union_area = _rect_union_area_norm(rects)
-        whitespace_ratio = round(max(0.0, 1.0 - union_area), 6)
-        n_rects = len(rects)
-        overlap_pairs = 0
-        total_pairs = max(1, n_rects * (n_rects - 1) // 2)
-        for i in range(n_rects):
-            x1, y1, w1, h1 = rects[i]
-            for j in range(i + 1, n_rects):
-                x2, y2, w2, h2 = rects[j]
-                ix = min(x1 + w1, x2 + w2) - max(x1, x2)
-                iy = min(y1 + h1, y2 + h2) - max(y1, y2)
-                if ix > 0.01 and iy > 0.01:
-                    inter = ix * iy
-                    min_a = max(1e-6, min(w1 * h1, w2 * h2))
-                    if inter / min_a >= 0.10:
-                        overlap_pairs += 1
-        overlap_pair_ratio = round(overlap_pairs / total_pairs, 6) if n_rects >= 2 else 0.0
-        if areas:
-            med_a = float(np.median(areas))
-            focal_dom = round(min(25.0, max(areas) / max(0.005, med_a)), 4)
-        else:
-            focal_dom = 1.0
+        # Compute exact features via shared presentation_visual_features extractor (training/production parity)
+        htr_scripts = str(Path(__file__).resolve().parents[2] / "skill-src" / "how-to-report" / "scripts")
+        if htr_scripts not in sys.path:
+            sys.path.insert(0, htr_scripts)
+        from presentation_visual_features import compute_normalized_visual_features
+        shared_vf = compute_normalized_visual_features(
+            rects,
+            text_box_count=text_boxes,
+            visual_box_count=visual_boxes,
+            total_chars=total_chars,
+        )["raw"]
+        union_area = shared_vf["union_occupied_ratio"]
+        whitespace_ratio = shared_vf["whitespace_ratio"]
+        overlap_pair_ratio = shared_vf["overlap_pair_ratio"]
+        focal_dom = shared_vf["focal_dominance_ratio"]
+        align_edges_count = shared_vf["alignment_edge_count"]
 
         # Build strict deck/base-slide cluster ID so altered variants stay in one split!
         source_type = str(m.get("source_type") or "unknown").strip()
@@ -287,7 +280,7 @@ def _extract_slideaudit_rows(slideaudit_dir: Path) -> list[dict[str, Any]]:
             "source_type": source_type,
             "alteration": str(m.get("alteration") or "").strip(),
             "deck_group_id": deck_group_id,
-            "element_count": len(rects),
+            "element_count": shared_vf["element_count"],
             "text_box_count": text_boxes,
             "visual_box_count": visual_boxes,
             "total_chars": total_chars,
@@ -295,7 +288,7 @@ def _extract_slideaudit_rows(slideaudit_dir: Path) -> list[dict[str, Any]]:
             "whitespace_ratio": whitespace_ratio,
             "focal_dominance_ratio": focal_dom,
             "overlap_pair_ratio": overlap_pair_ratio,
-            "alignment_edge_count": len(x_edges) + len(y_edges),
+            "alignment_edge_count": align_edges_count,
             "defects": defects_pos,
             "strong_defects": strong_defects,
             "y_cluttered": int("cluttered layout" in def_low),

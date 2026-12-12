@@ -14,6 +14,11 @@ from __future__ import annotations
 from pathlib import Path
 import re
 from xml.etree import ElementTree
+from zipfile import ZipFile
+
+_A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+_SOURCE_LINE_RE = re.compile(r"^\s*(?:来源|数据来源|资料来源|Source|Sources)\s*[:：]", re.IGNORECASE)
+_VALID_VERBATIM_CATEGORIES = frozenset({"official_form", "approval_sheet", "legal_clause"})
 
 RECOMMENDED_MAX = 200
 LIMIT = 260
@@ -953,6 +958,17 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
         })
     v_flags.extend(_audit_matrix_orthogonality(page))
     v_flags.extend(_audit_cover_hierarchy_and_spot_svg(page))
+    # Flag verbatim_artifact exemption on non-form tables lacking official_form/approval_sheet/legal_clause category
+    if bool(page.get("verbatim_artifact")) and not any(
+        v.removeprefix("ui.") in VERBATIM_ARTIFACT_BLOCKS for v in focus["visual_blocks"]
+    ):
+        v_cat = str(page.get("verbatim_category") or "").strip().lower()
+        if v_cat not in _VALID_VERBATIM_CATEGORIES and total > LIMIT:
+            v_flags.append({
+                "category": "verbatim_exemption_scope_advisory",
+                "summary": f"非标准表单页（{total} 字）声明 verbatim_artifact 豁免但未标注 official_form/approval_sheet/legal_clause；普通通知/问答摘录应优先在备查页按题号索引并随附原件",
+                "advice": "若确属原样审批表或法条，请显式标注 verbatim_category；否则精简为索引页并将完整原文随附",
+            })
     from presentation_semantic_compiler import audit_page_topology_fit
     v_flags.extend(audit_page_topology_fit(page))
     body_voice = voice_flags(visible_texts, preserved_terms=preserved_terms, language=lang_profile)
@@ -976,7 +992,122 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
     }
 
 
-def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[dict] | None = None) -> dict:
+def count_pptx_slide_texts(pptx_path: Path | str, page_ids: list[str] | None = None) -> list[dict]:
+    """Recount actual visible non-whitespace characters directly from exported PPTX slide XML.
+
+    Excludes slide master/layout XML, speaker notes XML, and source-attribution paragraphs
+    starting with `来源：` / `Source:`, matching the exact independent audit counting standard.
+    Also tracks characters rendered at `<= 10.5pt` (`sz <= 1050`) and literal ellipsis (`…`) counts.
+    """
+    p = Path(pptx_path)
+    if not p.is_file():
+        return []
+    out: list[dict] = []
+    with ZipFile(p, "r") as zf:
+        slide_names = [
+            name for name in zf.namelist()
+            if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)
+        ]
+        slide_names.sort(key=lambda s: int(re.search(r"slide(\d+)\.xml$", s).group(1)))
+        for idx, name in enumerate(slide_names):
+            root = ElementTree.fromstring(zf.read(name))
+            visible_chunks: list[str] = []
+            small_font_chars = 0
+            ellipsis_count = 0
+            for para in root.iter(f"{{{_A_NS}}}p"):
+                para_runs: list[tuple[str, int | None]] = []
+                for run in para.findall(f"{{{_A_NS}}}r"):
+                    t_el = run.find(f"{{{_A_NS}}}t")
+                    if t_el is None or not t_el.text:
+                        continue
+                    rpr = run.find(f"{{{_A_NS}}}rPr")
+                    sz_val = None
+                    if rpr is not None and rpr.get("sz"):
+                        try:
+                            sz_val = int(rpr.get("sz"))
+                        except ValueError:
+                            sz_val = None
+                    para_runs.append((t_el.text, sz_val))
+                if not para_runs:
+                    continue
+                para_text = "".join(txt for txt, _ in para_runs).strip()
+                if not para_text or _SOURCE_LINE_RE.match(para_text):
+                    continue
+                visible_chunks.append(para_text)
+                ellipsis_count += para_text.count("…") + len(re.findall(r"\.\.\.", para_text))
+                for txt, sz_val in para_runs:
+                    if sz_val is not None and sz_val <= 1050:
+                        small_font_chars += _count(txt)
+            joined = "".join(visible_chunks)
+            rendered_chars = _count(joined)
+            pid = page_ids[idx] if (page_ids and idx < len(page_ids)) else f"slide-{idx + 1}"
+            out.append({
+                "page_index": idx + 1,
+                "page_id": pid,
+                "rendered_pptx_chars": rendered_chars,
+                "small_font_chars_le_10_5pt": small_font_chars,
+                "ellipsis_count": ellipsis_count,
+            })
+    return out
+
+
+def reconcile_copy_budget_with_pptx(review: dict, pptx_path: Path | str | None) -> dict:
+    """Attach authoritative post-export PPTX XML character counts to an author copy_budget report."""
+    if not isinstance(review, dict) or not pptx_path or not Path(pptx_path).is_file():
+        return review
+    pages = review.get("pages") or []
+    page_ids = [str(p.get("page_id") or "") for p in pages if isinstance(p, dict)]
+    pptx_stats = count_pptx_slide_texts(pptx_path, page_ids=page_ids)
+    by_pid = {s["page_id"]: s for s in pptx_stats}
+
+    rendered_over_200: list[str] = []
+    rendered_over_260: list[str] = []
+    ellipsis_pages: list[str] = []
+    for p in pages:
+        if not isinstance(p, dict):
+            continue
+        pid = str(p.get("page_id") or "")
+        st = by_pid.get(pid)
+        if not st:
+            continue
+        r_chars = st["rendered_pptx_chars"]
+        a_chars = int(p.get("visible_chars") or 0)
+        p["author_estimated_chars"] = a_chars
+        p["rendered_pptx_chars"] = r_chars
+        p["rendered_vs_author_char_delta"] = r_chars - a_chars
+        p["small_font_chars_le_10_5pt"] = st["small_font_chars_le_10_5pt"]
+        p["ellipsis_count"] = st["ellipsis_count"]
+        if st["ellipsis_count"] > 0:
+            ellipsis_pages.append(pid)
+        if p.get("language_profile") != "en" and not p.get("verbatim_artifact"):
+            if r_chars > RECOMMENDED_MAX:
+                rendered_over_200.append(pid)
+            if r_chars > LIMIT:
+                rendered_over_260.append(pid)
+
+    review["rendered_pptx_counted"] = True
+    review["rendered_over_200_pages"] = rendered_over_200
+    review["rendered_over_260_pages"] = rendered_over_260
+    review["ellipsis_truncation_pages"] = ellipsis_pages
+    # Merge rendered >260 into over_limit_pages so post-export overruns are never hidden!
+    merged_over = list(review.get("over_limit_pages") or [])
+    for pid in rendered_over_260:
+        if pid not in merged_over:
+            merged_over.append(pid)
+    review["over_limit_pages"] = merged_over
+    return review
+
+
+def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[dict] | None = None,
+                pptx_path: Path | str | None = None) -> dict:
+    # Resolve inline {{fact:...}} bindings before estimating author characters so counts match live facts
+    if isinstance(document, dict) and isinstance(document.get("facts"), dict) and document["facts"]:
+        try:
+            from presentation_document import evaluate_facts, resolve_document_fact_bindings
+            _facts = evaluate_facts(document)
+            document, _ = resolve_document_fact_bindings(document, _facts, enforce_strict=False)
+        except Exception:
+            pass
     raw_pages = [p for p in document.get("pages", []) if isinstance(p, dict)]
     brief = document.get("brief") if isinstance(document.get("brief"), dict) else {}
     preserved_terms = [str(t).strip() for t in (brief.get("preserved_terms") or []) if str(t).strip()]
@@ -1201,7 +1332,7 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         advice.append("elevate visual intuition and variety: route each slide's logic via `report_engine.py route`, use page.blocks, add semantic icons / micro-visuals, and avoid repeating the same template across slides")
     main_page_count = sum(1 for p in pages if p.get("section") != "backup")
     backup_page_count = sum(1 for p in pages if p.get("section") == "backup")
-    return {
+    out_review = {
         "standard": "references/report-standard.md",
         "recommended_max": RECOMMENDED_MAX,
         "limit": LIMIT,
@@ -1228,3 +1359,6 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         "visual_variety_score": variety_score,
         "advice": advice or None,
     }
+    if pptx_path is not None:
+        out_review = reconcile_copy_budget_with_pptx(out_review, pptx_path)
+    return out_review

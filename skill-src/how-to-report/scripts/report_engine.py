@@ -570,9 +570,16 @@ def build_author(source, args, *, asset_root=None):
         if isinstance(authored, dict) and isinstance(authored.get("pages"), list):
             diag_path = project / "content-diagnostics.json"
             diag_pages = read_json(diag_path).get("pages", []) if diag_path.is_file() else None
-            copy_review = copy_budget(authored, pre_base, layout_pages=diag_pages)
+            copy_review = copy_budget(
+                authored, pre_base, layout_pages=diag_pages,
+                pptx_path=args.pptx.resolve() if args.pptx else None,
+            )
             result["copy_budget"] = {"standard": copy_review["standard"],
                                      "over_limit_pages": copy_review["over_limit_pages"],
+                                     "exceeds_user_200_pages": copy_review.get("exceeds_user_200_pages", []),
+                                     "rendered_over_200_pages": copy_review.get("rendered_over_200_pages", []),
+                                     "rendered_over_260_pages": copy_review.get("rendered_over_260_pages", []),
+                                     "ellipsis_truncation_pages": copy_review.get("ellipsis_truncation_pages", []),
                                      "voice_flagged_pages": copy_review["voice_flagged_pages"],
                                      "focus_flagged_pages": copy_review["focus_flagged_pages"],
                                      "visual_flagged_pages": copy_review["visual_flagged_pages"],

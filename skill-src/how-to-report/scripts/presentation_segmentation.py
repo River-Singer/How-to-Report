@@ -24,26 +24,101 @@ _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 _LEGEND_REF_RE = re.compile(r"(?:如图|见图|见左|见右|如下表|见下表|图例|注[:：]|see chart|see left|see right|legend|figure\s*\d+)", re.I)
 
 
+_CONTAINER_TYPES = frozenset({"stack", "split", "row", "column", "grid", "group", "ui.stack", "ui.split", "ui.row", "ui.column", "ui.grid"})
+_NON_VISUAL_TYPES = frozenset({
+    "slide_header", "ui.slide_header", "source_footer", "ui.source_footer",
+    "callout_banner", "ui.callout_banner", "bullet_list", "ui.bullet_list",
+    "key_points", "ui.key_points", "text", "paragraph", "bullets",
+    "template_design", "ui.template_design",
+})
+
+
+def canonical_block_type(raw_type: Any) -> str:
+    """Normalize authored bare UI block names (e.g. 'process_flow') to canonical 'ui.process_flow'."""
+    bt = str(raw_type or "").strip()
+    if not bt:
+        return ""
+    if bt in _CONTAINER_TYPES:
+        return bt
+    if bt.startswith(("ui.", "ft.", "chart.", "design.", "recipe.")):
+        return bt
+    if bt in {"text", "paragraph", "bullets", "table", "chart", "image", "canvas_svg", "group"}:
+        return bt
+    return f"ui.{bt}"
+
+
+def _is_nested_block_list(val: Any) -> bool:
+    return isinstance(val, list) and bool(val) and all(
+        isinstance(x, dict) and ("block" in x or "blocks" in x or x.get("type") in _CONTAINER_TYPES)
+        for x in val
+    )
+
+
 def _count_entities_and_edges(blocks: list[dict[str, Any]]) -> tuple[int, int, list[dict[str, Any]]]:
-    """Count visual entities, edges, and candidate binding targets across blocks."""
+    """Count visual entities, edges, and candidate binding targets recursively across nested composites."""
     entities = 0
     edges = 0
     visual_targets: list[dict[str, Any]] = []
 
     for idx, blk in enumerate(blocks):
+        if not isinstance(blk, dict):
+            continue
         bid = str(blk.get("id") or f"blk-{idx}")
-        btype = str(blk.get("block") or blk.get("type") or "")
+        raw_type = str(blk.get("block") or blk.get("type") or "").strip()
+        btype = canonical_block_type(raw_type)
+
+        # Layout containers (split/stack/row/column/grid): recurse into child blocks, do NOT count container slots as entities
+        if raw_type in _CONTAINER_TYPES or btype in _CONTAINER_TYPES:
+            for ckey in ("items", "columns", "children", "blocks", "left", "right", "top", "bottom"):
+                sub = blk.get(ckey)
+                if isinstance(sub, list):
+                    se, sed, sub_t = _count_entities_and_edges([x for x in sub if isinstance(x, dict)])
+                    entities += se
+                    edges += sed
+                    visual_targets.extend(sub_t)
+                elif isinstance(sub, dict) and ("block" in sub or "type" in sub):
+                    se, sed, sub_t = _count_entities_and_edges([sub])
+                    entities += se
+                    edges += sed
+                    visual_targets.extend(sub_t)
+            continue
+
         local_e = 0
         local_edges = 0
-        for key in ("nodes", "steps", "stages", "items", "cards", "options", "lanes", "rows", "tasks", "bars", "pillars", "segments"):
+        # Specific structured counts for audit & cognitive inspection
+        node_count = len(blk["nodes"]) if isinstance(blk.get("nodes"), list) else 0
+        task_count = len(blk["tasks"]) if isinstance(blk.get("tasks"), list) else 0
+        dep_count = len(blk["dependencies"]) if isinstance(blk.get("dependencies"), list) else 0
+        milestone_count = len(blk["milestones"]) if isinstance(blk.get("milestones"), list) else 0
+
+        for key in (
+            "nodes", "steps", "stages", "cards", "options", "lanes", "rows",
+            "tasks", "bars", "pillars", "segments", "events", "workstreams",
+            "branches", "entities", "metrics", "tiers", "layers",
+        ):
             val = blk.get(key)
             if isinstance(val, list):
                 local_e += len(val)
-        for ekey in ("edges", "links", "connections", "arrows", "messages", "dependencies", "branches"):
+        # Count `items` as entities only when not nested sub-blocks
+        items_val = blk.get("items")
+        if isinstance(items_val, list):
+            if _is_nested_block_list(items_val):
+                se, sed, sub_t = _count_entities_and_edges(items_val)
+                local_e += se
+                local_edges += sed
+                visual_targets.extend(sub_t)
+            else:
+                local_e += len(items_val)
+
+        for ekey in ("edges", "links", "connections", "arrows", "messages", "dependencies", "transitions", "flows"):
             evals = blk.get(ekey)
             if isinstance(evals, list):
                 local_edges += len(evals)
-        # Nested columns/children in split/stack composites
+        # For mind_map / decision_tree, branches also contribute edges when no explicit edges list is present
+        if local_edges == 0 and isinstance(blk.get("branches"), list) and btype in {"ui.mind_map", "ui.decision_tree", "ui.fork_paths"}:
+            local_edges += len(blk["branches"])
+
+        # Nested columns/children/blocks inside compound visual blocks
         for ckey in ("columns", "children", "blocks"):
             sub = blk.get(ckey)
             if isinstance(sub, list):
@@ -54,14 +129,23 @@ def _count_entities_and_edges(blocks: list[dict[str, Any]]) -> tuple[int, int, l
 
         entities += local_e
         edges += local_edges
-        if btype.startswith(("ui.", "ft.", "chart")) and btype not in {"ui.callout_banner", "callout_banner"}:
-            visual_targets.append({
+        if btype.startswith(("ui.", "ft.", "chart")) and btype not in _NON_VISUAL_TYPES:
+            target_rec: dict[str, Any] = {
                 "block_id": bid,
                 "block_type": btype,
                 "entity_count": local_e,
                 "edge_count": local_edges,
                 "has_inline_labels": bool(blk.get("annotations") or blk.get("callouts") or blk.get("data_labels")),
-            })
+            }
+            if node_count:
+                target_rec["node_count"] = node_count
+            if task_count:
+                target_rec["task_count"] = task_count
+            if dep_count:
+                target_rec["dependency_count"] = dep_count
+            if milestone_count:
+                target_rec["milestone_count"] = milestone_count
+            visual_targets.append(target_rec)
     return entities, edges, visual_targets
 
 
@@ -93,20 +177,32 @@ def plan_cognitive_segmentation(
         for b in blocks
     )
 
-    # 1) Anti-split-attention binding analysis
+    # 1) Anti-split-attention binding analysis (recursive across split/stack items)
     detached_text_blocks: list[dict[str, Any]] = []
-    for idx, blk in enumerate(blocks):
-        btype = str(blk.get("block") or blk.get("type") or "")
-        if btype in {"ui.callout_banner", "callout_banner", "text", "paragraph", "bullets", "ui.bullet_list", "ui.key_points"}:
-            raw_txt = " ".join(str(blk.get(k) or "") for k in ("title", "label", "text", "summary"))
-            if isinstance(blk.get("items"), list):
-                raw_txt += " " + " ".join(str(x) for x in blk["items"])
-            has_cross_ref = bool(_LEGEND_REF_RE.search(raw_txt))
-            detached_text_blocks.append({
-                "block_id": str(blk.get("id") or f"txt-{idx}"),
-                "block_type": btype,
-                "explicit_cross_reference": has_cross_ref,
-            })
+
+    def _collect_detached(blks: list[dict[str, Any]]) -> None:
+        for idx, blk in enumerate(blks):
+            if not isinstance(blk, dict):
+                continue
+            raw_t = str(blk.get("block") or blk.get("type") or "").strip()
+            btype = canonical_block_type(raw_t)
+            if raw_t in _CONTAINER_TYPES or btype in _CONTAINER_TYPES:
+                for ck in ("items", "columns", "children", "blocks"):
+                    if isinstance(blk.get(ck), list):
+                        _collect_detached([x for x in blk[ck] if isinstance(x, dict)])
+                continue
+            if btype in {"ui.callout_banner", "callout_banner", "text", "paragraph", "bullets", "ui.bullet_list", "ui.key_points"}:
+                raw_txt = " ".join(str(blk.get(k) or "") for k in ("title", "label", "text", "summary"))
+                if isinstance(blk.get("items"), list):
+                    raw_txt += " " + " ".join(str(x) for x in blk["items"])
+                has_cross_ref = bool(_LEGEND_REF_RE.search(raw_txt))
+                detached_text_blocks.append({
+                    "block_id": str(blk.get("id") or f"txt-{idx}"),
+                    "block_type": btype,
+                    "explicit_cross_reference": has_cross_ref,
+                })
+
+    _collect_detached(blocks)
 
     binding_groups: list[dict[str, Any]] = []
     if visual_targets:
@@ -179,6 +275,7 @@ def plan_cognitive_segmentation(
             "cjk_ceiling": cjk_ceiling,
         },
         "split_attention_risk": split_risk,
+        "visual_targets": visual_targets,
         "binding_groups": binding_groups,
         "progressive_disclosure": {
             "recommended": recommended,

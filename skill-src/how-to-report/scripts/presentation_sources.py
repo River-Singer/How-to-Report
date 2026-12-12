@@ -200,6 +200,14 @@ class SourceSnapshot:
             binding = source.get("binding")
             item = {"id": source["id"], "revision": source.get("revision"),
                     "status": "unverified_declaration"}
+            # Persist declared title & four separated provenance date classes in manifest so changing
+            # any source date/title deterministically perturbs source_bindings.sha256.
+            for meta_key in ("title", "date", "issued_date", "forwarded_date", "planned_date", "executed_date", "document_kind"):
+                if meta_key in source and source[meta_key] is not None:
+                    val = source[meta_key]
+                    if not isinstance(val, str) or not val.strip():
+                        raise ValueError(f"source {source['id']}.{meta_key}: expected non-empty string")
+                    item[meta_key] = val.strip()
             self.bindings.append(item)
             if binding is None:
                 continue

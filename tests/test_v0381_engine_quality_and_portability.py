@@ -387,7 +387,7 @@ class V0381EngineQualityAndPortabilityTests(unittest.TestCase):
             with self.assertRaises(AuditValidationError):
                 verify_audit_results(built / "validation" / "audit-checklist.json", scaf_path, build_dir=built, pptx_path=pptx)
 
-            # Once genuinely filled, verify passes cleanly
+            # Half-filled scaffold with leftover TODO notes MUST STILL fail verify
             scaf["auditor"]["blind_first_read"] = True
             scaf["auditor"]["method"] = "independent clean subagent blind read and PNG review"
             scaf["auditor"]["viewed_png_pages"] = ["p1"]
@@ -402,6 +402,13 @@ class V0381EngineQualityAndPortabilityTests(unittest.TestCase):
                 "critical_distortion": False,
             })
             scaf["gate_status"] = "pass"
+            scaf_path.write_text(json.dumps(scaf, ensure_ascii=False, indent=2), encoding="utf-8")
+            with self.assertRaisesRegex(AuditValidationError, "placeholder"):
+                verify_audit_results(built / "validation" / "audit-checklist.json", scaf_path, build_dir=built, pptx_path=pptx)
+
+            # Once ALL placeholders are genuinely replaced, verify passes cleanly
+            scaf["objectives"]["A8_cognitive_translation"]["note"] = "verified single status_track page"
+            scaf["notes"] = "independent review complete"
             scaf_path.write_text(json.dumps(scaf, ensure_ascii=False, indent=2), encoding="utf-8")
             ver = verify_audit_results(built / "validation" / "audit-checklist.json", scaf_path, build_dir=built, pptx_path=pptx)
             self.assertTrue(ver["valid"])

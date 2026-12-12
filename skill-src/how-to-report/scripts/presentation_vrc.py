@@ -177,6 +177,35 @@ BLOCK_TO_VRC_META: dict[str, dict[str, Any]] = {
     "ui.fork_paths": {"task": "VT11_DEPENDENCY", "channel": "direction_slope"},
     "ui.decision_tree": {"task": "VT11_DEPENDENCY", "channel": "direction_slope"},
     "ui.status_track": {"task": "VT03_TREND", "channel": "position_common_scale"},
+    "ui.workstream_roadmap": {"task": "VT03_TREND", "channel": "length"},
+    "ui.mind_map": {"task": "VT06_HIERARCHY", "channel": "position_unaligned"},
+    "ui.tree_diagram": {"task": "VT06_HIERARCHY", "channel": "position_unaligned"},
+    "ui.onion_layers": {"task": "VT06_HIERARCHY", "channel": "area"},
+    "ui.business_capability_map": {"task": "VT06_HIERARCHY", "channel": "position_unaligned"},
+    "ui.cycle_loop": {"task": "VT09_PROCESS", "channel": "direction_slope"},
+    "ui.state_transition": {"task": "VT09_PROCESS", "channel": "direction_slope"},
+    "ui.service_blueprint": {"task": "VT09_PROCESS", "channel": "position_common_scale"},
+    "ui.triage_flow": {"task": "VT11_DEPENDENCY", "channel": "position_common_scale"},
+    "ui.decision_ask": {"task": "VT11_DEPENDENCY", "channel": "position_unaligned"},
+    "ui.kpi_strip": {"task": "VT01_COMPARISON", "channel": "position_common_scale"},
+    "ui.as_is_to_be": {"task": "VT01_COMPARISON", "channel": "position_unaligned"},
+    "ui.swot_grid": {"task": "VT01_COMPARISON", "channel": "position_unaligned"},
+    "ui.small_multiples": {"task": "VT01_COMPARISON", "channel": "position_unaligned"},
+    "ui.bridge_gap": {"task": "VT02_COMPOSITION", "channel": "length"},
+    "ui.venn_overlap": {"task": "VT05_CORRELATION", "channel": "area"},
+    "ui.value_matrix": {"task": "VT05_CORRELATION", "channel": "position_common_scale"},
+    "ui.risk_heatmap": {"task": "VT05_CORRELATION", "channel": "color_saturation_hue"},
+    "ui.relationship_matrix": {"task": "VT10_EVIDENCE_MATRIX", "channel": "position_unaligned"},
+    "ui.risk_mitigation_rows": {"task": "VT10_EVIDENCE_MATRIX", "channel": "position_unaligned"},
+    "ui.kanban_board": {"task": "VT09_PROCESS", "channel": "position_unaligned"},
+    "ui.maturity_ladder": {"task": "VT03_TREND", "channel": "position_common_scale"},
+    "ui.okr_cascade": {"task": "VT06_HIERARCHY", "channel": "position_unaligned"},
+    "ui.hub_spoke": {"task": "VT07_SPATIAL_TOPOLOGY", "channel": "position_common_scale"},
+    "ui.input_platform_output": {"task": "VT09_PROCESS", "channel": "position_common_scale"},
+    "ui.annotated_figure": {"task": "VT07_SPATIAL_TOPOLOGY", "channel": "position_common_scale"},
+    "ui.spot_card_grid": {"task": "VT01_COMPARISON", "channel": "position_unaligned"},
+    "ui.ft_chart": {"task": "VT01_COMPARISON", "channel": "position_common_scale"},
+    "table": {"task": "VT10_EVIDENCE_MATRIX", "channel": "position_unaligned"},
     "ui.form_template": {"task": "VT12_VERBATIM_CARRIER", "channel": "position_unaligned"},
     "ui.kpi_strip": {"task": "VT01_COMPARISON", "channel": "position_unaligned"},
     "ui.kpi_cards": {"task": "VT01_COMPARISON", "channel": "position_unaligned"},
@@ -372,19 +401,96 @@ def _extract_series_direction(page: dict[str, Any]) -> tuple[str | None, list[fl
     return ("up" if delta > 0 else "down"), vals
 
 
+_VRC_CONTAINER_TYPES = frozenset({"stack", "split", "row", "column", "grid", "group", "ui.stack", "ui.split", "ui.row", "ui.column", "ui.grid"})
+
+
+def normalize_vrc_block_id(raw_id: Any) -> str:
+    """Normalize authored bare block names ('process_flow') to canonical 'ui.process_flow'."""
+    bid = str(raw_id or "").strip()
+    if not bid:
+        return ""
+    if bid in BLOCK_TO_VRC_META:
+        return bid
+    if not bid.startswith(("ui.", "ft.", "chart.", "design.", "recipe.")) and f"ui.{bid}" in BLOCK_TO_VRC_META:
+        return f"ui.{bid}"
+    if bid.startswith("ft.") and bid not in BLOCK_TO_VRC_META:
+        return "ui.ft_chart"
+    return bid
+
+
+def _iter_semantic_blocks(node: Any) -> list[dict[str, Any]]:
+    """Recursively yield all authored semantic blocks across top-level, split/stack items, children, and columns."""
+    out: list[dict[str, Any]] = []
+
+    def _walk(cur: Any) -> None:
+        if isinstance(cur, list):
+            for x in cur:
+                _walk(x)
+            return
+        if not isinstance(cur, dict):
+            return
+        raw_t = str(cur.get("block") or cur.get("type") or "").strip()
+        if raw_t in _VRC_CONTAINER_TYPES:
+            for ck in ("items", "columns", "children", "blocks", "left", "right", "top", "bottom"):
+                if ck in cur:
+                    _walk(cur[ck])
+            return
+        if raw_t:
+            out.append(cur)
+        # Also descend into nested block lists inside compound containers
+        for ck in ("columns", "children", "blocks"):
+            if isinstance(cur.get(ck), list):
+                _walk(cur[ck])
+        if isinstance(cur.get("items"), list) and cur["items"] and all(
+            isinstance(x, dict) and ("block" in x or "blocks" in x) for x in cur["items"]
+        ):
+            _walk(cur["items"])
+
+    if isinstance(node, dict) and isinstance(node.get("blocks"), list):
+        _walk(node["blocks"])
+    elif isinstance(node, dict) and isinstance(node.get("layout"), dict):
+        _walk(node["layout"])
+    elif isinstance(node, list):
+        _walk(node)
+    return out
+
+
 def audit_cross_modal_fidelity(page: dict[str, Any], *, facts: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Cross-modal text-visual & causal-vs-correlation consistency check (advisory)."""
+    """Cross-modal text-visual & causal-vs-correlation consistency check (advisory).
+
+    Recursively inspects authored semantic blocks (normalizing bare names like `process_flow`
+    to `ui.process_flow` and recursing into `split`/`stack` `items`). Never reports `consistent`
+    when zero visual tasks were detected — reports `not_assessed` instead.
+    """
     del facts
     text = _collect_page_text(page)
-    blocks = [b for b in (page.get("blocks") or []) if isinstance(b, dict)]
-    block_ids = [str(b.get("block") or b.get("type") or "") for b in blocks]
-    findings: list[dict[str, Any]] = []
-
-    # Determine dominant visual task from actual page blocks
+    blocks = _iter_semantic_blocks(page)
+    block_ids: list[str] = []
     detected_tasks: list[str] = []
-    for bid in block_ids:
+    detected_blocks: list[dict[str, Any]] = []
+    for blk in blocks:
+        raw_bid = str(blk.get("block") or blk.get("type") or "").strip()
+        # Handle ft_chart specific chart types
+        if raw_bid in {"ft_chart", "ui.ft_chart"} and isinstance(blk.get("chart_type"), str):
+            ct = blk["chart_type"].strip().lower()
+            cand = f"chart.{ct}"
+            bid = cand if cand in BLOCK_TO_VRC_META else "ui.ft_chart"
+        else:
+            bid = normalize_vrc_block_id(raw_bid)
+        if not bid:
+            continue
+        block_ids.append(bid)
         if bid in BLOCK_TO_VRC_META:
-            detected_tasks.append(BLOCK_TO_VRC_META[bid]["task"])
+            task = BLOCK_TO_VRC_META[bid]["task"]
+            detected_tasks.append(task)
+            detected_blocks.append({
+                "id": str(blk.get("id") or ""),
+                "block": bid,
+                "visual_task": task,
+                "channel": BLOCK_TO_VRC_META[bid]["channel"],
+            })
+
+    findings: list[dict[str, Any]] = []
     has_causal_visual = any(VISUAL_TASK_ONTOLOGY[t]["causal_allowed"] for t in detected_tasks)
 
     # 1) Causal-overclaim vs non-causal visual / correlation check
@@ -433,9 +539,17 @@ def audit_cross_modal_fidelity(page: dict[str, Any], *, facts: dict[str, Any] | 
                     "message": hv["message"],
                 })
 
+    if findings:
+        vrc_status = "review_recommended"
+    elif not detected_tasks:
+        vrc_status = "not_assessed"
+    else:
+        vrc_status = "consistent"
+
     return {
         "advisory_only": True,
-        "status": "review_recommended" if findings else "consistent",
+        "status": vrc_status,
         "detected_visual_tasks": sorted(set(detected_tasks)),
+        "detected_blocks": detected_blocks,
         "findings": findings,
     }

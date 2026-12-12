@@ -18,7 +18,7 @@ from report_ppt import DEFAULT_TEMPLATE, TemplateInputError, fingerprint, load_t
 def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                        page_ids=None, asset_root=None, geometry_policy="computed", page_observer=None, source_root=None):
     started = perf_counter()
-    from presentation_document import validate_document, evaluate_facts, resolve_text, resolve_value
+    from presentation_document import validate_document, evaluate_facts, resolve_text, resolve_value, resolve_document_fact_bindings
     from presentation_library import resolve_profile_tokens, SYSTEM
     from presentation_layout import lower_layout_page
     from presentation_composition import expand_page
@@ -68,11 +68,15 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
         )
     from presentation_ui_blocks import expand_ui_blocks_in_document
     authored_hash = fingerprint(data)
+    facts = evaluate_facts(data)
+    try:
+        resolved_data, fact_binding_report = resolve_document_fact_bindings(data, facts, enforce_strict=False)
+    except ValueError as exc:
+        raise TemplateInputError(str(exc)) from exc
     assets = asset_root or (source.parent if source else None)
-    data, _ = expand_ui_blocks_in_document(data, tokens=values, asset_root=assets)
+    data, _ = expand_ui_blocks_in_document(resolved_data, tokens=values, asset_root=assets)
     from presentation_registration import validate_registered, stable_registrations
     registrations = validate_registered(data, template_root=root, values=values, geometry_policy=geometry_policy)
-    facts = evaluate_facts(data)
     prepared = perf_counter()
     canvas = (values["canvas"]["width"], values["canvas"]["height"])
     from presentation_visual_assets import VisualAssetSnapshot

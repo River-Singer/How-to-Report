@@ -11,6 +11,9 @@ import re
 
 SCHEMA_VERSION = "0.1"
 FORMAT = re.compile(r",?\.([0-6])[f%]\Z")
+FACT_INTERPOLATION_RE = re.compile(r"\{\{fact:([A-Za-z_][A-Za-z0-9_.:-]*)(?::([^}]+))?\}\}")
+VALID_FACT_EPISTEMIC_STATES = frozenset({"scheduled", "window_closed", "executed", "unverified"})
+VALID_FACT_MODALITIES = frozenset({"mandatory", "in_principle", "conditional"})
 PROTECTED_FIELDS = {"schema_version", "project_id", "revision", "_patch_history"}
 
 
@@ -148,8 +151,28 @@ def _format(value, specification):
     return format(number, specification)
 
 
+def resolve_string_facts(text, facts, *, used_refs=None):
+    """Interpolate `{{fact:id}}` or `{{fact:id:format}}` placeholders inside any string."""
+    if not isinstance(text, str) or "{{fact:" not in text:
+        return text
+
+    def _replace(match):
+        fid = match.group(1)
+        fmt = match.group(2)
+        if fid not in facts:
+            raise ValueError(f"unknown fact reference {fid!r} in template {match.group(0)!r}")
+        if used_refs is not None:
+            used_refs.append(fid)
+        val = _format(facts[fid], fmt) if fmt else facts[fid]
+        return str(val)
+
+    return FACT_INTERPOLATION_RE.sub(_replace, text)
+
+
 def resolve_value(value, facts):
-    """Resolve exact {ref, format?} values while preserving ordinary JSON objects."""
+    """Resolve exact {ref, format?} values and inline `{{fact:id}}` strings while preserving JSON objects."""
+    if isinstance(value, str):
+        return resolve_string_facts(value, facts)
     if isinstance(value, dict):
         if "ref" in value and set(value).issubset({"ref", "format"}):
             identifier = value["ref"]
@@ -160,6 +183,165 @@ def resolve_value(value, facts):
     if isinstance(value, list):
         return [resolve_value(item, facts) for item in value]
     return value
+
+
+def resolve_document_fact_bindings(document, facts, *, enforce_strict=False):
+    """Resolve `{{fact:id}}` & `{"ref": id}` across all page blocks/notes and audit epistemic bindings.
+
+    Returns `(resolved_document, report)` where `resolved_document` has all fact references in
+    page blocks and speaker notes expanded BEFORE UI block lowering so changing a single fact
+    value deterministically updates every dependent slide SVG, PPTX slide XML, and speaker note XML.
+    """
+    raw_facts = document.get("facts") if isinstance(document.get("facts"), dict) else {}
+    fact_meta = {}
+    for fid, fdef in raw_facts.items():
+        if not isinstance(fdef, dict):
+            continue
+        ep = fdef.get("epistemic_state")
+        if ep is not None and ep not in VALID_FACT_EPISTEMIC_STATES:
+            raise ValueError(
+                f"facts.{fid}.epistemic_state must be one of {sorted(VALID_FACT_EPISTEMIC_STATES)}, got {ep!r}"
+            )
+        mod = fdef.get("modality")
+        if mod is not None and mod not in VALID_FACT_MODALITIES:
+            raise ValueError(
+                f"facts.{fid}.modality must be one of {sorted(VALID_FACT_MODALITIES)}, got {mod!r}"
+            )
+        fact_meta[fid] = {
+            "epistemic_state": ep,
+            "modality": mod,
+            "subject": fdef.get("subject"),
+            "source_ref": fdef.get("source_ref"),
+        }
+
+    out = deepcopy(document)
+    brief = out.get("brief") if isinstance(out.get("brief"), dict) else {}
+    ledger_unverified = brief.get("execution_ledger_verified") is False
+    binding_policy = str(brief.get("fact_binding_policy") or "advisory").strip().lower()
+
+    refs_by_fact = {fid: {"count": 0, "pages": set(), "surfaces": set()} for fid in raw_facts}
+    unverified_completion_claims = []
+
+    def _walk_resolve(node, page_id, surface, *, in_blocks=False):
+        if isinstance(node, str):
+            hits = []
+            resolved = resolve_string_facts(node, facts, used_refs=hits)
+            for fid in hits:
+                if fid in refs_by_fact:
+                    refs_by_fact[fid]["count"] += 1
+                    refs_by_fact[fid]["pages"].add(page_id)
+                    refs_by_fact[fid]["surfaces"].add(surface)
+            return resolved
+        if isinstance(node, list):
+            return [_walk_resolve(x, page_id, surface, in_blocks=in_blocks) for x in node]
+        if isinstance(node, dict):
+            if "ref" in node and set(node).issubset({"ref", "format"}):
+                fid = node["ref"]
+                if not isinstance(fid, str) or fid not in facts:
+                    raise ValueError(f"unknown fact reference {fid!r}")
+                if fid in refs_by_fact:
+                    refs_by_fact[fid]["count"] += 1
+                    refs_by_fact[fid]["pages"].add(page_id)
+                    refs_by_fact[fid]["surfaces"].add(surface)
+                # Preserve dict ref for non-block native layout/scene nodes, resolve eagerly inside UI blocks/notes
+                if in_blocks or surface == "notes":
+                    return _format(facts[fid], node.get("format"))
+                return node
+            # Check status_track items marking `status == "done"` against unverified/non-executed facts
+            btype = str(node.get("block") or node.get("type") or "").removeprefix("ui.")
+            if in_blocks and btype == "status_track" and isinstance(node.get("items"), list):
+                for idx, st_item in enumerate(node["items"]):
+                    if not isinstance(st_item, dict):
+                        continue
+                    if str(st_item.get("status") or "").strip().lower() == "done":
+                        linked_fids = []
+                        if isinstance(st_item.get("fact_ref"), str) and st_item["fact_ref"].strip():
+                            linked_fids.append(st_item["fact_ref"].strip())
+                        for fld in ("label", "note"):
+                            if isinstance(st_item.get(fld), str):
+                                linked_fids.extend(m.group(1) for m in FACT_INTERPOLATION_RE.finditer(st_item[fld]))
+                        bad_states = [
+                            f"{fid}({fact_meta[fid]['epistemic_state']})"
+                            for fid in linked_fids
+                            if fid in fact_meta and fact_meta[fid]["epistemic_state"] in {"scheduled", "window_closed", "unverified"}
+                        ]
+                        if bad_states or ledger_unverified:
+                            unverified_completion_claims.append({
+                                "page_id": page_id,
+                                "block_id": str(node.get("id") or "status_track"),
+                                "item_index": idx,
+                                "label": str(st_item.get("label") or ""),
+                                "reason": (
+                                    f"status='done' linked to non-executed fact(s): {bad_states}"
+                                    if bad_states
+                                    else "status='done' used while brief.execution_ledger_verified is false"
+                                ),
+                            })
+            new_dict = {}
+            for k, v in node.items():
+                if k == "fact_ref" and isinstance(v, str) and v.strip():
+                    fid = v.strip()
+                    if fid in refs_by_fact:
+                        refs_by_fact[fid]["count"] += 1
+                        refs_by_fact[fid]["pages"].add(page_id)
+                        refs_by_fact[fid]["surfaces"].add(surface)
+                    new_dict[k] = v
+                else:
+                    new_dict[k] = _walk_resolve(v, page_id, surface, in_blocks=in_blocks)
+            return new_dict
+        return node
+
+    for page in out.get("pages") or []:
+        if not isinstance(page, dict):
+            continue
+        pid = str(page.get("id") or "")
+        if "blocks" in page:
+            page["blocks"] = _walk_resolve(page["blocks"], pid, "blocks", in_blocks=True)
+        if "layout" in page:
+            page["layout"] = _walk_resolve(page["layout"], pid, "layout", in_blocks=False)
+        if "elements" in page:
+            page["elements"] = _walk_resolve(page["elements"], pid, "elements", in_blocks=False)
+        if "template" in page:
+            page["template"] = _walk_resolve(page["template"], pid, "template", in_blocks=False)
+        if "notes" in page:
+            page["notes"] = _walk_resolve(page["notes"], pid, "notes", in_blocks=False)
+
+    per_fact = {}
+    bound_count = 0
+    unbound_facts = []
+    for fid in sorted(raw_facts):
+        info = refs_by_fact[fid]
+        cnt = info["count"]
+        if cnt > 0:
+            bound_count += 1
+        else:
+            unbound_facts.append(fid)
+        per_fact[fid] = {
+            "value": facts.get(fid),
+            "binding_count": cnt,
+            "bound_pages": sorted(info["pages"]),
+            "surfaces": sorted(info["surfaces"]),
+            **fact_meta.get(fid, {}),
+        }
+
+    report = {
+        "schema": "how-to-report.fact-bindings.v1",
+        "policy": binding_policy,
+        "total_facts": len(raw_facts),
+        "bound_facts": bound_count,
+        "unbound_facts": unbound_facts,
+        "unverified_completion_claims": unverified_completion_claims,
+        "facts": per_fact,
+    }
+    if unverified_completion_claims and (enforce_strict or binding_policy == "strict"):
+        raise ValueError(
+            f"unverified completion claim(s) blocked (status='done' without executed evidence): {unverified_completion_claims[:3]}"
+        )
+    if unbound_facts and binding_policy == "strict":
+        raise ValueError(
+            f"fact_binding_policy='strict' requires all declared facts to be bound via {{{{fact:<id>}}}} or ref; unbound={unbound_facts}"
+        )
+    return out, report
 
 
 def resolve_text(value, facts):

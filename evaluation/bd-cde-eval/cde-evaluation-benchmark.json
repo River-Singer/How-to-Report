@@ -8,6 +8,7 @@
   "cases": [
     {
       "case_id": "CDE-01",
+      "topology_family": "star_noise",
       "split": "train_dev",
       "domain": "IndirectProcurement",
       "organization_scope": "Org_A",
@@ -26,6 +27,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-01 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-01 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -91,6 +108,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -139,6 +157,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -346,6 +380,7 @@
     },
     {
       "case_id": "CDE-02",
+      "topology_family": "two_hop_diamond",
       "split": "train_dev",
       "domain": "IndirectProcurement",
       "organization_scope": "Org_B",
@@ -364,6 +399,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-02 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-02 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -429,6 +480,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -470,6 +522,14 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "mid_need",
+          "type": "Need",
+          "label": "DirectProc Operational Bottleneck Need",
+          "epistemic": "T",
+          "activation": 0.45,
+          "token_cost": 90
         }
       ],
       "edges": [
@@ -477,6 +537,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -565,6 +641,30 @@
           "source": "p_pain",
           "target": "noise_4",
           "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "mid_need",
+          "relation": "conflicts_with",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "mid_need",
+          "target": "m_flip",
+          "relation": "measured_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "st_key",
+          "target": "con_gov",
+          "relation": "constrained_by",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
           "epistemic": "T"
@@ -681,6 +781,7 @@
     },
     {
       "case_id": "CDE-03",
+      "topology_family": "deep_chain_bridge",
       "split": "train_dev",
       "domain": "SupplyChainLogistics",
       "organization_scope": "Org_C",
@@ -699,6 +800,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-03 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-03 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -764,6 +881,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -805,6 +923,22 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "cap_bridge",
+          "type": "ProductCapability",
+          "label": "SupplyChainLogistics Workflow Automation Capability",
+          "epistemic": "N",
+          "activation": 0.42,
+          "token_cost": 90
+        },
+        {
+          "id": "noise_5",
+          "type": "Scenario",
+          "label": "Generic Industry Trend 5",
+          "epistemic": "T",
+          "activation": 0.3,
+          "token_cost": 110
         }
       ],
       "edges": [
@@ -812,6 +946,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -899,6 +1049,30 @@
         {
           "source": "p_pain",
           "target": "noise_4",
+          "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "sol_cand",
+          "target": "cap_bridge",
+          "relation": "depends_on_capability",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "cap_bridge",
+          "target": "con_gov",
+          "relation": "constrained_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "noise_5",
           "relation": "related_to",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
@@ -1019,6 +1193,7 @@
     },
     {
       "case_id": "CDE-04",
+      "topology_family": "multi_constraint_fanout",
       "split": "train_dev",
       "domain": "SupplyChainLogistics",
       "organization_scope": "Org_D",
@@ -1037,6 +1212,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-04 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-04 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -1102,6 +1293,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -1143,6 +1335,22 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "con_sec",
+          "type": "Constraint",
+          "label": "Org_D Data Residency Mandate",
+          "epistemic": "T",
+          "activation": 0.34,
+          "token_cost": 95
+        },
+        {
+          "id": "alt_ops",
+          "type": "Opportunity",
+          "label": "Cross-Team SLA Escalation Rule",
+          "epistemic": "N",
+          "activation": 0.38,
+          "token_cost": 90
         }
       ],
       "edges": [
@@ -1150,6 +1358,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -1238,6 +1462,30 @@
           "source": "p_pain",
           "target": "noise_4",
           "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "con_sec",
+          "relation": "constrained_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "alt_proc",
+          "target": "alt_ops",
+          "relation": "alternative_to",
+          "edge_layer": "ontology",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "g_main",
+          "target": "m_flip",
+          "relation": "measured_by",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
           "epistemic": "T"
@@ -1357,6 +1605,7 @@
     },
     {
       "case_id": "CDE-05",
+      "topology_family": "star_noise",
       "split": "train_dev",
       "domain": "AfterSalesService",
       "organization_scope": "Org_E",
@@ -1375,6 +1624,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-05 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-05 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -1440,6 +1705,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -1488,6 +1754,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -1662,6 +1944,12 @@
             "type": "Metric",
             "label": "Unrelated Baseline",
             "epistemic": "T"
+          },
+          {
+            "id": "conc_cycle",
+            "type": "Opportunity",
+            "label": "Cyclic Support Add-on",
+            "epistemic": "T"
           }
         ],
         "justifications": {
@@ -1669,12 +1957,20 @@
             [
               "h1",
               "h2"
+            ],
+            [
+              "conc_cycle"
             ]
           ],
           "conc_secondary": [
             [
               "h1",
               "h2"
+            ]
+          ],
+          "conc_cycle": [
+            [
+              "conc_primary"
             ]
           ]
         }
@@ -1692,6 +1988,7 @@
     },
     {
       "case_id": "CDE-06",
+      "topology_family": "two_hop_diamond",
       "split": "train_dev",
       "domain": "AfterSalesService",
       "organization_scope": "Org_F",
@@ -1710,6 +2007,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-06 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-06 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -1775,6 +2088,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -1816,6 +2130,14 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "mid_need",
+          "type": "Need",
+          "label": "WarrantyOps Operational Bottleneck Need",
+          "epistemic": "T",
+          "activation": 0.45,
+          "token_cost": 90
         }
       ],
       "edges": [
@@ -1823,6 +2145,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -1911,6 +2249,30 @@
           "source": "p_pain",
           "target": "noise_4",
           "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "mid_need",
+          "relation": "conflicts_with",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "mid_need",
+          "target": "m_flip",
+          "relation": "measured_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "st_key",
+          "target": "con_gov",
+          "relation": "constrained_by",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
           "epistemic": "T"
@@ -2030,6 +2392,7 @@
     },
     {
       "case_id": "CDE-07",
+      "topology_family": "deep_chain_bridge",
       "split": "train_dev",
       "domain": "FinanceCompliance",
       "organization_scope": "Org_G",
@@ -2048,6 +2411,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-07 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-07 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -2113,6 +2492,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -2154,6 +2534,22 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "cap_bridge",
+          "type": "ProductCapability",
+          "label": "FinanceCompliance Workflow Automation Capability",
+          "epistemic": "N",
+          "activation": 0.42,
+          "token_cost": 90
+        },
+        {
+          "id": "noise_5",
+          "type": "Scenario",
+          "label": "Generic Industry Trend 5",
+          "epistemic": "T",
+          "activation": 0.3,
+          "token_cost": 110
         }
       ],
       "edges": [
@@ -2161,6 +2557,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -2248,6 +2660,30 @@
         {
           "source": "p_pain",
           "target": "noise_4",
+          "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "sol_cand",
+          "target": "cap_bridge",
+          "relation": "depends_on_capability",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "cap_bridge",
+          "target": "con_gov",
+          "relation": "constrained_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "noise_5",
           "relation": "related_to",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
@@ -2368,6 +2804,7 @@
     },
     {
       "case_id": "CDE-08",
+      "topology_family": "multi_constraint_fanout",
       "split": "train_dev",
       "domain": "FinanceCompliance",
       "organization_scope": "Org_H",
@@ -2386,6 +2823,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-08 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-08 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -2451,6 +2904,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -2492,6 +2946,22 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "con_sec",
+          "type": "Constraint",
+          "label": "Org_H Data Residency Mandate",
+          "epistemic": "T",
+          "activation": 0.34,
+          "token_cost": 95
+        },
+        {
+          "id": "alt_ops",
+          "type": "Opportunity",
+          "label": "Cross-Team SLA Escalation Rule",
+          "epistemic": "N",
+          "activation": 0.38,
+          "token_cost": 90
         }
       ],
       "edges": [
@@ -2499,6 +2969,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -2587,6 +3073,30 @@
           "source": "p_pain",
           "target": "noise_4",
           "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "con_sec",
+          "relation": "constrained_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "alt_proc",
+          "target": "alt_ops",
+          "relation": "alternative_to",
+          "edge_layer": "ontology",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "g_main",
+          "target": "m_flip",
+          "relation": "measured_by",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
           "epistemic": "T"
@@ -2703,6 +3213,7 @@
     },
     {
       "case_id": "CDE-09",
+      "topology_family": "star_noise",
       "split": "train_dev",
       "domain": "B2BSaaSCommercial",
       "organization_scope": "Org_I",
@@ -2721,6 +3232,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-09 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-09 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -2786,6 +3313,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -2834,6 +3362,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -3041,6 +3585,7 @@
     },
     {
       "case_id": "CDE-10",
+      "topology_family": "two_hop_diamond",
       "split": "train_dev",
       "domain": "B2BSaaSCommercial",
       "organization_scope": "Org_J",
@@ -3059,6 +3604,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-10 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-10 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -3124,6 +3685,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -3165,6 +3727,14 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "mid_need",
+          "type": "Need",
+          "label": "EnterpriseSaaS Operational Bottleneck Need",
+          "epistemic": "T",
+          "activation": 0.45,
+          "token_cost": 90
         }
       ],
       "edges": [
@@ -3172,6 +3742,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -3260,6 +3846,30 @@
           "source": "p_pain",
           "target": "noise_4",
           "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "mid_need",
+          "relation": "conflicts_with",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "mid_need",
+          "target": "m_flip",
+          "relation": "measured_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "st_key",
+          "target": "con_gov",
+          "relation": "constrained_by",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
           "epistemic": "T"
@@ -3379,6 +3989,7 @@
     },
     {
       "case_id": "CDE-11",
+      "topology_family": "deep_chain_bridge",
       "split": "train_dev",
       "domain": "ManufacturingQuality",
       "organization_scope": "Org_K",
@@ -3397,6 +4008,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-11 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-11 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -3462,6 +4089,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -3503,6 +4131,22 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "cap_bridge",
+          "type": "ProductCapability",
+          "label": "ManufacturingQuality Workflow Automation Capability",
+          "epistemic": "N",
+          "activation": 0.42,
+          "token_cost": 90
+        },
+        {
+          "id": "noise_5",
+          "type": "Scenario",
+          "label": "Generic Industry Trend 5",
+          "epistemic": "T",
+          "activation": 0.3,
+          "token_cost": 110
         }
       ],
       "edges": [
@@ -3510,6 +4154,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -3597,6 +4257,30 @@
         {
           "source": "p_pain",
           "target": "noise_4",
+          "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "sol_cand",
+          "target": "cap_bridge",
+          "relation": "depends_on_capability",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "cap_bridge",
+          "target": "con_gov",
+          "relation": "constrained_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "noise_5",
           "relation": "related_to",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
@@ -3684,6 +4368,12 @@
             "type": "Metric",
             "label": "Unrelated Baseline",
             "epistemic": "T"
+          },
+          {
+            "id": "conc_cycle",
+            "type": "Opportunity",
+            "label": "Cyclic Support Add-on",
+            "epistemic": "T"
           }
         ],
         "justifications": {
@@ -3691,12 +4381,20 @@
             [
               "h1",
               "h2"
+            ],
+            [
+              "conc_cycle"
             ]
           ],
           "conc_secondary": [
             [
               "h1",
               "h2"
+            ]
+          ],
+          "conc_cycle": [
+            [
+              "conc_primary"
             ]
           ]
         }
@@ -3714,6 +4412,7 @@
     },
     {
       "case_id": "CDE-12",
+      "topology_family": "multi_constraint_fanout",
       "split": "train_dev",
       "domain": "ManufacturingQuality",
       "organization_scope": "Org_L",
@@ -3732,6 +4431,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-12 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-12 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -3797,6 +4512,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -3838,6 +4554,22 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "con_sec",
+          "type": "Constraint",
+          "label": "Org_L Data Residency Mandate",
+          "epistemic": "T",
+          "activation": 0.34,
+          "token_cost": 95
+        },
+        {
+          "id": "alt_ops",
+          "type": "Opportunity",
+          "label": "Cross-Team SLA Escalation Rule",
+          "epistemic": "N",
+          "activation": 0.38,
+          "token_cost": 90
         }
       ],
       "edges": [
@@ -3845,6 +4577,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -3933,6 +4681,30 @@
           "source": "p_pain",
           "target": "noise_4",
           "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "con_sec",
+          "relation": "constrained_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "alt_proc",
+          "target": "alt_ops",
+          "relation": "alternative_to",
+          "edge_layer": "ontology",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "g_main",
+          "target": "m_flip",
+          "relation": "measured_by",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
           "epistemic": "T"
@@ -4052,6 +4824,7 @@
     },
     {
       "case_id": "CDE-13",
+      "topology_family": "star_noise",
       "split": "heldout_test",
       "domain": "IndirectProcurement",
       "organization_scope": "Org_M",
@@ -4070,6 +4843,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-13 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-13 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -4135,6 +4924,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -4183,6 +4973,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -4390,6 +5196,7 @@
     },
     {
       "case_id": "CDE-14",
+      "topology_family": "two_hop_diamond",
       "split": "heldout_test",
       "domain": "IndirectProcurement",
       "organization_scope": "Org_N",
@@ -4408,6 +5215,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-14 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-14 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -4473,6 +5296,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -4514,6 +5338,14 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "mid_need",
+          "type": "Need",
+          "label": "ITProc Operational Bottleneck Need",
+          "epistemic": "T",
+          "activation": 0.45,
+          "token_cost": 90
         }
       ],
       "edges": [
@@ -4521,6 +5353,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -4609,6 +5457,30 @@
           "source": "p_pain",
           "target": "noise_4",
           "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "mid_need",
+          "relation": "conflicts_with",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "mid_need",
+          "target": "m_flip",
+          "relation": "measured_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "st_key",
+          "target": "con_gov",
+          "relation": "constrained_by",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
           "epistemic": "T"
@@ -4725,6 +5597,7 @@
     },
     {
       "case_id": "CDE-15",
+      "topology_family": "deep_chain_bridge",
       "split": "heldout_test",
       "domain": "SupplyChainLogistics",
       "organization_scope": "Org_O",
@@ -4743,6 +5616,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-15 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-15 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -4808,6 +5697,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -4849,6 +5739,22 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "cap_bridge",
+          "type": "ProductCapability",
+          "label": "SupplyChainLogistics Workflow Automation Capability",
+          "epistemic": "N",
+          "activation": 0.42,
+          "token_cost": 90
+        },
+        {
+          "id": "noise_5",
+          "type": "Scenario",
+          "label": "Generic Industry Trend 5",
+          "epistemic": "T",
+          "activation": 0.3,
+          "token_cost": 110
         }
       ],
       "edges": [
@@ -4856,6 +5762,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -4943,6 +5865,30 @@
         {
           "source": "p_pain",
           "target": "noise_4",
+          "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "sol_cand",
+          "target": "cap_bridge",
+          "relation": "depends_on_capability",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "cap_bridge",
+          "target": "con_gov",
+          "relation": "constrained_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "noise_5",
           "relation": "related_to",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
@@ -5063,6 +6009,7 @@
     },
     {
       "case_id": "CDE-16",
+      "topology_family": "multi_constraint_fanout",
       "split": "heldout_test",
       "domain": "SupplyChainLogistics",
       "organization_scope": "Org_P",
@@ -5081,6 +6028,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-16 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-16 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -5146,6 +6109,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -5187,6 +6151,22 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "con_sec",
+          "type": "Constraint",
+          "label": "Org_P Data Residency Mandate",
+          "epistemic": "T",
+          "activation": 0.34,
+          "token_cost": 95
+        },
+        {
+          "id": "alt_ops",
+          "type": "Opportunity",
+          "label": "Cross-Team SLA Escalation Rule",
+          "epistemic": "N",
+          "activation": 0.38,
+          "token_cost": 90
         }
       ],
       "edges": [
@@ -5194,6 +6174,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -5282,6 +6278,30 @@
           "source": "p_pain",
           "target": "noise_4",
           "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "con_sec",
+          "relation": "constrained_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "alt_proc",
+          "target": "alt_ops",
+          "relation": "alternative_to",
+          "edge_layer": "ontology",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "g_main",
+          "target": "m_flip",
+          "relation": "measured_by",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
           "epistemic": "T"
@@ -5398,6 +6418,7 @@
     },
     {
       "case_id": "CDE-17",
+      "topology_family": "star_noise",
       "split": "heldout_test",
       "domain": "AfterSalesService",
       "organization_scope": "Org_Q",
@@ -5416,6 +6437,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-17 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-17 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -5481,6 +6518,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -5529,6 +6567,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -5736,6 +6790,7 @@
     },
     {
       "case_id": "CDE-18",
+      "topology_family": "two_hop_diamond",
       "split": "heldout_test",
       "domain": "AfterSalesService",
       "organization_scope": "Org_R",
@@ -5754,6 +6809,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-18 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-18 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -5819,6 +6890,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -5860,6 +6932,14 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "mid_need",
+          "type": "Need",
+          "label": "CallCenter Operational Bottleneck Need",
+          "epistemic": "T",
+          "activation": 0.45,
+          "token_cost": 90
         }
       ],
       "edges": [
@@ -5867,6 +6947,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -5955,6 +7051,30 @@
           "source": "p_pain",
           "target": "noise_4",
           "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "mid_need",
+          "relation": "conflicts_with",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "mid_need",
+          "target": "m_flip",
+          "relation": "measured_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "st_key",
+          "target": "con_gov",
+          "relation": "constrained_by",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
           "epistemic": "T"
@@ -6074,6 +7194,7 @@
     },
     {
       "case_id": "CDE-19",
+      "topology_family": "deep_chain_bridge",
       "split": "heldout_test",
       "domain": "FinanceCompliance",
       "organization_scope": "Org_S",
@@ -6092,6 +7213,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-19 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-19 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -6157,6 +7294,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -6198,6 +7336,22 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "cap_bridge",
+          "type": "ProductCapability",
+          "label": "FinanceCompliance Workflow Automation Capability",
+          "epistemic": "N",
+          "activation": 0.42,
+          "token_cost": 90
+        },
+        {
+          "id": "noise_5",
+          "type": "Scenario",
+          "label": "Generic Industry Trend 5",
+          "epistemic": "T",
+          "activation": 0.3,
+          "token_cost": 110
         }
       ],
       "edges": [
@@ -6205,6 +7359,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -6292,6 +7462,30 @@
         {
           "source": "p_pain",
           "target": "noise_4",
+          "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "sol_cand",
+          "target": "cap_bridge",
+          "relation": "depends_on_capability",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "cap_bridge",
+          "target": "con_gov",
+          "relation": "constrained_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "noise_5",
           "relation": "related_to",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
@@ -6379,6 +7573,12 @@
             "type": "Metric",
             "label": "Unrelated Baseline",
             "epistemic": "T"
+          },
+          {
+            "id": "conc_cycle",
+            "type": "Opportunity",
+            "label": "Cyclic Support Add-on",
+            "epistemic": "T"
           }
         ],
         "justifications": {
@@ -6386,12 +7586,20 @@
             [
               "h1",
               "h2"
+            ],
+            [
+              "conc_cycle"
             ]
           ],
           "conc_secondary": [
             [
               "h1",
               "h2"
+            ]
+          ],
+          "conc_cycle": [
+            [
+              "conc_primary"
             ]
           ]
         }
@@ -6409,6 +7617,7 @@
     },
     {
       "case_id": "CDE-20",
+      "topology_family": "multi_constraint_fanout",
       "split": "heldout_test",
       "domain": "FinanceCompliance",
       "organization_scope": "Org_T",
@@ -6427,6 +7636,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-20 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-20 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -6492,6 +7717,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -6533,6 +7759,22 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "con_sec",
+          "type": "Constraint",
+          "label": "Org_T Data Residency Mandate",
+          "epistemic": "T",
+          "activation": 0.34,
+          "token_cost": 95
+        },
+        {
+          "id": "alt_ops",
+          "type": "Opportunity",
+          "label": "Cross-Team SLA Escalation Rule",
+          "epistemic": "N",
+          "activation": 0.38,
+          "token_cost": 90
         }
       ],
       "edges": [
@@ -6540,6 +7782,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -6628,6 +7886,30 @@
           "source": "p_pain",
           "target": "noise_4",
           "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "con_sec",
+          "relation": "constrained_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "alt_proc",
+          "target": "alt_ops",
+          "relation": "alternative_to",
+          "edge_layer": "ontology",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "g_main",
+          "target": "m_flip",
+          "relation": "measured_by",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
           "epistemic": "T"
@@ -6747,6 +8029,7 @@
     },
     {
       "case_id": "CDE-21",
+      "topology_family": "star_noise",
       "split": "heldout_test",
       "domain": "B2BSaaSCommercial",
       "organization_scope": "Org_U",
@@ -6765,6 +8048,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-21 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-21 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -6830,6 +8129,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -6878,6 +8178,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -7085,6 +8401,7 @@
     },
     {
       "case_id": "CDE-22",
+      "topology_family": "two_hop_diamond",
       "split": "heldout_test",
       "domain": "B2BSaaSCommercial",
       "organization_scope": "Org_V",
@@ -7103,6 +8420,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-22 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-22 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -7168,6 +8501,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -7209,6 +8543,14 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "mid_need",
+          "type": "Need",
+          "label": "WorkflowSaaS Operational Bottleneck Need",
+          "epistemic": "T",
+          "activation": 0.45,
+          "token_cost": 90
         }
       ],
       "edges": [
@@ -7216,6 +8558,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -7304,6 +8662,30 @@
           "source": "p_pain",
           "target": "noise_4",
           "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "mid_need",
+          "relation": "conflicts_with",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "mid_need",
+          "target": "m_flip",
+          "relation": "measured_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "st_key",
+          "target": "con_gov",
+          "relation": "constrained_by",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
           "epistemic": "T"
@@ -7420,6 +8802,7 @@
     },
     {
       "case_id": "CDE-23",
+      "topology_family": "deep_chain_bridge",
       "split": "heldout_test",
       "domain": "ManufacturingQuality",
       "organization_scope": "Org_W",
@@ -7438,6 +8821,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-23 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-23 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -7503,6 +8902,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -7544,6 +8944,22 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "cap_bridge",
+          "type": "ProductCapability",
+          "label": "ManufacturingQuality Workflow Automation Capability",
+          "epistemic": "N",
+          "activation": 0.42,
+          "token_cost": 90
+        },
+        {
+          "id": "noise_5",
+          "type": "Scenario",
+          "label": "Generic Industry Trend 5",
+          "epistemic": "T",
+          "activation": 0.3,
+          "token_cost": 110
         }
       ],
       "edges": [
@@ -7551,6 +8967,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -7638,6 +9070,30 @@
         {
           "source": "p_pain",
           "target": "noise_4",
+          "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "sol_cand",
+          "target": "cap_bridge",
+          "relation": "depends_on_capability",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "cap_bridge",
+          "target": "con_gov",
+          "relation": "constrained_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "noise_5",
           "relation": "related_to",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
@@ -7758,6 +9214,7 @@
     },
     {
       "case_id": "CDE-24",
+      "topology_family": "multi_constraint_fanout",
       "split": "heldout_test",
       "domain": "ManufacturingQuality",
       "organization_scope": "Org_X",
@@ -7776,6 +9233,22 @@
           "epistemic": "N",
           "activation": 1.0,
           "token_cost": 100
+        },
+        {
+          "id": "sol_sub1",
+          "type": "ProductFeature",
+          "label": "CDE-24 Solution Add-on A",
+          "epistemic": "N",
+          "activation": 0.78,
+          "token_cost": 95
+        },
+        {
+          "id": "sol_sub2",
+          "type": "ProductFeature",
+          "label": "CDE-24 Solution Add-on B",
+          "epistemic": "N",
+          "activation": 0.74,
+          "token_cost": 95
         },
         {
           "id": "g_main",
@@ -7841,6 +9314,7 @@
           "label": "Retired Legacy Process (Inapplicable)",
           "epistemic": "F",
           "activation": 0.2,
+          "context_state": "confirmed_inapplicable",
           "token_cost": 80
         },
         {
@@ -7882,6 +9356,22 @@
           "epistemic": "T",
           "activation": 0.3,
           "token_cost": 110
+        },
+        {
+          "id": "con_sec",
+          "type": "Constraint",
+          "label": "Org_X Data Residency Mandate",
+          "epistemic": "T",
+          "activation": 0.34,
+          "token_cost": 95
+        },
+        {
+          "id": "alt_ops",
+          "type": "Opportunity",
+          "label": "Cross-Team SLA Escalation Rule",
+          "epistemic": "N",
+          "activation": 0.38,
+          "token_cost": 90
         }
       ],
       "edges": [
@@ -7889,6 +9379,22 @@
           "source": "sol_cand",
           "target": "p_pain",
           "relation": "addresses_problem",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub1",
+          "relation": "related_to",
+          "edge_layer": "hypothesis",
+          "context_state": "confirmed_applicable",
+          "epistemic": "N"
+        },
+        {
+          "source": "sol_cand",
+          "target": "sol_sub2",
+          "relation": "related_to",
           "edge_layer": "hypothesis",
           "context_state": "confirmed_applicable",
           "epistemic": "N"
@@ -7977,6 +9483,30 @@
           "source": "p_pain",
           "target": "noise_4",
           "relation": "related_to",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "p_pain",
+          "target": "con_sec",
+          "relation": "constrained_by",
+          "edge_layer": "case",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "alt_proc",
+          "target": "alt_ops",
+          "relation": "alternative_to",
+          "edge_layer": "ontology",
+          "context_state": "confirmed_applicable",
+          "epistemic": "T"
+        },
+        {
+          "source": "g_main",
+          "target": "m_flip",
+          "relation": "measured_by",
           "edge_layer": "case",
           "context_state": "confirmed_applicable",
           "epistemic": "T"

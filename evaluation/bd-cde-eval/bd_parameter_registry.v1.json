@@ -26,7 +26,10 @@
           0.7188
         ]
       },
-      "validation_dataset": "Official MASSIVE test (n=400, overlap=0) & group-disjoint Reqs-14k test (n=250, overlap=0)",
+      "validation_dataset": "Official MASSIVE test (n=400, overlap=0) & group-disjoint Reqs-14k held-out test (n=320, overlap=0; 2_MSHD-IAU -> 1_PROMISE_exp)",
+      "value_origin": "empirical_estimate",
+      "ci_target_metric": "massive_zh_top1_acc & reqs14k_heldout_acc",
+      "sample_accounting": {"reqs14k_heldout_n": 320, "massive_test_n": 400},
       "domain_scope": "Bilingual EN/ZH semantic intent & software/product requirement ontology",
       "organization_scope": "global_method_only",
       "status": "Calibrated"
@@ -47,7 +50,10 @@
         0.7,
         0.92
       ],
-      "validation_dataset": "KQA Pro held-out 30% seed-disjoint split + CDE-07 A4-1 ablation",
+      "validation_dataset": "KQA Pro held-out 30% seed-disjoint split (3,653 triples, 114 fit / 50 held-out queries; oracle-path weighting sanity) + CDE-07 A4-1 ablation",
+      "value_origin": "mixed_empirical_lift_and_fixed_heuristic_weights",
+      "ci_target_metric": "KQA_Pro_heldout_Recall@5 (NOT confidence interval of heuristic edge weights)",
+      "sample_accounting": {"kqapro_triples": 3653, "fit_queries": 114, "heldout_queries": 50},
       "domain_scope": "Algorithmic graph diffusion prior (recalibrate business edges on PM Gold)",
       "organization_scope": "global_algorithmic_prior",
       "status": "Estimated"
@@ -62,7 +68,9 @@
         0.7,
         0.92
       ],
-      "validation_dataset": "KQA Pro held-out 30% multi-hop queries",
+      "validation_dataset": "KQA Pro held-out 30% multi-hop queries (n=50 held-out, n=114 fit; 3,653 triples)",
+      "value_origin": "grid_selected",
+      "ci_target_metric": "KQA_Pro_heldout_Recall@5_at_alpha_0.15 (NOT CI of alpha parameter itself)",
       "domain_scope": "Multi-hop cognitive graph diffusion",
       "organization_scope": "global_algorithmic_prior",
       "status": "Calibrated"
@@ -92,7 +100,9 @@
         2,
         4
       ],
-      "validation_dataset": "CDE-07 held-out test",
+      "validation_dataset": "CDE-07 multi-topology held-out 12-org test split",
+      "value_origin": "fixed_heuristic",
+      "ci_target_metric": "design_search_range_not_statistical_ci",
       "domain_scope": "Structured PM cognitive graphs",
       "organization_scope": "global_algorithmic_prior",
       "status": "Estimated"
@@ -107,7 +117,9 @@
         0.75,
         0.9
       ],
-      "validation_dataset": "CDE-07 held-out test",
+      "validation_dataset": "CDE-07 multi-topology held-out test",
+      "value_origin": "fixed_heuristic",
+      "ci_target_metric": "design_search_range_not_statistical_ci",
       "domain_scope": "2-3 hop PM reasoning paths",
       "organization_scope": "global_algorithmic_prior",
       "status": "Estimated"

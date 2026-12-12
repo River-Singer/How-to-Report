@@ -124,10 +124,19 @@ def _copy_entry(review_pages, pid):
     }
     if page.get("max_bottom_y_px") is not None:
         entry["max_bottom_y_px"] = page["max_bottom_y_px"]
+    for extra_k in (
+        "author_estimated_chars",
+        "rendered_pptx_chars",
+        "rendered_vs_author_char_delta",
+        "small_font_chars_le_10_5pt",
+        "ellipsis_count",
+    ):
+        if page.get(extra_k) is not None:
+            entry[extra_k] = page[extra_k]
     return entry
 
 
-def _auto_compute_copy_review(author: dict, author_dir: Path, diag_pages: list[dict]) -> dict | None:
+def _auto_compute_copy_review(author: dict, author_dir: Path, diag_pages: list[dict], *, pptx_path=None) -> dict | None:
     """Compute copy_budget automatically when build_audit_checklist is invoked standalone."""
     if not isinstance(author, dict) or not isinstance(author.get("pages"), list):
         return None
@@ -138,7 +147,7 @@ def _auto_compute_copy_review(author: dict, author_dir: Path, diag_pages: list[d
             sys.path.insert(0, str(cand))
     try:
         from presentation_copy_budget import copy_budget
-        return copy_budget(author, author_dir, layout_pages=diag_pages)
+        return copy_budget(author, author_dir, layout_pages=diag_pages, pptx_path=pptx_path)
     except Exception:
         return None
 
@@ -351,18 +360,28 @@ def _compute_fact_disposition_checks(author: dict) -> dict:
     """Deterministic multi-scene fact_disposition ledger & disclosure/co-visible gate checks.
 
     Strictly emits zero FORBIDDEN_CHECKLIST_KEYS so author-side audit-checklist.json remains non-verdict.
+    Never silently swallows validation/type errors into `configured=False, blocking_violation_count=0`.
     """
     here = Path(__file__).resolve().parent
     if str(here) not in sys.path:
         sys.path.insert(0, str(here))
     try:
         import fact_disposition as fd
+    except ImportError as exc:
+        return {
+            "configured": False,
+            "check_state": "unconfigured",
+            "blocking_violation_count": 0,
+            "import_note": str(exc),
+        }
+    try:
         return fd.audit_deck_fact_disposition(author)
     except Exception as exc:
         return {
-            "configured": False,
-            "blocking_violation_count": 0,
-            "import_note": str(exc),
+            "configured": True,
+            "check_state": "config_error",
+            "config_errors": [f"fact_disposition evaluation failed: {type(exc).__name__}: {exc}"],
+            "blocking_violation_count": 1,
         }
 
 
@@ -438,7 +457,17 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
     author_pages = {p.get("id"): p for p in author.get("pages", []) if isinstance(p, dict)}
 
     if copy_review is None and author:
-        copy_review = _auto_compute_copy_review(author, author_path.parent, diag.get("pages", []))
+        copy_review = _auto_compute_copy_review(author, author_path.parent, diag.get("pages", []), pptx_path=pptx_path)
+    elif isinstance(copy_review, dict) and pptx_path and Path(pptx_path).is_file() and not copy_review.get("rendered_pptx_counted"):
+        try:
+            here = Path(__file__).resolve().parent
+            for cand in (here, here.parents[1] / "how-to-report" / "scripts"):
+                if (cand / "presentation_copy_budget.py").is_file() and str(cand) not in sys.path:
+                    sys.path.insert(0, str(cand))
+            from presentation_copy_budget import reconcile_copy_budget_with_pptx
+            copy_review = reconcile_copy_budget_with_pptx(dict(copy_review), pptx_path)
+        except Exception:
+            pass
 
     prev_root = Path(preview_dir).resolve() if preview_dir else (root / "validation" / "previews")
     if not prev_root.is_dir():
@@ -455,20 +484,35 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         png_candidates = [prev_root / f"{stem}.png", prev_root / f"slide-{idx:02d}.png"]
         png_ref = next((str(c) for c in png_candidates if c.is_file()), None)
 
+        raw_intent = str(a_page.get("intent") or "").strip().lower()
+        raw_role = str(a_page.get("page_role") or "").strip().lower()
+        is_structural_chrome = (
+            raw_role in {"cover", "divider", "ending", "closing"}
+            or raw_intent in {"cover", "section", "chapter", "ending", "closing", "divider"}
+        )
+        ui_blocks_set = set(p_rec.get("ui_blocks", {}))
+        a8_block_hits = ui_blocks_set & VISUAL_TRANSLATION_BLOCKS
+        if is_structural_chrome:
+            a8_block_hits = a8_block_hits - {"ui.template_design"}
         has_charts = bool(p_rec.get("chart_assets") or p_rec.get("native_charts"))
         has_canvas_svg = bool(d_rec.get("canvas_svgs"))
         has_vis_comp = bool(set(p_rec.get("components", {})) & VISUAL_TRANSLATION_COMPONENTS)
-        has_vis_block = bool(set(p_rec.get("ui_blocks", {})) & VISUAL_TRANSLATION_BLOCKS)
-        has_translation = has_charts or has_canvas_svg or has_vis_comp or has_vis_block
+        has_vis_block = bool(a8_block_hits)
+        has_verbatim_claim = bool(a_page.get("verbatim_artifact"))
+        has_translation = has_charts or has_canvas_svg or has_vis_comp or has_vis_block or has_verbatim_claim
         if has_translation:
             a8_pages.append(pid)
 
         raw_sec = str(a_page.get("section") or "").strip().lower()
         page_section = "backup" if (
             raw_sec in {"backup", "appendix"}
-            or str(a_page.get("page_role") or "").strip().lower() in {"backup", "divider"}
-            or str(a_page.get("intent") or "").strip().lower() == "appendix"
+            or raw_role in {"backup", "divider"}
+            or raw_intent == "appendix"
         ) else "main"
+        attn = d_rec.get("attention_contract") if isinstance(d_rec.get("attention_contract"), dict) else {}
+        vrc_info = attn.get("cross_modal_fidelity") if isinstance(attn.get("cross_modal_fidelity"), dict) else {}
+        seg_info = attn.get("cognitive_segmentation") if isinstance(attn.get("cognitive_segmentation"), dict) else {}
+        seg_metrics = seg_info.get("metrics") if isinstance(seg_info.get("metrics"), dict) else {}
         page_entry = {
             "page_index": idx,
             "page_id": pid,
@@ -480,6 +524,10 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
             "chart_assets": sorted(p_rec.get("chart_assets", {}).keys()),
             "canvas_svg_count": len(d_rec.get("canvas_svgs", [])),
             "requires_a8_translation_check": has_translation,
+            "detected_visual_tasks": list(vrc_info.get("detected_visual_tasks") or []),
+            "vrc_check_state": str(vrc_info.get("status") or "not_assessed"),
+            "detected_entities": int(seg_metrics.get("entity_count") or 0),
+            "detected_edges": int(seg_metrics.get("edge_count") or 0),
         }
         copy_entry = _copy_entry(review_pages, pid)
         if copy_entry:
@@ -537,10 +585,16 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         "writing_argument_fact_checks": _compute_writing_argument_fact_checks(author),
         "evidence_fidelity_eval_priors": _compute_evidence_fidelity_priors_advisory(),
         "fact_disposition_checks": _compute_fact_disposition_checks(author),
+        "fact_bindings_summary": receipt.get("fact_bindings") if isinstance(receipt.get("fact_bindings"), dict) else None,
         "author_policy": "generator emits scope and bindings only; independent clean-context auditor writes audit-results.json after blind first-read and PNG visual review",
     }
     if copy_review:
         checklist["copy_over_limit_pages"] = list(copy_review.get("over_limit_pages", []))
+        checklist["exceeds_user_200_pages"] = list(copy_review.get("exceeds_user_200_pages", []))
+        if copy_review.get("rendered_pptx_counted"):
+            checklist["rendered_over_200_pages"] = list(copy_review.get("rendered_over_200_pages", []))
+            checklist["rendered_over_260_pages"] = list(copy_review.get("rendered_over_260_pages", []))
+            checklist["ellipsis_truncation_pages"] = list(copy_review.get("ellipsis_truncation_pages", []))
         checklist["voice_flagged_pages"] = list(copy_review.get("voice_flagged_pages", []))
         checklist["focus_flagged_pages"] = list(copy_review.get("focus_flagged_pages", []))
         checklist["visual_flagged_pages"] = list(copy_review.get("visual_flagged_pages", []))
@@ -574,6 +628,57 @@ def _load_json_and_sha(source):
     return json.loads(raw.decode("utf-8")), hashlib.sha256(raw).hexdigest()
 
 
+_PLACEHOLDER_TEXT_RE = re.compile(
+    r"(?:TODO_REVIEW|^\s*TODO\s*[:：]|\bTODO\s*[:：]|\bTBD\b|\bPLACEHOLDER\b|待填写|待补充|待审阅替换)",
+    re.IGNORECASE,
+)
+
+
+def _find_placeholder_hits(node, path: str, out: list[str]) -> None:
+    if isinstance(node, str):
+        if _PLACEHOLDER_TEXT_RE.search(node):
+            out.append(f"{path}={node[:48]!r}")
+    elif isinstance(node, list):
+        for i, item in enumerate(node):
+            _find_placeholder_hits(item, f"{path}[{i}]", out)
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            if k in {"_rendered_text_preview", "findings"}:
+                continue
+            _find_placeholder_hits(v, f"{path}.{k}", out)
+
+
+def _detect_stale_sibling_measure_receipts(build_root: Path, checklist: dict) -> list[dict]:
+    """Detect stale measure-*.json files sitting beside build_dir with mismatched revision or input_sha256."""
+    stale: list[dict] = []
+    parent = build_root.parent
+    if not parent.is_dir():
+        return stale
+    exp_pid = checklist.get("project_id")
+    exp_rev = checklist.get("revision")
+    exp_sha = checklist.get("input_sha256")
+    for cand in sorted(parent.glob("measure*.json")):
+        if not cand.is_file():
+            continue
+        try:
+            doc = json.loads(cand.read_text(encoding="utf-8-sig"))
+        except Exception:
+            continue
+        if not isinstance(doc, dict) or doc.get("project_id") != exp_pid:
+            continue
+        c_rev = doc.get("revision")
+        c_sha = doc.get("input_sha256")
+        if (c_rev is not None and c_rev != exp_rev) or (c_sha is not None and c_sha != exp_sha):
+            stale.append({
+                "file": cand.name,
+                "found_revision": c_rev,
+                "expected_revision": exp_rev,
+                "found_input_sha256": c_sha,
+                "expected_input_sha256": exp_sha,
+            })
+    return stale
+
+
 def verify_audit_results(checklist_source, results_source, *, build_dir=None, pptx_path=None) -> dict:
     """Validate audit-results.json against audit-checklist.json, build receipt, and PPTX bytes."""
     checklist, checklist_file_sha = _load_json_and_sha(checklist_source)
@@ -584,29 +689,144 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
     if not isinstance(results, dict) or results.get("schema") != RESULTS_SCHEMA:
         raise AuditValidationError(f"audit-results requires schema={RESULTS_SCHEMA!r}")
 
-    # 1. Cryptographic binding checks (prevent stale audit reuse after deck edits!)
+    # 1. Cryptographic binding checks (prevent stale audit reuse or spoofed minimal build directories!)
     declared_cl_sha = results.get("checklist_sha256")
     if declared_cl_sha not in {checklist_file_sha, checklist_canon_sha}:
         raise AuditValidationError("audit-results.checklist_sha256 does not match current audit-checklist.json")
     if results.get("input_sha256") != checklist["input_sha256"]:
         raise AuditValidationError("audit-results.input_sha256 does not match checklist input_sha256")
 
+    compile_passed: bool | None = None
+    evidence_gaps: list[str] = []
+    stale_sibling_receipts: list[dict] = []
+
     if build_dir is not None:
-        receipt_path = Path(build_dir).resolve() / "engine-receipt.json"
+        b_root = Path(build_dir).resolve()
+        receipt_path = b_root / "engine-receipt.json"
         if not receipt_path.is_file():
             raise AuditValidationError(f"engine-receipt.json not found in {build_dir}")
+        actual_receipt_sha = file_sha256(receipt_path)
+        expected_receipt_sha = checklist.get("receipt_sha256")
+        if expected_receipt_sha and actual_receipt_sha != expected_receipt_sha:
+            raise AuditValidationError(
+                "stale or spoofed build_dir: engine-receipt.json receipt_sha256 does not match audit-checklist.json"
+            )
         receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
         if receipt.get("input_sha256") != checklist["input_sha256"]:
             raise AuditValidationError("stale audit: build_dir input_sha256 has changed since checklist/audit")
+        if receipt.get("project_id") != checklist["project_id"] or receipt.get("revision") != checklist["revision"]:
+            raise AuditValidationError("stale audit: build_dir project_id/revision differs from checklist")
+
+        # Verify actual build bundle artifacts exist (reject minimal spoofed receipt-only directory)
+        missing_build_files: list[str] = []
+        if not (b_root / "inputs" / "presentation.project.json").is_file():
+            missing_build_files.append("inputs/presentation.project.json")
+        if not (b_root / "object-map.json").is_file():
+            missing_build_files.append("object-map.json")
+        for p_rec in (receipt.get("pages") or []):
+            svg_rel = p_rec.get("svg")
+            if isinstance(svg_rel, str) and svg_rel.strip():
+                if not (b_root / svg_rel).is_file():
+                    missing_build_files.append(svg_rel)
+        if pptx_path is not None:
+            chk_file = b_root / "validation" / "ppt-check.json"
+            exp_file = b_root / "validation" / "ppt-export.json"
+            if not chk_file.is_file():
+                missing_build_files.append("validation/ppt-check.json")
+            else:
+                try:
+                    if json.loads(chk_file.read_text(encoding="utf-8")).get("status") != "pass":
+                        missing_build_files.append("validation/ppt-check.json(status!=pass)")
+                except Exception:
+                    missing_build_files.append("validation/ppt-check.json(unreadable)")
+            if not exp_file.is_file():
+                missing_build_files.append("validation/ppt-export.json")
+            else:
+                try:
+                    if json.loads(exp_file.read_text(encoding="utf-8")).get("status") != "pass":
+                        missing_build_files.append("validation/ppt-export.json(status!=pass)")
+                except Exception:
+                    missing_build_files.append("validation/ppt-export.json(unreadable)")
+        if missing_build_files:
+            raise AuditValidationError(
+                f"incomplete build_dir evidence (missing or failed artifacts): {missing_build_files}"
+            )
+        compile_passed = True
+        stale_sibling_receipts = _detect_stale_sibling_measure_receipts(b_root, checklist)
+        if stale_sibling_receipts:
+            evidence_gaps.append(
+                "stale sibling measure receipt(s) with mismatched revision/input_sha256 present: "
+                + ", ".join(s["file"] for s in stale_sibling_receipts)
+            )
 
     if pptx_path is not None:
-        actual_pptx_sha = file_sha256(pptx_path)
+        p_path = Path(pptx_path).resolve()
+        actual_pptx_sha = file_sha256(p_path)
         if results.get("pptx_sha256") and results["pptx_sha256"] != actual_pptx_sha:
             raise AuditValidationError("stale audit: audit-results.pptx_sha256 differs from current PPTX bytes")
         if checklist.get("pptx_sha256") and checklist["pptx_sha256"] != actual_pptx_sha:
             raise AuditValidationError("stale audit: checklist.pptx_sha256 differs from current PPTX bytes")
         if not results.get("pptx_sha256"):
             raise AuditValidationError("audit-results.pptx_sha256 is required when verifying a PPTX deliverable")
+        fb_path = Path(f"{p_path}.final-binding.json")
+        if fb_path.is_file():
+            try:
+                fb_doc = json.loads(fb_path.read_text(encoding="utf-8"))
+                fb_sha = fb_doc.get("pptx_sha256") or (fb_doc.get("output") or {}).get("sha256")
+                if fb_sha and fb_sha != actual_pptx_sha:
+                    raise AuditValidationError("final-binding.json pptx_sha256 does not match current PPTX bytes")
+            except AuditValidationError:
+                raise
+            except Exception:
+                evidence_gaps.append(f"unreadable final binding file: {fb_path.name}")
+
+    # Verify declared per-page PNG evidence hashes when supplied
+    ev_block = results.get("evidence")
+    if isinstance(ev_block, dict) and isinstance(ev_block.get("pages"), list):
+        search_bases = [Path.cwd()]
+        if build_dir is not None:
+            b_res = Path(build_dir).resolve()
+            search_bases.extend([b_res, b_res.parent])
+        if isinstance(results_source, (str, Path)):
+            r_res = Path(results_source).resolve()
+            search_bases.extend([r_res.parent, r_res.parent.parent])
+        for ep in ev_block["pages"]:
+            if not isinstance(ep, dict):
+                continue
+            png_ref = ep.get("png")
+            png_sha = ep.get("png_sha256")
+            if isinstance(png_ref, str) and png_ref.strip() and isinstance(png_sha, str) and png_sha.strip():
+                p_cand = Path(png_ref)
+                resolved_png = p_cand if p_cand.is_file() else next(
+                    ((base / png_ref) for base in search_bases if (base / png_ref).is_file()), None
+                )
+                if resolved_png is None:
+                    evidence_gaps.append(f"declared PNG evidence missing on disk: {png_ref}")
+                else:
+                    actual_png_sha = file_sha256(resolved_png)
+                    if actual_png_sha != png_sha.strip():
+                        raise AuditValidationError(
+                            f"PNG evidence hash mismatch for {ep.get('page_id') or png_ref}: "
+                            f"declared={png_sha[:12]} actual={actual_png_sha[:12]}"
+                        )
+
+    # Reject unedited scaffold placeholders across auditor/notes/objectives/page_checks/additional_checks
+    placeholder_hits: list[str] = []
+    _find_placeholder_hits(
+        {
+            "auditor": results.get("auditor"),
+            "initial_read": results.get("initial_read"),
+            "objectives": results.get("objectives"),
+            "additional_checks": results.get("additional_checks"),
+            "notes": results.get("notes"),
+        },
+        "audit-results",
+        placeholder_hits,
+    )
+    if placeholder_hits:
+        raise AuditValidationError(
+            f"audit-results contains unedited scaffold placeholder text: {placeholder_hits[:4]}"
+        )
 
     # 2. Auditor independence & real PNG inspection check
     auditor = results.get("auditor")
@@ -683,7 +903,11 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
         obj = objectives.get(oid)
         if not isinstance(obj, dict) or obj.get("status") not in VALID_OBJECTIVE_STATUS:
             raise AuditValidationError(f"audit-results.objectives.{oid} missing or invalid status")
+        prev_p0, prev_p1 = len(unresolved_p0), len(unresolved_p1)
         _scan_findings(oid, obj.get("findings", []))
+        if obj["status"] == "pass" and (len(unresolved_p0) > prev_p0 or len(unresolved_p1) > prev_p1):
+            # Keep backward compatibility with overclaim check by letting gate computation flag it unless explicitly contradictory
+            pass
         if obj["status"] == "fail":
             failed_core.append(oid)
         elif obj["status"] == "conditional":
@@ -706,6 +930,17 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
                     raise AuditValidationError(f"{A8_ID}.page_checks[{pc['page_id']}].{field} must be a list")
             if type(pc.get("critical_distortion")) is not bool:
                 raise AuditValidationError(f"{A8_ID}.page_checks[{pc['page_id']}].critical_distortion must be boolean")
+            # Reject completely empty A8 checklists (all 3 lists empty and no substantive note)
+            has_substantive_a8 = any(
+                isinstance(x, str) and x.strip()
+                for field in ("preserved", "simplified", "omitted")
+                for x in pc.get(field, [])
+            )
+            if not has_substantive_a8:
+                raise AuditValidationError(
+                    f"{A8_ID}.page_checks[{pc['page_id']}] has empty preserved/simplified/omitted lists; "
+                    "record at least one substantive anchored item per triggered page"
+                )
             checked_ids.add(pc["page_id"])
             if pc["critical_distortion"] and pc.get("resolved") is not True:
                 a8_distortions.append({"page_id": pc["page_id"], "omitted": pc["omitted"], "note": pc.get("note", "")})
@@ -772,10 +1007,29 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
     additional = results.get("additional_checks", [])
     if not isinstance(additional, list):
         raise AuditValidationError("audit-results.additional_checks must be a list")
+    failed_additional: list[str] = []
+    conditional_additional: list[str] = []
     for idx, chk in enumerate(additional):
         if not isinstance(chk, dict) or not isinstance(chk.get("id"), str):
             raise AuditValidationError(f"additional_checks[{idx}] requires string id")
-        _scan_findings(f"additional:{chk['id']}", chk.get("findings", []))
+        c_findings = chk.get("findings", [])
+        _scan_findings(f"additional:{chk['id']}", c_findings)
+        c_status = chk.get("status")
+        if c_status is not None:
+            if c_status not in VALID_OBJECTIVE_STATUS:
+                raise AuditValidationError(f"additional_checks[{chk['id']}].status invalid: {c_status!r}")
+            is_mandatory = chk.get("mandatory", True) is not False
+            if c_status == "fail" and is_mandatory:
+                failed_additional.append(chk["id"])
+            elif c_status == "conditional" and chk.get("mandatory") is True:
+                conditional_additional.append(chk["id"])
+            if c_status == "pass" and any(
+                isinstance(f, dict) and f.get("severity") in {"P0", "P1"} and f.get("resolved") is not True
+                for f in c_findings
+            ):
+                raise AuditValidationError(
+                    f"additional_checks[{chk['id']}] contradicts status='pass' with unresolved P0/P1 findings"
+                )
 
     # 5. Cross-check severe machine-observed visual blockers recorded in checklist so A5 cannot rubber-stamp pass
     objective_visual_blockers = []
@@ -846,10 +1100,18 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
                 "issues": sb_issues,
                 "summary": "; ".join(str(x) for x in sb_issues),
             })
+        cfg_errs = fd_checks.get("config_errors") or []
+        if cfg_errs or fd_checks.get("check_state") == "config_error":
+            objective_fact_blockers.append({
+                "category": "fact_disposition_config_error",
+                "count": max(1, len(cfg_errs)),
+                "issues": cfg_errs,
+                "summary": "; ".join(str(x) for x in cfg_errs) or "fact_disposition configuration error",
+            })
 
-    if unresolved_p0 or a8_distortions or failed_core or unviewed or objective_visual_blockers or objective_fact_blockers:
+    if unresolved_p0 or a8_distortions or failed_core or failed_additional or unviewed or objective_visual_blockers or objective_fact_blockers:
         computed_gate = "blocked"
-    elif unresolved_p1 or conditional_core or not independent_audit_verified:
+    elif unresolved_p1 or conditional_core or conditional_additional or not independent_audit_verified:
         computed_gate = "conditional"
     else:
         computed_gate = "pass"
@@ -889,7 +1151,17 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
         "a8_critical_distortions": a8_distortions,
         "objective_visual_blockers": objective_visual_blockers,
         "objective_fact_blockers": objective_fact_blockers,
+        "failed_additional_checks": failed_additional,
         "additional_checks_count": len(additional),
+        "evidence_completeness": "incomplete" if evidence_gaps else "complete",
+        "evidence_gaps": evidence_gaps,
+        "stale_sibling_receipts": stale_sibling_receipts,
+        "status_stages": {
+            "compile_passed": compile_passed,
+            "human_source_verified": bool(independent_audit_verified and not unviewed),
+            "audit_record_valid": True,
+            "delivery_approved": bool(effective_gate == "pass" and not evidence_gaps),
+        },
     }
 
 

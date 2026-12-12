@@ -547,7 +547,14 @@ def run_cognitive_diffusion(
     if isinstance(raw_seed, dict) and raw_seed:
         s_vec = {nid: max(0.0, float(raw_seed.get(nid, 0.0))) for nid in nodes_by_id}
     else:
-        s_vec = {nid: max(0.01, float(n.get("activation", 0.5))) for nid, n in nodes_by_id.items()}
+        s_vec = {}
+        for nid, n in nodes_by_id.items():
+            if n.get("context_state") == "confirmed_inapplicable":
+                s_vec[nid] = 0.0
+            elif channel == "evidence" and str(n.get("epistemic") or "N").upper() != "T":
+                s_vec[nid] = 0.0
+            else:
+                s_vec[nid] = max(0.01, float(n.get("activation", 0.5)))
     s_tot = sum(s_vec.values()) or 1.0
     s_vec = {nid: w / s_tot for nid, w in s_vec.items()}
 
@@ -611,6 +618,21 @@ def run_cognitive_diffusion(
         frontier = next_frontier
 
     # Stage 3: Multi-Path Max + Diversity Aggregation (explicitly NO Noisy-OR!)
+    # Explicitly track nodes confirmed inapplicable via edges or node metadata so budget expansion never leaks them.
+    inapplicable_node_ids: set[str] = {
+        nid for nid, n in nodes_by_id.items()
+        if str(n.get("context_state") or "").strip() == "confirmed_inapplicable"
+    }
+    for rej in rejected_edges:
+        if rej.get("reason") == "context_confirmed_inapplicable":
+            tgt = (rej.get("edge") or {}).get("target")
+            if tgt in nodes_by_id:
+                inapplicable_node_ids.add(tgt)
+    # A node reachable via any legal confirmed_applicable edge is NOT purely inapplicable
+    for le in legal_edges:
+        if le["context_state"] == "confirmed_applicable":
+            inapplicable_node_ids.discard(le["target"])
+
     aggregated_scores: dict[str, float] = {}
     for nid in nodes_by_id:
         plist = node_paths[nid]
@@ -620,10 +642,43 @@ def run_cognitive_diffusion(
         diversity = math.log1p(distinct_rels + max(0, distinct_origins - 1))
         aggregated_scores[nid] = round(0.60 * r_vec[nid] + 0.40 * (max_rho + eta_div * diversity), 6)
 
-    # 7-Dimension Budgeted Submodular Coverage Selection (greedy marginal gain / cost)
+    # Candidate eligibility gate BEFORE submodular coverage selection:
+    # - Never select `confirmed_inapplicable` nodes even when token_budget is relaxed.
+    # - In `evidence` channel, restrict strictly to reachable (`score > 0`, reached by legal path or positive seed)
+    #   and verified (`epistemic == "T"`) nodes; keep unverified/hypotheses/conflicts in separate buckets!
+    eligible_nodes: set[str] = set()
+    deferred_unverified_nodes: list[str] = []
+    counter_or_conflict_nodes: list[str] = []
+    excluded_inapplicable_nodes: list[str] = sorted(inapplicable_node_ids)
+    for nid, n in nodes_by_id.items():
+        if nid in inapplicable_node_ids:
+            continue
+        is_reached = bool(node_paths[nid]) or r_vec[nid] > 1e-12
+        ep = str(n.get("epistemic") or "N").upper()
+        if channel == "evidence":
+            if not is_reached or aggregated_scores[nid] <= 0.0:
+                if ep == "B":
+                    counter_or_conflict_nodes.append(nid)
+                else:
+                    deferred_unverified_nodes.append(nid)
+                continue
+            if ep == "B":
+                counter_or_conflict_nodes.append(nid)
+                continue
+            if ep != "T":
+                deferred_unverified_nodes.append(nid)
+                continue
+            eligible_nodes.add(nid)
+        else:
+            if not is_reached and s_vec.get(nid, 0.0) <= 0.0:
+                deferred_unverified_nodes.append(nid)
+                continue
+            eligible_nodes.add(nid)
+
+    # 7-Dimension Budgeted Submodular Coverage Selection strictly over `eligible_nodes`
     dims = list(ont["pm_dimensions"])
     dim_covered: dict[str, float] = {d: 0.0 for d in dims}
-    remaining = set(nodes_by_id.keys())
+    remaining = set(eligible_nodes)
     selected: list[str] = []
     used_tokens = 0
 
@@ -663,6 +718,9 @@ def run_cognitive_diffusion(
 
     return {
         "channel": channel,
+        "excluded_inapplicable_nodes": excluded_inapplicable_nodes,
+        "deferred_unverified_nodes": sorted(deferred_unverified_nodes),
+        "counter_or_conflict_nodes": sorted(counter_or_conflict_nodes),
         "priors_meta": prior_meta,
         "hyperparams": {"alpha": alpha, "gamma": gamma, "epsilon": epsilon, "branch_cap": branch_cap, "max_depth": max_depth},
         "rwr_scores": {k: round(v, 6) for k, v in sorted(r_vec.items(), key=lambda kv: (-kv[1], kv[0]))},
@@ -698,23 +756,38 @@ def _route_inquiry_action(unknown: dict[str, Any]) -> tuple[str, str]:
 
 
 def _evaluate_affine_threshold(formula: dict[str, Any]) -> dict[str, Any] | None:
-    """Exact rational decision-flip threshold d* for `coeff * d + offset >= target` (zero float drift)."""
+    """Exact rational decision-flip test for `g(d) = coeff * d + offset - target >= 0` (zero float drift).
+
+    For bounded `[lo, hi]` (order-normalized), a decision flip occurs iff the endpoint truth values
+    `[g(lo) >= 0]` and `[g(hi) >= 0]` strictly differ — correctly handling boundary equality
+    (e.g. `d >= 10` on `[10, 20]` or `[10, 10]` does NOT flip), negative coefficients, and zero
+    coefficients (constant expression NEVER flips).
+    """
     if "coeff" not in formula or "target" not in formula:
         return None
     coeff = Fraction(str(formula["coeff"]))
     offset = Fraction(str(formula.get("offset", 0)))
     target = Fraction(str(formula["target"]))
     if coeff == 0:
-        return None
+        return {
+            "variable": str(formula.get("missing_var") or "d"),
+            "threshold_exact": None,
+            "threshold_float": None,
+            "direction": "constant",
+            "constant_satisfied": bool(offset >= target),
+            "decision_flip": False,
+        }
     d_star = (target - offset) / coeff
     grounded_range = formula.get("grounded_range")
-    flips = True  # Unbounded missing variable d can always flip decision unless proven bounded on one side
+    flips = True  # Unbounded missing variable d can always flip decision unless bounded on one side
     if isinstance(grounded_range, (list, tuple)) and len(grounded_range) == 2:
         lo = Fraction(str(grounded_range[0]))
         hi = Fraction(str(grounded_range[1]))
         if lo > hi:
             lo, hi = hi, lo
-        flips = (lo <= d_star <= hi)
+        g_lo = coeff * lo + offset - target
+        g_hi = coeff * hi + offset - target
+        flips = (g_lo >= 0) != (g_hi >= 0)
     return {
         "variable": str(formula.get("missing_var") or "d"),
         "threshold_exact": str(d_star),
@@ -994,46 +1067,82 @@ def apply_belief_revision_tms(state: dict[str, Any], evidence_event: dict[str, A
     conclusion_updates: list[dict[str, Any]] = []
     path_lifecycle: dict[str, list[dict[str, Any]]] = {}
 
-    # Iteratively evaluate conclusions in reachable_downstream until fixed point
-    for _ in range(max(1, len(reachable_downstream) + 1)):
+    # Well-founded grounded-support Least Fixed Point (Jon Doyle TMS without ungrounded self-cycles!):
+    # External nodes outside `reachable_downstream` keep their fixed epistemic values as roots.
+    # Nodes inside `reachable_downstream` MUST derive T/B/N from grounded premises (a <-> b cycles
+    # without external truth support cannot sustain themselves and cleanly retract to F).
+    external_nodes = {nid for nid in nodes if nid not in reachable_downstream}
+    grounded_T: set[str] = {
+        nid for nid in external_nodes if str(nodes[nid].get("epistemic") or "N").upper() == "T"
+    }
+    # Step 1: Least fixed point for grounded True (`T`)
+    changed = True
+    while changed:
         changed = False
         for cid in sorted(reachable_downstream):
-            paths = justifications.get(cid) or []
-            p_records: list[dict[str, Any]] = []
-            has_active = False
-            has_disputed = False
-            has_conditional = False
-            for idx, path in enumerate(paths):
-                states = [str(nodes.get(p, {}).get("epistemic") or "N").upper() for p in path]
-                if "F" in states:
-                    p_state = "Deactivated"
-                elif "B" in states:
-                    p_state = "Disputed"
-                    has_disputed = True
-                elif "N" in states:
-                    p_state = "Conditional"
-                    has_conditional = True
-                else:
-                    p_state = "Active"
-                    has_active = True
-                p_records.append({"path_index": idx, "premises": path, "lifecycle_state": p_state})
-            path_lifecycle[cid] = p_records
-            if cid in nodes:
-                prev_c = str(nodes[cid].get("epistemic") or "N").upper()
-                if has_active:
-                    # Selective retraction: another independent valid path still supports this conclusion!
-                    nxt_c = "T"
-                elif has_disputed:
-                    nxt_c = "B"
-                elif has_conditional:
-                    nxt_c = "N"
-                else:
-                    nxt_c = "F"
-                if nxt_c != prev_c:
-                    nodes[cid]["epistemic"] = nxt_c
+            if cid in grounded_T:
+                continue
+            for path in (justifications.get(cid) or []):
+                if path and all(p in grounded_T for p in path):
+                    grounded_T.add(cid)
                     changed = True
-        if not changed:
-            break
+                    break
+
+    # Step 2: Least fixed point for grounded non-False support (`T`, `B`, `N`) to distinguish Disputed/Conditional vs Deactivated
+    grounded_nonF: dict[str, str] = {
+        nid: str(nodes[nid].get("epistemic") or "N").upper()
+        for nid in external_nodes
+        if str(nodes[nid].get("epistemic") or "N").upper() != "F"
+    }
+    for cid in grounded_T:
+        grounded_nonF[cid] = "T"
+    changed = True
+    while changed:
+        changed = False
+        for cid in sorted(reachable_downstream):
+            if cid in grounded_T:
+                continue
+            has_b = False
+            has_n = False
+            for path in (justifications.get(cid) or []):
+                if not path or not all(p in grounded_nonF for p in path):
+                    continue
+                p_states = [grounded_nonF[p] for p in path]
+                if "B" in p_states:
+                    has_b = True
+                elif "N" in p_states:
+                    has_n = True
+            nxt_nonf = "B" if has_b else ("N" if has_n else None)
+            if nxt_nonf is not None and grounded_nonF.get(cid) != nxt_nonf:
+                grounded_nonF[cid] = nxt_nonf
+                changed = True
+
+    # Apply grounded epistemic states & record exact path lifecycle states
+    for cid in sorted(reachable_downstream):
+        if cid in nodes:
+            if cid in grounded_T:
+                nodes[cid]["epistemic"] = "T"
+            elif cid in grounded_nonF:
+                nodes[cid]["epistemic"] = grounded_nonF[cid]
+            else:
+                nodes[cid]["epistemic"] = "F"
+    for cid in sorted(reachable_downstream):
+        paths = justifications.get(cid) or []
+        p_records: list[dict[str, Any]] = []
+        for idx, path in enumerate(paths):
+            states = [str(nodes.get(p, {}).get("epistemic") or "N").upper() for p in path]
+            if "F" in states or not path:
+                p_state = "Deactivated"
+            elif "B" in states:
+                p_state = "Disputed"
+            elif "N" in states:
+                p_state = "Conditional"
+            elif all(p in grounded_T for p in path):
+                p_state = "Active"
+            else:
+                p_state = "Deactivated"
+            p_records.append({"path_index": idx, "premises": path, "lifecycle_state": p_state})
+        path_lifecycle[cid] = p_records
 
     for cid in sorted(reachable_downstream):
         if cid in nodes:
@@ -1063,17 +1172,30 @@ def apply_belief_revision_tms(state: dict[str, Any], evidence_event: dict[str, A
 
 
 def evaluate_learning_gate(feedback_records: list[dict[str, Any]], *, min_independent_cases: int = 5) -> dict[str, Any]:
-    """CDE-05 4-part Learning Gate: Learnable(F) = Q & I & R & V (prevents single-case / duplicate pollution)."""
+    """CDE-05 4-part Learning Gate: Learnable(F) = Q & I & R & V (strict bool & source-lineage dedup).
+
+    Rejects string booleans (e.g. `"false"`), non-bool truthy values, unverified independence,
+    and duplicate clones sharing the same `source_doc_id` / `lineage_root` under different case IDs.
+    """
     independent_sources: set[str] = set()
     qualifying = 0
+    rejected_invalid_type = 0
     for rec in feedback_records or []:
         if not isinstance(rec, dict):
             continue
-        q_ok = bool(rec.get("quality_verified", False))
-        r_ok = bool(rec.get("context_applicable", False))
-        v_ok = bool(rec.get("outcome_verified", False))
-        src_key = str(rec.get("original_case_id") or rec.get("source_doc_id") or "").strip()
-        if q_ok and r_ok and v_ok and src_key:
+        q_raw = rec.get("quality_verified", False)
+        r_raw = rec.get("context_applicable", False)
+        v_raw = rec.get("outcome_verified", False)
+        if not all(isinstance(flag, bool) for flag in (q_raw, r_raw, v_raw)):
+            rejected_invalid_type += 1
+            continue
+        if rec.get("independence_verified") is False:
+            continue
+        doc_root = str(rec.get("source_doc_id") or rec.get("lineage_root") or "").strip()
+        case_id = str(rec.get("original_case_id") or "").strip()
+        # Deduplicate strictly by original source document/lineage FIRST so 5 clones of one doc count as 1!
+        src_key = f"doc:{doc_root}" if doc_root else (f"case:{case_id}" if case_id else "")
+        if q_raw is True and r_raw is True and v_raw is True and src_key:
             independent_sources.add(src_key)
             qualifying += 1
     independent_count = len(independent_sources)
@@ -1081,6 +1203,7 @@ def evaluate_learning_gate(feedback_records: list[dict[str, Any]], *, min_indepe
     return {
         "learnable": learnable,
         "qualifying_records": qualifying,
+        "rejected_invalid_type_records": rejected_invalid_type,
         "independent_source_count": independent_count,
         "min_independent_cases": min_independent_cases,
         "recommended_tier": "level2_context_adaptation" if learnable else "level1_case_only",
@@ -1176,6 +1299,8 @@ def pack_cognitive_packets(
         "mandatory_tokens": mandatory_tokens,
         "staged_read_required": staged_read_required,
         "dropped_mandatory_count": 0,  # Hard invariant: never silently drop M_q
+        "mandatory_missing_rate": 0.0,
+        "single_packet_budget_exceeded": bool(used_tokens > token_budget),
         "selected_packets": selected,
         "deferred_packets": [p["packet_id"] for p in rem],
         "covered_dimensions": sorted(d for d, c in dim_cov.items() if c > 0.0),

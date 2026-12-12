@@ -34,19 +34,24 @@ def _tree_identity(root):
 
 
 def _compiler_identity():
-    names=("presentation_compiler.py","presentation_composition.py","presentation_spatial.py","presentation_svg.py","presentation_document.py","presentation_typography.py",
-           "report_ppt.py","report_ppt_layouts.py","report_ppt_source.py",
-           "presentation_library.py","presentation_assets.py","presentation_icons.py","ppt_runtime.py","presentation_recipes.py","presentation_visual_recipes.py","presentation_layout.py","presentation_topology.py","presentation_cycle_arrows.py","presentation_chart_assets.py","presentation_palette.py",
-           "presentation_content_diagnostics.py","presentation_text_profile.py","presentation_preflight.py","presentation_grid_planner.py","presentation_wireframes.py",
-           "presentation_designs.py","presentation_template_designs.py","presentation_source_designs.py",
-           "presentation_sources.py","presentation_message_contract.py","presentation_visual_assets.py","svg_asset_validator.py","presentation_canvas_svg.py","presentation_ui_blocks.py","presentation_ui_svg_editorial.py","presentation_theme_pack.py","presentation_chart_chrome.py","presentation_tables.py","presentation_table_axis.py","presentation_template_gantt.py","presentation_registration.py","report_versions.py","report_run.py","presentation_pagination.py","presentation_measurement.py","presentation_selection.py","presentation_layout_quality.py")
-    directory=Path(__file__).resolve().parent
-    result = {name:hashlib.sha256((directory/name).read_bytes()).hexdigest() for name in names}
-    for name in ("run_store.py", "validate_run.py", "discovery_graph.py", "discovery_logic.py", "write_boundary.py"):
-        path = directory / name
-        if not path.is_file():
-            path = directory.parents[1] / "shared/scripts" / name
-        result[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    """Fingerprint every Python script in the active engine/shared scripts directory plus bundle manifest.
+
+    Replaces the prior partial hardcoded file list so changes to UI topologies, styles,
+    copy budget, VRC, diagnostics, or audit scripts ALWAYS perturb compiler identity.
+    """
+    directory = Path(__file__).resolve().parent
+    result: dict[str, str] = {}
+    for p in sorted(directory.glob("*.py")):
+        if p.is_file():
+            result[p.name] = hashlib.sha256(p.read_bytes()).hexdigest()
+    shared_dir = directory.parents[1] / "shared" / "scripts"
+    if shared_dir.is_dir():
+        for p in sorted(shared_dir.glob("*.py")):
+            if p.is_file() and p.name not in result:
+                result[p.name] = hashlib.sha256(p.read_bytes()).hexdigest()
+    bundle_manifest = directory.parent / "bundle-manifest.json"
+    if bundle_manifest.is_file():
+        result["bundle-manifest.json"] = hashlib.sha256(bundle_manifest.read_bytes()).hexdigest()
     return result
 
 
@@ -189,7 +194,7 @@ def _template_parameters(template, catalog, facts, path):
 
 def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None, asset_root=None, *, geometry_policy="legacy-replay", source_root=None, for_audience=False):
     """Validate and render every page before publishing a new project."""
-    from presentation_document import artifact_purpose, validate_document, evaluate_facts, resolve_text, resolve_value
+    from presentation_document import artifact_purpose, validate_document, evaluate_facts, resolve_text, resolve_value, resolve_document_fact_bindings
     from presentation_sources import SourceSnapshot, _path
     source = _path(str(Path(document).absolute()), None) if isinstance(document, (str, Path)) else None
     data = read_json(source) if source else copy.deepcopy(document)
@@ -271,7 +276,16 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
     from presentation_ui_blocks import expand_ui_blocks_in_document
     authored_data = data
     authored_hash = fingerprint(authored_data)
-    data, ui_block_usage = expand_ui_blocks_in_document(data, tokens=values, asset_root=assets_root)
+    try:
+        resolved_data, fact_binding_report = resolve_document_fact_bindings(
+            data, facts, enforce_strict=bool(for_audience),
+        )
+    except ValueError as exc:
+        raise TemplateInputError(str(exc)) from exc
+    authored_pages_by_id = {
+        str(p.get("id")): p for p in (resolved_data.get("pages") or []) if isinstance(p, dict) and p.get("id")
+    }
+    data, ui_block_usage = expand_ui_blocks_in_document(resolved_data, tokens=values, asset_root=assets_root)
     from presentation_registration import validate_registered, stable_registrations, _IdentityScope
     has_registered_pages = any(page.get("registration") is not None for page in data["pages"])
     registration_scope = (_IdentityScope(root, compiler_files=compiler_identity, template_hash=template_hash)
@@ -406,8 +420,11 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         validate_profile_text_floor(data, page, svg, geometry_policy)
         from presentation_content_diagnostics import analyze_page, VERSION as DIAGNOSTICS_VERSION
         layout_report = layout_results.get(page["id"], (None, None))[1]
-        content_diagnostics.append(analyze_page(page, expanded, values, facts,
-                                               layout_report=layout_report, rendered_svg=svg))
+        content_diagnostics.append(analyze_page(
+            page, expanded, values, facts,
+            layout_report=layout_report, rendered_svg=svg,
+            authored_page=authored_pages_by_id.get(page["id"]),
+        ))
         content_diagnostics[-1]["visual_assets"] = [u for u in visual_snapshot.uses if u["page_id"] == page["id"]]
         content_diagnostics[-1]["canvas_svgs"] = [copy.deepcopy(m["canvas_svg"]) for m in mapping if "canvas_svg" in m]
         content_diagnostics[-1]["tables"] = [copy.deepcopy(m["table"]) for m in mapping if "table" in m]
@@ -479,6 +496,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         _write_json(temporary/"object-map.json",{"project_id":data["project_id"],"revision":data["revision"],
                                                "asset_usage": asset_usage,"pages":page_receipts})
         _write_json(temporary/"resolved-facts.json",facts)
+        _write_json(temporary/"fact-bindings.json", fact_binding_report)
         diagnostics_payload = {"version": DIAGNOSTICS_VERSION, "project_id": data["project_id"], "revision": data["revision"],
             "input_sha256": authored_hash, "tokens_sha256": fingerprint(values), "geometry_policy": geometry_policy,
             "semantic_quality": "not_assessed", "audience": "author and reviewer only; never slide content",
@@ -494,6 +512,14 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             "template_tree_sha256":template_hash,"measurement":"runtime DrawingML estimator",
             "compiler_files":compiler_identity,
             "source_bindings":source_snapshot.receipt, "production_inputs":registrations,
+            "fact_bindings": {
+                "ref": "fact-bindings.json",
+                "sha256": hashlib.sha256((temporary / "fact-bindings.json").read_bytes()).hexdigest(),
+                "total_facts": fact_binding_report["total_facts"],
+                "bound_facts": fact_binding_report["bound_facts"],
+                "unbound_facts": fact_binding_report["unbound_facts"],
+                "unverified_completion_claims": fact_binding_report["unverified_completion_claims"],
+            },
             "visual_assets":visual_snapshot.receipt(),
             "geometry_policy": geometry_policy,
             "palette_id": palette_id,

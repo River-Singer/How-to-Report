@@ -266,6 +266,7 @@ def score_blind_results(
     pref_2v1 = {"arm2_better": 0, "tie": 0, "arm1_better": 0, "both_fail": 0}
     pref_2v0 = {"arm2_better": 0, "tie": 0, "arm0_better": 0, "both_fail": 0}
     seen_ids: set[str] = set()
+    scored_ids: set[str] = set()
     scored_count = 0
 
     for row in entries:
@@ -304,6 +305,7 @@ def score_blind_results(
             continue
 
         scored_count += 1
+        scored_ids.add(cid)
         lang = str(task_map[cid].get("language") or "zh").lower()
         if lang in arm_pass_by_lang:
             arm_pass_by_lang[lang]["n"] += 1
@@ -349,7 +351,7 @@ def score_blind_results(
         if p20 in pref_2v0:
             pref_2v0[p20] += 1
 
-    missing_ids = sorted(set(task_map.keys()) - seen_ids)
+    missing_ids = sorted(set(task_map.keys()) - scored_ids)
 
     def _mean(xs: list[float]) -> float | None:
         return round(sum(xs) / len(xs), 5) if xs else None

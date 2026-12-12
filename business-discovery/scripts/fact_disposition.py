@@ -232,37 +232,60 @@ def validate_scene_brief(scene_brief: Any) -> dict[str, Any]:
     }
 
 
-def _normalize_fact_registry(author_doc: dict) -> dict[str, dict[str, Any]]:
-    """Normalize frozen facts from `fact_registry` (list/dict) or rich `facts` (list/dict)."""
+def _normalize_fact_registry(author_doc: dict) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """Normalize frozen facts from `fact_registry` (list/dict) or rich `facts` (list/dict).
+
+    Unifies `facts.value` with `fact_registry.text` so disclosure scanning never silently
+    misses facts authored via `facts.<id>.value`. Returns `(registry, config_errors)`.
+    """
+    config_errors: list[str] = []
     raw = author_doc.get("fact_registry")
     if raw is None:
         raw = author_doc.get("facts")
     registry: dict[str, dict[str, Any]] = {}
+
+    def _canonical_entry(fid: str, item: dict[str, Any]) -> dict[str, Any]:
+        rec = dict(item, id=fid)
+        if not str(rec.get("text") or "").strip():
+            val = rec.get("value")
+            if isinstance(val, (str, int, float)) and not isinstance(val, bool) and str(val).strip():
+                rec["text"] = str(val).strip()
+        return rec
+
     if isinstance(raw, list):
-        for item in raw:
+        for idx, item in enumerate(raw):
             if isinstance(item, dict) and str(item.get("id") or "").strip():
                 fid = str(item["id"]).strip()
-                registry[fid] = dict(item, id=fid)
+                registry[fid] = _canonical_entry(fid, item)
+            else:
+                config_errors.append(f"fact_registry[{idx}] must be an object with non-empty string id")
     elif isinstance(raw, dict):
         for k, v in raw.items():
             fid = str(k).strip()
             if not fid:
                 continue
             if isinstance(v, dict):
-                registry[fid] = dict(v, id=str(v.get("id") or fid).strip())
-            elif isinstance(v, str) and v.strip():
-                registry[fid] = {"id": fid, "text": v.strip()}
-    return registry
+                registry[fid] = _canonical_entry(str(v.get("id") or fid).strip(), v)
+            elif isinstance(v, (str, int, float)) and not isinstance(v, bool) and str(v).strip():
+                registry[fid] = {"id": fid, "text": str(v).strip()}
+            else:
+                config_errors.append(f"facts.{fid} has unsupported value type {type(v).__name__}")
+    elif raw is not None:
+        config_errors.append(f"fact_registry/facts must be list or dict, got {type(raw).__name__}")
+    return registry, config_errors
 
 
-def _normalize_fact_disposition(author_doc: dict) -> dict[str, dict[str, Any]]:
+def _normalize_fact_disposition(author_doc: dict) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    config_errors: list[str] = []
     raw = author_doc.get("fact_disposition")
     out: dict[str, dict[str, Any]] = {}
     if isinstance(raw, list):
-        for item in raw:
+        for idx, item in enumerate(raw):
             if isinstance(item, dict) and str(item.get("fact_id") or "").strip():
                 fid = str(item["fact_id"]).strip()
                 out[fid] = dict(item, fact_id=fid)
+            else:
+                config_errors.append(f"fact_disposition[{idx}] must be an object with non-empty fact_id")
     elif isinstance(raw, dict):
         for k, v in raw.items():
             fid = str(k).strip()
@@ -270,6 +293,27 @@ def _normalize_fact_disposition(author_doc: dict) -> dict[str, dict[str, Any]]:
                 continue
             if isinstance(v, dict):
                 out[fid] = dict(v, fact_id=str(v.get("fact_id") or fid).strip())
+            else:
+                config_errors.append(f"fact_disposition.{fid} must be an object, got {type(v).__name__}")
+    elif raw is not None:
+        config_errors.append(f"fact_disposition must be list or dict, got {type(raw).__name__}")
+    return out, config_errors
+
+
+def _validate_str_list_field(rec: dict[str, Any], field: str, fid: str, config_errors: list[str]) -> list[str]:
+    """Strictly validate list-of-strings fields; non-list/bool/int values emit explicit config_errors."""
+    raw = rec.get(field)
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        config_errors.append(f"fact {fid!r}.{field} must be a list of strings, got {type(raw).__name__} ({raw!r})")
+        return []
+    out: list[str] = []
+    for idx, item in enumerate(raw):
+        if isinstance(item, bool) or not isinstance(item, str) or not item.strip():
+            config_errors.append(f"fact {fid!r}.{field}[{idx}] must be a non-empty string, got {type(item).__name__} ({item!r})")
+            continue
+        out.append(item.strip())
     return out
 
 
@@ -279,7 +323,7 @@ def _is_multi_scene_configured(author_doc: dict, registry: dict[str, dict], disp
     if author_doc.get("fact_registry"):
         return True
     sb = (author_doc.get("brief") or {}).get("scene_brief")
-    if isinstance(sb, dict) and sb.get("allowed_scopes"):
+    if isinstance(sb, dict) and (sb.get("allowed_scopes") is not None or sb.get("audience_relation") or sb.get("decision_task")):
         return True
     for rec in registry.values():
         if any(k in rec for k in ("disclosure_scope", "requires_co_visible", "forbidden_tokens", "co_visible_tokens", "co_visible_token_groups")):
@@ -287,40 +331,48 @@ def _is_multi_scene_configured(author_doc: dict, registry: dict[str, dict], disp
     return False
 
 
-def _fact_forbidden_tokens(rec: dict[str, Any]) -> list[str]:
-    toks = [str(x).strip() for x in (rec.get("forbidden_tokens") or []) if str(x).strip()]
+def _fact_forbidden_tokens(rec: dict[str, Any], fid: str, config_errors: list[str]) -> list[str]:
+    toks = _validate_str_list_field(rec, "forbidden_tokens", fid, config_errors)
     if toks:
         return toks
-    toks = [str(x).strip() for x in (rec.get("match_tokens") or []) if str(x).strip()]
+    toks = _validate_str_list_field(rec, "match_tokens", fid, config_errors)
     if toks:
         return toks
-    txt = str(rec.get("text") or rec.get("summary") or "").strip()
+    txt = str(rec.get("text") or rec.get("value") or rec.get("summary") or "").strip()
     if len(txt) >= 4:
         return [txt]
     return []
 
 
-def _check_qualifier_visible(qual_rec: dict[str, Any], visible_text: str) -> tuple[bool, list[str]]:
+def _check_qualifier_visible(qual_rec: dict[str, Any], visible_text: str, config_errors: list[str] | None = None) -> tuple[bool, list[str]]:
     """Return (is_visible_on_page, missing_token_hints)."""
+    fid = str(qual_rec.get("id") or "?")
+    errs = config_errors if config_errors is not None else []
     groups = qual_rec.get("co_visible_token_groups")
-    if isinstance(groups, list) and groups:
-        missing_groups: list[str] = []
-        for grp in groups:
-            if not isinstance(grp, list) or not grp:
-                continue
-            if not any(_token_in_text(str(tok), visible_text) for tok in grp if str(tok).strip()):
-                missing_groups.append(" / ".join(str(tok) for tok in grp[:3]))
-        return (len(missing_groups) == 0), missing_groups
+    if groups is not None:
+        if not isinstance(groups, list):
+            errs.append(f"fact {fid!r}.co_visible_token_groups must be a list of string lists, got {type(groups).__name__}")
+            return False, [f"qualifier:{fid}:invalid_co_visible_token_groups"]
+        if groups:
+            missing_groups: list[str] = []
+            for gidx, grp in enumerate(groups):
+                if not isinstance(grp, list) or not grp or any(isinstance(t, bool) or not isinstance(t, str) for t in grp):
+                    errs.append(f"fact {fid!r}.co_visible_token_groups[{gidx}] must be a non-empty list of strings")
+                    missing_groups.append(f"invalid_group[{gidx}]")
+                    continue
+                if not any(_token_in_text(tok, visible_text) for tok in grp if tok.strip()):
+                    missing_groups.append(" / ".join(tok for tok in grp[:3]))
+            return (len(missing_groups) == 0), missing_groups
 
-    tokens = [str(x).strip() for x in (qual_rec.get("co_visible_tokens") or []) if str(x).strip()]
+    tokens = _validate_str_list_field(qual_rec, "co_visible_tokens", fid, errs)
     if not tokens:
-        tokens = [str(x).strip() for x in (qual_rec.get("match_tokens") or []) if str(x).strip()]
+        tokens = _validate_str_list_field(qual_rec, "match_tokens", fid, errs)
     if not tokens:
-        txt = str(qual_rec.get("text") or qual_rec.get("summary") or "").strip()
+        txt = str(qual_rec.get("text") or qual_rec.get("value") or qual_rec.get("summary") or "").strip()
         if txt:
             tokens = [txt]
     if not tokens:
-        return False, [f"qualifier:{qual_rec.get('id', '?')}:no_tokens_defined"]
+        return False, [f"qualifier:{fid}:no_tokens_defined"]
     if any(_token_in_text(tok, visible_text) for tok in tokens):
         return True, []
     return False, tokens[:4]
@@ -330,11 +382,13 @@ def audit_deck_fact_disposition(author_doc: dict[str, Any]) -> dict[str, Any]:
     """Run deterministic same-source multi-scene hard gates on an `author.json` document.
 
     Returns a non-verdict structured dictionary strictly free of `audit_checklist.FORBIDDEN_CHECKLIST_KEYS`.
+    Explicitly distinguishes `check_state` in {`unconfigured`, `config_error`, `checked`}.
     """
     if not isinstance(author_doc, dict):
         return {
             "schema": FACT_DISPOSITION_SCHEMA,
             "configured": False,
+            "check_state": "unconfigured",
             "scene_brief_summary": validate_scene_brief(None),
             "total_facts": 0,
             "disposed_facts": 0,
@@ -344,6 +398,7 @@ def audit_deck_fact_disposition(author_doc: dict[str, Any]) -> dict[str, Any]:
             "missing_co_visible_hits": [],
             "incomplete_disposition_facts": [],
             "placement_mismatch_issues": [],
+            "config_errors": [],
             "blocking_violation_count": 0,
         }
 
@@ -351,15 +406,17 @@ def audit_deck_fact_disposition(author_doc: dict[str, Any]) -> dict[str, Any]:
     sb_summary = validate_scene_brief(sb_raw)
     allowed_scopes = set(sb_summary["allowed_scopes"])
 
-    registry = _normalize_fact_registry(author_doc)
-    disposition = _normalize_fact_disposition(author_doc)
-    configured = _is_multi_scene_configured(author_doc, registry, disposition)
+    registry, reg_errors = _normalize_fact_registry(author_doc)
+    disposition, disp_errors = _normalize_fact_disposition(author_doc)
+    config_errors: list[str] = list(reg_errors) + list(disp_errors)
+    configured = _is_multi_scene_configured(author_doc, registry, disposition) or bool(config_errors)
 
     disposition_counts = {k: 0 for k in sorted(VALID_DISPOSITIONS)}
     if not configured:
         return {
             "schema": FACT_DISPOSITION_SCHEMA,
             "configured": False,
+            "check_state": "unconfigured",
             "scene_brief_summary": sb_summary,
             "total_facts": len(registry),
             "disposed_facts": 0,
@@ -369,6 +426,7 @@ def audit_deck_fact_disposition(author_doc: dict[str, Any]) -> dict[str, Any]:
             "missing_co_visible_hits": [],
             "incomplete_disposition_facts": [],
             "placement_mismatch_issues": [],
+            "config_errors": [],
             "blocking_violation_count": 0,
         }
 
@@ -402,12 +460,33 @@ def audit_deck_fact_disposition(author_doc: dict[str, Any]) -> dict[str, Any]:
     placement_mismatch_issues: list[dict[str, Any]] = []
     fact_ledger: list[dict[str, Any]] = []
 
+    # Check if restricted facts exist while allowed_scopes is empty/unspecified (fail closed!)
+    has_restricted_facts = any(
+        str(rec.get("disclosure_scope") or "public").strip().lower() != "public"
+        for rec in registry.values()
+    )
+    if has_restricted_facts and not allowed_scopes:
+        config_errors.append(
+            "restricted non-public facts declared while scene_brief.allowed_scopes is empty or missing; "
+            "explicit disclosure permission cannot default to pass"
+        )
+
     # 1. Completeness + Placement + Ledger-level scope authorization checks
+    req_cov_by_fact: dict[str, list[str]] = {}
     for fid, rec in registry.items():
         scope = str(rec.get("disclosure_scope") or "public").strip()
-        req_cov = [str(x).strip() for x in (rec.get("requires_co_visible") or []) if str(x).strip()]
+        req_cov = _validate_str_list_field(rec, "requires_co_visible", fid, config_errors)
+        req_cov_by_fact[fid] = req_cov
+        # Eagerly validate keyword fields even on non-excluded facts so malformed bool/int types are never ignored
+        _validate_str_list_field(rec, "forbidden_tokens", fid, config_errors)
+        _validate_str_list_field(rec, "match_tokens", fid, config_errors)
+        _validate_str_list_field(rec, "co_visible_tokens", fid, config_errors)
         disp_entry = disposition.get(fid)
-        is_unauthorized = bool(allowed_scopes) and (scope not in allowed_scopes)
+        scope_is_restricted = scope.lower() != "public"
+        is_unauthorized = (
+            (bool(allowed_scopes) and (scope not in allowed_scopes))
+            or (scope_is_restricted and not allowed_scopes)
+        )
 
         if disp_entry is None:
             incomplete_disposition_facts.append({
@@ -426,7 +505,11 @@ def audit_deck_fact_disposition(author_doc: dict[str, Any]) -> dict[str, Any]:
             disp_val = str(disp_entry.get("disposition") or "").strip()
             reason = str(disp_entry.get("reason") or "").strip()
             raw_pids = disp_entry.get("page_ids")
-            pids = [str(x).strip() for x in raw_pids if str(x).strip()] if isinstance(raw_pids, list) else []
+            if raw_pids is not None and not isinstance(raw_pids, list):
+                config_errors.append(f"fact_disposition.{fid}.page_ids must be a list, got {type(raw_pids).__name__}")
+                pids = []
+            else:
+                pids = [str(x).strip() for x in (raw_pids or []) if str(x).strip()]
 
             if disp_val not in VALID_DISPOSITIONS:
                 incomplete_disposition_facts.append({
@@ -506,7 +589,7 @@ def audit_deck_fact_disposition(author_doc: dict[str, Any]) -> dict[str, Any]:
         # 2. Unauthorized Disclosure Leakage Scan across EVERY page surface (main, backup, notes, charts/tables)
         explicitly_excluded = bool(disp_entry and str(disp_entry.get("disposition") or "").strip() == "excluded_unauthorized")
         if is_unauthorized or explicitly_excluded:
-            forb_tokens = _fact_forbidden_tokens(rec)
+            forb_tokens = _fact_forbidden_tokens(rec, fid, config_errors)
             for pid, surf in page_surfaces.items():
                 sec = surf["section"]
                 surfaces_to_scan = (
@@ -541,18 +624,20 @@ def audit_deck_fact_disposition(author_doc: dict[str, Any]) -> dict[str, Any]:
 
     # 3. Same-Page Co-Visible Qualifier Lock Gate
     for fid, rec in registry.items():
-        req_cov = [str(x).strip() for x in (rec.get("requires_co_visible") or []) if str(x).strip()]
+        req_cov = req_cov_by_fact.get(fid, [])
         if not req_cov:
             continue
         # Pages where F1 appears: union of declared visible page_ids + any page visibly matching F1.match_tokens
         active_pages: list[str] = []
         disp_entry = disposition.get(fid)
         if isinstance(disp_entry, dict) and str(disp_entry.get("disposition") or "").strip() in VISIBLE_DISPOSITIONS:
-            for pid in (disp_entry.get("page_ids") or []):
-                ps = str(pid).strip()
-                if ps in page_surfaces and ps not in active_pages:
-                    active_pages.append(ps)
-        f1_match_tokens = [str(x).strip() for x in (rec.get("match_tokens") or []) if str(x).strip()]
+            raw_p = disp_entry.get("page_ids")
+            if isinstance(raw_p, list):
+                for pid in raw_p:
+                    ps = str(pid).strip()
+                    if ps in page_surfaces and ps not in active_pages:
+                        active_pages.append(ps)
+        f1_match_tokens = _validate_str_list_field(rec, "match_tokens", fid, [])
         for pid, surf in page_surfaces.items():
             if pid in active_pages:
                 continue
@@ -574,7 +659,7 @@ def audit_deck_fact_disposition(author_doc: dict[str, Any]) -> dict[str, Any]:
                         "missing_tokens": [f"unknown_qualifier_fact:{qid}"],
                     })
                     continue
-                ok_vis, missing_toks = _check_qualifier_visible(qrec, vis_text)
+                ok_vis, missing_toks = _check_qualifier_visible(qrec, vis_text, config_errors)
                 if not ok_vis:
                     in_notes, _ = _check_qualifier_visible(qrec, notes_text)
                     other_pages = [
@@ -590,17 +675,22 @@ def audit_deck_fact_disposition(author_doc: dict[str, Any]) -> dict[str, Any]:
                         "missing_tokens": missing_toks,
                     })
 
+    # Deduplicate config_errors preserving order
+    dedup_config_errors = list(dict.fromkeys(config_errors))
     blocking_count = (
         len(unauthorized_leak_hits)
         + len(missing_co_visible_hits)
         + len(incomplete_disposition_facts)
         + len(placement_mismatch_issues)
         + len(sb_summary["validation_issues"])
+        + len(dedup_config_errors)
     )
+    check_state = "config_error" if (dedup_config_errors or sb_summary["validation_issues"]) else "checked"
 
     return {
         "schema": FACT_DISPOSITION_SCHEMA,
         "configured": True,
+        "check_state": check_state,
         "scene_brief_summary": sb_summary,
         "total_facts": len(registry),
         "disposed_facts": sum(disposition_counts.values()),
@@ -610,6 +700,7 @@ def audit_deck_fact_disposition(author_doc: dict[str, Any]) -> dict[str, Any]:
         "missing_co_visible_hits": missing_co_visible_hits,
         "incomplete_disposition_facts": incomplete_disposition_facts,
         "placement_mismatch_issues": placement_mismatch_issues,
+        "config_errors": dedup_config_errors,
         "blocking_violation_count": blocking_count,
     }
 

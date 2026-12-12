@@ -923,8 +923,9 @@ def _complexity_profile(page, scene, svg, layout_report, observations, occupancy
             "reason": "Declared tasks and relationships do not measure audience comprehension or cognitive load."}}
 
 
-def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendered_svg=None):
+def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendered_svg=None, authored_page=None):
     """Inspect an already expanded, successfully rendered scene without edits."""
+    semantic_page = authored_page if isinstance(authored_page, dict) else page
     validate_page_intent(page)
     svg_root = ET.fromstring(rendered_svg) if rendered_svg else None
     facts = facts or {}
@@ -1001,7 +1002,9 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
     result["visual_complexity_profile"] = _complexity_profile(page, scene, svg_root, layout_report, result["observations"], occupancy, canvas)
     result["visual_field"] = extract_page_visual_field(page, scene, canvas, layout_report=layout_report)
     result["attention_contract"] = compute_attention_contract(
-        page, scene, result["observations"], occupancy, canvas, layout_report=layout_report,
+        page, scene, result["observations"], occupancy, canvas,
+        layout_report=layout_report, authored_page=semantic_page,
+        rendered_svg=rendered_svg,
     )
     # Surface any cropped annotated_illustration callout anchors recorded during editorial block lowering
     cropped_anchor_issues: list[dict] = []
@@ -1069,8 +1072,8 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
     # 3) RACI Accountability Uniqueness check (Phase 0 v0.37.2): each activity row must have exactly one A (including A/R)
     raci_issues: list[dict] = []
     raci_ids: list[str] = []
-    for blk in (page.get("blocks") or []):
-        if isinstance(blk, dict) and str(blk.get("block") or "") == "ui.raci_matrix":
+    for blk in (semantic_page.get("blocks") or []):
+        if isinstance(blk, dict) and str(blk.get("block") or "") in {"ui.raci_matrix", "raci_matrix"}:
             from presentation_ui_v037_blocks import validate_raci_accountability
             b_warns = validate_raci_accountability(blk.get("roles") or [], blk.get("tasks") or [])
             if b_warns:
@@ -1146,11 +1149,16 @@ def compute_attention_contract(
     layout_report: dict | None = None,
     delivery_mode: str = "hybrid",
     priors_path: Path | None = None,
+    authored_page: dict | None = None,
+    rendered_svg: str | None = None,
 ) -> dict:
     """Compute advisory Attention Contract, SlideAudit-calibrated clutter index, segmentation & cross-modal fidelity."""
     from presentation_modality import allocate_modality
     from presentation_segmentation import plan_cognitive_segmentation
+    from presentation_visual_features import extract_visual_features_from_rendered_page
     from presentation_vrc import audit_cross_modal_fidelity
+
+    semantic_page = authored_page if isinstance(authored_page, dict) else page
 
     payload, p_status = load_verified_item2_priors(priors_path=priors_path)
     thresholds = (payload or {}).get("attention_contract_thresholds") or {}
@@ -1161,55 +1169,20 @@ def compute_attention_contract(
     entity_ceil = int(thresholds.get("cognitive_chunk_entity_ceiling", 7))
     edge_ceil = int(thresholds.get("cognitive_chunk_edge_ceiling", 9))
 
-    w_c, h_c = float(canvas[0] or 1280.0), float(canvas[1] or 720.0)
-    c_area = max(1.0, w_c * h_c)
+    # Shared SlideAudit-identical feature extractor (eliminates training/production feature skew!)
+    vf_bundle = extract_visual_features_from_rendered_page(
+        rendered_svg, layout_report, canvas=canvas, authored_page=semantic_page,
+    )
+    raw_vf = vf_bundle["raw"]
+    model_vf = vf_bundle["model_features"]
 
-    # Extract element areas from layout_report nodes or occupancy regions
-    areas: list[float] = []
-    if isinstance(layout_report, dict):
-        for nd in layout_report.get("nodes") or []:
-            if not isinstance(nd, dict):
-                continue
-            fr = nd.get("frame")
-            if isinstance(fr, list) and len(fr) == 4:
-                fw, fh = float(fr[2]), float(fr[3])
-                if fw > 0 and fh > 0 and not (fw >= 0.94 * w_c and fh >= 0.94 * h_c):
-                    areas.append(min(1.0, (fw * fh) / c_area))
-    if not areas and isinstance(occupancy, dict):
-        for ar in occupancy.get("allocation_regions") or []:
-            rect = ar.get("rectangle") if isinstance(ar, dict) else None
-            if isinstance(rect, list) and len(rect) == 4:
-                fw, fh = float(rect[2]), float(rect[3])
-                if fw > 0 and fh > 0 and not (fw >= 0.94 * w_c and fh >= 0.94 * h_c):
-                    areas.append(min(1.0, (fw * fh) / c_area))
-    if not areas and isinstance(observations, dict):
-        for tr in observations.get("text_regions") or []:
-            rect = tr.get("rectangle") if isinstance(tr, dict) else None
-            if isinstance(rect, list) and len(rect) == 4:
-                fw, fh = float(rect[2]), float(rect[3])
-                if fw > 0 and fh > 0:
-                    areas.append(min(1.0, (fw * fh) / c_area))
-
-    if len(areas) >= 2:
-        sa = sorted(areas)
-        med_a = sa[len(sa) // 2]
-        focal_dom = round(min(25.0, max(sa) / max(0.005, med_a)), 3)
-    elif len(areas) == 1:
-        focal_dom = 2.0
-    else:
-        focal_dom = 1.0
-
-    # Compute clutter_index in [0, 1] using verified SlideAudit logistic weights when loaded, else Level-1 hard formula
-    elem_n = len(areas) or len(page.get("blocks") or [])
-    seg = plan_cognitive_segmentation(page, entity_ceiling=entity_ceil, edge_ceiling=edge_ceil)
-    cjk_n = int(seg["metrics"]["visible_cjk_chars"])
-    occ_frac = None
-    if isinstance(occupancy, dict) and occupancy.get("estimated_content_fraction") is not None:
+    focal_dom = round(float(raw_vf["focal_dominance_ratio"]), 3)
+    elem_n = int(raw_vf["element_count"]) or len(semantic_page.get("blocks") or [])
+    seg = plan_cognitive_segmentation(semantic_page, entity_ceiling=entity_ceil, edge_ceiling=edge_ceil)
+    total_chars = int(raw_vf["total_chars"]) or int(seg["metrics"]["visible_cjk_chars"])
+    occ_frac = float(raw_vf["union_occupied_ratio"])
+    if occ_frac <= 0.0 and isinstance(occupancy, dict) and occupancy.get("estimated_content_fraction") is not None:
         occ_frac = float(occupancy["estimated_content_fraction"])
-    elif areas:
-        occ_frac = min(1.0, sum(areas))
-    else:
-        occ_frac = 0.40
     ws_frac = max(0.0, min(1.0, 1.0 - occ_frac))
 
     clutter_score_source = "level1_hard_formula"
@@ -1218,7 +1191,7 @@ def compute_attention_contract(
         max(
             0.0,
             0.35 * min(1.0, elem_n / max(1.0, float(max_elems)))
-            + 0.35 * min(1.0, cjk_n / 220.0)
+            + 0.35 * min(1.0, total_chars / 220.0)
             + 0.30 * max(0.0, 1.0 - ws_frac / 0.45),
         ),
     )
@@ -1231,19 +1204,12 @@ def compute_attention_contract(
             sd = sa_cal["scaler_std"]
             w_map = cm["weights"]
             bias = float(cm["bias"])
-            tb_n = int((observations or {}).get("text_block_count") or max(1, len(page.get("blocks") or [])))
-            vb_n = max(0, len((observations or {}).get("data_visualizations") or []) + len((observations or {}).get("topologies") or []) + len((observations or {}).get("images") or []))
-            raw_feats = {
-                "log_element_count": math.log1p(max(0, elem_n)),
-                "text_box_ratio": tb_n / max(1.0, float(tb_n + vb_n)),
-                "visual_box_count": math.log1p(vb_n),
-                "log_total_chars": math.log1p(max(0, cjk_n)),
-                "union_occupied_ratio": occ_frac,
-                "whitespace_ratio": ws_frac,
-                "focal_dominance_ratio": math.log1p(max(0.0, focal_dom)),
-                "overlap_pair_ratio": 0.0,
-                "alignment_edge_count": math.log1p(max(4, elem_n * 2)),
-            }
+            raw_feats = dict(model_vf)
+            if raw_vf["total_chars"] == 0 and total_chars > 0:
+                raw_feats["log_total_chars"] = math.log1p(total_chars)
+            if raw_vf["union_occupied_ratio"] == 0.0 and occ_frac > 0.0:
+                raw_feats["union_occupied_ratio"] = occ_frac
+                raw_feats["whitespace_ratio"] = ws_frac
             z = bias
             for idx, fn in enumerate(f_order):
                 val = (float(raw_feats.get(fn, 0.0)) - float(mu[idx])) / max(1e-6, float(sd[idx]))
@@ -1262,9 +1228,9 @@ def compute_attention_contract(
     else:
         clutter_risk = "low"
 
-    cross_modal = audit_cross_modal_fidelity(page)
-    modality = allocate_modality(page, delivery_mode=delivery_mode)
-    intent_low = str(page.get("intent") or "").strip().lower()
+    cross_modal = audit_cross_modal_fidelity(semantic_page)
+    modality = allocate_modality(semantic_page, delivery_mode=delivery_mode)
+    intent_low = str(semantic_page.get("intent") or "").strip().lower()
     focal_ok = True if intent_low in LOW_CONTENT_EXEMPT else (focal_dom >= focal_min)
 
     return {
@@ -1273,10 +1239,12 @@ def compute_attention_contract(
         "item2_priors_status": p_status,
         "clutter_score_source": clutter_score_source,
         "focal_dominance_ratio": focal_dom,
+        "focal_dominance_method": vf_bundle["focal_dominance_method"],
         "focal_dominance_min_advisory": focal_min,
         "focal_hierarchy_ok": focal_ok,
         "clutter_index": clutter_index,
         "clutter_risk_level": clutter_risk,
+        "visual_features": vf_bundle,
         "split_attention_risk": seg["split_attention_risk"],
         "progressive_disclosure_recommended": seg["progressive_disclosure"]["recommended"],
         "cognitive_segmentation": seg,

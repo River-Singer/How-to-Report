@@ -150,7 +150,9 @@ def resolve_language_temperature(
     if isinstance(priors_payload, dict):
         cal_block = priors_payload.get("akr06_split_language_calibration") or {}
         registered_model_id = cal_block.get("model_id") or "wpbench_7d_logreg_v1"
-        if model_id is not None and str(model_id).strip() != str(registered_model_id):
+        if not isinstance(model_id, str) or not model_id.strip():
+            return 1.0, "uncalibrated_missing_model_id"
+        if model_id.strip() != str(registered_model_id):
             return 1.0, "uncalibrated_model_mismatch"
         rec = cal_block.get("recommended_temperatures") or {}
         if lang in rec and isinstance(rec[lang], (int, float)) and math.isfinite(float(rec[lang])) and float(rec[lang]) > 0.05:
