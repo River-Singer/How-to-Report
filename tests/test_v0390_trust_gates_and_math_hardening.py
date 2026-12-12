@@ -77,7 +77,13 @@ def _make_b_like_doc(*, feedback_sla_val: str = "7个工作日内反馈", includ
                 "source_ref": "src-notice",
                 "epistemic_state": "scheduled",
                 "modality": "mandatory",
-            }
+            },
+            "branch_list_cap_long_identifier": {
+                "value": "≤5个",
+                "source_ref": "src-notice",
+                "epistemic_state": "scheduled",
+                "modality": "mandatory",
+            },
         },
         "pages": [
             {
@@ -126,7 +132,7 @@ def _make_b_like_doc(*, feedback_sla_val: str = "7个工作日内反馈", includ
                                 "nodes": [
                                     {"id": "n1", "kind": "step", "lane": 0, "label": "1.动员", "note": "每名党员≥1条"},
                                     {"id": "n2", "kind": "step", "lane": 0, "label": "2.对标", "note": "差距与建议"},
-                                    {"id": "n3", "kind": "step", "lane": 0, "label": "3.支部", "note": "清单≤5"},
+                                    {"id": "n3", "kind": "step", "lane": 0, "label": "3.支部", "note": "清单{{fact:branch_list_cap_long_identifier}}＋分析卡" if include_fact_bindings else "清单≤5个＋分析卡"},
                                     {"id": "n4", "kind": "step", "lane": 0, "label": "4.党委", "note": "清单≤3"},
                                     {"id": "n5", "kind": "step", "lane": 0, "label": "5.报告", "note": "民主生活会"},
                                     {"id": "n6", "kind": "step", "lane": 1, "col": 3, "label": "问题库", "note": "未入选分流"},

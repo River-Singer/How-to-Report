@@ -764,7 +764,7 @@
     "scripts/presentation_data_links.py": "900a0cc1c4954f9562d147acedcd515af05d0c69beb48247ccade120dc093769",
     "scripts/presentation_delivery.py": "c7e243dd36c6065241567d6059803f65a15b481cc382c4d792f5ecf5d600ac3e",
     "scripts/presentation_designs.py": "bc9a056da818097fda0b65bf8387ee675b31bb7cc7da85caab798d380ccbb81b",
-    "scripts/presentation_document.py": "03310865c30fa7881aa7546e0a496adab62577500628c44316bbc0d144ec853f",
+    "scripts/presentation_document.py": "272795d8b01a565eec92b425aa0145987adf5c059540c18643bdcf6af65fe75a",
     "scripts/presentation_executive_templates.py": "8ff69af7d78085443341fde3d88e617bc4ca5813232b001bd0d41aabbf0a490e",
     "scripts/presentation_grid_planner.py": "483a53785ccb30ff59201135615f063b958090c64694c57ee4011178ca4c9af1",
     "scripts/presentation_host_evidence.py": "4f1d25116c8a405a00859d37a8ba53e6537deaddb2b2aded859eb554e00a9f0a",

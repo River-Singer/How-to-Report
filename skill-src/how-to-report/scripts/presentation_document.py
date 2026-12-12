@@ -566,7 +566,8 @@ def validate_document(document):
             object_payload(child, location + ".element", register_id=False)
 
     from presentation_ui_blocks import expand_ui_blocks_in_document
-    expanded_doc, _ = expand_ui_blocks_in_document(document)
+    resolved_for_expand, _ = resolve_document_fact_bindings(document, facts, enforce_strict=False)
+    expanded_doc, _ = expand_ui_blocks_in_document(resolved_for_expand)
     for page in expanded_doc["pages"]:
         if isinstance(page, dict):
             from presentation_content_diagnostics import validate_page_intent
