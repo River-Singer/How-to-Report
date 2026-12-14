@@ -36,7 +36,7 @@ class PptRuntimeError(ValueError):
     """A supplied project or its current evidence cannot be exported."""
 
 
-def _engine_modules():
+def _engine_modules(*, include_export=True):
     script_root = ENGINE / "scripts"
     absolute = script_root.is_absolute()
     depth = len(script_root.parts)
@@ -69,6 +69,8 @@ def _engine_modules():
     missing = [name for name in required_helpers if getattr(checker_module, name, None) is None]
     if missing:
         raise PptRuntimeError(f"required font/measurement helpers unavailable: {missing}")
+    if not include_export:
+        return (SVGQualityChecker, None, None, None, None, None)
     from svg_to_pptx.pptx_package.builder import create_pptx_with_native_svg
     from svg_to_pptx.drawingml.theme_colors import ThemeColorSpec
     from svg_to_pptx.drawingml.theme_fonts import (

@@ -482,8 +482,11 @@ def artifact_purpose(brief):
     return purpose
 
 
-def validate_document(document):
-    """Validate common authoring invariants. Scene details belong to the compiler."""
+def validate_document_header(document):
+    """Validate document-level invariants without expanding UI blocks across pages.
+
+    Returns (facts, base_identifiers, source_ids) for incremental or per-page validation.
+    """
     if not isinstance(document, dict) or document.get("schema_version") != SCHEMA_VERSION:
         raise ValueError("unsupported presentation schema_version")
     _text(document.get("project_id"), "project_id")
@@ -546,6 +549,87 @@ def validate_document(document):
                 if (not isinstance(reference, dict) or type(reference.get("revision")) is not int
                         or reference["revision"] != declared.get("revision")):
                     raise ValueError(f"facts.{identifier}.source_ref: exact author source revision mismatch")
+    page_ids_seen = set()
+    for index, page in enumerate(document["pages"]):
+        if not isinstance(page, dict):
+            raise ValueError(f"pages[{index}]: expected an object")
+        _text(page.get("id"), f"pages[{index}].id")
+        pid = page["id"]
+        if pid in page_ids_seen or pid in identifiers:
+            raise ValueError(f"duplicate object ID {pid!r} at pages[{index}].id")
+        page_ids_seen.add(pid)
+    for path, expected in _locks(document):
+        if document_hash(_read_pointer(document, path)) != document_hash(expected):
+            raise ValueError(f"lock does not match current value at {path}")
+    return facts, identifiers, source_ids
+
+
+def validate_expanded_page(page, *, facts, base_identifiers=None, document=None):
+    """Validate one expanded page's intent, layout schema, object IDs, fact refs and visual uses."""
+    identifiers = set(base_identifiers or ())
+
+    def register(identifier, where):
+        _text(identifier, where)
+        if identifier in identifiers:
+            raise ValueError(f"duplicate object ID {identifier!r} at {where}")
+        identifiers.add(identifier)
+
+    def objects(items, where):
+        if not isinstance(items, list):
+            raise ValueError(f"{where}: expected an array")
+        for index, item in enumerate(items):
+            location = f"{where}[{index}]"
+            if not isinstance(item, dict):
+                raise ValueError(f"{location}: expected an object")
+            object_payload(item, location)
+
+    def object_payload(item, location, *, register_id=True):
+        if item.get("type") == "table" or "table_payload" in item:
+            raise ValueError(f"{location}: table_payload is internal; author a component=table layout leaf")
+        if register_id:
+            register(item.get("id"), location + ".id")
+        for field in ("elements", "children", "components"):
+            if field in item:
+                objects(item[field], location + "." + field)
+        for field in ("layout", "interior"):
+            child = item.get(field)
+            if isinstance(child, dict):
+                object_payload(child, location + "." + field)
+        if "element" in item:
+            child = item["element"]
+            if not isinstance(child, dict):
+                raise ValueError(f"{location}.element: expected an object")
+            object_payload(child, location + ".element", register_id=False)
+
+    if isinstance(page, dict):
+        from presentation_content_diagnostics import validate_page_intent
+        validate_page_intent(page)
+    if isinstance(page, dict) and page.get("kind") == "layout":
+        from presentation_layout import validate_layout_page
+        validate_layout_page(page)
+    object_payload(page, f"pages[{page.get('id', 'page')}]")
+    for reference in _references(page):
+        if not isinstance(reference, str) or reference not in facts:
+            raise ValueError(f"pages: unknown fact reference {reference!r}")
+    resolve_value(page, facts)
+    if document is not None:
+        wrapper = dict(document)
+        wrapper["pages"] = [page]
+        from presentation_wireframes import validate_source_refs
+        validate_source_refs(wrapper)
+        _validate_visual_uses(wrapper)
+    return identifiers
+
+
+def validate_document(document, *, _preexpanded_doc=None):
+    """Validate common authoring invariants. Scene details belong to the compiler."""
+    facts, identifiers, _ = validate_document_header(document)
+
+    def register(identifier, where):
+        _text(identifier, where)
+        if identifier in identifiers:
+            raise ValueError(f"duplicate object ID {identifier!r} at {where}")
+        identifiers.add(identifier)
 
     def objects(items, where):
         if not isinstance(items, list):
@@ -576,9 +660,12 @@ def validate_document(document):
                 raise ValueError(f"{location}.element: expected an object")
             object_payload(child, location + ".element", register_id=False)
 
-    from presentation_ui_blocks import expand_ui_blocks_in_document
-    resolved_for_expand, _ = resolve_document_fact_bindings(document, facts, enforce_strict=False)
-    expanded_doc, _ = expand_ui_blocks_in_document(resolved_for_expand)
+    if _preexpanded_doc is not None:
+        expanded_doc = _preexpanded_doc
+    else:
+        from presentation_ui_blocks import expand_ui_blocks_in_document
+        resolved_for_expand, _ = resolve_document_fact_bindings(document, facts, enforce_strict=False)
+        expanded_doc, _ = expand_ui_blocks_in_document(resolved_for_expand)
     for page in expanded_doc["pages"]:
         if isinstance(page, dict):
             from presentation_content_diagnostics import validate_page_intent
@@ -617,9 +704,6 @@ def validate_document(document):
     from presentation_wireframes import validate_source_refs
     validate_source_refs(expanded_doc)
     _validate_visual_uses(expanded_doc)
-    for path, expected in _locks(document):
-        if document_hash(_read_pointer(document, path)) != document_hash(expected):
-            raise ValueError(f"lock does not match current value at {path}")
 
 
 def _apply_operation(document, operation):

@@ -2773,6 +2773,218 @@ def expand_ui_blocks_in_page(page, tokens=None, *, asset_root=None):
     return result, used_blocks
 
 
+def _collect_block_errors(node, tokens, *, slot_width=None, slot_height=None, path="blocks", errors=None):
+    """Attempt lowering every block independently so all UI-block errors on a page surface in one pass."""
+    if errors is None:
+        errors = []
+    if not isinstance(node, dict):
+        return node, errors
+    block_name = node.get("block")
+    node_type = node.get("type")
+    if block_name == "split" or node_type == "split":
+        bid = str(node.get("id") or path)
+        items = node.get("items")
+        if not isinstance(items, list) or not 2 <= len(items) <= 4:
+            errors.append({
+                "stage": "ui_block_expansion", "block_id": bid, "block": "split", "path": path,
+                "slot_width": slot_width, "slot_height": slot_height,
+                "error": f"{bid}: split requires 2..4 items",
+                "diagnostic": {"code": "ui_block_invalid", "node_id": bid, "path": path, "reason": f"{bid}: split requires 2..4 items"},
+            })
+            return None, errors
+        ratios = node.get("ratios") or [1] * len(items)
+        if len(ratios) != len(items):
+            errors.append({
+                "stage": "ui_block_expansion", "block_id": bid, "block": "split", "path": path,
+                "slot_width": slot_width, "slot_height": slot_height,
+                "error": f"{bid}: split.ratios length must match items length",
+                "diagnostic": {"code": "ui_block_invalid", "node_id": bid, "path": path, "reason": f"{bid}: split.ratios length must match items length"},
+            })
+            return None, errors
+        col_gap = node.get("column_gap", node.get("gap", 28))
+        avail_w = float(_content_width(node, slot_width) or 1180.0)
+        total_ratio = float(sum(ratios))
+        usable_w = max(320.0, avail_w - col_gap * (len(items) - 1))
+        child_ok = True
+        for idx, (child, r) in enumerate(zip(items, ratios)):
+            col_w = usable_w * (float(r) / total_ratio)
+            child_h = slot_height
+            if isinstance(child, dict):
+                frole = child.get("focus_role")
+                child_w = max(240.0, col_w)
+                if isinstance(slot_height, (int, float)) and frole:
+                    v_pad = 24.0 if frole == "context" else 20.0
+                    tag_h = 28.0 if child.get("focus_tag") else 0.0
+                    child_h = max(140.0, float(slot_height) - v_pad - tag_h)
+            else:
+                child_w = col_w
+            before_n = len(errors)
+            _collect_block_errors(child, tokens, slot_width=child_w, slot_height=child_h, path=f"{path}.items[{idx}]", errors=errors)
+            if len(errors) > before_n:
+                child_ok = False
+        if not child_ok:
+            return None, errors
+        try:
+            return lower_ui_block(node, tokens=tokens, slot_width=slot_width, slot_height=slot_height), errors
+        except (TemplateInputError, ValueError, KeyError, TypeError, OSError) as exc:
+            errors.append({
+                "stage": "ui_block_expansion", "block_id": bid, "block": "split", "path": path,
+                "slot_width": slot_width, "slot_height": slot_height,
+                "error": str(exc),
+                "diagnostic": copy.deepcopy(getattr(exc, "diagnostic", {"code": "ui_block_expansion_failed", "node_id": bid, "path": path, "reason": str(exc)})),
+            })
+            return None, errors
+
+    if block_name == "stack" or node_type == "stack":
+        bid = str(node.get("id") or path)
+        items = node.get("items")
+        if not isinstance(items, list) or not 2 <= len(items) <= 4:
+            errors.append({
+                "stage": "ui_block_expansion", "block_id": bid, "block": "stack", "path": path,
+                "slot_width": slot_width, "slot_height": slot_height,
+                "error": f"{bid}: stack requires 2..4 items",
+                "diagnostic": {"code": "ui_block_invalid", "node_id": bid, "path": path, "reason": f"{bid}: stack requires 2..4 items"},
+            })
+            return None, errors
+        gap = node.get("gap", 12)
+        frole = node.get("focus_role")
+        eff_w = _content_width(node, slot_width)
+        child_w = max(240.0, float(eff_w)) if isinstance(eff_w, (int, float)) else None
+        child_heights = [None] * len(items)
+        if isinstance(slot_height, (int, float)):
+            v_pad = (24.0 if frole == "context" else 20.0) if frole else 0.0
+            tag_h = 28.0 if (frole and node.get("focus_tag")) else 0.0
+            usable_h = max(160.0, float(slot_height) - v_pad - tag_h - float(gap) * (len(items) - 1))
+            fixed_est = [_estimate_block_height(it, _content_width(it, child_w)) for it in items]
+            fixed_sum = sum(h for h in fixed_est if h is not None)
+            flex_indices = [i for i, h in enumerate(fixed_est) if h is None]
+            if flex_indices:
+                per_flex = max(140.0, (usable_h - fixed_sum) / len(flex_indices))
+                for i in flex_indices:
+                    child_heights[i] = per_flex
+        child_ok = True
+        for idx, (ch, ch_h) in enumerate(zip(items, child_heights)):
+            before_n = len(errors)
+            _collect_block_errors(ch, tokens, slot_width=child_w, slot_height=ch_h, path=f"{path}.items[{idx}]", errors=errors)
+            if len(errors) > before_n:
+                child_ok = False
+        if not child_ok:
+            return None, errors
+        try:
+            return lower_ui_block(node, tokens=tokens, slot_width=slot_width, slot_height=slot_height), errors
+        except (TemplateInputError, ValueError, KeyError, TypeError, OSError) as exc:
+            errors.append({
+                "stage": "ui_block_expansion", "block_id": bid, "block": "stack", "path": path,
+                "slot_width": slot_width, "slot_height": slot_height,
+                "error": str(exc),
+                "diagnostic": copy.deepcopy(getattr(exc, "diagnostic", {"code": "ui_block_expansion_failed", "node_id": bid, "path": path, "reason": str(exc)})),
+            })
+            return None, errors
+
+    try:
+        return lower_ui_node(node, tokens=tokens, slot_width=slot_width, slot_height=slot_height), errors
+    except (TemplateInputError, ValueError, KeyError, TypeError, OSError) as exc:
+        bid = str(node.get("id") or path)
+        bkind = str(block_name or node_type or "unknown").removeprefix("ui.")
+        errors.append({
+            "stage": "ui_block_expansion",
+            "block_id": bid,
+            "block": bkind,
+            "path": path,
+            "slot_width": round(float(slot_width), 1) if isinstance(slot_width, (int, float)) else None,
+            "slot_height": round(float(slot_height), 1) if isinstance(slot_height, (int, float)) else None,
+            "error": str(exc),
+            "diagnostic": copy.deepcopy(getattr(exc, "diagnostic", {
+                "code": "ui_block_expansion_failed",
+                "node_id": bid,
+                "block": bkind,
+                "path": path,
+                "reason": str(exc),
+            })),
+        })
+        return None, errors
+
+
+def expand_ui_blocks_in_page_collect(page, tokens=None, *, asset_root=None):
+    """Expand a page's UI blocks while collecting ALL failing blocks instead of stopping at the first."""
+    if not page_has_ui_blocks(page):
+        return page, [], []
+    if not isinstance(page, dict) or "blocks" not in page:
+        try:
+            expanded, used = expand_ui_blocks_in_page(page, tokens=tokens, asset_root=asset_root)
+            return expanded, used, []
+        except (TemplateInputError, ValueError, KeyError, TypeError, OSError) as exc:
+            pid = str(page.get("id", "page")) if isinstance(page, dict) else "page"
+            return None, [], [{
+                "stage": "ui_block_expansion", "block_id": pid, "block": "layout", "path": "layout",
+                "slot_width": None, "slot_height": None, "error": str(exc),
+                "diagnostic": copy.deepcopy(getattr(exc, "diagnostic", {"code": "ui_block_expansion_failed", "node_id": pid, "reason": str(exc)})),
+            }]
+
+    result = copy.deepcopy(page)
+    pid = str(result.get("id", "page"))
+    if "layout" in result:
+        msg = f"{pid}: declare either 'blocks' or 'layout', not both"
+        return None, [], [{"stage": "ui_block_expansion", "block_id": pid, "block": "page", "path": "blocks",
+                           "slot_width": None, "slot_height": None, "error": msg,
+                           "diagnostic": {"code": "ui_block_invalid", "node_id": pid, "reason": msg}}]
+    blocks = result.get("blocks")
+    if not isinstance(blocks, list) or not blocks:
+        msg = f"{pid}: page.blocks must be a nonempty array"
+        return None, [], [{"stage": "ui_block_expansion", "block_id": pid, "block": "page", "path": "blocks",
+                           "slot_width": None, "slot_height": None, "error": msg,
+                           "diagnostic": {"code": "ui_block_invalid", "node_id": pid, "reason": msg}}]
+
+    page_tokens = _effective_page_tokens(result, tokens)
+    if asset_root is not None:
+        page_tokens = dict(page_tokens) if isinstance(page_tokens, dict) else {}
+        page_tokens["_asset_root"] = asset_root
+
+    default_pad = [50, 34, 50, 28]
+    if (isinstance(page_tokens, dict) and isinstance(page_tokens.get("theme_pack"), dict)
+            and page_tokens.get("_page_role", "content") not in {"cover", "closing"}):
+        sp = page_tokens["theme_pack"].get("chrome", {}).get("safe_padding")
+        if isinstance(sp, list) and len(sp) == 4:
+            default_pad = list(sp)
+    padding = result.get("padding", default_pad)
+    gap = result.get("gap", 16)
+    pad_l = padding[0] if isinstance(padding, list) and len(padding) >= 1 else (padding if isinstance(padding, (int, float)) else 50)
+    pad_t = padding[1] if isinstance(padding, list) and len(padding) >= 2 else pad_l
+    pad_r = padding[2] if isinstance(padding, list) and len(padding) >= 3 else pad_l
+    pad_b = padding[3] if isinstance(padding, list) and len(padding) >= 4 else pad_t
+    page_inner_w = max(640.0, 1280.0 - float(pad_l) - float(pad_r))
+    page_inner_h = max(420.0, 720.0 - float(pad_t) - float(pad_b))
+    est_heights = [_estimate_block_height(b, page_inner_w) for b in blocks]
+    fixed_h = sum(h for h in est_heights if h is not None)
+    flex_cnt = sum(1 for h in est_heights if h is None)
+    has_extra_sibling = any(
+        isinstance(b, dict) and str(b.get("block", "")).removeprefix("ui.") not in {"slide_header", "source_footer"}
+        for b, h in zip(blocks, est_heights) if h is not None
+    ) or flex_cnt >= 2 or any(
+        isinstance(b, dict) and (b.get("block") in {"split", "stack"} or b.get("type") in {"split", "stack"})
+        for b in blocks
+    )
+    tight_vertical = (float(pad_t) + float(pad_b)) > 68.0
+    per_flex_h = (
+        max(180.0, (page_inner_h - fixed_h - float(gap) * max(0, len(blocks) - 1) - 12.0) / max(1, flex_cnt))
+        if ((has_extra_sibling or tight_vertical) and flex_cnt >= 1) else None
+    )
+
+    errors = []
+    for idx, (b, h) in enumerate(zip(blocks, est_heights)):
+        _collect_block_errors(
+            b, page_tokens,
+            slot_width=page_inner_w,
+            slot_height=(per_flex_h if h is None else None),
+            path=f"blocks[{idx}]",
+            errors=errors,
+        )
+    if errors:
+        return None, [], errors
+    expanded, used = expand_ui_blocks_in_page(page, tokens=tokens, asset_root=asset_root)
+    return expanded, used, []
+
+
 def expand_ui_blocks_in_document(document, tokens=None, *, asset_root=None):
     """Lower ui_blocks across all pages of an author document (returning a copy and usage map)."""
     if not isinstance(document, dict) or not isinstance(document.get("pages"), list):

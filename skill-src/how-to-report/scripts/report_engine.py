@@ -346,6 +346,22 @@ def parser():
     discover.add_argument("--logic", default="", help="Filter UI blocks by logic relation, usage scenario, or pairing keyword")
     discover.add_argument("--query", default="")
     discover.add_argument("--theme-pack", type=Path)
+    discover.add_argument("--slot-width", type=float, default=None, help="Optional slot width in px to attach pre-authoring capacity_at_slot")
+    discover.add_argument("--slot-height", type=float, default=None, help="Optional slot height in px to attach pre-authoring capacity_at_slot")
+    discover.add_argument("--split", default="", help="Optional split ratio preset (e.g. '3:2' or '1:1') for pre-authoring capacity_at_slot")
+    cap_cmd = commands.add_parser("capacity", help="[Primary] Pre-authoring slot width, item count, and ZH/EN char budget introspection for UI blocks & split/stack plans")
+    cap_cmd.add_argument("identifier", nargs="?", help="UI block ID (e.g. ui.gantt_roadmap or gantt_roadmap)")
+    cap_cmd.add_argument("--blocks", default="", help="Comma-separated 1..4 block IDs to preview together in a slide plan (e.g. ui.gantt_roadmap,ui.callout_banner)")
+    cap_cmd.add_argument("--mode", choices=("single", "split", "stack"), default="", help="Slide composition mode for --blocks (defaults to split when 2+ blocks)")
+    cap_cmd.add_argument("--split", default="", help="Split ratios like '3:2', '1:1', '2:1:1'")
+    cap_cmd.add_argument("--slot-index", type=int, default=0, help="0-based column index when evaluating a single block under --split")
+    cap_cmd.add_argument("--slot-width", type=float, default=None, help="Explicit inner slot width in px (default 1180 full content width)")
+    cap_cmd.add_argument("--slot-height", type=float, default=None, help="Explicit inner slot height in px (default 496 main body height)")
+    cap_cmd.add_argument("--items", type=int, default=None, help="Planned item/column/row count to compute per-item char budgets")
+    cap_cmd.add_argument("--focus-role", choices=("focal", "context"), default=None)
+    cap_cmd.add_argument("--chart", default="", help="Optional chart asset ID when inspecting ui.ft_chart (e.g. chart.waterfall)")
+    cap_cmd.add_argument("--language", choices=("zh", "en", "mixed"), default="zh")
+    cap_cmd.add_argument("--all", action="store_true", help="Summarize slot-width suitability across all 75 curated UI blocks")
     route = commands.add_parser("route", help="[Primary] Route an abstract reporting idea (or full storyline.json) to visual topologies / FT charts / custom_svg + elastic variants")
     route.add_argument("--intent", default="", help="Describe what one slide needs to prove, explain, or compare (including exact dimensions like '6列5行泳道')")
     route.add_argument("--storyline", type=Path, help="Plan visuals and check declared focal/context pairs without measuring or rendering")
@@ -393,6 +409,8 @@ def parser():
     measure.add_argument("--assets", type=Path)
     measure.add_argument("--tokens", type=Path)
     measure.add_argument("--geometry-policy", choices=("computed", "legacy-replay"), default="computed")
+    measure.add_argument("--fail-fast", action="store_true", help="Stop on the first UI-block or validation error instead of collecting all page/block errors")
+    measure.add_argument("--cache-dir", type=Path, default=None, help="Optional external directory for bypass-safe per-page preflight caching")
     measure.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     audit = commands.add_parser("audit", help="[Primary] Generate or verify lightweight 2-file Audit JSON (audit-checklist.json & audit-results.json)")
     audit.add_argument("--build-dir", type=Path)
@@ -1180,7 +1198,18 @@ def execute(args):
             return {"theme_pack": pack, "pack_dir": str(pack_dir) if pack_dir else None}
         if args.identifier:
             if args.identifier.startswith("ui.") or args.identifier in {b["block_id"] for b in ui_block_catalog()}:
-                return ui_block_catalog(args.identifier)
+                record = ui_block_catalog(args.identifier)
+                if getattr(args, "slot_width", None) is not None or getattr(args, "slot_height", None) is not None or getattr(args, "split", ""):
+                    from presentation_capacity import block_capacity, parse_split_ratios, slot_geometry
+                    ratios = parse_split_ratios(args.split) if args.split else None
+                    sw, sh = slot_geometry(split_ratios=ratios, slot_index=0)
+                    if args.slot_width is not None:
+                        sw = float(args.slot_width)
+                    if args.slot_height is not None:
+                        sh = float(args.slot_height)
+                    record = dict(record)
+                    record["capacity_at_slot"] = block_capacity(record["block_id"], slot_width=sw, slot_height=sh)
+                return record
             from presentation_library import library
             return library(args.identifier, template_root=args.template)
         if args.sheets:
@@ -1421,21 +1450,67 @@ def execute(args):
             path = write_new_json(args.output, starter)
             return {"mode": "scaffold", "valid": True, "output": str(path), "page_count": 1}
         raise ValueError("draft requires one of --init, --storyline, --storyline-template, --auto-layout, --run, or --extract-theme")
+    if args.command == "capacity":
+        from presentation_capacity import block_capacity, parse_split_ratios, plan_slide_capacity, slot_geometry
+        from presentation_ui_blocks import UI_BLOCKS
+        ratios = parse_split_ratios(args.split) if args.split else None
+        if args.all:
+            sw = float(args.slot_width) if args.slot_width is not None else 1180.0
+            sh = float(args.slot_height) if args.slot_height is not None else 496.0
+            items = [
+                {
+                    "id": c["id"], "group": c["group"], "archetype": c["archetype"],
+                    "min_comfortable_width_px": c["min_comfortable_width_px"],
+                    "fit_verdict": c["fit_verdict"],
+                    "recommended_items": c["item_bounds"]["recommended_items"],
+                    "max_items_at_slot": c["item_bounds"]["max_items_at_slot"],
+                    "item_label_zh": c["field_char_budgets"]["item_label_single_line"]["zh_chars"],
+                    "split_suitability": c["split_suitability"],
+                }
+                for c in (block_capacity(k, slot_width=sw, slot_height=sh, language=args.language) for k in sorted(UI_BLOCKS))
+            ]
+            return {"count": len(items), "slot_width_px": sw, "slot_height_px": sh, "language": args.language, "blocks": items}
+        if args.blocks:
+            block_ids = [b.strip() for b in args.blocks.split(",") if b.strip()]
+            mode = args.mode or ("single" if len(block_ids) == 1 else "split")
+            return plan_slide_capacity(block_ids, mode=mode, ratios=ratios, language=args.language)
+        if not args.identifier:
+            raise ValueError("capacity requires a block identifier (e.g. ui.gantt_roadmap), --blocks, or --all")
+        sw, sh = slot_geometry(split_ratios=ratios, slot_index=args.slot_index, focus_role=None)
+        if args.slot_width is not None:
+            sw = float(args.slot_width)
+        if args.slot_height is not None:
+            sh = float(args.slot_height)
+        return block_capacity(
+            args.identifier,
+            slot_width=sw,
+            slot_height=sh,
+            item_count=args.items,
+            language=args.language,
+            focus_role=args.focus_role,
+            chart_asset=args.chart or None,
+        )
     if args.command == "measure":
         from presentation_preflight import preflight_document
         from presentation_copy_budget import copy_budget
+        collect_all = not bool(getattr(args, "fail_fast", False))
         result = preflight_document(
             args.input, template_root=args.template, tokens=args.tokens,
             page_ids=args.page or None, asset_root=args.assets or args.input.parent,
             geometry_policy=args.geometry_policy,
+            collect_all_errors=collect_all,
+            cache_dir=getattr(args, "cache_dir", None),
         )
         if isinstance(result, dict):
-            budget = copy_budget(
-                read_json(args.input),
-                (args.assets or args.input.parent).resolve(),
-                layout_pages=result.get("pages"),
-            )
-            if args.page:
+            try:
+                budget = copy_budget(
+                    read_json(args.input),
+                    (args.assets or args.input.parent).resolve(),
+                    layout_pages=result.get("pages"),
+                )
+            except Exception as exc:
+                budget = {"status": "partial_unavailable", "reason": str(exc), "pages": []}
+            if args.page and isinstance(budget.get("pages"), list):
                 selected = set(args.page)
                 budget["pages"] = [p for p in budget["pages"] if p["page_id"] in selected]
                 for key, page_ids in budget.items():

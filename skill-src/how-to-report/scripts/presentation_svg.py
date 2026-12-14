@@ -16,7 +16,7 @@ from presentation_typography import ANCHORS, measure_text_block, normalize_text_
 def runtime_helpers():
     """Use the same runtime identity check as native export before importing helpers."""
     import ppt_runtime
-    ppt_runtime._engine_modules()
+    ppt_runtime._engine_modules(include_export=False)
     from text_measure import wrap_text
     from svg_to_pptx.drawingml.text_baseline import drawingml_text_baseline_offset
     from pptx_to_svg.preset_authoring import render_preset_shape_fragment

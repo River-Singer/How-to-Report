@@ -5,20 +5,91 @@ No project, runtime manifest, PowerPoint file or target-software image is built.
 from __future__ import annotations
 
 import copy
+from functools import lru_cache
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
 from time import perf_counter
+import uuid
 
-from report_ppt import DEFAULT_TEMPLATE, TemplateInputError, fingerprint, load_template, read_json
+from report_ppt import DEFAULT_TEMPLATE, TemplateInputError, external_target, fingerprint, load_template, read_json
+
+_PREFLIGHT_CACHE_SCHEMA = "how-to-report.preflight-page-cache.v1"
+
+
+@lru_cache(maxsize=1)
+def _engine_scripts_sha256():
+    """Fingerprint local engine scripts so any code edit invalidates cached page preflights."""
+    scripts_dir = Path(__file__).resolve().parent
+    h = hashlib.sha256()
+    for p in sorted(scripts_dir.glob("*.py")):
+        h.update(p.name.encode("utf-8"))
+        h.update(b"\0")
+        h.update(p.read_bytes())
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def _page_cache_key(authored_page, *, facts, tokens_sha256, geometry_policy, source_bindings, visual_assets):
+    return fingerprint([
+        _PREFLIGHT_CACHE_SCHEMA,
+        _engine_scripts_sha256(),
+        authored_page,
+        facts,
+        tokens_sha256,
+        geometry_policy,
+        source_bindings,
+        visual_assets,
+    ])
+
+
+def _read_cached_page(cache_root, key):
+    path = cache_root / f"{key}.json"
+    if not path.is_file():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(payload, dict) or payload.get("schema") != _PREFLIGHT_CACHE_SCHEMA or payload.get("cache_key") != key:
+        return None
+    result = payload.get("result")
+    if not isinstance(result, dict):
+        return None
+    out = copy.deepcopy(result)
+    out["cache_hit"] = True
+    return out
+
+
+def _write_cached_page(cache_root, key, result):
+    try:
+        cache_root.mkdir(parents=True, exist_ok=True)
+        target = cache_root / f"{key}.json"
+        tmp = cache_root / f".{key}-{uuid.uuid4().hex}.tmp"
+        payload = {"schema": _PREFLIGHT_CACHE_SCHEMA, "cache_key": key, "result": result}
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+        os.replace(tmp, target)
+    except OSError:
+        pass
 
 
 def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
-                       page_ids=None, asset_root=None, geometry_policy="computed", page_observer=None, source_root=None):
+                       page_ids=None, asset_root=None, geometry_policy="computed",
+                       page_observer=None, source_root=None,
+                       collect_all_errors=False, cache_dir=None):
     started = perf_counter()
-    from presentation_document import validate_document, evaluate_facts, resolve_text, resolve_value, resolve_document_fact_bindings
+    from presentation_document import (
+        evaluate_facts,
+        resolve_document_fact_bindings,
+        resolve_text,
+        resolve_value,
+        validate_document,
+        validate_document_header,
+        validate_expanded_page,
+    )
     from presentation_library import resolve_profile_tokens, SYSTEM
     from presentation_layout import lower_layout_page
     from presentation_composition import expand_page
@@ -34,10 +105,13 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
         sys.path.insert(0, str(shared))
     if geometry_policy not in {"computed", "legacy-replay"}:
         raise TemplateInputError("geometry_policy must be computed or legacy-replay")
+    cache_root = None
+    if cache_dir is not None and page_observer is None:
+        cache_root = external_target(cache_dir) / "preflight-v1"
     from presentation_sources import SourceSnapshot, _path
     source = _path(str(Path(document).absolute()), None) if isinstance(document, (str, Path)) else None
     data = read_json(source) if source else copy.deepcopy(document)
-    validate_document(data)
+    facts, base_identifiers, _ = validate_document_header(data)
     source_snapshot = SourceSnapshot(data, source_root or (source.parent if source else None), source)
     from presentation_wireframes import validate_source_refs
     validate_source_refs(data, snapshot=source_snapshot)
@@ -66,53 +140,122 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
             base_dir=asset_root or source_root or (source.parent if source else None),
             confidentiality_level=data.get("brief", {}).get("confidentiality_level"),
         )
-    from presentation_ui_blocks import expand_ui_blocks_in_document
+    from presentation_ui_blocks import expand_ui_blocks_in_document, expand_ui_blocks_in_page_collect
+    from presentation_registration import validate_registered, stable_registrations
     authored_hash = fingerprint(data)
-    facts = evaluate_facts(data)
+    tokens_hash = fingerprint(values)
     try:
         resolved_data, fact_binding_report = resolve_document_fact_bindings(data, facts, enforce_strict=False)
     except ValueError as exc:
         raise TemplateInputError(str(exc)) from exc
     assets = asset_root or (source.parent if source else None)
     authored_pages = {p["id"]: p for p in resolved_data["pages"]}
-    data, _ = expand_ui_blocks_in_document(resolved_data, tokens=values, asset_root=assets)
-    from presentation_registration import validate_registered, stable_registrations
-    registrations = validate_registered(data, template_root=root, values=values, geometry_policy=geometry_policy)
+    if not collect_all_errors:
+        expanded_doc, _ = expand_ui_blocks_in_document(resolved_data, tokens=values, asset_root=assets)
+        validate_document(data, _preexpanded_doc=expanded_doc)
+        data = expanded_doc
+        registrations = validate_registered(data, template_root=root, values=values, geometry_policy=geometry_policy)
+    else:
+        registrations = []
     prepared = perf_counter()
     canvas = (values["canvas"]["width"], values["canvas"]["height"])
     from presentation_visual_assets import VisualAssetSnapshot
     visual_snapshot = VisualAssetSnapshot(data, assets)
+    visual_assets_meta = data.get("assets", {}).get("visual", {}) if isinstance(data.get("assets"), dict) else {}
     reports = []
-    for index, page in enumerate(data["pages"], 1):
-        if page["id"] not in selected:
+    expanded_valid_pages = []
+    cache_hits = 0
+    cache_misses = 0
+    pages_iter = resolved_data["pages"] if collect_all_errors else data["pages"]
+    for index, raw_page in enumerate(pages_iter, 1):
+        pid = raw_page["id"]
+        if pid not in selected:
             continue
         page_started = perf_counter()
         stage_started = page_started
-        stage = "layout"
+        stage = "ui_block_expansion" if collect_all_errors else "layout"
         timings = {}
-        result = {"page_id": page["id"], "valid": False, "timings_ms": timings}
+        result = {"page_id": pid, "valid": False, "timings_ms": timings}
+
+        cache_key = None
+        if cache_root is not None:
+            cache_key = _page_cache_key(
+                authored_pages[pid],
+                facts=facts,
+                tokens_sha256=tokens_hash,
+                geometry_policy=geometry_policy,
+                source_bindings=source_snapshot.receipt,
+                visual_assets=visual_assets_meta,
+            )
+            cached = _read_cached_page(cache_root, cache_key)
+            if cached is not None:
+                cached["timings_ms"] = {**cached.get("timings_ms", {}), "cache_lookup": (perf_counter() - page_started) * 1000}
+                reports.append(cached)
+                cache_hits += 1
+                continue
+            cache_misses += 1
+
         try:
-            if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", page["id"]):
-                raise TemplateInputError(f"{page['id']}: page ID must be a safe stable filename identifier")
+            if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", pid):
+                raise TemplateInputError(f"{pid}: page ID must be a safe stable filename identifier")
+            if collect_all_errors:
+                expanded_page, _, block_errors = expand_ui_blocks_in_page_collect(raw_page, tokens=values, asset_root=assets)
+                timings[stage] = (perf_counter() - stage_started) * 1000
+                if block_errors:
+                    from presentation_capacity import error_fix_hint
+                    enriched = []
+                    for err in block_errors:
+                        item = dict(err)
+                        item["page_id"] = pid
+                        hint = error_fix_hint(
+                            item.get("error", ""),
+                            block_id=item.get("block"),
+                            slot_width=item.get("slot_width"),
+                            slot_height=item.get("slot_height"),
+                            diagnostic=item.get("diagnostic"),
+                        )
+                        if hint:
+                            item["fix_hint"] = hint
+                        enriched.append(item)
+                    result["error"] = enriched[0]["error"]
+                    result["diagnostic"] = copy.deepcopy(enriched[0]["diagnostic"])
+                    result["diagnostic"].update(page_id=pid, stage="ui_block_expansion")
+                    result["errors"] = enriched
+                    timings["total"] = (perf_counter() - page_started) * 1000
+                    reports.append(result)
+                    continue
+                page = expanded_page
+                stage, stage_started = "page_validation", perf_counter()
+                validate_expanded_page(page, facts=facts, base_identifiers=base_identifiers, document=data)
+                one_page_doc = dict(data)
+                one_page_doc["pages"] = [page]
+                page_regs = validate_registered(one_page_doc, template_root=root, values=values, geometry_policy=geometry_policy)
+                if isinstance(page_regs, list):
+                    registrations.extend(page_regs)
+                timings[stage] = (perf_counter() - stage_started) * 1000
+                stage, stage_started = "layout", perf_counter()
+            else:
+                page = raw_page
+
             kind = page.get("kind", "scene")
             if kind not in {"layout", "scene", "template"}:
-                raise TemplateInputError(f"{page['id']}: unsupported page kind")
+                raise TemplateInputError(f"{pid}: unsupported page kind")
             scene = page
             if kind == "layout":
                 scene, result["layout"] = lower_layout_page(
                     page, facts, canvas, values, asset_root=assets,
-                    authored_page=authored_pages[page["id"]] if geometry_policy == "computed" else None)
+                    authored_page=authored_pages[pid] if geometry_policy == "computed" else None)
             elif kind == "scene" and geometry_policy == "computed":
                 from presentation_recipes import lower_recipe_page
                 recipe = page.get("recipe_source")
                 if not isinstance(recipe, dict):
                     error = TemplateInputError("computed geometry requires a layout tree or saved recipe source")
-                    error.diagnostic = {"code": "computed_geometry_required", "node_id": page["id"],
+                    error.diagnostic = {"code": "computed_geometry_required", "node_id": pid,
                                         "path": f"pages[{index-1}]", "reason": str(error)}
                     raise error
-                if recipe.get("id") != page["id"]:
+                if recipe.get("id") != pid:
                     raise TemplateInputError("recipe_source.id must match page ID")
-                scene = lower_recipe_page(recipe, values, facts, index, len(data["pages"]),
+                scene = lower_recipe_page(recipe, values, facts, index, len(pages_iter),
                                           schema=read_json(SYSTEM / "recipe-request.schema.json"))
                 result["layout"] = {"algorithm_version": "recipe-0.1", "recipe": recipe["recipe"]}
             timings[stage] = (perf_counter()-stage_started)*1000
@@ -124,7 +267,7 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                 from presentation_compiler import _template_parameters
                 from report_ppt import render_page, validate_document as validate_template
                 parameters = _template_parameters(page.get("template", {}), catalog, facts, f"pages.{index-1}.template")
-                parameters.update(id=page["id"], notes=resolve_text(page.get("notes", ""), facts))
+                parameters.update(id=pid, notes=resolve_text(page.get("notes", ""), facts))
                 wrapper = {"schema_version": 1, "template_id": catalog["template_id"], "pages": [parameters]}
                 valid = validate_template(wrapper, catalog, root)["pages"][0]
                 svg, _, _ = render_page(valid, catalog, values, root, index, assets)
@@ -138,7 +281,7 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
             from presentation_content_diagnostics import analyze_page
             diagnostics = analyze_page(
                 page, expanded, values, facts, layout_report=result.get("layout"),
-                rendered_svg=svg, authored_page=authored_pages[page["id"]],
+                rendered_svg=svg, authored_page=authored_pages[pid],
             )
             for key in ("visual_field", "attention_contract", "body_geometry",
                         "rendered_svg_chars", "occupancy", "warnings"):
@@ -150,25 +293,75 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                     tokens=values, facts=facts, layout_report=result.get("layout"), canvas=canvas)
                 timings[stage] = (perf_counter()-stage_started)*1000
             result["valid"] = True
+            if collect_all_errors:
+                expanded_valid_pages.append(page)
         except (ValueError, TypeError, KeyError, OSError) as exc:
             timings[stage] = (perf_counter()-stage_started)*1000
             result["error"] = str(exc)
             result["diagnostic"] = copy.deepcopy(getattr(exc, "diagnostic", {
-                "code": "layout_preflight_failed", "node_id": page["id"], "reason": str(exc)}))
-            result["diagnostic"].update(page_id=page["id"], stage=stage)
+                "code": "layout_preflight_failed", "node_id": pid, "reason": str(exc)}))
+            result["diagnostic"].update(page_id=pid, stage=stage)
+            if collect_all_errors:
+                from presentation_capacity import error_fix_hint
+                entry = {
+                    "page_id": pid,
+                    "stage": stage,
+                    "error": str(exc),
+                    "diagnostic": copy.deepcopy(result["diagnostic"]),
+                }
+                hint = error_fix_hint(str(exc), diagnostic=result["diagnostic"])
+                if hint:
+                    entry["fix_hint"] = hint
+                result["errors"] = [entry]
         timings["total"] = (perf_counter()-page_started)*1000
+        if cache_root is not None and cache_key is not None and result["valid"]:
+            _write_cached_page(cache_root, cache_key, result)
         reports.append(result)
+    if collect_all_errors and page_ids is None and len(expanded_valid_pages) == len(resolved_data["pages"]):
+        # All pages expanded cleanly; verify cross-page relations & message contracts too.
+        full_expanded = dict(resolved_data)
+        full_expanded["pages"] = expanded_valid_pages
+        validate_document(data, _preexpanded_doc=full_expanded)
     if profile_snapshot is not None and Path(resolved_tokens).read_bytes() != profile_snapshot:
         raise TemplateInputError("profile bytes changed during preflight")
     source_snapshot.stable()
     visual_snapshot.stable()
-    stable_registrations(registrations, root)
-    return {"source_bindings": source_snapshot.receipt, "production_inputs": registrations, "preflight_version": "0.1", "valid": bool(reports) and all(page["valid"] for page in reports),
-            "project_id": data["project_id"], "revision": data["revision"], "geometry_policy": geometry_policy,
-            "input_sha256": authored_hash, "tokens_sha256": fingerprint(values), "pages": reports,
-            "timings_ms": {"read_validate": (read_finished-started)*1000,
-                           "prepare_tokens_facts": (prepared-read_finished)*1000,
-                           "pages": (perf_counter()-prepared)*1000, "total": (perf_counter()-started)*1000},
-            "scope": "layout, component expansion, renderer text-fit and profile floor; no PPTX export or target rendering",
-            "timing_scope": "in-process invocation; excludes interpreter startup and report-file publication; total includes child stages",
-            "semantic_quality": "not_assessed"}
+    if registrations:
+        stable_registrations(registrations, root)
+    out = {
+        "source_bindings": source_snapshot.receipt,
+        "production_inputs": registrations,
+        "preflight_version": "0.1",
+        "valid": bool(reports) and all(page["valid"] for page in reports),
+        "project_id": data["project_id"],
+        "revision": data["revision"],
+        "geometry_policy": geometry_policy,
+        "input_sha256": authored_hash,
+        "tokens_sha256": tokens_hash,
+        "pages": reports,
+        "timings_ms": {
+            "read_validate": (read_finished - started) * 1000,
+            "prepare_tokens_facts": (prepared - read_finished) * 1000,
+            "pages": (perf_counter() - prepared) * 1000,
+            "total": (perf_counter() - started) * 1000,
+        },
+        "scope": "layout, component expansion, renderer text-fit and profile floor; no PPTX export or target rendering",
+        "timing_scope": "in-process invocation; excludes interpreter startup and report-file publication; total includes child stages",
+        "semantic_quality": "not_assessed",
+    }
+    if collect_all_errors:
+        errors_by_page = {}
+        total_errors = 0
+        for p in reports:
+            if not p.get("valid"):
+                errs = p.get("errors") or [{"page_id": p["page_id"], "error": p.get("error", ""), "diagnostic": p.get("diagnostic")}]
+                errors_by_page[p["page_id"]] = errs
+                total_errors += len(errs)
+        out["error_summary"] = {
+            "failed_page_count": len(errors_by_page),
+            "total_error_count": total_errors,
+            "errors_by_page": errors_by_page,
+        }
+    if cache_root is not None:
+        out["cache_stats"] = {"enabled": True, "hits": cache_hits, "misses": cache_misses}
+    return out
