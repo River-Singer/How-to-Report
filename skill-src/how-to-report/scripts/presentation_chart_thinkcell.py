@@ -5,7 +5,8 @@ cagr, share, ratio, OLS linear_trend + R^2) is computed deterministically from c
 """
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
+from fractions import Fraction
 import math
 import statistics
 
@@ -105,360 +106,855 @@ CHART_CN_NAMES = {
 }
 
 
+# The decimal span of finite binary64 chart inputs runs from 1e-324 to 1e308.
+# Allow for sums across series and categories before rounding for display.
+_ANALYTICS = Context(prec=650)
+_FORMATS = ("auto", "signed", "comma", "percent", "pp", "currency")
+
+
+def _finite_float(value, where):
+    try:
+        result = float(value)
+    except (ValueError, OverflowError):
+        result = math.inf
+    if not math.isfinite(result) or (result == 0 and value != 0):
+        raise TemplateInputError(f"{where}: outside finite chart number range")
+    return result
+
+
+def _number(value, where):
+    if type(value) not in (int, float, Decimal):
+        raise TemplateInputError(f"{where}: finite numeric value required")
+    _finite_float(value, where)
+    if not value:
+        return Decimal(0)
+    return Decimal(str(value)) if isinstance(value, float) else Decimal(value)
+
+
+def _result(value, where):
+    """Keep JSON numbers, preserving integers outside the exact binary64 range."""
+    number = _finite_float(value, where)
+    if value != number and value == value.to_integral_value():
+        return int(value)
+    return number
+
+
+def _check_format(fmt, decimals, where):
+    if fmt not in _FORMATS:
+        raise TemplateInputError(f"{where}.format: expected one of {_FORMATS}")
+    if decimals is not None and (type(decimals) is not int or not 0 <= decimals <= 4):
+        raise TemplateInputError(f"{where}.decimals: integer 0..4 required")
+
+
 def format_number(value, fmt="auto", decimals=None, unit="", signed=False):
-    """think-cell grade deterministic number formatting."""
-    if isinstance(value, Decimal):
-        fval = float(value)
-        dval = value
-    else:
-        fval = float(value)
-        dval = Decimal(str(fval))
-    sign = "-" if fval < 0 else ("+" if (fval > 0 and (signed or fmt == "signed")) else "")
-    abs_f = abs(fval)
-    abs_d = dval.copy_abs()
+    """Round the decimal input once. Percent inputs are already in percentage units."""
+    _check_format(fmt, decimals, "chart number")
+    number = _number(value, "chart number")
+    if not isinstance(unit, str):
+        raise TemplateInputError("chart number unit must be text")
+    sign = "-" if number < 0 else "+" if number and (signed or fmt in ("signed", "pp")) else ""
+    amount = number.copy_abs()
+    prefix = ""
+    suffix = f" {unit}" if unit else ""
+    if fmt in ("percent", "pp"):
+        suffix = "%" if fmt == "percent" else " pp"
+        if decimals is None:
+            decimals = 1
+    elif fmt == "currency":
+        if unit in ("¥", "$", "€", "£"):
+            prefix, suffix = unit, ""
+        elif not unit:
+            prefix = "¥"
 
-    if fmt == "percent":
-        dec = 1 if decimals is None else decimals
-        # If caller passes 0..1 ratio or 0..100 already? Keep numeric literal value + % cleanly
-        return f"{sign}{abs_f:.{dec}f}%"
-    if fmt == "pp":
-        dec = 1 if decimals is None else decimals
-        s = "-" if fval < 0 else ("+" if fval > 0 else "")
-        return f"{s}{abs_f:.{dec}f} pp"
-    if fmt == "comma":
-        if decimals is not None:
-            core = f"{abs_f:,.{decimals}f}"
-        elif abs(abs_f - round(abs_f)) < 1e-6:
-            core = f"{round(abs_f):,d}"
+    with localcontext(_ANALYTICS):
+        if decimals is None and fmt in ("auto", "signed"):
+            core = format(amount, "f")
+            if "." in core:
+                core = core.rstrip("0").rstrip(".")
+            if amount >= 10000 and "." not in core:
+                core = format(amount, ",.0f")
         else:
-            core = f"{abs_f:,.1f}"
-        return f"{sign}{core}{(' ' + unit) if unit else ''}"
-    if fmt == "currency":
-        dec = 0 if (decimals is None and abs(abs_f - round(abs_f)) < 1e-6) else (decimals if decimals is not None else 1)
-        prefix = unit if unit in {"¥", "$", "€", "£"} else "¥"
-        suffix = f" {unit}" if (unit and unit not in {"¥", "$", "€", "£"}) else ""
-        return f"{sign}{prefix}{abs_f:,.{dec}f}{suffix}"
-
-    # auto / signed
-    if decimals is not None:
-        core = f"{abs_f:.{decimals}f}"
-    else:
-        core = format(abs_d, "f")
-        if "." in core:
-            core = core.rstrip("0").rstrip(".")
-        if abs_f >= 10000 and "." not in core:
-            core = f"{int(core):,d}"
-    return f"{sign}{core}{(' ' + unit) if unit else ''}"
+            if decimals is None:
+                decimals = 0 if amount == amount.to_integral_value() else 1
+                if 0 < amount <= Decimal(".05"):
+                    decimals = min(4, -amount.adjusted())
+            grouping = "," if fmt in ("comma", "currency") else ""
+            core = format(amount, f"{grouping}.{decimals}f")
+            if amount and not Decimal(core.replace(",", "")):
+                # Preserve the sign and scale when a real reading would round to zero.
+                core = format(amount, f".{max(1, decimals)}e")
+    return f"{sign}{prefix}{core}{suffix}"
 
 
-def _series_values(data, sref="total", cats=None, family="category"):
-    """Extract numeric list for series index or 'total' across categories."""
+def _series_unit(identifier, family, data, sref, where, *, literal=False):
+    if not isinstance(data, dict) or family not in ("category", "xy", "ranges", "samples"):
+        raise TemplateInputError(f"{where}: unsupported chart family for analytics")
+    rows = data.get("series")
+    count = len(rows) if isinstance(rows, list) else 0
+    if family == "ranges" or (literal and "series" not in data):
+        count = 1
+    if not count or (sref != "total" and (type(sref) is not int or not 0 <= sref < count)):
+        raise TemplateInputError(f"{where}.series: expected an existing series index or 'total'")
+    if sref == "total" and count > 1 and family != "category":
+        raise TemplateInputError(f"{where}.series: {family} observations have no shared categories for 'total'")
+    if identifier == "column-line" or "series_units" in data:
+        units = data.get("series_units")
+        if (not isinstance(units, list) or len(units) != count or (identifier == "column-line" and count != 2)
+                or any(not isinstance(u, str) or not u.strip() for u in units)):
+            raise TemplateInputError(f"{where}: series_units must specify a unit for each axis")
+        if sref == "total" and len({u.strip() for u in units}) != 1:
+            raise TemplateInputError(f"{where}.series: cannot add different series_units, select a series index")
+        return units[0 if sref == "total" else sref].strip()
+    unit = data.get("unit", "")
+    if not isinstance(unit, str):
+        raise TemplateInputError(f"{where}.unit: expected text")
+    return unit.strip()
+
+
+def _series_values(data, sref="total", cats=None, family="category", *, identifier=None, where="chart"):
+    """Read decimal observations, using category position only for aligned totals."""
+    _series_unit(identifier, family, data, sref, where)
+    if family not in ("category", "ranges"):
+        cats = None
+    elif cats is None:
+        cats = data.get("categories")
+    if cats is not None and (not isinstance(cats, list)
+                             or any(not isinstance(c, str) or not c.strip() for c in cats)
+                             or len(cats) != len(set(cats))):
+        raise TemplateInputError(f"{where}.categories: expected distinct category names")
     if family == "ranges":
-        return [float(r.get("value", r.get("close", 0))) for r in data.get("ranges", [])]
-    series = data.get("series") or []
+        rows = data.get("ranges")
+        if not isinstance(rows, list) or not rows or (cats is not None and len(rows) != len(cats)):
+            raise TemplateInputError(f"{where}: nonempty ranges must match category count")
+        values = []
+        for i, row in enumerate(rows):
+            path = f"{where}.ranges[{i}]"
+            if not isinstance(row, dict):
+                raise TemplateInputError(f"{path}: expected a range")
+            key = "close" if identifier == "candlestick" or (identifier is None and "close" in row) else "value"
+            values.append(_number(row.get(key), f"{path}.{key}"))
+        return values
+
+    series = data["series"]
     if family == "xy":
-        idx = 0 if sref == "total" else sref
-        return [float(pt[1]) for pt in series[idx]["points"]]
-    if sref == "total":
-        n = len(cats) if cats is not None else len(series[0]["values"])
-        return [sum(float(s["values"][i]) for s in series) for i in range(n)]
-    return [float(v) for v in series[sref]["values"]]
+        points = _points(series[0 if sref == "total" else sref], where)
+        return [y for _, y in points]
+    selected = range(len(series)) if sref == "total" else [sref]
+    size = len(cats) if cats is not None else None
+    columns = []
+    for i in selected:
+        row = series[i]
+        raw = row.get("values") if isinstance(row, dict) else None
+        path = f"{where}.series[{i}].values"
+        if not isinstance(raw, list) or not raw or (size is not None and len(raw) != size):
+            raise TemplateInputError(f"{path}: nonempty values must match category count")
+        size = len(raw)
+        columns.append([_number(v, f"{path}[{j}]") for j, v in enumerate(raw)])
+    if len(columns) == 1:
+        return columns[0]
+    with localcontext(_ANALYTICS):
+        return [sum(values) for values in zip(*columns)]
+
+
+def _points(row, where):
+    points = row.get("points") if isinstance(row, dict) else None
+    if not isinstance(points, list) or not points:
+        raise TemplateInputError(f"{where}: nonempty points required")
+    pairs = []
+    for i, point in enumerate(points):
+        path = f"{where}.points[{i}]"
+        if not isinstance(point, (list, tuple)) or len(point) not in (2, 3):
+            raise TemplateInputError(f"{path}: expected an observed x/y pair")
+        pairs.append((_number(point[0], f"{path}.x"), _number(point[1], f"{path}.y")))
+    return pairs
+
+
+def _fit_ols(xs, ys):
+    """Exact centered cross-products, avoiding scale-dependent epsilon tests."""
+    if (not isinstance(xs, (list, tuple, range)) or not isinstance(ys, (list, tuple, range))
+            or len(xs) != len(ys) or len(xs) < 2):
+        raise TemplateInputError("linear_trend requires at least 2 matched observed points")
+    n = len(xs)
+    x = [Fraction(_number(v, f"linear_trend.x[{i}]")) for i, v in enumerate(xs)]
+    y = [Fraction(_number(v, f"linear_trend.y[{i}]")) for i, v in enumerate(ys)]
+    sx, sy = sum(x), sum(y)
+    # n times each centered sum. The common scale cancels in both b and R².
+    xx = n * sum(v * v for v in x) - sx * sx
+    if not xx:
+        raise TemplateInputError("linear_trend requires non-constant x values")
+    xy = n * sum(u * v for u, v in zip(x, y)) - sx * sy
+    yy = n * sum(v * v for v in y) - sy * sy
+    slope = xy / xx
+    return slope, (sy - slope * sx) / n, xy * xy / (xx * yy) if yy else None
+
+
+def _as_decimal(fraction):
+    return Decimal(fraction.numerator) / fraction.denominator
+
+
+def _ols_result(fit):
+    slope, intercept, r2 = fit
+    return {"slope": _finite_float(slope, "linear_trend slope"),
+            "intercept": _finite_float(intercept, "linear_trend intercept"),
+            "r2": _finite_float(r2, "linear_trend R²") if r2 is not None else None}
 
 
 def compute_ols(xs, ys):
-    """Exact Ordinary Least Squares y = slope*x + intercept and R^2 from observed pairs."""
-    n = len(xs)
-    if n < 2:
-        raise TemplateInputError("linear_trend requires at least 2 observed points")
-    mx = sum(xs) / n
-    my = sum(ys) / n
-    sxx = sum((x - mx) ** 2 for x in xs)
-    if sxx <= 1e-12:
-        raise TemplateInputError("linear_trend requires non-constant x values")
-    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
-    slope = sxy / sxx
-    intercept = my - slope * mx
-    syy = sum((y - my) ** 2 for y in ys)
-    if syy <= 1e-12:
-        r2 = 1.0
+    """Fit y = slope*x + intercept. R² is undefined for constant observations."""
+    return _ols_result(_fit_ols(xs, ys))
+
+
+def predict_ols(ols, x, *, exact=False):
+    """Keep exact coordinates through clipping when requested by the plotter."""
+    slope, intercept = ols.get("_line", (str(ols["slope"]), str(ols["intercept"])))
+    coordinate = x if isinstance(x, Fraction) else Fraction(_number(x, "linear_trend x"))
+    value = Fraction(slope) * coordinate + Fraction(intercept)
+    return value if exact else _finite_float(value, "linear_trend prediction")
+
+
+def _regression(identifier, family, data, sref, where):
+    if family == "xy":
+        xs, ys = zip(*_points(data["series"][0 if sref == "total" else sref], where))
+    elif family == "category":
+        ys = _series_values(data, sref, family=family, identifier=identifier, where=where)
+        if identifier.startswith("ordered-"):
+            # The renderer stably sorts every series by the first series.
+            keys = ys if sref == 0 else _series_values(data, 0, identifier=identifier, where=where)
+            ys = [ys[i] for i in sorted(range(len(ys)), key=keys.__getitem__, reverse=True)]
+        xs = range(len(ys))
     else:
-        ss_res = sum((y - (slope * x + intercept)) ** 2 for x, y in zip(xs, ys))
-        r2 = max(0.0, min(1.0, 1.0 - ss_res / syy))
-    return {"slope": slope, "intercept": intercept, "r2": r2}
+        raise TemplateInputError(f"{where}: regression requires xy or category data")
+    return xs, _fit_ols(xs, ys)
+
+
+def _growth(start, end, periods, where):
+    if type(periods) is not int or periods < 1:
+        raise TemplateInputError(f"{where}.periods: positive integer required for cagr")
+    if start <= 0 or end <= 0:
+        raise TemplateInputError(f"{where}: cagr requires positive endpoints")
+    _finite_float(periods, f"{where}.periods")
+    if start == end:
+        return Decimal(0)
+    if periods == 1:
+        return (end - start) * 100 / start
+    # Reserve digits for the loss when subtracting one after taking the root.
+    delta = (end - start) / start
+    guard = max(0, -delta.adjusted()) + len(str(periods))
+    root_exponent = (end / start).adjusted() // periods
+    with localcontext(Context(prec=48 + max(guard, abs(root_exponent)))):
+        return ((end / start) ** (Decimal(1) / periods) - 1) * 100
+
+
+def _formula_value(op, spec, values, cats, where):
+    if op == "sum":
+        return sum(values)
+    if op == "mean":
+        return sum(values) / len(values)
+    if op == "median":
+        return statistics.median(values)
+    if op == "min":
+        return min(values)
+    if op == "max":
+        return max(values)
+    if op == "spread":
+        return max(values) - min(values)
+    if op == "share":
+        cat = spec.get("category")
+        if cat not in cats:
+            raise TemplateInputError(f"{where}: share requires existing 'category'")
+        total = sum(values)
+        if total <= 0 or min(values) < 0:
+            raise TemplateInputError(f"{where}: share requires nonnegative parts and a positive total")
+        return values[cats.index(cat)] * 100 / total
+    start, end = spec.get("from"), spec.get("to")
+    if start not in cats or end not in cats or start == end:
+        raise TemplateInputError(f"{where}: {op} requires two distinct existing categories 'from' and 'to'")
+    v1, v2 = values[cats.index(start)], values[cats.index(end)]
+    if op == "cagr":
+        return _growth(v1, v2, spec.get("periods"), where)
+    if op == "change_pct":
+        if v1 <= 0:
+            raise TemplateInputError(f"{where}: change_pct requires positive start value")
+        return (v2 - v1) * 100 / v1
+    if op == "ratio":
+        if not v1:
+            raise TemplateInputError(f"{where}: ratio requires nonzero denominator")
+        return v2 / v1
+    return v2 - v1
 
 
 def validate_and_compute_formulas(identifier, family, data):
     """Validate and deterministically compute think-cell analytical formulas."""
-    raw = data.get("formulas")
-    if raw is None:
+    if not isinstance(data, dict):
+        raise TemplateInputError("chart data: object required")
+    if "formulas" not in data:
         return []
+    raw = data["formulas"]
     if not isinstance(raw, list) or not 1 <= len(raw) <= 4:
         raise TemplateInputError("chart formulas: list of 1..4 formula specs required")
-    cats = data.get("categories") or []
-    cat_idx = {c: i for i, c in enumerate(cats)}
-    series = data.get("series") or []
-    unit = str(data.get("unit", "")).strip()
-    allowed_ops = {"sum", "mean", "median", "min", "max", "spread", "cagr", "change_pct", "diff", "share", "ratio", "r_squared"}
+    series = data.get("series")
+    multi = family == "category" and isinstance(series, list) and len(series) > 1
+    category_ops = ("cagr", "change_pct", "diff", "share", "ratio")
+    allowed_ops = ("sum", "mean", "median", "min", "max", "spread", "r_squared") + category_ops
     evaluated = []
-
     for idx, spec in enumerate(raw):
         where = f"chart formulas[{idx}]"
         if not isinstance(spec, dict) or "op" not in spec or "label" not in spec:
             raise TemplateInputError(f"{where}: requires 'op' and 'label'")
         op = spec["op"]
         if op not in allowed_ops:
-            raise TemplateInputError(f"{where}.op: unsupported formula op {op!r}; allowed {sorted(allowed_ops)}")
-        label = str(spec["label"]).strip()
-        if not label or len(label) > 30:
-            raise TemplateInputError(f"{where}.label: nonempty text <= 30 chars required")
-        sref = spec.get("series", "total" if (family == "category" and len(series) > 1 and op in {"sum", "cagr", "change_pct", "diff"}) else 0)
-        if sref != "total" and (type(sref) is not int or not (0 <= sref < max(1, len(series)))):
-            raise TemplateInputError(f"{where}.series: invalid series reference {sref!r}")
-        decimals = spec.get("decimals")
-        if decimals is not None and (type(decimals) is not int or not 0 <= decimals <= 4):
-            raise TemplateInputError(f"{where}.decimals: integer 0..4 required")
-
-        if op == "r_squared":
-            if family == "xy":
-                s_idx = 0 if sref == "total" else sref
-                pts = series[s_idx]["points"]
-                xs, ys = [float(p[0]) for p in pts], [float(p[1]) for p in pts]
-            elif family == "category":
-                ys = _series_values(data, sref, cats, family)
-                xs = [float(i) for i in range(len(ys))]
-            else:
-                raise TemplateInputError(f"{where}: r_squared requires xy or category data")
-            ols = compute_ols(xs, ys)
-            val = ols["r2"]
-            formatted = f"R² = {val:.{2 if decimals is None else decimals}f}"
-        elif op in {"sum", "mean", "median", "min", "max", "spread"}:
-            vals = _series_values(data, sref, cats, family)
-            if not vals:
-                raise TemplateInputError(f"{where}: empty data series")
-            if op == "sum":
-                val = sum(vals)
-            elif op == "mean":
-                val = sum(vals) / len(vals)
-            elif op == "median":
-                val = statistics.median(vals)
-            elif op == "min":
-                val = min(vals)
-            elif op == "max":
-                val = max(vals)
-            else:
-                val = max(vals) - min(vals)
-            formatted = format_number(val, spec.get("format", "comma"), decimals=decimals if decimals is not None else (1 if op in {"mean", "median"} else None), unit=unit)
-        elif op in {"cagr", "change_pct", "diff", "ratio"}:
-            if family != "category":
-                raise TemplateInputError(f"{where}: {op} requires category data")
-            fcat, tcat = spec.get("from"), spec.get("to")
-            if fcat not in cat_idx or tcat not in cat_idx or fcat == tcat:
-                raise TemplateInputError(f"{where}: {op} requires two distinct existing categories 'from' and 'to'")
-            vals = _series_values(data, sref, cats, family)
-            v1, v2 = vals[cat_idx[fcat]], vals[cat_idx[tcat]]
+            raise TemplateInputError(f"{where}.op: unsupported formula, allowed {sorted(allowed_ops)}")
+        if op in category_ops and family != "category":
+            raise TemplateInputError(f"{where}: {op} requires category data")
+        allowed = {"op", "label", "series", "decimals", "format"}
+        if op == "share":
+            allowed.add("category")
+        elif op in category_ops:
+            allowed.update(("from", "to"))
             if op == "cagr":
-                periods = spec.get("periods")
-                if type(periods) is not int or periods < 1:
-                    raise TemplateInputError(f"{where}.periods: positive integer required for cagr")
-                if v1 <= 0 or v2 <= 0:
-                    raise TemplateInputError(f"{where}: cagr requires positive endpoints")
-                val = ((v2 / v1) ** (1.0 / periods) - 1.0) * 100.0
-                formatted = format_number(val, "percent", decimals=1 if decimals is None else decimals, signed=True)
-            elif op == "change_pct":
-                if v1 <= 0:
-                    raise TemplateInputError(f"{where}: change_pct requires positive start value")
-                val = (v2 - v1) * 100.0 / v1
-                formatted = format_number(val, "percent", decimals=1 if decimals is None else decimals, signed=True)
-            elif op == "ratio":
-                if abs(v1) <= 1e-12:
-                    raise TemplateInputError(f"{where}: ratio requires nonzero denominator")
-                val = v2 / v1
-                formatted = f"{val:.{2 if decimals is None else decimals}f}×"
+                allowed.add("periods")
+        if set(spec) - allowed:
+            raise TemplateInputError(f"{where}: {op} only accepts fields {sorted(allowed)}")
+        label = spec["label"]
+        if not isinstance(label, str) or not label.strip() or len(label) > 30:
+            raise TemplateInputError(f"{where}.label: nonempty text <= 30 chars required")
+        default_total = multi and op in ("sum", "cagr", "change_pct", "diff")
+        sref = spec.get("series", "total" if default_total else 0)
+        unit = _series_unit(identifier, family, data, sref, where)
+        decimals = spec.get("decimals")
+        fmt = spec.get("format", "signed" if op == "diff" else "comma")
+        _check_format(fmt, decimals, where)
+        with localcontext(_ANALYTICS):
+            if op == "r_squared":
+                _, (_, _, r2) = _regression(identifier, family, data, sref, where)
+                if r2 is None:
+                    raise TemplateInputError(f"{where}: r_squared is undefined for constant y")
+                val = _as_decimal(r2)
             else:
-                val = v2 - v1
-                formatted = format_number(val, spec.get("format", "signed"), decimals=decimals, unit=unit, signed=True)
-        elif op == "share":
-            if family != "category":
-                raise TemplateInputError(f"{where}: share requires category data")
-            cat = spec.get("category")
-            if cat not in cat_idx:
-                raise TemplateInputError(f"{where}: share requires existing 'category'")
-            vals = _series_values(data, sref, cats, family)
-            tot = sum(vals)
-            if tot <= 0:
-                raise TemplateInputError(f"{where}: share requires positive total")
-            val = vals[cat_idx[cat]] * 100.0 / tot
-            formatted = format_number(val, "percent", decimals=1 if decimals is None else decimals)
-
-        evaluated.append({"label": label, "op": op, "value": val, "formatted": formatted})
+                vals = _series_values(data, sref, family=family, identifier=identifier, where=where)
+                val = _formula_value(op, spec, vals, data.get("categories") or [], where)
+            number = _result(val, where)
+            if op in ("r_squared", "ratio"):
+                literal = format_number(val, decimals=2 if decimals is None else decimals)
+                formatted = f"R² = {literal}" if op == "r_squared" else f"{literal}×"
+            elif op in ("cagr", "change_pct", "share"):
+                digits = 1 if decimals is None else decimals
+                formatted = format_number(val, "percent", decimals=digits, signed=op != "share")
+                if op == "share" and val < 100 and round(val, digits) == 100:
+                    formatted = f">{100 - Decimal(1).scaleb(-digits):.{digits}f}%"
+                elif op != "share" and val != -100 and round(val, digits) == -100:
+                    formatted = (">" if val > -100 else "<") + formatted
+            else:
+                if decimals is None and op in ("mean", "median"):
+                    decimals = 1
+                formatted = format_number(val, fmt, decimals=decimals, unit=unit, signed=op == "diff")
+        evaluated.append({"label": label.strip(), "op": op, "value": number, "formatted": formatted})
     return evaluated
 
 
 def validate_and_compute_reference_lines(identifier, family, data):
     """Validate and resolve think-cell target / average / median / OLS linear_trend lines."""
-    raw = data.get("reference_lines")
-    if raw is None:
+    if not isinstance(data, dict):
+        raise TemplateInputError("chart data: object required")
+    if "reference_lines" not in data:
         return []
+    raw = data["reference_lines"]
     if not isinstance(raw, list) or not 1 <= len(raw) <= 4:
         raise TemplateInputError("chart reference_lines: list of 1..4 reference lines required")
-    cats = data.get("categories") or []
-    series = data.get("series") or []
-    unit = str(data.get("unit", "")).strip()
     resolved = []
-
     for idx, line in enumerate(raw):
         where = f"chart reference_lines[{idx}]"
-        if not isinstance(line, dict) or line.get("kind") not in {"target", "average", "median", "linear_trend"}:
+        if not isinstance(line, dict) or line.get("kind") not in ("target", "average", "median", "linear_trend"):
             raise TemplateInputError(f"{where}.kind: expected 'target', 'average', 'median' or 'linear_trend'")
         kind = line["kind"]
-        tone = line.get("tone", "focus" if kind in {"target", "linear_trend"} else "muted")
-        if tone not in {"focus", "risk", "muted"}:
-            raise TemplateInputError(f"{where}.tone: expected 'focus', 'risk' or 'muted'")
-
+        allowed = {"kind", "label", "series", "tone"}
         if kind == "target":
-            val = line.get("value")
-            if type(val) not in (int, float) or not math.isfinite(val):
-                raise TemplateInputError(f"{where}.value: finite number required for target line")
-            val = float(val)
-            lbl = str(line.get("label", "目标")).strip()
-            text = f"{lbl} {format_number(val, 'auto', unit=unit)}"
-            resolved.append({"kind": "target", "value": val, "label": text, "tone": tone})
-        elif kind in {"average", "median"}:
-            sref = line.get("series", 0)
-            vals = _series_values(data, sref, cats, family)
-            if not vals:
-                raise TemplateInputError(f"{where}: no data values available")
-            val = (sum(vals) / len(vals)) if kind == "average" else float(statistics.median(vals))
-            lbl = str(line.get("label", "均值" if kind == "average" else "中位数")).strip()
-            text = f"{lbl} {format_number(val, 'auto', decimals=1, unit=unit)}"
-            resolved.append({"kind": kind, "value": val, "label": text, "tone": tone})
-        else:
-            sref = line.get("series", 0)
-            if family == "xy":
-                s_idx = 0 if sref == "total" else sref
-                pts = series[s_idx]["points"]
-                xs, ys = [float(p[0]) for p in pts], [float(p[1]) for p in pts]
-            elif family == "category":
-                ys = _series_values(data, sref, cats, family)
-                xs = [float(i) for i in range(len(ys))]
-            else:
-                raise TemplateInputError(f"{where}: linear_trend requires xy or category chart")
-            ols = compute_ols(xs, ys)
+            allowed.add("value")
+        elif kind == "linear_trend":
+            allowed.add("show_equation")
+        if set(line) - allowed:
+            raise TemplateInputError(f"{where}: {kind} only accepts fields {sorted(allowed)}")
+        tone = line.get("tone", "focus" if kind in ("target", "linear_trend") else "muted")
+        if tone not in ("focus", "risk", "muted"):
+            raise TemplateInputError(f"{where}.tone: expected 'focus', 'risk' or 'muted'")
+        sref = line.get("series", 0)
+        literal_target = kind == "target" and "series" not in line
+        unit = _series_unit(identifier, family, data, sref, where, literal=literal_target)
+        label = line.get("label", "")
+        if "label" in line and (not isinstance(label, str) or not label.strip() or len(label) > 60):
+            raise TemplateInputError(f"{where}.label: nonempty text <= 60 chars required")
+        label = label.strip()
+        record = {"kind": kind, "tone": tone}
+        if identifier == "column-line":
+            record["series"] = sref
+        if kind == "linear_trend":
+            xs, fit = _regression(identifier, family, data, sref, where)
+            ols = _ols_result(fit)
+            # Rational coefficients preserve the small fitted residual at large x.
+            ols["_line"] = [str(fit[0]), str(fit[1])]
             show_eq = line.get("show_equation", True)
-            lbl = str(line.get("label", "")).strip()
-            sign_b = "+" if ols["intercept"] >= 0 else "-"
-            eq = f"y = {ols['slope']:.2f}x {sign_b} {abs(ols['intercept']):.2f} (R²={ols['r2']:.2f})"
-            text = f"{lbl} {eq}".strip() if show_eq else (lbl or f"线性趋势 R²={ols['r2']:.2f}")
-            resolved.append({"kind": "linear_trend", "ols": ols, "xs": xs, "label": text, "tone": tone})
+            if type(show_eq) is not bool:
+                raise TemplateInputError(f"{where}.show_equation: boolean required")
+            sign_b = "+" if fit[1] >= 0 else "-"
+            with localcontext(_ANALYTICS):
+                slope = format_number(_as_decimal(fit[0]), decimals=2)
+                offset = format_number(_as_decimal(abs(fit[1])), decimals=2)
+                score = "R²未定义" if fit[2] is None else f"R²={format_number(_as_decimal(fit[2]), decimals=2)}"
+            text = f"{label} y = {slope}x {sign_b} {offset} ({score})".strip() if show_eq else (label or f"线性趋势 {score}")
+            record.update(ols=ols, xs=[_result(Decimal(x), where) for x in xs], label=text)
+        else:
+            if kind == "target":
+                val = _number(line.get("value"), f"{where}.value")
+                label = label or "目标"
+            else:
+                vals = _series_values(data, sref, family=family, identifier=identifier, where=where)
+                with localcontext(_ANALYTICS):
+                    val = sum(vals) / len(vals) if kind == "average" else statistics.median(vals)
+                label = label or ("均值" if kind == "average" else "中位数")
+            number = _result(val, where)
+            literal = format_number(val, decimals=None if kind == "target" else 1, unit=unit)
+            record.update(value=number, label=f"{label} {literal}")
+        resolved.append(record)
     return resolved
 
 
-def draw_formula_strip(c, formulas):
-    """Render think-cell computed formula pills along top band of chart container."""
-    if not formulas:
+def draw_formula_strip(c, formulas, reference_lines=(), *, identifier=""):
+    """Give every formula and reference key a complete, measured label above the plot."""
+    if not formulas and not reference_lines:
         return
+    from presentation_chart_chrome import chart_chrome, render_chrome
+    from presentation_palette import label_ink
+
+    size = max(12, c.size - 1)
+    style = {"font-size": size, "font-family": c.style["font_family"],
+             "font-weight": "700", "text-anchor": "middle"}
+    pad, gap = .6 * size, 8.
+    entries = list(_annotation_entries(identifier, c.data, formulas, reference_lines, size))
+    height, rows = _annotation_rows(entries, c.w - gap, size, style["font-family"], gap)
+
+    # Lay out the title and scenario before the strip. All subsequent code,
+    # including top/right legends and margin recovery, sees only the residual
+    # rectangle. The enclosing group and the reserved note keep their bounds.
+    top = c.y + (1.8 * c.size if c.scenario else 0)
+    if c.title:
+        chrome = chart_chrome((c.x, top, c.w, c.h), c.title, [], c.style)
+        render_chrome(c.node, chrome, c.colors)
+        top += chrome["top"]
+    top += gap / 2
+    end = top + height
+    origin = end + c.size * (1 + (2 if c.legend_position == "top" else 0)
+                             + (1.1 if c.options.get("y_label") else 0))
+    if min(c.width, c.bottom - origin) < c.size * 1.5:
+        raise TemplateInputError(
+            f"chart plot too short after allocating annotations; {len(rows)} rows, "
+            f"need {1.5*c.size:.1f}px for marks, have {c.bottom-origin:.1f}px")
+    y = top
+    for start, picks, used, row_h in rows:
+        x = c.x + (c.w - used) / 2
+        for k, (w, lines) in enumerate(picks, start):
+            part, i, key, operation, _ = entries[k]
+            fill = "#FFFFFF" if key else "#EDF4FA"
+            if key:
+                a, mid = x + pad, y + row_h / 2
+                c.add("path", {"d": f"M {a} {mid} L {a+key-pad} {mid}", "fill": "none",
+                               "data-htr-chart-part": "reference-key", "data-htr-chart-index": i,
+                               **_rule_style(c, reference_lines[i], i)})
+            else:
+                c.add("rect", {"x": x, "y": y, "width": w, "height": row_h, "rx": 4,
+                               "fill": fill, "stroke": c.colors[1], "stroke-width": 1})
+            for j, text in enumerate(lines):
+                offset = .35 + 1.5 * (j - (len(lines) - 1) / 2)
+                node = c.add("text", {**style, "x": x + (w + key) / 2, "y": y + row_h / 2 + offset * size,
+                                      "fill": label_ink(fill), "data-htr-chart-operation": operation,
+                                      "data-htr-chart-part": part, "data-htr-chart-index": i})
+                if "  " in text:
+                    node.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+                node.text = text
+            x += w + gap
+        y += row_h + gap
+    c.title = c.scenario = None
+    c.h -= end - c.y
+    c.y, c.top, c.height = end, origin, c.bottom - origin
+
+
+def plotted_reference_lines(identifier, family, data):
+    """Preserve centred statistics across the JSON-number-to-pixel boundary."""
+    lines = validate_and_compute_reference_lines(identifier, family, data)
+    if family not in {"xy", "samples"} and identifier != "parallel-coordinates":
+        return lines
+    for i, line in enumerate(lines):
+        if line["kind"] not in ("average", "median"):
+            continue
+        spec = data["reference_lines"][i]
+        ref = spec.get("series", 0)
+        where = f"chart reference_lines[{i}]"
+        values = _series_values(data, ref, family=family, identifier=identifier, where=where)
+        exact = list(map(Fraction, values))
+        value = sum(exact) / len(exact) if line["kind"] == "average" else statistics.median(exact)
+        line["value"] = value
+        # On a narrow axis, rounding to tenths can make a central estimate
+        # look identical to a different observation, or even out of range.
+        lo, hi = min(exact), max(exact)
+        rounded = round(value, 1)
+        if lo < value < hi and rounded != value and (rounded in exact or not lo < rounded < hi):
+            label = spec.get("label", _OPERATIONS[line["kind"]]).strip()
+            unit = _series_unit(identifier, family, data, ref, where)
+            with localcontext(_ANALYTICS):
+                decimal = _as_decimal(value)
+                distance = min(abs(value - v) for v in exact if v != value)
+                places = max(1, 1 - _as_decimal(distance).adjusted())
+                fixed = format(decimal, f".{places}f").rstrip("0").rstrip(".")
+                scientific = format(Decimal(fixed).normalize(), "e").replace("e+", "e")
+                literal = min(fixed, scientific, key=len)
+            line["label"] = f"{label} {literal}" + (f" {unit}" if unit else "")
+    return lines
+
+
+# The converter writes these non-preset pairs as a:custDash. Both widths
+# divide their absolute lengths into exact hundred-thousandths, so the
+# white edge and the ink have the same gaps even after native conversion.
+_DASHES = ("5.4,3.6", "1.8,3.6", "10.8,3.6", "3.6,7.2")
+_EDGE_WIDTH = 3.6
+
+
+def _rule_style(c, line, index):
+    from presentation_palette import contrast_ratio
+    color = {"focus": c.colors[1], "risk": c.negative, "muted": "#5A6772"}[line["tone"]]
+    # Preserve the requested hue on white, including pale corporate accents.
+    while contrast_ratio(color, "#FFFFFF") < 3:
+        color = "#" + "".join(f"{int(int(color[i:i+2], 16) * .85):02X}" for i in (1, 3, 5))
+    return {"stroke": color, "stroke-width": _EDGE_WIDTH / 2, "stroke-dasharray": _DASHES[index],
+            "stroke-linecap": "butt"}
+
+
+_OPERATIONS = {
+    "sum": "总和", "mean": "平均", "min": "最小", "max": "最大", "median": "中位数",
+    "spread": "极差", "diff": "差额", "change_pct": "增幅", "cagr": "复合增长率",
+    "share": "占比", "ratio": "比值", "r_squared": "决定系数", "average": "均值",
+    "target": "目标", "linear_trend": "线性趋势",
+}
+
+
+def _display_key(label):
+    import unicodedata
+    return "".join(ch for ch in unicodedata.normalize("NFKC", label).casefold() if ch.isalnum())
+
+
+def _annotation_source(identifier, data, spec, op):
+    """State which observations were used, independently of the author's label."""
+    names = [row["name"].strip() for row in data.get("series", ())]
+    if op == "target" and "series" not in spec and identifier != "column-line":
+        return ""
+    if identifier == "waterfall":
+        return "增量"
+    raw = identifier in {"bump", "spine", "population-pyramid", "proportional-stacked-bar", "marimekko", "streamgraph"}
+    if len(names) < 2:
+        return "原值" if raw else ""
+    # Mirror the evaluator's category default. Other operations observe one
+    # series unless the caller explicitly requests an aligned category total.
+    default_total = "categories" in data and op in ("sum", "cagr", "change_pct", "diff")
+    index = spec.get("series", "total" if default_total else 0)
+    if index == "total":
+        source = "系列合计"
+    elif identifier == "column-line":
+        # The two series names are already attached to these axes at the
+        # legend. Repeating them at each value can crowd out the evidence.
+        source = "左轴" if index == 0 else "右轴"
+    else:
+        source = names[index]
+        keys = [_display_key(name) for name in names]
+        if keys.count(keys[index]) > 1 or keys[index] == "系列合计":
+            source = f"系列{index + 1} {source}"
+    return source + (" 原值" if raw else "")
+
+
+def _annotation_entries(identifier, data, formulas, references, size):
+    """Retain repeated requests and distinguish equal-looking labels by meaning."""
+    items = [("formula", i, 0., f["op"], data["formulas"][i], f["label"] + ":", f["formatted"])
+             for i, f in enumerate(formulas)]
+    for i, line in enumerate(references):
+        suffix = ""
+        if line["kind"] == "linear_trend" and "categories" in data:
+            order = "排序后序号" if identifier.startswith("ordered-") else "序号"
+            suffix = f"（x 为{order}，从 0 起）"
+        items.append(("reference-label", i, 2.7 * size, line["kind"], data["reference_lines"][i],
+                      line["label"], suffix))
+    keys = [_display_key(spec.get("label", _OPERATIONS[op])) for _, _, _, op, spec, _, _ in items]
+    entries = []
+    for key, (part, i, swatch, op, spec, body, suffix) in zip(keys, items):
+        prefix = [_annotation_source(identifier, data, spec, op)]
+        if keys.count(key) > 1:
+            if key != _display_key(_OPERATIONS[op]):
+                prefix.append(_OPERATIONS[op])
+            if "from" in spec:
+                prefix.append(f"{spec['from']}→{spec['to']}")
+            if "periods" in spec:
+                prefix.append(f"{spec['periods']}期")
+            if "category" in spec:
+                prefix.append(spec["category"])
+        entries.append((part, i, swatch, op, (" · ".join(filter(None, prefix)), body, suffix)))
+    # Repetition is intentional input. Even identical values, labels, series
+    # and conditions retain separate positions and separate line identities.
+    visible = [_display_key(" ".join(parts)) for *_, parts in entries]
+    for k, (part, i, swatch, op, parts) in zip(visible, entries):
+        if visible.count(k) > 1:
+            parts = (f"#{i + 1} {parts[0]}".rstrip(), *parts[1:])
+        yield part, i, swatch, op, tuple(filter(None, parts))
+
+
+def _annotation_rows(entries, available, size, family, gap):
+    """Minimise height, then line breaks and squared slack in reading order."""
     from text_measure import measure_text
-    style = dict(size=max(12, c.size - 1), family=c.style["font_family"], weight="700")
-    sz = style["size"]
-    pill_h = sz + 10
-    gap = 10
-    pills = []
-    for f in formulas:
-        txt = f"{f['label']}: {f['formatted']}"
-        tw = measure_text(txt, **style)
-        pills.append((txt, tw + 18))
-    total_w = sum(w for _, w in pills) + gap * (len(pills) - 1)
-    # Place centered or right-aligned cleanly within [c.x + 8, c.x + c.w - 8]
-    sx = max(c.x + 8, c.left + (c.width - total_w) / 2)
-    if sx + total_w > c.x + c.w - 6:
-        sx = c.x + 6
-    py = c.top
-    accent = c.colors[1] if len(c.colors) > 1 else c.colors[0]
-    for txt, pw in pills:
-        if sx + pw > c.x + c.w + 1:
-            break
-        c.add("rect", {"x": sx, "y": py, "width": pw, "height": pill_h, "rx": 4,
-                       "fill": "#EDF4FA", "stroke": accent, "stroke-width": 1})
-        node = c.add("text", {"x": sx + pw / 2, "y": py + pill_h - 6, "text-anchor": "middle",
-                              "font-size": sz, "font-family": c.style["font_family"],
-                              "font-weight": "700", "fill": c.colors[0]})
-        node.text = txt
-        sx += pw + gap
-    c.top += pill_h + 10
-    c.height = c.bottom - c.top
+
+    def width(text):
+        return measure_text(text, size=size, family=family, weight="700")
+
+    variants = []
+    for part, index, key, _, split in entries:
+        full = " ".join(split)
+        if any(ch in full for ch in "\r\n\t"):
+            raise TemplateInputError(f"chart {part}[{index}] cannot fit hard breaks inside one analytical label")
+        choices = []
+        forms = [(full,), split]
+        if len(split) == 3:
+            forms.extend([(split[0], " ".join(split[1:])), (" ".join(split[:2]), split[2])])
+        for lines in dict.fromkeys(forms):
+            span = max(map(width, lines)) + 1.2 * size + key
+            choices.append((span, lines))
+        if min(choices)[0] > available:
+            raise TemplateInputError(
+                f"chart {part}[{index}] exceeds its allocated container; "
+                f"need {min(choices)[0]:.1f}px, have {available:.1f}px")
+        # Keep parallel quantities on the same line when the row allows
+        # it. The narrowest variant is a fallback for mixed-width labels.
+        uniform = [choices[0], choices[-1], choices[min(1, len(choices) - 1)]]
+        narrow = [min(p for p in choices if len(p[1]) <= limit) for limit in (2, 3)]
+        variants.append(uniform + narrow)
+    # Source, author label and numeric result occupy up to three lines.
+    # No break inside a value, unit, user label, or regression equation.
+    best = [(0., 0, 0., [])]
+    for end in range(1, len(entries) + 1):
+        options = []
+        for start in range(end):
+            height, breaks, loss, rows = best[start]
+            for picks in zip(*variants[start:end]):
+                used = sum(w for w, _ in picks) + gap * (len(picks) - 1)
+                if used <= available:
+                    extra = sum(len(lines) - 1 for _, lines in picks)
+                    h = size * (1.4 + 1.5 * (max(len(lines) for _, lines in picks) - 1)) + 5
+                    options.append((height + h + gap, breaks + extra, loss + (available - used) ** 2,
+                                    rows + [(start, picks, used, h)]))
+        best.append(min(options, key=lambda x: x[:3]))
+    return best[-1][0], best[-1][3]
 
 
-def draw_reference_lines(c, ref_lines, *, horizontal=False, lo=0.0, hi=1.0, scale_v=None, scale_x=None, x_bounds=None, step=None):
-    """Draw dashed target/average/median/linear_trend reference lines with crisp labels."""
+def _line_interval(a, b, bounds):
+    """Intersect a parametric segment with a closed rectangle, retaining slope."""
+    start, stop = 0, 1
+    for p, q, lo, hi in zip(a, b, bounds[:2], bounds[2:]):
+        if p == q:
+            if not lo <= p <= hi:
+                return None
+            continue
+        left, right = sorted(((lo - p) / (q - p), (hi - p) / (q - p)))
+        start, stop = max(start, left), min(stop, right)
+        if start >= stop:
+            return None
+    return start, stop
+
+
+def _interpolate(a, b, t):
+    return tuple(float(p + (q - p) * t) for p, q in zip(a, b))
+
+
+def _reference_segment(c, i, line, lo, hi, scale_v, horizontal, scale_x, step, grouped):
+    if "value" in line:
+        value = line["value"]
+        if not Fraction(str(lo)) <= Fraction(str(value)) <= Fraction(str(hi)):
+            raise TemplateInputError(f"chart reference_lines[{i}]: unsupported reference line outside the plotted axis")
+        pos = scale_v(value)
+        return ((pos, c.top), (pos, c.bottom)) if horizontal else ((c.left, pos), (c.right, pos))
+
+    first, last = min(line["xs"]), max(line["xs"])
+    if scale_x is None:
+        # Grouped bars have a distinct centre for each series. A total still
+        # refers to the category centre. Both orientations use display order.
+        offset = .5
+        series = c.data["reference_lines"][i].get("series", 0)
+        if grouped and series != "total":
+            offset = .15 + .7 * (series + .5) / len(c.data["series"])
+        base = c.top if horizontal else c.left
+        scale_x = lambda x: base + step * (x + offset)
+    # Keep the prediction and normalisation rational until after clipping.
+    # Rounding the fitted y first can cancel the variation at a large offset.
+    low, high = Fraction(str(lo)), Fraction(str(hi))
+    # bottom - height can miss top by one ULP, which would make an entire
+    # horizontal fit disappear. Snap only axis anchors, never predictions.
+    edges = (c.left, c.right) if horizontal else (c.bottom, c.top)
+
+    def anchor(value, edge):
+        projected = scale_v(value)
+        return Fraction(edge if math.isclose(projected, edge, rel_tol=0., abs_tol=1e-9) else projected)
+
+    v0, v1 = anchor(lo, edges[0]), anchor(hi, edges[1])
+
+    def point(x):
+        value = predict_ols(line["ols"], x, exact=True)
+        v = v0 + (value - low) * (v1 - v0) / (high - low)
+        pos = Fraction(scale_x(x))
+        return (v, pos) if horizontal else (pos, v)
+
+    a, b = point(first), point(last)
+    interval = _line_interval(a, b, tuple(map(Fraction, (c.left, c.top, c.right, c.bottom))))
+    if not interval:
+        raise TemplateInputError(f"chart reference_lines[{i}] cannot fit the trend inside the observed domain")
+    return tuple(_interpolate(a, b, t) for t in interval)
+
+
+def _label_boxes(c):
+    from text_measure import measure_text
+    note = []
+    for node in c.node:
+        if node.tag.endswith("}text"):
+            x, y, size = (float(node.get(k)) for k in ("x", "y", "font-size"))
+            width = measure_text("".join(node.itertext()), size=size, family=node.get("font-family"),
+                                 weight=node.get("font-weight", "400"))
+            left = x - width * {"middle": .5, "end": 1}.get(node.get("text-anchor"), 0)
+            box = left, y - size, left + width, y + .3 * size
+            if node.get("data-htr-chart-part") == "note":
+                note.append(box)
+            else:
+                yield box
+    if note:
+        # The note is one paragraph. Its internal baselines were computed by
+        # measure_text_block. Protect its full envelope against other labels.
+        lefts, tops, rights, bottoms = zip(*note)
+        yield min(lefts), min(tops), max(rights), max(bottoms)
+
+
+def check_analytical_labels(c):
+    """Recheck the whole chart after the strip has changed its plot capacity."""
+    x, y, w, h = map(float, c.node.get("data-pptx-bounds").split())
+    active = []
+    for left, top, right, bottom in sorted(_label_boxes(c)):
+        if min(left - x, top - y, x + w - right, y + h - bottom) < -.1:
+            raise TemplateInputError("chart analytical label exceeds its allocated container; use a larger chart")
+        active = [box for box in active if box[0] > left + .01]
+        if any(min(bottom, end) - max(top, start) > .01 for _, start, end in active):
+            raise TemplateInputError("chart labels cannot fit without overlap after allocating annotations")
+        active.append((right, top, bottom))
+
+
+def _reference_obstacles(c):
+    """Bound native labels and point markers before drawing dashed overlays."""
+    for x, y, u, v in _label_boxes(c):
+        yield x - 3, y - 3, u + 3, v + 3
+    for node in c.node:
+        if node.tag.endswith("}circle"):
+            x, y, r = (float(node.get(k)) for k in ("cx", "cy", "r"))
+            yield x - r - 1, y - r - 1, x + r + 1, y + r + 1
+
+
+def _visible_intervals(a, b, obstacles):
+    """Subtract the union of protected spans; do not redraw a rule through text."""
+    hidden = sorted(t for box in obstacles if (t := _line_interval(a, b, box)))
+    start = 0.
+    for u, v in hidden:
+        if start < u:
+            yield start, u
+        start = max(v, start)
+    if start < 1:
+        yield start, 1.
+
+
+def _same_support(a, b, p, q, index):
+    """Project the second rule onto the first. Compare only their common extent."""
+    length = math.dist(a, b)
+    dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+
+    def project(point):
+        x, y = point[0] - a[0], point[1] - a[1]
+        return x * dx + y * dy, y * dx - x * dy
+
+    (u, left), (v, right) = sorted((project(p), project(q)))
+    if max(abs(left), abs(right)) <= 64 * math.ulp(max(map(abs, (*a, *b, *p, *q)))):
+        return True
+    start, stop = max(0., u), min(length, v)
+    if stop - start >= min(length, math.dist(p, q)) / 2:
+        # A genuine crossing is allowed. Two almost parallel rules that
+        # stay inside one another's white edges cannot be read separately.
+        slope = (right - left) / (v - u)
+        if max(abs(left + (s - u) * slope) for s in (start, stop)) < _EDGE_WIDTH:
+            raise TemplateInputError(f"chart reference_lines[{index}] cannot fit a distinguishable rule at this scale")
+    return False
+
+
+def _support_parts(segments):
+    """Split coincident rules at all domain boundaries, including partial trends."""
+    group = []
+    for i, (a, b) in enumerate(segments):
+        group.append(i)
+        for j, (p, q) in enumerate(segments[:i]):
+            if _same_support(p, q, a, b, i):
+                group[i] = group[j]
+    for first in dict.fromkeys(group):
+        indices = [i for i, g in enumerate(group) if g == first]
+        a, b = segments[first]
+        axis = 0 if abs(a[0] - b[0]) >= abs(a[1] - b[1]) else 1
+        direction = 1 if b[axis] > a[axis] else -1
+        ends = sorted((p for i in indices for p in segments[i]), key=lambda p: direction * p[axis])
+        for p, q in zip(ends, ends[1:]):
+            if math.dist(p, q) < 1:
+                continue
+            mid = (p[axis] + q[axis]) / 2
+            owners = [i for i in indices if (segments[i][0][axis] - mid) * (segments[i][1][axis] - mid) < 0]
+            if owners:
+                yield p, q, owners
+
+
+def _ink_parts(a, b, owners, obstacles):
+    """Share the unobstructed span without shifting or overpainting a value."""
+    length = math.dist(a, b)
+    spans = [(u, v) for u, v in _visible_intervals(a, b, obstacles) if (v - u) * length >= 5]
+    share = sum(v - u for u, v in spans) / len(owners)
+    before = 0.
+    for u, v in spans:
+        for j, i in enumerate(owners):
+            x = max(u, u - before + share * j)
+            y = min(v, u - before + share * (j + 1))
+            if (y - x) * length >= 1:
+                yield i, _interpolate(a, b, x), _interpolate(a, b, y)
+        before += v - u
+
+
+def draw_reference_lines(c, ref_lines, *, horizontal=False, lo=0., hi=1., scale_v=None,
+                         scale_x=None, step=None, grouped=False, secondary=None):
+    """Use the marks' final affine projection; preserve every label and rule identity."""
     if not ref_lines:
         return
-    from text_measure import measure_text
-    sz = max(12, c.size - 1)
-    style = dict(size=sz, family=c.style["font_family"], weight="700")
-    accent = c.colors[1] if len(c.colors) > 1 else "#0077C8"
-    risk = c.negative if hasattr(c, "negative") else "#CB333B"
-
-    def _col(tone):
-        return risk if tone == "risk" else (accent if tone == "focus" else "#5A6772")
-
-    for rl in ref_lines:
-        col = _col(rl["tone"])
-        lbl = rl["label"]
-        if rl["kind"] == "linear_trend":
-            ols = rl["ols"]
-            if scale_x is not None and x_bounds is not None:
-                x0, x1 = x_bounds
-                y0 = ols["slope"] * x0 + ols["intercept"]
-                y1 = ols["slope"] * x1 + ols["intercept"]
-                # Clamp line endpoints smoothly to plot vertical bounds
-                px0, py0 = scale_x(x0), max(c.top, min(c.bottom, scale_v(y0)))
-                px1, py1 = scale_x(x1), max(c.top, min(c.bottom, scale_v(y1)))
-            else:
-                n_pts = len(rl["xs"])
-                px0 = c.left + step * 0.5
-                px1 = c.left + step * (n_pts - 0.5)
-                py0 = max(c.top, min(c.bottom, scale_v(ols["slope"] * 0 + ols["intercept"])))
-                py1 = max(c.top, min(c.bottom, scale_v(ols["slope"] * (n_pts - 1) + ols["intercept"])))
-            c.add("line", {"x1": px0, "y1": py0, "x2": px1, "y2": py1,
-                           "stroke": col, "stroke-width": 2, "stroke-dasharray": "6,4"})
-            tw = measure_text(lbl, **style)
-            # Place equation pill in the naturally open quadrant opposite the trend slope (zero point overlap!)
-            if ols["slope"] >= 0:
-                lx = c.left + tw / 2 + 12
-                ly = c.top + sz + 10
-            else:
-                lx = c.right - tw / 2 - 12
-                ly = c.top + sz + 10
-            c.add("rect", {"x": lx - tw / 2 - 5, "y": ly - sz, "width": tw + 10, "height": sz + 5, "rx": 3,
-                           "fill": "#FFFFFF", "stroke": col, "stroke-width": 1})
-            tn = c.add("text", {"x": lx, "y": ly - 1, "text-anchor": "middle", "font-size": sz,
-                                "font-family": c.style["font_family"], "font-weight": "700", "fill": col})
-            tn.text = lbl
-            continue
-
-        val = rl["value"]
-        if not (lo <= val <= hi):
-            continue
-        tw = measure_text(lbl, **style)
-        if horizontal:
-            px = scale_v(val)
-            c.add("line", {"x1": px, "y1": c.top, "x2": px, "y2": c.bottom,
-                           "stroke": col, "stroke-width": 1.8, "stroke-dasharray": "5,4"})
-            lx = min(c.right - tw / 2 - 4, max(c.left + tw / 2 + 4, px))
-            c.add("rect", {"x": lx - tw / 2 - 4, "y": c.top - sz - 3, "width": tw + 8, "height": sz + 4, "rx": 3,
-                           "fill": "#FFFFFF", "stroke": col, "stroke-width": 0.9})
-            tn = c.add("text", {"x": lx, "y": c.top - 4, "text-anchor": "middle", "font-size": sz,
-                                "font-family": c.style["font_family"], "font-weight": "700", "fill": col})
-            tn.text = lbl
-        else:
-            py = scale_v(val)
-            c.add("line", {"x1": c.left, "y1": py, "x2": c.right, "y2": py,
-                           "stroke": col, "stroke-width": 1.8, "stroke-dasharray": "5,4"})
-            # Place horizontal reference-line pill on the left edge (open sky above lower initial bars, clear of right direct legends)
-            bx = c.left + 8
-            by = max(c.top + 2, py - sz - 4)
-            c.add("rect", {"x": bx, "y": by, "width": tw + 8, "height": sz + 4, "rx": 3,
-                           "fill": "#FFFFFF", "stroke": col, "stroke-width": 0.9})
-            tn = c.add("text", {"x": bx + 4, "y": by + sz, "text-anchor": "start", "font-size": sz,
-                                "font-family": c.style["font_family"], "font-weight": "700", "fill": col})
-            tn.text = lbl
+    if scale_v is None:
+        raise TemplateInputError("chart reference_lines: unsupported reference line on this chart; select a value axis")
+    segments = []
+    for i, line in enumerate(ref_lines):
+        axis = secondary if line.get("series") == 1 else (lo, hi, scale_v)
+        a, b = _reference_segment(c, i, line, *axis, horizontal, scale_x, step, grouped)
+        if not all(math.isfinite(v) for v in (*a, *b)):
+            raise TemplateInputError("chart axis exceeds the supported numeric range")
+        if math.dist(a, b) < 10:
+            raise TemplateInputError(f"chart reference_lines[{i}] cannot fit a visible rule in the plotted domain")
+        segments.append((a, b))
+    obstacles = list(_reference_obstacles(c))
+    parts = [part for a, b, owners in _support_parts(segments)
+             for part in _ink_parts(a, b, owners, obstacles)]
+    for i in range(len(ref_lines)):
+        longest = max((math.dist(p, q) for j, p, q in parts if i == j), default=0.)
+        if longest < max(10, sum(map(float, _DASHES[i].split(",")))):
+            raise TemplateInputError(f"chart reference_lines[{i}] cannot fit a visible segment clear of labels and points")
+    for i, (x1, y1), (x2, y2) in parts:
+        style = _rule_style(c, ref_lines[i], i)
+        c.add("path", {"d": f"M {x1} {y1} L {x2} {y2}", "fill": "none", **style,
+                       "data-htr-chart-part": "reference-halo", "data-htr-chart-index": i,
+                       "stroke": "#FFFFFF", "stroke-width": _EDGE_WIDTH})
+        c.add("line", {"x1": x1, "x2": x2, "y1": y1, "y2": y2,
+                       "data-htr-chart-part": "reference-line", "data-htr-chart-index": i,
+                       **style})

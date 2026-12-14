@@ -841,7 +841,15 @@ def chart_fragment(renderer, item):
     """Generate one editable chart and a fallback from the same data and scale."""
     if "asset" in item:
         from presentation_chart_assets import render_chart_asset
-        return render_chart_asset(renderer, item)
+        try:
+            return render_chart_asset(renderer, item)
+        except TemplateInputError as exc:
+            # Keep the failing leaf when a page contains several charts. The
+            # preflight caller adds the page and stage to this diagnostic.
+            if "id" in item and not hasattr(exc, "diagnostic"):
+                exc.diagnostic = {"code": "layout_preflight_failed", "node_id": item["id"],
+                                  "chart_asset": item["asset"], "reason": str(exc)}
+            raise
     x, y, width, height = frame(item.get("frame"), item["id"], renderer.canvas)
     kind = item.get("chart_type", "column")
     if kind not in {"bar", "column", "line", "pie", "doughnut"}:

@@ -587,6 +587,62 @@ _IBCS_SCENARIO_LABELS = {
 }
 
 
+def _facet_number(value: float, signed: bool = False) -> str:
+    """Use compact notation only when it round-trips to the given value."""
+    text = format(value, "+g" if signed else "g")
+    if float(text) == value:
+        return text
+    return f"{value:+}" if signed else str(value)
+
+
+def _facet_coordinate(value, field: str) -> float:
+    """The scale and the printed observation must describe the same number."""
+    if type(value) not in (int, float):
+        raise TemplateInputError(f"{field}: finite number required")
+    try:
+        coordinate = float(value)
+    except OverflowError as exc:
+        raise TemplateInputError(f"{field}: outside the supported numeric range") from exc
+    if not math.isfinite(coordinate):
+        raise TemplateInputError(f"{field}: finite number required")
+    if coordinate != value:
+        raise TemplateInputError(f"{field}: integer cannot be represented exactly on the shared scale")
+    return coordinate
+
+
+def _facet_labels(labels, field: str) -> list[str]:
+    if not isinstance(labels, list):
+        raise TemplateInputError(f"{field}: expected a list of category labels")
+    for i, label in enumerate(labels):
+        # IDs and years are captions, not projected coordinates.
+        if type(label) not in (str, int, float) or (isinstance(label, float) and not math.isfinite(label)):
+            raise TemplateInputError(f"{field}[{i}]: expected text or a finite numeric label")
+    return [str(label) for label in labels]
+
+
+def _facet_grid(n, width, height, meta_h, min_w, min_h, where):
+    """Choose a common scale only after reserving separate text and mark lanes."""
+    preferred = n if n <= 3 else (2 if n == 4 else 3)
+    pad, gap = 8.0, 14.0
+    candidates = []
+    for cols in range(1, n + 1):
+        rows = math.ceil(n / cols)
+        edge = meta_h + 2 * pad + (rows - 1) * gap
+        h = math.floor(min(height, edge + rows * (300.0 if rows == 1 else 186.0)) * 10) / 10
+        cell_w = (width - 2 * pad - gap * (cols - 1)) / cols
+        cell_h = (h - edge) / rows
+        if cell_w >= min_w and cell_h >= min_h:
+            rank = (cols != preferred, rows * cols - n, abs(cols - preferred), -cell_h)
+            candidates.append((rank, cols, cell_w, cell_h, h))
+    if not candidates:
+        raise TemplateInputError(
+            f"{where}: cannot fit {n} panels of at least {min_w:.1f}×{min_h:.1f}px "
+            f"plus {meta_h:.1f}px metadata and gutters in {width:.1f}×{height:.1f}px"
+        )
+    _, cols, cell_w, cell_h, h = min(candidates)
+    return cols, cell_w, cell_h, h, pad, gap
+
+
 def small_multiples_svg(spec: dict, colors: dict, *, where: str = "small_multiples") -> tuple[str, float, float]:
     panels = spec.get("panels")
     if not isinstance(panels, list) or not 2 <= len(panels) <= 6:
@@ -603,48 +659,60 @@ def small_multiples_svg(spec: dict, colors: dict, *, where: str = "small_multipl
 
     p = _pal(colors)
     W = float(spec.get("canvas_width", 1120))
-    max_h = float(spec.get("_max_height") or 460.0)
-    shared_cats = spec.get("categories") if isinstance(spec.get("categories"), list) else []
+    max_h = float(spec.get("_max_height", 460.0))
+    shared_cats = (_facet_labels(spec["categories"], f"{where}.categories")
+                   if spec.get("categories") is not None else [])
     unit = str(spec.get("unit") or "").strip()
     baseline = spec.get("baseline")
-    has_base = isinstance(baseline, (int, float)) and not isinstance(baseline, bool) and math.isfinite(baseline)
-    base_label = str(spec.get("baseline_label") or (f"基线 {baseline:g}" if has_base else "")).strip()
+    base_label = str(spec["baseline_label"]).strip() if spec.get("baseline_label") is not None else ""
+    if baseline is not None:
+        baseline = _facet_coordinate(baseline, f"{where}.baseline")
+        base_label = base_label or f"基线 {_facet_number(baseline)}"
+    elif base_label:
+        raise TemplateInputError(f"{where}: baseline_label requires a numeric baseline")
 
+    # In every panel, center values and categories in the same equal-width
+    # columns as their marks. Measure full strings before selecting the grid.
     all_vals: list[float] = []
+    min_w = 88.0
+    has_labels = False
+    value_rows: list[list[str]] = []
+    cat_rows: list[list[str]] = []
+    headers: list[tuple[str, str]] = []
     for i, pnl in enumerate(panels):
         if not isinstance(pnl, dict) or not str(pnl.get("title") or "").strip():
             raise TemplateInputError(f"{where}: panels[{i}] requires nonempty 'title'")
         vals = pnl.get("values")
         if not isinstance(vals, list) or not 2 <= len(vals) <= 10:
             raise TemplateInputError(f"{where}: panels[{i}].values requires 2..10 finite numbers")
-        for v in vals:
-            if type(v) not in (int, float) or not math.isfinite(v):
-                raise TemplateInputError(f"{where}: panels[{i}].values must contain finite numbers")
-            all_vals.append(float(v))
-    if has_base:
-        all_vals.append(float(baseline))
+        for j, v in enumerate(vals):
+            all_vals.append(_facet_coordinate(v, f"{where}.panels[{i}].values[{j}]"))
+        title = str(pnl["title"]).strip()
+        summary = str(pnl["summary"]).strip() if pnl.get("summary") is not None else ""
+        headers.append((title, summary))
+        header_w = text_width(title, 13.5, True)
+        if summary:
+            header_w += 12 + text_width(summary, 13.5, True)
+        labels = (_facet_labels(pnl["labels"], f"{where}.panels[{i}].labels")
+                  if pnl.get("labels") is not None else shared_cats)
+        if labels and len(labels) != len(vals):
+            raise TemplateInputError(f"{where}: panels[{i}] requires one category label per value")
+        has_labels |= bool(labels)
+        cat_rows.append(labels)
+        value_rows.append([_facet_number(v, kind == "diverging") for v in vals])
+        step = max(14.0, *(text_width(s, 12.8, True) + 6.0 for s in value_rows[-1]),
+                   *(text_width(s, 12.8) + 6.0 for s in cat_rows[-1]))
+        min_w = max(min_w, header_w + 24.0, 28.0 + len(vals) * step)
+    if baseline is not None:
+        all_vals.append(baseline)
     if kind in {"bar", "diverging"}:
         all_vals.append(0.0)
 
     y_min = min(all_vals)
     y_max = max(all_vals)
-    if abs(y_max - y_min) < 1e-9:
-        y_max = y_min + 1.0
-    # Add 12% top headroom so direct value labels never clip
     span = y_max - y_min
-    y_top_val = y_max + span * 0.14
-    y_bot_val = y_min - (span * 0.12 if y_min < 0 else 0.0)
-    val_range = max(1e-9, y_top_val - y_bot_val)
-
-    n = len(panels)
-    cols = n if n <= 3 else (2 if n == 4 else 3)
-    rows = math.ceil(n / cols)
-    pad = 8.0
-    top_bar_h = 28.0
-    gap = 14.0
-    H = round(min(max_h, max(250.0, top_bar_h + pad * 2 + rows * (186.0 if rows == 2 else 300.0) + (rows - 1) * gap)), 1)
-    cell_w = (W - pad * 2 - gap * (cols - 1)) / cols
-    cell_h = (H - pad * 2 - top_bar_h - gap * (rows - 1)) / rows
+    if not math.isfinite(span):
+        raise TemplateInputError(f"{where}: panel scale exceeds the supported numeric range")
 
     # IBCS polarity colors for diverging charts
     if fav_dir == "lower":
@@ -654,23 +722,41 @@ def small_multiples_svg(spec: dict, colors: dict, *, where: str = "small_multipl
     else:
         pos_col, neg_col = p["accent"], p["risk"]
 
-    els: list[str] = [
-        f'<rect x="0" y="0" width="{W:.1f}" height="{H:.1f}" fill="{p["white"]}"/>',
-    ]
-
     # Top shared-scale & IBCS metadata strip
-    meta_parts = [f"统一纵轴刻度：{y_min:g} ~ {y_max:g}" + (f" ({unit})" if unit else "")]
-    if has_base:
+    meta_parts = [f"统一纵轴刻度：{_facet_number(y_min)} ~ {_facet_number(y_max)}" + (f" ({unit})" if unit else "")]
+    if baseline is not None:
         meta_parts.append(f"虚线：{base_label}")
     if scenario:
         meta_parts.append(f"口径：[{_IBCS_SCENARIO_LABELS[scenario]}]")
     if kind == "diverging" and fav_dir == "lower":
         meta_parts.append("极性：下降为优")
-    meta_str = "   ｜   ".join(meta_parts)
-    els.append(
-        f'<text x="{pad + 4:.1f}" y="{pad + 17:.1f}" font-size="13" font-weight="700" '
-        f'fill="{p["muted"]}">{_esc(_fit(meta_str, W - pad * 2 - 8.0, 13.0, True))}</text>'
+    meta_lines: list[str] = []
+    for part in meta_parts:
+        if text_width(part, 13.0, True) > W - 24:
+            raise TemplateInputError(f"{where}: metadata cannot fit within {W - 24:.1f}px")
+        joined = "   ｜   ".join([meta_lines[-1], part]) if meta_lines else part
+        if meta_lines and text_width(joined, 13.0, True) <= W - 24:
+            meta_lines[-1] = joined
+        else:
+            meta_lines.append(part)
+    top_bar_h = 28.0 + (len(meta_lines) - 1) * 21.0
+    # The title baseline is at 23 px, the largest marker reaches 4.6 px
+    # beyond its center. A separate value row avoids collisions with slopes,
+    # negative bars and reference lines, even at the extremes of the scale.
+    header_h = 38.0
+    category_h = 21.0 if has_labels else 0.0
+    footer_h = 32.0 + category_h
+    cols, cell_w, cell_h, H, pad, gap = _facet_grid(
+        len(panels), W, max_h, top_bar_h, min_w, header_h + 48.0 + footer_h, where
     )
+    els: list[str] = [
+        f'<rect x="0" y="0" width="{W:.1f}" height="{H:.1f}" fill="{p["white"]}"/>',
+    ]
+    for li, meta_line in enumerate(meta_lines):
+        els.append(
+            f'<text x="{pad + 4:.1f}" y="{pad + 17 + li * 21:.1f}" font-size="13" font-weight="700" '
+            f'fill="{p["muted"]}">{_esc(meta_line)}</text>'
+        )
 
     for idx, pnl in enumerate(panels):
         r, c = divmod(idx, cols)
@@ -685,9 +771,7 @@ def small_multiples_svg(spec: dict, colors: dict, *, where: str = "small_multipl
             f'stroke-width="{1.6 if is_hi else 1.1}"/>'
         )
         # Panel header: title left, optional summary right
-        summary = str(pnl.get("summary") or "").strip()
-        sum_w = text_width(summary, 13.5, True) + 12.0 if summary else 0.0
-        t_lbl = _fit(pnl["title"], max(60.0, cell_w - sum_w - 24.0), 13.5, True)
+        t_lbl, summary = headers[idx]
         els.append(
             f'<text x="{x + 12:.1f}" y="{y + 23:.1f}" font-size="13.5" font-weight="700" '
             f'fill="{p["ink"]}">{_esc(t_lbl)}</text>'
@@ -701,27 +785,27 @@ def small_multiples_svg(spec: dict, colors: dict, *, where: str = "small_multipl
         # Plot area inside panel
         px0 = x + 14.0
         px1 = x + cell_w - 14.0
-        py0 = y + 36.0
-        py1 = y + cell_h - 26.0
-        pw = max(60.0, px1 - px0)
-        ph = max(48.0, py1 - py0)
+        py0 = y + header_h
+        py1 = y + cell_h - footer_h
+        pw = px1 - px0
+        ph = py1 - py0
 
         def map_y(val: float) -> float:
-            return py1 - ((val - y_bot_val) / val_range) * ph
+            return py1 - ((val - y_min) / span if span else 0.5) * ph
 
         # Subtle zero / bottom axis line
-        zero_y = map_y(0.0) if (y_bot_val <= 0.0 <= y_top_val) else py1
+        zero_y = map_y(0.0) if y_min <= 0.0 <= y_max else py1
         els.append(f'<line x1="{px0:.1f}" y1="{zero_y:.1f}" x2="{px1:.1f}" y2="{zero_y:.1f}" stroke="{p["border"]}" stroke-width="1.2"/>')
 
-        if has_base:
-            by = map_y(float(baseline))
+        if baseline is not None:
+            by = map_y(baseline)
             els.append(
                 f'<line x1="{px0:.1f}" y1="{by:.1f}" x2="{px1:.1f}" y2="{by:.1f}" '
                 f'stroke="{p["muted"]}" stroke-width="1.2" stroke-dasharray="4 3"/>'
             )
 
         vals = [float(v) for v in pnl["values"]]
-        labels = pnl.get("labels") if isinstance(pnl.get("labels"), list) else shared_cats
+        labels = cat_rows[idx]
         m = len(vals)
         step = pw / m
         series_col = fg if is_hi else p["dark"]
@@ -734,24 +818,15 @@ def small_multiples_svg(spec: dict, colors: dict, *, where: str = "small_multipl
                 bx = px0 + vi * step + (step - bw) / 2.0
                 vy = map_y(val)
                 top_y = min(vy, zero_y)
-                bh = max(2.0, abs(zero_y - vy))
+                bh = abs(zero_y - vy)
+                if val == 0.0:
+                    continue  # Preserve the zero label, never draw a nonzero bar.
+                if round(bh, 1) == 0.0:
+                    raise TemplateInputError(f"{where}: insufficient resolution for panel {idx} bar {vi}")
                 b_col = (pos_col if val >= 0 else neg_col) if kind == "diverging" else series_col
                 fill_attr = p["white"] if plan_hollow else b_col
                 stroke_attr = f' stroke="{b_col}" stroke-width="1.8"' if plan_hollow else (f' stroke="{p["dark"]}" stroke-width="1.4" stroke-dasharray="3 2"' if fc_dashed else "")
                 els.append(f'<rect x="{bx:.1f}" y="{top_y:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="2" fill="{fill_attr}"{stroke_attr}/>')
-                v_str = f"{val:+g}" if kind == "diverging" else f"{val:g}"
-                v_y = (top_y - 4.0) if val >= 0 else (top_y + bh + 12.0)
-                if py0 - 6.0 <= v_y <= py1 + 14.0:
-                    els.append(
-                        f'<text x="{bx + bw / 2:.1f}" y="{v_y:.1f}" font-size="12.8" font-weight="700" '
-                        f'fill="{p["ink"]}" text-anchor="middle">{_esc(v_str)}</text>'
-                    )
-                if vi < len(labels):
-                    clbl = _fit(str(labels[vi]), step - 2.0, 12.8, False)
-                    els.append(
-                        f'<text x="{bx + bw / 2:.1f}" y="{y + cell_h - 7:.1f}" font-size="12.8" '
-                        f'fill="{p["muted"]}" text-anchor="middle">{_esc(clbl)}</text>'
-                    )
         else:
             # Uniform-scale line micro-chart
             pts = []
@@ -762,22 +837,22 @@ def small_multiples_svg(spec: dict, colors: dict, *, where: str = "small_multipl
             d_str = " ".join(("M" if vi == 0 else "L") + f" {lx:.1f} {ly:.1f}" for vi, (lx, ly, _) in enumerate(pts))
             dash_attr = ' stroke-dasharray="5 3"' if (plan_hollow or fc_dashed) else ""
             els.append(f'<path d="{d_str}" fill="none" stroke="{series_col}" stroke-width="2.4"{dash_attr}/>')
-            for vi, (lx, ly, val) in enumerate(pts):
+            for lx, ly, _ in pts:
                 els.append(
                     f'<circle cx="{lx:.1f}" cy="{ly:.1f}" r="3.8" fill="{p["white"] if plan_hollow else series_col}" '
                     f'stroke="{series_col}" stroke-width="1.6"/>'
                 )
-                if vi in (0, len(pts) - 1) or len(pts) <= 5:
-                    els.append(
-                        f'<text x="{lx:.1f}" y="{ly - 8:.1f}" font-size="12.8" font-weight="700" '
-                        f'fill="{p["ink"]}" text-anchor="middle">{val:g}</text>'
-                    )
-                if vi < len(labels):
-                    clbl = _fit(str(labels[vi]), step - 2.0, 12.8, False)
-                    els.append(
-                        f'<text x="{lx:.1f}" y="{y + cell_h - 7:.1f}" font-size="12.8" '
-                        f'fill="{p["muted"]}" text-anchor="middle">{_esc(clbl)}</text>'
-                    )
+        for vi, value in enumerate(value_rows[idx]):
+            center = px0 + (vi + 0.5) * step
+            els.append(
+                f'<text x="{center:.1f}" y="{y + cell_h - 7 - category_h:.1f}" font-size="12.8" '
+                f'font-weight="700" fill="{p["ink"]}" text-anchor="middle">{_esc(value)}</text>'
+            )
+            if vi < len(labels):
+                els.append(
+                    f'<text x="{center:.1f}" y="{y + cell_h - 7:.1f}" font-size="12.8" '
+                    f'fill="{p["muted"]}" text-anchor="middle">{_esc(labels[vi])}</text>'
+                )
 
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W:.1f} {H:.1f}" '

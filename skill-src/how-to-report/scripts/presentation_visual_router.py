@@ -786,7 +786,7 @@ ROUTING_RULES: list[dict] = [
             "混杂因子": 8, "因果推断": 7, "边际递减": 7, "弹性": 6, "r²": 8,
         },
         "data_shapes": ("correlation", "xy_scatter"),
-        "variants": "原生支持 point_labels、reference_lines: [{type: 'linear_trend', show_equation: true}]（自动计算 OLS y=ax+b 与 R²）及 formulas（r_squared/mean）。",
+        "variants": "在 data 下声明 point_labels、reference_lines 和 formulas。线性回归用 reference_lines 数组项 {kind: 'linear_trend', show_equation: true}，自动计算 OLS 直线，常量 y 的 R² 未定义。",
         "visual_encoding": "X/Y 双连续数值直接验证变量间因果假设与回归拟合度，离群异常点无处遁形。",
         "anti_pattern": "需增加第三个气泡面积维度时改用 chart.bubble；定性优先级评估改用 ui.quadrant_matrix。",
     },
@@ -1725,11 +1725,16 @@ def route_visual(
 
     # Layer 1-4 Joint (Archetype, Skin) algorithmic selection + whole-deck skin coherence lock
     from presentation_ui_styles import recommend_visual_skin
+    skin_context = aud_ctx_info if aud_ctx_info.get("active") else audience_context
+    # Audience normalization handles preferences and constraints, not the scene
+    # declaration. Pass it through just as the explicit storyline path does.
+    if isinstance(audience_context, dict) and isinstance(audience_context.get("scene_brief"), dict):
+        skin_context = {**skin_context, "scene_brief": audience_context["scene_brief"]}
     skin_rec = recommend_visual_skin(
         primary["target"],
         intent,
         features=features,
-        audience_context=aud_ctx_info if aud_ctx_info.get("active") else audience_context,
+        audience_context=skin_context,
         audience_profile=aud_info,
         density=density,
         has_theme_pack=bool(has_theme_pack),

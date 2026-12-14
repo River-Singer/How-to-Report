@@ -38,12 +38,22 @@ class PptRuntimeError(ValueError):
 
 def _engine_modules():
     script_root = ENGINE / "scripts"
+    absolute = script_root.is_absolute()
+    depth = len(script_root.parts)
     for source in script_root.rglob("*.py"):
-        parts = list(source.relative_to(script_root).with_suffix("").parts)
-        if parts[-1] == "__init__":
-            parts.pop()
+        parts = source.parts[depth:-1]
+        name = source.stem
+        if name != "__init__":
+            parts += (name,)
         loaded = sys.modules.get(".".join(parts))
-        if loaded is not None and Path(getattr(loaded, "__file__", "")).resolve() != source.resolve():
+        if loaded is None:
+            continue
+        location = getattr(loaded, "__file__", "")
+        # Only identical absolute spellings are conclusive. For aliases and
+        # custom path objects retain the original filesystem comparison.
+        if absolute and type(location) is str and location == str(source):
+            continue
+        if Path(location).resolve() != source.resolve():
             raise PptRuntimeError("conflicting PPT module already loaded; use the package CLI in a fresh process")
     scripts = str(script_root)
     if scripts not in sys.path:

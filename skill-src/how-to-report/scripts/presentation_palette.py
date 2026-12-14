@@ -89,8 +89,11 @@ def palette_color(tokens, value):
     selected = tokens.get("color", {}).get("palette", {}).get("roles", {})
     if value in selected:
         return selected[value]
-    # New semantic aliases do not override any existing role or theme slot.
-    if value in {"body", "muted", "accent", "positive", "negative", "neutral", "success", "warning", "danger"}:
+    # The base template predates the semantic palette. Keep any explicit role
+    # or slot, then use the same Classic fallback for UI surfaces and text.
+    if value in tokens.get("color", {}).get("roles", {}) or value in tokens.get("theme", {}).get("slots", {}):
+        return None
+    if value in {"body", "muted", "accent", "accentSurface", "positive", "negative", "neutral", "success", "warning", "danger"}:
         return describe_palette("classic")["roles"][value]
     return None
 

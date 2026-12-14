@@ -27,6 +27,22 @@
 | 新稿与全部美化派生模板使用本项目tokens覆盖样式，禁止渐变；原件保真不擅改 | [色彩实现](ppt-color-standard.md#颜色角色与优先级)、[原生取用边界](ppt-storybook.md#浏览与取用) | 这是新稿和美化派生设计的硬约束；原样保真重放保留源样式，不代表任意旧导入资产已自动转为实色 |
 | 复核稀疏页面、大图少数据及内容是否完整，不追求铺满 | [空间诊断](ppt-storybook.md#页面空间诊断)、[诊断实现](../scripts/presentation_content_diagnostics.py) | 程序输出面积估计、未知范围与提示；AI结合page.job和实图审阅，没有自动80分或100%覆盖门槛 |
 
+### 同一论点需要主图和辅证时
+
+沿用[汇报材料通用规范](report-standard.md)。先确认两块材料能按同一时间、实体或条件核对。故事线报告的 `composition_suggestion` 仅提示主辅关系。缺少真实辅证时保留单图，不能用示例补齐业务事实。
+
+在常规作者稿的 `page.blocks` 中保留页眉、来源，把两个有实际数据的语义积木放入一个顶层 `block: "auto_layout"`。该块仅填 `id`、`block`、`items`。两个子块各有独立 `id`，`focus_role` 分别为 `focal` 和 `context`，按阅读次序列出。作者给任务、依赖、要展示的标签和限定，引擎实测横排及纵排。不指定坐标、分栏比例、画布尺寸、朝向、间距或流程节点行列号。
+
+```powershell
+python -B scripts/report_engine.py draft --auto-layout intent.json --output author.json --report layout.json
+python -B scripts/report_engine.py measure --input author.json
+python -B scripts/report_engine.py build --input author.json --geometry-policy computed --for-audience --render-pngs --output built --pptx report.pptx
+```
+
+命令示意采用外部工作目录的相对文件名，脚本路径指向安装包。输出路径须为新路径。素材或母版用相对路径时，三步保持同一个 `--assets` 根目录，量测可直接沿用返回的 `measure_command`。事实变更后修改意图稿重新求解，可加 `--prior-report layout.json` 让引擎参考上一轮失败，跨进程仍要实测。无可行候选时查看报告，先处理证据缺口、文案重复或图示关系，再排版。检查 `copy_budget` 和语气、正文含图示标签 ≤200 字、正文 12–14pt、标注 ≥9pt，最后逐页复核实机图、来源与遮挡。
+
+在 `layout.json` 的 `pages[].trials` 中，退回候选的 `code`、`layer`、`action` 指明主因、所属环节和处理建议。完整测量发现的其他阻碍列在 `additional_blockers`。未完成测量时，不能据此排除其他问题。遇到 `non_native` 时核对 `non_native_editability`，矢量图片仍可能缺少原生形状编辑能力。无解页的 `failures` 只统计主因，`next_actions` 汇总去重后的建议。先核对 `copy_floor.minimum_excess`，再按具体候选的证据修改，避免把不同方案的建议全部套在同一页上。
+
 ## 制作输入
 
 制作前明确采用何种视觉资产及其表达责任，或说明当前内容为何无需配图；使用判断记录在现有设计说明，不要求每页加图。局部icon/illustration沿[SVG资产合同](svg-asset-pipeline.md)，表格与日期区间沿[Classic表格](ppt-tables.md)；图片整体与表格单元格的编辑粒度分别验收。

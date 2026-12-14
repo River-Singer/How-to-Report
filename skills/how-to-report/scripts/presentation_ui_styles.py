@@ -806,14 +806,12 @@ def recommend_visual_skin(
             "top_candidates": candidates[:3],
         }
 
-    # Build next-slide deck_skin_lock (keep existing primary lock if current slide only had a hard-gate exception!)
+    # Recommendations for unused families are counterfactuals, not a deck choice.
+    # Preserve an existing lock even when this slide needed a hard-gate exception.
     deck_skin_lock_next = dict(lock_map)
-    for fam in ("table", "card", "flow"):
-        pk = SKIN_PARAM_BY_FAMILY[fam]
-        if pk not in deck_skin_lock_next:
-            deck_skin_lock_next[pk] = family_results[fam]["recommended"]
-
     active_res = family_results.get(active_family)
+    if active_res:
+        deck_skin_lock_next.setdefault(SKIN_PARAM_BY_FAMILY[active_family], active_res["recommended"])
     if has_theme_pack:
         rec_chart_style = "corporate_theme"
     elif "finance_audit" in domain_hits and exact_recon:

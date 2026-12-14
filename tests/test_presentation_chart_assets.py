@@ -187,8 +187,26 @@ class ChartAssetsTests(unittest.TestCase):
         detail=charts.describe_chart_asset('bar');data=detail['example']['data'];snapshot=copy.deepcopy(data)
         leaf=charts.instantiate_chart_asset('bar',data);leaf['data']['series'][0]['values'][0]=999
         self.assertEqual(data,snapshot)
-        bad=copy.deepcopy(data);bad['categories'][0]='一个无法放入默认类别列的非常非常长的分类名称'*2
-        with self.assertRaisesRegex(TemplateInputError,'label.*exceeds'):self.render('bar',bad)
+        long_data = copy.deepcopy(data)
+        long_data['categories'][0] = '一个无法放入默认类别列的非常非常长的分类名称' * 2
+        original = copy.deepcopy(long_data)
+        xml, scene, _ = self.render('bar', long_data)
+        from test_chart_spatial_fit import text_bounds
+        plot = next(n for n in xml.iter(SVG+'g') if n.get('id') == 'chart')
+        label, = [n for n in plot.iter(SVG+'text') if n.text == original['categories'][0]]
+        self.assertGreaterEqual(float(label.get('font-size')), 12)
+        left, _, right, _ = text_bounds(label)
+        frame = next(e['frame'] for e in scene['elements'] if e['id'] == 'chart')
+        self.assertGreaterEqual(left, frame[0])
+        self.assertLess(right, min(float(n.get('x')) for n in plot.iter(SVG+'rect')))
+        self.assertEqual(long_data, original)
+
+        # The same unabridged label fits the wide chart but exceeds a narrow slot.
+        story = charts.chart_story('bar', long_data)
+        small, _ = lower_layout_page(story['pages'][0], {}, (640, 720), self.tokens)
+        with self.assertRaisesRegex(TemplateInputError, 'label.*exceed.*capacity'):
+            SceneRenderer(small, self.tokens, None, resolve_text, resolve_value, {}).render()
+        self.assertEqual(long_data, original)
 
     def test_waterfall_asset_snapshots_match_the_registry(self):
         chart = charts.describe_chart_asset('waterfall')

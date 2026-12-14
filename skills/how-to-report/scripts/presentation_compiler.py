@@ -355,7 +355,9 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                                                       "source": "recipe_source replay; cached elements ignored"})
             if kind == "layout":
                 from presentation_layout import lower_layout_page
-                scene, report = lower_layout_page(page, facts, canvas, values, asset_root=assets_root)
+                scene, report = lower_layout_page(
+                    page, facts, canvas, values, asset_root=assets_root,
+                    authored_page=authored_pages_by_id.get(page["id"]) if geometry_policy == "computed" else None)
                 if "wireframe_source" in page:
                     report["wireframe"] = observe_wireframe_page(page, report)
                     wireframe_receipts[page["id"]] = report["wireframe"]

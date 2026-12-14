@@ -1,66 +1,96 @@
-# 从汇报思路到原生 PPT：规矩清晰、路径顺滑的创作桥接
+# 从故事线到可编辑 PPT
 
-本手册解决 HTR 内部最容易断裂的一跳：**业务思路与《汇报方案.md》已经理清，一进 PPT 生成却退化成纯文本墙、模板死板轮换、逻辑与图示脱节或页脚半屏悬空**。
+先确定听众需要判断什么，明确本页论点和能支撑它的证据。遵循[汇报材料通用规范](report-standard.md)。每页只保留一个主视觉。需要概括分布又需要解释机制时，可让一块辅助证据服务于同一论点。两块材料缺少共同依据时，保留单图或补查来源。
 
-> **设计哲学（规矩在出口，路径给自由）**：随着模型越来越聪明，过度死板的中间流程只会束缚创造力。本桥接工具（`storyline.json` / `route --storyline` / `draft --storyline`）是**顺手的加速器与防呆脚手架，不是强制卡口**——AI 既可以用它一键完成全稿防单调起稿，也可以在思路清晰时直接编写 `page.blocks`、自由组合 29 弹性拓扑 / 68 FT 图表或用 `ui.custom_svg` 发挥创意。**唯一不可退让的是出口四条 Hard 底线**（事实口径保真、原生可编辑不交纯文本墙、可读贴底色阶克制、真看成图与独立审计）。
+## 选择输入方式
 
----
-
-## 一、为什么不能“从文字稿直接手写 `author.json`”
-
-常见掉链子有四种：
-1. **论证还没定型就先排版**：页眉只写了名词主题（如“进度说明”），没有可反驳的判断句（`takeaway`），整套沦为说明文流水账；
-2. **逐页随手挑积木导致单调或阉割维数**：前 4 页全用同一种卡片或强把 6 列 5 行流程压成 3 个文字框；
-3. **误走底层裸 `layout`**：丢掉 `page.blocks` 的自动页脚贴底（`justify="space-between"`）和语义色彩护栏，出现半屏悬空页脚与整段亮蓝正文；
-4. **把版式说明写进讲者备注**：PPT 备注里写“左主 61% 右辅 39%”，无法直接上台口播。
-
----
-
-## 二、顺滑工作主干（推荐路径，可按任务自由裁剪）
-
-```text
-Step 1  锚定汇报目标：按需借 BD 13 科透镜穿透主矛盾；HTR 分流提问（无关项直接忽视，可自查/可收窄项直接吸收，仅真阻塞项问用户）
-Step 2  快速落骨架（二选一，不捆绑）：
-        • 推荐多页起稿：写 storyline.json → route --storyline（审思路+防单调路由）→ draft --storyline 生成 page.blocks 骨架
-        • 轻快/高创意直写：直接编写 page.blocks（自由调用 29 弹性拓扑、68 FT 图表、split+stack 与 ui.custom_svg）
-Step 3  填实真实事实、口径、边界与书面口播 notes → measure 预检 0 溢出 / ≥9pt / 0 纯文本墙 / 0 蓝字滥用 / 0 悬空页脚
-Step 4  build --for-audience --render-pngs → 逐页目检 PNG 润色 → 干净上下文独立 report-audit 过 verify (EXIT=0)
-```
-
-一键起手命令：
-
-```text
-python -B "<HTR>/scripts/report_engine.py" draft --storyline-template --output storyline.json
-python -B "<HTR>/scripts/report_engine.py" route --storyline storyline.json
-python -B "<HTR>/scripts/report_engine.py" draft --storyline storyline.json --output author.json --report bridge-report.json
-python -B "<HTR>/scripts/report_engine.py" measure --input author.json
-python -B "<HTR>/scripts/report_engine.py" build --for-audience --render-pngs --input author.json --output built --pptx report.pptx
-```
-
----
-
-## 三、`storyline.json` 最小契约与防呆检查项
-
-每页只需写清**业务思维字段**，不写任何像素坐标或颜色色号：
-
-| 字段 | 职责 | 映射到 `author.json` / 审计项 |
+| 当前材料 | 在 `storyline.json` 中填写 | 生成内容 |
 |---|---|---|
-| `role` | `cover` / `summary` / `diagnosis` / `argument` / `evidence` / `debate` / `plan` / `decision` / `ending` / `appendix` | 自动映射页型、封面/收束模板与默认逻辑偏置 |
-| `section` | `main`（默认）或 `backup`（`role='appendix'` 自动归入 `backup`） | 自动详略分流：主片直击决策链；非主线定义/背景/细项标 `backup` 自动归组于末尾 `backup-divider` 之后并带 `BACKUP ·` 眉标（主片放说明文将触发 `expository_page_in_main_consider_backup` 预警） |
-| `theme_pack`（顶层） | 可选企业模板 ID、中文别名（如 `"<企业名>"`）或 `theme-pack.json` 路径 | 先运行 `report_engine.py templates` 发现已安装企业模板；写入后自动绑定封面/正文/封底母版、Logo 与安全边距 |
-| `kicker` / `title` | 导航眉标 + 概括主标题（4–10 字） | `slide_header.kicker` / `title` |
-| `claim` / `claim_highlight` | **一句话核心判断**（必须含立场/数字/因果） | `slide_header.takeaway` / `takeaway_highlight`（缺失触发 `missing_claim_takeaway`） |
-| `evidence_summary` | 核心事实与口径摘要 | 参与视觉路由 + 合成书面口播 `notes` |
-| `counter_argument` | 最强反方质疑（Steelman）与拆驳边界 | 全稿缺失触发 `missing_counter_argument_or_debate` |
-| `logic_relation` / `data_shape` | 本页真实逻辑或数据形态（含精确维数如“6列5行泳道”“8步流程”） | 喂给 `route_visual()` 命中精确拓扑/弹性变式/FT 图表 |
-| `visual_hint` | 可选显式指定：`gantt_roadmap`、`chart.marimekko` 或双图组合 `split:composition_bar+fork_paths` | `split:` 自动按 **65:35 非对称比例** + `focus_role: focal/context` 编排，禁 1:1 均分 |
-| `source` | 事实/文件出处与口径 | 自动挂入贴底 `source_footer`（缺失触发 `missing_source_grounding`） |
+| 已有两份互补证据 | 内容页 `blocks` 中写一个 `auto_layout`，包含两个填好内容的 `items` | 引擎用实际文案和数据试排横向分栏与纵向堆叠，选出通过测量的普通 `split` 或 `stack` |
+| 目前只有论点、逻辑或图示意向 | 保留 `logic_relation`，按需填单图 `visual_hint` | 路由建议与示例骨架。需替换示例文字和数值 |
+| 旧稿显式指定 `split:composition_bar+fork_paths` 或 `secondary_hint` | 继续使用原有提示 | 保持旧的预设组合示例。换成实测组合时，移除旧提示并在该页提供完整 `blocks` |
 
----
+模型只交内容、关系和主次。引擎决定图形位置、宽度和组合方式。主次由 `focus_role` 表达，允许辅助证据先出现，允许实测选中等宽分栏。图表的数据轴、地图坐标和象限数值属于业务数据，应按各积木的契约保留。
 
-## 四、BD 多学科洞见到 HTR 视觉拓扑的精准映射
+故事线桥接只为主片和备查内容页生成一组主辅证据，自动提供页眉和来源脚注。封面、收束页保留原处理方式。已有完整作者意图，或同页还需第三件积木时，保留全部 `page.blocks`，直接使用 `draft --auto-layout intent.json --output author.json --report layout.json`。单图作者稿可直接进入 `measure`。
 
-当 BD 借助[多学科透镜](../knowledge/business-discovery/disciplines/README.md)挖出深层机制后，在 `storyline.json` 的 `logic_relation` 中写出对应关系词，路由器即自动命中匹配图示：
+## 合成示例
+
+以下数据只用于演示接口。实际使用时，登记与复核数字、流程步骤、范围和出处都应取自原始材料。
+
+```json
+{
+  "storyline_version": "0.1",
+  "project_id": "demo",
+  "audience": "工作组",
+  "decision_goal": "核定待复核记录",
+  "pages": [{
+    "id": "check",
+    "role": "evidence",
+    "title": "登记与复核",
+    "claim": "本期登记30项，其中23项已复核，剩余7项需核查",
+    "claim_highlight": "剩余7项需核查",
+    "source": "本期登记台账（合成记录，按登记项去重）",
+    "blocks": [{
+      "id": "pair",
+      "block": "auto_layout",
+      "items": [
+        {
+          "id": "groups",
+          "block": "evidence_table",
+          "focus_role": "context",
+          "heading": "分组记录",
+          "columns": ["组别", "已登记", "已复核"],
+          "rows": [["甲", "20", "16"], ["乙", "10", "7"]]
+        },
+        {
+          "id": "audit-process",
+          "block": "process_flow",
+          "focus_role": "focal",
+          "nodes": [
+            {"id": "register", "label": "登记"},
+            {"id": "review", "label": "复核"},
+            {"id": "file", "label": "归档"}
+          ],
+          "edges": [
+            {"from": "register", "to": "review"},
+            {"from": "review", "to": "file"}
+          ]
+        }
+      ]
+    }]
+  }]
+}
+```
+
+- 使用全稿唯一、适合 SVG 的稳定 `id`。组合只含 `id`、`block`、`items`。两项沿用 `page.blocks` 的语义积木，其中一个 `focus_role` 为 `focal`，另一个为 `context`。图表使用 `block: "ft_chart"` 与对应 `asset`、`data` 和可选 `options`。保留实际的标题、皮肤、标注和事实引用。
+- 新组合页用非空 `claim` 给出判断，用 `source` 写明实际出处或统计口径。两者均可在文本中包含 `{{fact:<id>}}`。可选 `claim_highlight` 应在事实解析后连续匹配论点。只有来源编号时，在 `source` 写明读者可核查的出处，底层绑定仍保留在 `sources` 和 `facts`。
+- 子项的 `fact_ref` 指向已声明的事实 ID。已绑定来源的 `source_ref` 需要对应的 `{id, revision}`。其余文字引文原样保留，`unverified_source_ref_pages` 列出需要人工核查这类引用的页面。
+- 同页移除 `visual_hint`、`secondary_hint`、`secondary_logic`、`left_focus_tag` 和 `right_focus_tag`。确有业务含义的区域标签可在对应子项使用 `focus_tag`。避免输入坐标、字号、栏宽、比例和容器几何。流程图用节点及依赖关系表达次序。
+- `role` 可选 `cover`、`summary`、`diagnosis`、`argument`、`evidence`、`debate`、`plan`、`decision`、`ending` 或 `appendix`。`section` 默认 `main`，`appendix` 默认归入 `backup`。备查页会移动到分隔页后并带 `BACKUP` 眉标。
+- `kicker`、`title`、`claim` 组成页眉。可用 `evidence_summary`、`counter_argument` 和 `logic_relation` 交代依据、反方与推理，显式 `notes` 写成简练的书面议论，省略排版说明。
+- 顶层可提供 `theme_pack`、`palette_id`、`scene_brief`。新组合稿也保留 `brief` 中的主题、设计档、`confidentiality_level`、`fact_binding_policy` 和 `execution_ledger_verified`。同一字段多处声明时必须一致。通过 `templates` 查找可用企业母版。
+
+## 运行与复核
+
+缺少故事线文件时可先用 `draft --storyline-template --output storyline.json` 获取示例。示例页的论点、日期和出处均需核实。已有上述输入时可以直接起稿，`route` 只用于可选的前置检查。
+
+```text
+python -B "<HTR>/scripts/report_engine.py" route --storyline storyline.json
+python -B "<HTR>/scripts/report_engine.py" draft --storyline storyline.json --output author.json
+python -B "<HTR>/scripts/report_engine.py" measure --input author.json --geometry-policy computed
+python -B "<HTR>/scripts/report_engine.py" build --input author.json --geometry-policy computed --for-audience --render-pngs --output built --pptx report.pptx
+```
+
+1. `route` 只规划结构与主次。标成 `declared_auto_layout` 的页面尚未测量。只有建议且 `status` 为 `requires_bound_data` 时，需先补齐互补证据。
+2. `draft` 对含组合声明的稿件执行全稿事实解析和布局复验。成功回执中的 `supplied_pages` 标记作者提供内容的页面，`example_pages` 标记仍待替换的示例内容页。报告的 `auto_layout.pages` 记录各候选、选中布局及可回溯的表达转换。获得草稿只代表布局测量通过，业务逻辑、来源真实性与对外披露仍需审核。
+3. 含声明页时，未给 `--report` 将在输出文件旁生成 `<输出文件主名>.layout.json`。未含声明页时沿用原有可选报告。输出和报告都要使用全新、互不嵌套的路径。组合校验或求解失败时只写失败报告，先看 `stage`、`code`、各页 `failures` 和 `next_actions`，再按归因修正原始输入。修改内容后重新运行 `draft --storyline`。可用 `--prior-report` 传入历史报告，历史失败仅在输入与运行环境相符时参与重试。
+4. 素材目录默认是故事线所在目录。跨目录保存作者稿或自定义 `--assets`、`--template`、`--tokens` 时，按回执的 `measure_command` 复验，构建时沿用相同参数。相对来源绑定仍指向原始文件。
+5. 全部示例替换后，核查每页可见文字不超过 200 字、标注至少 9pt、正文可读，复核 `copy_budget` 和 `voice_flags`。构建后逐页查看 PNG，检查密度、留白、遮挡及图文关系，再交由独立 `report-audit` 完成检查。
+
+## 从业务关系筛选图示
+
+[多学科透镜](../knowledge/business-discovery/disciplines/README.md)可辅助梳理机制。下表用于初筛。只有原始材料支持相应关系时才采用。
 
 | BD 学科发现的机制 | `logic_relation` 写法线索 | 优先命中的 HTR 可视形态 |
 |---|---|---|
@@ -70,13 +100,4 @@ python -B "<HTR>/scripts/report_engine.py" build --for-audience --render-pngs --
 | **统计学**（均值陷阱 / 辛普森悖论 / 回归与混杂） | “分位与长尾耗时分布” / “分层前后对比反转” / “双变量散点回归” | `chart.boxplot` / `chart.slope` / `chart.scatterplot` |
 | **社会学**（正式与非正式交接 / 松耦合空转 / 权责） | “四级主体五阶段跨层级泳道” / “正式与监督虚线架构” | `ui.swimlane_flow` / `ui.org_chart` |
 | **议论文与汇报学**（破立结合 / Steelman 拆驳 / 四要件拍板） | “As-Is 与 To-Be 假设测算及反方拆驳” / “四要件决策拍板与升级” | `ui.as_is_to_be` / `ui.decision_ask` |
-| **马哲与毛概**（全局与局部 / 主次矛盾 / 阶段演化） | “左全局占比定位 + 右主要矛盾分岔剖析” / “顶层战略屋五支柱” | `split:composition_bar+fork_paths` / `ui.house_pillars` |
-
----
-
-## 五、出口底线四条铁律（其余尽情发挥）
-
-1. **结构完整不缺判断**：每页先有清晰论点（`takeaway`）与真实逻辑关系，再配能一眼看懂的图示或图表，相邻页不单调轮换；
-2. **走 `page.blocks` 享护栏，不退回裸文本框**：保留 `slide_header + <主图示/split/custom_svg> + source_footer`，让引擎兜住贴底、9pt 字号与黑灰白主色纪律；
-3. **备注只写口播，不写版式**：讲者 `notes` 面向本场听众可直接念出，不写“左主 61%”“蓝标”等作者自言自语；
-4. **始终以 `measure` + `build --for-audience --render-pngs` + 独立 `report-audit` 收口**：把规矩锁死在出口检验，把创作自由还给中间过程。
+| **马哲与毛概**（全局与局部 / 主次矛盾 / 阶段演化） | “全局占比定位与主要矛盾分岔剖析” / “顶层战略屋五支柱” | `ui.composition_bar` 与 `ui.fork_paths` 主辅组合 / `ui.house_pillars` |

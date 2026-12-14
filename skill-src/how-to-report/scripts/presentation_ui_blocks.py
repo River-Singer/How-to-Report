@@ -13,6 +13,7 @@ from __future__ import annotations
 import copy
 import re
 
+from presentation_chart_context import FT_CHART_FLOOR_PX, note_floor
 from presentation_palette import label_ink
 from report_ppt import TemplateInputError
 
@@ -189,13 +190,21 @@ def _page_on_dark(tokens):
     return isinstance(tokens, dict) and bool(tokens.get("_page_on_dark"))
 
 
+def _label_role(tokens):
+    # The base template has caption but no labelStrong. An unknown role is
+    # otherwise lowered to body by the renderer, misclassifying small tags.
+    font = (tokens or {}).get("font", {})
+    known = set(font.get("sizes", {})) | set(font.get("textStyles", {}))
+    return next((role for role in ("labelStrong", "label", "caption") if role in known), "labelStrong")
+
+
 def _b_slide_header(bid, spec, tokens):
     on_dark = _page_on_dark(tokens)
     top_children = []
     if spec.get("kicker"):
         kicker_color = spec.get("kicker_color", "#E2EEFF" if on_dark else "muted")
         top_children.append(_text_leaf(
-            f"{bid}--kicker", spec["kicker"], role="labelStrong",
+            f"{bid}--kicker", spec["kicker"], role=_label_role(tokens),
             style={"color": kicker_color, "weight": 700, "font_size": spec.get("kicker_size", 13)},
         ))
     title_style = {"weight": 700}
@@ -872,6 +881,7 @@ def _diagram_block(kind):
         from presentation_ui_topologies_ext import EXT_TOPOLOGY_GENERATORS
         from presentation_ui_vsc_blocks import VSC_TOPOLOGY_GENERATORS
         from presentation_ui_v037_blocks import V037_ARCHETYPE_GENERATORS
+        from presentation_ui_v037_batch import V037_BATCH_GENERATORS
         gen = (GENERATORS.get(kind) or TOPOLOGY_GENERATORS.get(kind)
                or EXT_TOPOLOGY_GENERATORS.get(kind) or VSC_TOPOLOGY_GENERATORS.get(kind)
                or V037_ARCHETYPE_GENERATORS.get(kind))
@@ -887,7 +897,10 @@ def _diagram_block(kind):
         markup, width, height = gen(gen_spec, dcolors, where=f"{bid} ({kind})")
         from presentation_ui_styles import SKIN_FAMILY_BY_BLOCK, SKIN_PARAM_BY_FAMILY, apply_svg_surface_skin
         skin_fam = SKIN_FAMILY_BY_BLOCK.get(kind)
-        if skin_fam:
+        # These generators draw the requested card/step style themselves, including
+        # header ink and offsets. A second geometric pass would decorate the same
+        # cards twice and could mistake a summary band for another card.
+        if skin_fam and gen is not V037_BATCH_GENERATORS.get(kind):
             skin_param = SKIN_PARAM_BY_FAMILY.get(skin_fam, "card_style")
             skin_val = str(spec.get(skin_param) or spec.get("style_variant") or "").strip().lower()
             if skin_val and skin_val != "default":
@@ -934,6 +947,34 @@ def _has_fact_ref(val):
     return False
 
 
+def automatic_chart_blocks(page):
+    """IDs of auto-sized FT blocks with only stack ancestors in a resolved author page.
+
+    Positions and metadata on a lowered layout cannot prove which dimensions
+    the author locked. In particular, explicit ratios can equal a default.
+    """
+    if not isinstance(page, dict) or "layout" in page or not isinstance(page.get("blocks"), list):
+        return set()
+    fixed = {"aspect_ratio", "width", "height", "min_width", "max_width", "min_height", "max_height", "basis",
+             "shrink", "grow", "margin", "_slot_height", "_slot_width"}
+    pending, seen, automatic = list(page["blocks"]), set(), set()
+    while pending:
+        block = pending.pop()
+        if (not isinstance(block, dict) or block.get("type") not in (None, "ui_block", "stack")
+                or block.get("block") == "split" or fixed.intersection(block)):
+            continue
+        bid = block.get("id")
+        if not isinstance(bid, str) or bid in seen:
+            return set()
+        seen.add(bid)
+        if block.get("block") == "stack" or block.get("type") == "stack":
+            if isinstance(block.get("items"), list):
+                pending.extend(block["items"])
+        elif block.get("block") in ("ft_chart", "ui.ft_chart"):
+            automatic.add(bid)
+    return automatic
+
+
 def _b_ft_chart(bid, spec, tokens):
     """Bridge all 68 FT Visual Vocabulary charts + think-cell legends/labels/formulas/annotations straight into page.blocks."""
     from presentation_chart_assets import describe_chart_asset, instantiate_chart_asset
@@ -942,7 +983,7 @@ def _b_ft_chart(bid, spec, tokens):
     options = copy.deepcopy(spec.get("options") or {})
     if not isinstance(asset, str) or not isinstance(data, dict):
         raise TemplateInputError(f"{bid} (ft_chart): requires string 'asset' (e.g. 'chart.marimekko') and object 'data'")
-    if _has_fact_ref(data):
+    if _has_fact_ref(data) or (isinstance(options, dict) and _has_fact_ref(options.get("note"))):
         rec = describe_chart_asset(asset)
         if not rec.get("executable"):
             raise TemplateInputError(f"{bid} (ft_chart): chart asset {asset!r} is not executable")
@@ -956,10 +997,21 @@ def _b_ft_chart(bid, spec, tokens):
     default_ratio = 2.55 if (not isinstance(slot_w, (int, float)) or slot_w >= 860) else 1.75
     if ("aspect_ratio" not in spec and "height" not in spec
             and isinstance(slot_w, (int, float)) and isinstance(slot_h, (int, float))):
-        avail_h = max(140.0, float(slot_h) - (34.0 if spec.get("heading") else 0.0))
+        avail_h = max(FT_CHART_FLOOR_PX, float(slot_h) - (34.0 if spec.get("heading") else 0.0))
         fit_ratio = float(slot_w) / avail_h
         if fit_ratio > default_ratio:
             default_ratio = round(fit_ratio, 3)
+    if ("aspect_ratio" not in spec and "height" not in spec and isinstance(slot_w, (int, float))
+            and isinstance(tokens, dict) and "font" in tokens):
+        # The slot estimate may differ from final grid width. A failed
+        # estimate cannot suppress a sibling page or substitute for measuring
+        # the real chart. Rendering validates and rejects any unfit note.
+        try:
+            plan = note_floor(element, round(float(slot_w), 6), tokens)
+        except TemplateInputError:
+            plan = None
+        if plan:
+            default_ratio = min(default_ratio, float(slot_w) / plan["minimum_px"])
     leaf = {
         "id": f"{bid}--chart",
         "type": "leaf",
@@ -1244,7 +1296,7 @@ UI_BLOCKS = {
     },
     "status_track": {
         "group": "activity", "label": "状态轨道（论证主图示）",
-        "purpose": "按顺序排布 3–10 个事项的完成/推进/滞后状态，自动分组计数，可挂风险标注与汇总数字",
+        "purpose": "按顺序排布 3–10 个事项的完成、推进与风险状态，自动分组计数，可挂风险标注与汇总数字。计划节点用 group_labels 明示计划口径",
         "relations": ["status-distribution", "progress", "diagram"],
         "required": ["items"], "optional": ["heading", "unit", "group_labels", "callout", "summary", "canvas_width", "alt"],
         "compiler": _diagram_block("status_track"),
@@ -1742,7 +1794,7 @@ DIAGRAM_BLOCKS = frozenset({
 # Explicit elastic capacity & variant knobs exposed directly in `discover` so AI never truncates dimensions.
 ELASTIC_VARIANTS = {
     "kpi_strip": "1..6 卡（1–5 卡单行，6 卡自动 3×2）；每卡支持 icon + sparkline 走势或 progress/target_mark 达标条",
-    "ft_chart": "全量 68 种 FT 图表；支持 legend_position (top|bottom|right|direct|none)、highlight_categories、annotations (diff|cagr|pp|bracket)、reference_lines (target|average|median|linear_trend) 与 formulas 公式条；在 split/stack 中自动按槽宽与剩余高度自适应",
+    "ft_chart": "68 种 FT 图表，按图种查询 thinkcell_features 和 data_schema。图例、重点色等样式写入 options。公式条写入 data.formulas，参考线写入 data.reference_lines，仅支持该图列出的 reference_line_kinds。split/stack 按可用空间试排，完整标注放不下时返回容量错误",
     "custom_svg": "任意几何/物理拓扑/概念原画；diagram 轨原生支持 <a:gradFill> 渐变与 <icon name='...'/> 矢量图标宏并转原生可编辑形状组；illustration/editorial_backdrop 轨走 OOXML 双流 <asvg:svgBlip> 无损矢量 + 2048px 兼容图，支持 fit=cover/contain、9 锚点 align 与圆角裁切 clip_rx",
     "editorial_split": "1..5 条结构化论点卡 + 左/右任意侧（side=left|right、ratio=52:48 等）AI 手画概念插画或机制图；支持 cover 圆角裁切与 contain 完整留白，原生文字与矢量图无缝对齐",
     "annotated_illustration": "1 幅干净无拥挤字的 AI 概念原画/系统剖面图 + 1..6 条引擎按 anchor[ax,ay] 自动纵排的原生 PowerPoint 批注卡（layout_mode=auto|both|left|right）+ 零交叉原生矢量引线与目标靶点",
@@ -1931,7 +1983,7 @@ BLOCK_SEMANTICS = {
         "focus_cue": "先用 discover --templates 核实容量；注意 design.cover/split 中 subtitle 是 36pt 大主标题、title 是横线上方 18pt 眉标、topic 是副主题，切勿填反主次",
     },
     "status_track": {
-        "logic_relation": "总体状态分布与瓶颈定位（已完成 / 推进中 / 滞后自动分组计数）",
+        "logic_relation": "总体状态分布与瓶颈定位。风险组仅含 delayed 或 lagging 时标滞后，仅含 blocked 时标阻塞，其余标风险。显式 group_labels 优先",
         "when_to_use": ["项目例会首图交代“总体受控、风险仅集中在哪 1 项”", "作为左辅 33% 竖向全局锚点定位右侧甘特或排障焦点"],
         "when_not_to_use": ["需要展示各任务真实起止日期与持续条长时改用 ui.gantt_roadmap"],
         "pair_with": ["右主 ui.gantt_roadmap（局部深挖滞后路径）", "右主 ui.fork_paths（拆解唯一风险的处理路径）"],
@@ -2382,31 +2434,63 @@ def ui_block_catalog(identifier=None):
     raise TemplateInputError(f"unknown ui-block {identifier!r}; available: {', '.join(sorted(UI_BLOCKS))}")
 
 
+_FOCUS_PADDING = {"context": (14, 12, 14, 12), "focal": (10, 10, 10, 10)}
+
+
+def _content_width(spec, outer):
+    """Treat every incoming slot as an outer width. Each wrapper owns its own inset."""
+    pad = _FOCUS_PADDING.get(spec.get("focus_role")) if isinstance(spec, dict) else None
+    if pad and isinstance(outer, (int, float)):
+        return max(240.0, float(outer) - pad[0] - pad[2])
+    return outer
+
+
+def _focus_ids(bid, node):
+    """Leave existing descendants intact, disambiguating generated wrappers only."""
+    taken = set()
+    pending = list(node.get("children", []))
+    while pending:
+        child = pending.pop()
+        taken.add(child.get("id"))
+        pending.extend(child.get("children", []))
+
+    def available(suffix):
+        base = name = f"{bid}--{suffix}"
+        index = 0
+        while name in taken:
+            index += 1
+            name = f"{base}--focus{index}"
+        return name
+
+    return available("inner"), available("body"), available("ftag")
+
+
 def _apply_focus_role(bid, spec, node, tokens):
     role = spec.get("focus_role")
     if not role:
         return node
     if role not in {"focal", "context"}:
         raise TemplateInputError(f"{bid}: focus_role must be 'focal' or 'context' (got {role!r})")
+    inner_id, body_id, tag_id = _focus_ids(bid, node)
     inner = copy.deepcopy(node)
-    inner["id"] = f"{bid}--inner"
+    inner["id"] = inner_id
     children = []
     tag = spec.get("focus_tag")
     if isinstance(tag, str) and tag.strip():
         if role == "focal":
-            children.append(_text_leaf(f"{bid}--ftag", tag.strip(), role="labelStrong",
+            children.append(_text_leaf(tag_id, tag.strip(), role=_label_role(tokens),
                                        style={"color": "secondary", "font_size": 14, "weight": 700}))
         else:
-            children.append(_text_leaf(f"{bid}--ftag", tag.strip(), role="labelStrong",
+            children.append(_text_leaf(tag_id, tag.strip(), role=_label_role(tokens),
                                        style={"color": "muted", "font_size": 13, "weight": 700}))
-    children.append(_col(f"{bid}--body", [inner], gap=0, grow=1, justify="center"))
+    children.append(_col(body_id, [inner], gap=0, grow=1, justify="center"))
     if role == "context":
         return _col(
-            bid, children, gap=8, padding=[14, 12, 14, 12],
+            bid, children, gap=8, padding=list(_FOCUS_PADDING[role]),
             surface={"fill": "accentSurface", "stroke": "border", "stroke_width": 1},
         )
     return _col(
-        bid, children, gap=8, padding=[10, 10, 10, 10],
+        bid, children, gap=8, padding=list(_FOCUS_PADDING[role]),
         surface={"fill": "surface", "accent": {"kind": "rule", "color": "secondary", "thickness": 3, "gap": 8}},
     )
 
@@ -2449,6 +2533,7 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None):
         raise TemplateInputError("ui_block specification must be a JSON object")
     bid = _safe_id(spec.get("id"), "ui_block.id")
     block_name = spec.get("block")
+    slot_width = _content_width(spec, slot_width)
     if block_name == "split" or spec.get("type") == "split":
         items = spec.get("items")
         if not isinstance(items, list) or not 2 <= len(items) <= 4:
@@ -2466,8 +2551,7 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None):
             child_h = slot_height
             if isinstance(child, dict):
                 frole = child.get("focus_role")
-                inner_pad = 28.0 if frole == "context" else (20.0 if frole == "focal" else 0.0)
-                child_w = max(240.0, col_w - inner_pad)
+                child_w = max(240.0, col_w)
                 if isinstance(slot_height, (int, float)) and frole:
                     v_pad = 24.0 if frole == "context" else 20.0
                     tag_h = 28.0 if child.get("focus_tag") else 0.0
@@ -2487,14 +2571,13 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None):
             raise TemplateInputError(f"{bid}: stack requires 2..4 items")
         gap = spec.get("gap", 12)
         frole = spec.get("focus_role")
-        inner_pad = 28.0 if frole == "context" else (20.0 if frole == "focal" else 0.0)
-        child_w = max(240.0, float(slot_width) - inner_pad) if isinstance(slot_width, (int, float)) else None
+        child_w = max(240.0, float(slot_width)) if isinstance(slot_width, (int, float)) else None
         child_heights = [None] * len(items)
         if isinstance(slot_height, (int, float)):
             v_pad = (24.0 if frole == "context" else 20.0) if frole else 0.0
             tag_h = 28.0 if (frole and spec.get("focus_tag")) else 0.0
             usable_h = max(160.0, float(slot_height) - v_pad - tag_h - float(gap) * (len(items) - 1))
-            fixed_est = [_estimate_block_height(it, child_w) for it in items]
+            fixed_est = [_estimate_block_height(it, _content_width(it, child_w)) for it in items]
             fixed_sum = sum(h for h in fixed_est if h is not None)
             flex_indices = [i for i, h in enumerate(fixed_est) if h is None]
             if flex_indices:

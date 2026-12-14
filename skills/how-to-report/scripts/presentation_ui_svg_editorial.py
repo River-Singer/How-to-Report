@@ -13,10 +13,14 @@ All four compile strictly to pure `presentation_layout.py` trees (zero bypassed 
 from __future__ import annotations
 
 import copy
+import math
 import re
 
 from presentation_canvas_svg import ALIGN_SPECS, inspect_canvas_svg
-from presentation_content_diagnostics import ensure_safe_scrim_opacity, worst_case_scrim_contrast
+from presentation_content_diagnostics import (
+    ensure_safe_scrim_opacity,
+    worst_case_scrim_contrast,
+)
 from presentation_ui_diagrams import _tint
 from report_ppt import TemplateInputError
 
@@ -859,6 +863,121 @@ def compile_hero_backdrop(bid, spec, tokens):
 # 4. ui.spot_card_grid
 # ============================================================================
 
+_SPOT_BODY, _SPOT_TITLE = 16.0, 18.0  # SVG px, 12 and 13.5 pt
+_SPOT_PAD, _SPOT_TOP_PAD, _SPOT_SIDE_PAD = 16, 10, 8
+_SPOT_COL_GAP, _SPOT_ROW_GAP, _SPOT_SIDE_GAP = 18, 16, 14
+
+
+def _native_spot_fits(info):
+    """Certify a conservative subset of centered, solid inline artwork.
+
+    For contain + center the inscribed ellipse of the scaled viewBox lies
+    inside the slot ellipse, hence inside *any* rounded slot. Insisting that
+    every primitive's box fits the first ellipse proves that removing the
+    implicit clip cannot expose hidden artwork, at any computed slot size.
+    """
+    from presentation_canvas_svg import HEX6_RE, LIMITS, NUMBER_RE, _parse_svg_root
+
+    if info["fallback_reasons"]:
+        return False
+    from svg_to_pptx.native_objects.marker_common import _element_local_bbox
+
+    root = _parse_svg_root(info["raw"])
+    if not len(root) or root.attrib.keys() - {"viewBox", "id"}:
+        return False
+    x, y, w, h = info["viewBox"]
+    shapes = {
+        "rect": {"x", "y", "width", "height", "rx", "ry"},
+        "circle": {"cx", "cy", "r"},
+        "ellipse": {"cx", "cy", "rx", "ry"},
+        "polygon": {"points"},
+    }
+    for node in root:
+        tag = node.tag.rsplit("}", 1)[-1]
+        if tag not in shapes or len(node) or node.attrib.keys() - shapes[tag] - {"id", "fill", "opacity", "fill-opacity"}:
+            return False
+        if not HEX6_RE.fullmatch(node.get("fill", "#000000")):
+            return False
+        for key in node.attrib.keys() - {"id", "fill", "points"}:
+            value = node.get(key, "").strip()
+            if not NUMBER_RE.fullmatch(value) or abs(float(value)) > LIMITS["number"]:
+                return False
+            if key in {"rx", "ry"} and float(value) < 0:
+                return False
+            if key in {"opacity", "fill-opacity"} and not 0 < float(value) <= 1:
+                return False
+        try:
+            box = _element_local_bbox(node)
+        except RuntimeError:
+            return False
+        if not box or not (box[0] < box[2] and box[1] < box[3]):
+            return False
+        dx = max(abs(2 * ((u - x) / w) - 1) for u in box[::2])
+        dy = max(abs(2 * ((v - y) / h) - 1) for v in box[1::2])
+        if not math.hypot(dx, dy) < 1:
+            return False
+    return True
+
+
+def _spot_art(card, where):
+    from presentation_canvas_svg import _parse_number
+
+    rx = _parse_number(card.get("clip_rx"))
+    if rx < 0:
+        raise TemplateInputError(f"{where}: clip_rx must be non-negative")
+    el = _build_svg_element(card, where=where, default_role="spot_accent", default_clip_rx=10.0,
+                            default_alt=str(card["title"]))
+    automatic = el["render_mode"] == "auto" and (not card.get("role") or el["role"] == "diagram")
+    if ("svg" in el and not rx and el["fit"] == "contain" and el["align"] == "center"
+            and (el["render_mode"] == "native" or automatic)):
+        # Run the standard security scanner before measuring. Only this probe
+        # is in auto mode; an explicit request for native shapes remains binding.
+        info = inspect_canvas_svg(dict(el, render_mode="auto"))
+        if _native_spot_fits(info):
+            el.pop("clip_rx", None)
+            el.update(render_mode="native", fallback="reject")
+            return el, info["aspect_ratio"]
+    return el, None
+
+
+def _spot_side_candidate(bid, spec, tokens, art, available, slot_h, top_width):
+    """Try one column only if it can grow the artwork and still fit all text."""
+    from presentation_layout import LayoutError, lower_layout_page
+    from presentation_ui_diagrams import text_width
+
+    cards = spec["cards"]
+    ratios = [ratio for _, ratio in art]
+    pad = 2 * (_SPOT_PAD + _SPOT_SIDE_PAD)
+    h = slot_h - _SPOT_ROW_GAP * (len(cards) - 1) - (36 if spec.get("heading") else 0)
+    room = available - pad - _SPOT_SIDE_GAP
+    title = max(text_width(str(c["title"]), _SPOT_TITLE, True) for c in cards)
+    detail = max(text_width(str(c.get("detail") or ""), _SPOT_BODY) for c in cards)
+    # Aim for a single title and at most two detail lines. At least six
+    # body ems for text, four for art. These are proposals, not fit proofs.
+    side_h = min(96, h / len(cards) - pad)
+    side_w = min(side_h * max(ratios), room - max(title, 6 * _SPOT_BODY, detail / 2 + _SPOT_BODY))
+    if side_h < 4 * _SPOT_BODY or side_w <= max(top_width, 4 * _SPOT_BODY):
+        return None
+    if available > slot_h and detail <= room - side_w:
+        side_h = 4 * _SPOT_BODY
+        side_w = min(side_w, side_h * max(ratios))
+    # Round the common dimensions inward before handing fractional
+    # tracks to the outer solver. The art itself still scales uniformly.
+    side_w = math.floor(side_w)
+    side_h = math.floor(min(side_h, side_w / min(ratios)))
+    if side_h <= 0:
+        return None
+    side = _spot_cards(bid, spec, tokens, art, "left", 1, side_w, side_h)
+    trial = {"id": bid, "kind": "layout", "layout_version": "0.1", "intent": "analysis", "layout": side}
+    try:
+        lower_layout_page(trial, {}, (available, slot_h), tokens)
+    except LayoutError as exc:
+        if exc.diagnostic["code"] not in {"layout_overflow", "layout_measurement"}:
+            raise
+        return None  # The original top layout still goes through normal preflight.
+    return side
+
+
 def compile_spot_card_grid(bid, spec, tokens):
     """2–4 column editorial cards pairing uniform-height bespoke spot SVG illustrations with native copy."""
     cards = spec.get("cards")
@@ -878,44 +997,46 @@ def compile_spot_card_grid(bid, spec, tokens):
     if slot_h < 380 and art_position == "top":
         default_art_h = 112.0
     art_h = float(spec.get("art_height", default_art_h))
+    art_w = art_h
 
-    card_nodes = []
+    art = []
     for idx, card in enumerate(cards):
         if not isinstance(card, dict) or not card.get("title"):
             raise TemplateInputError(f"{bid} (spot_card_grid): cards[{idx}] requires 'title'")
+        art.append(_spot_art(card, f"{bid} (spot_card_grid).cards[{idx}]"))
 
+    if "art_height" not in spec and all(ratio for _, ratio in art):
+        available = float(spec.get("_slot_width") or 1180.0)
+        box_width = (available - _SPOT_COL_GAP * (cols - 1)) / cols - 2 * (_SPOT_PAD + _SPOT_TOP_PAD)
+        if art_position == "top" and box_width > 0:
+            art_h = min(art_h, max(box_width / ratio for _, ratio in art))
+        if spec.get("_slot_height") and tokens and not {"columns", "art_position"}.intersection(spec):
+            side = _spot_side_candidate(bid, spec, tokens, art, available, slot_h, box_width)
+            if side is not None:
+                return side
+    return _spot_cards(bid, spec, tokens, art, art_position, cols, art_w, art_h)
+
+
+def _spot_cards(bid, spec, tokens, art, art_position, cols, art_w, art_h):
+    card_nodes = []
+    for idx, card in enumerate(spec["cards"]):
         tone = card.get("tone")
         acc_hex, fill_hex, border_hex = _tone_accent(tone, tokens)
         is_emph = str(tone or "").strip().lower() in {"focus", "accent", "recommend", "risk", "danger", "success"}
 
-        art_spec = {
-            "svg": card.get("svg"),
-            "svg_path": card.get("svg_path"),
-            "role": card.get("role") or "spot_accent",
-            "fit": card.get("fit") or "contain",
-            "align": card.get("align") or "center",
-            "render_mode": card.get("render_mode") or "auto",
-            "clip_rx": card.get("clip_rx", 10.0),
-            "alt": card.get("alt") or card["title"],
-        }
-        svg_el = _build_svg_element(
-            art_spec,
-            where=f"{bid} (spot_card_grid).cards[{idx}]",
-            default_role="spot_accent",
-            default_fit="contain",
-            default_clip_rx=10.0,
-            default_alt=str(card["title"]),
-        )
+        svg_el = art[idx][0]
 
         # Text block inside card
         txt_children = []
-        if card.get("badge") or card.get("metric"):
+        has_badge = card.get("badge") not in ("", None)
+        has_metric = card.get("metric") not in ("", None)
+        if has_badge or has_metric:
             meta_parts = []
-            if card.get("badge"):
+            if has_badge:
                 meta_parts.append({"text": str(card["badge"]), "color": acc_hex if is_emph else "muted", "weight": 700})
-            if card.get("badge") and card.get("metric"):
+            if has_badge and has_metric:
                 meta_parts.append({"text": "  ·  ", "color": "muted", "weight": 400})
-            if card.get("metric"):
+            if has_metric:
                 meta_parts.append({"text": str(card["metric"]), "color": acc_hex, "weight": 700})
             txt_children.append(_text_leaf(
                 f"{bid}--c{idx}-meta", meta_parts, role="caption",
@@ -923,12 +1044,12 @@ def compile_spot_card_grid(bid, spec, tokens):
             ))
         txt_children.append(_text_leaf(
             f"{bid}--c{idx}-title", str(card["title"]), role="heading",
-            style={"color": acc_hex if is_emph else "primary", "font_size": 15.0 if cols <= 3 else 13.8, "weight": 700, "line_height": 1.24},
+            style={"color": acc_hex if is_emph else "primary", "font_size": _SPOT_TITLE, "weight": 700, "line_height": 1.24},
         ))
-        if card.get("detail"):
+        if card.get("detail") not in ("", None):
             txt_children.append(_text_leaf(
                 f"{bid}--c{idx}-detail", str(card["detail"]), role="body",
-                style={"color": "text", "font_size": 12.5 if cols <= 3 else 12.0, "line_height": 1.34},
+                style={"color": "text", "font_size": _SPOT_BODY, "line_height": 1.34},
             ))
 
         art_well_fill = _tint(acc_hex, 0.94) if is_emph else "#F8FAFC"
@@ -936,20 +1057,24 @@ def compile_spot_card_grid(bid, spec, tokens):
             art_leaf = {"id": f"{bid}--c{idx}-art", "type": "leaf", "height": art_h, "element": svg_el}
             art_well = _col(
                 f"{bid}--c{idx}-well", [art_leaf],
-                gap=0, padding=[10, 10, 10, 10],
+                gap=0, padding=[_SPOT_TOP_PAD] * 4,
                 surface={"fill": art_well_fill, "stroke": "none", "shape": "roundRect", "rx": 10},
             )
             card_inner = [art_well, _col(f"{bid}--c{idx}-txt", txt_children, gap=6)]
             card_gap = 12
         else:
-            art_leaf = {"id": f"{bid}--c{idx}-art", "type": "leaf", "width": art_h, "height": art_h, "element": svg_el}
+            art_leaf = {"id": f"{bid}--c{idx}-art", "type": "leaf", "width": art_w, "height": art_h, "element": svg_el}
             art_well = _col(
                 f"{bid}--c{idx}-well", [art_leaf],
-                gap=0, padding=[8, 8, 8, 8],
+                gap=0, padding=[_SPOT_SIDE_PAD] * 4,
                 surface={"fill": art_well_fill, "stroke": "none", "shape": "roundRect", "rx": 10},
                 align="center", justify="center",
             )
-            card_inner = [_grid(f"{bid}--c{idx}-row", [art_well, _col(f"{bid}--c{idx}-txt", txt_children, gap=5, justify="center")], [art_h + 16.0, {"fr": 1}], column_gap=14, row_gap=0)]
+            text = _col(f"{bid}--c{idx}-txt", txt_children, gap=5, justify="center")
+            # _grid converts numeric weights to fractions. Here only text is flexible.
+            card_inner = [{"id": f"{bid}--c{idx}-row", "type": "grid", "children": [art_well, text],
+                           "columns": [art_w + 2 * _SPOT_SIDE_PAD, {"fr": 1}],
+                           "column_gap": _SPOT_SIDE_GAP, "row_gap": 0}]
             card_gap = 0
 
         card_surface: dict = {
@@ -963,11 +1088,11 @@ def compile_spot_card_grid(bid, spec, tokens):
         card_nodes.append(_col(
             f"{bid}--c{idx}", card_inner,
             gap=card_gap,
-            padding=[16, 16, 16, 16],
+            padding=[_SPOT_PAD] * 4,
             surface=card_surface,
         ))
 
-    grid_node = _grid(f"{bid}--grid", card_nodes, [1] * cols, column_gap=18, row_gap=16)
+    grid_node = _grid(f"{bid}--grid", card_nodes, [1] * cols, column_gap=_SPOT_COL_GAP, row_gap=_SPOT_ROW_GAP)
     if spec.get("heading"):
         return _col(bid, [_text_leaf(f"{bid}--heading", str(spec["heading"]), role="heading"), grid_node], gap=10)
     grid_node["id"] = bid

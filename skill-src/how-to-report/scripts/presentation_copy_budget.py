@@ -129,6 +129,30 @@ def _count(text: str) -> int:
     return len(re.sub(r"\s+", "", text))
 
 
+def count_rendered_svg_chars(root: ElementTree.Element) -> int:
+    """Pre-export estimate using rendered text runs and the slide XML source filter."""
+    total = 0
+
+    def visit(node):
+        nonlocal total
+        tag = node.tag.rsplit("}", 1)[-1]
+        if (tag in {"defs", "metadata", "clipPath", "mask", "symbol"}
+                or node.get("data-pptx-layer") in {"master", "layout"}
+                or node.get("display") == "none" or node.get("visibility") == "hidden"
+                or node.get("opacity") == "0"):
+            return
+        if tag == "text":
+            line = "".join(node.itertext()).strip()
+            if not _SOURCE_LINE_RE.match(line):
+                total += _count(line)
+            return
+        for child in node:
+            visit(child)
+
+    visit(root)
+    return total
+
+
 def _count_words(text: str) -> int:
     return len(_WORD_TOKEN_RE.findall(text or ""))
 
@@ -482,10 +506,93 @@ def _has_structured_layout_source(page: dict) -> bool:
     return False
 
 
+def measure_body_geometry(page, layout, *, observations=None, occupancy=None, canvas_svgs=None, canvas=None):
+    """Separate the last non-footer slot from the last page slot, both in layout pixels.
+
+    A pinned source is evidence about page alignment, never about use of the
+    space above it. Slot extents do not estimate ink or prove a page can merge.
+    """
+    layout = layout or {}
+    width, height = canvas or (layout.get("bounds") or [0, 0, 1280, 720])[2:]
+    nodes = [n for n in layout.get("nodes") or [] if isinstance(n, dict)]
+    footer_ids = set()
+    pending = [page]
+    while pending:
+        block = pending.pop()
+        if not isinstance(block, dict):
+            continue
+        if str(block.get("block")).removeprefix("ui.") in FOOTER_BLOCKS and block.get("id"):
+            footer_ids.add(block["id"])
+        for key in ("blocks", "items", "children"):
+            if isinstance(block.get(key), list):
+                pending.extend(block[key])
+        if isinstance(block.get("layout"), dict):
+            pending.append(block["layout"])
+    parents = {}
+    for node in nodes:
+        nid = node.get("node_id") or node.get("id")
+        if nid:
+            parents[nid] = node.get("parent_id")
+            if (node.get("metadata") or {}).get("ui_block_id") in FOOTER_BLOCKS:
+                footer_ids.add(nid)
+
+    def is_footer(nid):
+        seen = set()
+        while nid and nid not in seen:
+            if nid in footer_ids:
+                return True
+            seen.add(nid)
+            nid = parents.get(nid)
+        return False
+
+    frames = []
+    if nodes:
+        for node in nodes:
+            if node.get("type") == "leaf":
+                frames.append((node.get("node_id") or node.get("id"), node.get("frame")))
+    else:
+        # Older build receipts and recipe-based scenes lack layout leaf nodes.
+        for item in (observations or {}).get("text_regions") or []:
+            if isinstance(item, dict) and _SOURCE_LINE_RE.match(str(item.get("text", ""))):
+                footer_ids.add(item.get("id"))
+        for items, rect_key in (((observations or {}).get("text_regions"), "rectangle"),
+                                ((occupancy or {}).get("allocation_regions"), "rectangle"),
+                                (canvas_svgs, "slot_frame")):
+            for item in items or []:
+                if isinstance(item, dict):
+                    frames.append((item.get("node_id") or item.get("id"), item.get(rect_key)))
+        footer_ids.update(f"{bid}--{suffix}" for bid in tuple(footer_ids) for suffix in ("text", "right"))
+    body_end = page_end = 0.0
+    footer_top = None
+    for nid, frame in frames:
+        if not isinstance(frame, (list, tuple)) or len(frame) != 4:
+            continue
+        _, y, w, h = map(float, frame)
+        if w <= 0 or h <= 0 or (w >= width * 1200 / 1280 and h >= height * 680 / 720):
+            continue
+        page_end = max(page_end, y + h)
+        if is_footer(nid):
+            footer_top = y if footer_top is None else min(footer_top, y)
+        else:
+            body_end = max(body_end, y + h)
+    threshold = height * TOP_CRUSHED_MAX_Y / 720
+    return {
+        "source": "layout_leaf_frames" if nodes else "scene_regions",
+        "max_bottom_y_px": round(body_end, 3) if body_end else None,
+        "page_max_bottom_y_px": round(page_end, 3) if page_end else None,
+        "footer_top_y_px": round(footer_top, 3) if footer_top is not None else None,
+        "gap_before_footer_px": round(footer_top - body_end, 3) if body_end and footer_top is not None else None,
+        "canvas_height_px": height, "threshold_y_px": round(threshold, 3),
+        "underfilled": _is_content_page(page) and 0 < body_end < threshold,
+        "page_top_crushed": _is_content_page(page) and 0 < page_end < threshold,
+    }
+
+
 def inspect_layout_geometry(layout_pages: list[dict], *, author_pages: dict[str, dict] | None = None) -> dict:
     """Detect top-crushed / floating-footer pages, intra-card horizontal voids, and pill-to-text vertical crowding."""
     by_page: dict[str, dict] = {}
     crushed_pages: list[str] = []
+    body_underfill_pages: list[str] = []
     void_pages: list[str] = []
     crowding_pages: list[str] = []
     author_map = author_pages or {}
@@ -497,38 +604,22 @@ def inspect_layout_geometry(layout_pages: list[dict], *, author_pages: dict[str,
             continue
         raw_page = author_map.get(pid, {"id": pid, "intent": entry.get("intent")})
         is_content = _is_content_page(raw_page)
-        max_y = 0.0
-        nodes = (entry.get("layout") or {}).get("nodes") if isinstance(entry.get("layout"), dict) else None
-        if isinstance(nodes, list):
-            for nd in nodes:
-                if not isinstance(nd, dict) or nd.get("type") != "leaf":
-                    continue
-                fr = nd.get("frame")
-                if isinstance(fr, list) and len(fr) == 4:
-                    w, h = float(fr[2]), float(fr[3])
-                    if w >= 1200.0 and h >= 680.0:
-                        continue
-                    max_y = max(max_y, float(fr[1]) + h)
-        elif isinstance(entry.get("observations"), dict):
-            for tr in entry["observations"].get("text_regions") or []:
-                rect = tr.get("rectangle") if isinstance(tr, dict) else None
-                if isinstance(rect, list) and len(rect) == 4:
-                    max_y = max(max_y, float(rect[1]) + float(rect[3]))
-            for ar in (entry.get("occupancy") or {}).get("allocation_regions") or []:
-                rect = ar.get("rectangle") if isinstance(ar, dict) else None
-                if isinstance(rect, list) and len(rect) == 4:
-                    w, h = float(rect[2]), float(rect[3])
-                    if w >= 1200.0 and h >= 680.0:
-                        continue
-                    max_y = max(max_y, float(rect[1]) + h)
+        geometry = entry.get("body_geometry") or measure_body_geometry(
+            raw_page, entry.get("layout"), observations=entry.get("observations"),
+            occupancy=entry.get("occupancy"), canvas_svgs=entry.get("canvas_svgs"),
+        )
+        if geometry["underfilled"]:
+            body_underfill_pages.append(pid)
         flags: list[dict] = []
-        if is_content and max_y > 0.0 and max_y < TOP_CRUSHED_MAX_Y:
-            blank_pct = round((720.0 - max_y) / 720.0 * 100.0, 1)
+        if geometry["page_top_crushed"]:
+            max_y = geometry["page_max_bottom_y_px"]
+            height = geometry["canvas_height_px"]
+            blank_pct = round((height - max_y) / height * 100.0, 1)
             flags.append({
                 "category": "floating_footer_or_top_crushed",
                 "max_bottom_y_px": round(max_y, 1),
                 "bottom_blank_pct": blank_pct,
-                "summary": f"整页内容止于 y={round(max_y)}px/720px，下半屏 {blank_pct}% 空白且页脚悬空",
+                "summary": f"整页内容止于 y={round(max_y)}px/{round(height)}px，底部 {blank_pct}% 未分配内容",
                 "advice": "改用 page.blocks（slide_header + 主图示积木 + source_footer 自动贴底），或在裸 layout 根节点设 justify='space-between' 避免上挤下空",
             })
             crushed_pages.append(pid)
@@ -578,12 +669,16 @@ def inspect_layout_geometry(layout_pages: list[dict], *, author_pages: dict[str,
             if page_has_crowding:
                 crowding_pages.append(pid)
         by_page[pid] = {
-            "max_bottom_y_px": round(max_y, 1) if max_y > 0 else None,
+            "max_bottom_y_px": geometry["max_bottom_y_px"],
+            "page_max_bottom_y_px": geometry["page_max_bottom_y_px"],
+            "body_geometry": geometry,
+            "rendered_svg_chars": entry.get("rendered_svg_chars"),
             "layout_flags": flags,
         }
     return {
         "by_page": by_page,
         "layout_crushed_pages": crushed_pages,
+        "body_underfill_pages": body_underfill_pages,
         "void_flagged_pages": void_pages,
         "crowding_flagged_pages": crowding_pages,
     }
@@ -977,9 +1072,12 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
     return {
         "page_id": page.get("id"), "section": _page_section_label(page),
         "language_profile": lang_profile,
+        "effective_visible_chars": total, "effective_visible_chars_source": "author_estimated_chars",
+        "author_estimated_chars": total,
         "visible_chars": total, "visible_words": visible_words, "svg_chars": svg_chars, "status": status,
         "exceeds_user_200_limit": exceeds_user_200,
         "user_hard_line_status": user_hard_line_status,
+        "user_hard_line_source": "visible_words" if lang_profile == "en" else "visible_chars",
         "verbatim_artifact": is_verbatim,
         "voice_flags": _merge_voice_flags(body_voice, footer_leaks),
         "notes_voice_flags": voice_flags([notes], preserved_terms=preserved_terms, language=notes_lang) if isinstance(notes, str) else [],
@@ -1051,6 +1149,22 @@ def count_pptx_slide_texts(pptx_path: Path | str, page_ids: list[str] | None = N
     return out
 
 
+def _record_rendered_limit(page: dict, source: str) -> None:
+    """Keep the author estimate, but prefer exported XML over SVG over authored copy."""
+    # Character measurements are still informative on English and verbatim pages,
+    # even though their hard limit is determined independently.
+    page["effective_visible_chars"] = page[source]
+    page["effective_visible_chars_source"] = source
+    if page.get("language_profile") == "en" or page.get("verbatim_artifact"):
+        return
+    page.setdefault("author_user_hard_line_status", page.get("user_hard_line_status"))
+    page.setdefault("author_exceeds_user_200_limit", page.get("exceeds_user_200_limit"))
+    exceeded = page[source] > RECOMMENDED_MAX
+    page["user_hard_line_source"] = source
+    page["exceeds_user_200_limit"] = exceeded
+    page["user_hard_line_status"] = "exceeds_200_hard_line" if exceeded else "compliant_le_200"
+
+
 def reconcile_copy_budget_with_pptx(review: dict, pptx_path: Path | str | None) -> dict:
     """Attach authoritative post-export PPTX XML character counts to an author copy_budget report."""
     if not isinstance(review, dict) or not pptx_path or not Path(pptx_path).is_file():
@@ -1074,6 +1188,7 @@ def reconcile_copy_budget_with_pptx(review: dict, pptx_path: Path | str | None) 
         a_chars = int(p.get("visible_chars") or 0)
         p["author_estimated_chars"] = a_chars
         p["rendered_pptx_chars"] = r_chars
+        _record_rendered_limit(p, "rendered_pptx_chars")
         p["rendered_vs_author_char_delta"] = r_chars - a_chars
         p["small_font_chars_le_10_5pt"] = st["small_font_chars_le_10_5pt"]
         p["ellipsis_count"] = st["ellipsis_count"]
@@ -1086,6 +1201,7 @@ def reconcile_copy_budget_with_pptx(review: dict, pptx_path: Path | str | None) 
                 rendered_over_260.append(pid)
 
     review["rendered_pptx_counted"] = True
+    review["exceeds_user_200_pages"] = [p["page_id"] for p in pages if isinstance(p, dict) and p.get("exceeds_user_200_limit")]
     review["rendered_over_200_pages"] = rendered_over_200
     review["rendered_over_260_pages"] = rendered_over_260
     review["ellipsis_truncation_pages"] = ellipsis_pages
@@ -1115,17 +1231,26 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
     author_map = {str(p.get("id") or ""): p for p in raw_pages}
 
     layout_crushed_pages: list[str] = []
+    body_underfill_pages: list[str] = []
     void_flagged_pages: list[str] = []
     crowding_flagged_pages: list[str] = []
     if layout_pages:
         geom = inspect_layout_geometry(layout_pages, author_pages=author_map)
         layout_crushed_pages = geom["layout_crushed_pages"]
+        body_underfill_pages = geom["body_underfill_pages"]
         void_flagged_pages = geom["void_flagged_pages"]
         crowding_flagged_pages = geom["crowding_flagged_pages"]
         for p in pages:
             info = geom["by_page"].get(str(p.get("page_id") or ""))
             if info:
                 p["max_bottom_y_px"] = info["max_bottom_y_px"]
+                p["page_max_bottom_y_px"] = info["page_max_bottom_y_px"]
+                p["body_geometry"] = info["body_geometry"]
+                if info["rendered_svg_chars"] is not None:
+                    p["rendered_svg_chars"] = info["rendered_svg_chars"]
+                    p["author_estimated_chars"] = p["visible_chars"]
+                    _record_rendered_limit(p, "rendered_svg_chars")
+                    p["rendered_svg_exceeds_200"] = p["exceeds_user_200_limit"]
                 if info["layout_flags"]:
                     p["visual_flags"].extend(info["layout_flags"])
 
@@ -1320,6 +1445,8 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         advice.append("fix inverted design.cover/split hierarchy: subtitle is the 36pt hero title and title is the 18pt top eyebrow (or use hero_title + eyebrow aliases)")
     if layout_crushed_pages:
         advice.append("fix floating footer / top-crushed slides: use page.blocks (auto bottom-pinned source_footer) or justify='space-between'")
+    if body_underfill_pages:
+        advice.append("Review the space after the last non-footer slot. Compare arrangements of the same evidence before adding or removing content.")
     if void_flagged_pages:
         advice.append("fix intra-card horizontal void slides: fill card width cleanly or switch to a horizontal bar/chart suited to the card aspect ratio")
     if crowding_flagged_pages:
@@ -1344,12 +1471,14 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         "pages": pages,
         "over_limit_pages": over,
         "exceeds_user_200_pages": exceeds_user_200_pages,
+        "rendered_svg_over_200_pages": [p["page_id"] for p in pages if p.get("rendered_svg_exceeds_200")],
         "voice_flagged_pages": flagged,
         "focus_flagged_pages": focus_flagged,
         "visual_flagged_pages": visual_flagged,
         "accent_color_abuse_pages": accent_abuse,
         "cover_inverted_pages": cover_inverted,
         "layout_crushed_pages": layout_crushed_pages,
+        "body_underfill_pages": body_underfill_pages,
         "void_flagged_pages": void_flagged_pages,
         "crowding_flagged_pages": crowding_flagged_pages,
         "orthogonality_flagged_pages": orthogonality_flagged,

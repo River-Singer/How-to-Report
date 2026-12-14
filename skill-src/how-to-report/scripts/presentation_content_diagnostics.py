@@ -642,7 +642,7 @@ def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurem
     thresholds = {**OCCUPANCY_THRESHOLDS, **page.get("content_diagnostics", {}).get("thresholds", {})}
     result = {"region": region, "region_source": source, "region_area": area,
               "thresholds": thresholds, "semantic_quality": "not_assessed",
-              "method": "union of estimated text-line rectangles, native table cell lines, rendered classic-chart marks and topology node envelopes; circle marks use 128 midpoint strips",
+              "method": "union of estimated text-line rectangles including direct canvas labels, native table cell lines, rendered classic-chart marks and topology node envelopes; circle marks use 128 midpoint strips",
               "limits": "Not pixel ink or information value. Text uses shared font estimates; rotated text and topology use enclosing rectangles. Backgrounds, decoration, chart grids and unclassified shape paths are excluded."}
     if scene is None:
         return {**result, "status": "not_assessable", "allocated_fraction": None,
@@ -652,8 +652,9 @@ def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurem
     svg_root = ET.fromstring(rendered_svg) if isinstance(rendered_svg, (str, bytes)) else rendered_svg
     svg_index = {node.get("id"): node for node in svg_root.iter() if node.get("id")} if svg_root is not None else {}
     allocated, content, unknown, chart_observations = [], [], [], []
+    chart_contexts = {}
     allocations, text_rectangles, chart_rectangles, topology_rectangles = [], [], [], []
-    table_rectangles = []
+    table_rectangles, canvas_text_rectangles = [], []
     text_index = {text["id"]: text for text in texts}
 
     def allocate(identifier, kind, rectangle):
@@ -682,19 +683,43 @@ def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurem
                     # their marks must not certify a complete content estimate.
                     unknown.append({"id": item["id"], "frame": meta["component_frame"],
                         "reason": "shape-based data component marks not supported by occupancy estimator"})
-            if kind in {"text", "chart", "image"} and box:
+            if kind in {"text", "chart", "image", "table", "canvas_svg"} and box:
                 allocate(item["id"], kind, visible_box)
             topology = meta.get("topology_report")
             if isinstance(topology, dict):
                 topology_rectangles.extend(r for boxes in topology.get("occupied_frames", {}).values() for r in boxes)
             if kind == "text" and item["id"] in text_index:
                 text_rectangles.extend(text_index[item["id"]]["line_rectangles"])
+            elif kind == "canvas_svg" and box:
+                # Only flat labels emitted in slide coordinates are measurable
+                # here. Paths and other unclassified marks may occupy the rest
+                # of the slot. Neither a blank slot nor a full slot is assumed.
+                group = svg_index.get(item["id"])
+                if group is not None and not group.get("transform") and not item.get("rotation"):
+                    for line in group:
+                        if (line.tag.rsplit("}", 1)[-1] != "text" or line.get("transform") or len(line)
+                                or line.get("opacity") == "0" or line.get("visibility") == "hidden"
+                                or not all(line.get(k) for k in ("x", "y", "font-size"))):
+                            continue
+                        try:
+                            rect = _rendered_line_box(line, measurements)
+                        except ValueError:  # e.g. SVG lengths with units or per-character positions
+                            continue
+                        if rect:
+                            canvas_text_rectangles.append(_intersection(rect, visible_box))
+                unknown.append({"id": item["id"], "frame": visible_box,
+                                "reason": "canvas SVG marks beyond direct text labels are not interpreted"})
             elif kind == "table":
                 lines, reason = _table_content(item, svg_index, measurements)
                 table_rectangles.extend(lines)
                 if reason:
                     unknown.append({"id": item["id"], "frame": visible_box, "reason": reason})
             elif kind == "chart":
+                if item.get("asset") and isinstance(item.get("data"), dict):
+                    from presentation_chart_context import CONTEXT_KEYS
+                    fields = {k: item["data"][k] for k in CONTEXT_KEYS if isinstance(item["data"].get(k), str)}
+                    if fields:
+                        chart_contexts[item["id"]] = fields
                 marks = _chart_content(item, svg_index, measurements)
                 if marks is None:
                     unknown.append({"id": item["id"], "frame": visible_box, "reason": "chart marks not supported by occupancy estimator"})
@@ -712,7 +737,13 @@ def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurem
                 visit(item.get("children", []), current_component)
 
     visit(scene.get("elements", []))
-    content = text_rectangles + table_rectangles + chart_rectangles + topology_rectangles
+    if chart_contexts:
+        from presentation_chart_context import context_locations
+        locations = context_locations(svg_root, chart_contexts)
+        for chart in chart_observations:
+            if chart["id"] in locations:
+                chart["context_text"] = locations[chart["id"]]
+    content = text_rectangles + table_rectangles + chart_rectangles + topology_rectangles + canvas_text_rectangles
     def fraction(rectangles):
         return min(1., rectangle_union_area([_intersection(r, region) for r in rectangles])/area)
     known = fraction(content)
@@ -726,6 +757,7 @@ def _occupancy(page, scene, texts, canvas, layout_report, rendered_svg, measurem
                   unknown_visual_ids=[record["id"] for record in unknown], unknown_visuals=unknown,
                   allocation_regions=allocations, estimated_text_line_fraction=round(fraction(text_rectangles), 6),
                   known_table_text_fraction=round(fraction(table_rectangles), 6),
+                  known_canvas_svg_text_fraction=round(fraction(canvas_text_rectangles), 6),
                   known_chart_footprint_fraction=round(fraction(chart_rectangles), 6),
                   topology_node_envelope_fraction=round(fraction(topology_rectangles), 6),
                   charts=chart_observations)
@@ -925,6 +957,7 @@ def _complexity_profile(page, scene, svg, layout_report, observations, occupancy
 
 def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendered_svg=None, authored_page=None):
     """Inspect an already expanded, successfully rendered scene without edits."""
+    from presentation_copy_budget import count_rendered_svg_chars, measure_body_geometry
     semantic_page = authored_page if isinstance(authored_page, dict) else page
     validate_page_intent(page)
     svg_root = ET.fromstring(rendered_svg) if rendered_svg else None
@@ -936,6 +969,18 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
               "job": page.get("job"), "semantic_quality": "not_assessed",
               "scope": "measured text rectangles and declared visual data/graph structure; not pixel ink density or information value",
               "heuristics": dict(HEURISTICS), "observations": {}, "warnings": []}
+    result["rendered_svg_chars"] = count_rendered_svg_chars(svg_root) if svg_root is not None else None
+
+    def record_layout_diagnostics():
+        result["body_geometry"] = measure_body_geometry(
+            semantic_page, layout_report, observations=result["observations"],
+            occupancy=result["occupancy"], canvas=canvas,
+        )
+        result["visual_field"] = extract_page_visual_field(page, scene, canvas, layout_report=layout_report)
+        result["attention_contract"] = compute_attention_contract(
+            page, scene, result["observations"], result["occupancy"], canvas,
+            layout_report=layout_report, authored_page=semantic_page, rendered_svg=rendered_svg,
+        )
 
     def warn(code, ids, observation, question):
         result["warnings"].append({"code": code, "severity": "review", "object_ids": ids,
@@ -949,6 +994,7 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
         result["observations"] = {"reason": "This page has no expanded scene available; source/template interiors are not estimated from a container."}
         result["occupancy"] = _occupancy(page, scene, [], canvas, layout_report, svg_root)
         result["visual_complexity_profile"] = _complexity_profile(page, scene, svg_root, layout_report, result["observations"], result["occupancy"], canvas)
+        record_layout_diagnostics()
         return result
 
     from presentation_document import resolve_value
@@ -1000,12 +1046,17 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
     occupancy = _occupancy(page, scene, texts, canvas, layout_report, svg_root, measurements)
     result["occupancy"] = occupancy
     result["visual_complexity_profile"] = _complexity_profile(page, scene, svg_root, layout_report, result["observations"], occupancy, canvas)
-    result["visual_field"] = extract_page_visual_field(page, scene, canvas, layout_report=layout_report)
-    result["attention_contract"] = compute_attention_contract(
-        page, scene, result["observations"], occupancy, canvas,
-        layout_report=layout_report, authored_page=semantic_page,
-        rendered_svg=rendered_svg,
-    )
+    record_layout_diagnostics()
+    if result["body_geometry"]["underfilled"]:
+        warn("body_underfill", [page["id"]], result["body_geometry"],
+             "Compare alternative layouts for the same evidence. A pinned source footer does not fill the body region. Keep intentional whitespace when it supports the message.")
+    for chart in occupancy["charts"]:
+        unresolved = [key for key, location in chart.get("context_text", {}).items()
+                      if location in {"not_found", "not_measured"}]
+        if unresolved:
+            warn("chart_context_unconfirmed", [chart["id"]], {"fields": unresolved},
+                 "Check the chart's unit, period and scope against the intended audience. "
+                 "Use options.note for essential, disclosable context absent from the chart or caption.")
     # Surface any cropped annotated_illustration callout anchors recorded during editorial block lowering
     cropped_anchor_issues: list[dict] = []
     for node in ((layout_report or {}).get("nodes") or []):
@@ -1026,12 +1077,18 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
              "Adjust fit ('contain'), align, or anchor coordinates so every leader target stays inside the visible illustration frame.")
     if occupancy["status"] == "partial":
         warn("measurement_incomplete", occupancy["unknown_visual_ids"],
-             "Some visible chart, table or image content is not supported by the footprint estimator; total content/blank fractions remain unknown.",
+             "Some visible chart, table, canvas SVG or image content is not supported by the footprint estimator; total content/blank fractions remain unknown.",
              "Inspect these objects in the rendered page. Do not read the known-only footprint or its estimated bounds as a complete blank-area measurement.")
     if intent not in LOW_CONTENT_EXEMPT:
-        if occupancy["estimated_content_fraction"] is not None and occupancy["estimated_content_fraction"] < occupancy["thresholds"]["low_content_fraction"]:
+        if occupancy["content_fraction_bounds"][1] < occupancy["thresholds"]["low_content_fraction"]:
+            if occupancy["status"] == "partial":
+                observation = (f"Even including all unresolved slots, the estimated footprint covers at most "
+                               f"{occupancy['content_fraction_bounds'][1]:.1%} of {occupancy['region_source']}.")
+            else:
+                observation = (f"Estimated content occupies {occupancy['estimated_content_fraction']:.1%} of {occupancy['region_source']}; "
+                               f"estimated blank area is {occupancy['estimated_blank_fraction']:.1%}.")
             warn("low_content_occupancy", [page["id"]],
-                 f"Estimated content occupies {occupancy['estimated_content_fraction']:.1%} of {occupancy['region_source']}; estimated blank area is {occupancy['estimated_blank_fraction']:.1%}.",
+                 observation,
                  "Review the page's agreed topic and required evidence. Could related information fit here or should this page be combined? Do not enlarge marks, add decoration or invent facts to meet a percentage.")
         for chart in occupancy["charts"]:
             if chart["allocation_region_fraction"] >= occupancy["thresholds"]["large_chart_region_fraction"] and chart["supplied_record_count"] <= occupancy["thresholds"]["few_chart_records"]:

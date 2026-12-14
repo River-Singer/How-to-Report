@@ -151,14 +151,23 @@ def _format(value, specification):
     return format(number, specification)
 
 
+def _template_binding(match, facts):
+    """Prefer an exact ID, then split one trailing formatter (IDs can contain ':')."""
+    fid, fmt = match.groups()
+    if fmt is None and fid not in facts:
+        base, sep, suffix = fid.rpartition(":")
+        if sep and base in facts and (suffix in ("text", "integer", "number", "percent") or FORMAT.fullmatch(suffix)):
+            return base, suffix
+    return fid, fmt
+
+
 def resolve_string_facts(text, facts, *, used_refs=None):
     """Interpolate `{{fact:id}}` or `{{fact:id:format}}` placeholders inside any string."""
     if not isinstance(text, str) or "{{fact:" not in text:
         return text
 
     def _replace(match):
-        fid = match.group(1)
-        fmt = match.group(2)
+        fid, fmt = _template_binding(match, facts)
         if fid not in facts:
             raise ValueError(f"unknown fact reference {fid!r} in template {match.group(0)!r}")
         if used_refs is not None:
@@ -254,12 +263,7 @@ def resolve_document_fact_bindings(document, facts, *, enforce_strict=False):
                     if not isinstance(st_item, dict):
                         continue
                     if str(st_item.get("status") or "").strip().lower() == "done":
-                        linked_fids = []
-                        if isinstance(st_item.get("fact_ref"), str) and st_item["fact_ref"].strip():
-                            linked_fids.append(st_item["fact_ref"].strip())
-                        for fld in ("label", "note"):
-                            if isinstance(st_item.get(fld), str):
-                                linked_fids.extend(m.group(1) for m in FACT_INTERPOLATION_RE.finditer(st_item[fld]))
+                        linked_fids = _references(st_item, facts)
                         bad_states = [
                             f"{fid}({fact_meta[fid]['epistemic_state']})"
                             for fid in linked_fids
@@ -358,16 +362,23 @@ def resolve_text(value, facts):
     raise ValueError("text: expected text, a fact reference or a parts array")
 
 
-def _references(value):
+def _references(value, facts=None):
+    """Read structured refs, and inspect unresolved templates and semantic links on raw input."""
     if isinstance(value, dict):
         if "ref" in value and set(value).issubset({"ref", "format"}):
             yield value["ref"]
         else:
-            for item in value.values():
-                yield from _references(item)
+            for key, item in value.items():
+                if facts is not None and key == "fact_ref" and isinstance(item, str) and item.strip():
+                    yield item.strip()
+                else:
+                    yield from _references(item, facts)
     elif isinstance(value, list):
         for item in value:
-            yield from _references(item)
+            yield from _references(item, facts)
+    elif facts is not None and isinstance(value, str) and "{{fact:" in value:
+        for match in FACT_INTERPOLATION_RE.finditer(value):
+            yield _template_binding(match, facts)[0]
 
 
 def _pointer(path):
@@ -667,12 +678,17 @@ def _affected_pages(before, after):
     changed = {key for key in old_facts.keys() | new_facts.keys()
                if old_facts.get(key) != new_facts.get(key)
                or before.get("facts", {}).get(key) != after.get("facts", {}).get(key)}
-    dependencies = fact_dependencies(after)
+    # Preserve dependency impact even if a calculation's numeric value did not
+    # change (e.g. an input's source changed) or the patch rewired the graph.
+    dependents = {}
+    for document in (before, after):
+        for identifier, inputs in fact_dependencies(document).items():
+            for source in inputs:
+                dependents.setdefault(source, set()).add(identifier)
     pending = list(changed)
     while pending:
-        dependency = pending.pop()
-        for identifier, inputs in dependencies.items():
-            if dependency in inputs and identifier not in changed:
+        for identifier in dependents.get(pending.pop(), ()):
+            if identifier not in changed:
                 changed.add(identifier)
                 pending.append(identifier)
     old_pages = {page["id"]: page for page in before["pages"]}
@@ -692,7 +708,9 @@ def _affected_pages(before, after):
     for index, page in enumerate(after["pages"]):
         old = old_pages.get(page["id"])
         position_changed = index >= len(before["pages"]) or before["pages"][index]["id"] != page["id"]
-        if global_change or page["id"] in visual_pages or position_changed or old != page or changed.intersection(_references(page)):
+        if (global_change or page["id"] in visual_pages or position_changed or old != page
+                or changed and (not changed.isdisjoint(_references(old, old_facts))
+                                or not changed.isdisjoint(_references(page, new_facts)))):
             affected.append(page["id"])
     affected.extend(page["id"] for page in before["pages"] if page["id"] not in {p["id"] for p in after["pages"]})
     return affected

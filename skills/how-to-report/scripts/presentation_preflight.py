@@ -74,6 +74,7 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
     except ValueError as exc:
         raise TemplateInputError(str(exc)) from exc
     assets = asset_root or (source.parent if source else None)
+    authored_pages = {p["id"]: p for p in resolved_data["pages"]}
     data, _ = expand_ui_blocks_in_document(resolved_data, tokens=values, asset_root=assets)
     from presentation_registration import validate_registered, stable_registrations
     registrations = validate_registered(data, template_root=root, values=values, geometry_policy=geometry_policy)
@@ -98,7 +99,9 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                 raise TemplateInputError(f"{page['id']}: unsupported page kind")
             scene = page
             if kind == "layout":
-                scene, result["layout"] = lower_layout_page(page, facts, canvas, values, asset_root=assets)
+                scene, result["layout"] = lower_layout_page(
+                    page, facts, canvas, values, asset_root=assets,
+                    authored_page=authored_pages[page["id"]] if geometry_policy == "computed" else None)
             elif kind == "scene" and geometry_policy == "computed":
                 from presentation_recipes import lower_recipe_page
                 recipe = page.get("recipe_source")
@@ -130,13 +133,16 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                                           literal_list_markers=geometry_policy == "computed").render()
                 result["canvas_svgs"] = [copy.deepcopy(m["canvas_svg"]) for m in mapping if "canvas_svg" in m]
             validate_profile_text_floor(data, page, svg, geometry_policy)
-            from presentation_content_diagnostics import compute_attention_contract, extract_page_visual_field
-            result["visual_field"] = extract_page_visual_field(
-                page, expanded, canvas, layout_report=result.get("layout")
+            # Use the compiler's exact diagnostic path. Lowering loses semantic
+            # roles, while the authored tree lacks generated labels and marks.
+            from presentation_content_diagnostics import analyze_page
+            diagnostics = analyze_page(
+                page, expanded, values, facts, layout_report=result.get("layout"),
+                rendered_svg=svg, authored_page=authored_pages[page["id"]],
             )
-            result["attention_contract"] = compute_attention_contract(
-                page, expanded, None, None, canvas, layout_report=result.get("layout")
-            )
+            for key in ("visual_field", "attention_contract", "body_geometry",
+                        "rendered_svg_chars", "occupancy", "warnings"):
+                result[key] = diagnostics[key]
             timings[stage] = (perf_counter()-stage_started)*1000
             if page_observer is not None:
                 stage, stage_started = "measurement", perf_counter()

@@ -245,8 +245,88 @@ _STATUS = {"done": "done", "completed": "done", "active": "active", "in_progress
            "on_track": "active", "risk": "risk", "delayed": "risk", "blocked": "risk", "lagging": "risk"}
 
 
+def _track_group_names(items, overrides):
+    """Summarize only what the original aliases in this group establish."""
+    aliases = {it["status"].lower() for it in items}
+    risks = {key for key in aliases if _STATUS[key] == "risk"}
+    risk = "风险"
+    if risks == {"blocked"}:
+        risk = "阻塞"
+    elif risks and risks <= {"delayed", "lagging"}:
+        risk = "滞后"
+    return {"done": "已完成", "active": "推进中", "risk": risk, **overrides}
+
+
+def _track_measure():
+    # Use the same DrawingML estimator and headroom as the final canvas check.
+    from presentation_canvas_svg import _engine_helpers
+    measure = _engine_helpers()["measure_text"]
+
+    def width(line, size, bold=False):
+        return measure(str(line), size=size, family=FONT, weight="700" if bold else "400")
+    return width
+
+
+def _track_group_centers(groups, xs, width, measure, where):
+    """Keep each heading nearest its own run. Propagate earliest feasible
+    centers forward, then place as close to the bracket as the next run permits.
+    """
+    intervals = []
+    gap = 5.0  # allow for rounding SVG coordinates to tenths of a pixel
+    for _, a, b, label in groups:
+        half = max(measure(label, 18, True), text_width(label, 18, True)) / 2
+        lo, hi = half + 1, width - half - 1
+        if a:
+            prev_lo, _, prev_half, _ = intervals[-1]
+            lo = max(lo, (xs[a - 1] + xs[a]) / 2, prev_lo + prev_half + gap + half)
+        if b + 1 < len(xs):
+            hi = min(hi, (xs[b] + xs[b + 1]) / 2)
+        if lo > hi:
+            raise TemplateInputError(f"{where}.group_labels: cannot fit grouped counts within {width}px")
+        intervals.append((lo, hi, half, (xs[a] + xs[b]) / 2))
+    centers = []
+    right = width
+    for lo, hi, half, target in reversed(intervals):
+        center = max(lo, min(hi, target, right - half))
+        centers.append(center)
+        right = center - half - gap
+    return centers[::-1]
+
+
+def _callout_fit(callout, title, body, width, measure, *, sizes, insets, rail):
+    """Retain dense cards. In a sparse card try one row of whole fields,
+    then hug the longest line. Never treat two wrapped lines as two actions.
+    """
+    from presentation_copy_budget import INTRA_CARD_MAX_SIDE_VOID
+    left, right = insets
+    ts, bs = sizes
+    spans = [measure(s, ts, True) for s in title] + [measure(s, bs) for s in body]
+    longest = max(spans, default=0.)
+    if width - left - longest < width * INTRA_CARD_MAX_SIDE_VOID:
+        return width, []
+    if (len(title) == 1 and 1 <= len(body) <= 2
+            and body == [str(s).strip() for s in callout.get("lines", [])]):
+        # Minimax equal slack on each side of every field, bounded by the
+        # type scale to prevent both collision and isolated fragments.
+        pad = min(2 * ts, (width - rail - sum(spans)) / (2 * len(spans)))
+        if pad >= bs:
+            centers, x = [], rail
+            for span in spans:
+                centers.append(x + pad + span / 2)
+                x += 2 * pad + span
+            return min(width, x), centers
+    return min(width, left + longest + right), []
+
+
+def _inline_callout(svg, x, y, centers, title, body, sizes, colors):
+    svg.text(x + centers[0], y, title[0], sizes[0], colors["risk"], bold=True, anchor="middle", tag="ct")
+    for cx, line in zip(centers[1:], body):
+        svg.text(x + cx, y, line, sizes[1], colors["dark"], anchor="middle", tag="cl")
+
+
 def _status_track_vertical(spec, items, statuses, names, unit, colors, W, where):
     svg = _Svg(W, spec.get("_prefix", "st"))
+    measure = _track_measure()
     tone = {"done": colors["dark"], "active": colors["muted"], "risk": colors["risk"]}
     counts = {k: sum(1 for s in statuses if s == k) for k in ("done", "active", "risk")}
     y = 14.0
@@ -263,8 +343,17 @@ def _status_track_vertical(spec, items, statuses, names, unit, colors, W, where)
         y += 38.0
     else:
         parts = [f"{names[k]} {counts[k]}{unit}" for k in ("done", "active", "risk") if counts[k] > 0]
-        hdr = " · ".join(parts)
-        svg.text(4, y + 6, hdr, 15, colors["dark"], bold=True, tag="grp")
+        header = ""
+        for part in parts:
+            line = header + " · " + part if header else part
+            if max(measure(line, 15, True), text_width(line, 15, True)) > W - 8:
+                if max(measure(part, 15, True), text_width(part, 15, True)) > W - 8:
+                    raise TemplateInputError(f"{where}.group_labels: cannot fit grouped count within {W - 8}px")
+                svg.text(4, y + 6, header, 15, colors["dark"], bold=True, tag="grp")
+                y += 24.0
+                line = part
+            header = line
+        svg.text(4, y + 6, header, 15, colors["dark"], bold=True, tag="grp")
         y += 28.0
     svg.line(0, y, W, y, colors["rule"], sw=1, tag="hr")
     y += 22.0
@@ -272,14 +361,41 @@ def _status_track_vertical(spec, items, statuses, names, unit, colors, W, where)
     rx = 22.0
     text_x = 52.0
     max_tw = max(140.0, W - text_x - 8)
+    label_size, note_size = 15, 14
+    row_floor = 42.
+    callout = spec.get("callout")
+    has_card = isinstance(callout, dict) and bool(callout.get("title"))
+    if has_card:
+        ct = wrap(callout["title"], 15, W - 28, 2, f"{where}.callout.title", bold=True)
+        cb = [l for k, line in enumerate(callout.get("lines", [])) for l in wrap(line, 14, W - 28, 2, f"{where}.callout.lines[{k}]")]
+        sizes = (label_size, note_size)
+        box_w, card_centers = _callout_fit(callout, ct, cb, W, measure, sizes=sizes, insets=(16, 12), rail=5)
+        bh = 16 + len(ct) * 21 + (6 if cb else 0) + len(cb) * 20 + 10
+        if card_centers:
+            # Spend released height on readable type and leading only if the
+            # native single-line bounds fit. Keep the original total as a cap.
+            large = (17, 16.5)
+            larger_w, larger_centers = _callout_fit(callout, ct, cb, W, measure, sizes=large, insets=(16, 12), rail=5)
+            if larger_centers:
+                sizes, box_w, card_centers = large, larger_w, larger_centers
+            inline_h = 16 + 1.4 * sizes[0] + 10
+            if all("\n" not in it["label"] and measure(it["label"], large[0], statuses[i] == "risk")
+                   + (measure(it["note"], large[1], True) + large[1] if it.get("note") else 0) <= max_tw
+                   for i, it in enumerate(items)):
+                label_size, note_size = large
+                row_floor += min((bh - inline_h) / len(items), row_floor * (note_size / 14 - 1))
+            bh = inline_h
     centers = []
     rows = []
     for i, it in enumerate(items):
         risk = statuses[i] == "risk"
         note_str = str(it["note"]).strip() if it.get("note") else ""
-        note_w = text_width(note_str, 14, True) + 14 if note_str else 0.0
-        lines = wrap(it["label"], 15, max(100.0, max_tw - note_w), 2, f"{where}.items[{i}].label", bold=risk)
-        rh = max(42.0, len(lines) * 21 + 16)
+        if note_size > 14:
+            lines = [it["label"].strip()]
+        else:
+            note_w = text_width(note_str, note_size, True) + note_size if note_str else 0.0
+            lines = wrap(it["label"], label_size, max(100.0, max_tw - note_w), 2, f"{where}.items[{i}].label", bold=risk)
+        rh = max(row_floor, len(lines) * 21 + 16)
         cy = y + rh / 2
         centers.append(cy)
         rows.append((i, statuses[i], lines, note_str, y, rh, cy))
@@ -305,27 +421,27 @@ def _status_track_vertical(spec, items, statuses, names, unit, colors, W, where)
             svg.circle(rx, cy, 4.5, colors["muted"], tag="dot")
         ty = cy - (len(lines) - 1) * 10.5
         for ln in lines:
-            svg.text(text_x, ty, ln, 15, colors["risk"] if st == "risk" else colors["dark"], bold=(st == "risk"), tag="lb")
+            svg.text(text_x, ty, ln, label_size, colors["risk"] if st == "risk" else colors["dark"], bold=(st == "risk"), tag="lb")
             ty += 21.0
         if note_str:
-            svg.text(W - 8, cy, note_str, 14, colors["risk"] if st == "risk" else colors["muted"], bold=True, anchor="end", tag="nt")
+            svg.text(W - 8, cy, note_str, note_size, colors["risk"] if st == "risk" else colors["muted"], bold=True, anchor="end", tag="nt")
 
-    callout = spec.get("callout")
-    if callout and isinstance(callout, dict) and callout.get("title"):
+    if has_card:
         y += 8.0
-        ct = wrap(callout["title"], 15, W - 28, 2, f"{where}.callout.title", bold=True)
-        cb = [l for k, line in enumerate(callout.get("lines", [])) for l in wrap(line, 14, W - 28, 2, f"{where}.callout.lines[{k}]")]
-        bh = 16 + len(ct) * 21 + (6 if cb else 0) + len(cb) * 20 + 10
-        svg.rect(0, y, W, bh, colors["white"], stroke=colors["risk"], sw=1.2, rx=4, tag="cb")
-        svg.rect(0, y, 5, bh, colors["risk"], rx=0, tag="cbar")
+        x = (W - box_w) / 2
+        svg.rect(x, y, box_w, bh, colors["white"], stroke=colors["risk"], sw=1.2, rx=4, tag="cb")
+        svg.rect(x, y, 5, bh, colors["risk"], rx=0, tag="cbar")
+        if card_centers:
+            _inline_callout(svg, x, y + bh / 2, card_centers, ct, cb, sizes, colors)
+            return svg.markup(bottom_pad=8)
         cy = y + 18
         for ln in ct:
-            svg.text(16, cy, ln, 15, colors["risk"], bold=True, tag="ct")
+            svg.text(x + 16, cy, ln, 15, colors["risk"], bold=True, tag="ct")
             cy += 21
         if cb:
             cy += 4
             for ln in cb:
-                svg.text(16, cy, ln, 14, colors["dark"], tag="cl")
+                svg.text(x + 16, cy, ln, 14, colors["dark"], tag="cl")
                 cy += 20
     return svg.markup(bottom_pad=8)
 
@@ -334,7 +450,9 @@ def status_track_svg(spec, colors, where="status_track"):
     items = _items(spec, "items", 3, 10, where)
     W = _width(spec)
     unit = spec.get("unit", "项")
-    names = {"done": "已完成", "active": "推进中", "risk": "滞后", **(spec.get("group_labels") or {})}
+    overrides = spec.get("group_labels") or {}
+    if not isinstance(overrides, dict):
+        raise TemplateInputError(f"{where}.group_labels must be an object")
     statuses = []
     for i, it in enumerate(items):
         st = _STATUS.get(str(it.get("status", "")).lower())
@@ -347,6 +465,7 @@ def status_track_svg(spec, colors, where="status_track"):
     if orient not in {"auto", "horizontal", "vertical"}:
         raise TemplateInputError(f"{where}: orientation must be auto / horizontal / vertical")
     if orient == "vertical" or (orient == "auto" and W <= 560):
+        names = _track_group_names(items, overrides)
         return _status_track_vertical(spec, items, statuses, names, unit, colors, W, where)
     n = len(items)
     tone = {"done": colors["dark"], "active": colors["muted"], "risk": colors["risk"]}
@@ -371,13 +490,14 @@ def status_track_svg(spec, colors, where="status_track"):
     runs, start = [], 0
     for i in range(1, n + 1):
         if i == n or statuses[i] != statuses[start]:
-            runs.append((statuses[start], start, i - 1))
+            st = statuses[start]
+            names = _track_group_names(items[start:i], overrides)
+            runs.append((st, start, i - 1, f"{names[st]} {i - start} {unit}"))
             start = i
-    for st, a, b in runs:
+    measure = _track_measure()
+    for (st, a, b, label), cx in zip(runs, _track_group_centers(runs, xs, W, measure, where)):
         half = min(34.0, step / 2 - 8)
         x0, x1 = xs[a] - half, xs[b] + half
-        label = f"{names[st]} {b - a + 1} {unit}"
-        cx = min(max((x0 + x1) / 2, text_width(label, 18, True) / 2), W - text_width(label, 18, True) / 2)
         svg.text(cx, 34, label, 18, tone[st], bold=True, anchor="middle", tag="grp")
         svg.line(x0, 64, x1, 64, tone[st], sw=1.5, tag="br")
         svg.line(x0, 64, x0, 76, tone[st], sw=1.5, tag="br")
@@ -431,20 +551,27 @@ def status_track_svg(spec, colors, where="status_track"):
         body = []
         for k, line in enumerate(callout.get("lines", [])):
             body.extend(wrap(line, 17, box_w - 48, 2, f"{where}.callout.lines[{k}]"))
+        box_w, centers = _callout_fit(callout, title, body, box_w, measure,
+                                      sizes=(20, 17), insets=(28, 20), rail=6)
         box_h = 26 + len(title) * 28 + (10 if body else 0) + len(body) * 30 + 14
-        box_x = min(max(0.0, xs[target] - box_w + 60), W - box_w)
+        if centers:
+            box_h = 26 + 28 + 14
+        box_x = min(max(0.0, xs[target] - box_w + min(60, box_w / 2)), W - box_w)
         link_x = xs[target] if box_x + 20 <= xs[target] <= box_x + box_w - 20 else box_x + box_w / 2
         svg.line(link_x, label_bottom + 8, link_x, top, colors["risk"], sw=1.5, dash="4 4", tag="lk")
         svg.rect(box_x, top, box_w, box_h, colors["white"], stroke=colors["risk"], tag="cb")
         svg.rect(box_x, top, 6, box_h, colors["risk"], rx=0, tag="cbar")
-        y = top + 30
-        for line in title:
-            svg.text(box_x + 28, y, line, 20, colors["risk"], bold=True, tag="ct")
-            y += 28
-        y += 10 if body else 0
-        for line in body:
-            svg.text(box_x + 28, y, line, 17, colors["dark"], tag="cl")
-            y += 30
+        if centers:
+            _inline_callout(svg, box_x, top + box_h / 2, centers, title, body, (20, 17), colors)
+        else:
+            y = top + 30
+            for line in title:
+                svg.text(box_x + 28, y, line, 20, colors["risk"], bold=True, tag="ct")
+                y += 28
+            y += 10 if body else 0
+            for line in body:
+                svg.text(box_x + 28, y, line, 17, colors["dark"], tag="cl")
+                y += 30
     if summary:
         if not isinstance(summary, dict) or "value" not in summary:
             raise TemplateInputError(f"{where}: summary requires value")
@@ -465,6 +592,120 @@ def status_track_svg(spec, colors, where="status_track"):
 # ---------------------------------------------------------------------------
 
 _TONES = {"risk", "recommend", "neutral"}
+
+
+def _fork_source_number(source, width, compact, where):
+    """Fit the number and unit together, with a second line for tight cards."""
+    unit = source.get("unit", "")
+    if not isinstance(unit, str):
+        raise TemplateInputError(f"{where}.source.unit must be text")
+    if "value" not in source:
+        if unit:
+            raise TemplateInputError(f"{where}.source.unit requires a value")
+        return []
+    value = source["value"]
+    if type(value) not in (int, float, str) or (isinstance(value, str) and not value.strip()):
+        raise TemplateInputError(f"{where}.source requires a nonempty value and a text unit")
+    if isinstance(value, float):
+        from math import isfinite
+        if not isfinite(value):
+            raise TemplateInputError(f"{where}.source.value must be finite")
+    # Keep fractional precision. The general diagram formatter rounds to 2 places.
+    try:
+        # Format integers directly. Converting an arbitrarily long integer to a
+        # float first can overflow before the card gets a chance to reject it.
+        label = _fmt(value) if isinstance(value, float) and value.is_integer() else (
+            value if isinstance(value, str) else f"{value:,}"
+        )
+    except (ValueError, OverflowError) as exc:
+        raise TemplateInputError(f"{where}.source.value cannot fit the supported numeric range") from exc
+    measure = _track_measure()
+    room = width - 20.0
+    unit_size = 16 if compact else 20
+    unit_w = max(measure(unit, unit_size), text_width(unit, unit_size)) if unit else 0.0
+    fallback = None
+    for size in ((38, 30) if compact else (52, 40)):
+        value_w = max(measure(label, size, True), text_width(label, size, True))
+        if max(value_w, unit_w) > room:
+            continue
+        if not unit:
+            return [(label, size, width / 2, 0.0)]
+        # Native text boxes can extend past the nominal glyph edges on both
+        # sides. Reserve half an em between numeric and unit advances.
+        gap = size / 2
+        if value_w + unit_w + gap <= room:
+            return [(label, size, (width - unit_w - gap) / 2, 0.0),
+                    (unit, unit_size, (width + value_w + gap) / 2, 0.0)]
+        if fallback is None:
+            fallback = [(label, size, width / 2, 0.0),
+                        (unit, unit_size, width / 2, .7 * (size + unit_size) + 8)]
+    if fallback:
+        return fallback
+    raise TemplateInputError(f"{where}.source: value or unit cannot fit within {room:.1f}px")
+
+
+_FORK_QUANTITY = re.compile(
+    r"(?<![\dA-Za-z_#,.:/+\-−])"
+    r"[+\-−±]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?[^\S\r\n]*"
+    r"(?:[%％‰]|个百分点|个?(?:工作日|自然日|星期|季度|月|小时)|分钟|秒钟|"
+    r"[万亿]?(?:人次|公里|千米|公斤|[元人名次件台辆份项条笔家个例户套批箱单张吨倍天日周年月时分秒])|[万亿]|"
+    r"(?:ms|min|h|s|kg|km|GB|MB)(?![\dA-Za-z_]))"
+)
+
+
+def _fork_quantity_lines(text, lines, size, available, bold, measure):
+    """Move a broken quantity together only if the same rows fit the measured slot."""
+    if len(lines) < 2:
+        return lines
+    raw = str(text).strip()
+    spans = [m.span() for m in _FORK_QUANTITY.finditer(raw)]
+    if not spans:
+        return lines
+    from itertools import accumulate, combinations
+    from text_measure import _protected_units
+
+    # Align breaks by visible characters. Either wrapper may discard spaces
+    # at a break, so take the replacement lines from the original string.
+    offsets = [i for i, ch in enumerate(raw) if not ch.isspace()] + [len(raw)]
+    total = len(offsets) - 1
+
+    def visible(s):
+        return len("".join(s.split()))
+
+    def splits_quantity(k):
+        return any(start < offsets[k] < end for start, end in spans)
+
+    old = tuple(accumulate(visible(line) for line in lines[:-1]))
+    if not any(map(splits_quantity, old)):
+        return lines
+    cuts, hard = [], set()
+    pos = 0
+    for paragraph in raw.splitlines():
+        if not paragraph.strip():
+            continue
+        if pos:
+            hard.add(pos)
+        for unit in _protected_units(paragraph):
+            pos += visible(unit)
+            if pos < total and not splits_quantity(pos):
+                cuts.append(pos)
+
+    # Fork fields have at most three rows. Avoid creating a one-character
+    # orphan, then disturb as few existing breaks as possible.
+    def cost(candidate):
+        ends = (0, *candidate, total)
+        orphans = sum(b - a == 1 for a, b in zip(ends, ends[1:]))
+        delta = [abs(a - b) for a, b in zip(candidate, old)]
+        return orphans, sum(bool(d) for d in delta), sum(delta)
+
+    for candidate in sorted(combinations(cuts, len(old)), key=cost):
+        if not hard.issubset(candidate):
+            continue
+        ends = (0, *candidate, total)
+        trial = [raw[offsets[a]:offsets[b]].rstrip() for a, b in zip(ends, ends[1:])]
+        if all(measure(line, size, bold) <= available for line in trial):
+            return trial
+    return lines
 
 
 def fork_paths_svg(spec, colors, where="fork_paths"):
@@ -514,15 +755,36 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
     o_sz = 16 if compact else 19
     sl_sz = 15 if compact else 17
     sd_sz = 14 if compact else 15
+    measure = _track_measure()
+
+    def fitted(text, size, available, limit, field, bold=False):
+        # wrap() allows punctuation to overhang by one em. In a fork this
+        # space can be occupied by another card, icon or a later-painted tag.
+        if available <= 0:
+            raise TemplateInputError(f"{field}: cannot fit in the remaining header width")
+        lines = wrap(text, size, available, limit, field, bold=bold)
+        if any(measure(line, size, bold) > available for line in lines):
+            from text_measure import wrap_text
+            lines = []
+            for paragraph in str(text).splitlines():
+                if not paragraph.strip():
+                    continue
+                part, _, oversized = wrap_text(paragraph, size=size, max_width=available,
+                                              family=FONT, weight="700" if bold else "400")
+                if oversized or len(lines) + len(part) > limit:
+                    raise TemplateInputError(f"{field}: cannot fit {limit} line(s) within {available:.1f}px")
+                lines.extend(part)
+        return _fork_quantity_lines(text, lines, size, available, bold, measure)
+
     svg = _Svg(W, spec.get("_prefix", "fk"))
     top = 10.0
     if headers:
-        cols = [src_w / 2] + ([cause_x + cause_w / 2] if cause else []) + [branch_x + path_w / 2, out_x + out_w / 2]
+        cols = [(0, src_w)] + ([(cause_x, cause_w)] if cause else []) + [(branch_x, path_w), (out_x, out_w)]
         if not isinstance(headers, list) or len(headers) != len(cols):
             raise TemplateInputError(f"{where}: headers needs {len(cols)} entries")
-        for k, (cx, h) in enumerate(zip(cols, headers)):
-            wrap(h, 15 if compact else 16, 220, 1, f"{where}.headers[{k}]")
-            svg.text(cx, 16, h, 15 if compact else 16, colors["soft"], anchor="middle", tag="hd")
+        for k, ((x, w), h) in enumerate(zip(cols, headers)):
+            fitted(h, 15 if compact else 16, w - 8, 1, f"{where}.headers[{k}]")
+            svg.text(x + w / 2, 16, h, 15 if compact else 16, colors["soft"], anchor="middle", tag="hd")
         svg.line(0, 34, W, 34, colors["rule"], sw=1, tag="hr")
         top = 50.0 if compact else 54.0
 
@@ -532,15 +794,20 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         if tone not in _TONES:
             raise TemplateInputError(f"{where}: paths[{i}].tone must be risk / recommend / neutral")
         tag = p.get("tag")
-        tag_w = text_width(tag, 14, True) + 18 if tag else 0
-        title = wrap(p.get("title", ""), t_sz, path_w - 32 - tag_w, 1, f"{where}.paths[{i}].title", bold=True)
-        points = [wrap(pt, p_sz, path_w - 42, 2, f"{where}.paths[{i}].points[{k}]") for k, pt in enumerate(p.get("points", []))]
-        outcome = wrap(p.get("outcome", ""), o_sz, out_w - 24, 3, f"{where}.paths[{i}].outcome", bold=True)
+        tag_w = max(text_width(tag, 14, True), measure(tag, 14, True)) + 18 if tag else 0
+        tx_offset = 42 if p.get("icon") else 16
+        # The icon ends at x=33. Use the actual title origin and reserve the
+        # same clear space on its far side before any opaque badge.
+        title_w = path_w - tx_offset - (12 + tag_w + 9 if tag else 16)
+        title = fitted(p.get("title", ""), t_sz, title_w, 2, f"{where}.paths[{i}].title", bold=True)
+        points = [fitted(pt, p_sz, path_w - 42, 2, f"{where}.paths[{i}].points[{k}]") for k, pt in enumerate(p.get("points", []))]
+        outcome = fitted(p.get("outcome", ""), o_sz, out_w - 24, 3, f"{where}.paths[{i}].outcome", bold=True)
         lh = 21 if compact else 24
-        h = 42 + 16 + sum(len(pl) * lh + 10 for pl in points) + 6
+        header_h = 42 + max(0, len(title) - 1) * (24 if compact else 28)
+        h = header_h + 16 + sum(len(pl) * lh + 10 for pl in points) + 6
         h = max(h, 110.0 if compact else 120.0)
         out_h = max(92.0 if compact else 100.0, len(outcome) * (26 if compact else 32) + 34)
-        plans.append((tone, tag, tag_w, title, points, outcome, h, out_h))
+        plans.append((tone, tag, tag_w, title, points, outcome, h, out_h, tx_offset, header_h))
 
     gap = 28.0 if compact else 40.0
     cursor = top
@@ -552,18 +819,20 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         cursor += block + gap
     mid = (top + cursor - gap) / 2
 
-    s_label = wrap(src["label"], sl_sz, src_w - 20, 2, f"{where}.source.label")
+    s_label = fitted(src["label"], sl_sz, src_w - 20, 2, f"{where}.source.label")
     details = src.get("detail") or []
     details = [details] if isinstance(details, str) else details
-    s_detail = [l for k, d in enumerate(details) for l in wrap(d, sd_sz, src_w - 20, 2, f"{where}.source.detail[{k}]")]
-    has_value = "value" in src
-    value_size = 38 if compact else 52
-    if has_value:
-        vw = text_width(_fmt(src["value"]), value_size, True) + (text_width(src.get("unit", ""), 18 if compact else 20) + 8 if src.get("unit") else 0)
-        if vw > src_w - 20:
-            value_size = 30 if compact else 40
+    s_detail = [l for k, d in enumerate(details) for l in fitted(d, sd_sz, src_w - 20, 2, f"{where}.source.detail[{k}]")]
+    number = _fork_source_number(src, src_w, compact, where)
+    number_h = top_half = 0.0
+    if number:
+        top_half = .7 * number[0][1]
+        number_h = top_half + max(dy + .7 * size for _, size, _, dy in number)
     has_src_icon = bool(src.get("icon"))
-    src_h = max(145.0 if compact else 160.0, (36 if has_src_icon else 0) + 30 + len(s_label) * 22 + (62 if has_value else 0) + len(s_detail) * 23 + 16)
+    detail_step = 22 if compact else 26
+    label_step = 22 if compact else 24
+    src_h = max(145.0 if compact else 160.0, (32 if has_src_icon else 0) + 30 + len(s_label) * label_step
+                + (number_h + 18 if number else 0) + len(s_detail) * detail_step + 10)
     src_y = max(top, mid - src_h / 2)
     svg.rect(0, src_y, src_w, src_h, colors["surface"], tag="src")
     y = src_y + 30
@@ -572,29 +841,22 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         y = src_y + 62
     for line in s_label:
         svg.text(src_w / 2, y, line, sl_sz, colors["muted"], anchor="middle", tag="sl")
-        y += 22
-    if has_value:
-        y += 26 if compact else 30
-        value = _fmt(src["value"])
-        unit = src.get("unit", "")
-        u_sz = 16 if compact else 20
-        vw = text_width(value, value_size, True)
-        uw = text_width(unit, u_sz) + 6 if unit else 0
-        vx = (src_w - vw - uw) / 2 + vw
-        svg.text(vx, y, value, value_size, colors["ink"], bold=True, anchor="end", tag="sv")
-        if unit:
-            svg.text(vx + 6, y + 6, unit, u_sz, colors["dark"], tag="su")
-        y += 36 if compact else 42
+        y += label_step
+    if number:
+        for k, (text, size, x, dy) in enumerate(number):
+            svg.text(x, y + top_half + dy, text, size, colors["dark" if k else "ink"],
+                     bold=not k, anchor="middle", tag="su" if k else "sv")
+        y += number_h + 18
     for line in s_detail:
         svg.text(src_w / 2, y, line, sd_sz, colors["muted"], anchor="middle", tag="sd")
-        y += 22 if compact else 26
+        y += detail_step
 
     if cause:
         svg.line(src_w, mid, cause_x - 12, mid, colors["dark"], sw=2.5, tag="a0")
         svg.arrow_head(cause_x, mid, colors["dark"])
         cz_sz = 16 if compact else 19
-        c_title = wrap(cause["title"], cz_sz, cause_w - 18, 3, f"{where}.cause.title", bold=True)
-        c_note = wrap(cause["note"], 14 if compact else 16, cause_w - 18, 2, f"{where}.cause.note") if cause.get("note") else []
+        c_title = fitted(cause["title"], cz_sz, cause_w - 18, 3, f"{where}.cause.title", bold=True)
+        c_note = fitted(cause["note"], 14 if compact else 16, cause_w - 18, 2, f"{where}.cause.note") if cause.get("note") else []
         c_h = 26 + len(c_title) * (24 if compact else 28) + len(c_note) * (22 if compact else 26) + 14
         c_y = mid - c_h / 2
         svg.rect(cause_x, c_y, cause_w, c_h, colors["white"], stroke=colors["muted"], dash="6 4", tag="cz")
@@ -607,7 +869,7 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
             y += 22 if compact else 26
 
     elbow = fork_x + (22 if compact else 36)
-    for i, (tone, tag, tag_w, title, points, outcome, h, out_h) in enumerate(plans):
+    for i, (tone, tag, tag_w, title, points, outcome, h, out_h, tx_offset, header_h) in enumerate(plans):
         cy = centers[i]
         stroke = colors["risk"] if tone == "risk" else colors["dark"]
         svg.path(f"M{fork_x:.1f} {mid:.1f} H{elbow:.1f} V{cy:.1f} H{branch_x - 12:.1f}", stroke, tag="fk")
@@ -615,24 +877,25 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         py = cy - h / 2
         if tone == "recommend":
             svg.rect(branch_x, py, path_w, h, colors["white"], stroke=colors["dark"], tag="pb")
-            svg.rect(branch_x, py, path_w, 42, colors["dark"], tag="ph")
-            svg.rect(branch_x, py + 30, path_w, 12, colors["dark"], rx=0, tag="phs")
+            svg.rect(branch_x, py, path_w, header_h, colors["dark"], tag="ph")
+            svg.rect(branch_x, py + header_h - 12, path_w, 12, colors["dark"], rx=0, tag="phs")
             title_color = colors["white"]
         else:
             svg.rect(branch_x, py, path_w, h, colors["white"], stroke=stroke, tag="pb")
             title_color = colors["risk"] if tone == "risk" else colors["dark"]
         p_icon = paths[i].get("icon")
-        tx_offset = 42 if p_icon else 16
+        header_mid = py + header_h / 2
         if p_icon:
             ic_col = colors["white"] if tone == "recommend" else (colors["risk"] if tone == "risk" else colors["accent"])
-            svg.icon(p_icon, branch_x + 24, py + 22, 18, ic_col)
-        for line in title:
-            svg.text(branch_x + tx_offset, py + 22, line, t_sz, title_color, bold=True, tag="pt")
+            svg.icon(p_icon, branch_x + 24, header_mid, 18, ic_col)
+        for row, line in enumerate(title):
+            svg.text(branch_x + tx_offset, py + 21 + row * (24 if compact else 28),
+                     line, t_sz, title_color, bold=True, tag="pt")
         if tag:
             tx = branch_x + path_w - 12 - tag_w
-            svg.rect(tx, py + 9, tag_w, 24, colors["accent"], rx=4, tag="tg")
-            svg.text(tx + tag_w / 2, py + 21, tag, 14, _ink(colors["accent"]), bold=True, anchor="middle", tag="tgt")
-        y = py + 42 + 26
+            svg.rect(tx, header_mid - 12, tag_w, 24, colors["accent"], rx=4, tag="tg")
+            svg.text(tx + tag_w / 2, header_mid, tag, 14, _ink(colors["accent"]), bold=True, anchor="middle", tag="tgt")
+        y = py + header_h + 26
         lh = 21 if compact else 24
         for pl in points:
             svg.rect(branch_x + 16, y - 4, 6, 6, colors["dark"], rx=0, tag="bu")

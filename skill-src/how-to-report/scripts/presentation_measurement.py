@@ -200,10 +200,9 @@ def _styles(node, inherited):
     return style
 
 
-def _text_lines(node, style):
-    """Read the renderer's saved line breaks, including controlled group dy."""
+def _line_advances(node, style, *, include_line=None):
+    """Share saved lines and raw advances without measuring surplus frame width."""
     from svg_to_pptx.drawingml.elements import estimate_single_line_text_frame_width
-    from text_measure import text_box
     size = float(style.get("font-size", 16))
     y = float(node.get("y", 0))
     positioned = [child for child in node if child.tag.rsplit("}", 1)[-1] == "tspan" and
@@ -228,39 +227,54 @@ def _text_lines(node, style):
                     tail.text = child.tail
             else:
                 current_line.append(copy.deepcopy(child))
-    lines = []
+    def collect(part, inherited, runs):
+        local = _styles(part, inherited)
+
+        def append_text(text):
+            runs.append({"text": text, "font_size": float(local.get("font-size", size)),
+                         "font_family": local.get("font-family", "Arial"),
+                         "font_weight": local.get("font-weight", "400"),
+                         "font_style": local.get("font-style", "normal")})
+
+        if part.text:
+            append_text(part.text)
+        for nested in part:
+            collect(nested, local, runs)
+            if nested.tail:
+                append_text(nested.tail)
+
     for child in line_nodes:
         current = _styles(child, style)
         x = float(child.get("x", node.get("x", 0)))
         if "y" in child.attrib:
-            y = float(child.get("y"))
+            y = float(child.attrib["y"])
         else:
             y += float(child.get("dy", 0))
         runs = []
-        def collect(part, inherited):
-            local = _styles(part, inherited)
-            if part.text:
-                runs.append({"text": part.text, "font_size": float(local.get("font-size", size)),
-                             "font_family": local.get("font-family", "Arial"),
-                             "font_weight": local.get("font-weight", "400"),
-                             "font_style": local.get("font-style", "normal")})
-            for nested in part:
-                collect(nested, local)
-                if nested.tail:
-                    runs.append({"text": nested.tail, "font_size": float(local.get("font-size", size)),
-                                 "font_family": local.get("font-family", "Arial"), "font_weight": local.get("font-weight", "400"),
-                                 "font_style": local.get("font-style", "normal")})
-        collect(child, current)
+        collect(child, current, runs)
         value = "".join(run["text"] for run in runs)
         if not value.strip():
             continue
-        width = estimate_single_line_text_frame_width(runs)
-        raw_width = estimate_single_line_text_frame_width(runs, include_headroom=False)
         anchor = current.get("text-anchor", "start")
         envelope_size = max(run["font_size"] for run in runs)
+        if include_line is not None and not include_line(y, envelope_size):
+            continue
+        raw_width = estimate_single_line_text_frame_width(runs, include_headroom=False)
+        yield {"text": value, "runs": runs, "baseline": [x, y], "font_size_px": envelope_size,
+               "estimated_advance_px": raw_width}, anchor
+
+
+def _text_lines(node, style):
+    """Read the renderer's saved line breaks, including controlled group dy."""
+    from svg_to_pptx.drawingml.elements import estimate_single_line_text_frame_width
+    from text_measure import text_box
+    lines = []
+    for line, anchor in _line_advances(node, style):
+        x, y = line["baseline"]
+        envelope_size = line["font_size_px"]
+        width = estimate_single_line_text_frame_width(line["runs"])
         envelope = text_box(x=x, baseline_y=y, size=envelope_size, lines=1, dy=envelope_size, width=width, anchor=anchor)
-        lines.append({"text": value, "runs": runs, "baseline": [x, y], "font_size_px": envelope_size,
-                      "estimated_advance_px": raw_width, "layout_advance_with_headroom_px": width,
+        lines.append({**line, "layout_advance_with_headroom_px": width,
                       "envelope": [envelope["x"], envelope["y"], envelope["width"], envelope["height"]]})
     return lines
 

@@ -6,22 +6,22 @@ and generating visually intuitive, native-editable `page.blocks` decks:
    duplicate titles, missing debate/counter-argument, missing decision ask or source grounding).
 2. Runs whole-deck anti-monotony visual routing across all pages in sequence (respecting
    explicit `visual_hint` / `split:left+right` combos or auto-routing via `route_visual`).
-3. Compiles a `measure`-ready and `build --for-audience`-ready `page.blocks` `author.json`
-   with anchored `slide_header` + routed visual block/split + bottom-pinned `source_footer`
-   + written oral-delivery starter `notes` (zero layout meta-commentary).
+3. Routes sketches to illustrative blocks. For supplied focal/context data, measures
+   the complete draft once through the regular computed layout solver.
 """
 from __future__ import annotations
 
 import copy
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 
 from presentation_chart_assets import describe_chart_asset
 from presentation_library import profile_identity
-from presentation_ui_blocks import UI_BLOCKS
+from presentation_ui_blocks import ID_RE, UI_BLOCKS
 from presentation_ui_styles import recommend_visual_skin
 from presentation_visual_router import route_visual
+from report_ppt import DEFAULT_TEMPLATE
 
 STORYLINE_VERSION = "0.1"
 VALID_ROLES = {
@@ -162,6 +162,105 @@ def storyline_template(project_id: str = "new-report", audience: str = "决策�
     }
 
 
+def _declared(page):
+    # A misplaced request must not silently become a demonstration slide.
+    if not isinstance(page, dict):
+        return False
+    if "blocks" in page or "auto_layout" in page:
+        return True
+    if any(page.get(key) in ("auto_layout", "ui.auto_layout")
+           for key in ("block", "type", "visual_hint", "secondary_hint")):
+        return True
+    for name in ("layout", "scene", "visual", "visual_hint", "content", "composition", "items", "components"):
+        child = page.get(name)
+        if _declared(child) or (isinstance(child, list) and any(map(_declared, child))):
+            return True
+    return False
+
+
+def has_storyline_layout(storyline):
+    pages = storyline.get("pages") if isinstance(storyline, dict) else None
+    return _declared(storyline) or (isinstance(pages, list) and any(map(_declared, pages)))
+
+
+def _check_content_geometry(node, where, kind, path=(), chart_data=()):
+    """Keep page geometry out of nested payloads without treating data as frames."""
+    from presentation_auto_layout import _no_geometry
+    if isinstance(node, list):
+        for i, child in enumerate(node):
+            _check_content_geometry(child, f"{where}[{i}]", kind, path, chart_data)
+    if not isinstance(node, dict):
+        return
+    data = set()
+    if kind == "ft_chart" and path == ("data",):
+        data.update(chart_data)
+    if kind == "quadrant_matrix" and path == ("items",):
+        data.update(("x", "y"))
+    if ((kind == "tree_diagram" and path[:1] == ("root",))
+            or (kind == "entity_topology" and path == ("nodes",))):
+        data.add("children")
+    if (kind, path) in {("spot_card_grid", ("cards",)), ("annotated_figure", ("figure",))}:
+        data.add("svg")
+    _no_geometry({k: v for k, v in node.items() if k not in data}, where)
+    fixed = {"min_width", "max_width", "min_height", "max_height", "basis", "shrink", "grow", "justify_self",
+             "geometry", "coordinates", "geometry_policy"}.intersection(node).difference(data)
+    if fixed:
+        raise ValueError(f"{where}: computed geometry forbids {sorted(fixed)}")
+    for key, value in node.items():
+        _check_content_geometry(value, f"{where}.{key}", kind, path + (key,), chart_data)
+
+
+def _validate_declared_page(page, role, reserved):
+    from presentation_auto_layout import _kind, _plans
+    from presentation_chart_assets import FAMILY_FIELDS, IMPLEMENTED, _family
+
+    if role in {"cover", "ending"}:
+        raise ValueError("auto_layout is only available on content pages")
+    blocks = page.get("blocks")
+    if (not isinstance(blocks, list) or len(blocks) != 1 or not isinstance(blocks[0], dict)
+            or _kind(blocks[0]) != "auto_layout"):
+        raise ValueError("use blocks with exactly one auto_layout group on a content page; "
+                         "use draft --auto-layout for additional page.blocks")
+    conflicts = {"visual_hint", "secondary_hint", "secondary_logic", "left_focus_tag", "right_focus_tag",
+                 "auto_layout", "block", "focus_role", "focus_tag", "page_role", "takeaway", "takeaway_highlight",
+                 "items", "components", "visual", "composition", "fact_ref"}
+    supplied = [key for key in conflicts if key in page and page[key] not in (None, "")]
+    if supplied:
+        raise ValueError(f"auto_layout conflicts with {sorted(supplied)}; keep the two roles in items")
+    for field in ("claim", "source"):
+        if not isinstance(page.get(field), str) or not page[field].strip():
+            raise ValueError(f"for storyline auto_layout supply {field} as text (may include {{{{fact:<id>}}}})")
+    if "请替换为真实" in page["source"] or not page["source"].strip().removeprefix("来源").strip(" ：:"):
+        raise ValueError("replace the source placeholder with a citation for the supplied evidence")
+    if "claim_highlight" in page and (not isinstance(page["claim_highlight"], str)
+                                      or not page["claim_highlight"].strip()):
+        raise ValueError("claim_highlight must be text matching claim after fact resolution")
+    if page.get("layout_version", "0.1") != "0.1":
+        raise ValueError("unsupported layout_version")
+    _check_content_geometry({k: v for k, v in page.items() if k != "blocks"}, "page", "")
+    _plans({"pages": [page]})
+    if not ID_RE.fullmatch(page["id"]):
+        raise ValueError("supply a stable SVG-compatible page id")
+    for block in (blocks[0], *blocks[0]["items"]):
+        identity = block["id"]
+        if not ID_RE.fullmatch(identity) or identity in reserved:
+            raise ValueError(f"duplicate or invalid block id {identity!r}; use a unique SVG-compatible id")
+        reserved.add(identity)
+    for i, item in enumerate(blocks[0]["items"]):
+        kind = _kind(item)
+        if not set(item).difference({"id", "block", "focus_role", "focus_tag"}):
+            raise ValueError(f"blocks[0].items[{i}]: supply the actual content of the visual")
+        fields = ()
+        if kind == "ft_chart":
+            if not isinstance(item.get("asset"), str) or not isinstance(item.get("data"), dict) or not item["data"]:
+                raise ValueError(f"blocks[0].items[{i}]: ft_chart requires an asset and data")
+            key = item["asset"].removeprefix("chart.")
+            if key not in IMPLEMENTED:
+                raise ValueError(f"blocks[0].items[{i}]: expected an executable chart asset")
+            fields = FAMILY_FIELDS[_family(key)]
+        _check_content_geometry(item, f"blocks[0].items[{i}]", kind, chart_data=fields)
+
+
 def _validate_storyline_shape(storyline: dict) -> list[str]:
     errors: list[str] = []
     if not isinstance(storyline, dict):
@@ -169,6 +268,22 @@ def _validate_storyline_shape(storyline: dict) -> list[str]:
     pages = storyline.get("pages")
     if not isinstance(pages, list) or not pages:
         return ["storyline.pages must be a nonempty array"]
+    reserved = set()
+    if has_storyline_layout(storyline):
+        if _declared(storyline):
+            errors.append("auto_layout belongs in pages[i].blocks")
+        if storyline.get("storyline_version", STORYLINE_VERSION) != STORYLINE_VERSION:
+            errors.append(f"unsupported storyline_version; expected {STORYLINE_VERSION!r}")
+        if storyline.get("schema_version", "0.1") != "0.1":
+            errors.append("unsupported presentation schema_version")
+        if type(storyline.get("revision", 1)) is not int or storyline.get("revision", 1) < 1:
+            errors.append("revision must be a positive integer")
+        for other in pages:
+            if isinstance(other, dict) and isinstance(other.get("id"), str):
+                reserved.add(other["id"])
+                if str(other.get("role")).strip().lower() not in {"cover", "ending"}:
+                    slug = _slug(other["id"], "slide")
+                    reserved.update((f"{slug}-hdr", f"{slug}-foot"))
     seen: set[str] = set()
     for idx, page in enumerate(pages):
         if not isinstance(page, dict):
@@ -190,6 +305,12 @@ def _validate_storyline_shape(storyline: dict) -> list[str]:
         title = page.get("title")
         if not isinstance(title, str) or not title.strip():
             errors.append(f"pages[{idx}] ({pid}): nonempty title is required")
+        if _declared(page):
+            try:
+                _validate_declared_page(page, role, reserved)
+            except (KeyError, ValueError, TypeError, AttributeError) as exc:
+                detail = str(exc).removeprefix("pages[0].").removeprefix("pages[0]: ")
+                errors.append(f"pages[{idx}] ({pid}): {detail}")
     return errors
 
 
@@ -259,7 +380,7 @@ def audit_storyline(storyline: dict) -> dict:
                     "page_id": pid,
                     "message": "claim 缺少明确判断词、数量或因果/取舍立场，建议改写为可反驳的书面论点句。",
                 })
-        if not logic and not vhint:
+        if not logic and not vhint and "blocks" not in page:
             warnings.append({
                 "code": "missing_logic_relation",
                 "page_id": pid,
@@ -361,7 +482,7 @@ def _skeleton_for_token(token: str, block_id: str) -> tuple[dict, str, str]:
     clean = raw.removeprefix("ui.")
     if clean not in UI_BLOCKS:
         raise ValueError(f"unknown visual block or chart token: {token!r}")
-    entry = UI_BLOCKS[clean]
+    entry: dict = UI_BLOCKS[clean]
     ex = copy.deepcopy(entry.get("example") or {"id": block_id, "block": clean})
     ex = _reid_block(ex, block_id)
     return ex, clean, entry.get("label", clean)
@@ -381,14 +502,13 @@ def _compact_for_split(blk: dict) -> dict:
         if isinstance(out.get("paths"), list):
             for idx, p in enumerate(out["paths"]):
                 if isinstance(p, dict):
-                    p["title"] = f"A｜维持现状" if idx == 0 else f"B｜推荐方案"
+                    p["title"] = "A｜维持现状" if idx == 0 else "B｜推荐方案"
                     p["points"] = ["请填动作要点 1", "请填动作要点 2"]
                     p["outcome"] = "风险扩大" if idx == 0 else "达标可控"
-    elif kind == "composition_bar":
-        if isinstance(out.get("parts"), list):
-            for p in out["parts"]:
-                if isinstance(p, dict) and len(str(p.get("label") or "")) > 6:
-                    p["label"] = str(p["label"])[:6]
+    elif kind == "composition_bar" and isinstance(out.get("parts"), list):
+        for p in out["parts"]:
+            if isinstance(p, dict) and len(str(p.get("label") or "")) > 6:
+                p["label"] = str(p["label"])[:6]
     return out
 
 
@@ -561,6 +681,16 @@ def _route_single_page(
             "dimension_analysis": None,
             "suggested_icons": [],
         }
+
+    if "blocks" in page:
+        # No demo payload, no remapping of IDs and no skin/tag overrides. Even
+        # the internal plan only needs type and role information.
+        items = page["blocks"][0]["items"]
+        keys = [item.get("asset") if item["block"].removeprefix("ui.") == "ft_chart"
+                else item["block"].removeprefix("ui.") for item in items]
+        return {"page_id": page["id"], "role": role, "selection_mode": "declared_auto_layout",
+                "visual_keys": keys, "focus_roles": [item["focus_role"] for item in items],
+                "visual_label": "主辅证据组合（待实测）", "alternatives": []}
 
     vhint = str(page.get("visual_hint") or "").strip()
     sec_hint = str(page.get("secondary_hint") or "").strip()
@@ -747,10 +877,23 @@ def _route_single_page(
         keys = [key]
         mode = "auto_routed"
 
+    # The router supplies illustrative skeletons with demo values and a fixed
+    # split. Preserve the proposed roles only, pending two real payloads.
+    suggestion = routed.get("composition_suggestion") if mode == "auto_routed" else None
+    composition = None
+    if suggestion:
+        composition = {
+            "mode": suggestion["mode"],
+            "focal": suggestion.get("focal") or suggestion.get("main_focal"),
+            "context": suggestion.get("context") or suggestion.get("top_context"),
+            "status": "requires_bound_data",
+            "next_step": "同一论点有两份互补证据时，在该页 blocks 内声明 auto_layout.items 和 focus_role，运行 draft --storyline。已有作者意图可用 draft --auto-layout。",
+        }
     return {
         "page_id": page["id"],
         "role": role,
         "selection_mode": mode,
+        "composition_suggestion": composition,
         "visual_keys": keys,
         "visual_label": label,
         "block": blk,
@@ -770,6 +913,10 @@ def _route_single_page(
 
 def plan_storyline(storyline: dict) -> dict:
     """Audit a storyline and run whole-deck anti-monotony visual routing without mutating disk."""
+    if has_storyline_layout(storyline) and isinstance(storyline.get("brief"), dict):
+        context = {k: storyline["brief"][k] for k in ("audience", "decision_goal", "scene_brief")
+                   if k in storyline["brief"]}
+        storyline = {**context, **storyline}
     audit = audit_storyline(storyline)
     if not audit["valid"]:
         return {"valid": False, "storyline_audit": audit, "pages": []}
@@ -796,7 +943,7 @@ def plan_storyline(storyline: dict) -> dict:
         if role not in {"cover", "ending"}:
             if isinstance(entry.get("deck_skin_lock_next"), dict) and entry["deck_skin_lock_next"]:
                 deck_skin_lock = dict(entry["deck_skin_lock_next"])
-            prim = entry["visual_keys"][0]
+            prim = entry["visual_keys"][entry["focus_roles"].index("focal") if "focus_roles" in entry else 0]
             if prev_primary and prev_primary == prim:
                 consecutive_repeats.append(f"{page['id']} ({prim})")
             prev_primary = prim
@@ -831,7 +978,7 @@ def plan_storyline(storyline: dict) -> dict:
 
 
 def _starter_notes(page: dict) -> str:
-    """Generate clean written oral-delivery starter notes (zero layout/widget meta-commentary)."""
+    """Generate concise written notes without layout or widget instructions."""
     parts = []
     claim = str(page.get("claim") or "").strip()
     evidence = str(page.get("evidence_summary") or "").strip()
@@ -852,25 +999,90 @@ def _starter_notes(page: dict) -> str:
     return "".join(parts)
 
 
-def compile_storyline_to_author(storyline: dict, *, theme_pack: str | None = None) -> tuple[dict, dict]:
-    """Compile `storyline.json` into a valid `page.blocks` `author.json` + bridge report."""
+def _bound_brief(storyline, theme_pack, tokens):
+    brief = copy.deepcopy(storyline.get("brief", {}))
+    if not isinstance(brief, dict):
+        raise TypeError("brief must be an object")
+    for key in ("audience", "decision_goal", "scene_brief", "theme_pack", "palette_id", "design_profile",
+                "fact_binding_policy", "execution_ledger_verified", "confidentiality_level"):
+        if key in storyline:
+            if key in brief and brief[key] != storyline[key]:
+                raise ValueError(f"{key} conflicts with brief.{key}")
+            brief[key] = copy.deepcopy(storyline[key])
+    if theme_pack:
+        if brief.get("theme_pack") is not None and brief["theme_pack"] != theme_pack:
+            raise ValueError("--theme-pack conflicts with brief.theme_pack")
+        brief["theme_pack"] = theme_pack
+    if str(brief.get("fact_binding_policy", "advisory")).strip().lower() not in ("advisory", "strict"):
+        raise ValueError("brief.fact_binding_policy must be strict or advisory")
+    if not isinstance(brief.get("execution_ledger_verified", True), bool):
+        raise TypeError("brief.execution_ledger_verified must be a boolean")
+    brief.setdefault("audience", "决策班子")
+    if tokens is None:
+        brief.setdefault("design_profile", profile_identity())
+    if brief.get("theme_pack") is None:
+        brief.setdefault("palette_id", "classic")
+    return brief
+
+
+def _review_supplied_refs(author):
+    """Check author fact IDs and versioned source IDs. Keep free citations for review."""
+    sources = {s["id"]: s for s in author["sources"]}
+    needs_review = []
+    for page in author["pages"]:
+        if not any(b["block"] in ("auto_layout", "ui.auto_layout") for b in page["blocks"]):
+            continue
+        pending = [page]
+        review = False
+        while pending:
+            node = pending.pop()
+            if isinstance(node, list):
+                pending.extend(node)
+            if not isinstance(node, dict):
+                continue
+            pending.extend(node.values())
+            if "fact_ref" in node:
+                fid = node["fact_ref"]
+                if not isinstance(fid, str) or fid.strip() not in author["facts"]:
+                    raise ValueError(f"{page['id']}: unknown fact_ref in supplied data")
+            if "source_ref" not in node:
+                continue
+            ref = node["source_ref"]
+            if isinstance(ref, dict) and {"id", "revision"} <= ref.keys():
+                source = sources.get(ref["id"])
+                if (not source or type(ref["revision"]) is not int or ref["revision"] < 1
+                        or type(source.get("revision")) is not int or source["revision"] != ref["revision"]):
+                    raise ValueError(f"{page['id']}: source_ref must match an exact source revision")
+            else:
+                key = ref.split("#", 1)[0] if isinstance(ref, str) else ref.get("id") if isinstance(ref, dict) else None
+                if sources.get(key, {}).get("binding") is not None:
+                    raise ValueError(f"{page['id']}: bound source_ref requires id and revision")
+                review = True
+        if review:
+            needs_review.append(page["id"])
+    return needs_review
+
+
+def _storyline_intent(storyline, theme_pack, bound_brief=None):
     plan = plan_storyline(storyline)
     if not plan["valid"]:
         raise ValueError("invalid storyline: " + "; ".join(plan["storyline_audit"]["errors"]))
 
-    brief: dict = {
-        "audience": str(storyline.get("audience") or "决策班子"),
-        "design_profile": profile_identity(),
-    }
-    if storyline.get("decision_goal"):
-        brief["decision_goal"] = str(storyline["decision_goal"])
-    if isinstance(storyline.get("scene_brief"), dict):
-        brief["scene_brief"] = copy.deepcopy(storyline["scene_brief"])
-    tp = theme_pack or storyline.get("theme_pack")
-    if tp:
-        brief["theme_pack"] = str(tp)
-    else:
-        brief["palette_id"] = str(storyline.get("palette_id") or "classic")
+    brief = bound_brief
+    if brief is None:
+        brief = {
+            "audience": str(storyline.get("audience") or "决策班子"),
+            "design_profile": profile_identity(),
+        }
+        if storyline.get("decision_goal"):
+            brief["decision_goal"] = str(storyline["decision_goal"])
+        if isinstance(storyline.get("scene_brief"), dict):
+            brief["scene_brief"] = copy.deepcopy(storyline["scene_brief"])
+        tp = theme_pack or storyline.get("theme_pack")
+        if tp:
+            brief["theme_pack"] = str(tp)
+        else:
+            brief["palette_id"] = str(storyline.get("palette_id") or "classic")
 
     cover_pages: list[dict] = []
     main_pages: list[dict] = []
@@ -919,10 +1131,14 @@ def compile_storyline_to_author(storyline: dict, *, theme_pack: str | None = Non
             "section": "backup" if is_backup else "main",
             "job": str(raw_page.get("job") or raw_page.get("logic_relation") or raw_page.get("claim") or raw_page["title"]),
             "notes": str(raw_page["notes"]) if raw_page.get("notes") else _starter_notes(raw_page),
-            "blocks": [hdr, routed["block"], footer],
+            "blocks": [hdr, copy.deepcopy(raw_page["blocks"][0]) if "blocks" in raw_page else routed["block"], footer],
         }
         if is_backup:
             out_page["page_role"] = "backup"
+        if "blocks" in raw_page:
+            for key in ("layout_version", "source_ref", "content_ref", "relation_ref", "metadata"):
+                if key in raw_page:
+                    out_page[key] = copy.deepcopy(raw_page[key])
         return out_page
 
     for raw_page, routed in zip(storyline["pages"], plan["_compiled_plans"]):
@@ -1017,8 +1233,61 @@ def compile_storyline_to_author(storyline: dict, *, theme_pack: str | None = Non
         author["fact_registry"] = copy.deepcopy(storyline["fact_registry"])
     if storyline.get("fact_disposition") is not None:
         author["fact_disposition"] = copy.deepcopy(storyline["fact_disposition"])
+    if bound_brief is not None:
+        for key in ("project_id", "revision", "sources", "facts", "assets", "relations", "output_contract"):
+            if key in storyline:
+                author[key] = copy.deepcopy(storyline[key])
 
-    report = {k: v for k, v in plan.items() if k != "_compiled_plans"}
+    return author, {k: v for k, v in plan.items() if k != "_compiled_plans"}
+
+
+def compile_storyline_to_author(storyline: dict, *, theme_pack=None, template_root=DEFAULT_TEMPLATE,
+                                tokens=None, asset_root=None, source_root=None, output_root=None,
+                                prior=None) -> tuple[dict, dict]:
+    """Compile one deck. Only a declared pair opts into whole-document measurement."""
+    if has_storyline_layout(storyline):
+        from presentation_auto_layout import (
+            _ERRORS,
+            _SCHEMA,
+            AutoLayoutError,
+            _failure,
+            solve_auto_layout,
+        )
+        from presentation_sources import rebase_source_bindings
+
+        try:
+            brief = _bound_brief(storyline, theme_pack, tokens)
+            author, report = _storyline_intent(storyline, theme_pack, brief)
+            report["unverified_source_ref_pages"] = _review_supplied_refs(author)
+            if source_root is not None and output_root is not None:
+                rebase_source_bindings(author, Path(source_root), Path(output_root))
+            if prior is not None:
+                if not isinstance(prior, dict) or not isinstance(prior.get("auto_layout", {}), dict):
+                    raise ValueError("--prior-report must contain a JSON object")
+                prior = prior.get("auto_layout", prior)
+            author, report["auto_layout"] = solve_auto_layout(
+                author, template_root=template_root, tokens=tokens, asset_root=asset_root,
+                source_root=source_root, prior=prior,
+            )
+        except AutoLayoutError:
+            raise
+        except _ERRORS as exc:
+            failure = {"schema": _SCHEMA, "valid": False, "pages": [], "measured": 0,
+                       "semantic_quality": "not_assessed"}
+            _failure(failure, str(exc), "input")
+            raise AutoLayoutError(str(exc), failure) from exc
+        declared = {p["page_id"] for p in report["auto_layout"]["pages"]}
+        report["supplied_pages"] = [p["id"] for p in author["pages"] if p["id"] in declared]
+        report["example_pages"] = [p["page_id"] for p in report["pages"]
+                                   if p["role"] not in {"cover", "ending"} and p["page_id"] not in declared]
+        for page in report["pages"]:
+            if page["page_id"] in declared:
+                page["visual_label"] = "主辅证据组合（草稿实测通过）"
+    else:
+        if prior is not None:
+            raise ValueError("--prior-report requires --auto-layout or a storyline with a declared pair")
+        author, report = _storyline_intent(storyline, theme_pack)
+
     try:
         _here = Path(__file__).resolve()
         for _cand in (_here.parent, _here.parents[2] / "shared" / "scripts"):
@@ -1026,12 +1295,18 @@ def compile_storyline_to_author(storyline: dict, *, theme_pack: str | None = Non
                 sys.path.insert(0, str(_cand))
         import fact_disposition as _fd
         report["fact_disposition_audit"] = _fd.audit_deck_fact_disposition(author)
-    except Exception:
-        pass
+    except (ImportError, OSError, TypeError, ValueError, KeyError, AttributeError, IndexError) as exc:
+        if "auto_layout" in report:
+            report["fact_disposition_warning"] = f"Fact disposition was not assessed: {exc}"
     report["next_steps"] = [
         "1. 用真实业务事实、数字、日期、权责与口径替换每个主图示骨架中的示例字段（保留 slide_header + 主图示 + source_footer 结构）",
         "2. 运行 `report_engine.py measure --input author.json` 校验 0 溢出、≥9pt、0 纯文本墙、0 强调蓝正文滥用与 0 悬空页脚",
         "3. 运行 `report_engine.py build --for-audience --render-pngs --input author.json --output built --pptx report.pptx` 生成成稿并逐页目检 PNG",
         "4. 派发干净上下文的独立 `report-audit` 审计并运行 `audit_checklist.py verify` 确认 gate_status=pass",
     ]
+    if "auto_layout" in report:
+        report["next_steps"][0] = (
+            "1. 仅通过草稿布局测量，仍需核实论点、出处和两份证据的关系。修改内容后从 storyline 重新求解。"
+            + ("先替换 example_pages 中的示例内容。" if report["example_pages"] else "")
+        )
     return author, report

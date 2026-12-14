@@ -614,6 +614,7 @@ class _Solver:
         self.helpers = None
         self.text_cache = {}
         self.component_cache, self.uniform_metrics, self.grid_choices = {}, {}, {}
+        self.overflow_column = None
 
     def intrinsic(self, node, path, width=None):
         from presentation_composition import measure_component_intrinsic, ring_metrics_height
@@ -885,6 +886,8 @@ class _Solver:
         result_height = _clamp(natural + top + bottom if target is None else target, node, "y")
         available_height = result_height - top - bottom
         if minimum > available_height + TOLERANCE:
+            if path == "layout" and node["type"] == "column":
+                self.overflow_column = solved
             _fail(node, path, "container cannot contain its children", axis="y", available=result_height,
                   required=minimum + top + bottom, code="layout_overflow")
         if node["type"] == "column":
@@ -1103,12 +1106,76 @@ def _margin_tree(node, parent_kind=None, path="layout", identifiers=None):
     return outer
 
 
-def lower_layout_page(page, facts, canvas, tokens, *, bounds=None, asset_root=None):
-    """Return a fresh scene page and measured trace, leaving the author untouched."""
+def _project_chart_heights(solved, authored_page, diagnostic, solver):
+    """Redistribute the measured deficit over automatic FT charts in a serial flow.
+
+    For preferred heights h_i, choose the largest common retention r such
+    that sum(max(floor, r*h_i)) fits. This minimizes the maximum relative
+    shrink. The existing flex solver with unit shrink weights implements
+    exactly that clamp/freeze allocation. Parallel siblings do not have
+    additive heights, so only descend through unconstrained columns.
+    """
+    from presentation_chart_context import FT_CHART_FLOOR_PX, note_floor
+    from presentation_ui_blocks import automatic_chart_blocks
+
+    automatic = automatic_chart_blocks(authored_page)
+    if not automatic:
+        return None
+    charts = []
+
+    def collect(items, owner=None):
+        for item in items:
+            node = item["node"]
+            block = node["id"] if node["id"] in automatic else owner
+            if (_dimension(node, "y") is not None or _limits(node, "y") != (0, math.inf)
+                    or node.get("basis", "auto") != "auto" or node.get("shrink") or "_margin_for" in node):
+                continue
+            if node["type"] == "column":
+                collect(item["children"], block)
+            elif (block and node["type"] == "leaf" and "aspect_ratio" in node
+                  and node["element"]["type"] == "chart"):
+                charts.append((block, item))
+
+    collect(solved)
+    if not charts:
+        return None
+    preferred = [item["height"] for _, item in charts]
+    notes = [note_floor(item["node"]["element"], _quantize(item["width"]), solver.tokens, solver.helpers)
+             for _, item in charts]
+    floors = [plan["minimum_px"] if plan else FT_CHART_FLOOR_PX for plan in notes]
+    budget = sum(preferred) - diagnostic["overflow_px"]
+    if (any(height < floor - EPSILON for height, floor in zip(preferred, floors))
+            or not math.isfinite(budget) or budget < sum(floors) - EPSILON):
+        return None
+    heights = _distribute(preferred, floors, preferred, [0] * len(charts), [1] * len(charts),
+                          max(sum(floors), budget), authored_page, "layout", "y")
+    report = {"algorithm": "ft-minimax-height-v1", "initial_diagnostic": diagnostic,
+              "overflow_px": diagnostic["overflow_px"], "floor_px": FT_CHART_FLOOR_PX, "charts": []}
+    for (block, item), height, floor, plan in zip(charts, heights, floors, notes):
+        # These nodes are owned by _margin_tree's private copy. Do not
+        # persist the assignments or feed them back into the author's tree.
+        node = item["node"]
+        del node["aspect_ratio"]
+        node["height"] = height
+        node["min_height"] = floor
+        report["charts"].append({"id": node["id"], "block_id": block,
+                                 "preferred_height_px": item["height"], "assigned_height_px": height})
+        if plan:
+            report["charts"][-1].update(note_height_px=plan["reserved_px"], minimum_height_px=floor)
+    return report
+
+
+def lower_layout_page(page, facts, canvas, tokens, *, bounds=None, asset_root=None, authored_page=None):
+    """Return a fresh scene page and measured trace, leaving the author untouched.
+
+    Computed preflight and build pass the same fact-resolved author page
+    used to lower UI blocks. A standalone layout has no automatic ratios.
+    """
     validate_layout_page(page)
     if not isinstance(canvas, (list, tuple)) or len(canvas) != 2:
         _fail(page, "canvas", "expected [width,height]")
     cw, ch = [_number(value, page, "canvas", positive=True) for value in canvas]
+    can_adapt = bounds is None and isinstance(authored_page, dict) and authored_page.get("id") == page.get("id")
     bounds = [0, 0, cw, ch] if bounds is None else bounds
     if not isinstance(bounds, (list, tuple)) or len(bounds) != 4:
         _fail(page, "bounds", "expected [x,y,width,height]")
@@ -1120,7 +1187,17 @@ def lower_layout_page(page, facts, canvas, tokens, *, bounds=None, asset_root=No
     root_height = _clamp(_dimension(root, "y") or height, root, "y")
     if root_width > width + TOLERANCE or root_height > height + TOLERANCE:
         _fail(root, "layout", "root size exceeds allocated bounds")
-    solved = _Solver(facts, tokens, asset_root=asset_root).solve(root, "layout", root_width, root_height)
+    solver = _Solver(facts, tokens, asset_root=asset_root)
+    adjustment = None
+    try:
+        solved = solver.solve(root, "layout", root_width, root_height)
+    except LayoutError as exc:
+        if not (can_adapt and solver.overflow_column and exc.diagnostic["code"] == "layout_overflow"):
+            raise
+        adjustment = _project_chart_heights(solver.overflow_column, authored_page, exc.diagnostic, solver)
+        if not adjustment:
+            raise
+        solved = solver.solve(root, "layout", root_width, root_height)
     elements, nodes = [], []
 
     def emit(result, px, py, parent=None, margin_box=None):
@@ -1244,6 +1321,8 @@ def lower_layout_page(page, facts, canvas, tokens, *, bounds=None, asset_root=No
     report = {"layout_version": VERSION, "algorithm_version": ALGORITHM, "page_id": page.get("id"),
               "bounds": list(bounds), "nodes": nodes, "precision_decimals": PRECISION,
               "tolerance_px": TOLERANCE, "measurement": "runtime DrawingML estimator; target rendering checked separately"}
+    if adjustment:
+        report["adaptive_chart_height"] = adjustment
     return scene, report
 
 

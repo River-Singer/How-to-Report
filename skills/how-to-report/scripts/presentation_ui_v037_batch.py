@@ -9,11 +9,14 @@ Batch 1 adds 4 native-editable SVG->PPTX UI blocks (expanding curated catalog 63
 from __future__ import annotations
 
 import math
-from pathlib import Path
 import sys
+from functools import lru_cache
+from itertools import pairwise, product
+from pathlib import Path
 from xml.sax.saxutils import escape as _xml_escape
 
 import presentation_route_ir as route_ir
+from presentation_palette import label_ink
 from presentation_ui_diagrams import FONT, _tint, text_width
 from presentation_ui_styles import (
     render_bezier_curve_svg,
@@ -548,8 +551,14 @@ def milestone_wave_svg(spec: dict, colors: dict, *, where: str = "milestone_wave
         phase = str(ms.get("phase") or ms.get("date") or f"阶段 {i + 1}").strip()
         title = str(ms.get("title") or "").strip()
         metric = str(ms.get("metric") or ms.get("detail") or "").strip()
-        hdr_ink = "#FFFFFF" if (is_hi and style_v == "dark_header_body") else (p["accent"] if is_hi else p["muted"])
-        py0 = cy + (18.0 if (is_hi and style_v == "dark_header_body") else 24.0)
+        # The native card draws a header on every milestone, including the
+        # unhighlighted ones. Resolve foreground against its actual fill.
+        if style_v == "dark_header_body":
+            hdr_ink = label_ink(col if is_hi else p["ink"])
+            py0 = cy + 18.0
+        else:
+            hdr_ink = p["accent"] if is_hi else p["muted"]
+            py0 = cy + 24.0
         els.append(f'<text x="{cx + 12:.1f}" y="{py0:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{hdr_ink}">{_esc(_fit(phase, card_w - 24, 13, True))}</text>')
         els.append(f'<text x="{cx + 12:.1f}" y="{py0 + 27.0:.1f}" font-family="{p["font"]}" font-size="14" font-weight="700" fill="{p["ink"]}">{_esc(_fit(title, card_w - 24, 14, True))}</text>')
         if metric:
@@ -567,340 +576,746 @@ def milestone_wave_svg(spec: dict, colors: dict, *, where: str = "milestone_wave
     return _svg_wrap(W, H, els)
 
 
+def _panel_size(spec, height, where):
+    """Use local, unsquashed SVG units for a measured diagram slot."""
+    from presentation_ui_diagrams import _width
+
+    width = _width(spec) if "canvas_width" in spec else 1120
+    limit = spec.get("_max_height", height)
+    if isinstance(limit, bool) or not isinstance(limit, (int, float)) or not 0 < limit < math.inf:
+        raise TemplateInputError(f"{where}: insufficient or invalid height")
+    return width, math.floor(min(height, limit))
+
+
+def _panel_text(value):
+    # Zero is a reading. Ellipses from a best-effort fitter lose data.
+    if isinstance(value, (dict, list, bool)) or isinstance(value, float) and not math.isfinite(value):
+        raise TemplateInputError("expected a finite reading or text label")
+    return "" if value is None else str(value).strip()
+
+
+def _panel_measure():
+    from presentation_ui_diagrams import _track_measure
+
+    measure = _track_measure()
+
+    @lru_cache(maxsize=256)
+    def width(text, size=13, bold=True):
+        return math.ceil(max(text_width(text, size, bold), measure(text, size, bold))) if text else 0
+
+    return width
+
+
+def _panel_label(els, lines, x, cy, ink, size=13, *, bold=True, anchor="middle"):
+    """Center complete labels in the measured line bands. Each line stays editable."""
+    pitch = math.ceil(size * 1.45)
+    for i, line in enumerate(lines):
+        baseline = cy + (i - (len(lines) - 1) / 2) * pitch + size * .30
+        els.append(f'<text x="{x:.1f}" y="{baseline:.1f}" text-anchor="{anchor}" font-family="{FONT}" '
+                   f'font-size="{size}" font-weight="{700 if bold else 400}" fill="{ink}">{_esc(line)}</text>')
+
+
 # ============================================================================
 # 3. ui.issue_tree (麦肯锡 MECE 横向议题树)
 # ============================================================================
 
-def issue_tree_svg(spec: dict, colors: dict, *, where: str = "issue_tree") -> tuple[str, float, float]:
+def _panel_breaker(measure):
+    """Use the same line and quantity boundaries as the other diagram families."""
+    from presentation_ui_diagrams import _FORK_QUANTITY, _fork_quantity_lines
+    from presentation_ui_topologies_ext import _diagram_breaker
+
+    split = _diagram_breaker()
+
+    @lru_cache(maxsize=512)
+    def fit(text, size, width, limit, field, bold=False):
+        lines = split(text, size, width, limit, field, bold)
+        if 1 < len(lines) <= 3:
+            lines = _fork_quantity_lines(text, lines, size, width, bold, measure)
+            # A balanced split alone cannot prove the unit stayed beside the
+            # reading. If no such break fits, require a wider column instead.
+            cuts = [len("".join("".join(lines[:i]).split())) for i in range(1, len(lines))]
+            for match in _FORK_QUANTITY.finditer(text):
+                first = len("".join(text[:match.start()].split()))
+                last = first + len("".join(match.group().split()))
+                if any(first < cut < last for cut in cuts):
+                    raise TemplateInputError(f"{field}: cannot fit the complete quantity in the column")
+        return lines
+
+    return fit
+
+
+def _panel_tracks(fields, width, fit, where):
+    """Measured width options at successive line budgets. Rows share the same column."""
+    def evaluate(w, budget):
+        return [fit(text, size, w - pad, min(budget, n), where, bold)
+                for text, size, bold, pad, n in fields]
+
+    best = {}
+    for budget in range(1, 1 + max(f[-1] for f in fields)):
+        lo, hi = 1, width
+        # Punctuation and balancing can change where a break falls. Retain
+        # only widths actually witnessed to fit, with their complete lines.
+        try:
+            lines = evaluate(hi, budget)
+        except TemplateInputError:
+            continue
+        while lo < hi:
+            mid = (lo + hi) // 2
+            try:
+                lines = evaluate(mid, budget)
+                hi = mid
+            except TemplateInputError:
+                lo = mid + 1
+        best.setdefault(hi, lines)
+    return best.items()
+
+
+def _panel_ink(color, background):
+    from presentation_palette import contrast_ratio
+
+    return color if contrast_ratio(color, background) >= 4.5 else label_ink(background)
+
+
+def _panel_pair(title, tag, width, size, bold, tag_size, fit, measure, where, *, badge):
+    """Try an inline label or a second text band. Neither may cover the other."""
+    pitch = math.ceil(1.45 * size)
+    tag_w = (measure(tag, tag_size) + (16 if badge else 0)) if tag else 0
+    if tag_w > width or len(tag.splitlines()) > 1:
+        raise TemplateInputError(f"{where}: cannot fit the full trailing label")
+    candidates = []
+    for separate in ([False, True] if tag else [False]):
+        room = width if separate or not tag else width - tag_w - 12
+        try:
+            lines = fit(title, size, room, 3, where, bold)
+        except TemplateInputError:
+            continue
+        # Keep a full line of vertical clearance below a pill, including on
+        # consecutive rows. The badge height is 24 px.
+        height = len(lines) * pitch
+        if tag:
+            height = height + 28 if separate else max(24, height)
+        candidates.append((height, len(lines), separate, lines, tag_w))
+    if not candidates:
+        raise TemplateInputError(f"{where}: cannot fit the complete title and trailing label")
+    return min(candidates)
+
+
+def _panel_pair_svg(els, pair, tag, x, y, width, ink, size, bold, tag_ink, tag_size, *, badge=None):
+    h, _, separate, lines, tag_w = pair
+    _panel_label(els, lines, x, y - (14 if separate else 0), ink, size, bold=bold, anchor="start")
+    if tag:
+        cy = y + (h - 24) / 2 if separate else y
+        if badge:
+            els.append(f'<rect x="{x + width - tag_w:.1f}" y="{cy - 12:.1f}" width="{tag_w}" height="24" '
+                       f'rx="12" fill="{badge}" stroke="{tag_ink}" stroke-width="1"/>')
+            tag_ink = _panel_ink(tag_ink, badge)
+        _panel_label(els, [tag], x + width - tag_w / 2, cy, tag_ink, tag_size)
+
+
+def _tree_labels(spec, where):
     root = spec.get("root")
     branches = spec.get("branches")
     if isinstance(root, str):
         root = {"title": root}
-    if not isinstance(root, dict) or not str(root.get("title") or "").strip():
+    if not isinstance(root, dict) or not _panel_text(root.get("title")):
         raise TemplateInputError(f"{where}: root with non-empty title is required")
     if not isinstance(branches, list) or not 2 <= len(branches) <= 4:
         raise TemplateInputError(f"{where}: branches requires 2..4 MECE primary branches")
 
-    p = _pal(colors)
-    style_v = str(spec.get("card_style") or spec.get("style_variant") or "left_accent_white").strip().lower()
-    W = float(spec.get("canvas_width", 1120))
-    H = min(440.0, max(340.0, float(spec.get("_max_height") or 410.0)))
-    els = [f'<rect x="0" y="0" width="{W:.1f}" height="{H:.1f}" fill="#FFFFFF"/>']
+    def joined(record, keys):
+        return " · ".join(x for k in keys if (x := _panel_text(record.get(k))))
 
-    hdr_h = 30.0
-    c1_x, c1_w = 14.0, 214.0
-    c2_x, c2_w = 276.0, 244.0
-    c3_x, c3_w = 572.0, W - 572.0 - 14.0
-    bus1_x = round((c1_x + c1_w + c2_x) * 0.5, 1)
-    bus2_x = round((c2_x + c2_w + c3_x) * 0.5, 1)
-
-    # Column headers
-    els.append(f'<text x="{c1_x:.1f}" y="20" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["muted"]}">{_esc(spec.get("root_col_title") or "核心议题 / 主要矛盾")}</text>')
-    els.append(f'<text x="{c2_x:.1f}" y="20" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["muted"]}">{_esc(spec.get("branch_col_title") or "MECE 一级拆解")}</text>')
-    els.append(f'<text x="{c3_x:.1f}" y="20" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["accent"]}">{_esc(spec.get("right_col_title") or "子假设 · 证据 / 破局动作")}</text>')
-
-    # Count total leaves to allocate proportional vertical bands
-    norm_branches = []
-    total_leaves = 0
-    for br in branches:
-        leaves = br.get("leaves") or []
+    groups = []
+    for i, br in enumerate(branches):
+        if not isinstance(br, dict) or not _panel_text(br.get("title")):
+            raise TemplateInputError(f"{where}.branches[{i}]: branch title is required")
+        leaves = br.get("leaves")
         if not isinstance(leaves, list) or not 1 <= len(leaves) <= 3:
-            raise TemplateInputError(f"{where}: each branch requires 1..3 leaves")
-        norm_branches.append((br, leaves))
-        total_leaves += len(leaves)
+            raise TemplateInputError(f"{where}.branches[{i}]: each branch requires 1..3 leaves")
+        names = []
+        for j, item in enumerate(leaves):
+            leaf = item if isinstance(item, dict) else {"text": item}
+            title = joined(leaf, ("title", "text"))
+            if not title:
+                raise TemplateInputError(f"{where}.branches[{i}].leaves[{j}]: text is required")
+            tag = joined(leaf, ("metric", "status", "owner"))
+            names.append((title, tag, leaf.get("tone")))
+        hi = bool(br.get("highlight") or br.get("focal"))
+        groups.append((_panel_text(br["title"]), joined(br, ("subtitle", "weight")), hi, names))
+    return (_panel_text(root["title"]), _panel_text(root.get("subtitle"))), groups
 
-    avail_h = H - hdr_h - 14.0
-    br_gap = 14.0
-    leaf_gap = 8.0
-    usable_h = avail_h - br_gap * (len(norm_branches) - 1) - leaf_gap * (total_leaves - len(norm_branches))
-    leaf_h = min(56.0, max(34.0, usable_h / max(1, total_leaves)))
-    total_used = total_leaves * leaf_h + leaf_gap * (total_leaves - len(norm_branches)) + br_gap * (len(norm_branches) - 1)
-    cur_y = hdr_h + max(4.0, (avail_h - total_used) * 0.5)
 
-    branch_centers: list[tuple[float, bool, str]] = []
-    for br, leaves in norm_branches:
-        band_h = len(leaves) * leaf_h + leaf_gap * (len(leaves) - 1)
-        br_h = min(band_h, max(54.0, min(80.0, band_h)))
-        br_y = round(cur_y + (band_h - br_h) * 0.5, 1)
-        br_cy = round(br_y + br_h * 0.5, 1)
-        is_hi = bool(br.get("highlight") or br.get("focal"))
-        col = p["accent"] if is_hi else p["dark"]
-        soft = p["accent_soft"] if is_hi else p["surface"]
-        branch_centers.append((br_cy, is_hi, col))
+def _tree_plan(root, groups, headers, width, height, dark, where):
+    measure = _panel_measure()
+    fit = _panel_breaker(measure)
+    gap = max(24, min(48, width // 20))
+    usable = width - 20 - 2 * gap
+    root_fields = [(headers[0], 13, True, 4, 2), (root[0], 14.5, True, 28, 3), (root[1], 13, False, 28, 3)]
+    branch_fields = [(headers[1], 13, True, 4, 2)]
+    for title, sub, _, _ in groups:
+        branch_fields.extend([(title, 13.5, True, 28, 1 if dark else 3), (sub, 13, False, 28, 3)])
+    first = _panel_tracks(root_fields, usable, fit, where)
+    second = _panel_tracks(branch_fields, usable, fit, where)
+    best = None
+    for (w1, left), (w2, mid) in product(first, second):
+        w3 = usable - w1 - w2
+        try:
+            right = fit(headers[2], 13, w3 - 4, 2, where, True)
+            rows = []
+            for i, (_, _, _, leaves) in enumerate(groups):
+                branch = mid[1 + i * 2:3 + i * 2]
+                branch_h = 20 * sum(map(len, branch)) + (22 if dark else 16)
+                pairs = [_panel_pair(title, tag, w3 - 24, 16.5, False, 13, fit, measure, where, badge=True)
+                         for title, tag, _ in leaves]
+                leaves_h = sum(pair[0] + 14 for pair in pairs) + 8 * (len(leaves) - 1)
+                rows.append((max(branch_h, leaves_h), branch, pairs))
+        except TemplateInputError:
+            continue
+        heads = left[0], mid[0], right
+        header = 19 * max(map(len, heads)) + 14
+        root_h = 24 + 22 * (len(left[1]) + len(left[2]))
+        required = header + max(root_h, sum(row[0] for row in rows) + 12 * (len(rows) - 1)) + 10
+        if required > height:
+            continue
+        line_count = sum(map(len, left + mid + [right])) + sum(
+            pair[1] + int(pair[2]) for _, _, pairs in rows for pair in pairs)
+        loss = (line_count, required, -w3)
+        if best is None or loss < best[0]:
+            best = loss, (w1, w2, w3), gap, heads, header, root_h, left, rows
+    if best is None:
+        raise TemplateInputError(f"{where}: cannot fit three complete tree levels within {width}x{height}px")
+    return best[1:]
 
-        # Branch card
+
+def issue_tree_svg(spec: dict, colors: dict, *, where: str = "issue_tree") -> tuple[str, float, float]:
+    root, groups = _tree_labels(spec, where)
+    p = _pal(colors)
+    style = str(spec.get("card_style") or spec.get("style_variant") or "left_accent_white").strip().lower()
+    dark = style == "dark_header_body"
+    width, height = _panel_size(spec, 440 if "_max_height" in spec else 410, where)
+    headers = [str(spec.get(field) or default) for field, default in (
+        ("root_col_title", "核心议题 / 主要矛盾"), ("branch_col_title", "MECE 一级拆解"),
+        ("right_col_title", "子假设 · 证据 / 破局动作"))]
+    (w1, w2, w3), gap, heads, top, root_h, left, rows = _tree_plan(
+        root, groups, headers, width, height, dark, where)
+    # Split any spare height proportionally between the branch bands. Keep the
+    # leaf gaps and bus indentation independent of the number of descendants.
+    x1, x2, x3 = 10, 10 + w1 + gap, 10 + w1 + w2 + 2 * gap
+    extra = height - top - 10 - 12 * (len(rows) - 1) - sum(row[0] for row in rows)
+    total = sum(len(row[2]) for row in rows)
+    els = [f'<rect x="0" y="0" width="{width}" height="{height}" fill="#FFFFFF"/>']
+    for x, lines, col in zip((x1, x2, x3), heads, (p["muted"], p["muted"], p["accent"])):
+        _panel_label(els, lines, x, top / 2, _panel_ink(col, p["white"]), anchor="start")
+
+    def wire(a, b, color, arrow=False):
+        x, y = b
+        els.append(f'<line x1="{a[0]:.1f}" y1="{a[1]:.1f}" x2="{x - (6 if arrow else 0):.1f}" '
+                   f'y2="{y:.1f}" stroke="{color}" stroke-width="1.6"/>')
+        if arrow:
+            els.append(render_tangent_arrowhead_svg((x, y), (1, 0), color=color, arrow_size=7, anchor="tip")[0])
+
+    centers = []
+    y = top
+    for (_, _, hi, leaves), (minimum, branch, pairs) in zip(groups, rows):
+        band_h = minimum + extra * len(leaves) / total
+        cy = y + band_h / 2
+        col = p["accent"] if hi else p["dark"]
+        soft = p["accent_soft"] if hi else p["surface"]
+        centers.append((cy, col))
+        title, sub = branch
+        h = min(band_h, max(78, 20 * (len(title) + len(sub)) + 22))
         els.extend(render_styled_card_svg(
-            c2_x, br_y, c2_w, br_h,
-            style_variant=style_v, accent_color=col, soft_fill=soft,
-            border_color=p["border"], dark_color=p["ink"], rx=6, is_focal=is_hi,
+            x2, cy - h / 2, w2, h, style_variant=style, accent_color=col,
+            soft_fill=soft, border_color=p["border"],
+            dark_color=p["ink"], rx=6, is_focal=hi,
         ))
-        b_title = str(br.get("title") or "").strip()
-        b_sub = str(br.get("subtitle") or br.get("weight") or "").strip()
-        hdr_ink = "#FFFFFF" if (is_hi and style_v == "dark_header_body") else (p["accent"] if is_hi else p["ink"])
-        els.append(f'<text x="{c2_x + 14:.1f}" y="{br_y + (20.0 if (is_hi and style_v == "dark_header_body") else (br_h * 0.44 if b_sub else br_h * 0.56)):.1f}" font-family="{p["font"]}" font-size="13.5" font-weight="700" fill="{hdr_ink}">{_esc(_fit(b_title, c2_w - 26, 13.5, True))}</text>')
-        if b_sub:
-            els.append(f'<text x="{c2_x + 14:.1f}" y="{br_y + br_h - 14.0:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(_fit(b_sub, c2_w - 26, 13))}</text>')
+        head = cy - h / 2 + 14 if dark else cy - 10 * len(sub)
+        bg = soft if style == "soft_tinted_flat" else p["white"]
+        ink = label_ink(col if hi else p["ink"]) if dark else _panel_ink(col, bg)
+        _panel_label(els, title, x2 + 14, head, ink, 13.5, anchor="start")
+        _panel_label(els, sub, x2 + 14, cy + (14 if dark else 10 * len(title)),
+                     _panel_ink(p["muted"], bg), bold=False, anchor="start")
 
-        # Leaves + strict orthogonal bus connector from branch -> leaves
-        leaf_cys: list[float] = []
-        ly = cur_y
-        for lf in leaves:
-            lf_obj = lf if isinstance(lf, dict) else {"text": str(lf)}
-            lcy = round(ly + leaf_h * 0.5, 1)
-            leaf_cys.append(lcy)
-            ltone = str(lf_obj.get("tone") or ("accent" if is_hi else "neutral"))
-            lcol, lsoft = _tone_colors(ltone, p)
-            els.append(f'<rect x="{c3_x:.1f}" y="{ly:.1f}" width="{c3_w:.1f}" height="{leaf_h:.1f}" rx="5" fill="{lsoft if ltone in ("risk", "warn", "success") else "#FFFFFF"}" stroke="{lcol if ltone in ("risk", "warn", "success", "accent") else p["border"]}" stroke-width="{1.4 if is_hi else 1.1}"/>')
-            ltxt = str(lf_obj.get("text") or lf_obj.get("title") or "").strip()
-            tag = str(lf_obj.get("metric") or lf_obj.get("status") or lf_obj.get("owner") or "").strip()
-            tag_w = min(142.0, max(62.0, text_width(tag, 13, True) + 20.0)) if tag else 0.0
-            els.append(f'<text x="{c3_x + 12:.1f}" y="{lcy + 4.5:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["ink"]}">{_esc(_fit(ltxt, c3_w - 24 - (tag_w + 10 if tag else 0), 13))}</text>')
-            if tag:
-                tx = c3_x + c3_w - tag_w - 10.0
-                ty = lcy - 11.5
-                els.append(f'<rect x="{tx:.1f}" y="{ty:.1f}" width="{tag_w:.1f}" height="23" rx="11.5" fill="{lsoft}" stroke="{lcol}" stroke-width="0.9"/>')
-                els.append(f'<text x="{tx + tag_w * 0.5:.1f}" y="{lcy + 4.5:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{lcol if lcol != p["border"] else p["ink"]}">{_esc(_fit(tag, tag_w - 12, 13, True))}</text>')
-            ly += leaf_h + leaf_gap
+        ys = []
+        ly = y
+        spare = (band_h - 8 * (len(leaves) - 1) - sum(pair[0] for pair in pairs)) / len(leaves)
+        for (_, tag, tone), pair in zip(leaves, pairs):
+            h = pair[0] + spare
+            mid = ly + h / 2
+            ys.append(mid)
+            stroke, fill = _tone_colors(tone or ("accent" if hi else "neutral"), p)
+            els.append(f'<rect x="{x3}" y="{ly:.1f}" width="{w3}" height="{h:.1f}" rx="5" '
+                       f'fill="#FFFFFF" stroke="{stroke}" stroke-width="{1.4 if hi else 1.1}"/>')
+            _panel_pair_svg(els, pair, tag, x3 + 12, mid, w3 - 24, p["ink"], 16.5, False,
+                            stroke, 13, badge=fill)
+            ly += h + 8
+        bus = x3 - gap / 2
+        wire((x2 + w2, cy), (bus, cy), col)
+        if len(ys) > 1:
+            wire((bus, ys[0]), (bus, ys[-1]), col)
+        for mid in ys:
+            wire((bus, mid), (x3, mid), col, True)
+        y += band_h + 12
 
-        # Branch -> leaf orthogonal bus
-        wire_col = p["accent"] if is_hi else "#94A3B8"
-        els.append(f'<line x1="{c2_x + c2_w:.1f}" y1="{br_cy:.1f}" x2="{bus2_x:.1f}" y2="{br_cy:.1f}" stroke="{wire_col}" stroke-width="1.6"/>')
-        if len(leaf_cys) > 1:
-            els.append(f'<line x1="{bus2_x:.1f}" y1="{min(leaf_cys):.1f}" x2="{bus2_x:.1f}" y2="{max(leaf_cys):.1f}" stroke="{wire_col}" stroke-width="1.6"/>')
-        for lcy in leaf_cys:
-            els.append(f'<line x1="{bus2_x:.1f}" y1="{lcy:.1f}" x2="{c3_x - 8:.1f}" y2="{lcy:.1f}" stroke="{wire_col}" stroke-width="1.6"/>')
-            poly, _ = render_tangent_arrowhead_svg((c3_x, lcy), (1.0, 0.0), color=wire_col, arrow_size=6.5, anchor="tip")
-            els.append(poly)
-
-        cur_y += band_h + br_gap
-
-    # Root card centered across branch vertical span
-    root_cy = round((branch_centers[0][0] + branch_centers[-1][0]) * 0.5, 1)
-    root_h = 112.0
-    root_y = round(root_cy - root_h * 0.5, 1)
-    els.append(f'<rect x="{c1_x:.1f}" y="{root_y:.1f}" width="{c1_w:.1f}" height="{root_h:.1f}" rx="8" fill="{p["header"]}" stroke="{p["dark"]}" stroke-width="1.5"/>')
-    r_title = str(root.get("title") or "").strip()
-    r_sub = str(root.get("subtitle") or "").strip()
-    els.append(f'<text x="{c1_x + 14:.1f}" y="{root_y + (44.0 if r_sub else 60.0):.1f}" font-family="{p["font"]}" font-size="14.5" font-weight="700" fill="#FFFFFF">{_esc(_fit(r_title, c1_w - 28, 14.5, True))}</text>')
-    if r_sub:
-        els.append(f'<text x="{c1_x + 14:.1f}" y="{root_y + 74.0:.1f}" font-family="{p["font"]}" font-size="13" fill="#CBD5E1">{_esc(_fit(r_sub, c1_w - 28, 13))}</text>')
-
-    # Root -> branch orthogonal bus
-    els.append(f'<line x1="{c1_x + c1_w:.1f}" y1="{root_cy:.1f}" x2="{bus1_x:.1f}" y2="{root_cy:.1f}" stroke="{p["dark"]}" stroke-width="1.8"/>')
-    els.append(f'<line x1="{bus1_x:.1f}" y1="{branch_centers[0][0]:.1f}" x2="{bus1_x:.1f}" y2="{branch_centers[-1][0]:.1f}" stroke="{p["dark"]}" stroke-width="1.8"/>')
-    for bcy, is_hi, bcol in branch_centers:
-        wcol = p["accent"] if is_hi else p["dark"]
-        els.append(f'<line x1="{bus1_x:.1f}" y1="{bcy:.1f}" x2="{c2_x - 8:.1f}" y2="{bcy:.1f}" stroke="{wcol}" stroke-width="1.8"/>')
-        poly, _ = render_tangent_arrowhead_svg((c2_x, bcy), (1.0, 0.0), color=wcol, arrow_size=7.0, anchor="tip")
-        els.append(poly)
-
-    return _svg_wrap(W, H, els)
+    center = (centers[0][0] + centers[-1][0]) / 2
+    root_h = min(height - top - 10, max(102, root_h))
+    center = min(height - 10 - root_h / 2, max(top + root_h / 2, center))
+    els.append(f'<rect x="{x1}" y="{center - root_h / 2:.1f}" width="{w1}" height="{root_h}" '
+               f'rx="8" fill="{p["header"]}" stroke="{p["dark"]}" stroke-width="1.5"/>')
+    _panel_label(els, left[1], x1 + 14, center - 11 * len(left[2]), "#FFFFFF", 14.5, anchor="start")
+    _panel_label(els, left[2], x1 + 14, center + 11 * len(left[1]), "#CBD5E1", bold=False, anchor="start")
+    bus = x2 - gap / 2
+    wire((x1 + w1, center), (bus, center), p["dark"])
+    wire((bus, min(center, centers[0][0])), (bus, max(center, centers[-1][0])), p["dark"])
+    for mid, col in centers:
+        wire((bus, mid), (x2, mid), col, True)
+    return _svg_wrap(width, height, els)
 
 
 # ============================================================================
 # 4. ui.bpmn_gateway_flow (带菱形网关与 A* 避障回退环的规范 BPMN 流程图)
 # ============================================================================
 
-def bpmn_gateway_flow_svg(spec: dict, colors: dict, *, where: str = "bpmn_gateway_flow") -> tuple[str, float, float]:
-    nodes = spec.get("nodes")
-    edges = spec.get("edges")
-    if not isinstance(nodes, list) or not 3 <= len(nodes) <= 8:
+_BPMN_BACK = {"return", "back", "rework", "risk", "reject"}
+_BPMN_GRID = 4
+
+
+def _bpmn_input(spec, where):
+    raw, edges = spec.get("nodes"), spec.get("edges")
+    if not isinstance(raw, list) or not 3 <= len(raw) <= 8:
         raise TemplateInputError(f"{where}: nodes requires 3..8 BPMN nodes")
     if not isinstance(edges, list) or not 2 <= len(edges) <= 14:
         raise TemplateInputError(f"{where}: edges requires 2..14 sequence flows")
+    nodes = {}
+    for i, nd in enumerate(raw):
+        if not isinstance(nd, dict):
+            raise TemplateInputError(f"{where}.nodes[{i}]: expected node object")
+        key = _panel_text(nd.get("id", f"n{i}"))
+        if not key or key in nodes:
+            raise TemplateInputError(f"{where}.nodes[{i}]: expected a unique non-empty id")
+        kind = _panel_text(nd.get("kind", "task")).lower()
+        if kind not in {"task", "start", "end", "gateway_xor", "gateway_and"}:
+            raise TemplateInputError(f"{where}.nodes[{i}]: unknown node kind {kind!r}")
+        lane = _panel_text(nd.get("lane", 0))
+        if lane not in {"0", "1"}:
+            raise TemplateInputError(f"{where}.nodes[{i}]: lane must be 0 or 1")
+        label = _panel_text(nd.get("label", key))
+        if not label:
+            raise TemplateInputError(f"{where}.nodes[{i}]: label is required")
+        nodes[key] = dict(nd, id=key, kind=kind, label=label, owner=_panel_text(nd.get("owner")), lane=int(lane))
+    if not any(n["lane"] == 0 for n in nodes.values()):
+        raise TemplateInputError(f"{where}: primary lane has no nodes")
+    links = []
+    for i, edge in enumerate(edges):
+        if not isinstance(edge, dict):
+            raise TemplateInputError(f"{where}.edges[{i}]: expected edge object")
+        u, v = _panel_text(edge.get("from")), _panel_text(edge.get("to"))
+        if u not in nodes or v not in nodes or u == v:
+            raise TemplateInputError(f"{where}.edges[{i}]: expected distinct, known endpoints")
+        label = _panel_text(edge.get("label"))
+        if len(label.splitlines()) > 1:
+            raise TemplateInputError(f"{where}.edges[{i}]: cannot fit a multiline connector label")
+        links.append((u, v, _panel_text(edge.get("style")).lower(), label))
+    return nodes, links
 
-    p = _pal(colors)
-    flow_style = str(spec.get("flow_style") or spec.get("style_variant") or "boxed_outline_white").strip().lower()
-    W = 1120.0
-    pitch = 10
-    has_lane1 = any(int(nd.get("lane", 0)) >= 1 for nd in nodes)
-    H = 400.0 if has_lane1 else 300.0
-    els = [f'<rect x="0" y="0" width="{W:.0f}" height="{H:.0f}" fill="#FFFFFF"/>']
 
-    # Subtle lane guide strip when 2 lanes exist
-    lane_labels = spec.get("lane_labels") or ["主流程干道", "例外 / 升级支路"]
-    if has_lane1:
-        els.append(f'<line x1="16" y1="220" x2="{W - 16:.0f}" y2="220" stroke="{p["border"]}" stroke-width="1.1" stroke-dasharray="6 5"/>')
-        els.append(f'<text x="18" y="24" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["muted"]}">{_esc(lane_labels[0])}</text>')
-        els.append(f'<text x="18" y="244" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["muted"]}">{_esc(lane_labels[1] if len(lane_labels) > 1 else "异常分支")}</text>')
-
-    # Place nodes on exact 10px A* grid coordinates so ALL same-lane centers share exact horizontal centerline!
-    lane0_nodes = [nd for nd in nodes if int(nd.get("lane", 0)) == 0]
-    lane1_nodes = [nd for nd in nodes if int(nd.get("lane", 0)) >= 1]
-    frames: dict[str, tuple[float, float, float, float]] = {}
-    node_meta: dict[str, dict] = {}
-
-    def _snap(v: float) -> float:
-        return float(int(round(v / pitch)) * pitch)
-
-    def _place_lane(lnodes: list[dict], cy_target: float) -> None:
-        m = len(lnodes)
-        if m == 0:
-            return
-        usable = W - 200.0
-        for idx, nd in enumerate(lnodes):
-            nid = str(nd.get("id") or f"n{idx}")
-            kind = str(nd.get("kind") or "task").strip().lower()
-            node_meta[nid] = {**nd, "id": nid, "kind": kind}
-            if kind in {"start", "end"}:
-                nw, nh = 40.0, 40.0
-            elif kind.startswith("gateway"):
-                nw, nh = 60.0, 60.0
+def _bpmn_bands(row, lower, gaps, fit, width, style, where):
+    """At most two measured wrap variants per node and 2**8 lane arrangements."""
+    pitch = _BPMN_GRID
+    options = []
+    for nd in row:
+        task = nd["kind"] == "task"
+        dark = task and style == "dark_header_step"
+        fields = [(nd["label"], 13, True, 0, 1 if dark else 2), (nd["owner"], 13, False, 0, 2)]
+        choices = []
+        for text_w, (title, owner) in _panel_tracks(fields, width, fit, where):
+            text_h = 19 * (len(title) + len(owner))
+            if task:
+                # All four ports must lie on the routing grid.
+                hw = max(32, pitch * math.ceil((text_w + 20) / (2 * pitch)))
+                hh = max(32, pitch * math.ceil((text_h + (26 if dark else 16)) / (2 * pitch)))
             else:
-                nw, nh = 140.0, 60.0
-            cx = 90.0 + (idx * (usable / max(1, m - 1)) if m > 1 else usable * 0.5)
-            x = max(40.0, min(W - nw - 60.0, _snap(cx - nw * 0.5)))
-            y = _snap(cy_target - nh * 0.5)
-            frames[nid] = (x, y, nw, nh)
+                hw = hh = 28 if nd["kind"].startswith("gateway") else 20
+            choices.append({"hw": hw, "hh": hh, "extent": max(hw, math.ceil(text_w / 2)), "title": title,
+                            "owner": owner, "task": task, "text_w": text_w, "text_h": text_h,
+                            "above": nd["id"] in lower})
+        options.append(choices)
 
-    _place_lane(lane0_nodes, 130.0 if has_lane1 else 150.0)
-    _place_lane(lane1_nodes, 310.0)
-
-    # Build A* obstacle list (all node bounding boxes on 10px grid, inflated 1 cell for clean breathing clearance)
-    gx_max = int(W // pitch) - 1
-    gy_max = int(H // pitch) - 1
-    blocked = [
-        (int(fx // pitch), int(fy // pitch), int((fx + fw) // pitch), int((fy + fh) // pitch))
-        for (fx, fy, fw, fh) in frames.values()
-    ]
-
-    def _port_xy(fr: tuple[float, float, float, float], port: str) -> tuple[float, float]:
-        fx, fy, fw, fh = fr
-        if port == "right":
-            return (fx + fw, fy + fh * 0.5)
-        if port == "left":
-            return (fx, fy + fh * 0.5)
-        if port == "top":
-            return (fx + fw * 0.5, fy)
-        return (fx + fw * 0.5, fy + fh)
-
-    # Track which nodes have edges touching their bottom/top ports so labels never collide with wires!
-    bottom_port_used: set[str] = set()
-    top_port_used: set[str] = set()
-    routed_edge_specs: list[tuple[dict, str, str, list[list[float]]]] = []
-
-    for e in edges:
-        u, v = str(e.get("from") or ""), str(e.get("to") or "")
-        if u not in frames or v not in frames or u == v:
+    best = None
+    for bands in product(*options):
+        xs = []
+        for i, b in enumerate(bands):
+            if not i:
+                x = b["extent"] + 8
+            else:
+                prev = bands[i - 1]
+                gap = gaps.get((row[i - 1]["id"], row[i]["id"]), 24)
+                x = xs[-1] + max(prev["hw"] + gap + b["hw"], prev["extent"] + b["extent"] + 8)
+            xs.append(math.ceil(x / pitch) * pitch)
+        free = width - 8 - xs[-1] - bands[-1]["extent"]
+        if free < 0:
             continue
-        fu, fv = frames[u], frames[v]
-        style = str(e.get("style") or "solid").strip().lower()
-        explicit_ret = style in {"return", "back", "rework", "risk", "reject"}
-        if fv[1] > fu[1] + 60 and not explicit_ret:
-            # Downward cross-lane branch (e.g., gateway -> lane 1 exception task)
-            fp = "bottom"
-            tp = "top" if abs((fu[0] + fu[2] * 0.5) - (fv[0] + fv[2] * 0.5)) <= 120 else ("left" if fv[0] >= fu[0] else "right")
-        elif fv[1] + 60 < fu[1] and not explicit_ret:
-            # Upward merge back to main lane
-            fp, tp = "right", "bottom"
-        elif explicit_ret or fv[0] < fu[0]:
-            fp, tp = "top", "top"
+        depths = [max(b["hh"] + (b["text_h"] + 8 if not b["task"] and b["above"] == above else 0)
+                      for b in bands) for above in (True, False)]
+        loss = (sum(depths), sum(b["text_h"] for b in bands), -free)
+        if best is None or loss < best[0]:
+            best = loss, bands, xs, free, depths
+    if best is None:
+        raise TemplateInputError(f"{where}: cannot fit BPMN labels, cards and ports within {width}px")
+    _, bands, xs, free, depths = best
+    # Spread surplus over the gaps with half a gap at either end.
+    for i, b in enumerate(bands):
+        b["cx"] = xs[i] + pitch * math.floor(free * (i + .5) / (len(xs) * pitch))
+    return bands, depths
+
+
+def _bpmn_layout(nodes, links, headers, width, height, style, measure, where):
+    """Solve independent horizontal lanes, reserving caption space and labelled edges."""
+    pitch = _BPMN_GRID
+    fit = _panel_breaker(measure)
+    gaps = {(u, v): measure(lbl) + 16 + 28 for u, v, _, lbl in links if lbl}
+    lower = {u for u, v, _, _ in links if nodes[u]["lane"] < nodes[v]["lane"]}
+    lower.update(v for u, v, _, _ in links if nodes[u]["lane"] > nodes[v]["lane"])
+    layouts = []
+    for lane, header in enumerate(headers):
+        row = [n for n in nodes.values() if n["lane"] == lane]
+        if measure(header) + 24 > width or len(header.splitlines()) > 1:
+            raise TemplateInputError(f"{where}: cannot fit lane {lane} heading")
+        bands, (top, bottom) = _bpmn_bands(row, lower, gaps, fit, width, style, f"{where}.lane[{lane}]")
+        top += (30 if header else 0) + 8
+        if any(nodes[u]["lane"] == lane and (style_name in _BPMN_BACK or
+               (nodes[v]["lane"] == lane and list(nodes).index(u) > list(nodes).index(v)))
+               for u, v, style_name, _ in links):
+            top += 40
+        layouts.append((row, bands, top, bottom + 8))
+
+    spare = height - sum(top + bottom + pitch for _, _, top, bottom in layouts)
+    if spare < 0:
+        raise TemplateInputError(f"{where}: cannot fit BPMN lanes, labels and return lines into {height}px")
+    frames, captions, dividers = {}, {}, []
+    y = 0
+    for row, bands, top, bottom in layouts:
+        dividers.append(y)
+        cy = math.ceil((y + top + spare / (2 * len(layouts))) / pitch) * pitch
+        for nd, b in zip(row, bands):
+            key, cx, hw, hh = nd["id"], b["cx"], b["hw"], b["hh"]
+            frames[key] = (cx - hw, cy - hh, hw * 2, hh * 2)
+            if not b["task"]:
+                offset = hh + 8 + b["text_h"] / 2
+                center = cy + (-offset if b["above"] else offset)
+            else:
+                center = cy
+            captions[key] = (center, b)
+        y += top + bottom + pitch + spare / len(layouts)
+    return frames, captions, dividers
+
+
+def _bpmn_paths(nodes, links, frames, captions, obstacles, width, height, where):
+    """Reserve ports and obstacles including label boxes. Never silently skip a failed edge."""
+    pitch = _BPMN_GRID
+    for key, (cy, b) in captions.items():
+        if not b["task"]:
+            x, _, w, _ = frames[key]
+            obstacles.append((x + (w - b["text_w"]) / 2, cy - b["text_h"] / 2, b["text_w"], b["text_h"]))
+
+    def port(key, side):
+        x, y, w, h = frames[key]
+        nx, ny = route_ir.PORT_OUTWARD_NORMAL[side]
+        return int((x + (1 + nx) * w / 2) / pitch), int((y + (1 + ny) * h / 2) / pitch)
+
+    def forbidden(box, pad):
+        x, y, w, h = box
+        return (math.floor((x - pad) / pitch), math.floor((y - pad) / pitch),
+                math.ceil((x + w + pad) / pitch), math.ceil((y + h + pad) / pitch))
+
+    blocked = [forbidden(box, 4) for box in obstacles]
+    used, paths, wires = set(), [], []
+    for i, (u, v, style, label) in enumerate(links):
+        dx = port(v, "top")[0] - port(u, "top")[0]
+        dy = nodes[v]["lane"] - nodes[u]["lane"]
+        if dy > 0:
+            options = [("bottom", "top"), ("bottom", "left" if dx >= 0 else "right")]
+        elif dy < 0:
+            options = [("right" if dx >= 0 else "left", "bottom"), ("top", "bottom")]
+        elif style in _BPMN_BACK or dx < 0:
+            options = [("top", "top"), ("bottom", "bottom")]
         else:
-            fp, tp = "right", "left"
+            options = [("right", "left"), ("bottom", "bottom"), ("top", "top")]
 
-        if fp == "bottom":
-            bottom_port_used.add(u)
-        if tp == "bottom":
-            bottom_port_used.add(v)
-        if fp == "top":
-            top_port_used.add(u)
-        if tp == "top":
-            top_port_used.add(v)
-
-        sx, sy = _port_xy(fu, fp)
-        ex, ey = _port_xy(fv, tp)
-        stub_c = 4 if (fp == "top" and tp == "top") else 2
-        res = route_ir.route_grid_orthogonal(
-            grid_max=(gx_max, gy_max),
-            start=(int(round(sx / pitch)), int(round(sy / pitch))),
-            end=(int(round(ex / pitch)), int(round(ey / pitch))),
-            blocked_rects_inclusive=blocked,
-            from_port=fp, to_port=tp, port_stub_cells=stub_c,
-        )
-        if res["status"] == "ROUTED":
-            wps = [[pt[0] * pitch, pt[1] * pitch] for pt in res["waypoints"]]
-        else:
-            wps = route_ir.route_port_normal_orthogonal((sx, sy), fp, (ex, ey), tp, from_frame=fu, to_frame=fv, stub=28.0)
-        routed_edge_specs.append((e, fp, tp, wps))
-
-    # 1. Draw routed edges FIRST so nodes sit crisply above line stubs
-    for e, fp, tp, wps in routed_edge_specs:
-        style = str(e.get("style") or "solid").strip().lower()
-        ecol = p["risk"] if style in {"return", "risk", "reject", "rework"} else (p["accent"] if style == "focus" else "#475569")
-        dashed = style in {"return", "risk", "rework", "reject", "dashed"}
-        dash_attr = ' stroke-dasharray="6 4"' if dashed else ""
-        draw_wps = [list(pt) for pt in wps]
-        tan = (draw_wps[-1][0] - draw_wps[-2][0], draw_wps[-1][1] - draw_wps[-2][1])
-        tnorm = math.hypot(*tan)
-        if tnorm > 10.0:
-            ux, uy = tan[0] / tnorm, tan[1] / tnorm
-            draw_wps[-1] = [draw_wps[-1][0] - ux * 7.5, draw_wps[-1][1] - uy * 7.5]
-        pts_str = " ".join(f"{pt[0]:.1f},{pt[1]:.1f}" for pt in draw_wps)
-        els.append(f'<polyline points="{pts_str}" fill="none" stroke="{ecol}" stroke-width="2.0" stroke-linejoin="round"{dash_attr}/>')
-        if tnorm > 1e-6:
-            poly, _ = render_tangent_arrowhead_svg((wps[-1][0], wps[-1][1]), tan, color=ecol, arrow_size=7.0, anchor="tip")
-            els.append(poly)
-
-        elbl = str(e.get("label") or "").strip()
-        if elbl and len(wps) >= 2:
-            # Place label centered on longest segment (pushed cleanly away from node borders)
-            best_seg = max(range(len(wps) - 1), key=lambda k: math.hypot(wps[k + 1][0] - wps[k][0], wps[k + 1][1] - wps[k][1]))
-            lx = (wps[best_seg][0] + wps[best_seg + 1][0]) * 0.5
-            ly = (wps[best_seg][1] + wps[best_seg + 1][1]) * 0.5
-            if fp == "bottom" and abs(wps[best_seg][0] - wps[best_seg + 1][0]) < 1e-3:
-                ly = max(ly, min(wps[best_seg][1], wps[best_seg + 1][1]) + 54.0)
-            lw = min(136.0, max(54.0, text_width(elbl, 13, True) + 18.0))
-            els.append(f'<rect x="{lx - lw * 0.5:.1f}" y="{ly - 11.5:.1f}" width="{lw:.1f}" height="23" rx="11.5" fill="#FFFFFF" stroke="{ecol}" stroke-width="1.0"/>')
-            els.append(f'<text x="{lx:.1f}" y="{ly + 4.5:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{ecol}">{_esc(_fit(elbl, lw - 10, 13, True))}</text>')
-
-    # 2. Draw BPMN nodes cleanly on top (labels automatically dodge active top/bottom wire ports!)
-    for nid, (fx, fy, fw, fh) in frames.items():
-        nd = node_meta[nid]
-        kind = nd["kind"]
-        lbl = str(nd.get("label") or nid).strip()
-        is_hi = bool(nd.get("highlight") or nd.get("focal"))
-        col = p["accent"] if is_hi else p["dark"]
-        soft = p["accent_soft"] if is_hi else p["surface"]
-        cx, cy = fx + fw * 0.5, fy + fh * 0.5
-        lbl_above = (nid in bottom_port_used) and (nid not in top_port_used)
-
-        if kind == "start":
-            els.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="18" fill="{p["success_soft"]}" stroke="{p["success"]}" stroke-width="2.2"/>')
-            ly_txt = fy - 10.0 if lbl_above else fy + fh + 20.0
-            els.append(f'<text x="{cx:.1f}" y="{ly_txt:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["ink"]}">{_esc(_fit(lbl, 96, 13, True))}</text>')
-        elif kind == "end":
-            els.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="18" fill="{p["surface"]}" stroke="{p["dark"]}" stroke-width="3.2"/>')
-            els.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="13" fill="none" stroke="{p["dark"]}" stroke-width="1.2"/>')
-            ly_txt = fy - 10.0 if lbl_above else fy + fh + 20.0
-            els.append(f'<text x="{cx:.1f}" y="{ly_txt:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["ink"]}">{_esc(_fit(lbl, 96, 13, True))}</text>')
-        elif kind.startswith("gateway"):
-            dpts = f"{cx:.1f},{fy:.1f} {fx + fw:.1f},{cy:.1f} {cx:.1f},{fy + fh:.1f} {fx:.1f},{cy:.1f}"
-            gcol = p["warn"] if "xor" in kind else p["accent"]
-            gsoft = p["warn_soft"] if "xor" in kind else p["accent_soft"]
-            sym = "×" if "xor" in kind else "+"
-            els.append(f'<polygon points="{dpts}" fill="{gsoft}" stroke="{gcol}" stroke-width="2.0"/>')
-            els.append(f'<text x="{cx:.1f}" y="{cy + 7:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="20" font-weight="700" fill="{gcol}">{sym}</text>')
-            ly_txt = fy - 10.0 if lbl_above else fy + fh + 20.0
-            els.append(f'<text x="{cx:.1f}" y="{ly_txt:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["ink"]}">{_esc(_fit(lbl, 124, 13, True))}</text>')
-        else:
-            node_els, t_ink = render_styled_flow_node_svg(
-                fx, fy, fw, fh,
-                flow_style=flow_style, accent_color=col, soft_fill=soft,
-                border_color=p["border"], dark_color=p["ink"], rx=8, is_focal=is_hi,
+        for fp, tp in options:
+            if (u, fp) in used or (v, tp) in used:
+                continue
+            # Keep a return loop high enough for its caption. Check port stubs,
+            # which the grid search connects outside its obstacle test.
+            stub = 9 if fp == tp and label else 3
+            route = route_ir.route_grid_orthogonal(
+                grid_max=(width // pitch - 1, height // pitch - 1),
+                start=port(u, fp), end=port(v, tp), blocked_rects_inclusive=blocked,
+                from_port=fp, to_port=tp, port_stub_cells=stub,
             )
-            els.extend(node_els)
-            owner = str(nd.get("owner") or "").strip()
-            ty = fy + (20.0 if (is_hi and flow_style == "dark_header_step") else (26.0 if owner else 35.0))
-            els.append(f'<text x="{cx:.1f}" y="{ty:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{t_ink}">{_esc(_fit(lbl, fw - 14, 13, True))}</text>')
-            if owner:
-                els.append(f'<text x="{cx:.1f}" y="{fy + fh - 11.0:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(_fit(owner, fw - 14, 13))}</text>')
+            if route["status"] == "SEARCH_INCOMPLETE":
+                raise TemplateInputError(f"{where}.edges[{i}]: route search incomplete")
+            if route["status"] != "ROUTED":
+                continue
+            points = [(x * pitch, y * pitch) for x, y in route["waypoints"]]
+            valid = route_ir.validate_route_ir(dict(route, schema_version=route_ir.ROUTE_IR_SCHEMA,
+                                                     id=str(i), from_id=u, to_id=v, from_port=fp, to_port=tp))
+            if not valid["valid"] or math.dist(*points[-2:]) < 10:
+                continue
+            if any(route_ir.orthogonal_segment_intersects_box(a, b, box) for a, b in pairwise(points)
+                   for box in obstacles):
+                continue
+            if any(route_ir.orthogonal_segment_intersects_box(a, b, wire, clearance=4)
+                   for a, b in pairwise(points) for wire in wires):
+                continue
+            used.update(((u, fp), (v, tp)))
+            paths.append(points)
+            # A* cannot reuse a previous wire as a shortcut.
+            for a, b in pairwise(points):
+                wires.append((min(a[0], b[0]), min(a[1], b[1]), abs(a[0] - b[0]), abs(a[1] - b[1])))
+                blocked.append(forbidden(wires[-1], 0))
+            break
+        else:
+            raise TemplateInputError(f"{where}.edges[{i}]: cannot fit an unobstructed route for {u} to {v}")
+    return paths
 
-    return _svg_wrap(W, H, els)
+
+def _bpmn_badge(path, paths, occupied, width, height, badge_w, where):
+    """Find a free interval on this wire. Keep the actual arrowhead and every other wire visible."""
+    segments = list(pairwise(path))
+    for a, b in sorted(segments, key=lambda pair: -math.dist(*pair)):
+        length = math.dist(a, b)
+        along = badge_w if a[1] == b[1] else 24
+        room = length - along - 24
+        if room < 0:
+            continue
+        for i in range(1 + 2 * int(room / 8)):
+            shift = ((i + 1) // 2) * (-4 if i % 2 else 4)
+            x = (a[0] + b[0] - badge_w) / 2 + shift * (b[0] - a[0]) / length
+            y = (a[1] + b[1] - 24) / 2 + shift * (b[1] - a[1]) / length
+            if min(x, y, width - x - badge_w, height - y - 24) < 4:
+                continue
+            if any(x < u + w + 8 and u < x + badge_w + 8 and y < v + h + 8 and v < y + 32
+                   for u, v, w, h in occupied):
+                continue
+            box = (x, y, badge_w, 24)
+            if any(route_ir.orthogonal_segment_intersects_box(c, d, box, clearance=5)
+                   for p in paths for c, d in pairwise(p) if p is not path or (c, d) != (a, b)):
+                continue
+            occupied.append(box)
+            return x, y
+    raise TemplateInputError(f"{where}: cannot fit edge label without obscuring the route")
+
+
+def bpmn_gateway_flow_svg(spec: dict, colors: dict, *, where: str = "bpmn_gateway_flow") -> tuple[str, float, float]:
+    nodes, links = _bpmn_input(spec, where)
+    two = any(n["lane"] for n in nodes.values())
+    labels = spec.get("lane_labels", ["主流程干道", "例外 / 升级支路"] if two else [""])
+    if not isinstance(labels, list) or len(labels) != (2 if two else 1):
+        raise TemplateInputError(f"{where}: lane_labels must match the occupied lanes")
+    headers = [_panel_text(s) for s in labels]
+    p = _pal(colors)
+    style = str(spec.get("flow_style") or spec.get("style_variant") or "boxed_outline_white").strip().lower()
+    width, height = _panel_size(spec, 400 if two else 300, where)
+    measure = _panel_measure()
+    frames, captions, dividers = _bpmn_layout(nodes, links, headers, width, height, style, measure, where)
+    els = [f'<rect x="0" y="0" width="{width}" height="{height}" fill="#FFFFFF"/>']
+    obstacles = list(frames.values())
+    for y, header in zip(dividers, headers):
+        if y:
+            els.append(f'<line x1="12" y1="{y:.1f}" x2="{width - 12}" y2="{y:.1f}" '
+                       f'stroke="{p["border"]}" stroke-width="1.1" stroke-dasharray="6 5"/>')
+        if header:
+            _panel_label(els, [header], 12, y + 17, p["muted"], anchor="start")
+            obstacles.append((12, y + 7, measure(header), 20))
+    paths = _bpmn_paths(nodes, links, frames, captions, obstacles, width, height, where)
+    for i, (edge, path) in enumerate(zip(links, paths)):
+        _, _, tone, label = edge
+        col = p["risk"] if tone in _BPMN_BACK else (p["accent"] if tone == "focus" else "#475569")
+        dash = ' stroke-dasharray="6 4"' if tone in _BPMN_BACK or tone == "dashed" else ""
+        tip = path[-1]
+        dx, dy = tip[0] - path[-2][0], tip[1] - path[-2][1]
+        scale = 6 / math.hypot(dx, dy)
+        shaft = path[:-1] + [(tip[0] - dx * scale, tip[1] - dy * scale)]
+        points = " ".join(f"{x:.1f},{y:.1f}" for x, y in shaft)
+        els.append(f'<polyline points="{points}" fill="none" stroke="{col}" stroke-width="2" stroke-linejoin="round"{dash}/>')
+        els.append(render_tangent_arrowhead_svg(tip, (dx, dy), color=col, arrow_size=7, anchor="tip")[0])
+        if label:
+            bw = measure(label) + 16
+            x, y = _bpmn_badge(path, paths, obstacles, width, height, bw, f"{where}.edges[{i}]")
+            els.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{bw}" height="24" rx="12" '
+                       f'fill="#FFFFFF" stroke="{col}" stroke-width="1"/>')
+            _panel_label(els, [label], x + bw / 2, y + 12, _panel_ink(col, p["white"]))
+    for key, (x, y, w, h) in frames.items():
+        node = nodes[key]
+        kind = node["kind"]
+        cx, cy = x + w / 2, y + h / 2
+        text_cy, b = captions[key]
+        ink = p["ink"]
+        if kind in {"start", "end"}:
+            start = kind == "start"
+            els.append(f'<circle cx="{cx}" cy="{cy}" r="{w / 2}" fill="{p["success_soft"] if start else p["surface"]}" '
+                       f'stroke="{p["success"] if start else p["dark"]}" stroke-width="{2.2 if start else 3.2}"/>')
+            if not start:
+                els.append(f'<circle cx="{cx}" cy="{cy}" r="{w / 2 - 5}" fill="none" stroke="{p["dark"]}" stroke-width="1.2"/>')
+        elif kind.startswith("gateway"):
+            col, soft = _tone_colors("warn" if kind == "gateway_xor" else "accent", p)
+            points = f"{cx},{y} {x + w},{cy} {cx},{y + h} {x},{cy}"
+            els.append(f'<polygon points="{points}" fill="{soft}" stroke="{col}" stroke-width="2"/>')
+            _panel_label(els, ["×" if kind == "gateway_xor" else "+"], cx, cy, _panel_ink(col, soft), 20)
+        else:
+            hi = bool(node.get("highlight") or node.get("focal"))
+            shapes, ink = render_styled_flow_node_svg(
+                x, y, w, h, flow_style=style, accent_color=p["accent"] if hi else p["dark"],
+                soft_fill=p["accent_soft"] if hi else p["surface"], border_color=p["border"],
+                dark_color=p["ink"], rx=8, is_focal=hi,
+            )
+            els.extend(shapes)
+            if style == "dark_header_step":
+                ink = label_ink(p["accent"] if hi else p["ink"])
+            else:
+                bg = (p["accent_soft"] if hi else p["surface"]) if style == "soft_flat" else p["white"]
+                ink = _panel_ink(ink, bg)
+        head_cy = text_cy - 9.5 * len(b["owner"])
+        if b["task"] and style == "dark_header_step":
+            head_cy = y + min(38, max(26, .28 * h)) / 2
+        _panel_label(els, b["title"], cx, head_cy, ink)
+        _panel_label(els, b["owner"], cx, text_cy + 9.5 * len(b["title"]), p["muted"], bold=False)
+    return _svg_wrap(width, height, els)
 
 
 # ============================================================================
 # 5. ui.causal_loop (带正负极性 +/- 与 R+/B- 核心的系统因果回路图)
 # ============================================================================
+
+
+def _loop_feedback(spec, count, where):
+    """One directed edge per node, including the final edge back to the first."""
+    declared = str(spec.get("loop_type", "")).strip().upper().replace("−", "-")
+    if "loop_type" in spec and declared not in {"R+", "B-"}:
+        raise TemplateInputError(f"{where}: loop_type must be R+ or B-")
+    if "links" not in spec:
+        # Keep the legacy all-positive shorthand. A net type alone does not
+        # identify which edges are negative, so leave those arcs unsigned.
+        return (declared, [None] * count) if declared else ("R+", ["+"] * count)
+    links = spec["links"]
+    if not isinstance(links, list) or len(links) != count:
+        raise TemplateInputError(f"{where}: links requires exactly {count} ordered edges")
+    aliases = {"+": "+", "pos": "+", "r+": "+", "-": "-", "neg": "-", "b-": "-",
+               "delay": "//", "//": "//"}
+    signs = []
+    for i, edge in enumerate(links):
+        pol = edge.get("polarity") if isinstance(edge, dict) else None
+        sign = aliases.get(pol.strip().lower().replace("−", "-")) if isinstance(pol, str) else None
+        if sign is None:
+            raise TemplateInputError(f"{where}: links[{i}].polarity must be +, -, or delay")
+        signs.append(sign)
+    if "//" in signs:
+        if not declared:
+            raise TemplateInputError(f"{where}: delay has no sign; specify loop_type explicitly")
+        return declared, signs
+    net = "B-" if signs.count("-") % 2 else "R+"
+    if declared and declared != net:
+        raise TemplateInputError(f"{where}: loop_type {declared} contradicts signed links ({net})")
+    return net, signs
+
+
+# Clockwise perimeter sites. Try a second orientation when the middle row
+# needs more width for the core, or another column would truncate a card.
+_LOOP_RINGS = {
+    3: (((0, -1), (1, 1), (-1, 1)),),
+    4: (((0, -1), (1, 0), (0, 1), (-1, 0)),
+        ((-1, -1), (1, -1), (1, 1), (-1, 1))),
+    5: (((0, -1), (1, 0), (1, 1), (-1, 1), (-1, 0)),
+        ((-1, -1), (1, -1), (1, 1), (0, 1), (-1, 1))),
+    6: (((-1, -1), (1, -1), (1, 0), (1, 1), (-1, 1), (-1, 0)),
+        ((-1, -1), (0, -1), (1, -1), (1, 1), (0, 1), (-1, 1))),
+}
+
+
+def _loop_arc(a, b, cx, cy, nw, nh):
+    """Join facing ports. A corner turn arcs outside the central emblem."""
+    x, y = a
+    u, v = b
+    dx, dy = math.copysign(1, u - x), math.copysign(1, v - y)
+    if y == v:
+        x, u = x + dx * (nw / 2 + 3), u - dx * (nw / 2 + 3)
+        bow = math.copysign(min(15, abs(u - x) / 6), y - cy)
+        return [(x, y), (x + (u - x) / 3, y + bow), (u + (x - u) / 3, v + bow), (u, v)]
+    if x == u:
+        y, v = y + dy * (nh / 2 + 3), v - dy * (nh / 2 + 3)
+        bow = math.copysign(min(15, abs(v - y) / 6), x - cx)
+        return [(x, y), (x + bow, y + (v - y) / 3), (u + bow, v + (y - v) / 3), (u, v)]
+    if x == cx:
+        start, corner, end = (x + dx * (nw / 2 + 3), y), (u, y), (u, v - dy * (nh / 2 + 3))
+    else:
+        start, corner, end = (x, y + dy * (nh / 2 + 3)), (x, v), (u - dx * (nw / 2 + 3), v)
+    return [start, corner, corner, end]
+
+
+def _loop_layout(nodes, width, height, radius, dark, measure, where):
+    """Bound the cards by row capacity, then size rows from the wrapped labels."""
+    from presentation_ui_topologies_ext import _diagram_breaker
+    wrap_field = _diagram_breaker()
+    pad, gap, core = 6, 62, radius + 8  # 26 px badge + 2 x (arrow length + clearance)
+    w, h = width - 2 * pad, height - 2 * pad
+    n = len(nodes)
+    labels = [(str(nd.get("label") or nd.get("title") or "").strip(), str(nd.get("detail") or "").strip())
+              for nd in nodes]
+    natural = 206 if n <= 4 else 184
+    for label, detail in labels:
+        natural = max(natural, 22 + math.ceil(max(measure(label, 14, True), measure(detail, 13),
+                                                  text_width(label, 14, True), text_width(detail, 13))))
+    capacity = "node cards, polarity badges and core"
+    candidates = []
+    for ring in _LOOP_RINGS[n]:
+        middle = (1, 0) in ring
+        columns = 3 if (0, 1) in ring and (1, 1) in ring else 2
+        nw = min(natural, math.floor((w - (columns - 1) * gap) / columns))
+        if middle:
+            nw = min(nw, math.floor(w / 2 - core))
+        if nw < 68:
+            continue
+        lines = []
+        nh = 68 if n <= 4 else 62
+        for i, (label, detail) in enumerate(labels):
+            try:
+                limit = max(1, int(h / 20))
+                title = wrap_field(label, 14, nw - 22, 1 if dark else limit, f"nodes[{i}].label", True)
+                body = wrap_field(detail, 13, nw - 22, limit, f"nodes[{i}].detail")
+            except TemplateInputError as exc:
+                capacity = str(exc).split(":", 1)[0] + f" at card width {nw}px"
+                break
+            lines.append((title, body))
+            nh = max(nh, 20 * (len(title) + len(body)) + 22)
+        if len(lines) < n:
+            continue
+        rows = 3 if middle and n > 4 else 2
+        if h < max(2 * (nh + core), rows * nh + (rows - 1) * gap):
+            capacity = f"{rows} rows of {nh}px nodes and a {radius}px radius core"
+            continue
+        cx, cy = width / 2, height / 2
+        rx, ry = (w - nw) / 2, (h - nh) / 2
+        centers = [(cx + i * rx, cy + j * ry) for i, j in ring]
+        arcs = [_loop_arc(a, b, cx, cy, nw, nh) for a, b in zip(centers, centers[1:] + centers[:1])]
+        # Control points are monotone on corner turns. If the midpoint
+        # clears both core axes, the entire arc clears at least one axis.
+        for a, b, c, d in arcs:
+            bx = (a[0] + 3 * b[0] + 3 * c[0] + d[0]) / 8
+            by = (a[1] + 3 * b[1] + 3 * c[1] + d[1]) / 8
+            if ((b == c and min(abs(bx - cx), abs(by - cy)) < core)
+                    or math.hypot(bx - cx, by - cy) < radius + 18
+                    or min(math.dist((bx, by), p) for p in (a, d)) < 28):
+                break
+        else:
+            # Preserve the usual orbit on ties. Narrow slots prefer fewer
+            # line breaks over forcing all labels into a tight middle row.
+            candidates.append((nw, nh, centers, arcs, lines))
+    if candidates:
+        return min(candidates, key=lambda layout: sum(len(a) + len(b) for a, b in layout[-1]))
+    raise TemplateInputError(f"{where}: cannot fit {capacity} within {width:g}x{height:g}px; "
+                             "try a larger slot or reflow the composition")
+
 
 def causal_loop_svg(spec: dict, colors: dict, *, where: str = "causal_loop") -> tuple[str, float, float]:
     nodes = spec.get("nodes")
@@ -908,52 +1323,34 @@ def causal_loop_svg(spec: dict, colors: dict, *, where: str = "causal_loop") -> 
         raise TemplateInputError(f"{where}: nodes requires 3..6 causal variables")
     p = _pal(colors)
     style_v = str(spec.get("card_style") or spec.get("style_variant") or "solid_outline_white").strip().lower()
-    W, H = float(spec.get("canvas_width", 1120)), min(430.0, max(360.0, float(spec.get("_max_height") or 405.0)))
+
+    W = float(spec.get("canvas_width", 1120))
+    H = min(430.0, float(spec.get("_max_height") or 405.0))
+    cx, cy = W / 2, H / 2
     els = [f'<rect x="0" y="0" width="{W:.0f}" height="{H:.0f}" fill="#FFFFFF"/>']
-
-    cx, cy = W * 0.5, H * 0.5
-    rx_orbit, ry_orbit = W * 0.34, H * 0.34
-    nw, nh = (206.0, 68.0) if len(nodes) <= 4 else (184.0, 62.0)
-    n = len(nodes)
-    centers: list[tuple[float, float]] = []
-    for i in range(n):
-        ang = -math.pi / 2.0 + (2.0 * math.pi * i) / n
-        centers.append((round(cx + rx_orbit * math.cos(ang), 1), round(cy + ry_orbit * math.sin(ang), 1)))
-
-    def _box_edge(c_from: tuple[float, float], c_to: tuple[float, float], bw: float, bh: float) -> tuple[float, float]:
-        dx, dy = c_to[0] - c_from[0], c_to[1] - c_from[1]
-        if abs(dx) < 1e-6 and abs(dy) < 1e-6:
-            return c_from
-        tx = (bw * 0.5 + 3.0) / abs(dx) if abs(dx) > 1e-6 else 1e9
-        ty = (bh * 0.5 + 3.0) / abs(dy) if abs(dy) > 1e-6 else 1e9
-        t = min(tx, ty)
-        return (round(c_from[0] + dx * t, 1), round(c_from[1] + dy * t, 1))
-
-    # Draw curved feedback arcs between consecutive nodes with exact de Casteljau tangent arrowheads
-    links = spec.get("links") if isinstance(spec.get("links"), list) else []
-    for i in range(n):
-        j = (i + 1) % n
-        a, b = centers[i], centers[j]
-        mid = ((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5)
-        # Bow slightly outward away from loop center for clean organic curvature
-        ox, oy = mid[0] - cx, mid[1] - cy
-        onorm = max(1e-6, math.hypot(ox, oy))
-        bow = 42.0 if n <= 4 else 28.0
-        ctrl_mid = (mid[0] + (ox / onorm) * bow, mid[1] + (oy / onorm) * bow)
-        p_start = _box_edge(a, ctrl_mid, nw, nh)
-        p_end = _box_edge(b, ctrl_mid, nw, nh)
-        c1 = (round(p_start[0] + (ctrl_mid[0] - p_start[0]) * 0.65, 1), round(p_start[1] + (ctrl_mid[1] - p_start[1]) * 0.65, 1))
-        c2 = (round(p_end[0] + (ctrl_mid[0] - p_end[0]) * 0.65, 1), round(p_end[1] + (ctrl_mid[1] - p_end[1]) * 0.65, 1))
-
-        lk = links[i] if i < len(links) and isinstance(links[i], dict) else {}
-        pol = str(lk.get("polarity") or "+").strip()
-        is_neg = pol in {"-", "−", "neg", "B-"}
-        is_delay = pol.lower() in {"delay", "//"}
+    ltype, signs = _loop_feedback(spec, len(nodes), where)
+    ltitle = str(spec.get("loop_title") or ("增强回路" if ltype.startswith("R") else "调节回路")).strip()
+    from presentation_ui_diagrams import _track_measure
+    measure = _track_measure()
+    radius = 54
+    for text, size, baseline in [(ltype, 22, 32), (ltitle, 13, 27)]:
+        if len(text.splitlines()) > 1:
+            raise TemplateInputError(f"{where}: cannot fit multiline label in loop core")
+        width = max(text_width(text, size, True), measure(text, size, True))
+        radius = max(radius, math.ceil(math.hypot(width / 2 + 6, baseline)))
+    dark = style_v == "dark_header_body"
+    cards = [nd if isinstance(nd, dict) else {"label": str(nd)} for nd in nodes]
+    nw, nh, centers, arcs, lines = _loop_layout(cards, W, H, radius, dark, measure, where)
+    for i, (p_start, c1, c2, p_end) in enumerate(arcs):
+        is_neg = signs[i] == "-"
+        is_delay = signs[i] == "//"
         acol = p["risk"] if is_neg else (p["warn"] if is_delay else p["accent"])
         els.extend(render_bezier_curve_svg(
             [p_start, c1, c2, p_end], role="attention_guide",
             stroke=acol, stroke_width=2.6, dashed=is_delay, arrow_size=9.0,
         ))
+        if signs[i] is None:
+            continue
         # Polarity badge near arc midpoint
         bx = round(0.125 * p_start[0] + 0.375 * c1[0] + 0.375 * c2[0] + 0.125 * p_end[0], 1)
         by = round(0.125 * p_start[1] + 0.375 * c1[1] + 0.375 * c2[1] + 0.125 * p_end[1], 1)
@@ -962,18 +1359,15 @@ def causal_loop_svg(spec: dict, colors: dict, *, where: str = "causal_loop") -> 
         els.append(f'<text x="{bx:.1f}" y="{by + 4.5:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="14" font-weight="700" fill="{acol}">{sym}</text>')
 
     # Center loop-polarity core emblem (R+ reinforcing / B- balancing)
-    ltype = str(spec.get("loop_type") or "R+").strip()
-    ltitle = str(spec.get("loop_title") or ("增强回路" if ltype.startswith("R") else "调节回路")).strip()
     is_bal = ltype.upper().startswith("B")
     lcol = p["risk"] if is_bal else p["accent"]
     lsoft = p["risk_soft"] if is_bal else p["accent_soft"]
-    els.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="54" fill="{lsoft}" stroke="{lcol}" stroke-width="2.2" stroke-dasharray="6 4"/>')
+    els.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{radius}" fill="{lsoft}" stroke="{lcol}" stroke-width="2.2" stroke-dasharray="6 4"/>')
     els.append(f'<text x="{cx:.1f}" y="{cy - 4:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="22" font-weight="700" fill="{lcol}">{_esc(ltype)}</text>')
-    els.append(f'<text x="{cx:.1f}" y="{cy + 20:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["ink"]}">{_esc(_fit(ltitle, 96, 13, True))}</text>')
+    els.append(f'<text x="{cx:.1f}" y="{cy + 20:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["ink"]}">{_esc(ltitle)}</text>')
 
     # Draw variable cards cleanly on top
-    for i, nd in enumerate(nodes):
-        obj = nd if isinstance(nd, dict) else {"label": str(nd)}
+    for i, obj in enumerate(cards):
         nx, ny = centers[i][0] - nw * 0.5, centers[i][1] - nh * 0.5
         is_hi = bool(obj.get("highlight") or obj.get("focal"))
         col, soft = _tone_colors(obj.get("tone") or ("risk" if is_hi else "neutral"), p)
@@ -984,13 +1378,18 @@ def causal_loop_svg(spec: dict, colors: dict, *, where: str = "causal_loop") -> 
             style_variant=style_v, accent_color=col, soft_fill=soft,
             border_color=p["border"], dark_color=p["ink"], rx=8, is_focal=is_hi,
         ))
-        lbl = str(obj.get("label") or obj.get("title") or "").strip()
-        det = str(obj.get("detail") or "").strip()
-        hdr_ink = "#FFFFFF" if (is_hi and style_v == "dark_header_body") else (col if is_hi else p["ink"])
-        ty = ny + (20.0 if (is_hi and style_v == "dark_header_body") else (28.0 if det else nh * 0.56))
-        els.append(f'<text x="{centers[i][0]:.1f}" y="{ty:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="14" font-weight="700" fill="{hdr_ink}">{_esc(_fit(lbl, nw - 20, 14, True))}</text>')
-        if det:
-            els.append(f'<text x="{centers[i][0]:.1f}" y="{ny + nh - 13.0:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(_fit(det, nw - 20, 13))}</text>')
+
+        title, body = lines[i]
+        hdr_ink = "#FFFFFF" if dark else (col if is_hi else p["ink"])
+        ty = ny + (19 if dark else nh / 2 - (len(title) + len(body) - 1) * 10 + 5)
+        for line in title:
+            els.append(f'<text x="{centers[i][0]:.1f}" y="{ty:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="14" font-weight="700" fill="{hdr_ink}">{_esc(line)}</text>')
+            ty += 20
+        if dark:
+            ty = ny + 28 + (nh - 28) / 2 - (len(body) - 1) * 10 + 4
+        for line in body:
+            els.append(f'<text x="{centers[i][0]:.1f}" y="{ty:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(line)}</text>')
+            ty += 20
 
     return _svg_wrap(W, H, els)
 
@@ -999,89 +1398,173 @@ def causal_loop_svg(spec: dict, colors: dict, *, where: str = "causal_loop") -> 
 # 6. ui.executive_dashboard (一页纸高管 RAG 信号灯驾驶舱)
 # ============================================================================
 
-def executive_dashboard_svg(spec: dict, colors: dict, *, where: str = "executive_dashboard") -> tuple[str, float, float]:
-    kpis = spec.get("kpis")
-    tracks = spec.get("tracks")
+def _dashboard_input(spec, where):
+    kpis, tracks = spec.get("kpis"), spec.get("tracks")
     if not isinstance(kpis, list) or not 2 <= len(kpis) <= 4:
         raise TemplateInputError(f"{where}: kpis requires 2..4 executive metrics")
     if not isinstance(tracks, list) or not 2 <= len(tracks) <= 6:
         raise TemplateInputError(f"{where}: tracks requires 2..6 RAG status rows")
+    metrics = []
+    for i, kp in enumerate(kpis):
+        if not isinstance(kp, dict) or not _panel_text(kp.get("label")) or not _panel_text(kp.get("value")):
+            raise TemplateInputError(f"{where}.kpis[{i}]: label and value are required")
+        metrics.append((_panel_text(kp["label"]), _panel_text(kp["value"]), _panel_text(kp.get("delta"))))
+    aliases = {"green": "正常", "ok": "正常", "amber": "关注", "yellow": "关注", "warn": "关注",
+               "red": "阻塞", "risk": "阻塞"}
+    rows = []
+    for i, tr in enumerate(tracks):
+        if not isinstance(tr, dict) or not _panel_text(tr.get("domain")):
+            raise TemplateInputError(f"{where}.tracks[{i}]: domain is required")
+        status = _panel_text(tr.get("status")).lower()
+        if status not in aliases:
+            raise TemplateInputError(f"{where}.tracks[{i}]: explicit green, amber or red status is required")
+        label = _panel_text(tr.get("status_label")) or aliases[status]
+        if label in aliases.values() and label != aliases[status]:
+            raise TemplateInputError(f"{where}.tracks[{i}]: status_label contradicts status")
+        rows.append((_panel_text(tr["domain"]), label, _panel_text(tr.get("metric")),
+                     _panel_text(tr.get("summary")), _panel_text(tr.get("owner"))))
+    request = spec.get("escalation")
+    action = None
+    if request is not None:
+        item = request if isinstance(request, dict) else {"title": request}
+        if not _panel_text(item.get("title")):
+            raise TemplateInputError(f"{where}.escalation: title is required")
+        detail = " · ".join(v for k in ("owner", "deadline") if (v := _panel_text(item.get(k))))
+        action = "升级阻塞与求助：" + _panel_text(item["title"]), detail
+    return metrics, rows, action
 
+
+def _dashboard_kpis(metrics, width, dark, fit, measure, where):
+    """Reserve column minima for unbroken readings, then try the deltas on a separate line."""
+    options = []
+    for label, val, delta in metrics:
+        fields = [(label, 13, True, 24, 1 if dark else 2), (val, 23, True, 24, 1), (delta, 13, True, 24, 1)]
+        options.append(_panel_tracks(fields, width, fit, where))
+    best = None
+    for group in product(*options):
+        spare = width - sum(w for w, _ in group)
+        if spare < 0:
+            continue
+        # Inline value / delta pairs compete for horizontal room within the card.
+        demand = [max(0, measure(val, 23) + measure(delta) + 36 - w) if delta else 0
+                  for (_, val, delta), (w, _) in zip(metrics, group)]
+        inline = sum(demand) <= spare
+        free = (spare - (sum(demand) if inline else 0)) / len(metrics)
+        labels = [lines[0] for _, lines in group]
+        widths = [w + free + (d if inline else 0) for (w, _), d in zip(group, demand)]
+        head = 28 if dark else 12 + 19 * max(map(len, labels))
+        h = head + 48 + (0 if inline else 22)
+        loss = (h, sum(map(len, labels)), max(widths) - min(widths))
+        if best is None or loss < best[0]:
+            best = loss, (labels, widths, inline, head, h)
+    if best is None:
+        raise TemplateInputError(f"{where}: cannot fit all KPI labels, readings and deltas")
+    return best[1]
+
+
+_RAG_COLUMNS = (
+    # heading, cell font size, bold, horizontal inset incl. status light, max lines
+    ("业务模块", 13.5, True, 16, 3), ("RAG 状态", 13, True, 36, 2),
+    ("核心进度/指标", 13, True, 16, 1), ("关键进展与偏差摘要", 16.5, False, 16, 3),
+    ("责任人", 13, False, 16, 2),
+)
+
+
+def _dashboard_table(rows, width, height, fit, where):
+    """Search a bounded product of measured column widths, one common row grid per table."""
+    options = []
+    for j, (title, size, bold, pad, limit) in enumerate(_RAG_COLUMNS):
+        fields = [(title, 13, True, 16, 2)] + [(r[j], size, bold, pad, limit) for r in rows]
+        options.append(_panel_tracks(fields, width, fit, where))
+    best = None
+    for group in product(*options):
+        remaining = width - sum(w for w, _ in group)
+        if remaining < 0:
+            continue
+        sizes = [12 + 19 * max(len(lines[0]) for _, lines in group)]
+        for i in range(1, len(rows) + 1):
+            sizes.append(12 + max(math.ceil(1.45 * col[1]) * len(lines[i])
+                                  for col, (_, lines) in zip(_RAG_COLUMNS, group)))
+        if sum(sizes) > height:
+            continue
+        loss = (sum(sum(map(len, lines)) for _, lines in group), sum(sizes), max(sizes))
+        if best is None or loss < best[0]:
+            total = width - remaining
+            best = loss, [(w * width / total, lines) for w, lines in group], sizes
+    if best is None:
+        raise TemplateInputError(f"{where}: cannot fit five complete RAG columns within {width}x{height}px")
+    _, cols, sizes = best
+    # Let rows approach the normal rhythm without stretching a small dashboard to fill the slot.
+    extra = min(16, (height - sum(sizes)) / len(rows))
+    return cols, [sizes[0], *(h + extra for h in sizes[1:])]
+
+
+def executive_dashboard_svg(spec: dict, colors: dict, *, where: str = "executive_dashboard") -> tuple[str, float, float]:
+    metrics, rows, action = _dashboard_input(spec, where)
     p = _pal(colors)
-    style_v = str(spec.get("card_style") or spec.get("style_variant") or "top_accent_white").strip().lower()
-    W = float(spec.get("canvas_width", 1120))
-    esc_bar = spec.get("escalation")
-    esc_h = 42.0 if esc_bar else 0.0
-    H = min(435.0, max(360.0, float(spec.get("_max_height") or 415.0)))
-    els = [f'<rect x="0" y="0" width="{W:.0f}" height="{H:.0f}" fill="#FFFFFF"/>']
-
-    # Top KPI strip
-    gap_k = 14.0
-    kw = round((W - 24.0 - gap_k * (len(kpis) - 1)) / len(kpis), 1)
-    kh = 88.0
-    kx = 12.0
-    for kp in kpis:
+    style = str(spec.get("card_style") or spec.get("style_variant") or "top_accent_white").strip().lower()
+    dark = style == "dark_header_body"
+    width, limit = _panel_size(spec, 435 if "_max_height" in spec else 415, where)
+    measure = _panel_measure()
+    fit = _panel_breaker(measure)
+    gap = 12
+    labels, widths, inline, head, kh = _dashboard_kpis(
+        metrics, width - gap * (len(metrics) + 1), dark, fit, measure, where)
+    pair = _panel_pair(*action, width - 48, 16.5, True, 13, fit, measure, where, badge=False) if action else None
+    bottom = pair[0] + 16 + gap if pair else 0
+    columns, sizes = _dashboard_table(rows, width - 24, limit - kh - bottom - gap - 16, fit, where)
+    height = math.ceil(kh + gap + sum(sizes) + bottom + 16 - 1e-8)
+    els = [f'<rect x="0" y="0" width="{width}" height="{height}" fill="#FFFFFF"/>']
+    x = 12
+    for kp, names, (_, value, delta), w in zip(spec["kpis"], labels, metrics, widths):
         hi = bool(kp.get("highlight"))
         col, soft = _tone_colors(kp.get("tone") or ("focus" if hi else "neutral"), p)
         if col == p["border"]:
             col = p["dark"]
         els.extend(render_styled_card_svg(
-            kx, 8.0, kw, kh,
-            style_variant=style_v, accent_color=col, soft_fill=soft,
+            x, 8, w, kh, style_variant=style, accent_color=col, soft_fill=soft,
             border_color=p["border"], dark_color=p["ink"], rx=7, is_focal=hi,
         ))
-        els.append(f'<text x="{kx + 14:.1f}" y="31" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["muted"]}">{_esc(_fit(kp.get("label") or "", kw - 28, 13, True))}</text>')
-        els.append(f'<text x="{kx + 14:.1f}" y="66" font-family="{p["font"]}" font-size="23" font-weight="700" fill="{col if hi else p["ink"]}">{_esc(_fit(str(kp.get("value") or ""), kw - 28, 23, True))}</text>')
-        delta = str(kp.get("delta") or "").strip()
+        bg = soft if style == "soft_tinted_flat" else p["white"]
+        ink = label_ink(col if hi else p["ink"]) if dark else _panel_ink(p["muted"], bg)
+        _panel_label(els, names, x + 12, 8 + head / 2 + (0 if dark else 2), ink, anchor="start")
+        _panel_label(els, [value], x + 12, 8 + head + 23, _panel_ink(col if hi else p["ink"], bg), 23, anchor="start")
         if delta:
-            els.append(f'<text x="{kx + kw - 14:.1f}" y="64" text-anchor="end" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{col}">{_esc(_fit(delta, kw * 0.45, 13, True))}</text>')
-        kx += kw + gap_k
+            _panel_label(els, [delta], x + w - 12, 8 + head + (23 if inline else 53), _panel_ink(col, bg), anchor="end")
+        x += w + gap
 
-    # Middle RAG status grid
-    rag_top = 110.0
-    rag_hdr = 32.0
-    rag_avail = H - rag_top - rag_hdr - esc_h - (18.0 if esc_bar else 10.0)
-    row_h = min(48.0, max(34.0, rag_avail / len(tracks)))
-    c_x = [12.0, 210.0, 326.0, 500.0, 960.0]
-    els.append(f'<rect x="12" y="{rag_top:.1f}" width="{W - 24:.1f}" height="{rag_hdr:.1f}" fill="{p["header"]}" rx="4"/>')
-    for hx, hlbl in zip(c_x, ("业务模块", "RAG 状态", "核心进度/指标", "关键进展与偏差摘要", "责任人")):
-        els.append(f'<text x="{hx + 12:.1f}" y="{rag_top + 21:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="#FFFFFF">{hlbl}</text>')
+    y = 8 + kh + gap
+    for i, h in enumerate(sizes):
+        if i:
+            status = _panel_text(spec["tracks"][i - 1]["status"]).lower()
+            col, soft = _tone_colors(status, p)
+            bg = soft if status in {"red", "risk"} else (p["white"] if i % 2 else p["surface"])
+        else:
+            col, bg = p["white"], p["header"]
+        els.append(f'<rect x="12" y="{y:.1f}" width="{width - 24}" height="{h:.1f}" fill="{bg}"/>')
+        x = 12
+        for j, ((w, lines), (_, size, bold, pad, _)) in enumerate(zip(columns, _RAG_COLUMNS)):
+            cx, cy = x + 8, y + h / 2
+            if not i:
+                size, bold, ink = 13, True, p["white"]
+            elif j == 1:
+                els.append(f'<circle cx="{x + 14:.1f}" cy="{cy:.1f}" r="6.5" fill="{col}"/>')
+                cx, ink = x + pad - 8, _panel_ink(col, bg)
+            else:
+                ink = _panel_ink(p["ink"] if j in {0, 2, 3} else p["muted"], bg)
+            _panel_label(els, lines[i], cx, cy, ink, size, bold=bold, anchor="start")
+            x += w
+        y += h
+        els.append(f'<line x1="12" y1="{y:.1f}" x2="{width - 12}" y2="{y:.1f}" stroke="{p["border"]}" stroke-width="1"/>')
 
-    ry = rag_top + rag_hdr
-    rag_map = {
-        "green": (p["success"], p["success_soft"], "正常"),
-        "ok": (p["success"], p["success_soft"], "正常"),
-        "amber": (p["warn"], p["warn_soft"], "关注"),
-        "yellow": (p["warn"], p["warn_soft"], "关注"),
-        "warn": (p["warn"], p["warn_soft"], "关注"),
-        "red": (p["risk"], p["risk_soft"], "阻塞"),
-        "risk": (p["risk"], p["risk_soft"], "阻塞"),
-    }
-    for i, tr in enumerate(tracks):
-        st = str(tr.get("status") or "green").strip().lower()
-        scol, ssoft, slbl = rag_map.get(st, (p["success"], p["success_soft"], "正常"))
-        row_bg = ssoft if st in {"red", "risk"} else ("#FFFFFF" if i % 2 == 0 else p["surface"])
-        els.append(f'<rect x="12" y="{ry:.1f}" width="{W - 24:.1f}" height="{row_h:.1f}" fill="{row_bg}"/>')
-        els.append(f'<line x1="12" y1="{ry + row_h:.1f}" x2="{W - 12:.1f}" y2="{ry + row_h:.1f}" stroke="{p["border"]}" stroke-width="1.0"/>')
-        mid_y = ry + row_h * 0.5 + 4.5
-        els.append(f'<text x="{c_x[0] + 12:.1f}" y="{mid_y:.1f}" font-family="{p["font"]}" font-size="13.5" font-weight="700" fill="{p["ink"]}">{_esc(_fit(tr.get("domain") or "", 182, 13.5, True))}</text>')
-        els.append(f'<circle cx="{c_x[1] + 22:.1f}" cy="{ry + row_h * 0.5:.1f}" r="6.5" fill="{scol}"/>')
-        els.append(f'<text x="{c_x[1] + 36:.1f}" y="{mid_y:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{scol}">{_esc(tr.get("status_label") or slbl)}</text>')
-        els.append(f'<text x="{c_x[2] + 12:.1f}" y="{mid_y:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["ink"]}">{_esc(_fit(tr.get("metric") or "", 158, 13, True))}</text>')
-        els.append(f'<text x="{c_x[3] + 12:.1f}" y="{mid_y:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["ink"] if st in ("red", "risk") else p["muted"]}">{_esc(_fit(tr.get("summary") or "", 442, 13))}</text>')
-        els.append(f'<text x="{c_x[4] + 12:.1f}" y="{mid_y:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(_fit(tr.get("owner") or "", 130, 13))}</text>')
-        ry += row_h
-
-    if esc_bar:
-        ey = H - esc_h - 4.0
-        etxt = esc_bar.get("title", str(esc_bar)) if isinstance(esc_bar, dict) else str(esc_bar)
-        eright = f'{esc_bar.get("owner", "")} · {esc_bar.get("deadline", "")}'.strip(" ·") if isinstance(esc_bar, dict) else ""
-        els.append(f'<rect x="12" y="{ey:.1f}" width="{W - 24:.1f}" height="{esc_h:.1f}" rx="6" fill="{p["risk_soft"]}" stroke="{p["risk"]}" stroke-width="1.5"/>')
-        els.append(f'<text x="26" y="{ey + 26:.1f}" font-family="{p["font"]}" font-size="13.5" font-weight="700" fill="{p["risk"]}">{_esc(_fit("升级阻塞与求助：" + etxt, W - 240, 13.5, True))}</text>')
-        if eright:
-            els.append(f'<text x="{W - 26:.1f}" y="{ey + 26:.1f}" text-anchor="end" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["ink"]}">{_esc(_fit(eright, 200, 13, True))}</text>')
-
-    return _svg_wrap(W, H, els)
+    if action and pair:
+        y += gap
+        h = pair[0] + 16
+        els.append(f'<rect x="12" y="{y:.1f}" width="{width - 24}" height="{h}" rx="6" '
+                   f'fill="{p["risk_soft"]}" stroke="{p["risk"]}" stroke-width="1.5"/>')
+        _panel_pair_svg(els, pair, action[1], 24, y + h / 2, width - 48,
+                        _panel_ink(p["risk"], p["risk_soft"]), 16.5, True, p["ink"], 13)
+    return _svg_wrap(width, height, els)
 
 
 # ============================================================================
@@ -1184,7 +1667,7 @@ def data_lineage_flow_svg(spec: dict, colors: dict, *, where: str = "data_lineag
     node_draw: list[tuple[dict, tuple[float, float, float, float], str]] = []
     for ci, lay in enumerate(layers):
         lx = round(14.0 + ci * (col_w + col_gap), 1)
-        lcol, lsoft = _tone_colors(lay.get("tone") or ("accent" if ci == 1 else "neutral"), p)
+        lcol, _ = _tone_colors(lay.get("tone") or ("accent" if ci == 1 else "neutral"), p)
         if lcol == p["border"]:
             lcol = p["header"]
         # Column band backdrop + header
@@ -1212,7 +1695,7 @@ def data_lineage_flow_svg(spec: dict, colors: dict, *, where: str = "data_lineag
         if u not in node_frames or v not in node_frames or u == v:
             continue
         fx, fy, fw, fh = node_frames[u]
-        tx, ty, tw, th = node_frames[v]
+        tx, ty, _, th = node_frames[v]
         sx, sy = fx + fw, round(fy + fh * 0.5, 1)
         ex, ey = tx, round(ty + th * 0.5, 1)
         mx = round((sx + ex) * 0.5, 1)

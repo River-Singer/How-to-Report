@@ -2109,7 +2109,7 @@ build_project(author, output_dir, geometry_policy="computed")
 - Options: `note`, `title`
 - Use: 展示同一整体内互斥且完整的组成。
 - Avoid: Do not invent missing data or replace unknown values with zero. Keep units, populations, periods and denominators comparable. Parts must be mutually exclusive and belong to the same complete population.
-- Limits: PPT output is editable shapes; change the data and rebuild to recalculate. It is not an Excel-linked native chart. Examples are synthetic. This contract does not establish business comparability or causality. Recursive slice-and-dice rectangles. Not a squarified treemap; very small leaves may have no internal label.
+- Limits: PPT output is editable shapes; change the data and rebuild to recalculate. It is not an Excel-linked native chart. Examples are synthetic. This contract does not establish business comparability or causality. Recursive area-proportional slices. Each leaf contains its complete measured path. Enlarge the chart if any path cannot fit.
 
 ```json
 {

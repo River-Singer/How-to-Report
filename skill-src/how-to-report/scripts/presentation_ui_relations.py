@@ -1076,24 +1076,49 @@ def _triage_arrow(x1: float, y: float, x2: float, color: str, sw: float = 1.8) -
     )
 
 
+def _triage_label(text, width, size, bold, field):
+    if text_width(text, size, bold) > width or "\n" in text:
+        raise TemplateInputError(
+            f"{field}: {text!r} needs more than 1 line(s) at {size}px within {int(width)}px"
+        )
+    return _esc(text)
+
+
+def _approval_lines(group, tracks, available, where):
+    owner = wrap(group.owner, 15.0, available, 2, f"{where}.tracks[{group.first}].approver", bold=True)
+    note = wrap(group.note, 13.0, available, 2, f"{where}.tracks[{group.note_row}].approver_note")
+    codes = []
+    from presentation_triage import approval_codes
+    labels = approval_codes(group, tracks)
+    if labels:
+        joined = " · ".join(labels)
+        if text_width(joined, 13.0, True) > available:
+            joined = "·".join(labels)
+        codes = wrap(joined, 13.0, available, 2, f"{where}.tracks[{group.first}].code", bold=True)
+    height = len(owner) * 20.0 + (len(note) * 18.0 + 6.0 if note else 0.0) + 22.0 * len(codes)
+    return owner, note, codes, height
+
+
 def triage_flow_svg(spec, colors=None, where="triage_flow"):
     """Multi-branch conditional triage / routing flow (2-6 tracks: Trigger -> Action & Boundary -> Approver).
 
     Use for mutually exclusive IF-THEN policy/governance/escalation routing rules (never shoehorn these into
-    multi-object benchmark matrices like dimension_compare). Contiguous tracks sharing the same approver
-    automatically converge into one unified right-side approval block.
+    multi-object benchmark matrices like dimension_compare). Contiguous tracks with compatible approval
+    details converge into one right-side approval block. A single approval note is
+    shared by the run. Set merge_approvers=false to keep it exclusive to its row.
     """
     p = _pal(colors)
     tracks = spec.get("tracks")
     if not isinstance(tracks, list) or not 2 <= len(tracks) <= 6:
         raise TemplateInputError(f"{where}: tracks requires 2..6 items")
 
+    if not isinstance(spec.get("merge_approvers", True), bool):
+        raise TemplateInputError(f"{where}: merge_approvers must be true or false")
     n = len(tracks)
     W = max(720, min(1180, int(spec.get("canvas_width") or 1180)))
     trig_hdr = str(spec.get("trigger_header") or "触发情形").strip()
     act_hdr = str(spec.get("action_header") or "处置方案与边界").strip()
     app_hdr = str(spec.get("approver_header") or "审批收口").strip()
-    merge_approvers = bool(spec.get("merge_approvers", True))
 
     gap_a = 42.0
     usable = W - 2.0 * gap_a
@@ -1119,6 +1144,21 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
         row_h = max(54.0, min(row_h, avail_rows / n))
         H = int(round(hdr_h + top_gap + n * row_h + (n - 1) * row_gap + 4.0))
 
+    from presentation_triage import approvals, field_text
+    for idx, track in enumerate(tracks):
+        if not isinstance(track, dict):
+            raise TemplateInputError(f"{where}.tracks[{idx}]: must be an object")
+    columns = []
+    for group in approvals(spec):
+        lines = _approval_lines(group, tracks, w_app - 28.0, where)
+        columns.append((group, lines))
+        nrows = group.last - group.first + 1
+        # One header rail and two clear edges. A taller label also expands its adjacent row.
+        required_height = (lines[-1] + 10.0 - row_gap * (nrows - 1)) / nrows
+        if required_height > row_h:
+            row_h = required_height
+            H = math.ceil(hdr_h + top_gap + n * row_h + (n - 1) * row_gap + 4.0)
+
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="{_esc(p["font"])}">']
 
     # Column header strip (strictly 3 pure orthogonal causal stages)
@@ -1127,9 +1167,10 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
         (x_act, w_act, act_hdr, p["dark"]),
         (x_app, w_app, app_hdr, p["header"]),
     ]
-    for hx, hw, htxt, hfill in hdr_defs:
+    header_keys = ("trigger_header", "action_header", "approver_header")
+    for field, (hx, hw, htxt, hfill) in zip(header_keys, hdr_defs):
         out.append(f'<rect x="{hx:.1f}" y="0" width="{hw:.1f}" height="{hdr_h:.1f}" rx="5" fill="{hfill}"/>')
-        out.append(f'<text x="{hx + 14.0:.1f}" y="{hdr_h / 2.0 + 5.0:.1f}" font-size="14" font-weight="700" fill="{p["white"]}">{_esc(_fit(htxt, hw - 28.0, 14.0, True))}</text>')
+        out.append(f'<text id="triage-{field}-0" x="{hx + 14.0:.1f}" y="{hdr_h / 2.0 + 5.0:.1f}" font-size="14" font-weight="700" fill="{p["white"]}">{_triage_label(htxt, hw - 28.0, 14.0, True, where + "." + field)}</text>')
     # Subtle stage-progression arrows between column headers
     out.append(_triage_arrow(x_trig + w_trig + 7.0, hdr_h / 2.0, x_act - 7.0, p["muted"], 1.5))
     out.append(_triage_arrow(x_act + w_act + 7.0, hdr_h / 2.0, x_app - 7.0, p["muted"], 1.5))
@@ -1138,16 +1179,15 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
 
     # Render Trigger -> Arrow -> Action -> Arrow for each track
     for idx, tr in enumerate(tracks):
-        if not isinstance(tr, dict):
-            raise TemplateInputError(f"{where}.tracks[{idx}]: must be an object")
-        trigger = str(tr.get("trigger") or "").strip()
-        action = str(tr.get("action") or "").strip()
-        approver = str(tr.get("approver") or "").strip()
+        path = f"{where}.tracks[{idx}]"
+        trigger = field_text(tr, "trigger")
+        action = field_text(tr, "action")
+        approver = field_text(tr, "approver")
         if not trigger or not action or not approver:
             raise TemplateInputError(f"{where}.tracks[{idx}]: trigger, action, and approver are required")
-        condition = str(tr.get("condition") or "").strip()
-        boundary = str(tr.get("boundary") or "").strip()
-        code = str(tr.get("code") or "").strip()
+        condition = field_text(tr, "condition")
+        boundary = field_text(tr, "boundary")
+        code = field_text(tr, "code")
         icon = str(tr.get("icon") or "").strip()
         tone = str(tr.get("tone") or "neutral").lower()
         tcol, tsoft, tmid = _tone_triplet(tone, p)
@@ -1178,7 +1218,7 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
             b_ink = p["white"] if tone in {"focus", "risk"} else p["dark"]
             b_stroke = tcol if tone in {"focus", "risk"} else p["border"]
             out.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bsz:.1f}" height="{bsz:.1f}" rx="5" fill="{b_fill}" stroke="{b_stroke}" stroke-width="1"/>')
-            out.append(f'<text x="{bx + bsz / 2.0:.1f}" y="{ymid + 5.0:.1f}" font-size="13.5" font-weight="700" fill="{b_ink}" text-anchor="middle">{_esc(_fit(code, bsz - 4.0, 13.5, True))}</text>')
+            out.append(f'<text id="triage-row-{idx}-code-0" x="{bx + bsz / 2.0:.1f}" y="{ymid + 5.0:.1f}" font-size="13.5" font-weight="700" fill="{b_ink}" text-anchor="middle">{_triage_label(code, bsz - 4.0, 13.5, True, path + ".code")}</text>')
             tx = bx + bsz + 10.0
         elif icon:
             out.append(_icon_tag(icon, x_trig + 26.0, ymid, 16.0, tcol, badge_fill=tsoft if tone != "neutral" else p["surface"]))
@@ -1188,10 +1228,10 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
         if condition:
             y_top = ry + row_h * 0.40
             y_bot = ry + row_h * 0.76
-            out.append(f'<text x="{tx:.1f}" y="{y_top:.1f}" font-size="14.5" font-weight="700" fill="{tcol if tone in {"focus", "risk"} else p["ink"]}">{_esc(_fit(trigger, trig_avail, 14.5, True))}</text>')
-            out.append(f'<text x="{tx:.1f}" y="{y_bot:.1f}" font-size="13" fill="{p["muted"]}">{_esc(_fit(condition, trig_avail, 13.0))}</text>')
+            out.append(f'<text id="triage-row-{idx}-trigger-0" x="{tx:.1f}" y="{y_top:.1f}" font-size="14.5" font-weight="700" fill="{tcol if tone in {"focus", "risk"} else p["ink"]}">{_triage_label(trigger, trig_avail, 14.5, True, path + ".trigger")}</text>')
+            out.append(f'<text id="triage-row-{idx}-condition-0" x="{tx:.1f}" y="{y_bot:.1f}" font-size="13" fill="{p["muted"]}">{_triage_label(condition, trig_avail, 13.0, False, path + ".condition")}</text>')
         else:
-            out.append(f'<text x="{tx:.1f}" y="{ymid + 5.0:.1f}" font-size="14.5" font-weight="700" fill="{tcol if tone in {"focus", "risk"} else p["ink"]}">{_esc(_fit(trigger, trig_avail, 14.5, True))}</text>')
+            out.append(f'<text id="triage-row-{idx}-trigger-0" x="{tx:.1f}" y="{ymid + 5.0:.1f}" font-size="14.5" font-weight="700" fill="{tcol if tone in {"focus", "risk"} else p["ink"]}">{_triage_label(trigger, trig_avail, 14.5, True, path + ".trigger")}</text>')
 
         # Arrow 1: Trigger -> Action
         arr_col = tcol if tone in {"focus", "risk"} else "#7B8794"
@@ -1205,31 +1245,18 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
         if boundary:
             y_top = ry + row_h * 0.40
             y_bot = ry + row_h * 0.76
-            out.append(f'<text x="{ax:.1f}" y="{y_top:.1f}" font-size="14.5" font-weight="700" fill="{tcol if tone == "risk" else p["ink"]}">{_esc(_fit(action, act_avail, 14.5, True))}</text>')
-            out.append(f'<text x="{ax:.1f}" y="{y_bot:.1f}" font-size="13" fill="{p["muted"]}">{_esc(_fit(boundary, act_avail, 13.0))}</text>')
+            out.append(f'<text id="triage-row-{idx}-action-0" x="{ax:.1f}" y="{y_top:.1f}" font-size="14.5" font-weight="700" fill="{tcol if tone == "risk" else p["ink"]}">{_triage_label(action, act_avail, 14.5, True, path + ".action")}</text>')
+            out.append(f'<text id="triage-row-{idx}-boundary-0" x="{ax:.1f}" y="{y_bot:.1f}" font-size="13" fill="{p["muted"]}">{_triage_label(boundary, act_avail, 13.0, False, path + ".boundary")}</text>')
         else:
-            out.append(f'<text x="{ax:.1f}" y="{ymid + 5.0:.1f}" font-size="14.5" font-weight="700" fill="{tcol if tone == "risk" else p["ink"]}">{_esc(_fit(action, act_avail, 14.5, True))}</text>')
+            out.append(f'<text id="triage-row-{idx}-action-0" x="{ax:.1f}" y="{ymid + 5.0:.1f}" font-size="14.5" font-weight="700" fill="{tcol if tone == "risk" else p["ink"]}">{_triage_label(action, act_avail, 14.5, True, path + ".action")}</text>')
 
         # Arrow 2: Action -> Approver convergence block
         out.append(_triage_arrow(x_act + w_act + 3.0, ymid, x_app - 3.0, arr_col, 1.8))
 
-    # 3. Right column: group contiguous tracks with identical approver (or keep separate)
-    spans: list[tuple[int, int]] = []
-    i = 0
-    while i < n:
-        j = i
-        if merge_approvers:
-            app_key = str(tracks[i].get("approver") or "").strip().lower()
-            while j + 1 < n and str(tracks[j + 1].get("approver") or "").strip().lower() == app_key:
-                j += 1
-        spans.append((i, j))
-        i = j + 1
-
-    for s0, s1 in spans:
+    # 3. Each approval block covers a contiguous run with one shared condition.
+    for group, (app_lines, note_lines, codes, block_h) in columns:
+        s0, s1 = group.first, group.last
         span_tracks = tracks[s0:s1 + 1]
-        approver_lbl = str(span_tracks[0].get("approver") or "").strip()
-        notes = [str(t.get("approver_note") or "").strip() for t in span_tracks if str(t.get("approver_note") or "").strip()]
-        approver_note = notes[0] if notes else ""
         has_risk = any(str(t.get("tone") or "").lower() == "risk" for t in span_tracks)
         span_tone = "risk" if has_risk else "neutral"
         scol, ssoft, smid = _tone_triplet(span_tone, p)
@@ -1244,25 +1271,18 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
         out.append(f'<rect x="{x_app:.1f}" y="{sy0:.1f}" width="{w_app:.1f}" height="{sh:.1f}" rx="7" fill="{sp_bg}" stroke="{sp_stroke}" stroke-width="{"1.5" if has_risk else "1.1"}"/>')
         out.append(f'<rect x="{x_app:.1f}" y="{sy0:.1f}" width="{w_app:.1f}" height="4" rx="2" fill="{scol}"/>')
 
-        app_avail = max(100.0, w_app - 28.0)
-        app_lines = wrap(approver_lbl, 15.0, app_avail, 2, f"{where}.approver", bold=True)
-        note_lines = wrap(approver_note, 13.0, app_avail, 2, f"{where}.approver_note") if approver_note else []
-        codes_str = " · ".join(str(t.get("code") or "").strip() for t in span_tracks if str(t.get("code") or "").strip())
-        show_codes = (s1 > s0) and bool(codes_str)
-
-        block_h = len(app_lines) * 20.0 + (len(note_lines) * 18.0 + 6.0 if note_lines else 0.0) + (22.0 if show_codes else 0.0)
         cur_y = symid - block_h / 2.0 + 14.0
         cx_app = x_app + w_app / 2.0
-        if show_codes:
-            out.append(f'<text x="{cx_app:.1f}" y="{cur_y:.1f}" font-size="13" font-weight="700" fill="{p["muted"]}" text-anchor="middle">{_esc(_fit(codes_str, app_avail, 13.0, True))}</text>')
+        for ncode, code in enumerate(codes):
+            out.append(f'<text id="triage-{group.key}-codes-{ncode}" x="{cx_app:.1f}" y="{cur_y:.1f}" font-size="13" font-weight="700" fill="{p["muted"]}" text-anchor="middle">{_esc(code)}</text>')
             cur_y += 22.0
-        for al in app_lines:
-            out.append(f'<text x="{cx_app:.1f}" y="{cur_y:.1f}" font-size="15" font-weight="700" fill="{scol if has_risk else p["dark"]}" text-anchor="middle">{_esc(al)}</text>')
+        for ai, al in enumerate(app_lines):
+            out.append(f'<text id="triage-{group.key}-owner-{ai}" x="{cx_app:.1f}" y="{cur_y:.1f}" font-size="15" font-weight="700" fill="{scol if has_risk else p["dark"]}" text-anchor="middle">{_esc(al)}</text>')
             cur_y += 20.0
         if note_lines:
             cur_y += 4.0
-            for nl in note_lines:
-                out.append(f'<text x="{cx_app:.1f}" y="{cur_y:.1f}" font-size="13" fill="{p["muted"]}" text-anchor="middle">{_esc(nl)}</text>')
+            for ni, nl in enumerate(note_lines):
+                out.append(f'<text id="triage-{group.key}-note-{ni}" x="{cx_app:.1f}" y="{cur_y:.1f}" font-size="13" fill="{p["muted"]}" text-anchor="middle">{_esc(nl)}</text>')
                 cur_y += 18.0
 
     out.append("</svg>")

@@ -348,7 +348,7 @@ def parser():
     discover.add_argument("--theme-pack", type=Path)
     route = commands.add_parser("route", help="[Primary] Route an abstract reporting idea (or full storyline.json) to visual topologies / FT charts / custom_svg + elastic variants")
     route.add_argument("--intent", default="", help="Describe what one slide needs to prove, explain, or compare (including exact dimensions like '6列5行泳道')")
-    route.add_argument("--storyline", type=Path, help="Audit and plan whole-deck anti-monotony visual routing from a storyline.json file")
+    route.add_argument("--storyline", type=Path, help="Plan visuals and check declared focal/context pairs without measuring or rendering")
     route.add_argument("--data-shape", default="", help="Optional data/logic shape hint (e.g. swimlane/two_dim_share/time_series/correlation/matrix/physical)")
     route.add_argument("--used", default="", help="Comma-separated list of visual blocks already used on earlier slides to prevent template monotony")
     route.add_argument("--top-k", type=int, default=4)
@@ -368,8 +368,10 @@ def parser():
     draft = commands.add_parser("draft", help="[Primary] Scaffold a page.blocks author draft, compile storyline.json -> author.json, bind a BD Run, or extract a corporate Theme Pack")
     draft.add_argument("--init", action="store_true", help="Scaffold a visual starter page.blocks author.json")
     draft.add_argument("--storyline-template", action="store_true", help="Scaffold an editable storyline.json blueprint (cover -> summary -> diagnosis -> debate -> decision)")
-    draft.add_argument("--storyline", type=Path, help="Compile a storyline.json blueprint into a measure-ready page.blocks author.json with anti-monotony visual routing")
-    draft.add_argument("--report", type=Path, help="Optional output path for the storyline-to-author bridge report JSON")
+    draft.add_argument("--storyline", type=Path, help="Compile a storyline, measuring supplied blocks with auto_layout and leaving other visuals as examples")
+    draft.add_argument("--auto-layout", type=Path, metavar="INTENT_JSON", help="Measure focal/context pairs and select computed page.blocks before build")
+    draft.add_argument("--prior-report", type=Path, help="Previous auto-layout report for matching failures only")
+    draft.add_argument("--report", type=Path, help="New JSON report path. Required for --auto-layout. Storylines with supplied pairs default to <output-stem>.layout.json")
     draft.add_argument("--output", required=True, type=Path)
     draft.add_argument("--project-id", default="new-report")
     draft.add_argument("--audience", default="决策班子")
@@ -577,6 +579,7 @@ def build_author(source, args, *, asset_root=None):
             result["copy_budget"] = {"standard": copy_review["standard"],
                                      "over_limit_pages": copy_review["over_limit_pages"],
                                      "exceeds_user_200_pages": copy_review.get("exceeds_user_200_pages", []),
+                                     "rendered_svg_over_200_pages": copy_review.get("rendered_svg_over_200_pages", []),
                                      "rendered_over_200_pages": copy_review.get("rendered_over_200_pages", []),
                                      "rendered_over_260_pages": copy_review.get("rendered_over_260_pages", []),
                                      "ellipsis_truncation_pages": copy_review.get("ellipsis_truncation_pages", []),
@@ -586,6 +589,7 @@ def build_author(source, args, *, asset_root=None):
                                      "accent_color_abuse_pages": copy_review["accent_color_abuse_pages"],
                                      "cover_inverted_pages": copy_review.get("cover_inverted_pages", []),
                                      "layout_crushed_pages": copy_review["layout_crushed_pages"],
+                                     "body_underfill_pages": copy_review.get("body_underfill_pages", []),
                                      "void_flagged_pages": copy_review["void_flagged_pages"],
                                      "crowding_flagged_pages": copy_review["crowding_flagged_pages"],
                                      "orthogonality_flagged_pages": copy_review["orthogonality_flagged_pages"],
@@ -615,6 +619,107 @@ def request_for_saved_author(input_path, output_path):
     from presentation_sources import rebase_source_bindings
     rebase_source_bindings(request, input_path.parent, output_path.parent)
     return request
+
+
+def _layout_destinations(output, report_path, trace=None):
+    paths = [external_target(path) for path in (output, report_path, trace) if path is not None]
+    for i, path in enumerate(paths):
+        if any(path == other or path in other.parents or other in path.parents for other in paths[:i]):
+            raise ValueError("auto-layout destinations must be distinct and outside one another")
+        if path.exists():
+            raise ValueError(f"output already exists: {path}")
+    return paths[0], paths[1]
+
+
+def _layout_receipt(args, output, assets):
+    measure = [sys.executable, "-B", str(Path(__file__).resolve()), "--template", str(args.template.resolve()),
+               "measure", "--input", str(output), "--assets", str(assets), "--geometry-policy", "computed"]
+    if args.tokens:
+        measure.extend(["--tokens", str(args.tokens.resolve())])
+    return {"geometry_policy": "computed", "asset_root": str(assets), "measure_command": measure}
+
+
+def _draft_auto_layout(args):
+    if args.report is None:
+        raise ValueError("draft --auto-layout requires a new --report path")
+    if any((args.init, args.storyline_template, args.storyline, args.run, args.extract_theme, args.input, args.model)):
+        raise ValueError("--auto-layout cannot be combined with another draft mode or --input/--model")
+    output, report_path = _layout_destinations(args.output, args.report, getattr(args, "trace_out", None))
+    request = request_for_saved_author(args.auto_layout, output)
+    if args.theme_pack:
+        if not isinstance(request, dict) or not isinstance(request.get("brief", {}), dict):
+            raise ValueError("--theme-pack requires an author document and object brief")
+        brief = request.setdefault("brief", {})
+        if brief.get("theme_pack") is not None and brief["theme_pack"] != args.theme_pack:
+            raise ValueError("--theme-pack conflicts with brief.theme_pack")
+        brief["theme_pack"] = args.theme_pack
+    prior = read_json(args.prior_report) if args.prior_report else None
+    if args.prior_report and not isinstance(prior, dict):
+        raise ValueError("--prior-report must contain a JSON object")
+    from presentation_auto_layout import AutoLayoutError, solve_auto_layout
+    assets = (args.assets or args.auto_layout.parent).resolve()
+    try:
+        author, report = solve_auto_layout(request, template_root=args.template, tokens=args.tokens,
+                                           asset_root=assets, source_root=args.auto_layout.parent, prior=prior)
+    except AutoLayoutError as exc:
+        write_new_json(report_path, exc.report)
+        raise
+    write_new_json(report_path, report)
+    write_new_json(output, author)
+    return {"mode": "auto_layout", "valid": True, "output": str(output), "report": str(report_path),
+            "page_count": len(author["pages"]), **_layout_receipt(args, output, assets)}
+
+
+def _draft_storyline(args):
+    from presentation_storyline_bridge import (
+        compile_storyline_to_author,
+        has_storyline_layout,
+    )
+
+    request = read_json(args.storyline)
+    output, report_path = args.output, args.report
+    extra = {}
+    if has_storyline_layout(request):
+        from presentation_auto_layout import AutoLayoutError
+        if any((args.init, args.storyline_template, args.run, args.extract_theme, args.input, args.model)):
+            raise ValueError("--storyline cannot be combined with another draft mode or --input/--model")
+        output, report_path = _layout_destinations(
+            output, report_path or output.with_suffix(".layout.json"), getattr(args, "trace_out", None))
+        assets = (args.assets or args.storyline.parent).resolve()
+        prior = read_json(args.prior_report) if args.prior_report else None
+        if args.prior_report and not isinstance(prior, dict):
+            raise ValueError("--prior-report must contain a JSON object")
+        try:
+            author, report = compile_storyline_to_author(
+                request, theme_pack=args.theme_pack, template_root=args.template, tokens=args.tokens,
+                asset_root=assets, source_root=args.storyline.parent, output_root=output.parent,
+                prior=prior,
+            )
+        except AutoLayoutError as exc:
+            from presentation_layout import LayoutError
+
+            write_new_json(report_path, exc.report)
+            raise LayoutError({"path": "storyline", "reason": str(exc), "code": exc.report.get("code", "no_layout"),
+                               "report": str(report_path), "author_written": False}) from exc
+        write_new_json(report_path, report)
+        extra.update(_layout_receipt(args, output, assets), report=str(report_path),
+                     supplied_pages=report["supplied_pages"], example_pages=report["example_pages"],
+                     unverified_source_ref_pages=report["unverified_source_ref_pages"],
+                     semantic_quality=report["auto_layout"]["semantic_quality"])
+        path = write_new_json(output, author)
+    else:
+        if args.prior_report:
+            raise ValueError("--prior-report requires --auto-layout or a storyline with a declared pair")
+        author, report = compile_storyline_to_author(request, theme_pack=args.theme_pack)
+        path = write_new_json(output, author)
+        if report_path:
+            report_path = write_new_json(report_path, report)
+    if report_path:
+        extra["report_output"] = str(report_path)
+    return {"mode": "storyline_compiled_author", "valid": True, "output": str(path),
+            "page_count": len(author["pages"]), "storyline_audit": report["storyline_audit"],
+            "deck_visual_summary": report["deck_visual_summary"], "pages": report["pages"],
+            "next_steps": report["next_steps"], **extra}
 
 
 def execute(args):
@@ -907,7 +1012,8 @@ def execute(args):
                 "new_author": {"primary_front_door": ["route", "discover", "draft --storyline", "draft --init", "measure", "build --for-audience --render-pngs", "audit"],
                                "preferred_page_format": "page.blocks (45 ui.* blocks, 29 elastic topologies, 68 FT charts via ui.ft_chart, 74 semantic icons, ui.custom_svg, split+stack, automatic bottom-pinned source_footer)",
                                "start": "draft --init --output author.json",
-                               "storyline_bridge": "draft --storyline-template --output storyline.json -> route --storyline storyline.json -> draft --storyline storyline.json --output author.json",
+                               "storyline_bridge": "Put each supplied auto_layout focal/context pair in pages[i].blocks. route --storyline storyline.json plans only. draft --storyline storyline.json --output author.json measures pairs and identifies remaining examples.",
+                               "auto_layout": "draft --auto-layout intent.json --output author.json --report layout.json (one focal and one context block with real data, no dimensions)",
                                "route_visuals": "route --intent '<slide argument>' --used '<earlier blocks>' (or route --storyline storyline.json for whole-deck planning)",
                                "legacy_low_level": "atoms (only for custom engine extensions or legacy compatibility; do NOT hand-author raw text-only layout grids for audience decks)",
                                "layout_contract": "layouts [name]",
@@ -1106,6 +1212,7 @@ def execute(args):
                         "id": c["id"], "label": c["label"], "label_cn": c.get("label_cn", c["label"]),
                         "categories": c["categories"], "categories_cn": c.get("categories_cn", []),
                         "family": c["family"], "thinkcell_features": c.get("thinkcell_features", []),
+                        "reference_line_kinds": c.get("reference_line_kinds", []),
                     }
                     for c in items
                 ],
@@ -1250,29 +1357,17 @@ def execute(args):
             routed["gate_signals_output"] = str(sig_dest)
         return routed
     if args.command == "draft":
+        if args.auto_layout:
+            return _draft_auto_layout(args)
+        if getattr(args, "storyline", None):
+            return _draft_storyline(args)
+        if args.prior_report:
+            raise ValueError("--prior-report requires --auto-layout or a storyline with a declared pair")
         if getattr(args, "storyline_template", False):
             from presentation_storyline_bridge import storyline_template
             tpl = storyline_template(project_id=args.project_id, audience=args.audience)
             path = write_new_json(args.output, tpl)
             return {"mode": "storyline_template", "valid": True, "output": str(path), "page_count": len(tpl["pages"])}
-        if getattr(args, "storyline", None):
-            from presentation_storyline_bridge import compile_storyline_to_author
-            author, report = compile_storyline_to_author(read_json(args.storyline), theme_pack=args.theme_pack)
-            path = write_new_json(args.output, author)
-            report_path = write_new_json(args.report, report) if getattr(args, "report", None) else None
-            out = {
-                "mode": "storyline_compiled_author",
-                "valid": True,
-                "output": str(path),
-                "page_count": len(author["pages"]),
-                "storyline_audit": report["storyline_audit"],
-                "deck_visual_summary": report["deck_visual_summary"],
-                "pages": report["pages"],
-                "next_steps": report["next_steps"],
-            }
-            if report_path:
-                out["report_output"] = str(report_path)
-            return out
         if args.extract_theme:
             from presentation_theme_pack import extract_theme_pack
             aliases = [a.strip() for a in str(getattr(args, "aliases", "") or "").split(",") if a.strip()]
@@ -1325,7 +1420,7 @@ def execute(args):
             }
             path = write_new_json(args.output, starter)
             return {"mode": "scaffold", "valid": True, "output": str(path), "page_count": 1}
-        raise ValueError("draft requires one of --init, --storyline, --storyline-template, --run, or --extract-theme")
+        raise ValueError("draft requires one of --init, --storyline, --storyline-template, --auto-layout, --run, or --extract-theme")
     if args.command == "measure":
         from presentation_preflight import preflight_document
         from presentation_copy_budget import copy_budget
@@ -1343,17 +1438,12 @@ def execute(args):
             if args.page:
                 selected = set(args.page)
                 budget["pages"] = [p for p in budget["pages"] if p["page_id"] in selected]
-                budget["over_limit_pages"] = [p for p in budget["over_limit_pages"] if p in selected]
-                budget["voice_flagged_pages"] = [p for p in budget["voice_flagged_pages"] if p in selected]
-                budget["focus_flagged_pages"] = [p for p in budget["focus_flagged_pages"] if p in selected]
-                budget["visual_flagged_pages"] = [p for p in budget["visual_flagged_pages"] if p in selected]
-                budget["accent_color_abuse_pages"] = [p for p in budget["accent_color_abuse_pages"] if p in selected]
-                budget["cover_inverted_pages"] = [p for p in budget.get("cover_inverted_pages", []) if p in selected]
-                budget["layout_crushed_pages"] = [p for p in budget["layout_crushed_pages"] if p in selected]
-                budget["void_flagged_pages"] = [p for p in budget["void_flagged_pages"] if p in selected]
-                budget["crowding_flagged_pages"] = [p for p in budget["crowding_flagged_pages"] if p in selected]
-                budget["orthogonality_flagged_pages"] = [p for p in budget["orthogonality_flagged_pages"] if p in selected]
-                budget["archetype_flagged_pages"] = [p for p in budget["archetype_flagged_pages"] if p in selected]
+                for key, page_ids in budget.items():
+                    if key.endswith("_pages") and isinstance(page_ids, list):
+                        budget[key] = [pid for pid in page_ids if pid in selected]
+                # Deck-level consistency and variety remain whole-deck observations.
+                budget["main_page_count"] = sum(p.get("section") != "backup" for p in budget["pages"])
+                budget["backup_page_count"] = len(budget["pages"]) - budget["main_page_count"]
             result["copy_budget"] = budget
         return result
     if args.command == "refresh":
