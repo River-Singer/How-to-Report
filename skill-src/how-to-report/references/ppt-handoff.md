@@ -27,15 +27,20 @@
 | 新稿与全部美化派生模板使用本项目tokens覆盖样式，禁止渐变；原件保真不擅改 | [色彩实现](ppt-color-standard.md#颜色角色与优先级)、[原生取用边界](ppt-storybook.md#浏览与取用) | 这是新稿和美化派生设计的硬约束；原样保真重放保留源样式，不代表任意旧导入资产已自动转为实色 |
 | 复核稀疏页面、大图少数据及内容是否完整，不追求铺满 | [空间诊断](ppt-storybook.md#页面空间诊断)、[诊断实现](../scripts/presentation_content_diagnostics.py) | 程序输出面积估计、未知范围与提示；AI结合page.job和实图审阅，没有自动80分或100%覆盖门槛 |
 
-### 同一论点需要主图和辅证时
+### 同一论点需要多块互补或并列图示时
 
-沿用[汇报材料通用规范](report-standard.md)。先确认两块材料能按同一时间、实体或条件核对。故事线报告的 `composition_suggestion` 仅提示主辅关系。缺少真实辅证时保留单图，不能用示例补齐业务事实。
+沿用[汇报材料通用规范](report-standard.md)。先确认各块材料服务于同一判断、能按同一时间/实体/条件核对。故事线报告的 `composition_suggestion` 仅提示组合关系；缺少真实证据时保留单图，不能用示例补齐业务事实。
 
-在常规作者稿的 `page.blocks` 中保留页眉、来源，把两个有实际数据的语义积木放入一个顶层 `block: "auto_layout"`。该块仅填 `id`、`block`、`items`。两个子块各有独立 `id`，`focus_role` 分别为 `focal` 和 `context`，按阅读次序列出。作者给任务、依赖、要展示的标签和限定，引擎实测横排及纵排。不指定坐标、分栏比例、画布尺寸、朝向、间距或流程节点行列号。
+在常规作者稿的 `page.blocks` 中保留页眉、来源，把 2–3 个有实际数据的语义积木放入一个顶层 `block: "auto_layout"`。支持两类声明：
+- **显式关系模式（推荐）**：填 `id`、`block`、`relation`（`overview_detail` / `parallel_compare` / `mechanism_rules` / `claim_evidence` / `cause_effect` / `summary_breakdown`）、`items`（2–3 项）及可选 `quality_gates`。`parallel_compare` 支持等权平排（可省 `focus_role` 或填 `"equal"`）；其余关系可用 `focal`/`context` 区分主辅。该模式默认开启卡内空洞率硬闸门（`max_unused_inner <= 0.45`）与主次/平权面积占比底线，无解时在 `pages[].recovery_plan` 输出按栏宽测算的精简建议及语义两页拆分方案。
+- **旧双元主辅模式（兼容）**：仅填 `id`、`block`、`items`（2 项，分别标 `focal` 与 `context`）。作者不指定坐标、分栏比例、画布尺寸、朝向、间距或流程节点行列号。
+
+写作前可用 `capacity` 或 `discover <block> --split 3:2` 查目标栏宽的条目与字数上限；`measure` 默认单次收集全稿/单页内全部积木与布局错误（输出 `error_summary` 与 `fix_hint`），加 `--cache-dir <包外目录>` 可在改稿时跳过未改动页，加 `--fail-fast` 可切回首错即停。
 
 ```powershell
+python -B scripts/report_engine.py capacity --blocks ui.gantt_roadmap,ui.callout_banner --split 3:2
 python -B scripts/report_engine.py draft --auto-layout intent.json --output author.json --report layout.json
-python -B scripts/report_engine.py measure --input author.json
+python -B scripts/report_engine.py measure --input author.json --cache-dir .htr-cache
 python -B scripts/report_engine.py build --input author.json --geometry-policy computed --for-audience --render-pngs --output built --pptx report.pptx
 ```
 

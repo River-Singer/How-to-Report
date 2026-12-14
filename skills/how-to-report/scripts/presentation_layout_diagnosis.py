@@ -195,11 +195,14 @@ def _controls(document, resolved, plans, p, i, plan, base, options, note):
         # probes, other flow appears once, on its original side of the pair.
         before = [b for b in blocks[:i] if n == 0 or solver._kind(b) in _SHARED]
         after = [b for b in blocks[i + 1 :] if n == 1 or solver._kind(b) in _SHARED]
-        page["blocks"] = before + [blocks[i]["items"][n]] + after
+        ctrl_item = deepcopy(blocks[i]["items"][n])
+        if ctrl_item.get("focus_role") == "equal":
+            ctrl_item.pop("focus_role", None)
+        page["blocks"] = before + [ctrl_item] + after
         trial = {
             "item_id": item["id"],
             "block": solver._kind(item),
-            "focus_role": item["focus_role"],
+            "focus_role": item.get("focus_role", "equal"),
             "flow_ids": [b["id"] for b in before + after if solver._kind(b) not in _SHARED],
         }
         note["controls"].append(trial)
@@ -239,7 +242,7 @@ def _controls(document, resolved, plans, p, i, plan, base, options, note):
             "matched_search"
             if plan.get("scope")
             else "matched_controls_only"
-            if note["scope_observations"] == 2
+            if note["scope_observations"] == len(group["items"])
             else "no_comparator"
         )
         (result_page,) = result["pages"]
@@ -252,8 +255,17 @@ def _controls(document, resolved, plans, p, i, plan, base, options, note):
         if trial.get("code") == "unmeasured":
             trial["unavailable"] = "incomplete_measurement"
     if not any("unavailable" in t for t in note["controls"]):
-        note["outcome"] = ("neither_fit", "one_fit", "both_fit")[sum(t["valid"] for t in note["controls"])]
-        if note["outcome"] == "both_fit" and not document["pages"][p].get("verbatim_artifact"):
+        n_items = len(group["items"])
+        fit_count = sum(t["valid"] for t in note["controls"])
+        if n_items == 2:
+            note["outcome"] = ("neither_fit", "one_fit", "both_fit")[fit_count]
+        elif fit_count == 0:
+            note["outcome"] = "none_fit"
+        elif fit_count == n_items:
+            note["outcome"] = "all_fit"
+        else:
+            note["outcome"] = "partial_fit"
+        if note["outcome"] == "both_fit" and n_items == 2 and not document["pages"][p].get("verbatim_artifact"):
             return snapshots
 
 

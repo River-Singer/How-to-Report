@@ -6,7 +6,7 @@
 
 | 当前材料 | 在 `storyline.json` 中填写 | 生成内容 |
 |---|---|---|
-| 已有两份互补证据 | 内容页 `blocks` 中写一个 `auto_layout`，包含两个填好内容的 `items` | 引擎用实际文案和数据试排横向分栏与纵向堆叠，选出通过测量的普通 `split` 或 `stack` |
+| 已有两至三份互补或并列证据 | 内容页 `blocks` 中写一个 `auto_layout`，声明 `relation`（可选 `quality_gates`）与 2–3 个填好内容的 `items` | 引擎按内容关系实测分栏、堆叠及 T/L 型嵌套布局，过质量硬闸门后输出普通 `split`/`stack`；无解时附带 `recovery_plan` 压缩或拆页方案 |
 | 目前只有论点、逻辑或图示意向 | 保留 `logic_relation`，按需填单图 `visual_hint` | 路由建议与示例骨架。需替换示例文字和数值 |
 | 旧稿显式指定 `split:composition_bar+fork_paths` 或 `secondary_hint` | 继续使用原有提示 | 保持旧的预设组合示例。换成实测组合时，移除旧提示并在该页提供完整 `blocks` |
 
@@ -63,7 +63,10 @@
 }
 ```
 
-- 使用全稿唯一、适合 SVG 的稳定 `id`。组合只含 `id`、`block`、`items`。两项沿用 `page.blocks` 的语义积木，其中一个 `focus_role` 为 `focal`，另一个为 `context`。图表使用 `block: "ft_chart"` 与对应 `asset`、`data` 和可选 `options`。保留实际的标题、皮肤、标注和事实引用。
+- 使用全稿唯一、适合 SVG 的稳定 `id`。组合含 `id`、`block`、`items`，可选 `relation` 与 `quality_gates`。不填 `relation` 时沿用旧双元主辅契约（2 项，一个 `focal`、一个 `context`）；填 `relation` 时支持 2–3 项与平权对照：
+  - `overview_detail`（总览+展开）、`parallel_compare`（平权并行对比，可省 `focus_role` 或写 `"equal"`）、`mechanism_rules`（机制+规则）、`claim_evidence`（主张+证据）、`cause_effect`（因果/现状→举措）、`summary_breakdown`（顶总下分 T 型拆解）。
+  - 声明 `relation` 或 `quality_gates` 时默认启用卡内空洞率硬闸门（`max_unused_inner <= 0.45`，拦截大面积空框）与主次/平权面积占比底线；若无候选达标，报告附带 `recovery_plan`（含按栏宽计算的精简字数建议与语义两页拆分方案）。
+  - 图表使用 `block: "ft_chart"` 与对应 `asset`、`data` 和可选 `options`。保留实际的标题、皮肤、标注和事实引用。
 - 新组合页用非空 `claim` 给出判断，用 `source` 写明实际出处或统计口径。两者均可在文本中包含 `{{fact:<id>}}`。可选 `claim_highlight` 应在事实解析后连续匹配论点。只有来源编号时，在 `source` 写明读者可核查的出处，底层绑定仍保留在 `sources` 和 `facts`。
 - 子项的 `fact_ref` 指向已声明的事实 ID。已绑定来源的 `source_ref` 需要对应的 `{id, revision}`。其余文字引文原样保留，`unverified_source_ref_pages` 列出需要人工核查这类引用的页面。
 - 同页移除 `visual_hint`、`secondary_hint`、`secondary_logic`、`left_focus_tag` 和 `right_focus_tag`。确有业务含义的区域标签可在对应子项使用 `focus_tag`。避免输入坐标、字号、栏宽、比例和容器几何。流程图用节点及依赖关系表达次序。
@@ -76,11 +79,14 @@
 缺少故事线文件时可先用 `draft --storyline-template --output storyline.json` 获取示例。示例页的论点、日期和出处均需核实。已有上述输入时可以直接起稿，`route` 只用于可选的前置检查。
 
 ```text
+python -B "<HTR>/scripts/report_engine.py" capacity --blocks ui.gantt_roadmap,ui.callout_banner --split 3:2
 python -B "<HTR>/scripts/report_engine.py" route --storyline storyline.json
 python -B "<HTR>/scripts/report_engine.py" draft --storyline storyline.json --output author.json
-python -B "<HTR>/scripts/report_engine.py" measure --input author.json --geometry-policy computed
+python -B "<HTR>/scripts/report_engine.py" measure --input author.json --geometry-policy computed --cache-dir .htr-cache
 python -B "<HTR>/scripts/report_engine.py" build --input author.json --geometry-policy computed --for-audience --render-pngs --output built --pptx report.pptx
 ```
+
+0. **写前先查栏宽容量（减少试错返工）**：落笔前用 `capacity <block> --split 3:2`、`capacity --blocks ui.a,ui.b --split 3:2` 或 `discover <block> --split 3:2` 查清目标栏宽下的安全条目数与中英文字数预算；`measure` 默认一次收齐全部选中页及单页内全部积木的错误（附 `error_summary` 与 `fix_hint`），加 `--cache-dir <包外目录>` 可在微调单页时复用未改动页结果。
 
 1. `route` 只规划结构与主次。标成 `declared_auto_layout` 的页面尚未测量。只有建议且 `status` 为 `requires_bound_data` 时，需先补齐互补证据。
 2. `draft` 对含组合声明的稿件执行全稿事实解析和布局复验。成功回执中的 `supplied_pages` 标记作者提供内容的页面，`example_pages` 标记仍待替换的示例内容页。报告的 `auto_layout.pages` 记录各候选、选中布局及可回溯的表达转换。获得草稿只代表布局测量通过，业务逻辑、来源真实性与对外披露仍需审核。

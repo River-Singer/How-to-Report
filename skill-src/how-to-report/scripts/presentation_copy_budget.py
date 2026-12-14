@@ -56,7 +56,7 @@ SKIP_KEYS = frozenset({
     "preserved_terms", "confidentiality_level",
     "fit", "render_mode", "clip_rx", "ratio", "scrim_side", "scrim_tone",
     "scrim_opacity", "scrim_ratio", "art_position", "art_height", "layout_mode",
-    "anchor", "opacity", "columns", "headline_size",
+    "anchor", "opacity", "columns", "headline_size", "axis_min", "axis_max", "relation", "quality_gates",
 })
 PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "justify",
                             "design_brief", "background", "page_role", "section", "verbatim_artifact",

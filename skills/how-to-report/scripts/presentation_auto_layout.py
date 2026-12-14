@@ -98,11 +98,20 @@ def _plans(document):
             _no_geometry(block, f"{where}.blocks[{j}]")
         group = blocks[i]
         where += f".blocks[{i}]"
-        if set(group) != {"id", "block", "items"}:
-            raise ValueError(f"{where}: auto_layout requires just id, block and items")
+        allowed_keys = {"id", "block", "items", "relation", "quality_gates"}
+        if not {"id", "block", "items"} <= set(group) or set(group) - allowed_keys:
+            raise ValueError(f"{where}: auto_layout requires id, block and items (optional relation, quality_gates)")
+        has_relation_mode = "relation" in group or "quality_gates" in group
+        if has_relation_mode:
+            from presentation_multi_visual import validate_relation_group
+            validate_relation_group(group, where)
         items = group["items"]
-        if not isinstance(items, list) or len(items) != 2:
-            raise ValueError(f"{where}: expected two semantic items")
+        if not has_relation_mode:
+            if not isinstance(items, list) or len(items) != 2:
+                raise ValueError(f"{where}: expected two semantic items")
+        else:
+            if not isinstance(items, list) or not 2 <= len(items) <= 3:
+                raise ValueError(f"{where}: expected two or three semantic items")
         for j, child in enumerate(items):
             path = f"{where}.items[{j}]"
             kind = _kind(child)
@@ -112,11 +121,15 @@ def _plans(document):
             # Do not interpret data fields (e.g. scatter points) as page coordinates.
             if kind == "process_flow" and any({"lane", "col"} & node.keys() for node in child["nodes"]):
                 raise ValueError(f"{path}: describe dependencies, omit lane and col")
-        if sorted(str(c.get("focus_role")) for c in items) != ["context", "focal"]:
+        if not has_relation_mode and sorted(str(c.get("focus_role")) for c in items) != ["context", "focal"]:
             raise ValueError(f"{where}: require one context and one focal")
         ids = [b.get("id") for b in [page, group, *items]]
+        if len(items) == 3 and isinstance(group.get("id"), str):
+            sub_id = f"{group['id']}--sub"
+            if sub_id in ids:
+                raise ValueError(f"{where}: reserved nested container ID {sub_id!r} collides with item/page ID")
         if not all(isinstance(k, str) and k.strip() for k in ids) or len(set(ids)) != len(ids):
-            raise ValueError(f"{where}: page, combination and both items need distinct stable IDs")
+            raise ValueError(f"{where}: page, combination and all items need distinct stable IDs")
         plans.append((p, i))
     if not plans:
         raise ValueError("expected at least one page.blocks auto_layout. Edit the original semantic intent and "
@@ -384,20 +397,49 @@ def _observe(authored, group, *, svg, layout_report, canvas, **_):
     frames = {key: node["frame"] for key, node in by_id.items()}
     footer = next((frames[b["id"]][1] for b in authored["blocks"] if _kind(b) == "source_footer"), canvas[1])
     start = frames[group["id"]][1]
-    losses, areas, slots = [], {}, {}
+    losses, areas_by_id, areas_by_role, slots = [], {}, {}, {}
+    children_by_parent = {}
+    for node in nodes:
+        pid = node.get("parent_id")
+        if pid is not None:
+            children_by_parent.setdefault(pid, []).append(node)
     for item in items:
         key = item["id"]
         x, y, w, h = frames[key]
-        # The component may itself own "--body". Identify the focus wrapper
-        # by its parent and its single child, never by a generated suffix.
-        wrapper, = (n for n in nodes if n.get("parent_id") == key and n["type"] == "column")
-        inner, = (n for n in nodes if n.get("parent_id") == wrapper["id"])
-        _, _, bw, bh = wrapper["frame"]
-        _, _, iw, ih = inner["frame"]
-        if min(w, h, bw, bh, iw, ih) <= 0:
-            raise ValueError(f"{key}: missing positive slot extent")
-        losses.append(max(0., 1 - (iw * ih)/(bw * bh)))
-        areas[item["focus_role"]] = w * h
+        role = item.get("focus_role")
+        if role in {"focal", "context"}:
+            # The component may itself own "--body". Identify the focus wrapper
+            # by its parent and its single child, never by a generated suffix.
+            wrapper, = (n for n in nodes if n.get("parent_id") == key and n["type"] == "column")
+            inner, = (n for n in nodes if n.get("parent_id") == wrapper["id"])
+            _, _, bw, bh = wrapper["frame"]
+            _, _, iw, ih = inner["frame"]
+            if min(w, h, bw, bh, iw, ih) <= 0:
+                raise ValueError(f"{key}: missing positive slot extent")
+            losses.append(max(0., 1 - (iw * ih) / (bw * bh)))
+            areas_by_role[role] = areas_by_role.get(role, 0.0) + w * h
+        else:
+            if min(w, h) <= 0:
+                raise ValueError(f"{key}: missing positive slot extent")
+            # Measure unwrapped void inside stretched grid slots or against taller same-row siblings.
+            direct = children_by_parent.get(key, [])
+            if direct:
+                content_h = max(c["frame"][1] + c["frame"][3] for c in direct) - y
+                inner_loss = max(0., 1 - min(h, max(0., content_h)) / h)
+            else:
+                inner_loss = 0.0
+            parent_id = by_id[key].get("parent_id")
+            parent_node = by_id.get(parent_id)
+            if parent_node and parent_node.get("type") == "grid":
+                sibs = children_by_parent.get(parent_id, [])
+                same_row = [s for s in sibs if abs(s["frame"][1] - y) <= 4.0]
+                if len(same_row) > 1:
+                    row_h = max(s["frame"][3] for s in same_row)
+                    if row_h > 0:
+                        eff_h = min(h, content_h) if direct else h
+                        inner_loss = max(inner_loss, max(0., 1 - eff_h / row_h))
+            losses.append(inner_loss)
+        areas_by_id[key] = w * h
         slots[key] = [x, y, w, h]
     bottom = max(y + h for _, y, _, h in slots.values())
     available = max(1., footer - start)
@@ -423,8 +465,15 @@ def _observe(authored, group, *, svg, layout_report, canvas, **_):
         note_wrap[item["id"]] = dict(line_counts=counts, extra_height_px=round(extra, 6),
                                       deficit=round(extra / available, 6))
         deficits.append(extra / available)
-    share = areas["focal"] / sum(areas.values())
-    loss = [round(v, 6) for v in (max(deficits), sum(deficits), -share)]
+    total_area = max(1., sum(areas_by_id.values()))
+    item_shares = {k: round(v / total_area, 6) for k, v in areas_by_id.items()}
+    if "focal" in areas_by_role:
+        share = areas_by_role["focal"] / total_area
+        tie_term = -share
+    else:
+        share = min(item_shares.values())
+        tie_term = max(item_shares.values()) - min(item_shares.values())
+    loss = [round(v, 6) for v in (max(deficits), sum(deficits), tie_term)]
     # _read_marks has already verified this render's bundled helpers. An
     # optional diagnostic must not reject the trial or clear a review flag.
     try:
@@ -438,6 +487,7 @@ def _observe(authored, group, *, svg, layout_report, canvas, **_):
                 visual_space=space,
                 missing_fields=gaps, conflicts=conflicts, tail=round(tail, 6),
                 unused_inner=[round(n, 6) for n in losses], focal_share=round(share, 6),
+                item_shares=item_shares,
                 available_height_px=available, loss=loss, svg_sha256=hashlib.sha256(svg.encode()).hexdigest(),
                 **({"note_wrap": note_wrap} if note_wrap else {}), **_height_measurement(layout_report))
 
@@ -539,7 +589,7 @@ def _failure(trial, reason, stage, *, diagnostic_code=None):
     trial["stage"] = stage
 
 
-def _assess(trial, page):
+def _assess(trial, page, group=None):
     if not page["valid"]:
         _failure(trial, page["error"], page["diagnostic"]["stage"],
                  diagnostic_code=page["diagnostic"].get("code"))
@@ -568,6 +618,9 @@ def _assess(trial, page):
         issues.append(("text_minimum", "readability", "9pt label or 12pt body floor breached"))
     if count > RECOMMENDED_MAX:
         issues.append(("copy_budget", "copy", f"rendered {count} > {RECOMMENDED_MAX}"))
+    if group is not None and (group.get("relation") is not None or group.get("quality_gates")):
+        from presentation_multi_visual import evaluate_quality_gates
+        issues.extend(evaluate_quality_gates(group, m))
     if not issues:
         trial["valid"] = True
         return
@@ -726,8 +779,15 @@ def _alternatives(original, resolved):
                 row["subtitle"] = row.pop("items")[0]
                 paths.append({"from": f"stages[{n}].items[0]", "to": f"stages[{n}].subtitle"})
             transforms.append({"kind": "single_item_to_subtitle", "block_id": block["id"], "moves": paths})
-        for choice in _CHOICES:
-            yield choice, {**draft, **choice}, {**parsed, **choice}, transforms, redundant
+        if original.get("relation") is not None:
+            from presentation_multi_visual import generate_relation_candidates
+            for choice, draft_node, parsed_node in generate_relation_candidates(draft, parsed):
+                yield choice, draft_node, parsed_node, transforms, redundant
+        else:
+            base_draft = {k: v for k, v in draft.items() if k not in {"relation", "quality_gates"}}
+            base_parsed = {k: v for k, v in parsed.items() if k not in {"relation", "quality_gates"}}
+            for choice in _CHOICES:
+                yield choice, {**base_draft, **choice}, {**base_parsed, **choice}, transforms, redundant
 
 
 def _chart_roles(items, *, waterfall=False):
@@ -946,16 +1006,29 @@ def _gutter_refinements(variants, plan):
             return
 
 
-def _solve_page(author, resolved, plans, p, i, options, identity, prior):
+def _solve_page(author, resolved, plans, p, i, options, identity, prior, raw_group=None):
     page = author["pages"][p]
-    original = page["blocks"][i]
+    before_solve = page["blocks"][i]
+    original = raw_group if raw_group is not None else before_solve
     pid = page["id"]
+    is_legacy_pair = (
+        original.get("relation") is None
+        and not original.get("quality_gates")
+        and len(original["items"]) == 2
+        and sorted(str(c.get("focus_role")) for c in original["items"]) == ["context", "focal"]
+    )
     counts = dict(measured=0, cache_hits=0, deprioritized=0)
     plan = {"page_id": pid, "choice": None, "trials": [], "first_feasible_at": None, **counts}
+    if original.get("relation") is not None:
+        plan["relation"] = original["relation"]
     probe = _projection(author, plans, p)
     plan["copy_floor"] = _copy_floor(resolved, resolved["blocks"][i])
     variants = list(_alternatives(original, resolved["blocks"][i]))
-    scores = [predict_composition_fit(variant[2]) for variant in variants]
+    if is_legacy_pair:
+        scores = [predict_composition_fit(variant[2]) for variant in variants]
+    else:
+        # Freeze legacy 2-item logistic scorer; use deterministic relation topology order.
+        scores = [None] * len(variants)
     base_count = len(variants)
     order = list(range(base_count))
     ranks = [score for score in scores if score is not None]
@@ -970,6 +1043,8 @@ def _solve_page(author, resolved, plans, p, i, options, identity, prior):
         while order:
             j = order.pop(0)
             yield j, scores[j], None
+        if not is_legacy_pair:
+            return
         for refine in (_width_refinements, _gutter_refinements):
             start = len(variants)
             added = list(refine(variants[:base_count], plan))
@@ -987,16 +1062,16 @@ def _solve_page(author, resolved, plans, p, i, options, identity, prior):
         bound = fingerprint([scope, variants[j][1]]) if j >= base_count else scope
         return _seal(bound, j, reason)
 
-    # Hold render evidence only for eligible ordinary splits on this page.
+    # Hold render evidence only for eligible ordinary flat 2-item splits on this page.
     # Measuring a height proposal never adds a width candidate or cache proof.
-    charts = any(_kind(item) == "ft_chart" for item in original["items"])
+    charts = len(original["items"]) == 2 and any(_kind(item) == "ft_chart" for item in original["items"])
     snapshots = {}
 
     def render(candidate):
         paint = {}
 
         def observe(**kw):
-            if charts and candidate["block"] == "split":
+            if charts and candidate["block"] == "split" and len(candidate.get("items", ())) == 2:
                 paint.update(svg=kw.get("svg"), layout=kw.get("layout_report"), scene=kw.get("scene"))
             return _observe(resolved, resolved["blocks"][i], **kw)
 
@@ -1038,7 +1113,7 @@ def _solve_page(author, resolved, plans, p, i, options, identity, prior):
             order.sort(key=lambda j: j in past)
         elif observed != scope:
             raise ValueError("source or rendering tokens changed during composition")
-        _assess(trial, data)
+        _assess(trial, data, group=original)
         if trial["valid"] and paint and not evidence and not _compressed(trial):
             snapshots[index] = paint
         if trial["valid"] and plan["first_feasible_at"] is None:
@@ -1068,7 +1143,7 @@ def _solve_page(author, resolved, plans, p, i, options, identity, prior):
                 if observed != scope:
                     raise ValueError("source or rendering tokens changed during composition")
                 trial = {}
-                _assess(trial, data)
+                _assess(trial, data, group=original)
                 return trial, paint
 
             try:
@@ -1085,9 +1160,13 @@ def _solve_page(author, resolved, plans, p, i, options, identity, prior):
                     note["attempts"][-1].setdefault("outcome", "unmeasured")
         page["blocks"][i] = group
     else:
-        page["blocks"][i] = original
+        page["blocks"][i] = before_solve
         plan["failures"] = dict(Counter(t["code"] for t in plan["trials"]))
         plan["next_actions"] = _next_actions(plan["trials"], plan["copy_floor"])
+        from presentation_multi_visual import build_recovery_plan
+        plan["recovery_plan"] = build_recovery_plan(
+            original, plan["trials"], plan["copy_floor"], resolved["blocks"][i]["items"],
+        )
     return plan
 
 
@@ -1122,10 +1201,18 @@ def solve_auto_layout(document, *, template_root=DEFAULT_TEMPLATE, tokens=None, 
     try:
         plans = _plans(document)
         author = deepcopy(document)
+        raw_groups = {}
         # No auto_layout survives into either the validator or the returned author.
         # Keep all pages and fact references live for strict cross-page bindings.
         for p, i in plans:
-            author["pages"][p]["blocks"][i]["block"] = "stack"
+            raw_groups[(p, i)] = deepcopy(author["pages"][p]["blocks"][i])
+            grp = author["pages"][p]["blocks"][i]
+            grp["block"] = "stack"
+            grp.pop("relation", None)
+            grp.pop("quality_gates", None)
+            for item in grp.get("items", ()):
+                if isinstance(item, dict) and item.get("focus_role") == "equal":
+                    item.pop("focus_role", None)
         resolved, _ = resolve_document_fact_bindings(author, evaluate_facts(author), enforce_strict=True)
         for p, _ in plans:
             for header in resolved["pages"][p]["blocks"]:
@@ -1144,7 +1231,7 @@ def solve_auto_layout(document, *, template_root=DEFAULT_TEMPLATE, tokens=None, 
         stage = "search"
         pending = []
         for p, i in plans:
-            plan = _solve_page(author, resolved["pages"][p], plans, p, i, options, version, prior)
+            plan = _solve_page(author, resolved["pages"][p], plans, p, i, options, version, prior, raw_group=raw_groups[(p, i)])
             report["pages"].append(plan)
             if "chart_expansion" in plan:
                 extra = plan["chart_expansion"]["preflights"]

@@ -65,7 +65,7 @@ OPTIONS = {
     "show_values", "show_totals", "legend_position", "label_content",
     "number_format", "decimals", "highlight_categories", "highlight_tone",
     "show_gridlines", "x_label", "y_label", "center_label",
-    "scenario", "favorable_direction", "chart_style",
+    "scenario", "favorable_direction", "chart_style", "axis_min", "axis_max",
 }
 USE = {
     "deviation": "比较相对零点或明确参考值的正负偏差。", "correlation": "观察变量共同变化，不能据此声称因果。",
@@ -446,6 +446,12 @@ def _validate(identifier, data, options):
         raise TemplateInputError("favorable_direction must be higher, lower, target_band or unknown")
     if "chart_style" in options and options["chart_style"] not in {"consulting_minimal", "finance_audit", "exec_highlight", "corporate_theme"}:
         raise TemplateInputError("chart_style must be consulting_minimal, finance_audit, exec_highlight or corporate_theme")
+    if "axis_min" in options:
+        _num(options["axis_min"], "axis_min")
+    if "axis_max" in options:
+        _num(options["axis_max"], "axis_max")
+    if "axis_min" in options and "axis_max" in options and float(options["axis_min"]) >= float(options["axis_max"]):
+        raise TemplateInputError("axis_min must be less than axis_max")
     if "highlight_categories" in options:
         hcs = _list(options["highlight_categories"], "highlight_categories", 1, 10)
         for hc in hcs:
@@ -595,7 +601,7 @@ def _option_fields(identifier):
         "title", "note", "legend_position", "show_values", "show_totals",
         "label_content", "number_format", "decimals", "highlight_categories",
         "highlight_tone", "show_gridlines", "x_label", "y_label", "center_label",
-        "scenario", "favorable_direction", "chart_style",
+        "scenario", "favorable_direction", "chart_style", "axis_min", "axis_max",
     }
     if identifier in {"histogram", "frequency-polygons"}: fields.add("bins")
     if identifier == "violin-plot": fields.add("bandwidth")
@@ -991,6 +997,8 @@ def describe_chart_asset(identifier):
         "residual_label": {"type": "string", "minLength": 1, "maxLength": 60},
         "sort_nodes": {"type": "boolean", "default": True},
         "ribbon_opacity": {"type": "number", "minimum": 0.15, "maximum": 0.85},
+        "axis_min": {"type": "number"},
+        "axis_max": {"type": "number"},
     }
     example = _example(key)
     grid_block = {"id": "chart-" + key, "aspect_ratio": 2,
@@ -1531,6 +1539,11 @@ def _extent(values, zero=True):
 def _reference_extent(c, values, zero=True, *, series=None):
     """Expand an unlocked axis before measuring ticks; keep at least 1px of observed span."""
     lo, hi = _extent(values, zero)
+    if series is None and isinstance(c.options, dict):
+        if "axis_min" in c.options:
+            lo = min(lo, float(c.options["axis_min"]))
+        if "axis_max" in c.options:
+            hi = max(hi, float(c.options["axis_max"]))
     if not c.references:
         return lo, hi
     # Single-series averages and medians are already inside their observed

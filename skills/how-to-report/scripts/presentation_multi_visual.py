@@ -1,0 +1,462 @@
+"""Relation-driven 2-3 visual layout topologies, hard quality gates, and recovery plans.
+
+Extends declarative auto_layout beyond rigid 2-item focal/context pairs so
+reporting slides whose content genuinely requires 2 or 3 visuals can declare
+their discourse relation, enforce hard intra-card whitespace & visual hierarchy
+gates, and receive actionable recovery / two-slide split plans when co-layout
+is physically infeasible.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+
+from presentation_capacity import block_capacity
+from presentation_copy_budget import RECOMMENDED_MAX
+
+DEFAULT_MAX_UNUSED_INNER = 0.45
+DEFAULT_MIN_FOCAL_SHARE_2 = 0.48
+DEFAULT_MIN_FOCAL_SHARE_3 = 0.38
+DEFAULT_MAX_PEER_SHARE_RATIO = 1.65
+DEFAULT_MIN_PEER_SHARE_2 = 0.38
+DEFAULT_MIN_PEER_SHARE_3 = 0.24
+
+# Explicit discourse relations for content-driven 2-3 visual slides.
+RELATIONS = {
+    "overview_detail": {
+        "label": "总览 + 细节展开",
+        "min_items": 2,
+        "max_items": 3,
+        "require_equal_balance": False,
+        "min_focal_share_2": 0.48,
+        "min_focal_share_3": 0.38,
+        "description": "一块展示全局框架/总盘定位，另一至两块展开核心机制或明细证据。",
+    },
+    "parallel_compare": {
+        "label": "平权并行对比",
+        "min_items": 2,
+        "max_items": 3,
+        "require_equal_balance": True,
+        "min_focal_share_2": None,
+        "min_focal_share_3": None,
+        "description": "两个或三个同级方案/区域/阶段等权并排或等高堆叠对照，禁止强行压成主辅不对称。",
+    },
+    "mechanism_rules": {
+        "label": "机制流程 + 配套规则",
+        "min_items": 2,
+        "max_items": 3,
+        "require_equal_balance": False,
+        "min_focal_share_2": 0.50,
+        "min_focal_share_3": 0.40,
+        "description": "主视觉展示流程/架构/泳道机制，辅区承接红线规则、权责边界或关键约束。",
+    },
+    "claim_evidence": {
+        "label": "核心主张 + 数据/案例证据",
+        "min_items": 2,
+        "max_items": 3,
+        "require_equal_balance": False,
+        "min_focal_share_2": 0.48,
+        "min_focal_share_3": 0.38,
+        "description": "核心判断/决策主张配 1-2 块定量图表或证据表，保持主视觉足够权重。",
+    },
+    "cause_effect": {
+        "label": "原因/现状 -> 结果/举措",
+        "min_items": 2,
+        "max_items": 3,
+        "require_equal_balance": False,
+        "min_focal_share_2": 0.45,
+        "min_focal_share_3": 0.36,
+        "description": "严格保持从左到右或从上到下的因果阅读顺序，支持 1->1、2->1、1->2 与 3 阶链路。",
+    },
+    "summary_breakdown": {
+        "label": "顶部总括 + 下方多维拆解",
+        "min_items": 2,
+        "max_items": 3,
+        "require_equal_balance": False,
+        "min_focal_share_2": 0.45,
+        "min_focal_share_3": 0.35,
+        "description": "优先 T 型布局（顶部总盘指标/结论，下方 2 栏拆解）或上下分层展开。",
+    },
+}
+
+_ALLOWED_ROLES = {None, "equal", "focal", "context"}
+_ALLOWED_GATE_KEYS = {"max_unused_inner", "min_focal_share", "max_peer_share_ratio", "min_item_share"}
+
+
+def validate_relation_group(group: dict, where: str) -> tuple[str | None, dict]:
+    """Validate optional relation & quality_gates on an auto_layout group."""
+    relation = group.get("relation")
+    gates = group.get("quality_gates")
+    if relation is not None:
+        if not isinstance(relation, str) or relation not in RELATIONS:
+            raise ValueError(
+                f"{where}: unsupported auto_layout relation {relation!r}; "
+                f"choose from {sorted(RELATIONS)}"
+            )
+    if gates is not None:
+        if not isinstance(gates, dict):
+            raise ValueError(f"{where}.quality_gates: expected an object")
+        unknown = set(gates) - _ALLOWED_GATE_KEYS
+        if unknown:
+            raise ValueError(f"{where}.quality_gates: unsupported fields {sorted(unknown)}")
+        for k, v in gates.items():
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0):
+                raise ValueError(f"{where}.quality_gates.{k}: expected a positive number or null")
+            if k in {"max_unused_inner", "min_focal_share", "min_item_share"} and v is not None and v >= 1.0:
+                raise ValueError(f"{where}.quality_gates.{k}: expected a fraction in (0, 1)")
+    items = group.get("items")
+    if relation is not None:
+        spec = RELATIONS[relation]
+        if not isinstance(items, list) or not spec["min_items"] <= len(items) <= spec["max_items"]:
+            raise ValueError(
+                f"{where}: relation {relation!r} expects {spec['min_items']}..{spec['max_items']} items"
+            )
+        roles = [c.get("focus_role") for c in items]
+        bad_roles = [r for r in roles if r not in _ALLOWED_ROLES]
+        if bad_roles:
+            raise ValueError(f"{where}: unsupported focus_role {bad_roles!r}")
+        if roles.count("focal") > 1:
+            raise ValueError(f"{where}: at most one item may declare focus_role='focal'")
+        if "context" in roles and "focal" not in roles:
+            raise ValueError(f"{where}: focus_role='context' requires one sibling with focus_role='focal'")
+    else:
+        if not isinstance(items, list) or len(items) != 2:
+            raise ValueError(f"{where}: without relation, auto_layout expects two semantic items")
+        if sorted(str(c.get("focus_role")) for c in items) != ["context", "focal"]:
+            raise ValueError(f"{where}: without relation, require one context and one focal")
+    return relation, dict(gates or {})
+
+
+def _clean_item(item: dict) -> dict:
+    """Drop 'equal' sentinel focus_role before lowering into standard UI blocks."""
+    out = deepcopy(item)
+    if out.get("focus_role") == "equal":
+        out.pop("focus_role", None)
+    return out
+
+
+def _build_nested(gid: str, topology: dict, items: list[dict]) -> dict:
+    """Materialize a declarative topology descriptor into ordinary split/stack blocks."""
+    cleaned = [_clean_item(it) for it in items]
+    kind = topology["topology"]
+    sub_id = f"{gid}--sub"
+    if kind == "stack":
+        return {"id": gid, "block": "stack", "items": cleaned}
+    if kind == "split":
+        return {"id": gid, "block": "split", "ratios": list(topology["ratios"]), "items": cleaned}
+    if kind == "t_layout":
+        # Top item[0] full width; bottom split of item[1], item[2]
+        bottom = {"id": sub_id, "block": "split", "ratios": list(topology["sub_ratios"]), "items": [cleaned[1], cleaned[2]]}
+        return {"id": gid, "block": "stack", "items": [cleaned[0], bottom]}
+    if kind == "inverted_t":
+        # Top split of item[0], item[1]; bottom item[2] full width
+        top = {"id": sub_id, "block": "split", "ratios": list(topology["sub_ratios"]), "items": [cleaned[0], cleaned[1]]}
+        return {"id": gid, "block": "stack", "items": [top, cleaned[2]]}
+    if kind == "l_right":
+        # Left item[0]; right stack of item[1], item[2]
+        right = {"id": sub_id, "block": "stack", "items": [cleaned[1], cleaned[2]]}
+        return {"id": gid, "block": "split", "ratios": list(topology["ratios"]), "items": [cleaned[0], right]}
+    if kind == "l_left":
+        # Left stack of item[0], item[1]; right item[2]
+        left = {"id": sub_id, "block": "stack", "items": [cleaned[0], cleaned[1]]}
+        return {"id": gid, "block": "split", "ratios": list(topology["ratios"]), "items": [left, cleaned[2]]}
+    raise ValueError(f"unsupported topology kind {kind!r}")
+
+
+def _two_item_topologies(relation: str, items: list[dict]) -> list[dict]:
+    focal_idx = next((i for i, c in enumerate(items) if c.get("focus_role") == "focal"), None)
+
+    def _split(r0: int, r1: int) -> dict:
+        return {"block": "split", "topology": "split", "ratios": [r0, r1], "relation": relation}
+
+    stack = {"block": "stack", "topology": "stack", "relation": relation}
+    if relation == "parallel_compare":
+        # Peer comparison: equal split and stack first, narrow ±15% tilt only as gentle fallback.
+        return [_split(1, 1), stack, _split(4, 3), _split(3, 4)]
+    if relation == "summary_breakdown":
+        # Summary on top, breakdown below is the canonical reading flow.
+        cands = [stack, _split(1, 1), _split(2, 3), _split(3, 4), _split(1, 2)]
+        if focal_idx == 0:
+            cands = [stack, _split(1, 1), _split(3, 2), _split(4, 3), _split(2, 1)]
+        return cands
+    if relation == "mechanism_rules":
+        if focal_idx == 0:
+            return [_split(3, 2), _split(2, 1), _split(4, 3), _split(1, 1), stack]
+        if focal_idx == 1:
+            return [_split(2, 3), _split(1, 2), _split(3, 4), _split(1, 1), stack]
+        return [_split(3, 2), _split(4, 3), _split(1, 1), _split(2, 3), stack]
+    if relation == "cause_effect":
+        return [_split(1, 1), _split(4, 3), _split(3, 4), _split(3, 2), _split(2, 3), stack]
+    # overview_detail / claim_evidence
+    if focal_idx == 0:
+        return [_split(3, 2), _split(4, 3), _split(1, 1), _split(2, 1), stack]
+    if focal_idx == 1:
+        return [_split(2, 3), _split(3, 4), _split(1, 1), _split(1, 2), stack]
+    return [_split(1, 1), _split(3, 2), _split(2, 3), _split(4, 3), _split(3, 4), _split(2, 1), _split(1, 2), stack]
+
+
+def _three_item_topologies(relation: str, items: list[dict]) -> list[dict]:
+    focal_idx = next((i for i, c in enumerate(items) if c.get("focus_role") == "focal"), None)
+    t_eq = {"block": "stack", "topology": "t_layout", "sub_ratios": [1, 1], "relation": relation}
+    t_32 = {"block": "stack", "topology": "t_layout", "sub_ratios": [3, 2], "relation": relation}
+    t_23 = {"block": "stack", "topology": "t_layout", "sub_ratios": [2, 3], "relation": relation}
+    inv_t = {"block": "stack", "topology": "inverted_t", "sub_ratios": [1, 1], "relation": relation}
+    l_r32 = {"block": "split", "topology": "l_right", "ratios": [3, 2], "relation": relation}
+    l_r21 = {"block": "split", "topology": "l_right", "ratios": [2, 1], "relation": relation}
+    l_r11 = {"block": "split", "topology": "l_right", "ratios": [1, 1], "relation": relation}
+    l_l23 = {"block": "split", "topology": "l_left", "ratios": [2, 3], "relation": relation}
+    l_l12 = {"block": "split", "topology": "l_left", "ratios": [1, 2], "relation": relation}
+    l_l11 = {"block": "split", "topology": "l_left", "ratios": [1, 1], "relation": relation}
+    cols3 = {"block": "split", "topology": "split", "ratios": [1, 1, 1], "relation": relation}
+    stack3 = {"block": "stack", "topology": "stack", "relation": relation}
+
+    if relation == "parallel_compare":
+        return [cols3, stack3, t_eq, inv_t]
+    if relation == "summary_breakdown":
+        return [t_eq, t_32, t_23, l_r32, cols3, stack3]
+    if relation == "mechanism_rules":
+        if focal_idx == 2:
+            return [l_l23, l_l12, inv_t, l_l11, stack3]
+        return [l_r32, l_r21, t_eq, l_r11, stack3]
+    if relation == "cause_effect":
+        if focal_idx == 2:
+            return [l_l23, l_l11, inv_t, cols3, stack3]
+        if focal_idx == 0:
+            return [l_r32, l_r11, t_eq, cols3, stack3]
+        return [cols3, l_l23, l_r32, t_eq, inv_t, stack3]
+    # overview_detail / claim_evidence
+    if focal_idx == 0:
+        return [l_r32, t_eq, l_r21, l_r11, t_32, stack3]
+    if focal_idx == 2:
+        return [l_l23, inv_t, l_l12, l_l11, stack3]
+    return [t_eq, t_32, t_23, l_r32, l_l23, cols3, inv_t, stack3]
+
+
+_SHAREABLE_SCALE_CHARTS = frozenset({
+    "bar", "column", "line", "paired-bar", "paired-column",
+    "grouped-bar", "grouped-column", "lollipop", "dot-plot",
+})
+
+
+def _sync_parallel_chart_scales(draft_items: list[dict], resolved_items: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Align numeric axis_max/axis_min across same-asset, same-unit peer ft_charts."""
+    draft_out = [deepcopy(it) for it in draft_items]
+    res_out = [deepcopy(it) for it in resolved_items]
+    chart_indices = [
+        idx for idx, it in enumerate(res_out)
+        if str(it.get("block", "")).removeprefix("ui.") == "ft_chart"
+        and str(it.get("asset", "")).removeprefix("chart.") in _SHAREABLE_SCALE_CHARTS
+    ]
+    if len(chart_indices) < 2:
+        return draft_out, res_out
+    assets = {str(res_out[i].get("asset", "")).removeprefix("chart.") for i in chart_indices}
+    units = {(res_out[i].get("data") or {}).get("unit") for i in chart_indices}
+    if len(assets) != 1 or len(units) != 1:
+        return draft_out, res_out
+    # Respect explicit author axis locks if any chart already declared them
+    if any(
+        isinstance(res_out[i].get("options"), dict)
+        and ("axis_max" in res_out[i]["options"] or "axis_min" in res_out[i]["options"])
+        for i in chart_indices
+    ):
+        return draft_out, res_out
+    vals = []
+    for i in chart_indices:
+        for row in (res_out[i].get("data") or {}).get("series") or ():
+            for v in row.get("values") or ():
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    vals.append(float(v))
+    if not vals:
+        return draft_out, res_out
+    shared_max = max(vals)
+    shared_min = min(vals)
+    for i in chart_indices:
+        for target in (draft_out[i], res_out[i]):
+            opts = dict(target.get("options") or {})
+            if shared_max > 0:
+                opts["axis_max"] = shared_max
+            if shared_min < 0:
+                opts["axis_min"] = shared_min
+            target["options"] = opts
+    return draft_out, res_out
+
+
+def generate_relation_candidates(original: dict, resolved: dict):
+    """Yield (choice_meta, candidate_draft, candidate_resolved) for a relation-declared auto_layout."""
+    relation = original.get("relation")
+    draft_items = original["items"]
+    res_items = resolved["items"]
+    if relation == "parallel_compare":
+        draft_items, res_items = _sync_parallel_chart_scales(draft_items, res_items)
+    if len(draft_items) == 2:
+        topos = _two_item_topologies(relation, res_items)
+    else:
+        topos = _three_item_topologies(relation, res_items)
+    gid = original["id"]
+    for topo in topos:
+        draft_node = _build_nested(gid, topo, draft_items)
+        resolved_node = _build_nested(gid, topo, res_items)
+        choice = {k: v for k, v in topo.items()}
+        yield choice, draft_node, resolved_node
+
+
+def effective_quality_gates(group: dict) -> dict | None:
+    """Return active hard quality gate thresholds, or None for legacy opt-out pairs."""
+    relation = group.get("relation")
+    custom = group.get("quality_gates")
+    if relation is None and not custom:
+        return None
+    n = len(group.get("items") or ())
+    spec = RELATIONS.get(relation, {}) if relation else {}
+    has_focal = any(c.get("focus_role") == "focal" for c in (group.get("items") or ()))
+
+    gates = {
+        "max_unused_inner": DEFAULT_MAX_UNUSED_INNER,
+        "min_focal_share": None,
+        "max_peer_share_ratio": None,
+        "min_item_share": None,
+    }
+    if relation:
+        if spec.get("require_equal_balance") and not has_focal:
+            gates["max_peer_share_ratio"] = DEFAULT_MAX_PEER_SHARE_RATIO
+            gates["min_item_share"] = DEFAULT_MIN_PEER_SHARE_2 if n == 2 else DEFAULT_MIN_PEER_SHARE_3
+        elif has_focal:
+            gates["min_focal_share"] = spec.get("min_focal_share_2" if n == 2 else "min_focal_share_3")
+    if isinstance(custom, dict):
+        for k, v in custom.items():
+            gates[k] = v
+    return gates
+
+
+def evaluate_quality_gates(group: dict, metrics: dict) -> list[tuple[str, str, str]]:
+    """Evaluate hard layout quality gates. Returns list of (code, layer, reason) violations."""
+    gates = effective_quality_gates(group)
+    if not gates:
+        return []
+    violations: list[tuple[str, str, str]] = []
+
+    max_void = gates.get("max_unused_inner")
+    unused = metrics.get("unused_inner") or []
+    if max_void is not None and unused:
+        worst = max(unused)
+        if worst > max_void + 1e-6:
+            violations.append((
+                "inner_void_excess",
+                "capacity",
+                f"intra-card unused space {worst:.2f} exceeds hard gate {max_void:.2f}; "
+                "rebalance layout, switch to stack, or pair a companion block",
+            ))
+
+    min_focal = gates.get("min_focal_share")
+    focal_share = metrics.get("focal_share")
+    if min_focal is not None and isinstance(focal_share, (int, float)):
+        if focal_share + 1e-6 < min_focal:
+            violations.append((
+                "focal_hierarchy_breach",
+                "capacity",
+                f"focal area share {focal_share:.2f} below required hierarchy floor {min_focal:.2f}",
+            ))
+
+    item_shares = metrics.get("item_shares") or {}
+    if item_shares:
+        shares = list(item_shares.values())
+        min_s, max_s = min(shares), max(shares)
+        min_item = gates.get("min_item_share")
+        if min_item is not None and min_s + 1e-6 < min_item:
+            violations.append((
+                "parallel_balance_breach",
+                "capacity",
+                f"minimum peer share {min_s:.2f} below floor {min_item:.2f}",
+            ))
+        max_ratio = gates.get("max_peer_share_ratio")
+        if max_ratio is not None and min_s > 0 and (max_s / min_s) > max_ratio + 1e-6:
+            violations.append((
+                "parallel_balance_breach",
+                "capacity",
+                f"peer area ratio {max_s / min_s:.2f}x exceeds equal-balance ceiling {max_ratio:.2f}x",
+            ))
+
+    return violations
+
+
+def build_recovery_plan(group: dict, trials: list[dict], copy_floor: dict, resolved_items: list[dict]) -> dict:
+    """Produce actionable compact-trim and semantic 2-slide split recovery guidance on exhaustion."""
+    relation = group.get("relation")
+    codes = [t.get("code") for t in trials if not t.get("valid")]
+    extra_codes = [b.get("code") for t in trials for b in t.get("additional_blockers", ())]
+    all_codes = codes + extra_codes
+
+    # 1. Per-item capacity advice at typical split vs full width
+    n = len(resolved_items)
+    split_w = 576.0 if n == 2 else 374.0
+    compact_adjustments = []
+    full_verdicts = {}
+    for item in resolved_items:
+        bid = str(item.get("block", "")).removeprefix("ui.")
+        chart_asset = item.get("asset") if bid == "ft_chart" else None
+        cap_split = block_capacity(bid, slot_width=split_w, slot_height=496.0, chart_asset=chart_asset)
+        cap_full = block_capacity(bid, slot_width=1180.0, slot_height=496.0, chart_asset=chart_asset)
+        full_verdicts[item["id"]] = cap_full["fit_verdict"]
+        compact_adjustments.append({
+            "item_id": item["id"],
+            "block": f"ui.{bid}",
+            "split_slot_verdict": cap_split["fit_verdict"],
+            "full_width_verdict": cap_full["fit_verdict"],
+            "split_item_label_zh_budget": cap_split["field_char_budgets"]["item_label_single_line"]["zh_chars"],
+            "split_max_items": cap_split["item_bounds"]["max_items_at_slot"],
+            "tip": cap_split["authoring_tip"],
+        })
+
+    # 2. Semantic 2-slide split boundary preserving argument order
+    if n == 3:
+        if relation in {"summary_breakdown", "overview_detail", "claim_evidence"}:
+            slide_a = [resolved_items[0]["id"]]
+            slide_b = [resolved_items[1]["id"], resolved_items[2]["id"]]
+            rationale = "Keep overview/summary full-width on Slide A; pair the two detail/breakdown visuals on Slide B."
+        elif relation == "cause_effect":
+            slide_a = [resolved_items[0]["id"], resolved_items[1]["id"]]
+            slide_b = [resolved_items[2]["id"]]
+            rationale = "Present root causes/baseline on Slide A; dedicate Slide B full-width to the solution/impact."
+        else:
+            slide_a = [resolved_items[0]["id"], resolved_items[1]["id"]]
+            slide_b = [resolved_items[2]["id"]]
+            rationale = "Split 3-visual slide into a balanced 2-visual slide plus a dedicated full-width focus slide."
+    else:
+        slide_a = [resolved_items[0]["id"]]
+        slide_b = [resolved_items[1]["id"]]
+        rationale = "Give each visual full 1180px content width across two consecutive slides while preserving reading order."
+
+    # 3. Root-cause summary and degradation options
+    degrade_options = []
+    if copy_floor.get("minimum_excess", 0) > 0 or "copy_budget" in all_codes:
+        degrade_options.append(
+            f"Trim repeated prose across items to fit within {RECOMMENDED_MAX} chars (preserving numbers, units, and qualifiers), or split into 2 slides."
+        )
+    if "inner_void_excess" in all_codes:
+        degrade_options.append(
+            "One slot had >45% intra-card empty height against a taller sibling; switch to stack, add a companion summary card under the short visual, or split into 2 slides."
+        )
+    if "focal_hierarchy_breach" in all_codes or "parallel_balance_breach" in all_codes:
+        degrade_options.append(
+            "Only unbalanced ratios fit text; shorten labels in the wider item or relax item count so visual hierarchy matches the declared relation."
+        )
+    if any(c["split_slot_verdict"] == "avoid" for c in compact_adjustments):
+        wide_ids = [c["item_id"] for c in compact_adjustments if c["split_slot_verdict"] == "avoid"]
+        degrade_options.append(
+            f"Wide-canvas blocks ({', '.join(wide_ids)}) avoid narrow split columns; place full-width via stack or dedicate a separate slide."
+        )
+    if not degrade_options:
+        degrade_options.append("Use the recommended two-slide split or shorten per-item labels to match compact_adjustments.")
+
+    dominant = max(set(codes), key=codes.count) if codes else "unmeasured"
+    return {
+        "relation": relation,
+        "dominant_failure_code": dominant,
+        "compact_adjustments": compact_adjustments,
+        "recommended_two_slide_split": {
+            "slide_a_items": slide_a,
+            "slide_b_items": slide_b,
+            "rationale": rationale,
+            "full_width_verdicts": full_verdicts,
+        },
+        "degrade_options": degrade_options,
+    }

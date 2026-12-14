@@ -246,6 +246,11 @@ def _validate_declared_page(page, role, reserved):
         if not ID_RE.fullmatch(identity) or identity in reserved:
             raise ValueError(f"duplicate or invalid block id {identity!r}; use a unique SVG-compatible id")
         reserved.add(identity)
+    if len(blocks[0]["items"]) == 3:
+        sub_id = f"{blocks[0]['id']}--sub"
+        if sub_id in reserved:
+            raise ValueError(f"reserved nested container id {sub_id!r} collides with an existing id")
+        reserved.add(sub_id)
     for i, item in enumerate(blocks[0]["items"]):
         kind = _kind(item)
         if not set(item).difference({"id", "block", "focus_role", "focus_tag"}):
@@ -685,12 +690,17 @@ def _route_single_page(
     if "blocks" in page:
         # No demo payload, no remapping of IDs and no skin/tag overrides. Even
         # the internal plan only needs type and role information.
-        items = page["blocks"][0]["items"]
+        group = page["blocks"][0]
+        items = group["items"]
         keys = [item.get("asset") if item["block"].removeprefix("ui.") == "ft_chart"
                 else item["block"].removeprefix("ui.") for item in items]
-        return {"page_id": page["id"], "role": role, "selection_mode": "declared_auto_layout",
-                "visual_keys": keys, "focus_roles": [item["focus_role"] for item in items],
-                "visual_label": "主辅证据组合（待实测）", "alternatives": []}
+        entry = {"page_id": page["id"], "role": role, "selection_mode": "declared_auto_layout",
+                 "visual_keys": keys, "focus_roles": [item.get("focus_role", "equal") for item in items],
+                 "visual_label": "多图示关系组合（待实测）" if group.get("relation") else "主辅证据组合（待实测）",
+                 "alternatives": []}
+        if group.get("relation"):
+            entry["relation"] = group["relation"]
+        return entry
 
     vhint = str(page.get("visual_hint") or "").strip()
     sec_hint = str(page.get("secondary_hint") or "").strip()
@@ -943,7 +953,8 @@ def plan_storyline(storyline: dict) -> dict:
         if role not in {"cover", "ending"}:
             if isinstance(entry.get("deck_skin_lock_next"), dict) and entry["deck_skin_lock_next"]:
                 deck_skin_lock = dict(entry["deck_skin_lock_next"])
-            prim = entry["visual_keys"][entry["focus_roles"].index("focal") if "focus_roles" in entry else 0]
+            roles = entry.get("focus_roles") or []
+            prim = entry["visual_keys"][roles.index("focal") if "focal" in roles else 0]
             if prev_primary and prev_primary == prim:
                 consecutive_repeats.append(f"{page['id']} ({prim})")
             prev_primary = prim
