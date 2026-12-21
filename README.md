@@ -4,7 +4,7 @@
 
 **让 AI 先理清汇报逻辑，再交付能在 PowerPoint 里直接改的高管级 PPT**
 
-[快速上手](#快速上手) · [能画什么](#能画什么) · [核心差异](#核心差异) · [包含的三个 Skill](#包含的三个-skill) · [授权协议](#授权协议)
+[快速上手](#快速上手) · [ppt-engine 引擎](#ppt-engine-原画级原生矢量引擎) · [能画什么](#能画什么) · [核心差异](#核心差异) · [包含的三个 Skill](#包含的三个-skill) · [授权协议](#授权协议)
 
 </div>
 
@@ -46,6 +46,67 @@ pip install -r How-to-Report/skills/how-to-report/runtime/ppt-engine/requirement
 ```
 
 > **提示**：你不需要记忆任何命令。AI 读取 `SKILL.md` 后会自动完成思路梳理、选图排版、测字检查、导出 `.pptx` 与渲染预览图。
+
+---
+
+## ppt-engine 原画级原生矢量引擎
+
+市面上大多数 AI PPT 工具把复杂图形压成不可编辑的位图，或只拼几个基础矩形。HTR 内置的 **`ppt-engine`** 打通了从数学参数曲线 / AI 线稿到 **PowerPoint 纯原生 DrawingML（`<a:cubicBezTo>` + `<a:lnTo>` + `<p:grpSp>` + 旋转 `<p:txBody>`）** 的完整编译管线——**0 张位图（`<p:pic> == 0`），PowerPoint 另存重开逐像素零漂移（`MAE = 0.00000` / `Max Diff = 0`）**：
+
+- **纯 Python 标准库曲线与骨架管线（`presentation_curve_fit.py`）**：内置亚像素 Marching Squares 等值线、孔洞嵌套树（无需 PowerPoint 不支持的 `evenodd`）、Zhang-Suen 骨架细化 + 交叉口顺向续接开放曲线分解、Taubin 非收缩光顺、多尺度角点与 Philip Schneider 最小二乘三次贝塞尔拟合；AI 可按需编写简短 Python 脚本动态合成任意解析曲线与透明开放线稿，无需在文档里硬写固定图形模板。
+- **语义分层 DAG 与混合旋转文本框（`presentation_layered_polygons.py` + `canvas_svg`）**：自动求解层内包含与显式遮挡拓扑序、锐角限幅接缝防漏白（`apply_seam_bleed`）；支持 `kind="text"` 原生旋转文本框（透传精确角度 `rot`、`letter-spacing` 字距与选择窗格名称），以及 `preserve_layer_groups`（保留嵌套命名图层组）与 `ungroup_root`（拆除外组框直接铺上幻灯片画布）双输出模式。
+
+### 实证一：原创钢笔线稿 → 1,257 条 100% 透明开放三次贝塞尔曲线（0 白色遮罩、0 位图）
+
+> **可下载 PPT 原件**：[`HTR_Original_Ink_Open_Curves.pptx`](examples/ppt-engine-native-vector/HTR_Original_Ink_Open_Curves.pptx)（337 KB · 3 页 · `1,257` 条 `<a:noFill/>` 开放曲线 · `1,707` 条 `<a:cubicBezTo>` · `<p:pic> == 0`） · **复现脚本**：[`build_ink_open_curves.py`](examples/ppt-engine-native-vector/build_ink_open_curves.py)
+
+<table>
+  <tr>
+    <td width="33.3%">
+      <img src="examples/ppt-engine-native-vector/previews/crane-ink-slide-01.png" alt="第 1 页：1257 条透明开放贝塞尔曲线直接上画布" />
+      <br /><sub><b>第 1 页：直接上画布（<code>ungroup_root=True</code>）</b><br />1,257 条透明开放贝塞尔曲线，无外层大组框，单根可拖动改色</sub>
+    </td>
+    <td width="33.3%">
+      <img src="examples/ppt-engine-native-vector/previews/crane-ink-slide-02.png" alt="第 2 页：宣纸底板验证 100% 透明与 5 个语义图层组" />
+      <br /><sub><b>第 2 页：宣纸米底透明度实证</b><br />5 个命名 <code>&lt;p:grpSp&gt;</code> 语义图层组，零白色遮罩贴片</sub>
+    </td>
+    <td width="33.3%">
+      <img src="examples/ppt-engine-native-vector/previews/crane-ink-slide-03.png" alt="第 3 页：按丹顶鹤头颈、羽翼、松枝、祥云语义分色" />
+      <br /><sub><b>第 3 页：按主体语义分色</b><br />鹤首/羽翼/松针/祥云分区着色，保留真实笔锋粗细变化</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="3">
+      <img src="examples/ppt-engine-native-vector/previews/crane-ink-ppt-ui-selectall.png" alt="PowerPoint 16.0 实机全选 1257 条透明开放贝塞尔曲线与左侧 3 页缩略图" />
+      <br /><sub><b>Microsoft PowerPoint 16.0 实机实证</b>：左侧 3 页缩略图栏 + 第 1 页按 <code>Ctrl+A</code> 全选，1,257 条透明开放贝塞尔曲线逐根点亮控制柄（非图片、非组合黑块）</sub>
+    </td>
+  </tr>
+</table>
+
+### 实证二：纯程序化参数几何 + 原生旋转文本框（48 KB · 零位图描摹）
+
+> **可下载 PPT 原件**：[`HTR_Procedural_Aerospace_Vector.pptx`](examples/ppt-engine-native-vector/HTR_Procedural_Aerospace_Vector.pptx)（48 KB · 3 页 · 9 语义图层 · 118 原生对象 · 含 3 个原生旋转文本框 · `<p:pic> == 0`） · **零依赖复现脚本**：[`build_procedural_aerospace.py`](examples/ppt-engine-native-vector/build_procedural_aerospace.py)
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="examples/ppt-engine-native-vector/previews/aerospace-slide-01.png" alt="HTR-V1 纯程序化参数几何成品页" />
+      <br /><sub><b>第 1 页：9 层语义堆叠成品（48 KB）</b><br />5 支抛物面喷管、钛合金格栅舵、折叠着陆腿、尾焰马赫环与 3 个旋转文本框（<code>HTR-V1</code> / <code>STAGE-1</code> / <code>ORBITAL</code>）</sub>
+    </td>
+    <td width="50%">
+      <img src="examples/ppt-engine-native-vector/previews/aerospace-slide-03.png" alt="HTR-V1 8 层分体爆炸装配图" />
+      <br /><sub><b>第 3 页：8 层分体爆炸装配图</b><br />所有机械部件独立完整建模，拆分后无锯齿拼图碎块，文字随级间段同步跟随</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <img src="examples/ppt-engine-native-vector/previews/aerospace-ppt-ui-selectall.png" alt="PowerPoint 16.0 实机全选 HTR-V1 118 个机械零件与旋转文本框" />
+      <br /><sub><b>Microsoft PowerPoint 16.0 实机实证</b>：第 2 页按 <code>Ctrl+A</code> 全选全部 118 个零件与旋转文本框，顶部工具栏直接激活 <code>Bahnschrift</code> 原生字体与「绘图工具 / 形状格式」（双击文字即可改字）</sub>
+    </td>
+  </tr>
+</table>
+
+> 更多原理与本地复现说明见 [`examples/ppt-engine-native-vector/README.md`](examples/ppt-engine-native-vector/README.md) 与 [`svg-asset-pipeline.md`](skills/how-to-report/references/svg-asset-pipeline.md)。
 
 ---
 
