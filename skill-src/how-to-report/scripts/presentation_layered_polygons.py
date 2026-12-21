@@ -220,6 +220,7 @@ def validate_layered_scene(scene: dict, *, min_area: float = 0.05) -> dict:
                 "stroke_width": float(sh.get("stroke_width", 0.0)),
                 "opacity": opacity,
                 "bleed_px": bleed,
+                "curve_fit": copy.deepcopy(sh.get("curve_fit")) if sh.get("curve_fit") else False,
                 "above": list(sh.get("above") or []),
                 "below": list(sh.get("below") or []),
             }
@@ -351,7 +352,7 @@ def solve_z_order_dag(scene: dict, *, containment_threshold: float = 0.80) -> tu
                 indeg[nxt] -= 1
 
         ordered_shapes = [copy.deepcopy(shapes[idx]) for idx in order]
-        v_count = sum(len(sh.get("points", ())) for sh in ordered_shapes)
+        v_count = sum(len(sh.get("points") or sh.get("hull") or ()) for sh in ordered_shapes)
         total_shapes += len(ordered_shapes)
         total_vertices += v_count
         total_containment_edges += layer_containment
@@ -462,8 +463,16 @@ def compile_layered_svg(
                 pts = sh["points"]
                 if sh["bleed_px"] > 0 and mode != "wireframe":
                     pts = apply_seam_bleed(pts, sh["bleed_px"], clip_box=clip_box)
-                pts_str = " ".join(f"{_fmt(px)},{_fmt(py)}" for px, py in pts)
-                lines.append(f'    <polygon {attrs} points="{pts_str}"/>')
+                cfit = sh.get("curve_fit")
+                if cfit:
+                    import presentation_curve_fit as pcf
+                    cf_opts = cfit if isinstance(cfit, dict) else {}
+                    fitted = pcf.fit_cubic_bezier_path(pts, closed=True, **cf_opts)
+                    d_esc = _xml_escape(fitted["d"])
+                    lines.append(f'    <path {attrs} d="{d_esc}"/>')
+                else:
+                    pts_str = " ".join(f"{_fmt(px)},{_fmt(py)}" for px, py in pts)
+                    lines.append(f'    <polygon {attrs} points="{pts_str}"/>')
             else:
                 d_esc = _xml_escape(sh["d"])
                 lines.append(f'    <path {attrs} d="{d_esc}"/>')

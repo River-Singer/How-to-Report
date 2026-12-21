@@ -77,6 +77,20 @@ asset_ref 使用稳定 ID，实际版本和 SHA 由该工程 item 确定，不�
 
 示例使用 `id="gate"` 的画布。组平移、缩放、翻转及受支持的叶节点直角旋转可换算到页坐标。组本身的站点、任意路径和未支持变换的接触为未知。另存后重新核对声明。静态接触无法证明线条全程避障、文字可见或手拖后仍然跟随，这些项目需分别验收。
 
+## 可编辑分层插画与程序化曲线合成（原生 `<a:cubicBezTo>` + `<p:grpSp>`）
+
+除手写轻量概念图与双流 `svgBlip` 原画外，遇到复杂技术剖面、高精度轮廓、变宽手绘线稿或解析数学曲线时，**不要在文档里硬套固定曲线模板，也不要手敲几百个折线坐标**。引擎已提供纯 Python 标准库几何基元，制作 AI 可按需临时编写简短 Python 脚本，将数学曲线或分层矢量直接编译为 PowerPoint 原生可编辑自由形状（0 张位图 `<p:pic>`）：
+
+- **曲线拟合与合成基元**（`scripts/presentation_curve_fit.py`）：
+  - `extract_subpixel_isocontours(grid, level)`：连续标量场亚像素 Marching Squares 等值线提取（消除二值掩码锯齿阶梯）；
+  - `taubin_smooth(...)` + `detect_corners_multiscale(...)`：保面积非收缩光顺 + 多尺度真拐点识别；
+  - `fit_cubic_bezier_path(...)`：共线直线归并 + Philip Schneider 最小二乘三次贝塞尔拟合（直接降级为 PowerPoint 原生 `<a:lnTo>` + `<a:cubicBezTo>`）；
+  - `build_tapered_ribbon_path(...)` / `fit_parametric_curve(fn, t0, t1)`：变宽笔锋丝带与任意解析/多项式参数曲线合成。
+- **分层堆叠与选择窗格保留**（`scripts/presentation_layered_polygons.py` + `canvas_svg`）：
+  - 将对象拆为从底到顶的语义图层 `layers[]`（底层大轮廓完整托底、孔洞转为上层正多边形覆盖以避开 PowerPoint 忽略 `fill-rule="evenodd"` 的缺陷），经 `solve_z_order_dag()` 解出无环画家序并可选 `apply_seam_bleed()` 防接缝漏白；
+  - `compile_layered_svg(scene, mode="composite" | "progressive" | "wireframe" | "exploded")` 生成带 `<g data-htr-layer="...">` 的分层 SVG；
+  - 放入 `canvas_svg` 且显式声明 `role="illustration"`、`render_mode="native"`、`preserve_layer_groups=True`，即可解锁原生高密度插画档位（`2 MiB / 3,500 元素 / 60,000 路径命令`），在 PowerPoint 中保留嵌套命名图层组 `<p:grpSp>` 与可读选择窗格名称（普通业务页 `diagram` 继续锁死既有严格预算，不受影响）。
+
 ## 已支持的静态与高阶插画 profile
 
 除下述严格静态图标/图形档 `htr-svg-static-0.1` 外，v0.37.3 新增面向 AI 手画原画与编辑插画的 **`htr-svg-illustration-0.2`** 档（512 KiB、1,500 元素、24 层、12,000 路径命令、`2048px` 高分透明 PNG 回退），允许 `<linearGradient>` / `<radialGradient>`、`<clipPath>`、`<mask>`、`<pattern>`、`<filter>`、圆弧 `A/a` 与透明叠层，仍严格拒绝脚本、事件句柄、`foreignObject`、动画与外链，并经 OOXML 双流 `<asvg:svgBlip>` 无损嵌入 PowerPoint。四类原画编排积木（`ui.editorial_split` / `ui.annotated_illustration` / `ui.hero_backdrop` / `ui.spot_card_grid`）及克制红线见 [AI 手画 SVG 原画与插图使用与排版规范](ppt-handoff.md#ai-手画-svg-原画与插图使用与排版规范)。

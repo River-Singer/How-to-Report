@@ -15,7 +15,9 @@ SCRIPTS = ROOT / "skill-src" / "how-to-report" / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+import math
 import presentation_canvas_svg as csvg
+import presentation_curve_fit as pcf
 import presentation_layered_polygons as lp
 
 NS_P = "http://schemas.openxmlformats.org/presentationml/2006/main"
@@ -214,6 +216,108 @@ class LayeredPolygonEngineTests(unittest.TestCase):
         self.assertIn('transform="translate(15 -10)"', expl)
         self.assertIn('transform="translate(30 -20)"', expl)
         self.assertIn('viewBox="0 -20 230 120"', expl)
+
+    def test_curve_fit_taubin_corners_schneider_bezier_and_pptx_cubicbezto(self):
+        # 1. Noisy staircase along a straight wing edge + curved nose arc:
+        #    Must reject 1px jitter as corners, collapse straight edge to 1 'L', and fit smooth 'C' arc!
+        pts = []
+        # Straight bottom edge with +/-0.7px staircase jitter (120px long)
+        for i in range(60):
+            x = i * 2.0
+            y = 100.0 + (0.6 if i % 2 == 0 else -0.6)
+            pts.append((x, y))
+        # Smooth semicircular nose arc from (120, 100) to (120, 20)
+        for i in range(1, 32):
+            ang = math.pi * 0.5 - math.pi * (i / 32.0)
+            pts.append((120.0 + 40.0 * math.cos(ang), 60.0 + 40.0 * math.sin(ang)))
+        # Straight top edge back to (0, 20)
+        for i in range(60):
+            x = 120.0 - i * 2.0
+            y = 20.0 + (0.5 if i % 2 == 0 else -0.5)
+            pts.append((x, y))
+        # Straight left closing edge
+        for i in range(1, 20):
+            pts.append((0.0, 20.0 + i * 4.0))
+
+        fitted = pcf.fit_cubic_bezier_path(
+            pts, closed=True, error_tol=0.65, line_tol=0.75, corner_angle_deg=42.0, taubin_iters=5
+        )
+        # Dramatic compression: 170 noisy points -> <= 12 smooth Line+Cubic segments!
+        self.assertLessEqual(fitted["line_count"] + fitted["cubic_count"], 12)
+        self.assertGreaterEqual(fitted["cubic_count"], 2)
+        self.assertIn(" C ", fitted["d"])
+
+        # 2. Sub-pixel Marching Squares on a smooth circle distance field (sub-pixel accuracy!)
+        N = 48
+        cx, cy, R = 24.0, 24.0, 14.35
+        grid = [[math.hypot(x - cx, y - cy) - R for x in range(N)] for y in range(N)]
+        loops = pcf.extract_subpixel_isocontours(grid, level=0.0, inside_below=True)
+        self.assertEqual(len(loops), 1)
+        radii = [math.hypot(px - cx, py - cy) for px, py in loops[0]]
+        max_rad_err = max(abs(r - R) for r in radii)
+        self.assertLess(max_rad_err, 0.12)
+
+        # 3. Tapered calligraphic ribbon path & analytical parametric curve
+        ribbon = pcf.build_tapered_ribbon_path([
+            (10.0, 10.0, 0.4), (40.0, 18.0, 2.6), (80.0, 42.0, 1.8), (110.0, 75.0, 0.3),
+        ])
+        self.assertGreaterEqual(ribbon["cubic_count"], 2)
+        sine = pcf.fit_parametric_curve(lambda t: (t * 200.0, 50.0 + 30.0 * math.sin(t * math.pi)), 0.0, 1.0, closed=False)
+        self.assertGreaterEqual(sine["cubic_count"], 1)
+        self.assertFalse(sine["d"].endswith("Z"))
+
+        # 4. End-to-end PPTX emission emits native <a:cubicBezTo> with 0 <p:pic>!
+        scene = {
+            "viewBox": [0, 0, 240, 120],
+            "layers": [{
+                "id": "L00_curved",
+                "name": "L00_curved",
+                "z_index": 0,
+                "shapes": [{
+                    "id": "airfoil",
+                    "name": "L00_smooth_airfoil",
+                    "points": pts,
+                    "fill": "#003058",
+                    "curve_fit": {"error_tol": 0.65, "line_tol": 0.75, "corner_angle_deg": 42.0, "taubin_iters": 5},
+                }],
+            }],
+        }
+        svg = lp.compile_layered_svg(scene, mode="composite")
+        self.assertIn("<path ", svg)
+        with tempfile.TemporaryDirectory(prefix="cubic-bez-pptx-") as td:
+            td_path = Path(td)
+            author = {
+                "schema_version": "0.1", "project_id": "cubic-bez-test", "revision": 1,
+                "sources": [], "facts": {}, "brief": {"audience": "engine-test", "palette_id": "classic"},
+                "pages": [{
+                    "id": "p1", "kind": "layout", "layout_version": "0.1",
+                    "layout": {
+                        "id": "root", "type": "column", "padding": 0,
+                        "children": [{
+                            "id": "art", "type": "leaf", "grow": 1,
+                            "element": {
+                                "type": "canvas_svg", "role": "illustration", "render_mode": "native",
+                                "preserve_layer_groups": True, "svg": svg, "alt": "cubic bezier test",
+                            },
+                        }],
+                    },
+                }],
+            }
+            ap = td_path / "author.json"
+            ap.write_text(json.dumps(author), encoding="utf-8")
+            pptx = td_path / "out.pptx"
+            res = subprocess.run(
+                [sys.executable, "-B", "-X", "utf8", str(SCRIPTS / "report_engine.py"),
+                 "build", "--geometry-policy", "computed", "--input", str(ap),
+                 "--output", str(td_path / "built"), "--pptx", str(pptx)],
+                capture_output=True, text=True, encoding="utf-8",
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            with ZipFile(pptx) as zf:
+                slide = ET.fromstring(zf.read("ppt/slides/slide1.xml"))
+                self.assertEqual(len(slide.findall(f".//{{{NS_P}}}pic")), 0)
+                cubics = slide.findall(f".//{{{NS_A}}}cubicBezTo")
+                self.assertGreaterEqual(len(cubics), 2)
 
 
 if __name__ == "__main__":
