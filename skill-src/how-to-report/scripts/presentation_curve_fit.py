@@ -928,3 +928,211 @@ def fit_parametric_curve(
         corner_angle_deg=45.0,
         taubin_iters=0,
     )
+
+
+# ---------------------------------------------------------------------------
+# Skeleton Graph Decomposition into Flowing Open Curves (True Line-Art Strokes)
+# ---------------------------------------------------------------------------
+
+def decompose_skeleton_strokes(
+    skel_pixels: Sequence[tuple[int, int]] | set[tuple[int, int]],
+    *,
+    spur_max_len: int = 4,
+    max_join_angle_deg: float = 40.0,
+    min_stroke_pts: int = 3,
+) -> list[tuple[list[Point], bool]]:
+    """Decompose a 1-pixel-thin skeleton pixel set into individual flowing open/closed strokes.
+
+    1. Builds minimal 8-connected graph (omitting redundant diagonal edges across 4-connected
+       L-corners so diagonal stairs do not spawn false degree-3 junctions).
+    2. Extracts elementary curve branches between endpoints/junctions + closed loops.
+    3. Prunes short junction spurs (`<= spur_max_len` px).
+    4. Chains smooth-continuing branches across X/T crossings when turning angle
+       `<= max_join_angle_deg`, turning tangled sketches into natural long hair/fold curves.
+
+    Returns list of `(points, is_closed)`.
+    """
+    pix = set((int(x), int(y)) for x, y in skel_pixels)
+    if not pix:
+        return []
+
+    adj: dict[tuple[int, int], set[tuple[int, int]]] = {p: set() for p in pix}
+    # 1. Add 4-connected edges first
+    for x, y in pix:
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            q = (x + dx, y + dy)
+            if q in pix:
+                adj[(x, y)].add(q)
+    # 2. Add diagonal edges ONLY when endpoints do not share a 4-connected neighbor (kills L-corner triangles)
+    for x, y in pix:
+        for dx, dy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+            q = (x + dx, y + dy)
+            if q in pix:
+                if (x + dx, y) not in pix and (x, y + dy) not in pix:
+                    adj[(x, y)].add(q)
+
+    # 3. Extract elementary edges (chains between nodes with deg != 2) + pure closed loops
+    visited_edges: set[tuple[tuple[int, int], tuple[int, int]]] = set()
+    key_nodes = {p for p, ns in adj.items() if len(ns) != 2}
+    # Branch record: {"pts": [(x,y)...], "closed": bool, "alive": bool}
+    branches: list[dict] = []
+
+    def _edge_key(a: tuple[int, int], b: tuple[int, int]) -> tuple[tuple[int, int], tuple[int, int]]:
+        return (a, b) if a <= b else (b, a)
+
+    for u in key_nodes:
+        for nxt in list(adj[u]):
+            ek = _edge_key(u, nxt)
+            if ek in visited_edges:
+                continue
+            chain = [u, nxt]
+            visited_edges.add(ek)
+            prev, cur = u, nxt
+            while cur not in key_nodes:
+                cands = [w for w in adj[cur] if w != prev]
+                if not cands:
+                    break
+                w = cands[0]
+                ek2 = _edge_key(cur, w)
+                if ek2 in visited_edges:
+                    break
+                visited_edges.add(ek2)
+                chain.append(w)
+                prev, cur = cur, w
+            is_loop = (len(chain) >= 4 and chain[0] == chain[-1])
+            branches.append({"pts": chain, "closed": is_loop, "alive": True})
+
+    # Remaining unvisited degree-2 cycles (pure closed loops with no junctions)
+    for u in pix:
+        for nxt in list(adj[u]):
+            ek = _edge_key(u, nxt)
+            if ek in visited_edges:
+                continue
+            chain = [u, nxt]
+            visited_edges.add(ek)
+            prev, cur = u, nxt
+            while True:
+                cands = [w for w in adj[cur] if w != prev]
+                if not cands:
+                    break
+                w = cands[0]
+                ek2 = _edge_key(cur, w)
+                if ek2 in visited_edges:
+                    if w == chain[0]:
+                        chain.append(w)
+                    break
+                visited_edges.add(ek2)
+                chain.append(w)
+                prev, cur = cur, w
+            is_loop = (len(chain) >= 4 and chain[0] == chain[-1])
+            if is_loop:
+                chain.pop()
+            branches.append({"pts": chain, "closed": is_loop, "alive": True})
+
+    # 4. Prune short dangling spurs touching a junction
+    node_inc: dict[tuple[int, int], set[int]] = {}
+    for bi, br in enumerate(branches):
+        if br["closed"]:
+            continue
+        node_inc.setdefault(br["pts"][0], set()).add(bi)
+        node_inc.setdefault(br["pts"][-1], set()).add(bi)
+
+    for _ in range(2):
+        pruned_any = False
+        for bi, br in enumerate(branches):
+            if not br["alive"] or br["closed"] or len(br["pts"]) > spur_max_len + 1:
+                continue
+            p0, p1 = br["pts"][0], br["pts"][-1]
+            d0 = len(node_inc.get(p0, ()))
+            d1 = len(node_inc.get(p1, ()))
+            if (d0 == 1 and d1 >= 3) or (d1 == 1 and d0 >= 3):
+                br["alive"] = False
+                node_inc.get(p0, set()).discard(bi)
+                node_inc.get(p1, set()).discard(bi)
+                pruned_any = True
+        if not pruned_any:
+            break
+
+    # 5. Smooth-continuation chaining across junctions (degree >= 2)
+    # Build incident endpoint list: (branch_idx, end_flag: 0=start, 1=end)
+    def _outgoing_dir(br_pts: list[tuple[int, int]], at_end: int) -> Point:
+        k = min(8, len(br_pts) - 1)
+        if at_end == 0:
+            return _unit((float(br_pts[k][0] - br_pts[0][0]), float(br_pts[k][1] - br_pts[0][1])))
+        return _unit((float(br_pts[-1 - k][0] - br_pts[-1][0]), float(br_pts[-1 - k][1] - br_pts[-1][1])))
+
+    # Map each open branch end to its merge partner
+    # Union-merge iteratively at every shared node!
+    active_open = [br["pts"] for br in branches if br["alive"] and not br["closed"] and len(br["pts"]) >= 2]
+    closed_loops = [br["pts"] for br in branches if br["alive"] and br["closed"] and len(br["pts"]) >= 4]
+
+    # Node -> list of (curve_idx, end_flag)
+    for _pass in range(3):
+        node_ends: dict[tuple[int, int], list[tuple[int, int]]] = {}
+        for ci, pts in enumerate(active_open):
+            if pts is None:
+                continue
+            node_ends.setdefault(pts[0], []).append((ci, 0))
+            node_ends.setdefault(pts[-1], []).append((ci, 1))
+
+        merged_any = False
+        for node, ends in node_ends.items():
+            if len(ends) < 2:
+                continue
+            # Filter still-valid ends
+            valid = [(ci, ef) for ci, ef in ends if active_open[ci] is not None and (active_open[ci][0 if ef == 0 else -1] == node)]
+            if len(valid) < 2:
+                continue
+            # Score every distinct curve pair by smooth continuation angle (0 deg = straight through!)
+            pairs = []
+            for a_i in range(len(valid)):
+                ci_a, ef_a = valid[a_i]
+                da = _outgoing_dir(active_open[ci_a], ef_a)
+                if da == (0.0, 0.0):
+                    continue
+                for b_i in range(a_i + 1, len(valid)):
+                    ci_b, ef_b = valid[b_i]
+                    if ci_a == ci_b:
+                        continue
+                    db = _outgoing_dir(active_open[ci_b], ef_b)
+                    if db == (0.0, 0.0):
+                        continue
+                    # Straight-through means da and db point in OPPOSITE directions (dot == -1.0 -> turn = 0 deg)
+                    c = max(-1.0, min(1.0, -_dot(da, db)))
+                    turn_deg = math.degrees(math.acos(c))
+                    if turn_deg <= max_join_angle_deg:
+                        pairs.append((turn_deg, ci_a, ef_a, ci_b, ef_b))
+            pairs.sort(key=lambda t: t[0])
+            used = set()
+            for _, ci_a, ef_a, ci_b, ef_b in pairs:
+                if (ci_a, ef_a) in used or (ci_b, ef_b) in used:
+                    continue
+                pa = active_open[ci_a]
+                pb = active_open[ci_b]
+                if pa is None or pb is None or ci_a == ci_b:
+                    continue
+                # Orient so pa ends at node and pb starts at node
+                if ef_a == 0:
+                    pa = list(reversed(pa))
+                if ef_b == 1:
+                    pb = list(reversed(pb))
+                merged = pa + pb[1:]
+                active_open[ci_a] = merged
+                active_open[ci_b] = None
+                used.add((ci_a, ef_a))
+                used.add((ci_b, ef_b))
+                merged_any = True
+        if not merged_any:
+            break
+
+    result: list[tuple[list[Point], bool]] = []
+    for pts in active_open:
+        if pts is None or len(pts) < min_stroke_pts:
+            continue
+        is_c = (len(pts) >= 5 and _dist((float(pts[0][0]), float(pts[0][1])), (float(pts[-1][0]), float(pts[-1][1]))) <= 1.5)
+        fpts = [(float(x), float(y)) for x, y in (pts[:-1] if is_c else pts)]
+        result.append((fpts, is_c))
+    for pts in closed_loops:
+        if len(pts) >= max(4, min_stroke_pts):
+            result.append(([(float(x), float(y)) for x, y in pts], True))
+    return result

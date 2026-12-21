@@ -319,6 +319,67 @@ class LayeredPolygonEngineTests(unittest.TestCase):
                 cubics = slide.findall(f".//{{{NS_A}}}cubicBezTo")
                 self.assertGreaterEqual(len(cubics), 2)
 
+    def test_skeleton_open_strokes_smooth_crossing_and_ungroup_root(self):
+        # Build an X-crossing of 2 straight lines (horizontal y=20, x=0..40; vertical x=20, y=0..40)
+        # Smooth-continuation chaining must reconstruct 2 continuous strokes (NOT 4 chopped stubs!)
+        skel = {(x, 20) for x in range(41)} | {(20, y) for y in range(41)}
+        strokes = pcf.decompose_skeleton_strokes(skel, spur_max_len=3, max_join_angle_deg=35.0, min_stroke_pts=5)
+        self.assertEqual(len(strokes), 2)
+        lengths = sorted(len(pts) for pts, _ in strokes)
+        self.assertGreaterEqual(lengths[0], 35)
+
+        # Verify ungroup_root=True emits open <a:noFill/> curves directly on slide <p:spTree> (0 outer <p:grpSp>!)
+        scene = {
+            "viewBox": [0, 0, 200, 100],
+            "layers": [{
+                "id": "L01_strokes",
+                "name": "L01_strokes",
+                "z_index": 1,
+                "shapes": [
+                    {"id": "c1", "name": "curve_1", "kind": "path", "d": "M 10 20 C 60 10 140 30 190 20", "fill": "none", "stroke": "#1E1C24", "stroke_width": 1.6},
+                    {"id": "c2", "name": "curve_2", "kind": "path", "d": "M 10 70 C 60 60 140 80 190 70", "fill": "none", "stroke": "#1E1C24", "stroke_width": 1.2},
+                ],
+            }],
+        }
+        svg = lp.compile_layered_svg(scene, mode="composite")
+        with tempfile.TemporaryDirectory(prefix="open-curves-ungroup-") as td:
+            td_path = Path(td)
+            author = {
+                "schema_version": "0.1", "project_id": "open-curves-test", "revision": 1,
+                "sources": [], "facts": {}, "brief": {"audience": "engine-test", "palette_id": "classic"},
+                "pages": [{
+                    "id": "p1", "kind": "layout", "layout_version": "0.1",
+                    "layout": {
+                        "id": "root", "type": "column", "padding": 0,
+                        "children": [{
+                            "id": "art", "type": "leaf", "grow": 1,
+                            "element": {
+                                "type": "canvas_svg", "role": "illustration", "render_mode": "native",
+                                "preserve_layer_groups": False, "ungroup_root": True,
+                                "svg": svg, "alt": "open curves direct on canvas",
+                            },
+                        }],
+                    },
+                }],
+            }
+            ap = td_path / "author.json"
+            ap.write_text(json.dumps(author), encoding="utf-8")
+            pptx = td_path / "out.pptx"
+            res = subprocess.run(
+                [sys.executable, "-B", "-X", "utf8", str(SCRIPTS / "report_engine.py"),
+                 "build", "--geometry-policy", "computed", "--input", str(ap),
+                 "--output", str(td_path / "built"), "--pptx", str(pptx)],
+                capture_output=True, text=True, encoding="utf-8",
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            with ZipFile(pptx) as zf:
+                slide = ET.fromstring(zf.read("ppt/slides/slide1.xml"))
+                spTree = slide.find(f".//{{{NS_P}}}cSld/{{{NS_P}}}spTree")
+                self.assertEqual(len(spTree.findall(f"./{{{NS_P}}}grpSp")), 0)
+                self.assertEqual(len(spTree.findall(f"./{{{NS_P}}}sp")), 2)
+                self.assertEqual(len(slide.findall(f".//{{{NS_P}}}spPr/{{{NS_A}}}noFill")), 2)
+                self.assertEqual(len(slide.findall(f".//{{{NS_A}}}cubicBezTo")), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

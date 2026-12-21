@@ -455,6 +455,7 @@ def compile_layered_svg(
             if stroke != "none" and sw > 0:
                 style_parts.append(f'stroke="{stroke}"')
                 style_parts.append(f'stroke-width="{_fmt(sw)}"')
+                style_parts.append('stroke-linecap="round"')
                 style_parts.append('stroke-linejoin="round"')
             else:
                 style_parts.append('stroke="none"')

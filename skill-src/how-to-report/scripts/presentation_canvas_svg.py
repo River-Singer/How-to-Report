@@ -1079,16 +1079,21 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
         helpers["expand_use"](root)
     gradient_id_map = _hoist_native_gradients(root, item["id"], defs_container, tokens, helpers)
     preserve_layer_groups = bool(item.get("preserve_layer_groups", False))
+    ungroup_root = bool(item.get("ungroup_root", False))
     emitted_layer_groups = []
 
-    group = ET.Element(f"{{{SVG_NS}}}g", {
+    root_g_attrs = {
         "id": item["id"],
-        "data-pptx-object": "group",
         "data-pptx-shape-id": str(source_shape_id),
         "data-pptx-shape-scope": "slide",
         "data-pptx-shape-name": item["id"],
         "data-pptx-bounds": f"{_fmt(fx)} {_fmt(fy)} {_fmt(fw)} {_fmt(fh)}",
-    })
+    }
+    if ungroup_root:
+        root_g_attrs["data-htr-ungroup-root"] = "true"
+    else:
+        root_g_attrs["data-pptx-object"] = "group"
+    group = ET.Element(f"{{{SVG_NS}}}g", root_g_attrs)
 
     shape_counter = [0]
     layer_counter = [0]
@@ -1182,8 +1187,10 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             local_boxes = []
             local_pills = []
             child_target = target_group
+            explicit_no_layers = item.get("preserve_layer_groups") is False
             wants_layer_group = (
                 tag == "g"
+                and not explicit_no_layers
                 and (
                     (preserve_layer_groups and bool((node.get("data-pptx-shape-name") or node.get("data-htr-layer") or node.get("id") or "").strip()))
                     or bool((node.get("data-htr-layer") or "").strip())
@@ -1198,11 +1205,14 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                 layer_counter[0] += 1
                 suffix = re.sub(r"[^A-Za-z0-9_.-]+", "-", node.get("id") or layer_name) or f"layer-{layer_counter[0]}"
                 sub_id = f"{item['id']}--{suffix}"
-                layer_sub = ET.Element(f"{{{SVG_NS}}}g", {
+                sub_attrs = {
                     "id": sub_id,
                     "data-pptx-object": "group",
                     "data-pptx-shape-name": layer_name or sub_id,
-                })
+                }
+                if ungroup_root and target_group is group:
+                    sub_attrs["data-pptx-bounds"] = f"{_fmt(fx)} {_fmt(fy)} {_fmt(fw)} {_fmt(fh)}"
+                layer_sub = ET.Element(f"{{{SVG_NS}}}g", sub_attrs)
                 child_target = layer_sub
             for child in node:
                 visit(child, m, child_style, child_opacity, local_boxes, local_pills, child_target)

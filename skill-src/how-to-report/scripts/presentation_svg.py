@@ -83,7 +83,7 @@ def scene_contracts():
         "shape":{"shape","frame","fill","stroke","stroke_width","rotation","d","rx"},
         "chart":{"frame","chart_type","categories","series","style","axes","show_legend","data_labels","plot_padding","hole_size","text_roles","title","legend_position","asset","data","options"},
         "image":{"frame","path","asset_ref","fit","position","alt"},
-        "canvas_svg":{"frame","svg","svg_path","alt","min_text_pt","fit","align","render_mode","clip_rx","fallback","strict_shape_bounds","forbid_embedded_text","preserve_layer_groups"},
+        "canvas_svg":{"frame","svg","svg_path","alt","min_text_pt","fit","align","render_mode","clip_rx","fallback","strict_shape_bounds","forbid_embedded_text","preserve_layer_groups","ungroup_root"},
         "table":{"frame","table_payload"},
         "source-region":{"frame","design","content","field_roles"},
         "connector":{"from","to","from_port","to_port","stroke","stroke_width","preset","arrow","stroke_dash","start_marker","end_marker","waypoints","adjustments"},
@@ -465,7 +465,12 @@ class SceneRenderer:
                 svg_node("rect", {"id": "page-background", "x": 0, "y": 0, "width": width, "height": height,
                     "fill": self.color(background)}, root)
         for item in self.page.get("elements", []):
-            root.append(self.element(item))
+            el = self.element(item)
+            if el.attrib.get("data-htr-ungroup-root") == "true":
+                for child_el in list(el):
+                    root.append(child_el)
+            else:
+                root.append(el)
         # Emit native slide-number chrome (converted by ppt-engine to <a:fld type="slidenum">)
         # when enabled via brief.show_slide_numbers or Theme Pack chrome.show_slide_number.
         tp_show_num = isinstance(theme_pack, dict) and bool((theme_pack.get("chrome") or {}).get("show_slide_number"))
