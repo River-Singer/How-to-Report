@@ -32,6 +32,21 @@ LIMITS = {
     "number": 1_000_000,
     "preview_edge": 2048,
 }
+NATIVE_ILLUSTRATION_LIMITS = {
+    "bytes": 2_097_152,
+    "elements": 3500,
+    "depth": 24,
+    "commands": 60000,
+    "attributes": 40,
+    "number": 1_000_000,
+    "preview_edge": 2048,
+}
+
+
+def _limits_for(role, render_mode):
+    if role == "illustration" and render_mode == "native":
+        return NATIVE_ILLUSTRATION_LIMITS
+    return LIMITS
 VALID_ROLES = frozenset({"diagram", "illustration", "editorial_backdrop", "spot_accent"})
 VALID_RENDER_MODES = frozenset({"auto", "native", "vector_picture"})
 VALID_FITS = frozenset({"contain", "cover"})
@@ -96,15 +111,16 @@ class CanvasSvgError(TemplateInputError):
 
 
 class _BoundedTree(ET.TreeBuilder):
-    def __init__(self):
+    def __init__(self, limits=None):
         super().__init__()
+        self.limits = limits or LIMITS
         self.depth = 0
         self.count = 0
 
     def start(self, tag, attrs):
         self.depth += 1
         self.count += 1
-        if self.depth > LIMITS["depth"] or self.count > LIMITS["elements"] or len(attrs) > LIMITS["attributes"]:
+        if self.depth > self.limits["depth"] or self.count > self.limits["elements"] or len(attrs) > self.limits["attributes"]:
             raise CanvasSvgError(f"{PROFILE}: XML complexity budget exceeded")
         return super().start(tag, attrs)
 
@@ -221,7 +237,8 @@ def _fmt(val):
     return text
 
 
-def _safe_relative_svg(svg_path, asset_root):
+def _safe_relative_svg(svg_path, asset_root, limits=None):
+    lim = limits or LIMITS
     if not isinstance(svg_path, str) or not svg_path.strip():
         raise CanvasSvgError("canvas_svg.svg_path must be a nonempty relative path")
     p = Path(svg_path)
@@ -243,9 +260,9 @@ def _safe_relative_svg(svg_path, asset_root):
     if not resolved.is_relative_to(root) or not resolved.is_file():
         raise CanvasSvgError("canvas_svg.svg_path must point to a regular file under asset_root")
     with resolved.open("rb") as stream:
-        data = stream.read(LIMITS["bytes"] + 1)
-    if len(data) > LIMITS["bytes"]:
-        raise CanvasSvgError(f"{PROFILE}: SVG file exceeds {LIMITS['bytes']} byte budget")
+        data = stream.read(lim["bytes"] + 1)
+    if len(data) > lim["bytes"]:
+        raise CanvasSvgError(f"{PROFILE}: SVG file exceeds {lim['bytes']} byte budget")
     return data, resolved
 
 
@@ -274,7 +291,8 @@ def _inject_cjk_fallback_font(raw: bytes, tokens=None) -> bytes:
     return raw[:pos] + injected + raw[pos:]
 
 
-def _read_canvas_bytes(item, asset_root=None, tokens=None):
+def _read_canvas_bytes(item, asset_root=None, tokens=None, limits=None):
+    lim = limits or LIMITS
     has_inline = "svg" in item and item["svg"] is not None
     has_path = "svg_path" in item and item["svg_path"] is not None
     if has_inline == has_path:
@@ -283,10 +301,10 @@ def _read_canvas_bytes(item, asset_root=None, tokens=None):
         if not isinstance(item["svg"], str) or not item["svg"].strip():
             raise CanvasSvgError("canvas_svg.svg must be nonempty SVG text")
         raw = _inject_cjk_fallback_font(item["svg"].encode("utf-8"), tokens=tokens)
-        if len(raw) > LIMITS["bytes"]:
-            raise CanvasSvgError(f"{PROFILE}: inline SVG exceeds {LIMITS['bytes']} byte budget")
+        if len(raw) > lim["bytes"]:
+            raise CanvasSvgError(f"{PROFILE}: inline SVG exceeds {lim['bytes']} byte budget")
         return raw, None
-    raw, resolved = _safe_relative_svg(item["svg_path"], asset_root)
+    raw, resolved = _safe_relative_svg(item["svg_path"], asset_root, limits=lim)
     return _inject_cjk_fallback_font(raw, tokens=tokens), resolved
 
 
@@ -365,7 +383,7 @@ def _expand_icon_macros(root):
     _walk(root)
 
 
-def _parse_svg_root(raw):
+def _parse_svg_root(raw, limits=None):
     if not isinstance(raw, bytes) or not raw:
         raise CanvasSvgError(f"{PROFILE}: empty SVG payload")
     try:
@@ -375,7 +393,7 @@ def _parse_svg_root(raw):
     if "\x00" in text:
         raise CanvasSvgError(f"{PROFILE}: NUL bytes forbidden in SVG")
     try:
-        root = ET.fromstring(text, parser=ET.XMLParser(target=_BoundedTree()))
+        root = ET.fromstring(text, parser=ET.XMLParser(target=_BoundedTree(limits=limits)))
     except ET.ParseError as exc:
         raise CanvasSvgError(f"{PROFILE}: invalid SVG XML: {exc}") from exc
     if _local_tag(root) != "svg":
@@ -476,8 +494,9 @@ def _collect_native_gradients(root):
     return eligible, ineligible
 
 
-def _security_and_capability_scan(root, helpers):
+def _security_and_capability_scan(root, helpers, limits=None):
     """Reject dangerous XML/links and detect whether native shapes or dual-stream svgBlip applies."""
+    lim = limits or LIMITS
     fallback_reasons = []
     has_use = False
     command_count = 0
@@ -550,8 +569,8 @@ def _security_and_capability_scan(root, helpers):
             if local_attr == "d" and tag == "path":
                 parsed_cmds = helpers["parse_svg_path"](val_str)
                 command_count += len(parsed_cmds)
-                if command_count > LIMITS["commands"]:
-                    raise CanvasSvgError(f"{PROFILE}: path command budget ({LIMITS['commands']}) exceeded")
+                if command_count > lim["commands"]:
+                    raise CanvasSvgError(f"{PROFILE}: path command budget ({lim['commands']}) exceeded")
     dedup_reasons = list(dict.fromkeys(fallback_reasons))
     return has_use, dedup_reasons, sorted(referenced_native_grads)
 
@@ -579,11 +598,12 @@ def _normalize_options(item):
 def inspect_canvas_svg(item, asset_root=None, tokens=None):
     """Auto-compute sha256, viewBox, aspect_ratio, role, fit/align and dual-track editability."""
     role, render_mode, fit, align, clip_rx = _normalize_options(item)
-    raw, resolved_path = _read_canvas_bytes(item, asset_root=asset_root, tokens=tokens)
+    lim = _limits_for(role, render_mode)
+    raw, resolved_path = _read_canvas_bytes(item, asset_root=asset_root, tokens=tokens, limits=lim)
     helpers = _engine_helpers()
-    root = _parse_svg_root(raw)
+    root = _parse_svg_root(raw, limits=lim)
     vx, vy, vw, vh = _extract_viewbox(root, helpers)
-    has_use, fallback_reasons, native_grad_ids = _security_and_capability_scan(root, helpers)
+    has_use, fallback_reasons, native_grad_ids = _security_and_capability_scan(root, helpers, limits=lim)
 
     intentional_vector_picture = (
         render_mode == "vector_picture"
@@ -867,7 +887,8 @@ def _canvas_snaps(group, root, pending, scope):
     targets = {}
     for node in group:
         name = node.get("data-pptx-shape-name")
-        if not name:
+        shape_id = node.get("data-pptx-shape-id")
+        if not name or not shape_id or _local_tag(node) == "g":
             continue
         preset, box = _local_tag(node), None
         if preset == "rect":
@@ -879,7 +900,7 @@ def _canvas_snaps(group, root, pending, scope):
             rx, ry = emu(node, "r", "r") if preset == "circle" else emu(node, "rx", "ry")
             box = (x-rx, y-ry, rx*2, ry*2)
             preset = "ellipse"
-        targets[name] = snap.canvas_target(node.attrib["data-pptx-shape-id"], name, owner, preset, box)
+        targets[name] = snap.canvas_target(shape_id, name, owner, preset, box)
 
     rows, required = [], []
     for line, original in pending:
@@ -1051,11 +1072,14 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
         }
         return img_elem, {svg_rel: norm_svg_bytes}, receipt
 
-    # Native editable PowerPoint shape group path (now supporting native <a:gradFill>!)
-    root = _parse_svg_root(info["raw"])
+    # Native editable PowerPoint shape group path (now supporting native <a:gradFill> and semantic layer groups!)
+    lim = _limits_for(info["role"], info["render_mode"])
+    root = _parse_svg_root(info["raw"], limits=lim)
     if info["has_use"]:
         helpers["expand_use"](root)
     gradient_id_map = _hoist_native_gradients(root, item["id"], defs_container, tokens, helpers)
+    preserve_layer_groups = bool(item.get("preserve_layer_groups", False))
+    emitted_layer_groups = []
 
     group = ET.Element(f"{{{SVG_NS}}}g", {
         "id": item["id"],
@@ -1067,6 +1091,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
     })
 
     shape_counter = [0]
+    layer_counter = [0]
     text_counter = [0]
     text_warnings = []
     # Keep preferred IDs for existing drawings. Separate source scopes let the
@@ -1126,7 +1151,16 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
         suffix = re.sub(r"[^A-Za-z0-9_.-]+", "-", orig_id) if orig_id else f"{tag_name}-{shape_counter[0]}"
         return f"{item['id']}--{suffix}-{shape_counter[0]}"
 
-    def visit(node, parent_matrix, inherited, parent_opacity, sibling_boxes, pill_boxes):
+    def _apply_layer_shape_name(raw_node: ET.Element, out_attrs: dict[str, str]) -> None:
+        if "data-pptx-shape-name" in out_attrs:
+            return
+        explicit_name = (raw_node.get("data-pptx-shape-name") or "").strip()
+        if explicit_name:
+            out_attrs["data-pptx-shape-name"] = explicit_name
+        elif preserve_layer_groups and (raw_node.get("id") or "").strip():
+            out_attrs["data-pptx-shape-name"] = raw_node.get("id").strip()
+
+    def visit(node, parent_matrix, inherited, parent_opacity, sibling_boxes, pill_boxes, target_group=group):
         tag = _local_tag(node)
         if tag in {"defs", "symbol", "title", "desc", "linearGradient", "radialGradient", "stop"}:
             return
@@ -1147,8 +1181,38 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             child_style = {k: v for k, v in style.items() if k != "opacity"}
             local_boxes = []
             local_pills = []
+            child_target = target_group
+            wants_layer_group = (
+                tag == "g"
+                and (
+                    (preserve_layer_groups and bool((node.get("data-pptx-shape-name") or node.get("data-htr-layer") or node.get("id") or "").strip()))
+                    or bool((node.get("data-htr-layer") or "").strip())
+                    or node.get("data-pptx-object") == "group"
+                )
+            )
+            layer_sub = None
+            layer_name = ""
+            before_shapes = shape_counter[0]
+            if wants_layer_group:
+                layer_name = (node.get("data-pptx-shape-name") or node.get("data-htr-layer") or node.get("id") or "").strip()
+                layer_counter[0] += 1
+                suffix = re.sub(r"[^A-Za-z0-9_.-]+", "-", node.get("id") or layer_name) or f"layer-{layer_counter[0]}"
+                sub_id = f"{item['id']}--{suffix}"
+                layer_sub = ET.Element(f"{{{SVG_NS}}}g", {
+                    "id": sub_id,
+                    "data-pptx-object": "group",
+                    "data-pptx-shape-name": layer_name or sub_id,
+                })
+                child_target = layer_sub
             for child in node:
-                visit(child, m, child_style, child_opacity, local_boxes, local_pills)
+                visit(child, m, child_style, child_opacity, local_boxes, local_pills, child_target)
+            if layer_sub is not None and len(layer_sub) > 0:
+                target_group.append(layer_sub)
+                emitted_layer_groups.append({
+                    "id": layer_sub.get("id"),
+                    "name": layer_sub.get("data-pptx-shape-name"),
+                    "shape_count": shape_counter[0] - before_shapes,
+                })
             return
         if style.get("visibility", "").strip().lower() in {"hidden", "collapse"}:
             return
@@ -1173,6 +1237,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                 rx = ry
             attrs = {"id": cid}
             _register_snap_node(node, attrs)
+            _apply_layer_shape_name(node, attrs)
             _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, gradient_id_map=gradient_id_map)
             if axis_aligned:
                 nx, ny, nw, nh = a * x + e, d * y + f, a * w, d * h
@@ -1181,7 +1246,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                     attrs["rx"] = _fmt(a * rx)
                     if abs(a * rx - d * ry) > 1e-4:
                         attrs["ry"] = _fmt(d * ry)
-                ET.SubElement(group, f"{{{SVG_NS}}}rect", attrs)
+                ET.SubElement(target_group, f"{{{SVG_NS}}}rect", attrs)
                 box_id = node.get("id") or cid
                 sibling_boxes.append((nx, ny, nx + nw, ny + nh, box_id))
                 # Track rounded pill/badge shapes (raw 14..34px or scaled 14..52px tall, rx>=3, pill-like aspect)
@@ -1194,7 +1259,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                 cmds = _rect_to_path_commands(x, y, w, h, rx, ry, helpers["PathCommand"])
                 transformed = helpers["transform_path_commands"](cmds, m)
                 attrs["d"] = _commands_to_d(transformed)
-                ET.SubElement(group, f"{{{SVG_NS}}}path", attrs)
+                ET.SubElement(target_group, f"{{{SVG_NS}}}path", attrs)
                 record_path_ink(transformed)
             return
 
@@ -1207,22 +1272,23 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                 return
             attrs = {"id": cid}
             _register_snap_node(node, attrs)
+            _apply_layer_shape_name(node, attrs)
             _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, gradient_id_map=gradient_id_map)
             if axis_aligned and abs(a - d) < 1e-5:
                 ncx, ncy, nrx, nry = a * cx + e, d * cy + f, a * rx, d * ry
                 if tag == "circle":
                     attrs.update({"cx": _fmt(ncx), "cy": _fmt(ncy), "r": _fmt(nrx)})
-                    ET.SubElement(group, f"{{{SVG_NS}}}circle", attrs)
+                    ET.SubElement(target_group, f"{{{SVG_NS}}}circle", attrs)
                 else:
                     attrs.update({"cx": _fmt(ncx), "cy": _fmt(ncy), "rx": _fmt(nrx), "ry": _fmt(nry)})
-                    ET.SubElement(group, f"{{{SVG_NS}}}ellipse", attrs)
+                    ET.SubElement(target_group, f"{{{SVG_NS}}}ellipse", attrs)
                 sibling_boxes.append((ncx - nrx, ncy - nry, ncx + nrx, ncy + nry, node.get("id") or cid))
                 record_ink(ncx - nrx, ncy - nry, ncx + nrx, ncy + nry)
             else:
                 cmds = _ellipse_to_path_commands(cx, cy, rx, ry, helpers["PathCommand"])
                 transformed = helpers["transform_path_commands"](cmds, m)
                 attrs["d"] = _commands_to_d(transformed)
-                ET.SubElement(group, f"{{{SVG_NS}}}path", attrs)
+                ET.SubElement(target_group, f"{{{SVG_NS}}}path", attrs)
                 record_path_ink(transformed)
             return
 
@@ -1230,6 +1296,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             x1, y1 = helpers["transform_point"](m, _parse_number(node.get("x1"), 0.0), _parse_number(node.get("y1"), 0.0))
             x2, y2 = helpers["transform_point"](m, _parse_number(node.get("x2"), 0.0), _parse_number(node.get("y2"), 0.0))
             attrs = {"id": cid, "x1": _fmt(x1), "y1": _fmt(y1), "x2": _fmt(x2), "y2": _fmt(y2)}
+            _apply_layer_shape_name(node, attrs)
             _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, is_line=True)
             is_snap_conn = str(node.get("data-htr-connector") or "").strip().lower() in {"1", "true", "yes"}
             if is_snap_conn:
@@ -1255,7 +1322,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                         })
                         ET.SubElement(mk, f"{{{SVG_NS}}}path", {"d": "M0 0 L8 4 L0 8 Z", "fill": stroke_col})
                     attrs["marker-end"] = f"url(#{mk_id})"
-            line_el = ET.SubElement(group, f"{{{SVG_NS}}}line", attrs)
+            line_el = ET.SubElement(target_group, f"{{{SVG_NS}}}line", attrs)
             if is_snap_conn:
                 pending_snap_connectors.append((line_el, node))
             record_ink(x1, y1, x2, y2, is_line=True)
@@ -1265,8 +1332,9 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             raw_pts = helpers["parse_svg_points"](node.get("points", ""), min_points=3 if tag == "polygon" else 2)
             tpts = [helpers["transform_point"](m, px, py) for px, py in raw_pts]
             attrs = {"id": cid, "points": " ".join(f"{_fmt(px)},{_fmt(py)}" for px, py in tpts)}
+            _apply_layer_shape_name(node, attrs)
             _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, is_line=(tag == "polyline"), gradient_id_map=gradient_id_map)
-            ET.SubElement(group, f"{{{SVG_NS}}}{tag}", attrs)
+            ET.SubElement(target_group, f"{{{SVG_NS}}}{tag}", attrs)
             for px, py in tpts:
                 record_ink(px, py, px, py)
             return
@@ -1280,8 +1348,9 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             norm_cmds = helpers["normalize_path_commands"](abs_cmds)
             transformed = helpers["transform_path_commands"](norm_cmds, m)
             attrs = {"id": cid, "d": _commands_to_d(transformed)}
+            _apply_layer_shape_name(node, attrs)
             _apply_paint_attrs(attrs, style, avg_scale, parent_opacity, tokens, gradient_id_map=gradient_id_map)
-            ET.SubElement(group, f"{{{SVG_NS}}}path", attrs)
+            ET.SubElement(target_group, f"{{{SVG_NS}}}path", attrs)
             record_path_ink(transformed)
             return
 
@@ -1443,7 +1512,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             if abs(rot_deg) >= 1e-3:
                 text_attrs["transform"] = f"rotate({_fmt(rot_deg)} {_fmt(first_tx)} {_fmt(first_ty)})"
 
-            text_out = ET.SubElement(group, f"{{{SVG_NS}}}text", text_attrs)
+            text_out = ET.SubElement(target_group, f"{{{SVG_NS}}}text", text_attrs)
             if len(lines) == 1 and len(lines[0]["runs"]) <= 1:
                 text_out.text = lines[0]["text"]
             else:
@@ -1508,6 +1577,8 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
         "text_box_warnings": text_warnings,
         "slot_frame": [round(fx, 1), round(fy, 1), round(fw, 1), round(fh, 1)],
     }
+    if emitted_layer_groups:
+        receipt["layer_groups"] = emitted_layer_groups
     if ink[2] > ink[0] and fw > 0 and fh > 0:
         clamped_x1 = max(fx, min(fx + fw, ink[0]))
         clamped_x2 = max(fx, min(fx + fw, ink[2]))

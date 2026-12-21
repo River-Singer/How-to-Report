@@ -1085,7 +1085,7 @@ def _b_custom_svg(bid, spec, tokens):
         "strict_shape_bounds": bool(spec.get("strict_shape_bounds", False)),
         "alt": spec.get("alt") or spec.get("heading") or "custom_svg",
     }
-    for opt_k in ("fit", "align", "render_mode", "clip_rx", "opacity"):
+    for opt_k in ("fit", "align", "render_mode", "clip_rx", "opacity", "preserve_layer_groups"):
         if opt_k in spec and spec[opt_k] is not None:
             svg_el[opt_k] = spec[opt_k]
     if has_inline:
