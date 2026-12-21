@@ -224,7 +224,8 @@ class PresentationLayoutTests(unittest.TestCase):
         self.assertTrue(all(item["type"] != "group" for item in scene["elements"]))
 
     def test_component_image_chart_shape_leaf_frames_are_injected(self):
-        component = {"type": "component", "component": "comparison", "rows": [{"id": "first", "label": "参考", "value": 10}, {"id": "second", "label": "当前", "value": 12}]}
+        component = {"type": "component", "component": "comparison", "style": {"value_size": 44},
+                     "rows": [{"id": "first", "label": "参考", "value": 10}, {"id": "second", "label": "当前", "value": 12}]}
         root = {"id": "body", "type": "column", "gap": 5, "children": [leaf("comparison", height=220, element=component),
                 leaf("image", aspect_ratio=4, element={"type": "image", "path": "example.png"}),
                 leaf("chart", height=40, element={"type": "chart", "chart_type": "column", "categories": ["A"], "series": [{"name": "Value", "values": [1]}]})]}

@@ -8,7 +8,10 @@ is physically infeasible.
 """
 from __future__ import annotations
 
+from collections import Counter
 from copy import deepcopy
+from fractions import Fraction
+import math
 
 from presentation_capacity import block_capacity
 from presentation_copy_budget import RECOMMENDED_MAX
@@ -19,9 +22,11 @@ DEFAULT_MIN_FOCAL_SHARE_3 = 0.38
 DEFAULT_MAX_PEER_SHARE_RATIO = 1.65
 DEFAULT_MIN_PEER_SHARE_2 = 0.38
 DEFAULT_MIN_PEER_SHARE_3 = 0.24
+_GATE_TOLERANCE = 1e-6
+_GATE_MARGIN = Fraction(str(_GATE_TOLERANCE))
 
 # Explicit discourse relations for content-driven 2-3 visual slides.
-RELATIONS = {
+RELATIONS: dict[str, dict] = {
     "overview_detail": {
         "label": "总览 + 细节展开",
         "min_items": 2,
@@ -99,7 +104,8 @@ def validate_relation_group(group: dict, where: str) -> tuple[str | None, dict]:
         if unknown:
             raise ValueError(f"{where}.quality_gates: unsupported fields {sorted(unknown)}")
         for k, v in gates.items():
-            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0):
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))
+                                  or v <= 0 or not math.isfinite(v)):
                 raise ValueError(f"{where}.quality_gates.{k}: expected a positive number or null")
             if k in {"max_unused_inner", "min_focal_share", "min_item_share"} and v is not None and v >= 1.0:
                 raise ValueError(f"{where}.quality_gates.{k}: expected a fraction in (0, 1)")
@@ -282,7 +288,7 @@ def _sync_parallel_chart_scales(draft_items: list[dict], resolved_items: list[di
 
 def generate_relation_candidates(original: dict, resolved: dict):
     """Yield (choice_meta, candidate_draft, candidate_resolved) for a relation-declared auto_layout."""
-    relation = original.get("relation")
+    relation = original["relation"]
     draft_items = original["items"]
     res_items = resolved["items"]
     if relation == "parallel_compare":
@@ -316,7 +322,9 @@ def effective_quality_gates(group: dict) -> dict | None:
         "min_item_share": None,
     }
     if relation:
-        if spec.get("require_equal_balance") and not has_focal:
+        # Emphasis within a peer comparison cannot cancel the peer gates.
+        # Preserve explicit per-gate overrides (including null) below.
+        if spec.get("require_equal_balance"):
             gates["max_peer_share_ratio"] = DEFAULT_MAX_PEER_SHARE_RATIO
             gates["min_item_share"] = DEFAULT_MIN_PEER_SHARE_2 if n == 2 else DEFAULT_MIN_PEER_SHARE_3
         elif has_focal:
@@ -327,68 +335,106 @@ def effective_quality_gates(group: dict) -> dict | None:
     return gates
 
 
-def evaluate_quality_gates(group: dict, metrics: dict) -> list[tuple[str, str, str]]:
-    """Evaluate hard layout quality gates. Returns list of (code, layer, reason) violations."""
+def _precision(value):
+    """Rendered fractions have six decimals. Preserve finer custom thresholds."""
+    return f"{value:.6f}" if round(value, 6) == value else str(value)
+
+
+def evaluate_quality_gates(group: dict, metrics: dict, *, checks=None) -> list[tuple[str, str, str]]:
+    """Keep the violation protocol and optionally record every active comparison."""
     gates = effective_quality_gates(group)
     if not gates:
         return []
     violations: list[tuple[str, str, str]] = []
 
-    max_void = gates.get("max_unused_inner")
-    unused = metrics.get("unused_inner") or []
-    if max_void is not None and unused:
-        worst = max(unused)
-        if worst > max_void + 1e-6:
-            violations.append((
-                "inner_void_excess",
-                "capacity",
-                f"intra-card unused space {worst:.2f} exceeds hard gate {max_void:.2f}; "
-                "rebalance layout, switch to stack, or pair a companion block",
-            ))
+    def compare(key, value, ids, code, label, unknown=()):
+        threshold = gates.get(key)
+        if threshold is None:
+            return
+        floor = key.startswith("min_")
+        status = "not_assessable"
+        if isinstance(value, (int, float)) and math.isfinite(value):
+            # Compare the decimal values in the report. Binary addition can
+            # otherwise reject the exact tolerance boundary in either direction.
+            delta = Fraction(str(value)) - Fraction(str(threshold))
+            failed = (-delta if floor else delta) > _GATE_MARGIN
+            status = "rejected" if failed else "partial" if unknown else "passed"
+            if failed:
+                owner = f" ({', '.join(ids)})" if ids else ""
+                op = "below floor" if floor else "exceeds hard gate"
+                reason = (f"{label}{owner} {_precision(value)} {op} {_precision(threshold)} "
+                          f"(tolerance {_precision(_GATE_TOLERANCE)})")
+                violations.append((code, "capacity", reason))
+        if checks is not None:
+            checks.append(dict(gate=key, value=value, threshold=threshold, tolerance=_GATE_TOLERANCE,
+                               status=status, item_ids=ids, unmeasured_item_ids=list(unknown)))
 
-    min_focal = gates.get("min_focal_share")
-    focal_share = metrics.get("focal_share")
-    if min_focal is not None and isinstance(focal_share, (int, float)):
-        if focal_share + 1e-6 < min_focal:
-            violations.append((
-                "focal_hierarchy_breach",
-                "capacity",
-                f"focal area share {focal_share:.2f} below required hierarchy floor {min_focal:.2f}",
-            ))
-
-    item_shares = metrics.get("item_shares") or {}
-    if item_shares:
-        shares = list(item_shares.values())
-        min_s, max_s = min(shares), max(shares)
-        min_item = gates.get("min_item_share")
-        if min_item is not None and min_s + 1e-6 < min_item:
-            violations.append((
-                "parallel_balance_breach",
-                "capacity",
-                f"minimum peer share {min_s:.2f} below floor {min_item:.2f}",
-            ))
-        max_ratio = gates.get("max_peer_share_ratio")
-        if max_ratio is not None and min_s > 0 and (max_s / min_s) > max_ratio + 1e-6:
-            violations.append((
-                "parallel_balance_breach",
-                "capacity",
-                f"peer area ratio {max_s / min_s:.2f}x exceeds equal-balance ceiling {max_ratio:.2f}x",
-            ))
-
+    items = group.get("items") or []
+    inner = metrics.get("inner_space") or {}
+    # Legacy callers supply only the numeric array. In measured layouts a
+    # leaf with no child or same-row reference must not count as observed zero.
+    unused = ([row["unused_fraction"] for row in inner.values()] if inner
+              else metrics.get("unused_inner") or [])
+    worst = max((v for v in unused if v is not None), default=None)
+    keys = list(inner) if inner else [c.get("id") for c in items]
+    compare("max_unused_inner", worst,
+            [k for k, v in zip(keys, unused) if k and v is not None and v == worst],
+            "inner_void_excess", "intra-card unused space",
+            [k for k, v in zip(keys, unused) if k and v is None])
+    compare("min_focal_share", metrics.get("focal_share"),
+            [c["id"] for c in items if c.get("focus_role") == "focal" and c.get("id")],
+            "focal_hierarchy_breach", "focal area share")
+    shares = metrics.get("item_shares") or {}
+    low, high = min(shares.values(), default=None), max(shares.values(), default=None)
+    compare("min_item_share", low, [k for k, v in shares.items() if v == low],
+            "parallel_balance_breach", "minimum peer share")
+    compare("max_peer_share_ratio", high / low if low and low > 0 else None,
+            [k for k, v in shares.items() if v in (low, high)], "parallel_balance_breach", "peer area ratio")
     return violations
+
+
+def proportional_columns(group: dict, draft: dict, resolved: dict, parts: list[Fraction]):
+    """Materialize ordered widths using the original relation and its effective gates."""
+    if len(parts) != len(group["items"]) or sum(parts) != 1:
+        return None
+    # Prune conflicting custom area requirements with the same gate arithmetic
+    # as the observer. Inner space is unknown until the row has been rendered.
+    predicted = {item["id"]: round(float(part), 6) for item, part in zip(group["items"], parts)}
+    focal = next((predicted[item["id"]] for item in group["items"] if item.get("focus_role") == "focal"), None)
+    if min(predicted.values()) <= 0 or evaluate_quality_gates(
+            group, dict(item_shares=predicted, focal_share=focal)):
+        return None
+    scale = math.lcm(*(part.denominator for part in parts))
+    ratios = [int(part * scale) for part in parts]
+    choice = dict(block="split", topology="split", relation=group["relation"], ratios=ratios)
+    return (choice, _build_nested(draft["id"], choice, draft["items"]),
+            _build_nested(draft["id"], choice, resolved["items"]))
+
+
+def focused_columns(draft: dict, resolved: dict, share: Fraction):
+    """Equal support widths maximize the narrower column given the focal share.
+
+    Intrinsic minimum dimensions can change actual shares, so every row needs
+    a real preflight even when the proposed proportions meet all area gates.
+    """
+    if not Fraction(1, 3) < share < 1:
+        return None
+    parts = [share if item.get("focus_role") == "focal" else (1 - share) / 2 for item in draft["items"]]
+    return proportional_columns(draft, draft, resolved, parts)
 
 
 def build_recovery_plan(group: dict, trials: list[dict], copy_floor: dict, resolved_items: list[dict]) -> dict:
     """Produce actionable compact-trim and semantic 2-slide split recovery guidance on exhaustion."""
     relation = group.get("relation")
-    codes = [t.get("code") for t in trials if not t.get("valid")]
+    codes = [t.get("code") for t in sorted(trials, key=lambda t: t.get("index", 0)) if not t.get("valid")]
     extra_codes = [b.get("code") for t in trials for b in t.get("additional_blockers", ())]
     all_codes = codes + extra_codes
+    reflow_only = any(t.get("code") == "inner_void_excess" and not t.get("additional_blockers") for t in trials)
 
     # 1. Per-item capacity advice at typical split vs full width
     n = len(resolved_items)
     split_w = 576.0 if n == 2 else 374.0
-    compact_adjustments = []
+    compact_adjustments: list[dict] = []
     full_verdicts = {}
     for item in resolved_items:
         bid = str(item.get("block", "")).removeprefix("ui.")
@@ -403,7 +449,8 @@ def build_recovery_plan(group: dict, trials: list[dict], copy_floor: dict, resol
             "full_width_verdict": cap_full["fit_verdict"],
             "split_item_label_zh_budget": cap_split["field_char_budgets"]["item_label_single_line"]["zh_chars"],
             "split_max_items": cap_split["item_bounds"]["max_items_at_slot"],
-            "tip": cap_split["authoring_tip"],
+            "tip": ("按实测子框调整栏宽，保留原有文字、顺序和主次关系。" if reflow_only else cap_split["authoring_tip"]),
+            "advisory_only": True,
         })
 
     # 2. Semantic 2-slide split boundary preserving argument order
@@ -427,19 +474,26 @@ def build_recovery_plan(group: dict, trials: list[dict], copy_floor: dict, resol
 
     # 3. Root-cause summary and degradation options
     degrade_options = []
+    if "text_frame_occluded" in all_codes:
+        degrade_options.append(
+            "Inspect the reported label and covering objects. Restore layer order and check the exported slide."
+        )
     if copy_floor.get("minimum_excess", 0) > 0 or "copy_budget" in all_codes:
         degrade_options.append(
             f"Trim repeated prose across items to fit within {RECOMMENDED_MAX} chars (preserving numbers, units, and qualifiers), or split into 2 slides."
         )
     if "inner_void_excess" in all_codes:
+        limit = (effective_quality_gates(group) or {}).get("max_unused_inner")
+        gate = f" above {_precision(limit)}" if limit is not None else ""
         degrade_options.append(
-            "One slot had >45% intra-card empty height against a taller sibling; switch to stack, add a companion summary card under the short visual, or split into 2 slides."
+            f"Rebalance slots with unused inner space{gate}. Preserve the text, reading order and declared hierarchy. "
+            "Review the measured child frames before considering a separate slide."
         )
     if "focal_hierarchy_breach" in all_codes or "parallel_balance_breach" in all_codes:
         degrade_options.append(
-            "Only unbalanced ratios fit text; shorten labels in the wider item or relax item count so visual hierarchy matches the declared relation."
+            "Rebalance the measured item shares while retaining the declared relation and reading order."
         )
-    if any(c["split_slot_verdict"] == "avoid" for c in compact_adjustments):
+    if not reflow_only and any(c["split_slot_verdict"] == "avoid" for c in compact_adjustments):
         wide_ids = [c["item_id"] for c in compact_adjustments if c["split_slot_verdict"] == "avoid"]
         degrade_options.append(
             f"Wide-canvas blocks ({', '.join(wide_ids)}) avoid narrow split columns; place full-width via stack or dedicate a separate slide."
@@ -447,7 +501,7 @@ def build_recovery_plan(group: dict, trials: list[dict], copy_floor: dict, resol
     if not degrade_options:
         degrade_options.append("Use the recommended two-slide split or shorten per-item labels to match compact_adjustments.")
 
-    dominant = max(set(codes), key=codes.count) if codes else "unmeasured"
+    dominant = Counter(codes).most_common(1)[0][0] if codes else "unmeasured"
     return {
         "relation": relation,
         "dominant_failure_code": dominant,

@@ -37,11 +37,22 @@ def fingerprint(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
-def external_target(path):
-    # The shared helper is materialized alongside this script in installed Skills.
-    shared = SKILL_ROOT.parent / "shared" / "scripts"
-    if shared.is_dir() and str(shared) not in sys.path:
+def shared_scripts_dir() -> Path:
+    """Only the source checkout has a separate shared tree. Installed helpers are local."""
+    if (SKILL_ROOT.parent.name == "skill-src" and not (SCRIPT_ROOT / "write_boundary.py").is_file()
+            and not (SKILL_ROOT / "bundle-manifest.json").is_file()):
+        return SKILL_ROOT.parent / "shared" / "scripts"
+    return SCRIPT_ROOT
+
+
+def use_shared_scripts() -> None:
+    shared = shared_scripts_dir()
+    if str(shared) not in sys.path:
         sys.path.insert(0, str(shared))
+
+
+def external_target(path):
+    use_shared_scripts()
     from write_boundary import require_external_write
     return require_external_write(path)
 
@@ -348,7 +359,11 @@ class Canvas:
             "font-family": resolved["font_family"], "font-size": str(size), "font-weight": weight,
             "fill": self.color(resolved["color"]), "text-anchor": {"left": "start", "center": "middle", "right": "end"}[align],
             "data-pptx-text-baseline": "metrics-v1", "data-htr-text-role": role,
-            "data-htr-resolved-style": json.dumps(resolved, ensure_ascii=False, separators=(",", ":")),
+            "data-htr-resolved-style": json.dumps(
+                {k: v for k, v in resolved.items() if k != "latin_font_family"},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ),
             "data-htr-text-insets": " ".join(f"{n:g}" for n in resolved["insets"]),
             "data-htr-vertical-anchor": ANCHORS[resolved["vertical_anchor"]],
             "data-paragraph-line-height": str(size * resolved["line_height"]),

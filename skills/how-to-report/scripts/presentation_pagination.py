@@ -10,9 +10,8 @@ from __future__ import annotations
 import copy
 import hashlib
 from pathlib import Path
-import sys
 
-from report_ppt import DEFAULT_TEMPLATE, TemplateInputError, fingerprint
+from report_ppt import DEFAULT_TEMPLATE, TemplateInputError, fingerprint, use_shared_scripts
 from presentation_document import validate_document
 from presentation_grid_planner import (GridPlanningError, _block_tree,
     _check_page, _node_ids, _variants, grid_pattern_catalog, plan_grid_document)
@@ -258,9 +257,7 @@ def paginate_document(request, *, template_root=DEFAULT_TEMPLATE, tokens=None, p
     try:
         groups, ids, positions, region_of, forced, protected, bands, budget, header = _prepare(request)
         # Source checkout support; installed packages already colocate helpers.
-        shared = Path(__file__).resolve().parents[2] / "shared/scripts"
-        if shared.is_dir() and str(shared) not in sys.path:
-            sys.path.insert(0, str(shared))
+        use_shared_scripts()
         report.update(request_sha256=fingerprint(request), planner_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
             group_order=ids, constraints=copy.deepcopy(request["constraints"]), budget={**budget,
                 "interval_pattern_evaluations": 0, "layout_candidates": 0, "skipped_interval_patterns": 0,

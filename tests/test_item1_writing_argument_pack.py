@@ -29,7 +29,7 @@ class TestItem1WritingArgumentPack(unittest.TestCase):
     def test_01_signed_priors_verified_zero_overlap_and_tamper_fallback(self) -> None:
         import audit_checklist as ac
 
-        prior_path = PROJECT_ROOT / "skill-src" / "shared" / "references" / "priors" / "item1_writing_argument_priors.v1.json"
+        prior_path = PROJECT_ROOT / "archive" / "ml-experiments" / "priors" / "item1_writing_argument_priors.v1.json"
         self.assertTrue(prior_path.is_file(), f"Missing {prior_path}")
         payload, status = ac.load_verified_item1_priors(prior_path)
         self.assertTrue(status["priors_loaded"], status)
@@ -118,18 +118,19 @@ class TestItem1WritingArgumentPack(unittest.TestCase):
         chk = ac._compute_writing_argument_fact_checks(author)
         self.assertTrue(chk["advisory_only"])
         self.assertFalse(chk["hard_gate"])
-        self.assertTrue(chk["priors_status"]["priors_loaded"])
+        self.assertEqual(chk["priors_status"]["mode"], "level1_deterministic")
         self.assertIn("p-weak-prose", chk["coedit_prose_clarity"]["long_sentence_pages"])
         self.assertIn("p-weak-prose", chk["coedit_prose_clarity"]["hedge_heavy_pages"])
         self.assertIn("p-weak-prose", chk["webis_argument_cogency"]["claim_without_evidence_or_boundary_pages"])
         self.assertNotIn("p-clean-prose", chk["webis_argument_cogency"]["claim_without_evidence_or_boundary_pages"])
         self.assertIn("EntE", chk["frank_factual_error_checklist"]["class_definitions"])
 
-    def test_04_packages_ship_item1_prior_and_card(self) -> None:
+    def test_04_packages_ship_card_and_prose_lint_not_archived_ml_prior(self) -> None:
         for pkg in ("how-to-report", "report-audit"):
             self.assertTrue((PROJECT_ROOT / "skills" / pkg / "references" / "prose-argument-polish.md").is_file())
-            self.assertTrue(
-                (PROJECT_ROOT / "skills" / pkg / "references" / "priors" / "item1_writing_argument_priors.v1.json").is_file()
+            self.assertTrue((PROJECT_ROOT / "skills" / pkg / "scripts" / "prose_lint.py").is_file())
+            self.assertFalse(
+                (PROJECT_ROOT / "skills" / pkg / "references" / "priors" / "item1_writing_argument_priors.v1.json").exists()
             )
 
 

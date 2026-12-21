@@ -170,6 +170,13 @@ class ReportStandardTests(unittest.TestCase):
             result = json.loads(run.stdout)
             self.assertEqual(result["check_status"], "pass")
             self.assertEqual(result["copy_budget"]["standard"], STANDARD)
+            self.assertEqual(result["copy_budget"]["exceeds_user_200_pages"], [])
+            final_budget = copy_budget(author, pptx_path=root / "report.pptx")
+            self.assertTrue(final_budget["rendered_pptx_counted"])
+            self.assertEqual([page["page_id"] for page in final_budget["pages"]], expected_ids)
+            for page in final_budget["pages"]:
+                if not page["verbatim_artifact"]:
+                    self.assertLessEqual(page["rendered_pptx_chars"], 200, page["page_id"])
             self.assertEqual(sorted(result["copy_budget"]["voice_flagged_pages"]), sorted(expected_ids))
             checklist = json.loads((root / "built" / "validation" / "audit-checklist.json").read_text(encoding="utf-8"))
             self.assertEqual(checklist["writing_standard"], STANDARD)

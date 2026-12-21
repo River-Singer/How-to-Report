@@ -12,7 +12,8 @@ from __future__ import annotations
 import math
 from xml.sax.saxutils import escape as _xml_escape
 
-from presentation_ui_diagrams import FONT, _tint, text_width, wrap
+from presentation_ui_diagrams import FONT, _fit_bands, _tint, _width, joint_height, text_width, wrap
+from presentation_ui_v037_blocks import _cell_label, _panel_measure, _panel_text
 from report_ppt import TemplateInputError
 
 
@@ -453,9 +454,17 @@ def entity_topology_svg(spec, colors=None, where="entity_topology"):
 # 2. dimension_compare (多维多对象对比图: 顶部对象卡片 + 维度行 + 5点评分/状态徽标)
 # ============================================================================
 
+DIMENSION_TABLE_STYLES = frozenset({"full_grid_white", "bottom_rule_white", "booktabs_academic", "borderless_clean"})
+
+
 def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
     """Multi-entity x multi-dimension visual comparison matrix with elevated entity headers, 5-dot scores, and badges."""
+    from presentation_ui_topologies_ext import _diagram_breaker
+
     p = _pal(colors)
+    target = joint_height(spec, where)
+    measure = _panel_measure()
+    lines_for = _diagram_breaker(measure, reflow=True)
     entities = spec.get("entities")
     dimensions = spec.get("dimensions") or spec.get("rows")
     if not isinstance(entities, list) or not 2 <= len(entities) <= 5:
@@ -464,14 +473,38 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
         raise TemplateInputError(f"{where}: dimensions requires 2..7 items")
 
     n_ent = len(entities)
-    W = max(620, min(1180, int(spec.get("canvas_width") or 1180)))
+    W = _width(spec, min_w=320)
     dim_w = max(148.0, min(204.0, W * 0.18))
     col_gap = 12.0
     col_w = (W - dim_w - col_gap * n_ent) / n_ent
     hdr_h = 74.0
+    # The corner and entity names share the first band. Leave a 12px
+    # horizontal gutter to every badge and keep the subtitle below it.
+    headers = []
+    header_min = 0.
+    for i, ent in enumerate(entities):
+        name = (ent.get("name") or ent.get("label") or "").strip() if isinstance(ent, dict) else ""
+        if not name:
+            raise TemplateInputError(f"{where}: entities[{i}].name is required")
+        field = f"{where}.entities[{i}]"
+        tag = str(ent.get("tag") or ent.get("badge") or "").strip()
+        tw = max(min(98., text_width(tag, 13., True) + 18.), measure(tag, 13., True) + 10) if tag else 0.
+        if tag:
+            _cell_label(tag, tw - 10, 13., True, measure, field + ".tag")
+        avail = col_w - (44 if ent.get("icon") else 14) - (tw + 22 if tag else 14)
+        title = lines_for(name, 15., avail, 2, field + ".name", True)
+        sub = _cell_label(ent.get("subtitle"), col_w - 28, 13., False, measure, field + ".subtitle")
+        # 4.5 px top rule and a fixed icon center at y=28. The last
+        # text baseline requires room for descenders plus bottom padding.
+        title_y = 33 if len(title) == 1 else 26
+        sub_y = max(60 if target else 58, title_y + (len(title) - 1) * 22 + 24)
+        header_min = max(header_min, sub_y + 8 if sub else title_y + (len(title) - 1) * 22 + 14)
+        headers.append((title, title_y, tag, tw, sub, sub_y))
+    hdr_h = max(hdr_h, header_min)
 
     # Measure row heights cleanly
     rows_parsed = []
+    bands = [(1, hdr_h, header_min)]
     for r_idx, dim in enumerate(dimensions):
         dim_lbl = (dim.get("label") or dim.get("dimension") or "").strip() if isinstance(dim, dict) else ""
         if not dim_lbl:
@@ -480,41 +513,61 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
         if not isinstance(cells, list) or len(cells) != n_ent:
             raise TemplateInputError(f"{where}: dimensions[{r_idx}].cells must match entities length ({n_ent})")
         parsed_cells = []
+        field = f"{where}.dimensions[{r_idx}]"
+        dim_lines = lines_for(dim_lbl, 13.5, dim_w - 22., 2, field + ".label", True)
+        # The row includes its 4px rule gap plus two 4px padding bands.
+        content_floor = math.ceil(1.4 * 13.5) * len(dim_lines)
         max_ch = 52.0 if len(dimensions) <= 5 else 44.0
         for c_idx, cell in enumerate(cells):
-            obj = cell if isinstance(cell, dict) else {"text": str(cell)}
-            tag = str(obj.get("tag") or "").strip()
-            txt = str(obj.get("text") or "").strip()
+            obj = cell if isinstance(cell, dict) else {"text": cell}
+            tag = _panel_text(obj.get("tag"))
+            txt = _panel_text(obj.get("text"))
             score = obj.get("score")
-            has_score = isinstance(score, (int, float)) and not isinstance(score, bool) and 0 <= float(score) <= 5
-            lines = wrap(txt, 13.0, max(76.0, col_w - 24.0), 2, f"{where}.dimensions[{r_idx}].cells[{c_idx}]") if txt else []
+            has_score = (isinstance(score, (int, float)) and not isinstance(score, bool)
+                         and 0 <= score <= 5 and int(score) == score)
+            cell_field = f"{field}.cells[{c_idx}]"
+            if score is not None and not has_score:
+                raise TemplateInputError(f"{cell_field}.score must be a whole number from 0 to 5 for a five-dot scale")
+            pw = 0.
+            if tag:
+                pw = min(col_w - 24., max(text_width(tag, 13., True) + 18., measure(tag, 13., True) + 10))
+                _cell_label(tag, pw - 10, 13., True, measure, cell_field + ".tag")
+            if has_score and col_w < 14 + 5 * 13 + 12 + (pw + 12 if tag else 0):
+                raise TemplateInputError(f"{cell_field}: cannot fit score and tag")
+            lines = lines_for(txt, 13., col_w - 24., 2, cell_field) if txt else []
+            marker_h = 22. if tag else 10. if has_score else 0.
+            glyphs = marker_h + (10. if marker_h and lines else 0.) + len(lines) * 18.
+            content_floor = max(content_floor, glyphs)
             need_h = 16.0 + (36.0 if (tag or has_score) else 0.0) + len(lines) * 18.0 + 10.0
             max_ch = max(max_ch, need_h)
-            parsed_cells.append((obj, tag, has_score, float(score) if has_score else 0.0, lines))
-        rows_parsed.append(({"label": dim_lbl, **dim}, parsed_cells, max_ch))
+            parsed_cells.append((obj, tag, pw, has_score, float(score) if has_score else 0.0, lines, marker_h, glyphs))
+        rows_parsed.append((dim_lines, parsed_cells))
+        bands.append((1, max_ch, content_floor + 12))
 
-    body_h = sum(rh for _, _, rh in rows_parsed)
+    hdr_h, *heights = (_fit_bands(bands, target - 12 - 14, where) if target
+                       else [natural for _, natural, _ in bands])
+    body_h = sum(heights)
     H = int(round(hdr_h + 12.0 + body_h + 14.0))
 
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="{_esc(p["font"])}">']
 
     # Corner label
     corner = str(spec.get("corner_label") or spec.get("dimension_header") or "对比维度")
+    corner = _cell_label(corner, dim_w - 16, 13.5, True, measure, f"{where}.corner_label")
     out.append(f'<rect x="0" y="12" width="{dim_w:.1f}" height="{hdr_h - 12:.1f}" rx="8" fill="{p["surface"]}" stroke="{p["border"]}" stroke-width="1"/>')
-    out.append(f'<text x="{dim_w / 2:.1f}" y="{12 + (hdr_h - 12) / 2 + 5:.1f}" font-size="13.5" font-weight="700" fill="{p["dark"]}" text-anchor="middle">{_esc(_fit(corner, dim_w - 16, 13.5, True))}</text>')
+    out.append(f'<text x="{dim_w / 2:.1f}" y="{12 + (hdr_h - 12) / 2 + 5:.1f}" font-size="13.5" font-weight="700" fill="{p["dark"]}" text-anchor="middle">{_esc(corner)}</text>')
 
     # Column backgrounds (subtle blue wash for focus entity) + Elevated Entity Header Cards
     ent_x = [dim_w + col_gap + i * (col_w + col_gap) for i in range(n_ent)]
     for i, ent in enumerate(entities):
-        ent_name = (ent.get("name") or ent.get("label") or "").strip() if isinstance(ent, dict) else ""
-        if not ent_name:
-            raise TemplateInputError(f"{where}: entities[{i}].name is required")
+        title, title_y, tag_str, tw, subtitle, sub_y = headers[i]
         ex = ent_x[i]
         tone = str(ent.get("tone") or ent.get("header_tone") or "neutral").lower()
         tcol, tsoft, tmid = _tone_triplet(tone, p)
         if tone == "focus":
             out.append(f'<rect x="{ex:.1f}" y="{hdr_h + 8:.1f}" width="{col_w:.1f}" height="{body_h + 4:.1f}" rx="8" fill="{p["accent_soft"]}" fill-opacity="0.45" stroke="{p["accent_mid"]}" stroke-width="1"/>')
-        out.append(f'<rect x="{ex + 2:.1f}" y="3" width="{col_w:.1f}" height="{hdr_h:.1f}" rx="9" fill="{p["shadow"]}"/>')
+        shadow_w = min(col_w, W - ex - 2)
+        out.append(f'<rect x="{ex + 2:.1f}" y="3" width="{shadow_w:.1f}" height="{hdr_h:.1f}" rx="9" fill="{p["shadow"]}"/>')
         out.append(f'<rect x="{ex:.1f}" y="0" width="{col_w:.1f}" height="{hdr_h:.1f}" rx="9" fill="{p["white"]}" stroke="{tcol if tone != "neutral" else p["border"]}" stroke-width="{"1.8" if tone != "neutral" else "1.1"}"/>')
         out.append(f'<rect x="{ex:.1f}" y="0" width="{col_w:.1f}" height="4.5" rx="2" fill="{tcol}"/>')
         if ent.get("icon"):
@@ -522,23 +575,21 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
             tx = ex + 44.0
         else:
             tx = ex + 14.0
-        tag_str = str(ent.get("tag") or ent.get("badge") or "").strip()
-        avail_name_w = col_w - (tx - ex) - (min(98.0, text_width(tag_str, 13.0, True) + 28.0) + 12.0 if tag_str else 14.0)
-        out.append(f'<text x="{tx:.1f}" y="33" font-size="15" font-weight="700" fill="{tcol if tone == "focus" else p["ink"]}">{_esc(_fit(ent_name, max(60.0, avail_name_w), 15, True))}</text>')
+        for k, line in enumerate(title):
+            out.append(f'<text x="{tx:.1f}" y="{title_y + k*22}" font-size="15" font-weight="700" fill="{tcol if tone == "focus" else p["ink"]}">{_esc(line)}</text>')
         if tag_str:
-            tw = min(98.0, text_width(tag_str, 13.0, True) + 18.0)
-            out.append(_pill(ex + col_w - 10.0 - tw / 2.0, 27.0, tw, 22.0, _fit(tag_str, tw - 10.0, 13.0, True),
+            out.append(_pill(ex + col_w - 10.0 - tw / 2.0, 27.0, tw, 22.0, tag_str,
                              tcol if tone == "focus" else tsoft, p["white"] if tone == "focus" else tcol, fs=13.0))
-        if ent.get("subtitle"):
-            out.append(f'<text x="{ex + 14.0:.1f}" y="58" font-size="13" fill="{p["muted"]}">{_esc(_fit(ent["subtitle"], col_w - 28.0, 13.0))}</text>')
+        if subtitle:
+            out.append(f'<text x="{ex + 14.0:.1f}" y="{sub_y}" font-size="13" fill="{p["muted"]}">{_esc(subtitle)}</text>')
 
     # Dimension Rows
     y = hdr_h + 12.0
-    for r_idx, (dim, parsed_cells, rh) in enumerate(rows_parsed):
+    for r_idx, (dim_lines, parsed_cells) in enumerate(rows_parsed):
+        rh = heights[r_idx]
         row_bg = p["white"] if r_idx % 2 == 0 else "#FAFBFD"
         # Left dimension label cell
         out.append(f'<rect x="0" y="{y:.1f}" width="{dim_w:.1f}" height="{rh - 4:.1f}" rx="6" fill="{p["surface"]}" stroke="{p["border"]}" stroke-width="0.9"/>')
-        dim_lines = wrap(dim["label"], 13.5, dim_w - 22.0, 2, f"{where}.dimensions[{r_idx}].label", bold=True)
         dty = y + (rh - 4.0) / 2.0 - (len(dim_lines) - 1) * 9.0 + 4.0
         for dl in dim_lines:
             out.append(f'<text x="12" y="{dty:.1f}" font-size="13.5" font-weight="700" fill="{p["dark"]}">{_esc(dl)}</text>')
@@ -546,12 +597,12 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
 
         # Entity value cells
         tstyle = str(spec.get("table_style") or spec.get("style_variant") or "").strip().lower()
-        for c_idx, (obj, tag, has_score, score_val, lines) in enumerate(parsed_cells):
+        for c_idx, (obj, tag, pw, has_score, score_val, lines, marker_h, glyphs) in enumerate(parsed_cells):
             ex = ent_x[c_idx]
             ctone = str(obj.get("tone") or "neutral").lower()
             ccol, csoft, cmid = _tone_triplet(ctone, p)
             is_ent_focus = str(entities[c_idx].get("tone") or "").lower() == "focus"
-            cell_fill = p["white"] if (is_ent_focus or tstyle in {"full_grid_white", "bottom_rule_white", "booktabs_academic", "borderless_clean"}) else row_bg
+            cell_fill = p["white"] if (is_ent_focus or tstyle in DIMENSION_TABLE_STYLES) else row_bg
             if tstyle == "full_grid_white":
                 out.append(f'<rect x="{ex:.1f}" y="{y:.1f}" width="{col_w:.1f}" height="{rh - 4:.1f}" fill="{cell_fill}" stroke="{p["ink"]}" stroke-width="1.1"/>')
             elif tstyle in {"bottom_rule_white", "booktabs_academic"}:
@@ -564,13 +615,15 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
                 out.append(f'<rect x="{ex:.1f}" y="{y:.1f}" width="{col_w:.1f}" height="{rh - 4:.1f}" rx="6" fill="{cell_fill}" stroke="{cmid if ctone != "neutral" else p["border"]}" stroke-width="{"1.2" if ctone != "neutral" else "0.8"}"/>')
 
             cy = y + 14.0
+            content_top = y + (rh - 4 - glyphs) / 2
             if tag or has_score:
+                if target:
+                    cy = content_top + marker_h / 2 - 5
                 if tag:
-                    pw = min(col_w - 24.0, text_width(tag, 13.0, True) + 18.0)
-                    out.append(_pill(ex + 12.0 + pw / 2.0, cy + 5.0, pw, 22.0, _fit(tag, pw - 10.0, 13.0, True),
+                    out.append(_pill(ex + 12.0 + pw / 2.0, cy + 5.0, pw, 22.0, tag,
                                      csoft, ccol, stroke=cmid, sw=0.8, fs=13.0))
                 if has_score:
-                    filled = round(score_val)
+                    filled = int(score_val)
                     dx0 = ex + col_w - 14.0 - 5 * 13.0
                     for d_i in range(5):
                         dc = (p["accent"] if (is_ent_focus or ctone == "focus") else (p["risk"] if ctone == "risk" else p["dark"])) if d_i < filled else "#DCE3EA"
@@ -579,6 +632,10 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
                 cy += 34.0
             else:
                 cy = y + (rh - 4.0) / 2.0 - (len(lines) - 1) * 9.0 + 4.0
+            if target:
+                # The baseline lies 12px into the first 18px text band.
+                # Retain 10px after the badge or the five score dots.
+                cy = content_top + (marker_h + 10 if marker_h else 0) + 12 - 3
 
             for ln in lines:
                 out.append(f'<text x="{ex + 12.0:.1f}" y="{cy + 3.0:.1f}" font-size="13" fill="{p["ink"]}">{_esc(ln)}</text>')

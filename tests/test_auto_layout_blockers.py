@@ -27,8 +27,7 @@ def _solve(observations, title):
                                 dict(id="pair", block="stack", items=items)])
     author = dict(pages=[page])
     results = [dict(tokens_sha256="tokens", source_bindings={}, pages=[deepcopy(p)]) for p in observations]
-    with patch.object(solver, "preflight_document", side_effect=results), \
-            patch.object(solver, "predict_composition_fit", return_value=None):
+    with patch.object(solver, "preflight_document", side_effect=results):
         return solver._solve_page(author, deepcopy(page), [(0, 1)], 0, 1, {}, "test", None)
 
 

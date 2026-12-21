@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import copy
 import re
-import sys
 from pathlib import Path
 
 from presentation_chart_assets import describe_chart_asset
@@ -21,7 +20,7 @@ from presentation_library import profile_identity
 from presentation_ui_blocks import ID_RE, UI_BLOCKS
 from presentation_ui_styles import recommend_visual_skin
 from presentation_visual_router import route_visual
-from report_ppt import DEFAULT_TEMPLATE
+from report_ppt import DEFAULT_TEMPLATE, read_json, use_shared_scripts, validate_schema
 
 STORYLINE_VERSION = "0.1"
 VALID_ROLES = {
@@ -266,7 +265,29 @@ def _validate_declared_page(page, role, reserved):
         _check_content_geometry(item, f"blocks[0].items[{i}]", kind, chart_data=fields)
 
 
-def _validate_storyline_shape(storyline: dict) -> list[str]:
+def _validate_ending_actions(page, template_root):
+    actions = page["actions"]
+    if not isinstance(actions, list):
+        raise ValueError("actions must be an array")
+    if not actions:
+        return
+    if page.get("brand_closing"):
+        raise ValueError("brand_closing cannot display actions; use a separate action page")
+    # The template_design block is expanded against the bundled prototype.
+    # The selected template may further restrict what that block can show.
+    for root in dict.fromkeys((DEFAULT_TEMPLATE, Path(template_root).resolve())):
+        catalog = read_json(root / "templates" / "page-catalog.json")
+        family = catalog["families"]["ending"]
+        schema = family["content_schema"]["properties"]["actions"]
+        slots = family["variants"]["actions"]["capacity"]
+        limit = min(slots, schema.get("maxItems", slots))
+        if len(actions) > limit:
+            raise ValueError(f"actions: got {len(actions)}, capacity {limit} for design.ending/actions; "
+                             "split the actions across pages")
+        validate_schema(actions, schema, "actions")
+
+
+def _validate_storyline_shape(storyline: dict, template_root=DEFAULT_TEMPLATE) -> list[str]:
     errors: list[str] = []
     if not isinstance(storyline, dict):
         return ["storyline must be a JSON object"]
@@ -310,6 +331,11 @@ def _validate_storyline_shape(storyline: dict) -> list[str]:
         title = page.get("title")
         if not isinstance(title, str) or not title.strip():
             errors.append(f"pages[{idx}] ({pid}): nonempty title is required")
+        if role == "ending" and "actions" in page:
+            try:
+                _validate_ending_actions(page, template_root)
+            except (KeyError, TypeError, ValueError, OSError) as exc:
+                errors.append(f"pages[{idx}] ({pid}): {exc}")
         if _declared(page):
             try:
                 _validate_declared_page(page, role, reserved)
@@ -319,9 +345,9 @@ def _validate_storyline_shape(storyline: dict) -> list[str]:
     return errors
 
 
-def audit_storyline(storyline: dict) -> dict:
+def audit_storyline(storyline: dict, *, template_root=DEFAULT_TEMPLATE) -> dict:
     """Audit thinking, argumentative completeness, and grounding BEFORE building any slide."""
-    errors = _validate_storyline_shape(storyline)
+    errors = _validate_storyline_shape(storyline, template_root)
     warnings: list[dict] = []
     if errors:
         return {"valid": False, "errors": errors, "warnings": warnings}
@@ -487,34 +513,49 @@ def _skeleton_for_token(token: str, block_id: str) -> tuple[dict, str, str]:
     clean = raw.removeprefix("ui.")
     if clean not in UI_BLOCKS:
         raise ValueError(f"unknown visual block or chart token: {token!r}")
-    entry: dict = UI_BLOCKS[clean]
-    ex = copy.deepcopy(entry.get("example") or {"id": block_id, "block": clean})
-    ex = _reid_block(ex, block_id)
-    return ex, clean, entry.get("label", clean)
+    entry = UI_BLOCKS[clean]
+    # Catalog examples demonstrate the full API and often fill a whole slide.
+    # A storyline sketch needs room for its own claim, title and companion.
+    # Never send author-supplied blocks through the sample path.
+    if clean in _STARTER_PAYLOADS:
+        ex = {"block": clean, **_STARTER_PAYLOADS[clean]}
+    else:
+        ex = entry.get("example") or {"block": clean}
+    return _reid_block(ex, block_id), clean, entry.get("label", clean)
 
 
-def _compact_for_split(blk: dict) -> dict:
-    """Keep split-column starter skeletons crisp enough to pass 1-line label & 9pt checks in 35-65% columns."""
-    out = copy.deepcopy(blk)
-    kind = out.get("block")
-    if kind == "fork_paths":
-        if isinstance(out.get("source"), dict):
-            out["source"]["label"] = "现状基线"
-            out["source"]["detail"] = ["关键卡点待解"]
-        if isinstance(out.get("cause"), dict):
-            out["cause"]["title"] = "核心症结"
-            out["cause"]["note"] = "延误成本放大"
-        if isinstance(out.get("paths"), list):
-            for idx, p in enumerate(out["paths"]):
-                if isinstance(p, dict):
-                    p["title"] = "A｜维持现状" if idx == 0 else "B｜推荐方案"
-                    p["points"] = ["请填动作要点 1", "请填动作要点 2"]
-                    p["outcome"] = "风险扩大" if idx == 0 else "达标可控"
-    elif kind == "composition_bar" and isinstance(out.get("parts"), list):
-        for p in out["parts"]:
-            if isinstance(p, dict) and len(str(p.get("label") or "")) > 6:
-                p["label"] = str(p["label"])[:6]
-    return out
+_EXAMPLE_NOTICE = "图中内容为示例"
+_STARTER_PAYLOADS: dict[str, dict] = {
+    "status_track": {
+        "items": [{"label": "示例甲", "status": "done"}, {"label": "示例乙", "status": "active"},
+                  {"label": "示例丙", "status": "risk"}],
+        "callout": {"title": "偏差待核", "lines": ["原因待核实", "影响待评估"]},
+    },
+    "composition_bar": {
+        "total_label": "示例合计", "total": 3,
+        "parts": [{"label": "示例甲", "value": 2}, {"label": "示例乙", "value": 1, "tone": "focus"}],
+    },
+    "fork_paths": {
+        "headers": ["现状", "症结", "处理路径", "结果"],
+        "source": {"label": "现状待核", "detail": ["范围待定"]},
+        "cause": {"title": "原因待核"},
+        "paths": [{"title": "方案甲", "points": ["措施待定", "条件待核"], "outcome": "影响待评估"},
+                  {"title": "方案乙", "points": ["措施待定", "条件待核"], "outcome": "影响待评估"}],
+    },
+    "as_is_to_be": {
+        "as_is": {"title": "现状", "metric": "待核", "points": ["基线待核实", "范围待明确"]},
+        "assumptions": {"bridge_label": "推演条件", "actions_title": "措施", "premises_title": "前提",
+                        "actions": ["措施待定"], "premises": ["适用条件待核"]},
+        "to_be": {"title": "预期", "metric": "待测", "points": ["目标区间待测算", "风险待评估"]},
+        "rebuttal": {"concern": "主要异议待核", "response": "回应依据与适用边界待核"},
+    },
+    "decision_ask": {
+        "decisions": [{"priority": "P0", "category": "决策", "topic": "待决事项",
+                       "options": ["方案甲待补", "方案乙待补"], "recommendation": "待比较",
+                       "impact": "影响待核", "owner": "决策方待明确", "deadline": "时限待定"}],
+        "supports": [{"blocker": "待核实", "ask": "协调事项待定", "owner": "责任方待明确", "deadline": "时限待定"}],
+    },
+}
 
 
 def _apply_skin_to_block(
@@ -569,8 +610,6 @@ def _build_split_combo(
 ) -> tuple[dict, list[str], str, dict, dict[str, str]]:
     left_blk, left_key, left_lbl = _skeleton_for_token(left_tok, f"{page_id}-left")
     right_blk, right_key, right_lbl = _skeleton_for_token(right_tok, f"{page_id}-right")
-    left_blk = _compact_for_split(left_blk)
-    right_blk = _compact_for_split(right_blk)
     rec_l, lock_1 = _apply_skin_to_block(
         left_blk, left_key, intent_text=intent_text, audience_ctx=audience_ctx, deck_skin_lock=deck_skin_lock, page=page
     )
@@ -653,15 +692,7 @@ def _route_single_page(
             content = {
                 "title": str(page.get("title") or "近期行动安排"),
                 "closing_message": str(page.get("claim") or "按既定分工与节点推进落实"),
-                "actions": [
-                    {
-                        "action": str(a.get("action") or ""),
-                        "owner": str(a.get("owner") or ""),
-                        "date": str(a.get("date") or ""),
-                    }
-                    for a in actions[:4]
-                    if isinstance(a, dict)
-                ],
+                "actions": copy.deepcopy(actions),
             }
             design = "design.ending/actions"
         else:
@@ -737,8 +768,20 @@ def _route_single_page(
             "suggested_icons": [],
         }
 
-    # 2. Explicit single block / chart (with optional secondary_hint / secondary_logic split)
+    # 2. Explicit single block / chart (with Kleene/VRC policy validation + optional secondary split)
     if vhint:
+        from presentation_semantic_compiler import evaluate_asset_gates, infer_routing_features
+        _vh_norm = vhint if vhint.startswith(("ui.", "chart.", "design.")) else f"ui.{vhint}"
+        _vh_feats = infer_routing_features(page_intent, str(page.get("data_shape") or ""))
+        _vh_gate = evaluate_asset_gates(_vh_norm, _vh_feats)
+        _vh_policy_warnings = list(_vh_gate.get("warning_rules") or [])
+        if _vh_norm == "ui.status_track" and _vh_feats.get("has_status_or_risk") is False:
+            _vh_policy_warnings.append({
+                "id": "STATUS-TRACK-SEMANTIC-GUARD",
+                "reason": "页面语义未含进度/风险/状态追踪词，visual_hint='status_track' 会硬编码「已完成/推进中/风险 N 项」；已自动改用 ui.card_grid。",
+                "alternatives": ["ui.card_grid", "ui.interval_timeline"],
+            })
+            vhint = "card_grid"
         if sec_hint:
             blk, keys, label, s_rec, lock_next = _build_split_combo(
                 vhint, sec_hint, pid, page,
@@ -921,13 +964,13 @@ def _route_single_page(
     }
 
 
-def plan_storyline(storyline: dict) -> dict:
+def plan_storyline(storyline: dict, *, template_root=DEFAULT_TEMPLATE) -> dict:
     """Audit a storyline and run whole-deck anti-monotony visual routing without mutating disk."""
     if has_storyline_layout(storyline) and isinstance(storyline.get("brief"), dict):
         context = {k: storyline["brief"][k] for k in ("audience", "decision_goal", "scene_brief")
                    if k in storyline["brief"]}
         storyline = {**context, **storyline}
-    audit = audit_storyline(storyline)
+    audit = audit_storyline(storyline, template_root=template_root)
     if not audit["valid"]:
         return {"valid": False, "storyline_audit": audit, "pages": []}
 
@@ -969,6 +1012,8 @@ def plan_storyline(storyline: dict) -> dict:
         "audience": storyline.get("audience", "决策班子"),
         "decision_goal": storyline.get("decision_goal", ""),
         "storyline_audit": audit,
+        "example_pages": [p["page_id"] for p in plans if p["role"] not in {"cover", "ending"}
+                          and p["selection_mode"] != "declared_auto_layout"],
         "deck_visual_summary": {
             "total_pages": len(plans),
             "content_pages": audit["content_page_count"],
@@ -1074,25 +1119,33 @@ def _review_supplied_refs(author):
     return needs_review
 
 
-def _storyline_intent(storyline, theme_pack, bound_brief=None):
-    plan = plan_storyline(storyline)
+def _storyline_intent(storyline, theme_pack, bound_brief=None, *, template_root=DEFAULT_TEMPLATE):
+    plan = plan_storyline(storyline, template_root=template_root)
     if not plan["valid"]:
         raise ValueError("invalid storyline: " + "; ".join(plan["storyline_audit"]["errors"]))
 
     brief = bound_brief
     if brief is None:
-        brief = {
-            "audience": str(storyline.get("audience") or "决策班子"),
-            "design_profile": profile_identity(),
-        }
-        if storyline.get("decision_goal"):
+        raw_brief = storyline.get("brief") if isinstance(storyline.get("brief"), dict) else {}
+        brief = copy.deepcopy(raw_brief)
+        brief.setdefault("audience", str(storyline.get("audience") or raw_brief.get("audience") or "决策班子"))
+        brief.setdefault("design_profile", profile_identity())
+        if storyline.get("decision_goal") and not brief.get("decision_goal"):
             brief["decision_goal"] = str(storyline["decision_goal"])
-        if isinstance(storyline.get("scene_brief"), dict):
+        if isinstance(storyline.get("scene_brief"), dict) and not isinstance(brief.get("scene_brief"), dict):
             brief["scene_brief"] = copy.deepcopy(storyline["scene_brief"])
-        tp = theme_pack or storyline.get("theme_pack")
+        if isinstance(storyline.get("exclusions"), list) and not brief.get("exclusions"):
+            brief["exclusions"] = copy.deepcopy(storyline["exclusions"])
+        if isinstance(storyline.get("preserved_terms"), list) and not brief.get("preserved_terms"):
+            brief["preserved_terms"] = copy.deepcopy(storyline["preserved_terms"])
+        if storyline.get("language") and not brief.get("language"):
+            brief["language"] = str(storyline["language"])
+        if isinstance(storyline.get("facts"), dict) and storyline["facts"] and not brief.get("fact_binding_policy"):
+            brief["fact_binding_policy"] = "strict"
+        tp = theme_pack or storyline.get("theme_pack") or raw_brief.get("theme_pack")
         if tp:
             brief["theme_pack"] = str(tp)
-        else:
+        elif not brief.get("palette_id"):
             brief["palette_id"] = str(storyline.get("palette_id") or "classic")
 
     cover_pages: list[dict] = []
@@ -1135,6 +1188,8 @@ def _storyline_intent(storyline, theme_pack, bound_brief=None):
             "block": "source_footer",
             "text": src_text,
         }
+        if "blocks" not in raw_page:
+            footer["right_text"] = _EXAMPLE_NOTICE
         out_page = {
             "id": pid,
             "kind": "layout",
@@ -1268,7 +1323,7 @@ def compile_storyline_to_author(storyline: dict, *, theme_pack=None, template_ro
 
         try:
             brief = _bound_brief(storyline, theme_pack, tokens)
-            author, report = _storyline_intent(storyline, theme_pack, brief)
+            author, report = _storyline_intent(storyline, theme_pack, brief, template_root=template_root)
             report["unverified_source_ref_pages"] = _review_supplied_refs(author)
             if source_root is not None and output_root is not None:
                 rebase_source_bindings(author, Path(source_root), Path(output_root))
@@ -1289,35 +1344,32 @@ def compile_storyline_to_author(storyline: dict, *, theme_pack=None, template_ro
             raise AutoLayoutError(str(exc), failure) from exc
         declared = {p["page_id"] for p in report["auto_layout"]["pages"]}
         report["supplied_pages"] = [p["id"] for p in author["pages"] if p["id"] in declared]
-        report["example_pages"] = [p["page_id"] for p in report["pages"]
-                                   if p["role"] not in {"cover", "ending"} and p["page_id"] not in declared]
         for page in report["pages"]:
             if page["page_id"] in declared:
                 page["visual_label"] = "主辅证据组合（草稿实测通过）"
     else:
         if prior is not None:
             raise ValueError("--prior-report requires --auto-layout or a storyline with a declared pair")
-        author, report = _storyline_intent(storyline, theme_pack)
+        author, report = _storyline_intent(storyline, theme_pack, template_root=template_root)
+        report["supplied_pages"] = []
 
     try:
-        _here = Path(__file__).resolve()
-        for _cand in (_here.parent, _here.parents[2] / "shared" / "scripts"):
-            if (_cand / "fact_disposition.py").is_file() and str(_cand) not in sys.path:
-                sys.path.insert(0, str(_cand))
+        use_shared_scripts()
         import fact_disposition as _fd
         report["fact_disposition_audit"] = _fd.audit_deck_fact_disposition(author)
     except (ImportError, OSError, TypeError, ValueError, KeyError, AttributeError, IndexError) as exc:
         if "auto_layout" in report:
             report["fact_disposition_warning"] = f"Fact disposition was not assessed: {exc}"
     report["next_steps"] = [
-        "1. 用真实业务事实、数字、日期、权责与口径替换每个主图示骨架中的示例字段（保留 slide_header + 主图示 + source_footer 结构）",
+        "1. 核实每页的论点、出处和时点。",
         "2. 运行 `report_engine.py measure --input author.json` 校验 0 溢出、≥9pt、0 纯文本墙、0 强调蓝正文滥用与 0 悬空页脚",
         "3. 运行 `report_engine.py build --for-audience --render-pngs --input author.json --output built --pptx report.pptx` 生成成稿并逐页目检 PNG",
         "4. 派发干净上下文的独立 `report-audit` 审计并运行 `audit_checklist.py verify` 确认 gate_status=pass",
     ]
     if "auto_layout" in report:
-        report["next_steps"][0] = (
-            "1. 仅通过草稿布局测量，仍需核实论点、出处和两份证据的关系。修改内容后从 storyline 重新求解。"
-            + ("先替换 example_pages 中的示例内容。" if report["example_pages"] else "")
+        report["next_steps"][0] = "1. 仅通过草稿布局测量，仍需核实论点、出处和证据的关系。修改内容后从 storyline 重新求解。"
+    if report["example_pages"]:
+        report["next_steps"][0] += (
+            f"用真实数据替换 example_pages 的图示样例，确认后再移除页脚右侧的“{_EXAMPLE_NOTICE}”。"
         )
     return author, report

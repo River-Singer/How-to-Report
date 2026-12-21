@@ -1,18 +1,18 @@
 # HTR Deferred & Staged Work Registry (Single Source of Truth)
 # Schema: htr.deferred-work-registry.v1
-# Base Release: v0.38.0 Audit Closure, Prose/Visual Packs & Option A Cross-Modal Eval Pack (SSOT Assets: 75 ui_blocks / 25 page_templates / 68 ft_charts = 168; 24 skins)
+# Base Release: v0.41.0 Tool-First Doctor/Prose/Acceptance Spec, Dead-ML Archival & Experience Pack (SSOT Assets: 76 ui_blocks / 25 page_templates / 68 ft_charts = 169; 24 skins)
 # Maturity States: RESEARCH | EXPERIMENTAL | PRODUCTION
 # Tracks: A_cognitive | B_engine | C_data_eval
 
-registry_version: "1.6"
-base_version: "v0.38.0"
-base_commit: "eaa43da"
+registry_version: "1.7"
+base_version: "v0.41.0"
+base_commit: "5440190"
 ssot_asset_counts:
-  ui_block: 75
+  ui_block: 76
   page_template: 25
   ft_chart: 68
   style_skins: 24
-  total_registered: 168
+  total_registered: 169
   orthogonal_facets_5d: 57
   scenario_aliases: 84
 

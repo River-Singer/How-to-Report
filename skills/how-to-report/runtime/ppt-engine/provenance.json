@@ -711,14 +711,14 @@
     },
     {
       "path": "scripts/svg_to_pptx/drawingml/elements.py",
-      "sha256": "1d05b6fa1479384131b6af20c1a9431797872cf36e1a52335f6ca5249f3421b5",
+      "sha256": "3e4772d007192f6f7e143def83fd635a894f765f03dadfcd00db81cd2028ac97",
       "source_path": "scripts/svg_to_pptx/drawingml/elements.py",
       "source_sha256": "186b5d54fd858e3f6f94be21aa454b3f22657bb9c4f6f433165f096397ed6ce6",
       "adapted": true
     },
     {
       "path": "scripts/svg_to_pptx/drawingml/font_advances.json",
-      "sha256": "8ea03925e43eae05dc1e03443e0245bbbd38c173d6c175fd4387429c8e97eeed",
+      "sha256": "e4c3446c4180959bf71838fd17e9ca5ca7df25e08c6677c0f3c7ad1095db247d",
       "source_path": "scripts/svg_to_pptx/drawingml/font_advances.json",
       "source_sha256": "8ea03925e43eae05dc1e03443e0245bbbd38c173d6c175fd4387429c8e97eeed",
       "adapted": false
@@ -802,7 +802,7 @@
     },
     {
       "path": "scripts/svg_to_pptx/native_objects/chart_data.py",
-      "sha256": "5f5ea5c6f8d1547b713afbb30add2985ac125b487381835b403b01f154e6a833",
+      "sha256": "d593ecfd793b45b2c509a55ffde3bf69ba8827c4bf3fa27bff1a8c79715bb0bf",
       "source_path": "scripts/svg_to_pptx/native_objects/chart_data.py",
       "source_sha256": "90d87e28b2323979189b64a7cb46adc53444454b3659d88692e1444a498b4883",
       "adapted": true

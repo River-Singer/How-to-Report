@@ -211,24 +211,26 @@ def locate_ungrounded_sentences(source_text: str, response_text: str) -> list[di
     return flagged
 
 
+_BUILTIN_CALVI_TOP_MISLEADERS = (
+    {"code": "MD", "label_en": "Missing Data", "label_zh": "缺失数据未明示导致平滑错觉", "human_error_rate": 0.9595},
+    {"code": "OP", "label_en": "Overplotting", "label_zh": "过度堆叠遮挡掩盖真实分布", "human_error_rate": 0.9585},
+    {"code": "MN", "label_en": "Missing Normalization", "label_zh": "遗漏分母/人均/占比归一化（仅展绝对量）", "human_error_rate": 0.8993},
+    {"code": "MS-ISR", "label_en": "Manipulated Scale: Inappropriate Scale Range / Truncated Axis", "label_zh": "截断坐标轴或夸大刻度区间", "human_error_rate": 0.8137},
+    {"code": "IA", "label_en": "Inverted Axis", "label_zh": "纵/横坐标轴倒置（视觉上升实为下降）", "human_error_rate": 0.7944},
+)
+
+
 def find_prior_path(explicit_path: Path | None = None) -> Path | None:
     if explicit_path is not None:
         p = Path(explicit_path)
         return p if p.is_file() else None
-    here = Path(__file__).resolve()
-    candidates = [
-        here.parents[1] / "references" / "priors" / PRIOR_FILENAME,
-        here.parents[2] / "shared" / "references" / "priors" / PRIOR_FILENAME,
-        here.parents[2] / "skill-src" / "shared" / "references" / "priors" / PRIOR_FILENAME,
-    ]
-    for c in candidates:
-        if c.is_file():
-            return c
     return None
 
 
 def load_verified_eval_priors(explicit_path: Path | None = None) -> tuple[dict[str, Any] | None, dict[str, Any]]:
-    """Load & SHA-256 verify `audit_crossmodal_eval_priors.v1.json`; fail gracefully to advisory fallback."""
+    """Load & SHA-256 verify optional offline eval priors when explicitly supplied; defaults to pure deterministic mode."""
+    if explicit_path is None:
+        return None, {"mode": "deterministic_builtin", "verified": True, "path": None}
     path = find_prior_path(explicit_path)
     if path is None:
         return None, {"mode": "fallback_missing", "verified": False, "path": None}
@@ -426,17 +428,66 @@ def audit_chinese_financial_evidence(
     }
 
 
+def check_source_grounding_deterministic(
+    source_texts: dict[str, str] | str,
+    draft_text: str,
+    *,
+    require_page_citations: bool = False,
+) -> dict[str, Any]:
+    """Pure deterministic source-vs-draft grounding gate (zero ML logistic false-blocks).
+
+    Combines exact ungrounded year/number/entity span detection with Chinese financial/management
+    scope-escalation (`segment_as_group`) and Kleene Unknown->Zero (`undisclosed_as_zero`) checks.
+    """
+    if isinstance(source_texts, str):
+        pages: dict[int, str] = {1: source_texts}
+        combined_src = source_texts
+    else:
+        pages = {}
+        chunks: list[str] = []
+        for idx, (label, text) in enumerate((source_texts or {}).items(), 1):
+            t = str(text or "")
+            pages[idx] = t
+            chunks.append(f"[{label}]\n{t}")
+        combined_src = "\n\n".join(chunks)
+
+    spans = locate_ungrounded_sentences(combined_src, draft_text)
+    cfqa = audit_chinese_financial_evidence(
+        pages,
+        draft_text,
+        require_page_citations=require_page_citations,
+    )
+    ungrounded_years = sorted({y for s in spans for y in s.get("ungrounded_years") or []})
+    ungrounded_nums = sorted({n for s in spans for n in s.get("ungrounded_numbers") or []})
+    return {
+        "mode": "deterministic_grounding",
+        "passed": cfqa["passed"] and not ungrounded_years,
+        "ungrounded_years": ungrounded_years,
+        "ungrounded_numbers": ungrounded_nums,
+        "flagged_sentences": spans,
+        "cfqa_findings": cfqa["findings"],
+        "cfqa_error_types": cfqa["error_types"],
+    }
+
+
 def get_calvi_misleader_risk_prior(prior_path: Path | None = None) -> dict[str, Any]:
-    """Return signed CALVI human visual deception susceptibility rankings (or compact fallback)."""
+    """Return CALVI visual deception rankings (explicit signed file or compact deterministic built-in list)."""
     payload, pstatus = load_verified_eval_priors(prior_path)
     if payload and isinstance(payload.get("calvi_deception_baseline"), dict):
         return {"priors_status": pstatus, **payload["calvi_deception_baseline"]}
-    return {"priors_status": pstatus, "misleader_ranking": [], "note": "Signed CALVI prior unavailable."}
+    return {
+        "priors_status": pstatus,
+        "misleader_ranking": [dict(row) for row in _BUILTIN_CALVI_TOP_MISLEADERS],
+        "note": "Built-in deterministic CALVI top-5 visual misleader checklist.",
+    }
 
 
 def get_balance_annotation_guidance(prior_path: Path | None = None) -> dict[str, Any]:
-    """Return signed Striking-a-Balance empirical modality guidance with explicit scope caveat."""
+    """Return Striking-a-Balance empirical modality guidance (explicit signed file or compact built-in)."""
     payload, pstatus = load_verified_eval_priors(prior_path)
     if payload and isinstance(payload.get("striking_balance_comprehension_baseline"), dict):
         return {"priors_status": pstatus, **payload["striking_balance_comprehension_baseline"]}
-    return {"priors_status": pstatus, "note": "Signed Striking-a-Balance prior unavailable."}
+    return {
+        "priors_status": pstatus,
+        "note": "Annotate key takeaways directly on charts rather than duplicating chart readouts in long prose.",
+    }

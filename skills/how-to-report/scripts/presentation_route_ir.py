@@ -350,6 +350,13 @@ def route_port_normal_orthogonal(
     return [[round(p[0], 2), round(p[1], 2)] for p in compressed]
 
 
+def _grid_integers(values, size, name):
+    if (not isinstance(values, (tuple, list)) or len(values) != size
+            or any(type(value) is not int for value in values)):
+        raise ValueError(f"{name} must contain {size} integers")
+    return tuple(values)
+
+
 def route_grid_orthogonal(
     *,
     grid_max: tuple[int, int],
@@ -361,166 +368,175 @@ def route_grid_orthogonal(
     from_port: str | None = None,
     to_port: str | None = None,
     port_stub_cells: int = 2,
+    port_owners: tuple[int | None, int | None] | None = None,
 ) -> dict[str, Any]:
-    """Direction-aware bounded A* over integer orthogonal grid (matches ROUTE-01..10 oracle contract).
+    """Minimize length + bend_penalty * bends on a closed integer grid.
 
-    Returns explicit status `ROUTED`, `INFEASIBLE`, or `SEARCH_INCOMPLETE` (when `node_cap` is hit).
-    When `from_port` and/or `to_port` are supplied, enforces outward/inward perpendicular port stubs
-    (`port_stub_cells` grid steps) so routed connectors never scrape along source/target box borders
-    and arrowheads always enter perpendicularly into the target port.
+    A prescribed port requires its full outward stub (inward on arrival).
+    port_owners identifies the two optional node rectangles by obstacle index.
+    Only the corresponding normal stub may cross its own node's padding.
+    Legacy callers with both nodes in the obstacle list can omit the indices
+    for unpadded face midpoints. Pass (None, None) for plain closed obstacles.
+
+    Invalid inputs raise ValueError. INFEASIBLE applies to this discrete
+    model only. Exhausting node_cap returns SEARCH_INCOMPLETE.
     """
-    gx, gy = int(grid_max[0]), int(grid_max[1])
-    orig_s = (int(start[0]), int(start[1]))
-    orig_e = (int(end[0]), int(end[1]))
-    rects = [tuple(int(v) for v in r) for r in (blocked_rects_inclusive or [])]
-    stub_n = max(1, int(port_stub_cells))
+    gx, gy = _grid_integers(grid_max, 2, "grid_max")
+    orig_s = _grid_integers(start, 2, "start")
+    orig_e = _grid_integers(end, 2, "end")
+    if min(gx, gy) < 0:
+        raise ValueError("grid_max must be nonnegative")
+    for value, name, minimum in ((bend_penalty, "bend_penalty", 0), (node_cap, "node_cap", 1),
+                                 (port_stub_cells, "port_stub_cells", 1)):
+        if type(value) is not int or value < minimum:
+            raise ValueError(f"{name} must be an integer >= {minimum}")
+    if blocked_rects_inclusive is None:
+        blocked_rects_inclusive = []
+    if not isinstance(blocked_rects_inclusive, (list, tuple)):
+        raise ValueError("blocked_rects_inclusive must be a sequence of rectangles")
+    rects = [_grid_integers(r, 4, f"blocked_rects_inclusive[{i}]")
+             for i, r in enumerate(blocked_rects_inclusive)]
+    if any(l > r or t > b for l, t, r, b in rects):
+        raise ValueError("closed obstacle bounds must be ordered")
 
-    # Optional perpendicular port-normal exit/entry stubs
-    dir_index_map = {"E": 0, "W": 1, "S": 2, "N": 3}
-    init_dir_idx = -1
-    req_end_dir_idx: int | None = None
+    def inside(x, y):
+        return 0 <= x <= gx and 0 <= y <= gy
 
-    def _step_stub(pt: tuple[int, int], port: str) -> tuple[int, int]:
-        nx_d, ny_d = PORT_OUTWARD_NORMAL[port]
-        cand = (pt[0] + nx_d * stub_n, pt[1] + ny_d * stub_n)
-        if 0 <= cand[0] <= gx and 0 <= cand[1] <= gy:
-            return cand
-        # Fall back to 1-cell stub if 2-cell stub hits canvas border
-        cand1 = (pt[0] + nx_d, pt[1] + ny_d)
-        if 0 <= cand1[0] <= gx and 0 <= cand1[1] <= gy:
-            return cand1
-        return pt
+    def blocked(x, y):
+        return any(l <= x <= r and t <= y <= b for l, t, r, b in rects)
 
-    sx, sy = orig_s
-    ex, ey = orig_e
-    if from_port in PORT_OUTWARD_NORMAL:
-        sx, sy = _step_stub(orig_s, from_port)
-        init_dir_idx = dir_index_map[PORT_EXIT_DIRECTION[from_port]]
-    if to_port in PORT_OUTWARD_NORMAL:
-        ex, ey = _step_stub(orig_e, to_port)
-        req_end_dir_idx = dir_index_map[PORT_ENTRY_DIRECTION[to_port]]
+    endpoints = ((orig_s, from_port), (orig_e, to_port))
+    for pt, port in endpoints:
+        if not inside(*pt):
+            raise ValueError("start and end must be on the grid")
+        if port is not None and (not isinstance(port, str) or port not in VALID_PORTS):
+            raise ValueError(f"invalid port {port!r}")
 
-    def is_blocked(x: int, y: int) -> bool:
-        if x < 0 or y < 0 or x > gx or y > gy:
-            return True
-        if (x, y) == (sx, sy) or (x, y) == (ex, ey):
+    def owner_matches(index, point, port, *, padded=False):
+        if port is None:
             return False
-        for x0, y0, x1, y1 in rects:
-            if x0 <= x <= x1 and y0 <= y <= y1:
-                return True
-        return False
-
-    if (sx, sy) == (ex, ey):
-        raw_pts: list[tuple[float, float]] = [(float(orig_s[0]), float(orig_s[1]))]
-        if (sx, sy) != orig_s:
-            raw_pts.append((float(sx), float(sy)))
-        if orig_e != (sx, sy):
-            raw_pts.append((float(orig_e[0]), float(orig_e[1])))
-        if len(raw_pts) == 1:
-            raw_pts.append(raw_pts[0])
-            wps = raw_pts
+        x, y = point
+        l, t, r, b = rects[index]
+        if not (l <= x <= r and t <= y <= b and l < r and t < b):
+            return False
+        # Grid projection may round a half-cell midpoint down.
+        nx, ny = PORT_OUTWARD_NORMAL[port]
+        if nx:
+            centered = t < y < b and y == (t + b) // 2
+            depth, span = (r - x if nx > 0 else x - l), r - l
         else:
-            wps = compress_orthogonal_waypoints(raw_pts)
-        bends_0 = max(0, len(wps) - 2)
-        length_0 = int(sum(abs(wps[i + 1][0] - wps[i][0]) + abs(wps[i + 1][1] - wps[i][1]) for i in range(len(wps) - 1)))
-        return {
-            "status": "ROUTED",
-            "objective": length_0 + bends_0 * bend_penalty,
-            "length": length_0,
-            "bends": bends_0,
-            "waypoints": [[int(p[0]), int(p[1])] for p in wps],
-            "expanded_states": 0,
-        }
+            centered = l < x < r and x == (l + r) // 2
+            depth, span = (b - y if ny > 0 else y - t), b - t
+        return centered and (2 * depth < span if padded else depth == 0)
 
-    # State: (x, y, dir_idx) where dir_idx in {0:E, 1:W, 2:S, 3:N, -1:start}
+    if port_owners is None:
+        # Compatibility with unlabelled node pairs. A lone box or an ambiguous
+        # match cannot establish ownership and is treated as a closed obstacle.
+        matches = [[i for i in range(len(rects)) if owner_matches(i, pt, port)]
+                   for pt, port in endpoints]
+        port_owners = (None, None)
+        if len(matches[0]) == len(matches[1]) == 1 and matches[0] != matches[1]:
+            port_owners = (matches[0][0], matches[1][0])
+    elif not isinstance(port_owners, (list, tuple)) or len(port_owners) != 2:
+        raise ValueError("port_owners must contain two indices or nulls")
+    for owner, (pt, port) in zip(port_owners, endpoints):
+        if owner is not None and (type(owner) is not int or not 0 <= owner < len(rects)
+                                  or not owner_matches(owner, pt, port, padded=True)):
+            raise ValueError("port owner must identify the node at its port")
+
+    def no_route(reason, expanded=0):
+        return {"status": "INFEASIBLE", "stop_reason": reason,
+                "expanded_states": expanded, "waypoints": []}
+
+    # Precheck both complete segments in O(obstacles), even if the two
+    # outer tips meet. The tips themselves must be free in the search graph.
+    tips = []
+    for owner, ((x, y), port) in zip(port_owners, endpoints):
+        nx, ny = PORT_OUTWARD_NORMAL.get(port, (0, 0))
+        u, v = x + nx * port_stub_cells, y + ny * port_stub_cells
+        if not inside(u, v):
+            return no_route("stub_outside_grid")
+        if blocked(u, v) or any(
+            i != owner and min(x, u) <= r and max(x, u) >= l and min(y, v) <= b and max(y, v) >= t
+            for i, (l, t, r, b) in enumerate(rects)
+        ):
+            return no_route("stub_blocked" if port else "endpoint_blocked")
+        tips.append((u, v))
+
+    if orig_s == orig_e:
+        if from_port or to_port:
+            return no_route("coincident_ports")
+        # Preserve the zero-cost, unported ROUTE-07 distance query.
+        return {"status": "ROUTED", "objective": 0, "length": 0, "bends": 0,
+                "waypoints": [list(orig_s), list(orig_e)], "expanded_states": 0}
+
+    (sx, sy), (ex, ey) = tips
+    # Opposite headings are adjacent pairs, so index ^ 1 reverses direction.
     dirs = ((1, 0), (-1, 0), (0, 1), (0, -1))
+    initial = dirs.index(PORT_OUTWARD_NORMAL[from_port]) if from_port else -1
+    terminal = dirs.index(PORT_OUTWARD_NORMAL[to_port]) ^ 1 if to_port else -1
+    prefix = port_stub_cells if from_port else 0
+    suffix = port_stub_cells if to_port else 0
 
-    def heuristic(x: int, y: int, d_idx: int) -> int:
-        manh = abs(ex - x) + abs(ey - y)
-        if manh == 0:
-            return 0
-        # Admissible bend lower bound: if not aligned with goal on current direction, at least 1 bend needed
-        if d_idx == -1:
-            return manh + (bend_penalty if (x != ex and y != ey) else 0)
-        dx, dy = dirs[d_idx]
-        aligned = (
-            (dx > 0 and ex > x and ey == y)
-            or (dx < 0 and ex < x and ey == y)
-            or (dy > 0 and ey > y and ex == x)
-            or (dy < 0 and ey < y and ex == x)
-        )
-        return manh + (0 if aligned else bend_penalty)
-
-    pq: list[tuple[int, int, int, int, int, int, int]] = []
-    start_state = (sx, sy, init_dir_idx)
-    best_g: dict[tuple[int, int, int], int] = {start_state: 0}
-    parent: dict[tuple[int, int, int], tuple[int, int, int] | None] = {start_state: None}
-    heapq.heappush(pq, (heuristic(sx, sy, init_dir_idx), 0, 0, 0, sx, sy, init_dir_idx))
-
-    expanded = 0
-    while pq:
-        if expanded >= node_cap:
-            return {
-                "status": "SEARCH_INCOMPLETE",
-                "stop_reason": "node_cap",
-                "expanded_states": expanded,
-                "waypoints": [],
-            }
-        _f, g, length, bends, x, y, d_idx = heapq.heappop(pq)
-        state = (x, y, d_idx)
-        if g > best_g.get(state, 10**18):
-            continue
-        expanded += 1
+    def remaining(x, y, heading):
+        # At the outer goal use the *exact* terminal arc cost before heap
+        # insertion. This is equivalent to contracting a virtual sink edge.
         if (x, y) == (ex, ey):
-            raw_pts = []
-            cur: tuple[int, int, int] | None = state
-            while cur is not None:
-                raw_pts.append((float(cur[0]), float(cur[1])))
-                cur = parent[cur]
-            raw_pts.reverse()
-            if orig_s != (sx, sy):
-                raw_pts.insert(0, (float(orig_s[0]), float(orig_s[1])))
-            if orig_e != (ex, ey):
-                raw_pts.append((float(orig_e[0]), float(orig_e[1])))
-            wps = compress_orthogonal_waypoints(raw_pts)
-            tot_len = int(sum(abs(wps[i + 1][0] - wps[i][0]) + abs(wps[i + 1][1] - wps[i][1]) for i in range(len(wps) - 1)))
-            tot_bends = max(0, len(wps) - 2)
-            tot_obj = tot_len + tot_bends * bend_penalty
-            return {
-                "status": "ROUTED",
-                "objective": tot_obj if (from_port or to_port) else g,
-                "length": tot_len if (from_port or to_port) else length,
-                "bends": tot_bends if (from_port or to_port) else bends,
-                "waypoints": [[int(p[0]), int(p[1])] for p in wps],
-                "expanded_states": expanded,
-            }
+            turn = heading >= 0 and terminal >= 0 and heading != terminal
+            return suffix + bend_penalty * turn
+        dx, dy = ex - x, ey - y
+        if heading < 0:
+            turn = dx != 0 and dy != 0
+        else:
+            a, b = dirs[heading]
+            turn = a * dx + b * dy != abs(dx) + abs(dy)
+        return abs(dx) + abs(dy) + suffix + bend_penalty * turn
 
-        for nd, (dx, dy) in enumerate(dirs):
-            # Disallow immediate 180-deg U-turn back into the source port stub
-            if d_idx != -1 and dirs[d_idx][0] == -dx and dirs[d_idx][1] == -dy:
-                continue
-            nx, ny = x + dx, y + dy
-            if is_blocked(nx, ny):
-                continue
-            add_bend = 1 if (d_idx != -1 and nd != d_idx) else 0
-            # Add gentle terminal alignment cost when reaching e_stub from the opposite of entry dir
-            extra = 0
-            if req_end_dir_idx is not None and (nx, ny) == (ex, ey):
-                if dirs[nd][0] == -dirs[req_end_dir_idx][0] and dirs[nd][1] == -dirs[req_end_dir_idx][1]:
-                    continue
-            ng = g + 1 + (bend_penalty if add_bend else 0) + extra
-            nstate = (nx, ny, nd)
-            if ng < best_g.get(nstate, 10**18):
-                best_g[nstate] = ng
-                parent[nstate] = state
-                nf = ng + heuristic(nx, ny, nd)
-                heapq.heappush(pq, (nf, ng, length + 1, bends + add_bend, nx, ny, nd))
+    source = (sx, sy, initial)
+    best = {source: prefix}
+    parent = {}
+    queue = [(prefix + remaining(*source), prefix, prefix, source)]
+    expanded = 0
+    while queue:
+        estimate, cost, length, state = heapq.heappop(queue)
+        if cost != best[state]:
+            continue
+        if expanded >= node_cap:
+            return {"status": "SEARCH_INCOMPLETE", "stop_reason": "node_cap",
+                    "expanded_states": expanded, "waypoints": []}
+        expanded += 1
+        x, y, heading = state
+        if (x, y) == (ex, ey):
+            if terminal >= 0 and heading == (terminal ^ 1):
+                continue  # The final step would immediately reverse.
+            # Backtrack turns directly in integer coordinates.
+            points = [list(orig_e)]
+            following = terminal
+            while True:
+                if following >= 0 and state[2] >= 0 and state[2] != following:
+                    points.append([state[0], state[1]])
+                if state == source:
+                    break
+                following = state[2]
+                state = parent[state]
+            points.append(list(orig_s))
+            return {"status": "ROUTED", "objective": estimate, "length": length + suffix,
+                    "bends": len(points) - 2, "waypoints": points[::-1], "expanded_states": expanded}
 
-    return {
-        "status": "INFEASIBLE",
-        "expanded_states": expanded,
-        "waypoints": [],
-    }
+        for direction, (dx, dy) in enumerate(dirs):
+            if heading >= 0 and direction == (heading ^ 1):
+                continue
+            u, v = x + dx, y + dy
+            if not inside(u, v) or blocked(u, v):
+                continue
+            new_cost = cost + 1 + bend_penalty * (heading >= 0 and heading != direction)
+            neighbor = (u, v, direction)
+            if new_cost < best.get(neighbor, math.inf):
+                best[neighbor] = new_cost
+                parent[neighbor] = state
+                heapq.heappush(queue, (new_cost + remaining(*neighbor), new_cost, length + 1, neighbor))
+
+    return no_route("disconnected", expanded)
 
 
 def lower_route_to_scene_connector(

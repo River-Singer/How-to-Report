@@ -32,7 +32,7 @@ COMPONENT_RELATIONS = {
     "progress-ring": ["part-to-whole", "比例", "占比"],
     "paragraph-flow": ["explanation", "解释"],
     "evidence-map": ["evidence-action", "证据", "行动"],
-    "topology": ["relationship", "hierarchy", "cycle", "结构", "拓扑", "架构", "闭环", "厚曲箭头"],
+    "topology": ["relationship", "hierarchy", "cycle", "routing", "结构", "拓扑", "架构", "闭环", "厚曲箭头", "曲率", "曲线", "避障", "连接器"],
 }
 
 

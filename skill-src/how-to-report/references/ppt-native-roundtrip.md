@@ -2,6 +2,8 @@
 
 适用于用户要求读取真实 PPTX 的对象与布局配置，再原样重建，或基于原配置做保留式修改。入口为包内 `scripts/report_engine.py`，可从任意当前目录调用。原生工程独立于常规作者文档，两者分别使用自己的结构与校验入口。
 
+本文说明旧式 XML 配置目录。替换已有普通文字、调整图层和成组（`layer.compose`）、插入或重排状态图（`state_pair.insert` / `state_pair.reflow`），使用[受管原稿操作](ppt-native-ops.md)。该协议只读旧目录，写入目标是从 PPTX 新建的独立工程。两种重建方式的来源和核验范围分别记录。新稿用 [`page.blocks` 计算排版](ppt-layout.md)。面向听众的修改仍遵守[汇报材料通用规范](report-standard.md)并[复核最终文件](ppt-acceptance.md#发布前后怎样复核)。
+
 ## 三个入口
 
 以下路径均为示意，输出选择尚不存在的文件或目录。

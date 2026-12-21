@@ -51,6 +51,32 @@
 
 asset_ref 使用稳定 ID，实际版本和 SHA 由该工程 item 确定，不能同时给 `path`。原图片 path 路径保留旧合同，不自动获得新 profile 的认证。资产可被多页使用；使用页和节点从实际渲染调用派生，不维护另一份 page_refs / claim_refs。没有前版历史，工具不能证明版本曾递增；修改记录沿原作者修订机制保留。
 
+## 可编辑画布的原生连接
+
+常规依赖关系优先用 [topology 计算布线](ppt-layout.md#计算拓扑与原生曲线)。局部概念图确实需要自画时，把下列 SVG 放进 `ui.custom_svg` 或 `canvas_svg` 的 `svg` 字段，交给父布局计算槽位。示例只演示节点和端口。实际听众稿沿[汇报材料通用规范](report-standard.md)核对图意、标签、`copy_budget` 和 `voice_flags`。
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 160">
+  <line id="transfer" x1="130" y1="80" x2="300" y2="80" stroke="#0077C8" stroke-width="2"
+        data-htr-connector="true" data-htr-require-snap="both"
+        data-htr-start-node="left" data-htr-start-site="3"
+        data-htr-end-node="right" data-htr-end-site="1"/>
+  <rect x="10" y="50" width="120" height="60" data-htr-snap-node="left" fill="#333F48"/>
+  <rect x="300" y="50" width="120" height="60" data-htr-snap-node="right" fill="#0077C8"/>
+</svg>
+```
+
+- 用 `data-htr-snap-node` 登记画布内唯一的叶节点名。可先写线再写节点。普通 SVG `id`、`g` 组名和组吸附名不能代替目标。矩形和圆角矩形的上、左、下、右中点依次用 0、1、2、3，圆和椭圆用 0、2、4、6。
+- 只有需要双端吸附才加 `data-htr-require-snap="both"`。试排检查两端的声明与接触，拒绝静默转为图片。`build --geometry-policy computed --for-audience` 发布前再核对原生连接器的目标、站点和实际接触。单端引线、装饰线可省略该要求。重名、站点越界和别名冲突应先修正。
+- 源回执 `engine-receipt.json` 的 `pages[].objects[].canvas_svg.snap_diagnostics` 与最终检查的 `pages[].connections` 分开读取。`dynamic_snap_connectors` 沿用 `any_bound` 的口径，每条已绑定至少一端的线计一次。`single_bound`、`both_bound`、`both_contact` 分别计单端、双端和双端接触。只有给出明确要求才有 `matched`。缺少本版意图时为 `null`。先看 `issues` 和每条线的 `start/end`，区分缺引用、目标错误、站点错误和悬空。接触容差为 3 EMU。
+- 独立检查原生文件时，可调用 `pptx_facts.inspect_pptx_facts(path, expected=...)`。外层键是实际幻灯片部件名，例 `"ppt/slides/slide1.xml"`，值是下列要求数组。连接器和目标分别按本页唯一名称或字符串 `native_id` 选择，重名可加 `parent` 指定直接父组名称。须从当前文件核对身份，端口要求取自原始意图，禁止由实物接线倒推。与当前绑定声明矛盾时先核对版本。
+
+```json
+[{"name":"gate--transfer-1","start":{"name":"left","site":3},"end":{"name":"right","site":1}}]
+```
+
+示例使用 `id="gate"` 的画布。组平移、缩放、翻转及受支持的叶节点直角旋转可换算到页坐标。组本身的站点、任意路径和未支持变换的接触为未知。另存后重新核对声明。静态接触无法证明线条全程避障、文字可见或手拖后仍然跟随，这些项目需分别验收。
+
 ## 已支持的静态与高阶插画 profile
 
 除下述严格静态图标/图形档 `htr-svg-static-0.1` 外，v0.37.3 新增面向 AI 手画原画与编辑插画的 **`htr-svg-illustration-0.2`** 档（512 KiB、1,500 元素、24 层、12,000 路径命令、`2048px` 高分透明 PNG 回退），允许 `<linearGradient>` / `<radialGradient>`、`<clipPath>`、`<mask>`、`<pattern>`、`<filter>`、圆弧 `A/a` 与透明叠层，仍严格拒绝脚本、事件句柄、`foreignObject`、动画与外链，并经 OOXML 双流 `<asvg:svgBlip>` 无损嵌入 PowerPoint。四类原画编排积木（`ui.editorial_split` / `ui.annotated_illustration` / `ui.hero_backdrop` / `ui.spot_card_grid`）及克制红线见 [AI 手画 SVG 原画与插图使用与排版规范](ppt-handoff.md#ai-手画-svg-原画与插图使用与排版规范)。

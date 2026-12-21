@@ -17,6 +17,7 @@ native PowerPoint shapes and re-checks >=9pt and slot bounds.
 from __future__ import annotations
 
 from datetime import date
+import math
 import re
 from xml.sax.saxutils import escape
 
@@ -25,7 +26,42 @@ from report_ppt import TemplateInputError
 FONT = "Microsoft YaHei"
 DEFAULT_WIDTH = 1180
 _HEX = re.compile(r"#[0-9A-Fa-f]{6}")
-_LEADING_PUNCT = "，。、；：！？）》」』%"
+_LEADING_PUNCT = "，。、；：！？）》」』%”’】)"
+_TRAILING_PUNCT = "（“「『《【(["
+
+
+def joint_height(spec, where):
+    """Read the solver's net SVG height in whole pixels for a measured stack retry."""
+    height = spec.get("_joint_height")
+    if height is not None and (type(height) is not int or height <= 0):
+        raise TemplateInputError(f"{where}: invalid joint height")
+    return height
+
+
+def _frame_pack(natural, floors, room):
+    """Recover the same fraction of flexible padding in each row or gap."""
+    full, minimum = sum(natural), sum(floors)
+    if room >= full:
+        return natural
+    if room <= minimum:
+        return floors
+    fraction = (full - room) / (full - minimum)
+    return [h - fraction * (h - lo) for h, lo in zip(natural, floors)]
+
+
+def _fit_bands(bands, room, where):
+    """Allocate a retry's net space across (repeat count, preferred height, minimum).
+
+    Repeated tracks keep a common pitch. A wrapped label can raise the floor
+    above the usual preferred height, but never borrow from another row's text.
+    """
+    floor = [count * low for count, _, low in bands]
+    if sum(floor) > room + 1e-8:
+        raise TemplateInputError(f"{where}: joint height cannot fit {math.ceil(sum(floor))}px of rows "
+                                 f"and connectors in {room:g}px")
+    natural = [count * max(high, low) for count, high, low in bands]
+    packed = _frame_pack(natural, floor, room)
+    return [h / count if count else high for (count, high, _), h in zip(bands, packed)]
 
 
 # ---------------------------------------------------------------------------
@@ -74,9 +110,21 @@ def _greedy(tokens, size, max_w, bold):
     if cur.strip():
         lines.append(cur.rstrip())
     for i in range(1, len(lines)):
-        while lines[i] and lines[i][0] in _LEADING_PUNCT:
-            lines[i - 1] += lines[i][0]
-            lines[i] = lines[i][1:]
+        if lines[i] and lines[i][0] in _LEADING_PUNCT:
+            lead_n = 0
+            while lead_n < len(lines[i]) and lines[i][lead_n] in _LEADING_PUNCT:
+                lead_n += 1
+            if text_width(lines[i - 1] + lines[i][:lead_n], size, bold) <= max_w + size * 0.5:
+                lines[i - 1] += lines[i][:lead_n]
+                lines[i] = lines[i][lead_n:]
+            else:
+                while len(lines[i - 1]) > 1 and lines[i][0] in _LEADING_PUNCT:
+                    lines[i] = lines[i - 1][-1] + lines[i]
+                    lines[i - 1] = lines[i - 1][:-1]
+    for i in range(len(lines) - 1):
+        while len(lines[i]) > 1 and lines[i][-1] in _TRAILING_PUNCT:
+            lines[i + 1] = lines[i][-1] + lines[i + 1]
+            lines[i] = lines[i][:-1]
     return [line for line in lines if line]
 
 
@@ -99,7 +147,7 @@ def wrap(text, size, max_w, max_lines, where, bold=False):
                 )
             out.extend(wrap(seg, size, max_w, rem, where, bold=bold))
         return out
-    tokens = re.findall(r"[A-Za-z0-9.,:%+\-/#]+|\s+|.", text)
+    tokens = re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿß0-9.,:%+\-/#]+|\s+|.", text)
     lines = _greedy(tokens, size, max_w, bold)
     if len(lines) > 1:
         # Balance line lengths so the last line is not a one-character orphan.
@@ -135,22 +183,24 @@ def _ink(hex_color):
     return "#FFFFFF" if (1.05 / (y + 0.05)) >= ((y + 0.05) / 0.05) else "#000000"
 
 
-def diagram_colors(dark=None, accent=None, risk=None):
+def diagram_colors(dark=None, accent=None, risk=None, *, ink=None, muted=None, rule=None, surface=None, line=None, font=None):
     ok = lambda v, d: v if isinstance(v, str) and _HEX.fullmatch(v) else d
     dark = ok(dark, "#333F48")
     risk = ok(risk, "#CB333B")
     return {
-        "ink": "#000000", "dark": dark, "muted": "#505050", "soft": "#7F7F7F",
-        "line": "#BFBFBF", "rule": "#D9D9D9", "surface": "#F2F2F2", "white": "#FFFFFF",
+        "ink": ok(ink, "#000000"), "dark": dark, "muted": ok(muted, "#505050"), "soft": ok(muted, "#505050"),
+        "line": ok(line, "#A6BBC8"), "rule": ok(rule, "#D9D9D9"), "surface": ok(surface, "#F2F2F2"), "white": "#FFFFFF",
         "risk": risk, "risk_soft": _tint(risk, 0.88), "accent": ok(accent, "#0077C8"),
-        "ramp": [dark, "#6B7780", "#A3ABB1", "#D0D4D7", "#E8EAEC", "#F4F5F6"],
+        "font": str(font).strip() if isinstance(font, str) and font.strip() else FONT,
+        "ramp": [dark, "#6B7780", "#A3ABB1", "#D0D4D7", "#E8EAEC", "#F2F2F2"],
     }
 
 
 class _Svg:
-    def __init__(self, width, prefix):
+    def __init__(self, width, prefix, font=None):
         self.w = width
         self.prefix = prefix
+        self.font = str(font).strip() if isinstance(font, str) and font.strip() else FONT
         self.parts = []
         self.n = 0
         self.h = 0.0
@@ -202,7 +252,7 @@ class _Svg:
 
     def text(self, x, y, value, size, fill, *, bold=False, anchor="start", tag="t"):
         weight = ' font-weight="700"' if bold else ""
-        self.parts.append(f'<text id="{self._id(tag)}" x="{x:.1f}" y="{y:.1f}" font-family="{FONT}" font-size="{size}"'
+        self.parts.append(f'<text id="{self._id(tag)}" x="{x:.1f}" y="{y:.1f}" font-family="{escape(self.font)}" font-size="{size}"'
                           f'{weight} fill="{fill}" text-anchor="{anchor}" dominant-baseline="middle">'
                           f'{escape(str(value))}</text>')
         self._grow(y + size * 0.7)
@@ -257,13 +307,14 @@ def _track_group_names(items, overrides):
     return {"done": "已完成", "active": "推进中", "risk": risk, **overrides}
 
 
-def _track_measure():
+def _track_measure(font=None):
     # Use the same DrawingML estimator and headroom as the final canvas check.
     from presentation_canvas_svg import _engine_helpers
     measure = _engine_helpers()["measure_text"]
+    fam = str(font).strip() if isinstance(font, str) and font.strip() else FONT
 
     def width(line, size, bold=False):
-        return measure(str(line), size=size, family=FONT, weight="700" if bold else "400")
+        return measure(str(line), size=size, family=fam, weight="700" if bold else "400")
     return width
 
 
@@ -325,9 +376,8 @@ def _inline_callout(svg, x, y, centers, title, body, sizes, colors):
 
 
 def _status_track_vertical(spec, items, statuses, names, unit, colors, W, where):
-    svg = _Svg(W, spec.get("_prefix", "st"))
-    measure = _track_measure()
-    tone = {"done": colors["dark"], "active": colors["muted"], "risk": colors["risk"]}
+    svg = _Svg(W, spec.get("_prefix", "st"), font=colors.get("font"))
+    measure = _track_measure(colors.get("font"))
     counts = {k: sum(1 for s in statuses if s == k) for k in ("done", "active", "risk")}
     y = 14.0
     summary = spec.get("summary")
@@ -485,7 +535,7 @@ def status_track_svg(spec, colors, where="status_track"):
     margin = max(40.0, edge + 6)
     step, blocks = layout(margin)
     xs = [margin + i * step for i in range(n)]
-    svg = _Svg(W, spec.get("_prefix", "st"))
+    svg = _Svg(W, spec.get("_prefix", "st"), font=colors.get("font"))
 
     runs, start = [], 0
     for i in range(1, n + 1):
@@ -494,7 +544,7 @@ def status_track_svg(spec, colors, where="status_track"):
             names = _track_group_names(items[start:i], overrides)
             runs.append((st, start, i - 1, f"{names[st]} {i - start} {unit}"))
             start = i
-    measure = _track_measure()
+    measure = _track_measure(colors.get("font"))
     for (st, a, b, label), cx in zip(runs, _track_group_centers(runs, xs, W, measure, where)):
         half = min(34.0, step / 2 - 8)
         x0, x1 = xs[a] - half, xs[b] + half
@@ -648,17 +698,25 @@ _FORK_QUANTITY = re.compile(
     r"(?<![\dA-Za-z_#,.:/+\-−])"
     r"[+\-−±]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?[^\S\r\n]*"
     r"(?:[%％‰]|个百分点|个?(?:工作日|自然日|星期|季度|月|小时)|分钟|秒钟|"
-    r"[万亿]?(?:人次|公里|千米|公斤|[元人名次件台辆份项条笔家个例户套批箱单张吨倍天日周年月时分秒])|[万亿]|"
+    r"[万亿]?(?:人次|公里|千米|公斤|点(?![\d零〇一二三四五六七八九十])|"
+    r"[元人名次件台辆份项条笔家个例户套批箱单张吨倍天日周年月时分秒])|[万亿]|"
     r"(?:ms|min|h|s|kg|km|GB|MB)(?![\dA-Za-z_]))"
+)
+_FORK_CALENDAR = re.compile(
+    r"(?:上上|下下|[本这上下])?(?:星期|周|礼拜)[一二三四五六日天]|"
+    r"(?:\d{2,4}年)?\d{1,2}月\d{1,2}(?:日|号)|"
+    r"(?<!\d)(?:\d{2,4}[-/])?\d{1,2}[-/]\d{1,2}(?!\d)"
 )
 
 
-def _fork_quantity_lines(text, lines, size, available, bold, measure):
+def _fork_quantity_lines(text, lines, size, available, bold, measure, *, calendar=False):
     """Move a broken quantity together only if the same rows fit the measured slot."""
     if len(lines) < 2:
         return lines
     raw = str(text).strip()
     spans = [m.span() for m in _FORK_QUANTITY.finditer(raw)]
+    if calendar:
+        spans.extend(m.span() for m in _FORK_CALENDAR.finditer(raw))
     if not spans:
         return lines
     from itertools import accumulate, combinations
@@ -708,8 +766,45 @@ def _fork_quantity_lines(text, lines, size, available, bold, measure):
     return lines
 
 
+def _fork_tracks(plans, sizes, gap, room, where, *, recoverable=0, column_min=0):
+    """Pack branch/outcome pairs. Each arrow joins the centers of a shared track."""
+    title_size, point_size, outcome_size = sizes
+    point_pitch = math.ceil(1.4 * point_size)
+    outcome_pitch = math.ceil(1.4 * outcome_size)
+    limits = []
+    bands = []
+    for _, tag, _, title, points, outcome, h, out_h, _, _ in plans:
+        # Allow three pixels on either side of the tallest item (including
+        # the 24px badge or 18px icon). The first bullet also clears the
+        # badge bottom by at least nine pixels, even on a one-line title.
+        title_pitch = math.ceil(1.4 * title_size)
+        head = max(24 if tag else 18, len(title) * title_pitch) + 6
+        inset = max(4, 12 + 9 - head / 2) if tag else 4
+        body = sum(len(lines) for lines in points) * point_pitch
+        path_min = head + (inset + body + 3 if points else 0)
+        result_min = max(1, len(outcome)) * outcome_pitch + 12
+        limits.append((head, path_min, result_min, inset))
+        bands.append((1, max(h, out_h), max(path_min, result_min)))
+    bands.append((len(plans) - 1, gap, 8))
+    # Source, cause and branch/outcome tracks occupy parallel columns.
+    # Any one of them can determine the required shared height.
+    minimum = max(column_min, sum(count * low for count, _, low in bands))
+    recovered = min(recoverable, max(0, math.ceil(minimum - room)))
+    heights = _fit_bands(bands, room + recovered, where)
+    y_tracks = []
+    for (head, path_min, result_min, inset), track, plan in zip(limits, heights[:-1], plans, strict=True):
+        h = min(track, max(path_min, plan[6]))
+        out_h = min(track, max(result_min, plan[7]))
+        # Distribute residual whitespace over both ends and between bullets,
+        # keeping a wrapped continuation closer to its own bullet.
+        space = (h - path_min) / (len(plan[4]) + 1)
+        y_tracks.append((h, out_h, head, inset + point_pitch / 2 + space, space))
+    return y_tracks, heights[-1], point_pitch, outcome_pitch, recovered
+
+
 def fork_paths_svg(spec, colors, where="fork_paths"):
     W = _width(spec, min_w=640)
+    target = joint_height(spec, where)
     src = spec.get("source")
     if not isinstance(src, dict) or not src.get("label"):
         raise TemplateInputError(f"{where}: source requires label")
@@ -755,7 +850,20 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
     o_sz = 16 if compact else 19
     sl_sz = 15 if compact else 17
     sd_sz = 14 if compact else 15
-    measure = _track_measure()
+    measure = _track_measure(colors.get("font") if target else None)
+    if target:
+        # A short result can miss one line by a fraction of a pixel. Only
+        # reclaim enough arrow shaft to fit a complete field, retaining the
+        # same minimum horizontal connector as a narrow layout.
+        room = out_w - 24
+        needed = 0.
+        for path in paths:
+            for line in str(path.get("outcome", "")).splitlines():
+                width = max(text_width(line, o_sz, True), measure(line, o_sz, True))
+                if 0 < width - room <= out_gap - 34:
+                    needed = max(needed, math.ceil(width - room))
+        out_w += needed
+        out_x -= needed
 
     def fitted(text, size, available, limit, field, bold=False):
         # wrap() allows punctuation to overhang by one em. In a fork this
@@ -770,23 +878,27 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
                 if not paragraph.strip():
                     continue
                 part, _, oversized = wrap_text(paragraph, size=size, max_width=available,
-                                              family=FONT, weight="700" if bold else "400")
+                                              family=(colors.get("font") or FONT) if target else FONT,
+                                              weight="700" if bold else "400")
                 if oversized or len(lines) + len(part) > limit:
                     raise TemplateInputError(f"{field}: cannot fit {limit} line(s) within {available:.1f}px")
                 lines.extend(part)
-        return _fork_quantity_lines(text, lines, size, available, bold, measure)
+        return _fork_quantity_lines(text, lines, size, available, bold, measure, calendar=bool(target))
 
-    svg = _Svg(W, spec.get("_prefix", "fk"))
+    svg = _Svg(W, spec.get("_prefix", "fk"), font=colors.get("font"))
     top = 10.0
+    header_size = 15 if compact else 16
+    header_y, rule_gap, bottom_pad = 16, 6, 6
+    half_header = math.ceil(.7 * header_size)
+    rule = header_y + half_header + 2 if target else 34
+    cols = []
     if headers:
         cols = [(0, src_w)] + ([(cause_x, cause_w)] if cause else []) + [(branch_x, path_w), (out_x, out_w)]
         if not isinstance(headers, list) or len(headers) != len(cols):
             raise TemplateInputError(f"{where}: headers needs {len(cols)} entries")
-        for k, ((x, w), h) in enumerate(zip(cols, headers)):
-            fitted(h, 15 if compact else 16, w - 8, 1, f"{where}.headers[{k}]")
-            svg.text(x + w / 2, 16, h, 15 if compact else 16, colors["soft"], anchor="middle", tag="hd")
-        svg.line(0, 34, W, 34, colors["rule"], sw=1, tag="hr")
-        top = 50.0 if compact else 54.0
+        for k, ((_, w), h) in enumerate(zip(cols, headers)):
+            fitted(h, header_size, w - 8, 1, f"{where}.headers[{k}]")
+        top = rule + rule_gap if target else (50.0 if compact else 54.0)
 
     plans = []
     for i, p in enumerate(paths):
@@ -798,9 +910,11 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         tx_offset = 42 if p.get("icon") else 16
         # The icon ends at x=33. Use the actual title origin and reserve the
         # same clear space on its far side before any opaque badge.
-        title_w = path_w - tx_offset - (12 + tag_w + 9 if tag else 16)
+        title_w = path_w - tx_offset - (12 + tag_w + (12 if target else 9) if tag else 16)
         title = fitted(p.get("title", ""), t_sz, title_w, 2, f"{where}.paths[{i}].title", bold=True)
         points = [fitted(pt, p_sz, path_w - 42, 2, f"{where}.paths[{i}].points[{k}]") for k, pt in enumerate(p.get("points", []))]
+        if target and not all(points):
+            raise TemplateInputError(f"{where}.paths[{i}]: a branch point cannot be empty")
         outcome = fitted(p.get("outcome", ""), o_sz, out_w - 24, 3, f"{where}.paths[{i}].outcome", bold=True)
         lh = 21 if compact else 24
         header_h = 42 + max(0, len(title) - 1) * (24 if compact else 28)
@@ -808,16 +922,6 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         h = max(h, 110.0 if compact else 120.0)
         out_h = max(92.0 if compact else 100.0, len(outcome) * (26 if compact else 32) + 34)
         plans.append((tone, tag, tag_w, title, points, outcome, h, out_h, tx_offset, header_h))
-
-    gap = 28.0 if compact else 40.0
-    cursor = top
-    centers = []
-    for plan in plans:
-        h, out_h = plan[6], plan[7]
-        block = max(h, out_h)
-        centers.append(cursor + block / 2)
-        cursor += block + gap
-    mid = (top + cursor - gap) / 2
 
     s_label = fitted(src["label"], sl_sz, src_w - 20, 2, f"{where}.source.label")
     details = src.get("detail") or []
@@ -831,14 +935,69 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
     has_src_icon = bool(src.get("icon"))
     detail_step = 22 if compact else 26
     label_step = 22 if compact else 24
-    src_h = max(145.0 if compact else 160.0, (32 if has_src_icon else 0) + 30 + len(s_label) * label_step
-                + (number_h + 18 if number else 0) + len(s_detail) * detail_step + 10)
+    c_h = 0
+    if cause:
+        cz_sz = 16 if compact else 19
+        c_title = fitted(cause["title"], cz_sz, cause_w - 18, 3, f"{where}.cause.title", bold=True)
+        c_note = fitted(cause["note"], 14 if compact else 16, cause_w - 18, 2, f"{where}.cause.note") if cause.get("note") else []
+        c_h = 26 + len(c_title) * (24 if compact else 28) + len(c_note) * (22 if compact else 26) + 14
+
+    gap = 28.0 if compact else 40.0
+    lh = 21 if compact else 24
+    step_o = 26 if compact else 32
+    title_pitch = 24 if compact else 28
+    tracks = [(p[6], p[7], p[9], 26., 10.) for p in plans]
+    if target:
+        source_fixed = (32 if has_src_icon else 0) + number_h
+        source_bands = [
+            (1, 30, math.ceil(.7 * sl_sz) + 8 + (14 if has_src_icon else 0)),
+            (len(s_label), label_step, math.ceil(1.4 * sl_sz)),
+            (int(bool(number)), 18, 6), (len(s_detail), detail_step, math.ceil(1.4 * sd_sz)),
+            (1, 10, 2),
+        ]
+        source_min = source_fixed + sum(count * low for count, _, low in source_bands)
+        # Only a headed retry has three flexible insets. Leave at least 2px
+        # above the text, 4px either side of the tracks and the same rule gap
+        # below the title. Share only the actual row deficit in whole pixels.
+        flex = max(0, min(header_y - half_header - 2, rule_gap - 4, bottom_pad - 4))
+        tracks, gap, lh, step_o, recovered = _fork_tracks(
+            plans, (t_sz, p_sz, o_sz), gap, target - top - bottom_pad, where,
+            recoverable=3 * flex if headers else 0, column_min=max(source_min, c_h))
+        if recovered:
+            trim, remainder = divmod(recovered, 3)
+            header_y -= trim
+            rule -= trim
+            top = rule + rule_gap - trim - (remainder > 1)
+            bottom_pad -= trim + (remainder > 0)
+        title_pitch = math.ceil(1.4 * t_sz)
+        room = target - top - bottom_pad - source_fixed
+        head_space, label_step, value_gap, detail_step, foot_space = _fit_bands(source_bands, room, f"{where}.source")
+        src_h = (32 if has_src_icon else 0) + head_space + len(s_label) * label_step + foot_space
+        src_h += (number_h + value_gap if number else 0) + len(s_detail) * detail_step
+        if c_h > target - top - bottom_pad:
+            raise TemplateInputError(f"{where}.cause: joint height cannot fit title and note")
+    else:
+        head_space, value_gap = 30, 18
+        src_h = max(145.0 if compact else 160.0, (32 if has_src_icon else 0) + 30 + len(s_label) * label_step
+                    + (number_h + 18 if number else 0) + len(s_detail) * detail_step + 10)
+    if headers:
+        for (x, w), h in zip(cols, headers):
+            svg.text(x + w / 2, header_y, h, header_size, colors["soft"], anchor="middle", tag="hd")
+        svg.line(0, rule, W, rule, colors["rule"], sw=1, tag="hr")
+    branch_h = sum(max(row[:2]) for row in tracks) + gap * (len(tracks) - 1)
+    mid = top + max(branch_h, src_h, c_h) / 2
+    cursor = mid - branch_h / 2
+    centers = []
+    for row in tracks:
+        block = max(row[:2])
+        centers.append(cursor + block / 2)
+        cursor += block + gap
     src_y = max(top, mid - src_h / 2)
     svg.rect(0, src_y, src_w, src_h, colors["surface"], tag="src")
-    y = src_y + 30
+    y = src_y + head_space
     if has_src_icon:
         svg.icon(src["icon"], src_w / 2, src_y + 28, 22, colors["accent"], badge_fill=colors["white"], badge_stroke=colors["rule"], badge_pad=6)
-        y = src_y + 62
+        y += 32
     for line in s_label:
         svg.text(src_w / 2, y, line, sl_sz, colors["muted"], anchor="middle", tag="sl")
         y += label_step
@@ -846,7 +1005,10 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         for k, (text, size, x, dy) in enumerate(number):
             svg.text(x, y + top_half + dy, text, size, colors["dark" if k else "ink"],
                      bold=not k, anchor="middle", tag="su" if k else "sv")
-        y += number_h + 18
+        # This offset ends at the centre of the first detail line. Under
+        # compression draw on the unused half-line below the final detail
+        # before allowing that first line to touch the value or its unit.
+        y += number_h + (max(value_gap, .7 * sd_sz + 2) if s_detail else value_gap)
     for line in s_detail:
         svg.text(src_w / 2, y, line, sd_sz, colors["muted"], anchor="middle", tag="sd")
         y += detail_step
@@ -854,10 +1016,6 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
     if cause:
         svg.line(src_w, mid, cause_x - 12, mid, colors["dark"], sw=2.5, tag="a0")
         svg.arrow_head(cause_x, mid, colors["dark"])
-        cz_sz = 16 if compact else 19
-        c_title = fitted(cause["title"], cz_sz, cause_w - 18, 3, f"{where}.cause.title", bold=True)
-        c_note = fitted(cause["note"], 14 if compact else 16, cause_w - 18, 2, f"{where}.cause.note") if cause.get("note") else []
-        c_h = 26 + len(c_title) * (24 if compact else 28) + len(c_note) * (22 if compact else 26) + 14
         c_y = mid - c_h / 2
         svg.rect(cause_x, c_y, cause_w, c_h, colors["white"], stroke=colors["muted"], dash="6 4", tag="cz")
         y = c_y + 28
@@ -869,7 +1027,8 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
             y += 22 if compact else 26
 
     elbow = fork_x + (22 if compact else 36)
-    for i, (tone, tag, tag_w, title, points, outcome, h, out_h, tx_offset, header_h) in enumerate(plans):
+    for i, (tone, tag, tag_w, title, points, outcome, _, _, tx_offset, _) in enumerate(plans):
+        h, out_h, header_h, first_center, bullet_gap = tracks[i]
         cy = centers[i]
         stroke = colors["risk"] if tone == "risk" else colors["dark"]
         svg.path(f"M{fork_x:.1f} {mid:.1f} H{elbow:.1f} V{cy:.1f} H{branch_x - 12:.1f}", stroke, tag="fk")
@@ -889,20 +1048,19 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
             ic_col = colors["white"] if tone == "recommend" else (colors["risk"] if tone == "risk" else colors["accent"])
             svg.icon(p_icon, branch_x + 24, header_mid, 18, ic_col)
         for row, line in enumerate(title):
-            svg.text(branch_x + tx_offset, py + 21 + row * (24 if compact else 28),
+            svg.text(branch_x + tx_offset, header_mid + (row - (len(title) - 1) / 2) * title_pitch,
                      line, t_sz, title_color, bold=True, tag="pt")
         if tag:
             tx = branch_x + path_w - 12 - tag_w
             svg.rect(tx, header_mid - 12, tag_w, 24, colors["accent"], rx=4, tag="tg")
             svg.text(tx + tag_w / 2, header_mid, tag, 14, _ink(colors["accent"]), bold=True, anchor="middle", tag="tgt")
-        y = py + header_h + 26
-        lh = 21 if compact else 24
+        y = py + header_h + first_center
         for pl in points:
             svg.rect(branch_x + 16, y - 4, 6, 6, colors["dark"], rx=0, tag="bu")
             for line in pl:
                 svg.text(branch_x + 32, y, line, p_sz, colors["dark"], tag="pp")
                 y += lh
-            y += 10
+            y += bullet_gap
         svg.line(branch_x + path_w, cy, out_x - 12, cy, stroke, sw=2.5, tag="ao")
         svg.arrow_head(out_x, cy, stroke)
         oy = cy - out_h / 2
@@ -913,12 +1071,11 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
         else:
             fill, ink = colors["surface"], colors["dark"]
         svg.rect(out_x, oy, out_w, out_h, fill, tag="ob")
-        step_o = 26 if compact else 32
         y = cy - (len(outcome) - 1) * (step_o / 2)
         for line in outcome:
             svg.text(out_x + out_w / 2, y, line, o_sz, ink, bold=True, anchor="middle", tag="ot")
             y += step_o
-    return svg.markup()
+    return svg.markup(bottom_pad=bottom_pad)
 
 
 # ---------------------------------------------------------------------------
@@ -926,7 +1083,7 @@ def fork_paths_svg(spec, colors, where="fork_paths"):
 # ---------------------------------------------------------------------------
 
 def _interval_timeline_vertical(spec, events, ts, colors, W, where):
-    svg = _Svg(W, spec.get("_prefix", "tl"))
+    svg = _Svg(W, spec.get("_prefix", "tl"), font=colors.get("font"))
     tx = 46.0
     max_tw = max(140.0, W - tx - 8)
     max_h = spec.get("_max_height")
@@ -986,8 +1143,14 @@ def _interval_timeline_vertical(spec, events, ts, colors, W, where):
 def interval_timeline_svg(spec, colors, where="interval_timeline"):
     events = _items(spec, "events", 2, 8, where)
     W = _width(spec)
+    spacing = str(spec.get("spacing") or "auto").strip().lower()
+    if spacing not in {"auto", "proportional", "equal"}:
+        raise TemplateInputError(f"{where}: spacing must be auto / proportional / equal")
     kinds = {("date" in e, "offset" in e) for e in events}
-    if kinds == {(True, False)}:
+    if spacing == "equal" or kinds == {(False, False)}:
+        # Evenly spaced historical/milestone timeline (handles skewed multi-year dates or label-only milestones)
+        ts = [float(i) for i in range(len(events))]
+    elif kinds == {(True, False)}:
         try:
             ts = [date.fromisoformat(str(e["date"])).toordinal() for e in events]
         except ValueError as exc:
@@ -997,7 +1160,7 @@ def interval_timeline_svg(spec, colors, where="interval_timeline"):
             raise TemplateInputError(f"{where}: event offset must be a number of days")
         ts = [float(e["offset"]) for e in events]
     else:
-        raise TemplateInputError(f"{where}: every event needs either date (YYYY-MM-DD) or offset (days), not a mix")
+        raise TemplateInputError(f"{where}: every event needs either date (YYYY-MM-DD), offset (days), or spacing='equal' with labels")
     if any(b < a for a, b in zip(ts, ts[1:])) or ts[-1] == ts[0]:
         raise TemplateInputError(f"{where}: events must be in time order and span a nonzero interval")
     orient = spec.get("orientation", "auto")
@@ -1032,7 +1195,7 @@ def interval_timeline_svg(spec, colors, where="interval_timeline"):
     line_h = 26
     above_h = max([len(b["lines"]) * line_h for b in blocks if b["side"] == "above"] or [0])
     axis_y = 20 + above_h + 30
-    svg = _Svg(W, spec.get("_prefix", "tl"))
+    svg = _Svg(W, spec.get("_prefix", "tl"), font=colors.get("font"))
     svg.line(30, axis_y, W - 40, axis_y, colors["line"], sw=3, tag="ax")
     svg.parts.append(f'<polygon id="{svg._id("axh")}" points="{W - 42:.1f},{axis_y - 7:.1f} {W - 28:.1f},{axis_y:.1f} '
                      f'{W - 42:.1f},{axis_y + 7:.1f}" fill="{colors["line"]}"/>')
@@ -1064,7 +1227,7 @@ def interval_timeline_svg(spec, colors, where="interval_timeline"):
 # ---------------------------------------------------------------------------
 
 def _composition_bar_vertical(spec, parts, values, total, unit, colors, W, where):
-    svg = _Svg(W, spec.get("_prefix", "cp"))
+    svg = _Svg(W, spec.get("_prefix", "cp"), font=colors.get("font"))
     top_y = 0.0
     if spec.get("show_total", True):
         tot_txt = f"{spec.get('total_label', '合计')} {_fmt(total if not total.is_integer() else int(total))}{unit}"
@@ -1230,7 +1393,7 @@ def composition_bar_svg(spec, colors, where="composition_bar"):
         raise TemplateInputError(f"{where}: orientation must be auto / horizontal / vertical")
     if orient == "vertical" or (orient == "auto" and W <= 560):
         return _composition_bar_vertical(spec, parts, values, total, unit, colors, W, where)
-    svg = _Svg(W, spec.get("_prefix", "cp"))
+    svg = _Svg(W, spec.get("_prefix", "cp"), font=colors.get("font"))
     bar_y, bar_h = 54.0, 64.0
     if spec.get("show_total", True):
         svg.text(0, 20, f"{spec.get('total_label', '合计')} {_fmt(total if not total.is_integer() else int(total))}{unit}",

@@ -5,7 +5,7 @@ import copy
 import math
 
 
-STYLE_FIELDS = {"font_family", "font_size", "weight", "line_height", "paragraph_gap", "insets",
+STYLE_FIELDS = {"font_family", "latin_font_family", "font_size", "weight", "line_height", "paragraph_gap", "insets",
                 "align", "vertical_anchor", "color"}
 ANCHORS = {"top": "t", "middle": "ctr", "bottom": "b"}
 
@@ -32,6 +32,7 @@ def resolve_text_style(tokens, role="body", style=None):
         elif current in font["sizes"]:
             title = current in {"hero", "chapter", "title", "heading", "metric"}
             result = {"font_family": font["families"]["title" if title else "body"],
+                      "latin_font_family": font["families"].get("latin") or font["families"]["title" if title else "body"],
                       "font_size": font["sizes"][current], "weight": font["weights"].get(current, 400),
                       "line_height": font["lineHeight"].get(current, font["lineHeight"]["body"]),
                       "paragraph_gap": 0, "insets": [0, 0, 0, 0], "align": "left",
@@ -131,7 +132,12 @@ def measure_text_block(text, width, style, helpers):
             excess = max([actual - width for actual in exact_widths] + [0])
             if excess <= .01:
                 break
-            search_width -= max(excess, 1)
+            wrapped_widths = [measure_text(line, size=size, family=family, weight=weight) if line else 0 for line in (wrapped or [""])]
+            step = max(
+                [actual - width + max(0.0, actual - w_width) for actual, w_width in zip(exact_widths, wrapped_widths) if actual > width]
+                + [excess, 1.0]
+            )
+            search_width -= step
             if search_width <= 0:
                 raise ValueError("preserved whitespace exceeds its frame")
         else:

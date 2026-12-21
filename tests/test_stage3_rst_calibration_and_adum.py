@@ -19,11 +19,12 @@ import numpy as np
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SHARED_SCRIPTS = PROJECT_ROOT / "skill-src" / "shared" / "scripts"
+ARCHIVE_SCRIPTS = PROJECT_ROOT / "archive" / "ml-experiments" / "scripts"
 HTR_SCRIPTS = PROJECT_ROOT / "skill-src" / "how-to-report" / "scripts"
 EVAL_TOOLS = PROJECT_ROOT / "evaluation" / "tools"
-STAGE3_PRIORS = PROJECT_ROOT / "skill-src" / "shared" / "references" / "priors" / "stage3_rst_and_calibration_priors.v1.json"
+STAGE3_PRIORS = PROJECT_ROOT / "archive" / "ml-experiments" / "priors" / "stage3_rst_and_calibration_priors.v1.json"
 
-for p in (SHARED_SCRIPTS, HTR_SCRIPTS, EVAL_TOOLS):
+for p in (ARCHIVE_SCRIPTS, SHARED_SCRIPTS, HTR_SCRIPTS, EVAL_TOOLS):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 

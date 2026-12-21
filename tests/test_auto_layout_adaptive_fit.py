@@ -57,6 +57,9 @@ class AutoLayoutAdaptiveFitTests(unittest.TestCase):
         # Category labels can now use multiple rows. Keep the former
         # narrow case to catch a regression back to unnecessary probes.
         doc = _intent(chart=True)
+        # Keep the chart narrow even after content-sized lineage reflow.
+        nodes = doc["pages"][0]["blocks"][1]["items"][0]["layers"][1]["nodes"]
+        nodes[0]["label"] = "统一配额监控与预警及审批引擎"
         original = deepcopy(doc)
         author, cold = solver.solve_auto_layout(doc)
         self.assertEqual(doc, original)
@@ -75,12 +78,41 @@ class AutoLayoutAdaptiveFitTests(unittest.TestCase):
         self.assertEqual(warm["pages"][0]["metrics"], plan["metrics"])
         self.assertEqual(warm["measured"] + warm["cache_hits"], cold["measured"])
 
+    def test_lineage_text_is_whole_before_width_refinement(self):
+        for title in (None, "直营网点与经销商网络及线上服务和渠道代理调研对照"):
+            with self.subTest(title=title):
+                doc = _intent(chart=True)
+                items = doc["pages"][0]["blocks"][1]["items"]
+                if title:
+                    items[1]["options"]["title"] = title
+                original = deepcopy(doc)
+                author, report = solver.solve_auto_layout(doc)
+                self.assertEqual(doc, original)
+                plan = report["pages"][0]
+                self.assertEqual(len(plan["trials"]), len(solver._CHOICES))
+                self.assertTrue(any(t["valid"] and not solver._compressed(t) for t in plan["trials"]))
+                for key in ("missing_fields", "conflicts", "ellipsis"):
+                    self.assertEqual(plan["metrics"][key], [])
+                self.assertLessEqual(plan["metrics"]["rendered_svg_chars"], 200)
+                note = plan["chart_expansion"]
+                chosen = note["attempts"][note["selected"]]
+                expected = deepcopy(items)
+                expected[1]["aspect_ratio"] = chosen["aspect_ratios"][items[1]["id"]]
+                self.assertEqual(author["pages"][0]["blocks"][1]["items"], expected)
+                again, warm = solver.solve_auto_layout(doc, prior=report)
+                self.assertEqual(again, author)
+                self.assertEqual(warm["pages"][0]["metrics"], plan["metrics"])
+
     def test_real_narrow_interior_rechecks_each_trial_and_full_author(self):
         doc = _intent(chart=True)
         # A single-line plot title requires a wider slot even when the
         # shorter category labels can be staggered across several rows.
         chart = doc["pages"][0]["blocks"][1]["items"][1]
         chart["options"]["title"] = "直营网点与经销商网络及线上服务和渠道代理调研对照"
+        # Content-sized lineage columns now fit the original example before
+        # refinement. Lengthen the central label to keep a narrow bracket.
+        lineage = doc["pages"][0]["blocks"][1]["items"][0]
+        lineage["layers"][1]["nodes"][0]["label"] = "统一配额监控与预警及审批引擎"
         original = deepcopy(doc)
         author, cold = solver.solve_auto_layout(doc)
         self.assertEqual(doc, original)

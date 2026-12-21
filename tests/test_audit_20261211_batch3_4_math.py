@@ -37,10 +37,11 @@ import numpy as np
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 HTR_SCRIPTS = PROJECT_ROOT / "skill-src" / "how-to-report" / "scripts"
 SHARED_SCRIPTS = PROJECT_ROOT / "skill-src" / "shared" / "scripts"
+ARCHIVE_SCRIPTS = PROJECT_ROOT / "archive" / "ml-experiments" / "scripts"
 EVAL_TOOLS = PROJECT_ROOT / "evaluation" / "tools"
 RUNNERS = EVAL_TOOLS / "sandbox_runners"
 
-for p in (HTR_SCRIPTS, SHARED_SCRIPTS, EVAL_TOOLS, RUNNERS):
+for p in (ARCHIVE_SCRIPTS, HTR_SCRIPTS, SHARED_SCRIPTS, EVAL_TOOLS, RUNNERS):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
@@ -200,7 +201,7 @@ class TestAudit20261211Batch34Math(unittest.TestCase):
         self.assertIn("FACT_LOCK_BREACH_REJECTED", cec["controlled_local_cec"]["termination_reasons"])
 
     def test_06_stage3_rebuilt_priors_zero_prompt_overlap_and_model_binding(self) -> None:
-        prior_path = PROJECT_ROOT / "skill-src" / "shared" / "references" / "priors" / "stage3_rst_and_calibration_priors.v1.json"
+        prior_path = PROJECT_ROOT / "archive" / "ml-experiments" / "priors" / "stage3_rst_and_calibration_priors.v1.json"
         import quality_calibration as qc
 
         payload, status = qc.load_verified_stage3_priors(prior_path, allow_auto_discover=False)

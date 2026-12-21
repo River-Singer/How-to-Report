@@ -5,12 +5,12 @@ import copy
 import hashlib
 import json
 import math
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 from xml.etree import ElementTree as ET
 
 from report_ppt import SVG_NS, TemplateInputError
-from presentation_typography import ANCHORS, measure_text_block, normalize_text_runs, resolve_text_style, source_line_ranges
+from presentation_typography import ANCHORS, measure_text_block, normalize_text_runs, resolve_text_style
 
 
 def runtime_helpers():
@@ -24,12 +24,38 @@ def runtime_helpers():
     return wrap_text, drawingml_text_baseline_offset, render_preset_shape_fragment, validate_chart_payload
 
 
+def _preserve_generated_labels(fragment):
+    """Protect literal labels after canvas lowering rebuilds text attributes."""
+    # SceneRenderer has already verified and loaded the bundled runtime. Use
+    # its marker grammar, including leading space and markers without a gap.
+    from svg_to_pptx.drawingml.elements import _TEXT_BULLET_RE
+
+    def at_risk(value):
+        match = _TEXT_BULLET_RE.match(value)
+        return match is not None and bool(value[match.end():].strip())
+
+    for text in fragment.iter(f"{{{SVG_NS}}}text"):
+        # Lowered canvas rows are positioned tspans. Nested inline runs make
+        # up a single row; a dot between two such runs is not a list marker.
+        if at_risk("".join(text.itertext())) or any(
+                at_risk("".join(row.itertext())) for row in text
+                if row.tag == f"{{{SVG_NS}}}tspan" and ("dy" in row.attrib or "y" in row.attrib)):
+            text.set("data-htr-list-markers", "literal")
+            text.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+
+
 def number(value, label, minimum=None):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TemplateInputError(f"{label}: expected a finite number")
+    try:
+        value = float(value)
+    except OverflowError as exc:
+        raise TemplateInputError(f"{label}: expected a finite number") from exc
+    if not math.isfinite(value):
         raise TemplateInputError(f"{label}: expected a finite number")
     if minimum is not None and value < minimum:
         raise TemplateInputError(f"{label}: expected at least {minimum}")
-    return float(value)
+    return value
 
 
 def frame(value, label, canvas, allow_zero=False):
@@ -57,7 +83,7 @@ def scene_contracts():
         "shape":{"shape","frame","fill","stroke","stroke_width","rotation","d","rx"},
         "chart":{"frame","chart_type","categories","series","style","axes","show_legend","data_labels","plot_padding","hole_size","text_roles","title","legend_position","asset","data","options"},
         "image":{"frame","path","asset_ref","fit","position","alt"},
-        "canvas_svg":{"frame","svg","svg_path","alt","min_text_pt","fit","align","render_mode","clip_rx","fallback","strict_shape_bounds"},
+        "canvas_svg":{"frame","svg","svg_path","alt","min_text_pt","fit","align","render_mode","clip_rx","fallback","strict_shape_bounds","forbid_embedded_text"},
         "table":{"frame","table_payload"},
         "source-region":{"frame","design","content","field_roles"},
         "connector":{"from","to","from_port","to_port","stroke","stroke_width","preset","arrow","stroke_dash","start_marker","end_marker","waypoints","adjustments"},
@@ -90,13 +116,87 @@ def connector_style(options):
             "dash_pattern":defaults["dash_patterns"][dash], "start_marker":start,"end_marker":end}
 
 
+def connection_site(preset, box, port):
+    """Select the same real DrawingML station for topology measurement and SVG."""
+    from pptx_shapes import get_preset_registry
+    x, y, width, height = box
+    points = {"top": (x+width/2, y), "left": (x, y+height/2),
+              "bottom": (x+width/2, y+height), "right": (x+width, y+height/2)}
+    geometry = get_preset_registry().evaluate(preset, width, height)
+    if not geometry.connections:
+        raise TemplateInputError(f"{preset}: target preset has no connection sites")
+    px, py = points[port]
+    site, connection = min(enumerate(geometry.connections), key=lambda indexed:
+        (x+indexed[1].position.x-px)**2 + (y+indexed[1].position.y-py)**2)
+    return (x+connection.position.x, y+connection.position.y), site
+
+
+def route_path_data(commands):
+    """Keep EMU-quantized controls stable through SVG serialization."""
+    return " ".join(op + " " + " ".join(f"{value:.8f}" for value in values)
+                    for op, *values in commands)
+
+
+def _native_curve_attributes(route, start, end):
+    """Check the selected controls against the bundled preset, before export.
+
+    The frame belongs to the unrotated preset. Reflect its axes about the
+    midpoint, then turn the entire path 90 degrees for a vertical departure.
+    """
+    from pptx_shapes import get_preset_registry
+
+    rotation = route["rotation"]
+    preset, adjustments = route["preset"], route["adjustments"]
+    if rotation not in (0, 90) or preset not in {f"curvedConnector{i}" for i in range(2, 6)}:
+        raise TemplateInputError(f"{route['edge_id']}: unsupported computed connector")
+    dx, dy = end[0]-start[0], end[1]-start[1]
+    if rotation:
+        dx, dy = dy, -dx
+    sx, sy = (-1 if dx < 0 else 1), (-1 if dy < 0 else 1)
+    width, height = abs(dx), abs(dy)
+    cx, cy = (start[0]+end[0])/2, (start[1]+end[1])/2
+    x, y = cx-width/2, cy-height/2
+    geometry = get_preset_registry().evaluate(preset, width, height, adjustments=adjustments)
+    if len(geometry.paths) != 1 or len(geometry.paths[0].commands) != len(route["commands"]):
+        raise TemplateInputError(f"{route['edge_id']}: expected a single matching preset path")
+    local = []
+    for actual, expected in zip(geometry.paths[0].commands, route["commands"]):
+        op = {"moveTo": "M", "cubicBezTo": "C"}.get(actual.name)
+        if not op or op != expected[0] or len(actual.parameters) != len(expected)-1:
+            raise TemplateInputError(f"{route['edge_id']}: preset command mismatch")
+        command = [op]
+        for i in range(0, len(actual.parameters), 2):
+            u, v = actual.parameters[i:i+2]
+            command.extend((x+u, y+v))
+            du, dv = sx*u, sy*v
+            if rotation:
+                du, dv = -dv, du
+            if math.dist((start[0]+du, start[1]+dv), expected[i+1:i+3]) > 1e-7:
+                raise TemplateInputError(f"{route['edge_id']}: routed controls disagree with the native preset")
+        local.append(command)
+    attrs = {"d": route_path_data(local), "data-pptx-object": "connector", "data-pptx-prst": preset,
+             "data-pptx-frame": " ".join(f"{v:.8f}" for v in (x, y, width, height)),
+             **{"data-pptx-av-" + k: f"val {v}" for k, v in adjustments.items()}}
+    transforms = []
+    if rotation:
+        transforms.append(f"rotate(90 {cx:.8f} {cy:.8f})")
+    if sx < 0 or sy < 0:
+        transforms.append(f"translate({cx*(1-sx):.8f} {cy*(1-sy):.8f}) scale({sx} {sy})")
+    if transforms:
+        attrs["transform"] = " ".join(transforms)
+    return attrs
+
+
 class SceneRenderer:
     """A page-local renderer with source mappings and measured editable text units."""
 
-    def __init__(self, page, tokens, asset_root, resolve_text, resolve_value, facts, *, visual_assets=None, literal_list_markers=False):
+    def __init__(self, page, tokens, asset_root, resolve_text, resolve_value, facts, *,
+                 visual_assets=None, literal_list_markers=False, page_number=None, show_slide_number=False):
         self.page, self.tokens = page, tokens
         self.visual_assets = visual_assets
         self.literal_list_markers = literal_list_markers
+        self.page_number = page_number
+        self.show_slide_number = bool(show_slide_number)
         self.asset_root_raw = Path(asset_root).absolute() if asset_root else None
         self.asset_root = self.asset_root_raw.resolve() if self.asset_root_raw else None
         self.resolve_text, self.resolve_value, self.facts = resolve_text, resolve_value, facts
@@ -104,6 +204,8 @@ class SceneRenderer:
         self.helpers = runtime_helpers()
         self.assets, self.mapping = {}, []
         self.objects = {}
+        self._topology_routes = {}
+        self._native_topology_shapes = set()
         self._index(page.get("elements", []), None)
         self.source_ids = {identifier: index + 100 for index, identifier in enumerate(self.objects)}
 
@@ -118,6 +220,75 @@ class SceneRenderer:
             self.objects[item["id"]] = (item, parent)
             if item.get("type") == "group":
                 self._index(item.get("children", []), item["id"])
+                meta = item.get("metadata")
+                if isinstance(meta, dict) and meta.get("component") == "topology":
+                    report = meta.get("topology_report")
+                    routes = report.get("routing") if isinstance(report, dict) else None
+                    if isinstance(routes, dict) and routes.get("routing_version") == "0.1":
+                        self._index_topology_routes(item, routes)
+
+    def _index_topology_routes(self, group, routing):
+        """The checked routes must remain visible, in order, behind their nodes."""
+        children, edges = group["children"], routing["edges"]
+        order = [child["id"] for child in children]
+        ancestor = self.objects[group["id"]][1]
+        while ancestor is not None:
+            parent, ancestor = self.objects[ancestor]
+            if self.resolve_value(parent.get("opacity", 1), self.facts) != 1:
+                raise TemplateInputError(f"{group['id']}: computed topology ancestor visibility changed")
+        if (group["id"] != routing["component_id"] or order != routing["paint_order"]
+                or order[:len(edges)] != [edge["shape_id"] for edge in edges]
+                or any(item.get("opacity", 1) != 1 for item in (group, *children))):
+            raise TemplateInputError(f"{group['id']}: computed topology layer order or visibility changed")
+        for child, edge in zip(children, edges):
+            if (edge["mode"] != routing["mode"] or edge["status"] != "ROUTED"
+                    or child.get("stroke_width") != edge["stroke_width"] or child.get("stroke") == "none"):
+                raise TemplateInputError(f"{child['id']}: computed topology edge changed")
+            if edge["mode"] == "native" and child.get("type") == "connector":
+                self._topology_routes[child["id"]] = edge
+            elif not (edge["mode"] == "precise" and child.get("type") == "shape"
+                      and child.get("shape") == "path" and child.get("fill") == "none"
+                      and not child.get("rotation")
+                      and child.get("d") == route_path_data(edge["commands"])):
+                raise TemplateInputError(f"{child['id']}: computed geometry or binding changed")
+        self._index_topology_nodes(children[len(edges):], routing)
+
+    def _index_topology_nodes(self, children, routing):
+        """Verify both modes' obstacles. Only native nodes merge their labels."""
+        from presentation_topology import native_label_frame, topology_label_id, topology_shape_id
+
+        graph = routing["component_id"]
+        native = routing["mode"] == "native"
+        pairs, frames = routing.get("native_nodes"), routing.get("node_frames")
+        if not native and isinstance(frames, dict):
+            # A serialized scene can reorder dictionary keys, so match by ID.
+            nodes = {topology_shape_id(graph, n): {"node_id": n, "shape_id": topology_shape_id(graph, n),
+                                                  "label_id": topology_label_id(graph, n)} for n in frames}
+            pairs = [nodes.get(shape["id"]) for shape in children[::2]]
+        if (not isinstance(pairs, list) or not isinstance(frames, dict)
+                or len(children) != 2 * len(pairs) or len(pairs) != len(frames)):
+            raise TemplateInputError(f"{graph}: missing {routing['mode']} topology node bindings")
+        for pair, shape, label in zip(pairs, children[::2], children[1::2]):
+            if not isinstance(pair, dict):
+                raise TemplateInputError(f"{graph}: missing {routing['mode']} topology node binding")
+            node = pair.get("node_id")
+            preset = shape.get("shape")
+            if (not isinstance(node, str) or node not in frames
+                    or shape["id"] != topology_shape_id(graph, node) or pair.get("shape_id") != shape["id"]
+                    or label["id"] != topology_label_id(graph, node) or pair.get("label_id") != label["id"]
+                    or shape.get("type") != "shape" or preset not in ("rect", "roundRect", "ellipse")
+                    or label.get("type") != "text" or shape.get("rotation") or label.get("rotation")
+                    or "rx" in shape or shape.get("frame") != frames[node]
+                    or (routing["edges"] and shape.get("stroke_width") != routing["edges"][0]["stroke_width"])
+                    or (native and label.get("frame") != native_label_frame(preset, frames[node]))):
+                raise TemplateInputError(f"{graph}: computed {routing['mode']} topology node or label changed")
+            if native:
+                self._native_topology_shapes.add(shape["id"])
+            else:
+                x, y, w, h = frames[node]
+                a, b, u, v = frame(label.get("frame"), label["id"], self.canvas)
+                if a < x or b < y or a+u > x+w+1e-7 or b+v > y+h+1e-7:
+                    raise TemplateInputError(f"{graph}: precise topology label outside its checked node")
 
     def color(self, value):
         if value == "none":
@@ -162,6 +333,35 @@ class SceneRenderer:
         bg_kind = role_bg.get("kind", "solid")
         pack_dir = Path(theme_pack["pack_dir"]) if theme_pack.get("pack_dir") else None
 
+        def _safe_pack_file(base_dir: Path | None, rel_path: str | None) -> Path | None:
+            if base_dir is None or not isinstance(rel_path, str) or not rel_path.strip():
+                return None
+            p = Path(rel_path)
+            if (p.is_absolute() or PureWindowsPath(rel_path).drive
+                    or any(ch in rel_path for ch in ("\x00", "\\"))
+                    or ".." in p.parts or rel_path.startswith("/")):
+                raise TemplateInputError(f"theme_pack asset path must stay inside pack_dir: {rel_path!r}")
+            try:
+                from run_store import no_links
+            except ModuleNotFoundError:
+                import sys
+                _shared = Path(__file__).resolve().parents[2] / "shared" / "scripts"
+                if _shared.is_dir() and str(_shared) not in sys.path:
+                    sys.path.insert(0, str(_shared))
+                from run_store import no_links
+            root_raw = Path(base_dir).absolute()
+            no_links(root_raw)
+            root_resolved = root_raw.resolve(strict=True)
+            cand_raw = root_raw / p
+            if not cand_raw.exists() and not cand_raw.is_symlink():
+                return None
+            no_links(cand_raw)
+            resolved = cand_raw.resolve(strict=True)
+            if not resolved.is_relative_to(root_resolved) or not resolved.is_file():
+                raise TemplateInputError(f"theme_pack asset escapes pack_dir: {rel_path!r}")
+            return resolved
+
+        bg_asset_file = _safe_pack_file(pack_dir, role_bg.get("path")) if bg_kind == "image" else None
         # Role-specific background & chrome live on data-pptx-layer="layout" so one SlideMaster
         # cleanly owns Cover / Content / Closing SlideLayouts in PowerPoint.
         if bg_kind == "gradient" and isinstance(role_bg.get("stops"), list) and len(role_bg["stops"]) >= 2:
@@ -176,9 +376,9 @@ class SceneRenderer:
                 svg_node("stop", {"offset": stop["offset"], "stop-color": stop["color"]}, lg)
             svg_node("rect", {"id": f"theme-role-bg-{role}", "x": 0, "y": 0, "width": width, "height": height,
                               "fill": f"url(#{grad_id})", "data-pptx-layer": "layout"}, root)
-        elif bg_kind == "image" and role_bg.get("path") and pack_dir is not None and (pack_dir / role_bg["path"]).is_file():
-            raw = (pack_dir / role_bg["path"]).read_bytes()
-            rel = f"images/theme-bg-{hashlib.sha256(raw).hexdigest()[:20]}{Path(role_bg['path']).suffix.lower()}"
+        elif bg_kind == "image" and bg_asset_file is not None:
+            raw = bg_asset_file.read_bytes()
+            rel = f"images/theme-bg-{hashlib.sha256(raw).hexdigest()[:20]}{bg_asset_file.suffix.lower()}"
             self.assets[rel] = raw
             svg_node("image", {"id": f"theme-bg-img-{role}", "x": 0, "y": 0, "width": width, "height": height,
                                "href": "../" + rel, "preserveAspectRatio": "xMidYMid slice", "data-pptx-layer": "layout"}, root)
@@ -197,9 +397,10 @@ class SceneRenderer:
         logo = role_logos.get(role) or (role_logos.get("content") if role == "divider" else None)
         if logo is None and show_chrome:
             logo = chrome.get("logo")
-        if isinstance(logo, dict) and logo.get("path") and pack_dir is not None and (pack_dir / logo["path"]).is_file():
-            raw = (pack_dir / logo["path"]).read_bytes()
-            rel = f"images/theme-logo-{hashlib.sha256(raw).hexdigest()[:20]}{Path(logo['path']).suffix.lower()}"
+        logo_asset_file = _safe_pack_file(pack_dir, logo.get("path")) if isinstance(logo, dict) else None
+        if isinstance(logo, dict) and logo_asset_file is not None:
+            raw = logo_asset_file.read_bytes()
+            rel = f"images/theme-logo-{hashlib.sha256(raw).hexdigest()[:20]}{logo_asset_file.suffix.lower()}"
             self.assets[rel] = raw
             lx, ly, lw, lh = logo.get("frame", [width - 148, 12, 100, 28])
             svg_node("image", {"id": f"theme-logo-{role}", "x": lx, "y": ly, "width": lw, "height": lh,
@@ -265,10 +466,29 @@ class SceneRenderer:
                     "fill": self.color(background)}, root)
         for item in self.page.get("elements", []):
             root.append(self.element(item))
+        # Emit native slide-number chrome (converted by ppt-engine to <a:fld type="slidenum">)
+        # when enabled via brief.show_slide_numbers or Theme Pack chrome.show_slide_number.
+        tp_show_num = isinstance(theme_pack, dict) and bool((theme_pack.get("chrome") or {}).get("show_slide_number"))
+        if self.page_number is not None and (self.show_slide_number or tp_show_num):
+            page_role = self._theme_page_role()
+            if page_role not in {"cover", "closing"}:
+                fam_num = self.tokens.get("font", {}).get("families", {}).get("body", "Microsoft YaHei")
+                num_node = svg_node("text", {
+                    "id": "slide-number",
+                    "x": width - 24,
+                    "y": height - 10,
+                    "font-size": 12,
+                    "font-family": fam_num,
+                    "font-weight": 400,
+                    "fill": self.color("textMuted"),
+                    "text-anchor": "end",
+                }, root)
+                num_node.text = str(self.page_number)
         inline_content = [(node,node.text,node.tail) for text in root.iter(f"{{{SVG_NS}}}text") for node in text.iter()]
         ET.indent(root, space="  ")
         for node, text, tail in inline_content:
             node.text, node.tail = text, tail
+        ET.register_namespace("", SVG_NS)
         return ET.tostring(root, encoding="unicode") + "\n", self.mapping, self.assets
 
     def element(self, raw):
@@ -285,6 +505,11 @@ class SceneRenderer:
         if unknown:
             raise TemplateInputError(f"{item['id']}: unsupported {kind} fields {sorted(unknown)}")
         result = handlers[kind](item)
+        if self.literal_list_markers and (
+                (kind == "chart" and "asset" in item)
+                or (kind == "canvas_svg" and isinstance(item.get("metadata"), dict)
+                    and item["metadata"].get("_htr_generated_diagram") is True)):
+            _preserve_generated_labels(result)
         if "opacity" in item:
             opacity = number(item["opacity"], item["id"] + ".opacity", 0)
             if opacity > 1:
@@ -358,6 +583,15 @@ class SceneRenderer:
         except ValueError as exc:
             raise TemplateInputError(f"{item['id']}: {exc}") from exc
         size, weight, family = style["font_size"], str(style["weight"]), style["font_family"]
+        latin_family = style.get("latin_font_family")
+        svg_font_family = family
+        if (
+            isinstance(self.tokens.get("theme_pack"), dict)
+            and isinstance(latin_family, str) and latin_family.strip()
+            and latin_family.strip() != family
+            and not (isinstance(item.get("style"), dict) and "font_family" in item["style"])
+        ):
+            svg_font_family = f"{latin_family.strip()}, {family}"
         leading, align = style["line_height"], style["align"]
         left, top, right, bottom = style["insets"]
         content_width, content_height = width - left - right, height - top - bottom
@@ -375,7 +609,7 @@ class SceneRenderer:
             layout = measure_text_block(value, content_width, {**style, "weight": max(run_weights)}, self.helpers)
         except ValueError as exc:
             raise TemplateInputError(f"{item['id']}: {exc}") from exc
-        lines, widths, line_ranges = layout["lines"], layout["widths"], layout["ranges"]
+        lines, line_ranges = layout["lines"], layout["ranges"]
         if layout["text"] != value or len(lines) != len(line_ranges):
             raise TemplateInputError(f"{item['id']}: measured text differs from the styled character stream")
         maximum_lines = item.get("max_lines")
@@ -389,7 +623,7 @@ class SceneRenderer:
         content_x, content_y = x + left, y + top + vertical_offset
         anchor = {"left": "start", "center": "middle", "right": "end"}[align]
         tx = content_x if align == "left" else content_x + content_width / 2 if align == "center" else content_x + content_width
-        attrs = {**self.identity(item), "x": tx, "y": content_y + layout["baselines"][0], "font-family": family,
+        attrs = {**self.identity(item), "x": tx, "y": content_y + layout["baselines"][0], "font-family": svg_font_family,
             "font-size": size, "font-weight": weight, "fill": self.color(style.get("color", "text")),
             "text-anchor": anchor, "data-pptx-carrier": "true", "data-pptx-frame": f"{x:g} {y:g} {width:g} {height:g}",
             "data-pptx-text-baseline": "metrics-v1", "data-paragraph-line-height": size * leading,
@@ -509,13 +743,20 @@ class SceneRenderer:
         svg_node("desc", parent=result).text = self.resolve_text(item.get("alt", prepared["alt_text"] if prepared else ""), self.facts)
         return result
 
-    def _ensure_connector_marker(self, marker_kind, position, stroke_color):
-        marker_id = "engine-" + marker_kind + "-" + position + "-" + stroke_color.lstrip("#")
+    def _ensure_connector_marker(self, marker_kind, position, stroke_color, *, routed=False):
+        prefix = "engine-routed-" if routed else "engine-"
+        marker_id = prefix + marker_kind + "-" + position + "-" + stroke_color.lstrip("#")
         if not any(child.get("id") == marker_id for child in self.definitions):
-            marker = svg_node("marker", {"id": marker_id, "markerWidth": 8, "markerHeight": 8,
-                "refX": 4 if marker_kind == "circle" else (1 if position == "start" else 7), "refY": 4,
+            size = 3 if routed else 8
+            ref_x = 4 if marker_kind == "circle" else (1 if position == "start" else 7)
+            marker = svg_node("marker", {"id": marker_id, "markerWidth": size, "markerHeight": size,
+                "refX": size if routed else ref_x, "refY": size/2 if routed else 4,
                 "orient": "auto", "markerUnits": "strokeWidth"}, self.definitions)
-            if marker_kind == "circle":
+            if routed:
+                # Medium terminal triangle. The router checks a conservative
+                # four-stroke-width envelope behind this exact endpoint.
+                svg_node("path", {"d": "M0 0 L3 1.5 L0 3 Z", "fill": stroke_color}, marker)
+            elif marker_kind == "circle":
                 svg_node("circle", {"cx": 4, "cy": 4, "r": 3, "fill": stroke_color}, marker)
             else:
                 path = "M8 0 L0 4 L8 8 Z" if position == "start" else "M0 0 L8 4 L0 8 Z"
@@ -524,7 +765,6 @@ class SceneRenderer:
 
     def connector(self, item):
         endpoints = []
-        from pptx_shapes import get_preset_registry
         for key in ("from", "to"):
             target, parent = self.objects.get(item.get(key), (None, None))
             if target is None or target.get("type") != "shape":
@@ -535,17 +775,10 @@ class SceneRenderer:
             if port not in {"top","left","bottom","right"}:
                 raise TemplateInputError(f"{item['id']}: invalid connector port")
             x, y, width, height = frame(target["frame"], target["id"], self.canvas)
-            points = {"top": (x+width/2,y), "left": (x,y+height/2), "bottom": (x+width/2,y+height), "right": (x+width,y+height/2)}
             preset = target.get("shape","rect")
             if preset in {"path","line"}:
                 raise TemplateInputError(f"{item['id']}: path and line endpoints need an explicit supported connection shape")
-            geometry = get_preset_registry().evaluate(preset,width,height)
-            if not geometry.connections:
-                raise TemplateInputError(f"{item['id']}: target preset has no connection sites")
-            point = points[port]
-            site, connection = min(enumerate(geometry.connections), key=lambda indexed:
-                (x+indexed[1].position.x-point[0])**2+(y+indexed[1].position.y-point[1])**2)
-            point = (x+connection.position.x,y+connection.position.y)
+            point, site = connection_site(preset, (x, y, width, height), port)
             if target.get("rotation"):
                 angle=math.radians(number(target["rotation"],target["id"]+".rotation"))
                 dx,dy=point[0]-x-width/2,point[1]-y-height/2
@@ -560,6 +793,17 @@ class SceneRenderer:
         style = {"fill":"none", "stroke":self.color(selected["stroke"]), "stroke-width":str(selected["stroke_width"])}
         if selected["dash_pattern"]:
             style["stroke-dasharray"] = " ".join(str(v) for v in selected["dash_pattern"])
+
+        route = self._topology_routes.get(item["id"])
+        if route is not None:
+            if (route["preset"] != preset or route["adjustments"] != item.get("adjustments")
+                    or route["from_shape"] != item["from"] or route["to_shape"] != item["to"]
+                    or route["from_site"] != start_site or route["to_site"] != end_site
+                    or route["from_port"] != from_port or route["to_port"] != to_port
+                    or math.dist(route["start"], start) > 1e-7 or math.dist(route["end"], end) > 1e-7
+                    or start_marker != "none" or end_marker != ("arrow" if route["arrow"] else "none")
+                    or style["stroke"] == "none"):
+                raise TemplateInputError(f"{item['id']}: connector does not match its computed route")
 
         auto_wps = None
         if str(preset).startswith("bentConnector"):
@@ -655,6 +899,10 @@ class SceneRenderer:
             result = svg_node("line", {**self.identity(item), **style, "x1":start[0], "y1":start[1],
                 "x2":end[0], "y2":end[1], "data-pptx-object":"connector", "data-pptx-prst":"line",
                 "data-pptx-frame":f"{x:g} {y:g} {width:g} {height:g}"})
+            if route is not None:
+                result.set("data-pptx-frame", " ".join(f"{v:.8f}" for v in (x, y, width, height)))
+        elif route is not None:
+            result = svg_node("path", {**self.identity(item), **style, **_native_curve_attributes(route, start, end)})
         else:
             raw_adj = item.get("adjustments")
             adjustments = {}
@@ -703,15 +951,38 @@ class SceneRenderer:
             tag_name = result.tag.rsplit("}", 1)[-1]
             if tag_name not in {"line", "path"}:
                 raise TemplateInputError(f"{item['id']}: endpoint markers require a line or single-path connector")
-            result.set("marker-" + position, self._ensure_connector_marker(marker_kind, position, style["stroke"]))
+            result.set("marker-" + position, self._ensure_connector_marker(marker_kind, position, style["stroke"], routed=route is not None))
         return result
+
+    def _native_topology_node(self, shape, label):
+        """Keep both SVG identities, but give the connected shape one editable text body."""
+        geometry = self.element(shape)
+        text = self.element(label)
+        owner = svg_node("g", {"data-pptx-semantic-object": "shape",
+                               "data-pptx-frame": " ".join(str(v) for v in shape["frame"])})
+        for key in ("id", "data-pptx-shape-name", "data-pptx-shape-id", "data-pptx-shape-scope"):
+            owner.set(key, geometry.attrib.pop(key))
+        geometry.set("data-pptx-part", "geometry")
+        # A single positioned tspan is treated as a split paragraph by the
+        # semantic-shape checker. Its coordinates already live on <text>.
+        if len(text) == 1:
+            text[0].attrib.pop("x", None)
+            text[0].attrib.pop("dy", None)
+        owner.extend((geometry, text))
+        self.mapping[-1]["native_text_owner"] = {
+            "svg_id": shape["id"], "source_shape_id": self.source_ids[shape["id"]]}
+        return owner
 
     def group(self, item):
         if not item.get("children"):
             raise TemplateInputError(f"{item['id']}: a native group needs visible children")
         result = svg_node("g", {**self.identity(item), "data-pptx-object":"group"})
-        for child in item.get("children", []):
-            result.append(self.element(child))
+        children = iter(item["children"])
+        for child in children:
+            if child["id"] in self._native_topology_shapes:
+                result.append(self._native_topology_node(child, next(children)))
+            else:
+                result.append(self.element(child))
         frames = []
         def collect(children):
             for child in children:
@@ -966,7 +1237,7 @@ def chart_fragment(renderer, item):
     if style["plot_area_fill"] != style["chart_area_fill"]:
         svg_node("rect", {"x":px,"y":py,"width":pw,"height":ph,"fill":style["plot_area_fill"]}, result)
     size = number(style["axis_font_size"], "axis_font_size",1)
-    text_color = renderer.color(style["text_color"])
+    renderer.color(style["text_color"])  # Validate the declared color even with hidden axes.
     value_visible = value_axis.get("visible",True)
     category_visible = category_axis.get("visible",True)
     if value_visible:

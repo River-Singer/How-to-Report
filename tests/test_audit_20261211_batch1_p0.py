@@ -18,9 +18,10 @@ import unittest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SHARED_SCRIPTS = PROJECT_ROOT / "skill-src" / "shared" / "scripts"
+ARCHIVE_SCRIPTS = PROJECT_ROOT / "archive" / "ml-experiments" / "scripts"
 HANDOFF_DIR = PROJECT_ROOT / "evaluation" / "stage4-ablation-handoff"
 
-for p in (SHARED_SCRIPTS, HANDOFF_DIR):
+for p in (ARCHIVE_SCRIPTS, SHARED_SCRIPTS, HANDOFF_DIR):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 

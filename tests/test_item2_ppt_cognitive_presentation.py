@@ -30,7 +30,13 @@ class TestItem2PPTCognitivePresentation(unittest.TestCase):
     def test_01_signed_item2_priors_zero_overlap_and_tamper_fallback(self) -> None:
         import presentation_content_diagnostics as pcd
 
-        payload, status = pcd.load_verified_item2_priors()
+        # Default runtime mode is pure deterministic (offline SlideAudit ML priors archived)
+        default_payload, default_status = pcd.load_verified_item2_priors()
+        self.assertIsNone(default_payload)
+        self.assertEqual(default_status["mode"], "level1_deterministic")
+
+        src = PROJECT_ROOT / "archive" / "ml-experiments" / "priors" / "item2_visual_calibration_priors.v1.json"
+        payload, status = pcd.load_verified_item2_priors(priors_path=src)
         self.assertTrue(status["priors_loaded"], status)
         self.assertEqual(status["mode"], "verified_signed_priors")
         assert payload is not None
@@ -43,7 +49,6 @@ class TestItem2PPTCognitivePresentation(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as td:
             tampered = Path(td) / "tampered.json"
-            src = PROJECT_ROOT / "skill-src" / "how-to-report" / "assets" / "design-system" / "item2_visual_calibration_priors.v1.json"
             doc = json.loads(src.read_text(encoding="utf-8"))
             doc["payload"]["attention_contract_thresholds"]["clutter_index_high_advisory"] = 0.99
             tampered.write_text(json.dumps(doc), encoding="utf-8")
@@ -162,9 +167,9 @@ class TestItem2PPTCognitivePresentation(unittest.TestCase):
         self.assertEqual(out["modality_profile"]["delivery_mode"], "live_oral")
         self.assertTrue(out["modality_profile"]["channels"]["speaker_notes"]["first_class"])
 
-        # Verify packaged prior & new scripts exist inside skills/how-to-report/
-        self.assertTrue((PROJECT_ROOT / "skills" / "how-to-report" / "assets" / "design-system" / "item2_visual_calibration_priors.v1.json").is_file())
-        for mod in ("presentation_vrc.py", "presentation_modality.py", "presentation_segmentation.py"):
+        # Verify archived ML prior is NOT shipped in skills/how-to-report/, while deterministic scripts ARE
+        self.assertFalse((PROJECT_ROOT / "skills" / "how-to-report" / "assets" / "design-system" / "item2_visual_calibration_priors.v1.json").exists())
+        for mod in ("presentation_vrc.py", "presentation_modality.py", "presentation_segmentation.py", "presentation_doctor.py"):
             self.assertTrue((PROJECT_ROOT / "skills" / "how-to-report" / "scripts" / mod).is_file())
 
         # Verify SKILL.md stayed within strict <= 6,144 B cap

@@ -19,6 +19,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from presentation_copy_budget import verbatim_reason
+
 
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 _LEGEND_REF_RE = re.compile(r"(?:如图|见图|见左|见右|如下表|见下表|图例|注[:：]|see chart|see left|see right|legend|figure\s*\d+)", re.I)
@@ -172,10 +174,7 @@ def plan_cognitive_segmentation(
     blocks = [b for b in (slide_spec.get("blocks") or []) if isinstance(b, dict)]
     entities, edges, visual_targets = _count_entities_and_edges(blocks)
     cjk_chars = _extract_cjk_chars(slide_spec)
-    is_verbatim = any(
-        str(b.get("block") or "") in {"ui.form_template", "ui.verbatim_card"} or bool(b.get("verbatim"))
-        for b in blocks
-    )
+    is_verbatim = bool(verbatim_reason(slide_spec))
 
     # 1) Anti-split-attention binding analysis (recursive across split/stack items)
     detached_text_blocks: list[dict[str, Any]] = []

@@ -30884,7 +30884,7 @@
         "PPT output is editable shapes; change the data and rebuild to recalculate. It is not an Excel-linked native chart.",
         "Grid blocks require an explicit aspect_ratio, not intrinsic chart sizing. The example ratio is a starting constraint; capacity still depends on chart, labels and data. Rebuild and inspect the actual output after changes.",
         "Examples are synthetic. This contract does not establish business comparability or causality.",
-        "Deterministic circular node layout; line width encodes link weight. No automatic community discovery or force-directed optimization."
+        "Deterministic elliptical node layout with bounded crossing reduction. Line width encodes link weight. No automatic community discovery or force-directed optimization."
       ],
       "geometry_policy": "computed",
       "typography_profile": "report-14pt"

@@ -5,6 +5,18 @@ import stat
 import re
 
 
+def _is_dangerous_reparse(info) -> bool:
+    """Reject symlinks, junctions, mount points and unknown reparse tags; allow Windows Cloud Files (OneDrive)."""
+    if stat.S_ISLNK(info.st_mode):
+        return True
+    if not (getattr(info, "st_file_attributes", 0) & 0x400):
+        return False
+    tag = getattr(info, "st_reparse_tag", 0) or 0
+    if tag and (tag & 0x20000000) == 0 and (tag & 0xFFFF0000) == 0x90000000:
+        return False
+    return True
+
+
 def require_external_write(path, known_roots=()) -> Path:
     """Reject network/device, linked and recognized installed-package paths.
 
@@ -26,7 +38,7 @@ def require_external_write(path, known_roots=()) -> Path:
     for part in (absolute, *absolute.parents):
         if os.path.lexists(part):
             info = part.lstat()
-            if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
+            if _is_dangerous_reparse(info):
                 raise ValueError("write path contains a link/reparse point")
         if any(os.path.lexists(part / marker) for marker in ("SKILL.md", "bundle-manifest.json")):
             raise ValueError("write destination must be outside installed Skill directories")

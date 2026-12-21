@@ -24,8 +24,10 @@ def validate_profile_text_floor(document, page, svg, geometry_policy):
     Template source geometry may contain preserved source text; only its marked
     generated text carriers are checked. Native replay never uses this entry.
     """
-    declaration = document.get("brief", {}).get("design_profile", {})
-    if geometry_policy != "computed" or not isinstance(declaration, dict) or declaration.get("id") != "report-14pt":
+    declaration = document.get("brief", {}).get("design_profile")
+    if geometry_policy != "computed":
+        return
+    if isinstance(declaration, dict) and declaration.get("id") and declaration.get("id") != "report-14pt":
         return
     source_template = page.get("kind") == "template"
 

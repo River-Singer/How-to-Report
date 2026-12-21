@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 PROJECT = Path(__file__).resolve().parents[1]
 SRC = PROJECT / "skill-src"
@@ -117,6 +119,97 @@ class V030BDDisciplinesAndStorylineBridgeTests(unittest.TestCase):
         self.assertIn("missing_decision_page", codes)
         self.assertIn("missing_counter_argument_or_debate", codes)
 
+    def _check_example_build(self, storyline, receipt, author, built, pptx):
+        expected = [p["id"] for p in storyline["pages"] if p["role"] not in {"cover", "ending"}]
+        self.assertEqual(receipt["example_pages"], expected)
+        self.assertEqual(receipt["supplied_pages"], [])
+        cl = json.loads((built / "validation/audit-checklist.json").read_text(encoding="utf-8"))
+        pages = zip(storyline["pages"], author["pages"], cl["pages"], strict=True)
+        with ZipFile(pptx) as deck:
+            for i, (request, draft, reviewed) in enumerate(pages, 1):
+                self.assertEqual(reviewed["page_id"], request["id"])
+                self.assertLessEqual(reviewed["copy_review"]["rendered_pptx_chars"], 200)
+                native = ET.fromstring(deck.read(f"ppt/slides/slide{i}.xml"))
+                text = "".join("".join(t.text or "" for t in native.iterfind(".//{*}t")).split())
+                self.assertIn("".join(request["title"].split()), text)
+                if request["id"] not in expected:
+                    self.assertNotIn("图中内容为示例", text)
+                    continue
+                header, _, footer = draft["blocks"]
+                self.assertEqual(header["takeaway"], request["claim"])
+                self.assertEqual(footer["text"], "来源：" + request["source"])
+                self.assertEqual(footer["right_text"], "图中内容为示例")
+                for field in (request["claim"], request["source"], footer["right_text"]):
+                    self.assertIn("".join(field.split()), text)
+                if request["role"] in {"debate", "decision"}:
+                    for unrelated in ("重名卡核验", "例外白名单复核", "华东客户并表", "旧PLC"):
+                        self.assertNotIn(unrelated, text)
+
+    def test_ending_actions_keep_all_rows_or_fail_before_draft(self):
+        actions = [{"action": f"核查记录{i}", "owner": f"小组{i}", "date": f"12月{20+i}日"} for i in range(5)]
+        story = self.root / "story.json"
+        author = self.root / "author.json"
+        report = self.root / "plan.json"
+
+        def draft(rows, **fields):
+            ending = {"id": "end", "role": "ending", "title": "近期行动安排", "actions": rows, **fields}
+            data = json.dumps({"project_id": "closing", "pages": [ending]}).encode()
+            story.write_bytes(data)
+            result = _run(HTR_ENGINE, "draft", "--storyline", str(story), "--output", str(author),
+                          "--report", str(report), cwd=self.root)
+            self.assertEqual(story.read_bytes(), data)
+            return result
+
+        for rows, options in ((actions[:4], {}), (actions, {}), ([actions[0], None], {}),
+                              (actions[:1], {"brand_closing": True})):
+            with self.subTest(rows=rows, options=options):
+                result = draft(rows, **options)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("actions", result.stderr)
+                self.assertIn("end", result.stderr)
+                self.assertFalse(author.exists())
+                self.assertFalse(report.exists())
+                if len(rows) > 3:
+                    self.assertIn("capacity 3", result.stderr)
+                    route = _run(HTR_ENGINE, "route", "--storyline", str(story), cwd=self.root)
+                    self.assertNotEqual(route.returncode, 0)
+                    self.assertFalse(json.loads(route.stdout)["storyline_audit"]["valid"])
+
+        result = draft(actions[:3])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["example_pages"], [])
+        page = json.loads(author.read_text(encoding="utf-8"))["pages"][0]
+        self.assertEqual(page["blocks"][0]["content"]["actions"], actions[:3])
+        measured = _run(HTR_ENGINE, "measure", "--input", str(author), cwd=self.root)
+        self.assertEqual(measured.returncode, 0, measured.stdout + measured.stderr)
+
+        # Read the chosen template's slots, including a smaller limit than its schema.
+        catalog_path = Path("templates/page-catalog.json")
+        catalog = json.loads((HTR_ENGINE.parents[1] / "assets/templates/business-blue-v1" / catalog_path)
+                             .read_text(encoding="utf-8"))
+        catalog["families"]["ending"]["variants"]["actions"]["capacity"] = 2
+        (self.root / catalog_path).parent.mkdir()
+        (self.root / catalog_path).write_text(json.dumps(catalog), encoding="utf-8")
+        for args in (("route",), ("draft", "--output", "custom.json")):
+            result = _run(HTR_ENGINE, "--template", str(self.root), *args, "--storyline", str(story), cwd=self.root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("capacity 2", result.stdout + result.stderr)
+            self.assertFalse((self.root / "custom.json").exists())
+
+        # A larger external catalog cannot expand the immutable bundled prototype.
+        ending = catalog["families"]["ending"]
+        ending["variants"]["actions"]["capacity"] = 5
+        ending["content_schema"]["properties"]["actions"]["maxItems"] = 5
+        (self.root / catalog_path).write_text(json.dumps(catalog), encoding="utf-8")
+        data = json.loads(story.read_bytes())
+        data["pages"][0]["actions"] = actions
+        story.write_text(json.dumps(data), encoding="utf-8")
+        result = _run(HTR_ENGINE, "--template", str(self.root), "draft", "--storyline", str(story),
+                      "--output", "custom.json", cwd=self.root)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("capacity 3", result.stderr)
+        self.assertFalse((self.root / "custom.json").exists())
+
     def test_storyline_template_compiles_measures_and_builds_for_audience(self):
         sl = self.root / "storyline.json"
         au = self.root / "author.json"
@@ -144,6 +237,10 @@ class V030BDDisciplinesAndStorylineBridgeTests(unittest.TestCase):
 
         r5 = _run(HTR_ENGINE, "build", "--for-audience", "--input", str(au), "--output", str(bt), "--pptx", str(px), cwd=self.root)
         self.assertEqual(r5.returncode, 0, r5.stderr)
+        storyline = json.loads(sl.read_text(encoding="utf-8"))
+        receipt = json.loads(r3.stdout)
+        self.assertEqual(json.loads(rp.read_text(encoding="utf-8"))["example_pages"], planned["example_pages"])
+        self._check_example_build(storyline, receipt, json.loads(au.read_text(encoding="utf-8")), bt, px)
         cb = json.loads(r5.stdout)["copy_budget"]
         self.assertEqual(cb["visual_flagged_pages"], [])
         self.assertEqual(cb["accent_color_abuse_pages"], [])
@@ -193,6 +290,35 @@ class V030BDDisciplinesAndStorylineBridgeTests(unittest.TestCase):
         self.assertEqual(cb["accent_color_abuse_pages"], [])
         self.assertEqual(cb["layout_crushed_pages"], [])
         self.assertEqual(cb["deck_visual_flags"], [])
+        self._check_example_build(sl_doc, res, authored, bt, px)
+
+    def test_supplied_pair_preserves_data_and_has_no_example_notice_in_mixed_draft(self):
+        items = [
+            {"id": "data", "block": "composition_bar", "focus_role": "context", "unit": "笔",
+             "parts": [{"label": "通过复核", "value": 8}, {"label": "待补材料", "value": 6}]},
+            {"id": "paths", "block": "fork_paths", "focus_role": "focal",
+             "source": {"label": "待补材料", "value": 6, "unit": "笔"},
+             "paths": [{"title": "补齐材料", "tone": "recommend", "points": ["登记复核"], "outcome": "重新评估"},
+                       {"title": "材料缺失", "tone": "risk", "points": ["核查缺口"], "outcome": "暂缓受理"}]},
+        ]
+        pages = [
+            {"id": "actual", "role": "diagnosis", "title": "复核结论", "claim": "合成台账的 14 项记录中已有 8 项复核通过",
+             "source": "台账快照", "blocks": [{"block": "auto_layout", "id": "pair", "items": items}]},
+            {"id": "placeholder", "role": "debate", "title": "方案比较", "claim": "需比较期限和投入",
+             "source": "方案底稿", "visual_hint": "as_is_to_be"},
+        ]
+        story = {"storyline_version": "0.1", "project_id": "paired", "audience": "部门",
+                 "decision_goal": "复核改造", "pages": pages}
+        (self.root / "mixed.json").write_text(json.dumps(story, ensure_ascii=False), encoding="utf-8")
+        result = _run(HTR_ENGINE, "draft", "--storyline", "mixed.json", "--output", "author.json", cwd=self.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(result.stdout)
+        self.assertEqual(receipt["supplied_pages"], ["actual"])
+        self.assertEqual(receipt["example_pages"], ["placeholder"])
+        actual, example = json.loads((self.root / "author.json").read_text(encoding="utf-8"))["pages"]
+        self.assertEqual(actual["blocks"][1]["items"], items)
+        self.assertNotIn("right_text", actual["blocks"][-1])
+        self.assertEqual(example["blocks"][-1]["right_text"], "图中内容为示例")
 
     def test_upgraded_draft_init_passes_for_audience_without_text_wall(self):
         au = self.root / "init.json"

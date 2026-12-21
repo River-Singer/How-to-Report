@@ -254,6 +254,41 @@ def evaluate_rule(rule: dict[str, Any], features: dict[str, Any]) -> str:
     raise ValueError(f"unknown rule kind: {kind!r}")
 
 
+_INFER_VERBATIM_RE = re.compile(r"(?:申请表|表单模板|审批单|审批表|原样照搬|原样保留|飞书审批单|form_template|verbatim)", re.I)
+_INFER_STATUS_RE = re.compile(r"(?:进度|状态|风险|卡点|延期|滞后|受控|阻塞|按期|完成率|待办|跟踪|tracker|status|progress|delay)", re.I)
+_INFER_PARALLEL_CONCEPT_RE = re.compile(r"(?:四大文化|三大主题|核心文化|核心理念|核心维度|四个方面|三个维度|三问|核心内涵|主题解读|文化解读|并列要点|原则清单|pillars?|dimensions?)", re.I)
+_INFER_HISTORY_RE = re.compile(r"(?:历年|发展历程|历史沿革|时间线|大事记|年度回顾|演进历程|历史回顾|history|chronolog|timeline)", re.I)
+_INFER_IF_THEN_RE = re.compile(r"(?:分级分流|触发情形|条件分流|情形\s*[A-D]|if.+then|triage)", re.I)
+
+
+def infer_routing_features(intent: str, data_shape: str = "", explicit_features: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Deterministically infer observable VSC routing features from natural slide intent.
+
+    Only populates features with clear lexical evidence (preserving Kleene 3-valued `None`
+    for genuinely unknown numeric/structural fields). Explicit caller features always override.
+    """
+    text = f"{intent or ''} {data_shape or ''}".strip()
+    inferred: dict[str, Any] = {}
+    if _INFER_VERBATIM_RE.search(text):
+        inferred["verbatim_carrier"] = True
+    if _INFER_IF_THEN_RE.search(text):
+        inferred["is_conditional_triage"] = True
+    has_status = bool(_INFER_STATUS_RE.search(text))
+    has_parallel = bool(_INFER_PARALLEL_CONCEPT_RE.search(text))
+    has_history = bool(_INFER_HISTORY_RE.search(text))
+    if has_status:
+        inferred["has_status_or_risk"] = True
+    elif has_parallel or has_history:
+        inferred["has_status_or_risk"] = False
+    if has_parallel:
+        inferred["is_parallel_concepts"] = True
+    if has_history:
+        inferred["is_chronological_history"] = True
+    if isinstance(explicit_features, dict):
+        inferred.update(explicit_features)
+    return inferred
+
+
 def evaluate_asset_gates(
     target_id: str,
     features: dict[str, Any] | None = None,

@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 PROJECT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT / "archive/ml-experiments/scripts"))
 sys.path.insert(0, str(PROJECT / "skill-src/how-to-report/scripts"))
 sys.path.insert(0, str(PROJECT / "evaluation/tools"))
 import presentation_composition_fit as ranker  # noqa: E402

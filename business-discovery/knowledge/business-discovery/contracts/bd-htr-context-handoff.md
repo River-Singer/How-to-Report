@@ -209,7 +209,7 @@ HTR 的 `answer_status`、Worker 的 `supported`、Audit 的 `pass` 都不能直
 当需要将 HTR 视觉/证据门禁缺口回传给 BD 做四路分流（`irrelevant_to_decision` / `self_verifiable_from_sources` / `decision_flipping_ask` / `open_fork_conditional`）并渲染标准化《输入缺口清单》时，可直接使用无状态 CLI：
 - `python scripts/report_engine.py route --intent "..." --emit-gate-signals signals.json`（或 `python scripts/bd_htr_handoff.py extract-signals --route-json route.json --output signals.json`）；
 - `python scripts/bd_htr_handoff.py create --run <BD_RUN> --signals signals.json --triage triage.json --output handoff.json`（内置 `missing_input_brief` 与防盲目追问校验，`check-freshness` 校验 BD SHA-256 过期）；
-- 涉及双方案数值盈亏平衡与决策翻转区间时，用 `python scripts/dmm_shadow.py affine-threshold --input spec.json` 精确求解；
+- 涉及双方案数值盈亏平衡与决策翻转区间时，使用确定性数值核算工具精确求解并保留回执，不凭心算拍脑袋；
 - 按预算打包最小知识上下文（默认排除 Tier-2 深层理论，保留 `--expand` 逃生舱）用 `python scripts/knowledge_pack.py pack --query "..." --budget-chars 24000`。
 
 ## 8. 合并、版本与唯一权威

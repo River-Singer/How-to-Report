@@ -3752,10 +3752,15 @@ def convert_text(elem: ET.Element, ctx: ConvertContext) -> ShapeResult | None:
             raise ValueError('data-htr-vertical-anchor must be t, ctr, or b')
         if vertical_anchor != 't' and explicit_insets is None:
             top_inset = 0
+        is_htr_text = bool(elem.get('data-htr-text-role'))
         exact_frame_wrap = (
-            'none'
-            if ctx.text_flow == TEXT_FLOW_PRESERVE or is_placeholder_carrier and paragraph_runs is not None
-            else 'square'
+            'square'
+            if is_htr_text
+            else (
+                'none'
+                if ctx.text_flow == TEXT_FLOW_PRESERVE or is_placeholder_carrier and paragraph_runs is not None
+                else 'square'
+            )
         )
         body_pr_xml = (
             f'<a:bodyPr wrap="{exact_frame_wrap}" '

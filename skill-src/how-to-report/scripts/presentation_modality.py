@@ -17,6 +17,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from presentation_copy_budget import verbatim_reason
+
 
 DELIVERY_MODE_PROFILES: dict[str, dict[str, Any]] = {
     "live_oral": {
@@ -126,10 +128,7 @@ def allocate_modality(
         if str(b.get("block") or b.get("type") or "").startswith(("ui.", "ft.", "chart"))
         and str(b.get("block") or "") not in {"ui.callout_banner", "callout_banner"}
     ]
-    is_verbatim = any(
-        str(b.get("block") or "") in {"ui.form_template", "ui.verbatim_card"} or bool(b.get("verbatim"))
-        for b in blocks
-    )
+    is_verbatim = bool(verbatim_reason(slide_spec))
 
     actions: list[str] = []
     shift_to_notes = False

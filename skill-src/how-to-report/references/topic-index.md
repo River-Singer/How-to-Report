@@ -35,15 +35,17 @@
 |---|---|
 | 承接现有内容稿制作 PPT、局部回改或核对制作授权 | [PPT 交接](ppt-handoff.md) · [制作前设计评估](ppt-design-preflight.md) |
 | 单页多拓扑主次焦点编排（整体与局部、主要矛盾）及全图示逻辑关系与使用场景 | [主次焦点与图示逻辑](diagram-logic-and-focus.md) |
-| 查阅 45 个 `ui.*` 积木（含 29 种弹性拓扑 + `ui.custom_svg` + 全量 68 种 FT 图表 `ui.ft_chart` + 19 套非重叠结构模板）、74 语义图标与 11 张 Contact Sheets | [组件库与积木](ppt-storybook.md) · [浏览与取用](ppt-storybook.md#浏览与取用) · [骨架积木](../assets/design-system/contact-sheets/01-skeleton-blocks.png) · [立项与模板](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [进度与价值链](../assets/design-system/contact-sheets/03-activity-project-blocks.png) · [架构与导图](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [步序与泳道](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) · [战略与层级](../assets/design-system/contact-sheets/06-topology-architecture-blocks.png) · [构成漏斗矩阵](../assets/design-system/contact-sheets/07-roadmap-value-blocks.png) · [FT图表1](../assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) · [FT图表2](../assets/design-system/contact-sheets/09-ft-charts-time-dist.png) · [FT图表3](../assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png) · [74语义图标](../assets/design-system/contact-sheets/11-semantic-icons-gallery.png) |
+| 用 `discover` 查实际积木、图示、模板、FT 图表和语义图标数量，按需读 `ui.custom_svg`、`ui.ft_chart` 与图谱 | [组件库与积木](ppt-storybook.md) · [浏览与取用](ppt-storybook.md#浏览与取用) · [骨架积木](../assets/design-system/contact-sheets/01-skeleton-blocks.png) · [立项与模板](../assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [进度与价值链](../assets/design-system/contact-sheets/03-activity-project-blocks.png) · [架构与导图](../assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [步序与泳道](../assets/design-system/contact-sheets/05-argument-diagram-blocks.png) · [战略与层级](../assets/design-system/contact-sheets/06-topology-architecture-blocks.png) · [构成漏斗矩阵](../assets/design-system/contact-sheets/07-roadmap-value-blocks.png) · [FT图表1](../assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) · [FT图表2](../assets/design-system/contact-sheets/09-ft-charts-time-dist.png) · [FT图表3](../assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png) · [语义图标](../assets/design-system/contact-sheets/11-semantic-icons-gallery.png) |
 | 复用配方组合、跨页 `facts` 数字联动、自由作者工程或从成品恢复 | [组件系统](ppt-component-system.md) · [作者工程与引擎](ppt-engine.md) · [从成品恢复工作](ppt-engine.md#从成品恢复工作) · [可直接构建的作者工程](../assets/design-system/examples/spatial-comparison/author.json) |
 | 判断用图表还是表格、选图种或查阅 68 种注册图表合同 | [听众任务与表示选择](ppt-data-display.md) · [图表使用场景手册](ppt-chart-usage.md) · [68种注册图表](../assets/design-system/chart-assets/README.md) |
 | 选择主次比例、双栏/三栏对齐线，或同页混排模板模块与图表 | [栅格设计选择](ppt-grid-design.md) · [16种模式详解](ppt-grid-patterns.md) · [计算派生设计与同页组合](ppt-template-designs.md) |
 | 自动测高、Grid/Flex、文档流、`overlay` 图层或计算拓扑 | [计算排版与图层](ppt-layout.md) · [布局计算器](ppt-layout-measurement.md) · [布局候选比较](ppt-layout-quality.md) |
+| 拓扑连线要避障并优先保留手拖吸附，或局部 SVG 需要双端连接 | [声明节点关系与原生路由](ppt-layout.md#按端口曲率与净距求解) · [画布端点与 `data-htr-require-snap`](svg-asset-pipeline.md#可编辑画布的原生连接) |
 | 强化视觉主次、黑灰白主色+克制点缀配色、长文本结构化或图片占位 | [视觉组织与形状组合](ppt-visual-design.md) · [颜色角色与优先级](ppt-color-standard.md#颜色角色与优先级) · [长文本结构化](ppt-explanatory-content.md) · [制作方法](ppt-production.md) |
 | 登记跨页复用的受控静态 SVG 图标/插画资产（原创图形优先用 `canvas_svg`） | [受控 SVG 资产](svg-asset-pipeline.md) |
 | 全稿减页挑战、有序计算分页试排与成图内容复审 | [成图与内容复审](ppt-visual-review.md) · [全稿减页挑战](ppt-visual-review.md#全稿减页挑战) · [计算分页与复审](ppt-pagination.md) · [分页请求样例](../assets/design-system/examples/pagination-resize.json) |
-| 用户给出真实 PPTX 要求原样读取配置并保真重建/保留式修改 | [原生配置读取与重建](ppt-native-roundtrip.md) |
+| 区分受众构建、技术检查与独立审计，排查超字、遮挡或连接异常 | [导出与实物复核](ppt-acceptance.md#发布前后怎样复核) |
+| 原稿换字、调层成组、在图表旁插入或重排状态图，或恢复旧配置 | [受管原稿操作](ppt-native-ops.md) · [图层](ppt-native-ops.md#调层并让底板随文字一起移动) · [状态图](ppt-native-ops.md#在原生图表旁增补状态图) · [原生配置读取与重建](ppt-native-roundtrip.md) |
 
 ## 三、交接、版本、审计与工作区治理
 
@@ -52,13 +54,13 @@
 | 材料最小证据交接、Run 目录与版本追溯 | [最小证据](evidence-handoff.md) · [生成Run](report-run.md) · [版本操作](version-lifecycle.md) |
 | 复用或沉淀已确认的汇报画像与私有经验 | [画像](report-profile.md) · [私有经验](report-experience.md) |
 | 多图视图、工作区边界、宿主工具限制与真实子 Agent 委派 | [多图视图](graph-model.md) · [工作区契约](workspace-contract.md) · [宿主能力](host-capabilities.md) · [外部制作 Skill](host-capabilities.md#外部制作-skill) · [可选并行协作](host-capabilities.md#可选并行协作) · [委派契约](agent-delegation.md) |
-| 包内脚本入口与轻量双文件审计校验器 | [PPT 引擎 CLI](../scripts/report_engine.py) · [轻量双文件审计校验](../scripts/audit_checklist.py) · [五维场景因子路由](../scripts/facet_router.py) · [预算知识装包](../scripts/knowledge_pack.py) · [BD交接](../scripts/bd_htr_handoff.py) · [无状态翻转求解](../scripts/dmm_shadow.py) · [质量与校准内核](../scripts/quality_calibration.py) |
+| 包内脚本入口与确定性自检/审计校验器 | [PPT 引擎 CLI](../scripts/report_engine.py) · [书面汇报自检](../scripts/prose_lint.py) · [轻量双文件审计校验](../scripts/audit_checklist.py) · [证据口径保真](../scripts/evidence_fidelity.py) · [五维场景因子路由](../scripts/facet_router.py) · [预算知识装包](../scripts/knowledge_pack.py) · [BD交接](../scripts/bd_htr_handoff.py) |
 
 ## 四、内部 / 兼容 CLI 子命令（向后兼容保留）
 
-日常制作优先使用主入口 6 动词（`route` / `discover` / `draft` / `measure` / `build` / `audit`）与 `page.blocks` 积木轨。以下底层与历史子命令仍在 `scripts/report_engine.py` 中完整保留，按需直调：
+日常制作优先使用主入口工具闭环（`discover` / `route` → `draft` / `build` / `patch` → `doctor` / `check-prose` → `audit-scaffold` / `audit`）与 `page.blocks` 积木轨。以下底层与历史子命令仍在 `scripts/report_engine.py` 中完整保留，按需直调：
 
-- **资产与模板查询**：`ui-blocks`、`atoms`、`library`、`components`、`layouts`、`recipes`、`template-designs`、`chart-assets`、`grid-compose`、`compose`
-- **母版与原生回写**：`theme-extract`、`native-import`、`native-inspect`、`native-build`
-- **构图、校验、刷新与修订**：`refresh`（从外部 `.xlsx`/`.csv` 刷新 `facts` 与图表）、`report-author`、`validate`、`patch`、`measure-layout`、`layout-quality`、`paginate`、`chart-build`、`checkpoint`、`legacy-replay`
+- **资产与模板查询**用 `ui-blocks`、`atoms`、`library`、`components`、`layouts`、`designs`、`chart-assets`、`grid-compose`、`compose`。
+- **原稿操作**用 [`ops --request REQUEST.json`](ppt-native-ops.md)。原稿内的 `layer.compose` 和 `state_pair.insert` / `state_pair.reflow` 都要先试算再授权应用。母版提取用 `theme-extract`，旧目录沿用 `native-import`、`native-inspect`、`native-build`。
+- **构图、校验、刷新与修订**用 `refresh`（从外部 `.xlsx`/`.csv` 刷新 `facts` 与图表）、`report-author`、`validate`、`patch`、`measure-layout`、`layout-quality`、`paginate`、`chart-build`、`checkpoint`。历史重放用 `build --geometry-policy legacy-replay`。
 - **跨包溯源脚本**：`scripts/discovery_review.py`、`scripts/report_handoff.py`

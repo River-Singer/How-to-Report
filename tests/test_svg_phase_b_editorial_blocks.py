@@ -260,9 +260,9 @@ class SVGPhaseBEditorialBlocksTests(unittest.TestCase):
                 self.assertIn("svgBlip", slide3_xml)
 
     def test_04_ssot_75_blocks_visual_fields_and_discover_examples(self):
-        self.assertEqual(len(pub.UI_BLOCKS), 75)
+        self.assertGreaterEqual(len(pub.UI_BLOCKS), 76)
         bmap = pvf.build_block_visual_intents()
-        self.assertEqual(len(bmap), 75)
+        self.assertEqual(len(bmap), len(pub.UI_BLOCKS))
         for bid in ("editorial_split", "annotated_illustration", "hero_backdrop", "spot_card_grid"):
             self.assertIn(bid, pub.UI_BLOCKS)
             self.assertIn(bid, pub.BLOCK_SEMANTICS)

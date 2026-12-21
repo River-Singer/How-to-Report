@@ -216,8 +216,11 @@ class TextProfileTests(unittest.TestCase):
                 "type": "text", "role": "body", "text": "compatibility", "style": {"font_size": 8}}}}]
         legacy = self.base / "floor-legacy"
         build_project(author, legacy, geometry_policy="legacy-replay")
+        # Omitting design_profile in computed mode still enforces the 9pt floor (v0.41 hardening),
+        # while legacy-replay and preserved template source text remain unchanged.
         author["brief"].pop("design_profile")
-        build_project(author, self.base / "floor-unbound", geometry_policy="computed")
+        with self.assertRaisesRegex(ValueError, "minimum is 9pt"):
+            build_project(author, self.base / "floor-omitted", geometry_policy="computed")
         template = {"id": "source-page", "kind": "template"}
         mixed = '<svg><text font-size="8">保留源字</text><text data-htr-text-role="body" font-size="12">新文字</text></svg>'
         validate_profile_text_floor(self.author, template, mixed, "computed")

@@ -1,7 +1,7 @@
 """Review visible slide copy: length budget and written-register (voice) lint.
 
-Both checks are advisory and never block a build; they make the report-writing standard
-(references/report-standard.md) visible every time an author runs `measure` or `build`.
+Source estimates are advisory. Audience publication requires the final measured
+copy limit, as specified by references/report-standard.md.
 
 - copy budget: non-whitespace characters an audience actually reads on a slide (titles,
   labels, table cells, block text and canvas_svg <text>), excluding source footers, speaker
@@ -13,21 +13,26 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import sys
+from typing import Any
 from xml.etree import ElementTree
-from zipfile import ZipFile
 
-_A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
-_SOURCE_LINE_RE = re.compile(r"^\s*(?:来源|数据来源|资料来源|Source|Sources)\s*[:：]", re.IGNORECASE)
+_here = Path(__file__).resolve().parent
+_shared = _here.parents[1] / "shared" / "scripts"
+if (_here.parents[1].name == "skill-src" and not (_here / "pptx_copy_rules.py").is_file()
+        and not (_here.parent / "bundle-manifest.json").is_file()
+        and _shared.is_dir() and str(_shared) not in sys.path):
+    sys.path.insert(0, str(_shared))
+
+from pptx_copy_rules import (
+    CJK_RE as _CJK_RE, SOURCE_LINE_RE as _SOURCE_LINE_RE, LIMIT, RECOMMENDED_MAX,
+    EN_LIMIT_WORDS, EN_RECOMMENDED_MAX_WORDS, classify_copy, count as _count,
+    count_words as _count_words, detect_language_profile as _detect_language_profile, form_only_body, verbatim_reason,
+)
+from pptx_facts import inspect_pptx_facts, invalid_author_binding
+from presentation_audience_svg import count_rendered_svg_chars as count_rendered_svg_chars
+
 _VALID_VERBATIM_CATEGORIES = frozenset({"official_form", "approval_sheet", "legal_clause"})
-
-RECOMMENDED_MAX = 200
-LIMIT = 260
-EN_RECOMMENDED_MAX_WORDS = 95
-EN_LIMIT_WORDS = 125
-
-_CJK_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
-_LATIN_CHAR_RE = re.compile(r"[A-Za-z]")
-_WORD_TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*|[\u4e00-\u9fff\u3400-\u4dbf]")
 
 SKIP_KEYS = frozenset({
     "id", "block", "type", "kind", "intent", "job", "notes", "svg_path", "svg", "alt",
@@ -79,8 +84,8 @@ VISUAL_TOPOLOGY_BLOCKS = frozenset({
     "service_blueprint", "vsm_flow", "kanban_board", "option_cards", "pros_cons_balance",
     "organic_split_focus", "milestone_wave", "issue_tree", "bpmn_gateway_flow",
     "causal_loop", "executive_dashboard", "governance_escalation", "data_lineage_flow",
-    # v0.37.3 editorial SVG illustration composition blocks
-    "editorial_split", "annotated_illustration", "hero_backdrop", "spot_card_grid",
+    # v0.37.3 editorial SVG illustration composition blocks + v0.41 native card_grid
+    "editorial_split", "annotated_illustration", "hero_backdrop", "spot_card_grid", "card_grid",
 })
 VERBATIM_ARTIFACT_BLOCKS = frozenset({"form_template"})
 NON_CONTENT_INTENTS = frozenset({"cover", "toc", "chapter", "section", "ending", "closing", "divider", "demo"})
@@ -95,7 +100,8 @@ INTRA_CARD_VOID_MIN_H = 160.0
 INTRA_CARD_MIN_INK_W = 0.55
 INTRA_CARD_MAX_SIDE_VOID = 0.36
 INTRA_CARD_SEVERE_INK_W = 0.42
-FOOTER_LEAK_CATEGORIES = frozenset({"coaching_narration", "draft_placeholder"})
+FOOTER_LEAK_CATEGORIES = frozenset({"coaching_narration", "draft_placeholder", "internal_ref_leak"})
+HARD_VOICE_LEAK_CATEGORIES = frozenset({"coaching_narration", "draft_placeholder", "internal_ref_leak", "machine_disclaimer"})
 
 # (category, pattern, advice). Patterns run on visible slide copy and on speaker notes.
 VOICE_RULES = (
@@ -111,6 +117,10 @@ VOICE_RULES = (
      "作者旁白、内部方法词或组件 ID（如 ui.xxx / open_fork / 纵轴为纯组织）不得进入听众页面或页脚"),
     ("draft_placeholder", re.compile(r"请据实补充|请替换为真实|待补充完整|\bTODO[:：\s]|TBD_PLACEHOLDER"),
      "脚手架草稿占位句未替换：不得残留进正式听众页面或演讲备注"),
+    ("internal_ref_leak", re.compile(r"[（(]\s*ref\s*\d+(?:\s*[-–—,，]\s*ref\s*\d+)*\s*[）)]|\bref\d+\s*[-–—]\s*ref\d+\b", re.IGNORECASE),
+     "内部引用编号（如 (ref1-ref5)）不得泄露到听众页面或页脚；请写成真实文档或部门出处"),
+    ("machine_disclaimer", re.compile(r"未随本次材料提供|暂未随本次材料提供|源材料未披露，暂不展开|待外部数据核验"),
+     "机械式免责提示不得直接上屏；请改写为自然平实的事实口径边界"),
 )
 
 # English-only register lint (preserves idiomatic English active executive voice such as "We recommend..."
@@ -122,49 +132,9 @@ EN_VOICE_RULES = (
      "Internal scaffolding tokens or authoring narration must not appear on audience-facing slides or footers"),
     ("draft_placeholder", re.compile(r"\bTODO[:：\s]|TBD_PLACEHOLDER|\[insert real data\]|replace with actual", re.IGNORECASE),
      "Unresolved draft placeholder text must be replaced before delivery"),
+    ("internal_ref_leak", re.compile(r"\(\s*ref\s*\d+(?:\s*[-–—,]\s*ref\s*\d+)*\s*\)|\bref\d+\s*[-–—]\s*ref\d+\b", re.IGNORECASE),
+     "Remove internal reference tokens like (ref1-ref5) from audience-facing slides"),
 )
-
-
-def _count(text: str) -> int:
-    return len(re.sub(r"\s+", "", text))
-
-
-def count_rendered_svg_chars(root: ElementTree.Element) -> int:
-    """Pre-export estimate using rendered text runs and the slide XML source filter."""
-    total = 0
-
-    def visit(node):
-        nonlocal total
-        tag = node.tag.rsplit("}", 1)[-1]
-        if (tag in {"defs", "metadata", "clipPath", "mask", "symbol"}
-                or node.get("data-pptx-layer") in {"master", "layout"}
-                or node.get("display") == "none" or node.get("visibility") == "hidden"
-                or node.get("opacity") == "0"):
-            return
-        if tag == "text":
-            line = "".join(node.itertext()).strip()
-            if not _SOURCE_LINE_RE.match(line):
-                total += _count(line)
-            return
-        for child in node:
-            visit(child)
-
-    visit(root)
-    return total
-
-
-def _count_words(text: str) -> int:
-    return len(_WORD_TOKEN_RE.findall(text or ""))
-
-
-def _detect_language_profile(texts: list[str]) -> str:
-    """Detect 'en' for predominantly Latin-script slides while keeping Chinese/mixed slides strictly on 'zh'."""
-    joined = " ".join(t for t in texts if isinstance(t, str))
-    cjk = len(_CJK_RE.findall(joined))
-    latin = len(_LATIN_CHAR_RE.findall(joined))
-    if latin >= 20 and (cjk / max(1, cjk + latin)) < 0.20:
-        return "en"
-    return "zh"
 
 
 def _svg_markup(element: dict, base: Path | None) -> str | None:
@@ -439,14 +409,74 @@ def _raw_text_str(value) -> str:
 
 
 def _audit_body_color_abuse(page: dict) -> tuple[int, int]:
-    """Return (accent_body_chars, total_body_chars) for manually authored raw text leaves."""
+    """Return (accent_body_chars, total_body_chars) for both raw layout text leaves and page.blocks."""
     accent_chars = 0
     total_chars = 0
+    _BLOCK_BODY_KEYS = frozenset({
+        "text", "detail", "summary", "body", "description", "takeaway",
+        "bullets", "lines", "conclusion", "rationale",
+    })
+    _BLOCK_COLOR_KEYS = ("color", "text_color", "body_color", "takeaway_color")
+
+    def _count_rich_value(val, inherited_clr: str = ""):
+        nonlocal accent_chars, total_chars
+        if isinstance(val, str):
+            cnt = _count(val)
+            total_chars += cnt
+            if inherited_clr in ACCENT_TEXT_COLORS:
+                accent_chars += cnt
+        elif isinstance(val, list):
+            for it in val:
+                if isinstance(it, dict) and "text" in it and not any(k in it for k in ("block", "items", "cards", "rows")):
+                    cnt = _count(_raw_text_str(it.get("text", "")))
+                    total_chars += cnt
+                    rclr = str(it.get("color") or inherited_clr).strip().lower()
+                    if rclr in ACCENT_TEXT_COLORS:
+                        accent_chars += cnt
+                else:
+                    _count_rich_value(it, inherited_clr)
+        elif isinstance(val, dict):
+            if isinstance(val.get("runs"), list):
+                _count_rich_value(val["runs"], str(val.get("color") or inherited_clr).strip().lower())
+            elif isinstance(val.get("parts"), list):
+                _count_rich_value(val["parts"], str(val.get("color") or inherited_clr).strip().lower())
+            elif isinstance(val.get("text"), str):
+                cnt = _count(val["text"])
+                total_chars += cnt
+                rclr = str(val.get("color") or inherited_clr).strip().lower()
+                if rclr in ACCENT_TEXT_COLORS:
+                    accent_chars += cnt
+
+    def _walk_blocks(cur, inherited_clr: str = ""):
+        if isinstance(cur, dict):
+            blk = str(cur.get("block") or "").removeprefix("ui.").strip().lower()
+            if blk in FOOTER_BLOCKS:
+                return
+            node_clr = inherited_clr
+            for ck in _BLOCK_COLOR_KEYS:
+                if isinstance(cur.get(ck), str) and cur[ck].strip():
+                    # takeaway_color only applies to takeaway, not the whole slide_header
+                    if ck == "takeaway_color":
+                        continue
+                    node_clr = cur[ck].strip().lower()
+                    break
+            for k, v in cur.items():
+                if k == "takeaway":
+                    tk_clr = str(cur.get("takeaway_color") or node_clr).strip().lower()
+                    _count_rich_value(v, tk_clr)
+                elif k in _BLOCK_BODY_KEYS:
+                    _count_rich_value(v, node_clr)
+                elif isinstance(v, (dict, list)) and k not in SKIP_KEYS:
+                    _walk_blocks(v, node_clr)
+        elif isinstance(cur, list):
+            for it in cur:
+                _walk_blocks(it, inherited_clr)
 
     def _walk_el(cur):
         nonlocal accent_chars, total_chars
         if isinstance(cur, dict):
             if "block" in cur:
+                _walk_blocks(cur)
                 return
             el = cur.get("element") if cur.get("type") == "leaf" else None
             if isinstance(el, dict) and el.get("type") == "text":
@@ -479,6 +509,8 @@ def _audit_body_color_abuse(page: dict) -> tuple[int, int]:
 
     if isinstance(page.get("layout"), dict):
         _walk_el(page["layout"])
+    if isinstance(page.get("blocks"), list):
+        _walk_blocks(page["blocks"])
     return accent_chars, total_chars
 
 
@@ -673,6 +705,7 @@ def inspect_layout_geometry(layout_pages: list[dict], *, author_pages: dict[str,
             "page_max_bottom_y_px": geometry["page_max_bottom_y_px"],
             "body_geometry": geometry,
             "rendered_svg_chars": entry.get("rendered_svg_chars"),
+            "audience_observations": entry.get("audience_observations"),
             "layout_flags": flags,
         }
     return {
@@ -948,8 +981,8 @@ def _audit_cover_hierarchy_and_spot_svg(page: dict) -> list[dict]:
                             "category": "cover_hierarchy_inverted",
                             "title_field": t,
                             "subtitle_field": s,
-                            "summary": f"design.cover/split 封面主副标题疑似倒挂：36pt 大主标题槽(subtitle)填了较长要点/副说明 '{s[:28]}'，而 18pt 眉标槽(title)填了主标题 '{t}'",
-                            "advice": "design.cover/split 中 subtitle 是 36pt 大主标题、title 是横线上方 18pt 眉标、topic 是副主题；请互换 title/subtitle，或直接改用更直观的 hero_title + eyebrow + topic 字段",
+                            "summary": f"design.cover/split 封面主副标题疑似倒挂：大主标题槽(subtitle)填了较长要点/副说明 '{s[:28]}'，而眉标槽(title)填了主标题 '{t}'",
+                            "advice": "design.cover/split 中 subtitle 是大主标题、title 是横线上方眉标、topic 是副主题；请互换 title/subtitle，或直接改用更直观的 hero_title + eyebrow + topic 字段",
                         })
             elif blk == "spot_card_grid":
                 cards = node.get("cards") if isinstance(node.get("cards"), list) else []
@@ -995,30 +1028,11 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
     visible_words = sum(_count_words(t) for t in visible_texts)
     notes = page.get("notes")
     focus = page_focus_review(page)
-    is_verbatim = bool(page.get("verbatim_artifact")) or any(
-        v.removeprefix("ui.") in VERBATIM_ARTIFACT_BLOCKS for v in focus["visual_blocks"]
-    )
-    if lang_profile == "en":
-        if is_verbatim and (visible_words > EN_RECOMMENDED_MAX_WORDS or total > LIMIT):
-            status = "verbatim_exempt"
-            user_hard_line_status = "verbatim_exempt"
-        else:
-            status = "ok" if visible_words <= EN_RECOMMENDED_MAX_WORDS else ("dense" if visible_words <= EN_LIMIT_WORDS else "over")
-            user_hard_line_status = "en_word_budget_ok" if visible_words <= EN_RECOMMENDED_MAX_WORDS else "en_word_budget_exceeded"
-        exceeds_user_200 = False
-        text_wall_hit = visible_words >= 45
-        text_wall_unit = f"{visible_words} words"
-    else:
-        if is_verbatim and total > RECOMMENDED_MAX:
-            status = "verbatim_exempt"
-            user_hard_line_status = "verbatim_exempt"
-            exceeds_user_200 = False
-        else:
-            status = "ok" if total <= RECOMMENDED_MAX else ("dense" if total <= LIMIT else "over")
-            exceeds_user_200 = total > RECOMMENDED_MAX
-            user_hard_line_status = "compliant_le_200" if not exceeds_user_200 else "exceeds_200_hard_line"
-        text_wall_hit = total >= 90
-        text_wall_unit = f"{total} 字"
+    exemption = verbatim_reason(page)
+    is_verbatim = bool(exemption)
+    rules = classify_copy(total, visible_words, lang_profile, is_verbatim)
+    text_wall_hit = visible_words >= 45 if lang_profile == "en" else total >= 90
+    text_wall_unit = f"{visible_words} words" if lang_profile == "en" else f"{total} 字"
     icon_cnt, micro_cnt, table_blocks = _count_visual_anchors(page)
     is_content = _is_content_page(page)
     primary_visual = (focus["visual_blocks"][0] if focus["visual_blocks"]
@@ -1054,9 +1068,7 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
     v_flags.extend(_audit_matrix_orthogonality(page))
     v_flags.extend(_audit_cover_hierarchy_and_spot_svg(page))
     # Flag verbatim_artifact exemption on non-form tables lacking official_form/approval_sheet/legal_clause category
-    if bool(page.get("verbatim_artifact")) and not any(
-        v.removeprefix("ui.") in VERBATIM_ARTIFACT_BLOCKS for v in focus["visual_blocks"]
-    ):
+    if page.get("verbatim_artifact") is True and not form_only_body(page):
         v_cat = str(page.get("verbatim_category") or "").strip().lower()
         if v_cat not in _VALID_VERBATIM_CATEGORIES and total > LIMIT:
             v_flags.append({
@@ -1074,11 +1086,11 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
         "language_profile": lang_profile,
         "effective_visible_chars": total, "effective_visible_chars_source": "author_estimated_chars",
         "author_estimated_chars": total,
-        "visible_chars": total, "visible_words": visible_words, "svg_chars": svg_chars, "status": status,
-        "exceeds_user_200_limit": exceeds_user_200,
-        "user_hard_line_status": user_hard_line_status,
+        "visible_chars": total, "visible_words": visible_words, "svg_chars": svg_chars, "status": rules["copy_level"],
+        "exceeds_user_200_limit": rules["exceeds_user_200_limit"],
+        "user_hard_line_status": rules["user_hard_line_status"],
         "user_hard_line_source": "visible_words" if lang_profile == "en" else "visible_chars",
-        "verbatim_artifact": is_verbatim,
+        "verbatim_artifact": is_verbatim, "verbatim_reason": exemption,
         "voice_flags": _merge_voice_flags(body_voice, footer_leaks),
         "notes_voice_flags": voice_flags([notes], preserved_terms=preserved_terms, language=notes_lang) if isinstance(notes, str) else [],
         "visual_count": focus["visual_count"],
@@ -1091,141 +1103,99 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
 
 
 def count_pptx_slide_texts(pptx_path: Path | str, page_ids: list[str] | None = None) -> list[dict]:
-    """Recount actual visible non-whitespace characters directly from exported PPTX slide XML.
+    """Recount ordinary slide and table runs, in *presentation* order.
 
-    Excludes slide master/layout XML, speaker notes XML, and source-attribution paragraphs
-    starting with `来源：` / `Source:`, matching the exact independent audit counting standard.
-    Also tracks characters rendered at `<= 10.5pt` (`sz <= 1050`) and literal ellipsis (`…`) counts.
+    Caller IDs are labels for unbound positions only. They can never grant
+    verbatim exemptions. Manifest-free unit-test fixtures are explicitly marked.
     """
-    p = Path(pptx_path)
-    if not p.is_file():
+    if not Path(pptx_path).is_file():
         return []
-    out: list[dict] = []
-    with ZipFile(p, "r") as zf:
-        slide_names = [
-            name for name in zf.namelist()
-            if re.fullmatch(r"ppt/slides/slide\d+\.xml", name)
-        ]
-        slide_names.sort(key=lambda s: int(re.search(r"slide(\d+)\.xml$", s).group(1)))
-        for idx, name in enumerate(slide_names):
-            root = ElementTree.fromstring(zf.read(name))
-            visible_chunks: list[str] = []
-            small_font_chars = 0
-            ellipsis_count = 0
-            for para in root.iter(f"{{{_A_NS}}}p"):
-                para_runs: list[tuple[str, int | None]] = []
-                for run in para.findall(f"{{{_A_NS}}}r"):
-                    t_el = run.find(f"{{{_A_NS}}}t")
-                    if t_el is None or not t_el.text:
-                        continue
-                    rpr = run.find(f"{{{_A_NS}}}rPr")
-                    sz_val = None
-                    if rpr is not None and rpr.get("sz"):
-                        try:
-                            sz_val = int(rpr.get("sz"))
-                        except ValueError:
-                            sz_val = None
-                    para_runs.append((t_el.text, sz_val))
-                if not para_runs:
-                    continue
-                para_text = "".join(txt for txt, _ in para_runs).strip()
-                if not para_text or _SOURCE_LINE_RE.match(para_text):
-                    continue
-                visible_chunks.append(para_text)
-                ellipsis_count += para_text.count("…") + len(re.findall(r"\.\.\.", para_text))
-                for txt, sz_val in para_runs:
-                    if sz_val is not None and sz_val <= 1050:
-                        small_font_chars += _count(txt)
-            joined = "".join(visible_chunks)
-            rendered_chars = _count(joined)
-            pid = page_ids[idx] if (page_ids and idx < len(page_ids)) else f"slide-{idx + 1}"
-            out.append({
-                "page_index": idx + 1,
-                "page_id": pid,
-                "rendered_pptx_chars": rendered_chars,
-                "small_font_chars_le_10_5pt": small_font_chars,
-                "ellipsis_count": ellipsis_count,
-            })
-    return out
+    facts = inspect_pptx_facts(pptx_path, allow_legacy=True)
+    rows = facts["pages"]
+    if page_ids and (len(set(page_ids)) != len(rows) or len(page_ids) != len(rows)):
+        raise ValueError("Slide counts or page IDs do not match")
+    for idx, row in enumerate(rows):
+        row["mapping"] = facts["mapping"]
+        if facts["author_binding"] != "bound":
+            row["page_id"] = page_ids[idx] if page_ids else f"slide-{idx + 1}"
+    return rows
 
 
 def _record_rendered_limit(page: dict, source: str) -> None:
-    """Keep the author estimate, but prefer exported XML over SVG over authored copy."""
-    # Character measurements are still informative on English and verbatim pages,
-    # even though their hard limit is determined independently.
+    """Keep source evidence while reconciling effective copy level and hard line."""
     page["effective_visible_chars"] = page[source]
     page["effective_visible_chars_source"] = source
-    if page.get("language_profile") == "en" or page.get("verbatim_artifact"):
-        return
+    page.setdefault("author_status", page.get("status"))
     page.setdefault("author_user_hard_line_status", page.get("user_hard_line_status"))
     page.setdefault("author_exceeds_user_200_limit", page.get("exceeds_user_200_limit"))
-    exceeded = page[source] > RECOMMENDED_MAX
-    page["user_hard_line_source"] = source
-    page["exceeds_user_200_limit"] = exceeded
-    page["user_hard_line_status"] = "exceeds_200_hard_line" if exceeded else "compliant_le_200"
+    word_source = source.removesuffix("_chars") + "_words"
+    lang = page.get("language_profile") or "zh"
+    words = page.get(word_source, page.get("visible_words", 0))
+    measured = classify_copy(page[source], words, lang, bool(page.get("verbatim_artifact")))
+    page["status"] = measured["copy_level"]
+    page["user_hard_line_status"] = measured["user_hard_line_status"]
+    page["exceeds_user_200_limit"] = measured["exceeds_user_200_limit"]
+    if lang == "en":
+        page["user_hard_line_source"] = word_source if word_source in page else "visible_words"
+    else:
+        page["user_hard_line_source"] = source
 
 
-def reconcile_copy_budget_with_pptx(review: dict, pptx_path: Path | str | None) -> dict:
-    """Attach authoritative post-export PPTX XML character counts to an author copy_budget report."""
-    if not isinstance(review, dict) or not pptx_path or not Path(pptx_path).is_file():
+def reconcile_copy_budget_with_pptx(review: dict, pptx_path: Path | str | None,
+                                    *, author=None) -> dict:
+    """PPTX facts win over SVG and source estimates. Hidden text is never a credit for a mask."""
+    if not isinstance(review, dict) or pptx_path is None:
         return review
+    if not Path(pptx_path).is_file():
+        raise ValueError(f"Requested PPTX not found: {pptx_path}")
     pages = review.get("pages") or []
-    page_ids = [str(p.get("page_id") or "") for p in pages if isinstance(p, dict)]
-    pptx_stats = count_pptx_slide_texts(pptx_path, page_ids=page_ids)
-    by_pid = {s["page_id"]: s for s in pptx_stats}
-
-    rendered_over_200: list[str] = []
-    rendered_over_260: list[str] = []
-    ellipsis_pages: list[str] = []
-    for p in pages:
-        if not isinstance(p, dict):
-            continue
-        pid = str(p.get("page_id") or "")
-        st = by_pid.get(pid)
-        if not st:
-            continue
-        r_chars = st["rendered_pptx_chars"]
-        a_chars = int(p.get("visible_chars") or 0)
-        p["author_estimated_chars"] = a_chars
-        p["rendered_pptx_chars"] = r_chars
-        _record_rendered_limit(p, "rendered_pptx_chars")
-        p["rendered_vs_author_char_delta"] = r_chars - a_chars
-        p["small_font_chars_le_10_5pt"] = st["small_font_chars_le_10_5pt"]
-        p["ellipsis_count"] = st["ellipsis_count"]
-        if st["ellipsis_count"] > 0:
-            ellipsis_pages.append(pid)
-        if p.get("language_profile") != "en" and not p.get("verbatim_artifact"):
-            if r_chars > RECOMMENDED_MAX:
-                rendered_over_200.append(pid)
-            if r_chars > LIMIT:
-                rendered_over_260.append(pid)
-
+    facts = inspect_pptx_facts(pptx_path, author=author, allow_legacy=True)
+    stats = facts["pages"]
+    ids = [str(p.get("page_id") or "") for p in pages if isinstance(p, dict)]
+    if len(pages) != len(stats) or len(set(ids)) != len(pages) or not all(ids):
+        raise ValueError("Cannot reconcile mismatched pages or ambiguous page IDs")
+    if facts["author_binding"] == "bound" and ids != [p["page_id"] for p in stats]:
+        raise ValueError("PPTX author bindings do not match the reviewed pages")
+    if invalid_author_binding(facts["author_binding"]):
+        raise ValueError("PPTX copy binding is stale or belongs to a different author")
+    for page, observed in zip(pages, stats):
+        page["author_estimated_chars"] = page["visible_chars"]
+        page.setdefault("author_language_profile", page["language_profile"])
+        page["author_verbatim_artifact"] = page.get("verbatim_artifact", False)
+        page["verbatim_artifact"] = bool(observed["verbatim_reason"])
+        for key in ("slide_part", "slide_hidden", "rendered_pptx_chars", "rendered_pptx_words",
+                    "language_profile", "verbatim_reason", "small_font_chars_le_10_5pt", "ellipsis_count"):
+            page[key] = observed[key]
+        page["rendered_vs_author_char_delta"] = page["rendered_pptx_chars"] - page["visible_chars"]
+        _record_rendered_limit(page, "rendered_pptx_chars")
     review["rendered_pptx_counted"] = True
-    review["exceeds_user_200_pages"] = [p["page_id"] for p in pages if isinstance(p, dict) and p.get("exceeds_user_200_limit")]
-    review["rendered_over_200_pages"] = rendered_over_200
-    review["rendered_over_260_pages"] = rendered_over_260
-    review["ellipsis_truncation_pages"] = ellipsis_pages
-    # Merge rendered >260 into over_limit_pages so post-export overruns are never hidden!
-    merged_over = list(review.get("over_limit_pages") or [])
-    for pid in rendered_over_260:
-        if pid not in merged_over:
-            merged_over.append(pid)
-    review["over_limit_pages"] = merged_over
+    review["pptx_mapping"] = facts["mapping"]
+    review["author_binding"] = facts["author_binding"]
+    review["rendered_over_200_pages"] = [
+        p["page_id"] for p in pages if p["exceeds_user_200_limit"] and not p["slide_hidden"]]
+    review["exceeds_user_200_pages"] = list(review["rendered_over_200_pages"])
+    review["rendered_over_260_pages"] = [
+        p["page_id"] for p in pages if p["status"] == "over" and p["language_profile"] != "en" and not p["slide_hidden"]]
+    review["over_limit_pages"] = [p["page_id"] for p in pages if p["status"] == "over" and not p["slide_hidden"]]
+    review["ellipsis_truncation_pages"] = [p["page_id"] for p in pages if p["ellipsis_count"] and not p["slide_hidden"]]
     return review
 
 
 def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[dict] | None = None,
                 pptx_path: Path | str | None = None) -> dict:
+    source_author = document
     # Resolve inline {{fact:...}} bindings before estimating author characters so counts match live facts
     if isinstance(document, dict) and isinstance(document.get("facts"), dict) and document["facts"]:
+        from presentation_document import evaluate_facts, resolve_document_fact_bindings
         try:
-            from presentation_document import evaluate_facts, resolve_document_fact_bindings
             _facts = evaluate_facts(document)
             document, _ = resolve_document_fact_bindings(document, _facts, enforce_strict=False)
         except Exception:
             pass
     raw_pages = [p for p in document.get("pages", []) if isinstance(p, dict)]
-    brief = document.get("brief") if isinstance(document.get("brief"), dict) else {}
+    brief = document.get("brief")
+    if not isinstance(brief, dict):
+        brief = {}
     preserved_terms = [str(t).strip() for t in (brief.get("preserved_terms") or []) if str(t).strip()]
     pages = [page_copy(p, base, preserved_terms=preserved_terms) for p in raw_pages]
     author_map = {str(p.get("id") or ""): p for p in raw_pages}
@@ -1247,6 +1217,12 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
                 p["page_max_bottom_y_px"] = info["page_max_bottom_y_px"]
                 p["body_geometry"] = info["body_geometry"]
                 if info["rendered_svg_chars"] is not None:
+                    observed = info.get("audience_observations")
+                    if observed:
+                        p["author_language_profile"] = p["language_profile"]
+                        p["language_profile"] = observed["language_profile"]
+                        p["rendered_svg_words"] = observed["rendered_svg_words"]
+                        p["svg_occlusions"] = observed["occlusions"]
                     p["rendered_svg_chars"] = info["rendered_svg_chars"]
                     p["author_estimated_chars"] = p["visible_chars"]
                     _record_rendered_limit(p, "rendered_svg_chars")
@@ -1442,7 +1418,7 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
     if accent_abuse:
         advice.append("fix body text color: Classic 'secondary' (#0077C8) is accent blue; use 'text' (#000000) or 'muted'/'textMuted' (#505050) for body copy")
     if cover_inverted:
-        advice.append("fix inverted design.cover/split hierarchy: subtitle is the 36pt hero title and title is the 18pt top eyebrow (or use hero_title + eyebrow aliases)")
+        advice.append("fix inverted design.cover/split hierarchy: subtitle is the hero title and title is the top eyebrow (or use hero_title + eyebrow aliases)")
     if layout_crushed_pages:
         advice.append("fix floating footer / top-crushed slides: use page.blocks (auto bottom-pinned source_footer) or justify='space-between'")
     if body_underfill_pages:
@@ -1459,6 +1435,14 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         advice.append("elevate visual intuition and variety: route each slide's logic via `report_engine.py route`, use page.blocks, add semantic icons / micro-visuals, and avoid repeating the same template across slides")
     main_page_count = sum(1 for p in pages if p.get("section") != "backup")
     backup_page_count = sum(1 for p in pages if p.get("section") == "backup")
+    spot_svg_embedded_text_pages = [
+        p["page_id"] for p in pages
+        if any(f.get("category") == "spot_svg_embedded_text" for f in p.get("visual_flags", []))
+    ]
+    hard_voice_leak_pages = [
+        p["page_id"] for p in pages
+        if any(f.get("category") in HARD_VOICE_LEAK_CATEGORIES for f in (p.get("voice_flags") or []) + (p.get("notes_voice_flags") or []))
+    ]
     out_review = {
         "standard": "references/report-standard.md",
         "recommended_max": RECOMMENDED_MAX,
@@ -1473,6 +1457,8 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         "exceeds_user_200_pages": exceeds_user_200_pages,
         "rendered_svg_over_200_pages": [p["page_id"] for p in pages if p.get("rendered_svg_exceeds_200")],
         "voice_flagged_pages": flagged,
+        "hard_voice_leak_pages": hard_voice_leak_pages,
+        "spot_svg_embedded_text_pages": spot_svg_embedded_text_pages,
         "focus_flagged_pages": focus_flagged,
         "visual_flagged_pages": visual_flagged,
         "accent_color_abuse_pages": accent_abuse,
@@ -1489,5 +1475,30 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         "advice": advice or None,
     }
     if pptx_path is not None:
-        out_review = reconcile_copy_budget_with_pptx(out_review, pptx_path)
+        out_review = reconcile_copy_budget_with_pptx(out_review, pptx_path, author=source_author)
     return out_review
+
+
+def enforce_audience_design(document: dict, base: Path | None, *, allow_text_wall=False) -> None:
+    """Apply only evidence available before rendering. The waiver has one scope."""
+    review = copy_budget(document, base)
+    wall = next((flag for flag in review["deck_visual_flags"] if flag["category"] == "deck_pure_text_wall"), None)
+    issues = []
+    if wall and allow_text_wall is not True:
+        issues.append(
+            f"pure-text-wall deck rejected: {wall['summary']}. "
+            f"Switch pages {wall['text_wall_pages']} to page.blocks and choose a diagram or chart "
+            "(--allow-text-wall only when pure text was explicitly locked by the user)"
+        )
+    if review["accent_color_abuse_pages"]:
+        issues.append(
+            f"accent-color body text abuse on pages {review['accent_color_abuse_pages']}: "
+            "use 'text' or 'muted'/'textMuted' for body copy and reserve 'secondary' for accent"
+        )
+    if review["cover_inverted_pages"]:
+        issues.append(
+            f"inverted design.cover/split hierarchy on pages {review['cover_inverted_pages']}: "
+            "'subtitle' is the hero title and 'title' is the eyebrow. Swap them or use hero_title + eyebrow + topic"
+        )
+    if issues:
+        raise ValueError("; ".join(issues))

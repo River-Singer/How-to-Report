@@ -1,0 +1,1531 @@
+#!/usr/bin/env python3
+"""Unified deterministic self-diagnosis & performance profiling engine (`report_engine.py doctor`).
+
+Designed for silicon-native self-repair: instead of asking an LLM to memorize 250 KB of static
+Markdown rules, `doctor` runs deterministic checks across `author.json`, build/measure artifacts,
+real `.pptx` OOXML, and optional source files, emitting structured machine-actionable diagnostics:
+  {code, severity, category, page_id, block_id, actual, expected, root_cause, fix_hint, verify_cmd}
+alongside per-stage performance telemetry (`--profile`).
+
+Zero black-box ML models, zero network calls, Python 3.10+ stdlib only.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+import sys
+import time
+from typing import Any, TYPE_CHECKING
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+if TYPE_CHECKING:
+    from presentation_curve_readback import RouteRadiusCheck
+    from presentation_route_text import RouteTextCheck
+
+_A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
+_P_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
+_R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+_ASVG_NS = "http://schemas.microsoft.com/office/drawing/2016/SVG/main"
+
+_CJK_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
+_LATIN_WORD_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]{2,}")
+_OPEN_KINSOKU_END_RE = re.compile(r"[（“「《【(\[{]\s*$")
+_STATUS_INTENT_RE = re.compile(
+    r"(?:进度|状态|风险|卡点|跟踪|延期|按期|滞后|完成率|待办|阻塞|里程碑状态|status|progress|risk|delay|tracker|milestone)",
+    re.IGNORECASE,
+)
+_COMPLETION_CLAIM_RE = re.compile(
+    r"(?:已完成|已定稿|已上报|已交付|已落地|已闭环|全部完成|按期完成|已提交|completed|finalized|submitted|delivered)",
+    re.IGNORECASE,
+)
+_EXECUTION_PROOF_RE = re.compile(
+    r"(?:执行记录|验收|签收|回执|会议纪要|发文字号|审批单号|日志|台账|实测|已核实|record|receipt|minutes|verified|approved)",
+    re.IGNORECASE,
+)
+_HEX_RE = re.compile(r"^#?([0-9A-Fa-f]{6})$")
+
+_NON_CONTENT_INTENTS = frozenset({"cover", "toc", "chapter", "section", "ending", "closing", "divider", "demo"})
+_HIGHLIGHT_TONE_BLOCKS = frozenset({
+    "status_track", "step_sequence", "chevron_flow", "fork_paths", "interval_timeline",
+    "process_flow", "option_cards", "milestone_wave", "triage_flow", "kanban_board",
+})
+_HIGHLIGHT_BOOL_BLOCKS = frozenset({
+    "kpi_strip", "evidence_table", "decision_matrix", "dimension_compare", "card_grid",
+    "spot_card_grid", "business_capability_map", "house_pillars", "pyramid_tiers",
+})
+
+
+def _import_shared(name: str):
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    from report_ppt import use_shared_scripts
+    use_shared_scripts()
+    return __import__(name)
+
+
+def _norm_hex(val: str | None) -> str | None:
+    if not isinstance(val, str):
+        return None
+    m = _HEX_RE.match(val.strip())
+    return ("#" + m.group(1).upper()) if m else None
+
+
+def _relative_luminance(hex_color: str) -> float:
+    h = hex_color.lstrip("#")
+    rgb = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def _contrast_ratio(hex1: str, hex2: str) -> float:
+    l1 = _relative_luminance(hex1)
+    l2 = _relative_luminance(hex2)
+    hi, lo = max(l1, l2), min(l1, l2)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _is_neutral_hex(hex_color: str) -> bool:
+    h = hex_color.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    return (max(r, g, b) - min(r, g, b)) <= 22
+
+
+def _load_allowed_palette_hexes(author: dict | None) -> tuple[set[str], str]:
+    """Load allowed hex palette from palettes.json + optional active Theme Pack."""
+    allowed: set[str] = {"#FFFFFF", "#000000"}
+    palette_name = "classic"
+    assets_dir = Path(__file__).resolve().parent.parent / "assets" / "design-system"
+    pal_path = assets_dir / "palettes.json"
+    if isinstance(author, dict):
+        brief = author.get("brief") if isinstance(author.get("brief"), dict) else {}
+        if isinstance(brief.get("palette"), str) and brief["palette"].strip():
+            palette_name = brief["palette"].strip()
+    if pal_path.is_file():
+        try:
+            pdoc = json.loads(pal_path.read_text(encoding="utf-8-sig"))
+            pals = pdoc.get("palettes") if isinstance(pdoc, dict) else None
+            chosen: Any = {}
+            if isinstance(pals, dict):
+                chosen = pals.get(palette_name) or pals.get("classic") or next(iter(pals.values()), {})
+            elif isinstance(pals, list):
+                by_id = {str(item.get("id") or "").strip().lower(): item for item in pals if isinstance(item, dict)}
+                chosen = by_id.get(palette_name.lower()) or by_id.get("classic") or (pals[0] if pals else {})
+            def _walk(obj: Any) -> None:
+                if isinstance(obj, str):
+                    nh = _norm_hex(obj)
+                    if nh:
+                        allowed.add(nh)
+                elif isinstance(obj, dict):
+                    for v in obj.values():
+                        _walk(v)
+                elif isinstance(obj, list):
+                    for v in obj:
+                        _walk(v)
+            _walk(chosen)
+        except Exception:
+            pass
+    # Also include active Theme Pack colors if declared
+    if isinstance(author, dict):
+        brief = author.get("brief") if isinstance(author.get("brief"), dict) else {}
+        tp = brief.get("theme_pack")
+        if tp:
+            try:
+                from presentation_theme_pack import load_theme_pack
+                pack, _ = load_theme_pack(str(tp))
+                if isinstance(pack, dict):
+                    def _walk_tp(obj: Any) -> None:
+                        if isinstance(obj, str):
+                            nh = _norm_hex(obj)
+                            if nh:
+                                allowed.add(nh)
+                        elif isinstance(obj, dict):
+                            for v in obj.values():
+                                _walk_tp(v)
+                        elif isinstance(obj, list):
+                            for v in obj:
+                                _walk_tp(v)
+                    _walk_tp(pack.get("theme_slots"))
+                    _walk_tp(pack.get("palette_override"))
+            except Exception:
+                pass
+    return allowed, palette_name
+
+
+def _walk_blocks(page: dict) -> list[dict]:
+    out: list[dict] = []
+    def _rec(node: Any) -> None:
+        if isinstance(node, dict):
+            if isinstance(node.get("block"), str):
+                out.append(node)
+            for k in ("blocks", "items", "children", "left", "right", "columns"):
+                v = node.get(k)
+                if isinstance(v, list):
+                    for item in v:
+                        _rec(item)
+                elif isinstance(v, dict):
+                    _rec(v)
+        elif isinstance(node, list):
+            for item in node:
+                _rec(item)
+    _rec(page.get("blocks") or [])
+    return out
+
+
+def _collect_page_visible_text(page: dict) -> str:
+    parts: list[str] = []
+    for k in ("title", "subtitle", "takeaway", "kicker"):
+        v = page.get(k)
+        if isinstance(v, str) and v.strip():
+            parts.append(v.strip())
+    def _rec(obj: Any) -> None:
+        if isinstance(obj, str):
+            s = obj.strip()
+            if s:
+                parts.append(s)
+        elif isinstance(obj, dict):
+            for k, v in obj.items():
+                if k in {"id", "block", "type", "kind", "intent", "svg", "svg_path", "icon", "tone", "variant", "style", "source_ref", "notes"}:
+                    continue
+                _rec(v)
+        elif isinstance(obj, list):
+            for item in obj:
+                _rec(item)
+    _rec(page.get("blocks") or [])
+    return " ".join(parts)
+
+
+def _discover_targets(
+    work_dir: Path | None,
+    author_path: Path | None,
+    pptx_path: Path | None,
+    build_dir: Path | None,
+    source_paths: list[Path] | None,
+) -> dict[str, Any]:
+    resolved_author = Path(author_path) if author_path else None
+    resolved_pptx = Path(pptx_path) if pptx_path else None
+    resolved_build = Path(build_dir) if build_dir else None
+    resolved_sources: list[Path] = [Path(p) for p in (source_paths or []) if Path(p).exists()]
+    measure_json: Path | None = None
+    build_json: Path | None = None
+    checklist_json: Path | None = None
+
+    if work_dir and Path(work_dir).is_dir():
+        wd = Path(work_dir)
+        if resolved_author is None:
+            for cand in [wd / "author.json", *sorted(wd.glob("*author*.json")), *sorted(wd.rglob("author.json"))]:
+                if cand.is_file():
+                    resolved_author = cand
+                    break
+        if resolved_pptx is None:
+            pptxs = sorted(wd.glob("*.pptx")) or sorted(wd.rglob("*.pptx"))
+            if pptxs:
+                resolved_pptx = pptxs[0]
+        if resolved_build is None:
+            for cand in [wd / "built", wd / "build", wd / "presentation-build"]:
+                if cand.is_dir():
+                    resolved_build = cand
+                    break
+        for cand in [wd / "presentation-measure.json", *sorted(wd.rglob("presentation-measure.json"))]:
+            if cand.is_file():
+                measure_json = cand
+                break
+        if not resolved_sources:
+            for cand in [wd / "sources", wd / "02_原始输入材料", wd / "01_源材料"]:
+                if cand.is_dir():
+                    resolved_sources.append(cand)
+                    break
+
+    if resolved_build and resolved_build.is_dir():
+        for cand in [resolved_build / "validation" / "audit-checklist.json", resolved_build / "audit-checklist.json"]:
+            if cand.is_file():
+                checklist_json = cand
+                break
+        for cand in [resolved_build / "presentation-build.json", resolved_build / "build-receipt.json"]:
+            if cand.is_file():
+                build_json = cand
+                break
+
+    return {
+        "author": resolved_author if resolved_author and resolved_author.is_file() else None,
+        "pptx": resolved_pptx if resolved_pptx and resolved_pptx.is_file() else None,
+        "build_dir": resolved_build if resolved_build and resolved_build.is_dir() else None,
+        "measure_json": measure_json,
+        "build_json": build_json,
+        "checklist_json": checklist_json,
+        "sources": resolved_sources,
+    }
+
+
+def _audience_findings(facts: dict, *, for_audience: bool, verify_cmd: str) -> list[dict]:
+    """Use a single finding per page and violation from the most reliable stage."""
+    findings = []
+    for row in facts["blockers"]:
+        if row["category"] == "connection_requirements_unmet":
+            findings.append({
+                "code": "DOC_CONNECTION_REQUIREMENTS_UNMET", "category": "layout_geometry",
+                "severity": "P0_BLOCKER" if for_audience else "P1_WARN",
+                "page_id": row["page_id"], "block_id": None, "actual": {"stage": facts["stage"], **row},
+                "expected": "Both native endpoints meet the declared node and site constraints.",
+                "root_cause": row["summary"], "fix_hint": "Resolve the reported target, site or endpoint mismatch.",
+                "verify_cmd": verify_cmd,
+            })
+            continue
+        is_copy = row["category"] == "copy_over_200"
+        target = row.get("target")
+        key = target.get("native_id") if isinstance(target, dict) else target
+        findings.append({
+            "code": "DOC_COPY_OVER_LIMIT" if is_copy else "DOC_TEXT_FRAME_OCCLUDED",
+            "severity": "P0_BLOCKER" if for_audience else "P1_WARN",
+            "category": "typography_richtext" if is_copy else "layout_geometry",
+            "page_id": row["page_id"], "block_id": key,
+            "actual": {"stage": facts["stage"], **row},
+            "expected": ("At most 200 visible characters unless a verified verbatim form"
+                         if is_copy else "No complete opaque overlay on a text frame"),
+            "root_cause": row["summary"],
+            "fix_hint": ("Remove repetition, use a diagram or split the material."
+                         if is_copy else "Put the plate below the text or recompute layout. Check the actual slide image."),
+            "verify_cmd": verify_cmd,
+        })
+    for row in facts.get("advisories", []):
+        if row["category"] == "copy_over_words":
+            findings.append({
+                "code": "DOC_COPY_OVER_LIMIT", "category": "typography_richtext", "severity": "P1_WARN",
+                "page_id": row["page_id"], "block_id": None, "actual": {"stage": facts["stage"], **row},
+                "expected": f"At most {row['limit']} words on an English slide.",
+                "root_cause": "English slide exceeds the upper word budget.",
+                "fix_hint": "Shorten the copy or split it by claim.", "verify_cmd": verify_cmd,
+            })
+    return findings
+
+
+def _inspect_pptx_ooxml(
+    pptx_path: Path,
+    allowed_hexes: set[str],
+    *,
+    expected_body_pt: float = 14.0,
+    expected_lang: str = "zh",
+    author_text_concat: str = "",
+    has_theme_pack: bool = False,
+    author: dict | None = None,
+    for_audience: bool = True,
+    radius_check: RouteRadiusCheck | None = None,
+    text_check: RouteTextCheck | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Inspect real PPTX OOXML slides for typography, contrast, gradients, colors, kinsoku & editability."""
+    findings: list[dict[str, Any]] = []
+    stats: dict[str, Any] = {
+        "slide_count": 0,
+        "total_chars": 0,
+        "chars_lt_9pt": 0,
+        "chars_le_10_5pt": 0,
+        "chars_14pt": 0,
+        "distinct_font_sizes_pt": [],
+        "latin_fonts": {},
+        "ea_fonts": {},
+        "rogue_hexes": [],
+        "svg_blip_count": 0,
+        "native_slidenum_count": 0,
+        "wrap_none_multiline_shapes": 0,
+    }
+
+    def add(**kw: Any) -> None:
+        findings.append(kw)
+
+    size_set: set[float] = set()
+    rogue_hex_pages: dict[str, list[str]] = {}
+    low_contrast_hits: list[dict[str, Any]] = []
+    gradient_pages: list[str] = []
+    monochrome_pages: list[str] = []
+    bold_wall_pages: list[str] = []
+    italic_pages: list[str] = []
+    kinsoku_hits: list[dict[str, Any]] = []
+    ellipsis_hits: list[dict[str, Any]] = []
+    wrong_lang_runs = 0
+    total_lang_runs = 0
+    total_cjk_chars = 0
+    total_latin_words = 0
+
+    try:
+        zf = ZipFile(pptx_path, "r")
+    except Exception as exc:
+        add(
+            code="DOC_PPTX_CORRUPT",
+            severity="P0_BLOCKER",
+            category="ooxml_editability",
+            page_id=None,
+            block_id=None,
+            actual=str(exc),
+            expected="Valid OOXML .pptx archive",
+            root_cause="PPTX file could not be opened as a valid ZIP archive.",
+            fix_hint="Re-run `report_engine.py build` to regenerate the .pptx file.",
+            verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+        )
+        return findings, stats
+
+    with zf:
+        mod = _import_shared("pptx_facts")
+        verify = f'report_engine.py doctor --pptx "{pptx_path}"'
+        try:
+            facts = mod.inspect_pptx_facts(pptx_path, author=author, allow_legacy=True)
+        except mod.PPTX_ERRORS as exc:
+            add(code="DOC_PPTX_FACTS_UNREADABLE", severity="P0_BLOCKER", category="ooxml_editability",
+                page_id=None, block_id=None, actual=str(exc), expected="Unambiguous slide order and readable slide XML",
+                root_cause="The current package could not be inspected in presentation order.",
+                fix_hint="Inspect presentation.xml, slide relationships and the referenced parts, then rebuild.",
+                verify_cmd=verify)
+            return findings, stats
+        if facts["mapping"] != "presentation_order":
+            add(code="DOC_PPTX_FACTS_UNREADABLE", severity="P0_BLOCKER", category="ooxml_editability",
+                page_id=None, block_id=None, actual=facts["mapping"], expected="Verified slide order",
+                root_cause="Loose slide XML can be linted but has no trustworthy presentation order.",
+                fix_hint="Supply the complete presentation and slide relationships.", verify_cmd=verify)
+        stats["audience_observations"] = facts
+        findings.extend(_audience_findings(facts, for_audience=for_audience, verify_cmd=verify))
+        if mod.invalid_author_binding(facts["author_binding"]):
+            add(code="DOC_PPTX_BINDING_MISMATCH", severity="P0_BLOCKER", category="ooxml_editability",
+                page_id=None, block_id=None, actual=facts["author_binding"],
+                expected="Matching author and PPTX evidence", root_cause="Source-to-slide association is stale.",
+                fix_hint="Supply matching inputs and regenerate the final binding before claiming an exemption.",
+                verify_cmd=verify)
+        visible_elements = _import_shared("pptx_visibility").visible_elements
+        shown = [p for p in facts["pages"] if not p["slide_hidden"]]
+        stats["slide_count"] = len(facts["pages"])
+        stats["shown_slide_count"] = len(shown)
+
+        for idx, page in enumerate(shown, 1):
+            sname, pid = page["slide_part"], page["page_id"]
+            is_cover_or_end = (idx == 1) or (idx == len(shown) and len(shown) >= 4)
+            try:
+                slide_bytes = zf.read(sname)
+                root = ET.fromstring(slide_bytes)
+            except Exception as exc:
+                add(
+                    code="DOC_SLIDE_XML_PARSE_ERROR",
+                    severity="P0_BLOCKER",
+                    category="ooxml_editability",
+                    page_id=pid,
+                    block_id=None,
+                    actual=str(exc),
+                    expected="Well-formed slide XML",
+                    root_cause=f"Slide {sname} XML failed to parse.",
+                    fix_hint="Rebuild PPTX and inspect failing slide elements.",
+                    verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+                )
+                continue
+
+            if radius_check is not None:
+                radius_check.observe(page, slide_bytes, root)
+            if text_check is not None:
+                text_check.observe(page, slide_bytes, root)
+
+            # Count svgBlip illustrations
+            stats["svg_blip_count"] += sum(1 for _ in visible_elements(root, f"{{{_ASVG_NS}}}svgBlip"))
+
+            # Count native slide number fields
+            for fld in visible_elements(root, f"{{{_A_NS}}}fld"):
+                if str(fld.get("type") or "").lower() == "slidenum":
+                    stats["native_slidenum_count"] += 1
+
+            # Check body gradients (skip cover/closing when Theme Pack active)
+            gradient = next(visible_elements(root, f"{{{_A_NS}}}gradFill"), None)
+            if gradient is not None and not (has_theme_pack and is_cover_or_end):
+                gradient_pages.append(pid)
+
+            slide_chars = 0
+            slide_bold_chars = 0
+            slide_has_accent_color = False
+            slide_has_italic_cjk = False
+            slide_micro_lt9 = 0
+
+            for sp in visible_elements(root, f"{{{_P_NS}}}sp"):
+                spPr = sp.find(f"{{{_P_NS}}}spPr")
+                txBody = sp.find(f"{{{_P_NS}}}txBody")
+                shape_fill_hex: str | None = None
+                if spPr is not None:
+                    sf = spPr.find(f"{{{_A_NS}}}solidFill")
+                    if sf is not None:
+                        clr = sf.find(f"{{{_A_NS}}}srgbClr")
+                        if clr is not None:
+                            shape_fill_hex = _norm_hex(clr.get("val"))
+                            if shape_fill_hex:
+                                if not _is_neutral_hex(shape_fill_hex):
+                                    slide_has_accent_color = True
+                                if shape_fill_hex not in allowed_hexes:
+                                    rogue_hex_pages.setdefault(shape_fill_hex, []).append(pid)
+                    ln = spPr.find(f"{{{_A_NS}}}ln")
+                    if ln is not None:
+                        lsf = ln.find(f"{{{_A_NS}}}solidFill")
+                        if lsf is not None:
+                            lclr = lsf.find(f"{{{_A_NS}}}srgbClr")
+                            lh = _norm_hex(lclr.get("val")) if lclr is not None else None
+                            if lh:
+                                if not _is_neutral_hex(lh):
+                                    slide_has_accent_color = True
+                                if lh not in allowed_hexes:
+                                    rogue_hex_pages.setdefault(lh, []).append(pid)
+
+                if txBody is None:
+                    continue
+
+                # Check wrap="none" + noAutofit on multi-character text boxes
+                bodyPr = txBody.find(f"{{{_A_NS}}}bodyPr")
+                shape_all_text = "".join(t.text or "" for t in txBody.findall(f".//{{{_A_NS}}}t")).strip()
+                if bodyPr is not None and bodyPr.get("wrap") == "none" and len(shape_all_text) >= 12:
+                    if bodyPr.find(f"{{{_A_NS}}}noAutofit") is not None:
+                        stats["wrap_none_multiline_shapes"] += 1
+
+                # Inspect paragraphs & runs
+                for p_el in txBody.findall(f"{{{_A_NS}}}p"):
+                    # Kinsoku check before explicit <a:br/>
+                    children = list(p_el)
+                    for ci, ch in enumerate(children):
+                        tag = ch.tag.rsplit("}", 1)[-1]
+                        if tag == "br" and ci > 0:
+                            prev = children[ci - 1]
+                            prev_txt = "".join(t.text or "" for t in prev.findall(f".//{{{_A_NS}}}t"))
+                            if _OPEN_KINSOKU_END_RE.search(prev_txt):
+                                kinsoku_hits.append({"page_id": pid, "line_end": prev_txt[-20:]})
+
+                    p_text = "".join(t.text or "" for t in p_el.findall(f".//{{{_A_NS}}}t")).strip()
+                    if p_text.endswith("…") and len(p_text) >= 4:
+                        stem = p_text[:-1].strip()
+                        if author_text_concat and p_text not in author_text_concat and stem in author_text_concat:
+                            ellipsis_hits.append({"page_id": pid, "text": p_text[-40:]})
+
+                    for r_el in p_el.findall(f"{{{_A_NS}}}r"):
+                        r_txt = "".join(t.text or "" for t in r_el.findall(f"{{{_A_NS}}}t"))
+                        n_ch = len(re.sub(r"\s+", "", r_txt))
+                        if n_ch == 0:
+                            continue
+                        total_cjk_chars += len(_CJK_RE.findall(r_txt))
+                        total_latin_words += len(_LATIN_WORD_RE.findall(r_txt))
+                        slide_chars += n_ch
+                        stats["total_chars"] += n_ch
+
+                        rPr = r_el.find(f"{{{_A_NS}}}rPr")
+                        if rPr is None:
+                            continue
+                        lang_attr = str(rPr.get("lang") or "").strip().lower()
+                        if lang_attr:
+                            total_lang_runs += 1
+                            if expected_lang == "en" and lang_attr.startswith("zh"):
+                                wrong_lang_runs += 1
+                            elif expected_lang == "de" and lang_attr.startswith("zh"):
+                                wrong_lang_runs += 1
+                        sz_raw = rPr.get("sz")
+                        if sz_raw and sz_raw.isdigit():
+                            pt = round(int(sz_raw) / 100.0, 2)
+                            size_set.add(pt)
+                            if pt < 9.0:
+                                stats["chars_lt_9pt"] += n_ch
+                                slide_micro_lt9 += n_ch
+                            if not is_cover_or_end and pt <= 10.5:
+                                stats["chars_le_10_5pt"] += n_ch
+                            if not is_cover_or_end and abs(pt - expected_body_pt) <= 0.5:
+                                stats["chars_14pt"] += n_ch
+                        if rPr.get("b") == "1" and not is_cover_or_end:
+                            slide_bold_chars += n_ch
+                        if rPr.get("i") == "1" and _CJK_RE.search(r_txt):
+                            slide_has_italic_cjk = True
+                        lat = rPr.find(f"{{{_A_NS}}}latin")
+                        if lat is not None and lat.get("typeface"):
+                            tf = lat.get("typeface")
+                            stats["latin_fonts"][tf] = stats["latin_fonts"].get(tf, 0) + 1
+                        ea = rPr.find(f"{{{_A_NS}}}ea")
+                        if ea is not None and ea.get("typeface"):
+                            tf = ea.get("typeface")
+                            stats["ea_fonts"][tf] = stats["ea_fonts"].get(tf, 0) + 1
+                        rsf = rPr.find(f"{{{_A_NS}}}solidFill")
+                        if rsf is not None:
+                            rclr = rsf.find(f"{{{_A_NS}}}srgbClr")
+                            rh = _norm_hex(rclr.get("val")) if rclr is not None else None
+                            if rh:
+                                if not _is_neutral_hex(rh):
+                                    slide_has_accent_color = True
+                                if rh not in allowed_hexes:
+                                    rogue_hex_pages.setdefault(rh, []).append(pid)
+                                if shape_fill_hex:
+                                    cr = _contrast_ratio(shape_fill_hex, rh)
+                                    if cr < 4.5:
+                                        low_contrast_hits.append({
+                                            "page_id": pid,
+                                            "bg": shape_fill_hex,
+                                            "fg": rh,
+                                            "contrast": round(cr, 2),
+                                            "excerpt": r_txt.strip()[:40],
+                                        })
+
+            if slide_micro_lt9 > 0:
+                add(
+                    code="DOC_MICRO_FONT_LT_9PT",
+                    severity="P0_BLOCKER",
+                    category="typography_richtext",
+                    page_id=pid,
+                    block_id=None,
+                    actual=f"{slide_micro_lt9} chars < 9.0pt",
+                    expected="0 chars < 9.0pt (Hard readability floor)",
+                    root_cause="Rendered PPTX contains text runs smaller than the 9pt readability floor.",
+                    fix_hint="Shorten labels or split dense content so every text run renders >= 9.0pt.",
+                    verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+                )
+            if not is_cover_or_end and slide_chars >= 60:
+                if not slide_has_accent_color:
+                    monochrome_pages.append(pid)
+                if (slide_bold_chars / max(1, slide_chars)) > 0.72:
+                    bold_wall_pages.append(pid)
+            if slide_has_italic_cjk:
+                italic_pages.append(pid)
+
+    stats["distinct_font_sizes_pt"] = sorted(size_set)
+    stats["rogue_hexes"] = sorted(rogue_hex_pages.keys())
+
+    # Emit consolidated PPTX findings
+    if low_contrast_hits:
+        severe = [h for h in low_contrast_hits if h["contrast"] < 2.5]
+        sample = severe[0] if severe else low_contrast_hits[0]
+        add(
+            code="DOC_LOW_CONTRAST_WCAG",
+            severity="P0_BLOCKER" if severe else "P1_WARN",
+            category="color_skin",
+            page_id=sample["page_id"],
+            block_id=None,
+            actual=f"{len(low_contrast_hits)} low-contrast run(s); worst {sample['fg']} on {sample['bg']} ({sample['contrast']}:1, '{sample['excerpt']}')",
+            expected="WCAG AA contrast >= 4.5:1 (never dark-on-dark or light-on-light)",
+            root_cause="Shape fill and text color have insufficient luminance contrast (e.g. dark_header_body black-on-black).",
+            fix_hint="Use light text (#FFFFFF) on dark surfaces or light fill surfaces with dark text; avoid dark_header_body until fixed.",
+            verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+        )
+
+    if gradient_pages:
+        add(
+            code="DOC_BODY_GRADIENT_FORBIDDEN",
+            severity="P0_BLOCKER",
+            category="color_skin",
+            page_id=gradient_pages[0],
+            block_id=None,
+            actual=f"gradFill found on {gradient_pages[:6]}",
+            expected="Solid fills only on body slides (no decorative gradients)",
+            root_cause="Body slide contains OOXML <a:gradFill> violating solid-fill design discipline.",
+            fix_hint="Replace <linearGradient>/<radialGradient> in canvas_svg or block skins with solid palette fills.",
+            verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+        )
+
+    if rogue_hex_pages:
+        top_rogues = sorted(rogue_hex_pages.keys())[:10]
+        add(
+            code="DOC_ROGUE_NON_PALETTE_COLOR",
+            severity="P1_WARN",
+            category="color_skin",
+            page_id=rogue_hex_pages[top_rogues[0]][0],
+            block_id=None,
+            actual=f"{len(rogue_hex_pages)} non-palette hex(es): {', '.join(top_rogues)}",
+            expected="All fills/strokes/text colors bound to active palette tokens or Theme Pack",
+            root_cause="Hardcoded hex colors in UI blocks, skins, or canvas_svg bypass palettes.json.",
+            fix_hint="Replace literal hex codes with semantic palette roles (text, muted, primary, accent, danger, surface).",
+            verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+        )
+
+    if monochrome_pages:
+        add(
+            code="DOC_SLIDE_ALL_MONOCHROME",
+            severity="P1_WARN",
+            category="color_skin",
+            page_id=monochrome_pages[0],
+            block_id=None,
+            actual=f"{len(monochrome_pages)} content slide(s) with 0% accent color: {monochrome_pages[:6]}",
+            expected="10–15% semantic accent focus on key conclusion/risk/current-node",
+            root_cause="Content slide has zero semantic accent color (often caused by using highlight:true on a block that expects tone:'focus').",
+            fix_hint="Check the block's highlight_key via `report_engine.py discover <block_id>` and highlight the single focal node/decision.",
+            verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+        )
+
+    content_chars = max(1, stats["total_chars"])
+    small_ratio = stats["chars_le_10_5pt"] / content_chars
+    if stats["slide_count"] >= 2 and small_ratio > 0.25:
+        add(
+            code="DOC_SMALL_FONT_SHARE_HIGH",
+            severity="P1_WARN",
+            category="typography_richtext",
+            page_id=None,
+            block_id=None,
+            actual=f"{stats['chars_le_10_5pt']}/{stats['total_chars']} chars ({small_ratio:.1%}) <= 10.5pt; 14pt body chars={stats['chars_14pt']}",
+            expected="Body copy centered on 14pt; <=10.5pt annotations < 25% of total text",
+            root_cause="Diagram blocks or tables default to 9.75pt–12pt instead of report-14pt body sizing.",
+            fix_hint="Reduce per-slide item count or widen diagram slots so body copy renders at 12–14pt rather than 9.75pt.",
+            verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+        )
+
+    if len(size_set) > 12:
+        add(
+            code="DOC_FONT_SIZE_FRAGMENTATION",
+            severity="P1_WARN",
+            category="typography_richtext",
+            page_id=None,
+            block_id=None,
+            actual=f"{len(size_set)} distinct font sizes ({min(size_set)}pt..{max(size_set)}pt)",
+            expected="<= 12 clean typographic scale steps",
+            root_cause="Independent viewBox downscaling produces arbitrary fractional font sizes across slides.",
+            fix_hint="Standardize diagram density and split ratios across slides to keep a coherent typographic scale.",
+            verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+        )
+
+    if bold_wall_pages:
+        add(
+            code="DOC_BOLD_WALL",
+            severity="P1_WARN",
+            category="typography_richtext",
+            page_id=bold_wall_pages[0],
+            block_id=None,
+            actual=f">72% bold chars on {bold_wall_pages[:5]}",
+            expected="Bold reserved for headers, KPIs, and single focal takeaway (<70% body)",
+            root_cause="Excessive bold formatting flattens visual hierarchy.",
+            fix_hint="Keep body bullets and explanatory descriptions regular weight; bold only headings and key figures.",
+            verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+        )
+
+    if italic_pages:
+        add(
+            code="DOC_ITALIC_CJK_TEXT",
+            severity="P1_WARN",
+            category="typography_richtext",
+            page_id=italic_pages[0],
+            block_id=None,
+            actual=f"Italic CJK runs on {italic_pages[:5]}",
+            expected="No italic styling on Chinese body text",
+            root_cause="Chinese glyphs distort under synthetic italic slant.",
+            fix_hint="Remove font-style='italic' from Chinese text runs or canvas_svg labels.",
+            verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+        )
+
+    if ellipsis_hits:
+        add(
+            code="DOC_SILENT_ELLIPSIS_TRUNCATION",
+            severity="P0_BLOCKER",
+            category="typography_richtext",
+            page_id=ellipsis_hits[0]["page_id"],
+            block_id=None,
+            actual=f"{len(ellipsis_hits)} silently truncated text run(s), e.g. '{ellipsis_hits[0]['text']}'",
+            expected="Zero silent '...' / '…' text truncation of authored content",
+            root_cause="A UI block clipped authored copy with _fit() ellipsis instead of wrapping or signaling overflow.",
+            fix_hint="Shorten the offending item text or split items across two slides so zero words are clipped.",
+            verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+        )
+
+    if kinsoku_hits:
+        add(
+            code="DOC_CJK_KINSOKU_BREAK",
+            severity="P1_WARN",
+            category="layout_geometry",
+            page_id=kinsoku_hits[0]["page_id"],
+            block_id=None,
+            actual=f"{len(kinsoku_hits)} opening-punctuation line break(s), e.g. '...{kinsoku_hits[0]['line_end']}'",
+            expected="Opening CJK punctuation （“「《【( must never sit stranded at line end",
+            root_cause="Line wrapper broke right after an opening bracket/quote.",
+            fix_hint="Update text wrapping / shorten phrase so opening punctuation stays bound to its following word.",
+            verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+        )
+
+    if stats["wrap_none_multiline_shapes"] > 0:
+        add(
+            code="DOC_TEXTBOX_WRAP_NONE",
+            severity="P1_WARN",
+            category="ooxml_editability",
+            page_id=None,
+            block_id=None,
+            actual=f"{stats['wrap_none_multiline_shapes']} multi-char text boxes exported with wrap='none' + noAutofit",
+            expected="Editable PowerPoint text boxes with wrap='square' for native reflow",
+            root_cause="SVG-to-PPTX converter disables word wrap on exported text shapes, preventing reflow when edited in PowerPoint.",
+            fix_hint="Enable native word wrapping (`wrap='square'`) in OOXML text export.",
+            verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+        )
+
+    if stats["shown_slide_count"] >= 3 and stats["native_slidenum_count"] == 0:
+        add(
+            code="DOC_MISSING_NATIVE_SLIDENUM",
+            severity="P1_WARN",
+            category="ooxml_editability",
+            page_id=None,
+            block_id=None,
+            actual="0 native <a:fld type='slidenum'> fields",
+            expected="Native PowerPoint slide number field on content slides",
+            root_cause="Slide numbers are either absent or baked as static text that won't update on slide reorder.",
+            fix_hint="Emit native <a:fld type='slidenum'> in slide chrome/footer.",
+            verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+        )
+
+    if total_lang_runs > 0 and wrong_lang_runs / total_lang_runs > 0.3:
+        add(
+            code="DOC_WRONG_OOXML_LANG",
+            severity="P1_WARN",
+            category="ooxml_editability",
+            page_id=None,
+            block_id=None,
+            actual=f"{wrong_lang_runs}/{total_lang_runs} runs tagged zh-* on {expected_lang} deck",
+            expected=f"OOXML rPr lang matching deck language ({expected_lang})",
+            root_cause="PPT runtime hardcoded primary_language='zh-CN' regardless of deck language.",
+            fix_hint="Set brief.language / deck primary_language so PowerPoint spellcheck and line-break rules match the deck language.",
+            verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
+        )
+
+    return findings, stats
+
+
+def run_doctor(
+    *,
+    work_dir: Path | None = None,
+    author_path: Path | None = None,
+    pptx_path: Path | None = None,
+    build_dir: Path | None = None,
+    source_paths: list[Path] | None = None,
+    for_audience: bool = True,
+    run_preflight: bool = True,
+    include_profile: bool = False,
+    route_min_radius: float | None = None,
+    route_text_clearance: float | None = None,
+) -> dict[str, Any]:
+    """Run all 7 deterministic diagnostic categories and return structured self-repair JSON."""
+    t0 = time.perf_counter()
+    stages_ms: dict[str, float] = {}
+    radius_check = None
+    if route_min_radius is not None:
+        from presentation_curve_readback import RouteRadiusCheck
+        radius_check = RouteRadiusCheck(route_min_radius)
+    text_check = None
+    if route_text_clearance is not None:
+        from presentation_route_text import RouteTextCheck
+        text_check = RouteTextCheck(route_text_clearance)
+
+    t_disc = time.perf_counter()
+    targets = _discover_targets(work_dir, author_path, pptx_path, build_dir, source_paths)
+    stages_ms["discover_targets_ms"] = round((time.perf_counter() - t_disc) * 1000.0, 2)
+
+    findings: list[dict[str, Any]] = []
+    def add(
+        *,
+        code: str,
+        severity: str,
+        category: str,
+        page_id: str | None,
+        block_id: str | None,
+        actual: Any,
+        expected: Any,
+        root_cause: str,
+        fix_hint: str,
+        verify_cmd: str,
+    ) -> None:
+        findings.append({
+            "code": code,
+            "severity": severity,
+            "category": category,
+            "page_id": page_id,
+            "block_id": block_id,
+            "actual": actual,
+            "expected": expected,
+            "root_cause": root_cause,
+            "fix_hint": fix_hint,
+            "verify_cmd": verify_cmd,
+        })
+
+    author: dict | None = None
+    if targets["author"]:
+        try:
+            author = json.loads(targets["author"].read_text(encoding="utf-8-sig"))
+        except Exception as exc:
+            add(
+                code="DOC_AUTHOR_JSON_INVALID",
+                severity="P0_BLOCKER",
+                category="layout_geometry",
+                page_id=None,
+                block_id=None,
+                actual=str(exc),
+                expected="Valid UTF-8 JSON author document",
+                root_cause="author.json failed to parse.",
+                fix_hint="Fix JSON syntax errors in author.json.",
+                verify_cmd=f"report_engine.py doctor --author \"{targets['author']}\"",
+            )
+
+    if pptx_path is not None and targets["pptx"] is None:
+        add(code="DOC_PPTX_FACTS_UNREADABLE", severity="P0_BLOCKER", category="ooxml_editability",
+            page_id=None, block_id=None, actual=str(pptx_path), expected="The requested PPTX file exists",
+            root_cause="No PPTX was available at the explicit path. Author estimates cannot verify that file.",
+            fix_hint="Supply the actual exported file or omit --pptx for author-only diagnostics.",
+            verify_cmd=f'report_engine.py doctor --pptx "{pptx_path}"')
+    elif author is None and targets["pptx"] is None:
+        add(
+            code="DOC_NO_TARGETS_FOUND",
+            severity="P0_BLOCKER",
+            category="performance_profile",
+            page_id=None,
+            block_id=None,
+            actual=str(work_dir or ""),
+            expected="At least --author <author.json> or --pptx <report.pptx> (or --work-dir containing them)",
+            root_cause="No author.json or .pptx artifact found in target paths.",
+            fix_hint="Pass --author <path>, --pptx <path>, or --work-dir <dir>.",
+            verify_cmd="report_engine.py doctor --work-dir <dir>",
+        )
+
+    allowed_hexes, palette_name = _load_allowed_palette_hexes(author)
+    brief = (author.get("brief") if isinstance(author, dict) and isinstance(author.get("brief"), dict) else {})
+    exclusions = [str(x).strip() for x in (brief.get("exclusions") or []) if str(x).strip()]
+    deck_lang = str(brief.get("language") or "zh").strip().lower()[:2]
+    has_theme_pack = bool(brief.get("theme_pack"))
+    verify_target = f"--work-dir \"{work_dir}\"" if work_dir else (
+        f"--author \"{targets['author']}\"" if targets["author"] else f"--pptx \"{targets['pptx']}\""
+    )
+    default_verify = f"report_engine.py doctor {verify_target}"
+
+    author_texts: list[str] = []
+    preflight_report: dict | None = None
+    copy_report: dict | None = None
+
+    # ── Stage 1 & 4 & 6: Author-level checks (visual semantics, exclusions, facts, copy_budget, preflight)
+    if isinstance(author, dict) and isinstance(author.get("pages"), list):
+        t_sem = time.perf_counter()
+        asset_root = targets["author"].parent if targets["author"] else Path.cwd()
+
+        # 1a. Per-page visual semantics, spot_svg text check, status_track misuse, exclusions, highlight key check
+        for page in author.get("pages") or []:
+            if not isinstance(page, dict):
+                continue
+            pid = str(page.get("id") or "")
+            intent = str(page.get("intent") or "").strip().lower()
+            page_text = _collect_page_visible_text(page)
+            author_texts.append(page_text)
+            blocks = _walk_blocks(page)
+
+            # Exclusion check
+            for ex in exclusions:
+                if ex.lower() in page_text.lower():
+                    add(
+                        code="DOC_EXCLUSION_VIOLATION",
+                        severity="P0_BLOCKER",
+                        category="visual_semantics",
+                        page_id=pid,
+                        block_id=None,
+                        actual=f"Found excluded term '{ex}' on {pid}",
+                        expected=f"User-excluded topic '{ex}' must not appear on slides",
+                        root_cause=f"Page {pid} includes content matching brief.exclusions='{ex}'.",
+                        fix_hint=f"Remove '{ex}' from page {pid} or drop this slide if its core purpose is excluded.",
+                        verify_cmd=default_verify,
+                    )
+
+            for blk in blocks:
+                btype = str(blk.get("block") or "").strip()
+                # Check status_track on non-status slide
+                if btype == "status_track":
+                    header_ctx = " ".join(str(page.get(k) or "") for k in ("title", "subtitle", "takeaway", "intent", "job"))
+                    if not _STATUS_INTENT_RE.search(header_ctx):
+                        add(
+                            code="DOC_STATUS_TRACK_MISUSE",
+                            severity="P0_BLOCKER" if for_audience else "P1_WARN",
+                            category="visual_semantics",
+                            page_id=pid,
+                            block_id="ui.status_track",
+                            actual=f"ui.status_track used on non-status slide ('{str(page.get('title') or '')[:40]}')",
+                            expected="ui.status_track is ONLY for progress/risk tracking (it hardcodes '已完成/推进中/风险 N 项')",
+                            root_cause="ui.status_track injects hardcoded status badges that distort non-status content (e.g. culture pillars or historical timelines).",
+                            fix_hint="Replace ui.status_track with ui.card_grid (for 2-4 parallel concepts/pillars) or ui.interval_timeline (for chronological timelines).",
+                            verify_cmd=default_verify,
+                        )
+
+                # Check spot_card_grid / svg_path embedded <text> bypass
+                if btype in {"spot_card_grid", "editorial_split", "annotated_illustration", "hero_backdrop"}:
+                    svg_sources: list[tuple[str, str]] = []
+                    for key in ("svg", "art_svg", "illustration_svg"):
+                        if isinstance(blk.get(key), str) and "<svg" in blk[key]:
+                            svg_sources.append((key, blk[key]))
+                    for key in ("svg_path", "art_path", "illustration_path"):
+                        if isinstance(blk.get(key), str) and blk[key].strip().lower().endswith(".svg"):
+                            sp = (asset_root / blk[key]).resolve()
+                            if sp.is_file():
+                                svg_sources.append((blk[key], sp.read_text(encoding="utf-8-sig", errors="ignore")))
+                    for item in (blk.get("items") or blk.get("cards") or []):
+                        if isinstance(item, dict):
+                            if isinstance(item.get("svg"), str) and "<svg" in item["svg"]:
+                                svg_sources.append(("item.svg", item["svg"]))
+                            if isinstance(item.get("svg_path"), str) and item["svg_path"].strip().lower().endswith(".svg"):
+                                sp = (asset_root / item["svg_path"]).resolve()
+                                if sp.is_file():
+                                    svg_sources.append((item["svg_path"], sp.read_text(encoding="utf-8-sig", errors="ignore")))
+                    for src_label, svg_txt in svg_sources:
+                        if re.search(r"<text\b|<tspan\b", svg_txt, re.IGNORECASE):
+                            add(
+                                code="DOC_SPOT_SVG_EMBEDDED_TEXT",
+                                severity="P0_BLOCKER" if for_audience else "P1_WARN",
+                                category="visual_semantics",
+                                page_id=pid,
+                                block_id=f"ui.{btype}",
+                                actual=f"Embedded <text>/<tspan> inside illustration SVG ({src_label})",
+                                expected="Pure icon/illustration SVG with 0 embedded <text> (all text must live in native block slots)",
+                                root_cause="Text embedded inside illustration svgBlip bypasses 9pt legibility, overflow measurement, and PowerPoint text editing.",
+                                fix_hint="Remove all <text>/<tspan> nodes from the illustration SVG and put text in native card title/body/callout fields (or use ui.card_grid with built-in icons).",
+                                verify_cmd=default_verify,
+                            )
+
+                # Check highlight key trap
+                items_list = blk.get("items") or blk.get("steps") or blk.get("stages") or []
+                if isinstance(items_list, list) and items_list:
+                    if btype in _HIGHLIGHT_TONE_BLOCKS:
+                        has_bool_hl = any(isinstance(it, dict) and it.get("highlight") is True and not it.get("tone") for it in items_list)
+                        if has_bool_hl:
+                            add(
+                                code="DOC_HIGHLIGHT_KEY_MISMATCH",
+                                severity="P1_WARN",
+                                category="visual_semantics",
+                                page_id=pid,
+                                block_id=f"ui.{btype}",
+                                actual="items[].highlight=true used without tone",
+                                expected="items[].tone='focus'|'risk'|'recommend' for this block",
+                                root_cause=f"ui.{btype} highlights via `tone`, so `highlight: true` is silently ignored and renders monochrome.",
+                                fix_hint=f"Change `highlight: true` to `tone: \"focus\"` (or `\"risk\"`) on the focal item in ui.{btype}.",
+                                verify_cmd=default_verify,
+                            )
+                    elif btype in _HIGHLIGHT_BOOL_BLOCKS:
+                        has_tone_only = any(isinstance(it, dict) and it.get("tone") in {"focus", "recommend"} and "highlight" not in it for it in items_list)
+                        if has_tone_only:
+                            add(
+                                code="DOC_HIGHLIGHT_KEY_MISMATCH",
+                                severity="P1_WARN",
+                                category="visual_semantics",
+                                page_id=pid,
+                                block_id=f"ui.{btype}",
+                                actual="items[].tone='focus' used without highlight=true",
+                                expected="items[].highlight=true (or block-supported tone) for this block",
+                                root_cause=f"ui.{btype} primarily checks `highlight: true`; verify focus styling renders as intended.",
+                                fix_hint=f"Run `report_engine.py discover ui.{btype}` to check its exact highlight_key and set it explicitly.",
+                                verify_cmd=default_verify,
+                            )
+
+            # Unverified completion claims without execution proof
+            if intent not in _NON_CONTENT_INTENTS:
+                if _COMPLETION_CLAIM_RE.search(page_text) and not _EXECUTION_PROOF_RE.search(page_text):
+                    add(
+                        code="DOC_UNVERIFIED_COMPLETION_CLAIM",
+                        severity="P1_WARN",
+                        category="fact_evidence_fidelity",
+                        page_id=pid,
+                        block_id=None,
+                        actual=f"Completion assertion without execution record marker on {pid}",
+                        expected="Distinguish calendar phase end from verified completion (cite receipt/minutes/record or mark as '计划节点')",
+                        root_cause="Calendar dates alone do not prove a deliverable is completed.",
+                        fix_hint="If execution proof exists in sources, cite it explicitly; otherwise reword '已完成/已定稿' to '计划节点/待确认完成态'.",
+                        verify_cmd=default_verify,
+                    )
+
+        # 1b. Fact binding coverage check
+        declared_facts = author.get("facts")
+        if isinstance(declared_facts, dict) and len(declared_facts) > 0:
+            raw_author_str = json.dumps(author.get("pages") or [], ensure_ascii=False)
+            bound_refs = set(re.findall(r"\{\{\s*fact:([A-Za-z0-9_.-]+)\s*\}\}", raw_author_str))
+            policy = str(brief.get("fact_binding_policy") or "advisory").strip().lower()
+            if len(bound_refs) == 0:
+                add(
+                    code="DOC_FACTS_UNBOUND",
+                    severity="P0_BLOCKER" if for_audience else "P1_WARN",
+                    category="fact_evidence_fidelity",
+                    page_id=None,
+                    block_id=None,
+                    actual=f"0/{len(declared_facts)} declared facts bound in pages (fact_binding_policy={policy})",
+                    expected="Bind key facts via {{fact:<id>}} and set brief.fact_binding_policy='strict' for audience decks",
+                    root_cause="Facts table is disconnected from rendered slide text; updating facts will not update slides.",
+                    fix_hint="Replace hardcoded duplicate figures on slides with {{fact:<key>}} references and set brief.fact_binding_policy='strict'.",
+                    verify_cmd=default_verify,
+                )
+
+        # 1c. Copy budget + voice + layout heuristics
+        try:
+            from presentation_copy_budget import copy_budget
+            copy_report = copy_budget(author, asset_root)
+            for cover in copy_report.get("cover_inverted_pages") or []:
+                add(code="DOC_COVER_HIERARCHY_INVERTED", severity="P0_BLOCKER", category="visual_semantics",
+                    page_id=str(cover), block_id=None, actual="design.cover/split hierarchy inverted",
+                    expected="Hero title has priority over the eyebrow",
+                    root_cause="The long subtitle occupies the hero slot and the main title occupies the eyebrow.",
+                    fix_hint="Use hero_title + eyebrow + topic, or swap the title and subtitle parameters.",
+                    verify_cmd=default_verify)
+            for p_acc in copy_report.get("accent_color_abuse_pages") or []:
+                add(
+                    code="DOC_ACCENT_COLOR_ABUSE",
+                    severity="P0_BLOCKER",
+                    category="color_skin",
+                    page_id=str(p_acc),
+                    block_id=None,
+                    actual=f"Accent color body-text abuse on {p_acc}",
+                    expected="Body text in neutral black/dark gray; accent <= 15% of slide",
+                    root_cause="Body paragraphs or block text overused secondary/accent blue.",
+                    fix_hint="Change body text color from 'secondary'/'#0077C8' to 'text'/'muted'.",
+                    verify_cmd=default_verify,
+                )
+            for p_cr in copy_report.get("crowding_flagged_pages") or []:
+                add(
+                    code="DOC_PILL_TEXT_CROWDING",
+                    severity="P0_BLOCKER",
+                    category="layout_geometry",
+                    page_id=str(p_cr),
+                    block_id=None,
+                    actual=f"Pill-to-text vertical clearance < 5px on {p_cr}",
+                    expected=">= 8px vertical clearance between badge/pill and body text below",
+                    root_cause="Badge/pill overlaps or crowds adjacent text.",
+                    fix_hint="Shorten pill labels or increase vertical spacing / reduce rows.",
+                    verify_cmd=default_verify,
+                )
+            for p_orth in copy_report.get("orthogonality_flagged_pages") or []:
+                add(
+                    code="DOC_MATRIX_ORTHOGONALITY",
+                    severity="P0_BLOCKER",
+                    category="layout_geometry",
+                    page_id=str(p_orth),
+                    block_id=None,
+                    actual=f"2D matrix/swimlane axis orthogonality violation on {p_orth}",
+                    expected="Strict single-axis purity (no pipe-packed compound rows or header-echoing triage rows)",
+                    root_cause="Unrelated dimensions were merged into one row or IF-THEN rules were crammed into dimension_compare.",
+                    fix_hint="Switch IF-THEN triage slides to ui.triage_flow or split compound rows into atomic axes.",
+                    verify_cmd=default_verify,
+                )
+            for p_void in copy_report.get("void_flagged_pages") or []:
+                add(
+                    code="DOC_INTRA_CARD_VOID",
+                    severity="P1_WARN",
+                    category="layout_geometry",
+                    page_id=str(p_void),
+                    block_id=None,
+                    actual=f"Intra-card horizontal void > 36% on {p_void}",
+                    expected="Balanced card fill without >36% dead whitespace band",
+                    root_cause="Card width is too wide for short left-aligned copy.",
+                    fix_hint="Adjust column ratios or add structured right-hand metric/visual.",
+                    verify_cmd=default_verify,
+                )
+            for p_arch in copy_report.get("archetype_flagged_pages") or []:
+                add(
+                    code="DOC_ARCHETYPE_MISMATCH",
+                    severity="P1_WARN",
+                    category="visual_semantics",
+                    page_id=str(p_arch),
+                    block_id=None,
+                    actual=f"Archetype mismatch flag on {p_arch}",
+                    expected="Visual archetype matches content density and relation",
+                    root_cause="Sparse diagonal swimlane (<35% fill) or unsupported house_pillars foundation.",
+                    fix_hint="Replace with a tighter archetype (e.g. process_flow, triage_flow, or card_grid).",
+                    verify_cmd=default_verify,
+                )
+            for flag in copy_report.get("deck_visual_flags") or []:
+                if flag.get("category") == "deck_pure_text_wall":
+                    add(
+                        code="DOC_TEXT_WALL",
+                        severity="P0_BLOCKER",
+                        category="visual_semantics",
+                        page_id=None,
+                        block_id=None,
+                        actual=str(flag.get("summary") or "pure text wall"),
+                        expected="Each content slide carries one primary visual diagram/chart",
+                        root_cause=">=50% of content slides use raw text without diagrams.",
+                        fix_hint="Run `report_engine.py route --intent ...` and upgrade text-only pages to page.blocks diagrams.",
+                        verify_cmd=default_verify,
+                    )
+            for page_rec in copy_report.get("pages") or []:
+                pid = str(page_rec.get("page_id") or "")
+                for vf in (page_rec.get("voice_flags") or []) + (page_rec.get("notes_voice_flags") or []):
+                    cat = str(vf.get("category") or "")
+                    sev = "P0_BLOCKER" if cat in {"addresses_audience", "coaching_narration", "draft_placeholder", "internal_ref_leak"} else "P1_WARN"
+                    add(
+                        code=f"DOC_VOICE_{cat.upper() or 'FLAG'}",
+                        severity=sev,
+                        category="fact_evidence_fidelity",
+                        page_id=pid,
+                        block_id=None,
+                        actual=f"{cat}: {vf.get('matches') or vf.get('match') or ''}",
+                        expected="Objective written register per references/report-standard.md",
+                        root_cause=f"Voice/scaffolding rule `{cat}` triggered on {pid}.",
+                        fix_hint=str(vf.get("advice") or "Rewrite in concise objective written register."),
+                        verify_cmd=default_verify,
+                    )
+        except Exception as exc:
+            add(
+                code="DOC_COPY_BUDGET_ERROR",
+                severity="P1_WARN",
+                category="performance_profile",
+                page_id=None,
+                block_id=None,
+                actual=str(exc),
+                expected="copy_budget completes cleanly",
+                root_cause="Exception during copy_budget inspection.",
+                fix_hint="Inspect author.json schema validity via `report_engine.py validate`.",
+                verify_cmd=default_verify,
+            )
+
+        # 1d. Check prose_lint internal ref / machine disclaimer leaks across author pages
+        try:
+            prose_mod = _import_shared("prose_lint")
+            for page in author.get("pages") or []:
+                if not isinstance(page, dict):
+                    continue
+                pid = str(page.get("id") or "")
+                txt = _collect_page_visible_text(page)
+                if not txt:
+                    continue
+                for code_name, pat, hint in (
+                    ("DOC_INTERNAL_REF_LEAK", re.compile(r"\(\s*ref\s*\d+(?:\s*[-–—,，]\s*ref\s*\d+)*\s*\)|\bref\d+\b", re.I), "Remove internal ref tokens like (ref1-ref5) from audience slide text."),
+                    ("DOC_MACHINE_DISCLAIMER_LEAK", re.compile(r"未随本次材料提供|待外部数据核验|源材料未披露，暂不展开"), "Replace robotic audit disclaimers with concise natural factual boundaries."),
+                ):
+                    m = pat.search(txt)
+                    if m:
+                        add(
+                            code=code_name,
+                            severity="P0_BLOCKER" if code_name == "DOC_INTERNAL_REF_LEAK" else "P1_WARN",
+                            category="fact_evidence_fidelity",
+                            page_id=pid,
+                            block_id=None,
+                            actual=m.group(0),
+                            expected="Zero internal ref tokens or robotic audit disclaimers on audience slides",
+                            root_cause=f"Leaked internal marker `{m.group(0)}` in visible slide text.",
+                            fix_hint=hint,
+                            verify_cmd=default_verify,
+                        )
+            _ = prose_mod
+        except Exception:
+            pass
+
+        # 1d-bis. Tier-3 User-Intent Acceptance Spec + Dual-Axis Identical Units Advisory
+        try:
+            audit_mod = _import_shared("audit_checklist")
+            acc_res = audit_mod.evaluate_acceptance_spec(author)
+            if acc_res.get("configured"):
+                for leak in acc_res.get("forbidden_leaks") or []:
+                    add(
+                        code="DOC_ACCEPTANCE_FORBIDDEN_LEAK",
+                        severity="P0_BLOCKER",
+                        category="fact_evidence_fidelity",
+                        page_id=str(leak.get("page_id") or ""),
+                        block_id=None,
+                        actual=f"Excluded term {leak.get('term')!r} found on {leak.get('surface')}",
+                        expected="Zero excluded/forbidden terms from brief.acceptance_spec.must_not_include / brief.exclusions",
+                        root_cause="Deck content or speaker notes violated an explicit user exclusion constraint.",
+                        fix_hint=f"Remove {leak.get('term')!r} from page {leak.get('page_id')} (and speaker notes).",
+                        verify_cmd=default_verify,
+                    )
+                for miss in acc_res.get("missing_coverage") or []:
+                    add(
+                        code="DOC_ACCEPTANCE_MISSING_COVERAGE",
+                        severity="P0_BLOCKER",
+                        category="fact_evidence_fidelity",
+                        page_id=None,
+                        block_id=None,
+                        actual=f"Missing required topic {miss.get('topic')!r} (expected any of {miss.get('expected_keywords')})",
+                        expected="Every must_cover topic declared in brief.acceptance_spec appears in visible deck text",
+                        root_cause="A user-requested core topic was dropped during drafting or summarization.",
+                        fix_hint=f"Add clear coverage of {miss.get('topic')!r} on the relevant slide.",
+                        verify_cmd=default_verify,
+                    )
+                for pbv in acc_res.get("page_budget_violations") or []:
+                    sev = "P0_BLOCKER" if pbv.get("blocking") else "P1_WARN"
+                    desc = (
+                        f"Section {pbv.get('topic')!r} spans {pbv.get('actual_pages')} pages (limit {pbv.get('max_pages')}; {pbv.get('matched_pages')})"
+                        if pbv.get("kind") == "section_page_limit"
+                        else f"Deck has {pbv.get('actual_pages')} main pages (limit {pbv.get('max_pages')})"
+                    )
+                    add(
+                        code="DOC_ACCEPTANCE_PAGE_BUDGET_EXCEEDED",
+                        severity=sev,
+                        category="layout_geometry",
+                        page_id=None,
+                        block_id=None,
+                        actual=desc,
+                        expected=f"<= {pbv.get('max_pages')} page(s) per brief.acceptance_spec",
+                        root_cause="Scope expansion exceeded the user's declared page budget.",
+                        fix_hint="Condense or merge matching slides to honor the declared page budget.",
+                        verify_cmd=default_verify,
+                    )
+        except Exception:
+            pass
+
+        # Dual-axis identical units advisory on column-line charts
+        for page in author.get("pages") or []:
+            if not isinstance(page, dict):
+                continue
+            pid = str(page.get("id") or "")
+            stack = list(page.get("blocks") or [])
+            if isinstance(page.get("layout"), dict):
+                stack.append(page["layout"])
+            while stack:
+                node = stack.pop()
+                if not isinstance(node, dict):
+                    continue
+                asset = str(node.get("asset") or node.get("chart_asset") or "").strip().lower()
+                if asset in {"chart.column-line", "column-line"}:
+                    data_obj = node.get("data") if isinstance(node.get("data"), dict) else node
+                    su = data_obj.get("series_units")
+                    if isinstance(su, list) and len(su) == 2 and str(su[0]).strip().lower() == str(su[1]).strip().lower():
+                        add(
+                            code="DOC_DUAL_AXIS_IDENTICAL_UNITS",
+                            severity="P1_WARN",
+                            category="visual_semantics",
+                            page_id=pid,
+                            block_id=str(node.get("id") or ""),
+                            actual=f"column-line dual axes share identical unit {su[0]!r}",
+                            expected="Dual-axis column-line should encode two distinct units (e.g. amount vs %)",
+                            root_cause="Using dual axes with identical units risks scale distortion when left/right scales differ.",
+                            fix_hint="Use a single-axis chart (chart.paired-column or chart.line) when both series share one unit.",
+                            verify_cmd=default_verify,
+                        )
+                for k in ("items", "children"):
+                    if isinstance(node.get(k), list):
+                        stack.extend(node[k])
+                if isinstance(node.get("element"), dict):
+                    stack.append(node["element"])
+
+        stages_ms["author_semantics_ms"] = round((time.perf_counter() - t_sem) * 1000.0, 2)
+
+        # 1e. Live preflight (layout overflow/overlap/body_underfill + per-page timing)
+        if run_preflight:
+            t_pf = time.perf_counter()
+            try:
+                from presentation_preflight import preflight_document
+                try:
+                    preflight_report = preflight_document(author, asset_root=asset_root, collect_all_errors=True)
+                except Exception as tp_exc:
+                    if "theme pack" in str(tp_exc).lower() and isinstance(author.get("brief"), dict) and author["brief"].get("theme_pack"):
+                        import copy
+                        add(
+                            code="DOC_THEME_PACK_UNRESOLVED",
+                            severity="P1_WARN",
+                            category="color_skin",
+                            page_id=None,
+                            block_id=None,
+                            actual=str(tp_exc),
+                            expected="Declared brief.theme_pack resolvable in local enterprise-templates or file path",
+                            root_cause="Declared corporate Theme Pack is not present in the local public runtime; falling back to default Classic layout preflight.",
+                            fix_hint="Run inside the private corporate skill package or pass a local theme_pack.json path.",
+                            verify_cmd=default_verify,
+                        )
+                        fallback_author = copy.deepcopy(author)
+                        fallback_author["brief"].pop("theme_pack", None)
+                        preflight_report = preflight_document(fallback_author, asset_root=asset_root, collect_all_errors=True)
+                    else:
+                        raise
+                if not preflight_report.get("valid", True):
+                    for err in preflight_report.get("errors") or []:
+                        add(
+                            code="DOC_LAYOUT_PREFLIGHT_ERROR",
+                            severity="P0_BLOCKER",
+                            category="layout_geometry",
+                            page_id=str(err.get("page_id") or "") or None,
+                            block_id=str(err.get("block") or err.get("block_id") or "") or None,
+                            actual=str(err.get("error") or err.get("message") or err),
+                            expected="Clean preflight with 0 overflow/overlap/schema errors",
+                            root_cause="Deterministic layout preflight rejected page/block geometry or schema.",
+                            fix_hint=str(err.get("fix_hint") or err.get("hint") or "Reduce text density, check block parameters via `discover`, and re-run `measure`."),
+                            verify_cmd=default_verify,
+                        )
+                for pg in preflight_report.get("pages") or []:
+                    pid = str(pg.get("page_id") or "")
+                    if pg.get("valid") is False:
+                        diag = pg.get("diagnostic") or {}
+                        add(
+                            code="DOC_PAGE_LAYOUT_INVALID",
+                            severity="P0_BLOCKER",
+                            category="layout_geometry",
+                            page_id=pid,
+                            block_id=None,
+                            actual=str(diag.get("error") or diag.get("code") or "page preflight invalid"),
+                            expected="Valid computed page layout without overflow/overlap",
+                            root_cause="Page failed deterministic layout solver.",
+                            fix_hint="Shorten items or split the slide into two pages.",
+                            verify_cmd=default_verify,
+                        )
+                    for w in pg.get("warnings") or []:
+                        wcode = str(w.get("code") or "") if isinstance(w, dict) else ""
+                        if "underfill" in wcode or "void" in wcode or "crushed" in wcode:
+                            add(
+                                code="DOC_BODY_UNDERFILL_OR_CRUSHED",
+                                severity="P1_WARN",
+                                category="layout_geometry",
+                                page_id=pid,
+                                block_id=None,
+                                actual=wcode or str(w),
+                                expected="Balanced vertical/horizontal body fill without top-crushed or void bands",
+                                root_cause=str(w.get("message") or wcode) if isinstance(w, dict) else str(w),
+                                fix_hint="Adjust vertical proportions, diagram height, or split layout to eliminate large dead bands.",
+                                verify_cmd=default_verify,
+                            )
+            except Exception as exc:
+                add(
+                    code="DOC_PREFLIGHT_EXCEPTION",
+                    severity="P0_BLOCKER",
+                    category="performance_profile",
+                    page_id=None,
+                    block_id=None,
+                    actual=f"{type(exc).__name__}: {exc}",
+                    expected="Preflight completes without unhandled exceptions",
+                    root_cause="Engine raised an exception during preflight.",
+                    fix_hint="Inspect the reported message/page in author.json and fix malformed block/SVG parameters.",
+                    verify_cmd=default_verify,
+                )
+            stages_ms["preflight_ms"] = round((time.perf_counter() - t_pf) * 1000.0, 2)
+
+    # Avoid using a longer pathname in the author estimate as proof of excess slide text.
+    if not targets["pptx"] and copy_report:
+        measured = set()
+        for pg in (preflight_report or {}).get("pages", []):
+            observed = pg.get("audience_observations") or {}
+            if observed.get("stage") == "rendered_svg":
+                measured.add(pg["page_id"])
+                findings.extend(_audience_findings(observed, for_audience=for_audience, verify_cmd=default_verify))
+        for pg in copy_report["pages"]:
+            if pg["page_id"] not in measured and (pg["exceeds_user_200_limit"] or pg["status"] == "over"):
+                add(code="DOC_COPY_ESTIMATE_OVER_LIMIT", severity="P1_WARN", category="typography_richtext",
+                    page_id=str(pg["page_id"]), block_id=None, actual=pg["author_estimated_chars"],
+                    expected="Verify rendered copy against the active language budget",
+                    root_cause="Only an author estimate is available.",
+                    fix_hint="Run measure or inspect an actual PPTX before reducing copy.", verify_cmd=default_verify)
+
+    # ── Stage 2, 3, 5: Real PPTX OOXML inspection
+    ooxml_stats: dict[str, Any] | None = None
+    if targets["pptx"]:
+        t_ox = time.perf_counter()
+        ox_findings, ooxml_stats = _inspect_pptx_ooxml(
+            targets["pptx"],
+            allowed_hexes,
+            expected_body_pt=14.0,
+            expected_lang=deck_lang,
+            author_text_concat="\n".join(author_texts),
+            has_theme_pack=has_theme_pack, author=author, for_audience=for_audience,
+            radius_check=radius_check,
+            text_check=text_check,
+        )
+        findings.extend(ox_findings)
+        stages_ms["ooxml_scan_ms"] = round((time.perf_counter() - t_ox) * 1000.0, 2)
+    for key, check in (("route_radius", radius_check), ("route_text_clearance", text_check)):
+        if check is None:
+            continue
+        if ooxml_stats is None:
+            ooxml_stats = {}
+        result, issues = check.finish(targets["pptx"], ooxml_stats.get("audience_observations"))
+        ooxml_stats[key] = result
+        findings.extend(issues)
+
+    # ── Stage 6b: Deterministic source grounding (when --sources available)
+    grounding_summary: dict[str, Any] | None = None
+    if targets["sources"] and author_texts:
+        t_src = time.perf_counter()
+        try:
+            prose_mod = _import_shared("prose_lint")
+            ef_mod = _import_shared("evidence_fidelity")
+            src_texts = prose_mod._load_source_texts(targets["sources"])
+            if src_texts:
+                grounding_summary = ef_mod.check_source_grounding_deterministic(src_texts, "\n".join(author_texts))
+                for cf in grounding_summary.get("cfqa_findings") or []:
+                    add(
+                        code=f"DOC_SOURCE_{str(cf.get('error_type') or 'MISMATCH').upper()}",
+                        severity="P0_BLOCKER" if cf.get("severity") == "P0" else "P1_WARN",
+                        category="fact_evidence_fidelity",
+                        page_id=None,
+                        block_id=None,
+                        actual=cf.get("error_type"),
+                        expected="All years, org scopes, and undisclosed boundaries match source materials",
+                        root_cause=str(cf.get("summary") or ""),
+                        fix_hint="Cross-check the cited year/scope against source files and correct or state explicit boundaries.",
+                        verify_cmd=default_verify,
+                    )
+        except Exception as exc:
+            add(
+                code="DOC_SOURCE_CHECK_ERROR",
+                severity="P1_WARN",
+                category="performance_profile",
+                page_id=None,
+                block_id=None,
+                actual=str(exc),
+                expected="Deterministic source grounding runs cleanly",
+                root_cause="Error while reading source files for grounding check.",
+                fix_hint="Ensure source files are readable UTF-8 text/Markdown/JSON/CSV.",
+                verify_cmd=default_verify,
+            )
+        stages_ms["source_grounding_ms"] = round((time.perf_counter() - t_src) * 1000.0, 2)
+
+    # ── Stage 7: Performance telemetry & slow-stage hints
+    build_timing: dict[str, Any] = {}
+    slow_pages: list[dict[str, Any]] = []
+    if targets["build_json"]:
+        try:
+            bdoc = json.loads(targets["build_json"].read_text(encoding="utf-8-sig"))
+            if isinstance(bdoc.get("timings_ms"), dict):
+                build_timing = bdoc["timings_ms"]
+        except Exception:
+            pass
+    if isinstance(preflight_report, dict) and isinstance(preflight_report.get("timings_ms"), dict):
+        build_timing.setdefault("preflight_internal_ms", preflight_report["timings_ms"])
+
+    total_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    stages_ms["total_doctor_ms"] = total_ms
+    if include_profile and stages_ms.get("preflight_ms", 0.0) > 4000.0:
+        add(
+            code="DOC_PERF_SLOW_PREFLIGHT",
+            severity="P1_WARN",
+            category="performance_profile",
+            page_id=None,
+            block_id=None,
+            actual=f"preflight took {stages_ms['preflight_ms']} ms",
+            expected="< 4000 ms for interactive agent self-repair loop",
+            root_cause="High page count, uncached preflight, or heavy SVG/multi-visual candidate search.",
+            fix_hint="Use `--cache-dir <dir>` during iterative `measure` loops and avoid multi-visual grid sweeps unless needed.",
+            verify_cmd=default_verify + " --profile",
+        )
+
+    # Deduplicate exact (code, page_id, block_id, str(actual)) hits
+    deduped: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str | None, str | None, str]] = set()
+    for f in findings:
+        k = (f["code"], f.get("page_id"), f.get("block_id"), str(f.get("actual")))
+        if k not in seen_keys:
+            seen_keys.add(k)
+            deduped.append(f)
+
+    blockers = [f for f in deduped if f["severity"] == "P0_BLOCKER"]
+    warnings = [f for f in deduped if f["severity"] == "P1_WARN"]
+    info = [f for f in deduped if f["severity"] not in {"P0_BLOCKER", "P1_WARN"}]
+
+    by_cat: dict[str, int] = {}
+    for f in deduped:
+        c = f["category"]
+        by_cat[c] = by_cat.get(c, 0) + 1
+
+    top_actions = []
+    for f in (blockers + warnings)[:6]:
+        loc = f["page_id"] or "deck"
+        top_actions.append(f"[{f['severity']} {f['code']} @ {loc}] {f['fix_hint']}")
+
+    status = "blocked" if blockers else ("warn" if warnings else "pass")
+    return {
+        "tool": "doctor",
+        "schema_version": "htr.doctor.v1",
+        "valid": len(blockers) == 0,
+        "status": status,
+        "exit_code": 2 if blockers else 0,
+        "targets": {
+            "author": str(targets["author"]) if targets["author"] else None,
+            "pptx": str(targets["pptx"]) if targets["pptx"] else None,
+            "build_dir": str(targets["build_dir"]) if targets["build_dir"] else None,
+            "sources_count": len(targets["sources"]),
+            "palette": palette_name,
+            "theme_pack": brief.get("theme_pack") if isinstance(brief, dict) else None,
+        },
+        "summary": {
+            "blocker_count": len(blockers),
+            "warning_count": len(warnings),
+            "info_count": len(info),
+            "by_category": by_cat,
+            "top_actions": top_actions,
+        },
+        "blockers": blockers,
+        "warnings": warnings,
+        "info": info,
+        "ooxml_stats": ooxml_stats,
+        "source_grounding": grounding_summary,
+        "profile": {
+            "stages_ms": stages_ms,
+            "build_timing_ms": build_timing,
+            "slow_pages": slow_pages,
+        },
+    }

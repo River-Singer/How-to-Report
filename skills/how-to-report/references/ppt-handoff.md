@@ -8,7 +8,7 @@
 
 确认按实际属性生效，包括语义、逐字措辞、页数、页序、原稿设计和对象修改范围。语义确认允许在保真范围内调整措辞。用户锁定的页序或逐字内容继续遵守。制作决定按明确委托执行并记录，新的实质内容变化回到受影响判断，按有效授权处理。
 
-正文和口播由实际汇报者向实际听众表达。交接前按[听众表达](audience-copy.md)完成角色转换，沿有效请求交清谁向谁汇报及本场目标，再直接读逐页听众稿。分析记录中的材料评价、补数请求和制作方法留在作者说明，进入页面和备注的是汇报者此刻可直接讲出的业务解释。业务上必要的未知、风险或数据核对按其对本场判断的影响保留，责任及后续安排有据时说明，第一人称保留真实归属。
+交接前按[听众表达](audience-copy.md)核对汇报者、听众与本场目标，逐页读正文和备注。两处均用隐性第一人称的书面议论体，准确保留事实、责任与归属。说明会影响判断的未知、风险和核对事项，有据时写清后续安排。材料评价、补数请求和制作方法留在作者说明。
 
 ## 本项目制作约束与执行位置
 
@@ -21,7 +21,9 @@
 | 先判听众任务：解释数据用适配图表；名单/明细查阅核对用表格；混合任务避免重复 | [表示选择](ppt-data-display.md)、[注册图表合同](../assets/design-system/chart-assets/catalog.json) | 由AI根据用途及实际图面判断；无需查遍图库才允许明细表，不以有图对象代证解释成立 |
 | 用一致的单位、色义、尺度表达同类比较。作者按实际内容安排图面、文字和标注 | [视觉语法与篇幅预算](#页面视觉语法与篇幅预算) | 对照成图确认读者能辨认共同基准、主次及必要限定 |
 | 每次PPT定稿审核挑战能否少一页且内容和理解关系不变；结构改变重审叙事 | [全稿减页挑战](ppt-visual-review.md#全稿减页挑战)、[叙事复验](meeting-expression.md#结构改变后的叙事复验) | 先核语义再试排；全稿候选及必要试排由真实审阅/制作承担，不是自动求得全局最优页数 |
-| 新稿优先通过 `storyline.json` → `route --storyline` → `draft --storyline`（或单页 `route` + `draft --init`）走 `page.blocks` 编排 75 积木（55 弹性拓扑 / 4 原画插画编排 / 25 整页模板 / 68 FT 图表 / 24 正交皮肤 / `ui.custom_svg`），自动页脚贴底并继承本稿视觉规范；禁手写裸 `layout` 纯文本墙 | [思路→PPT 桥接](storyline-to-ppt-bridge.md) · [主次焦点与选型](diagram-logic-and-focus.md) · [积木手册](ppt-storybook.md) · [编译器](../scripts/presentation_compiler.py) | 构建收据与 `copy_budget` 核实实际页型、视觉占比与配色；`--for-audience` 硬阻断整套纯文本墙与正文误用强调蓝。历史保真另沿重放入口 |
+| 新稿优先通过 `storyline.json` → `route --storyline` → `draft --storyline`（或单页 `route` + `draft --init`）走 `page.blocks` 编排 76 积木（55 弹性拓扑 / 4 原画插画编排 / 25 整页模板 / 68 FT 图表 / 24 正交皮肤 / `ui.custom_svg`），自动页脚贴底并继承本稿视觉规范；禁手写裸 `layout` 纯文本墙 | [思路→PPT 桥接](storyline-to-ppt-bridge.md) · [主次焦点与选型](diagram-logic-and-focus.md) · [积木手册](ppt-storybook.md) · [编译器](../scripts/presentation_compiler.py) | 作者声明内容和关系，由引擎计算位置。受众构建检查文字墙、强调色与封面层级，导出时再查成品字数、遮挡及已声明的连接要求。见[分阶段复核](ppt-acceptance.md#发布前后怎样复核) |
+| 拓扑优先保留 PowerPoint 手拖吸附 | [计算拓扑](ppt-layout.md#按端口曲率与净距求解) · [局部 SVG](svg-asset-pipeline.md#可编辑画布的原生连接) | 计算布局叶 `component: "topology"` 的 `tree` / `layered` 可填 `routing: {}` 求原生线路，省略则保留直线入口。仅在接受失去吸附和箭头时显式选 `precise`。移动后重查连接和避障 |
+| 只改现有 PPTX 的局部对象 | [受管原稿操作](ppt-native-ops.md) · [旧配置重建](ppt-native-roundtrip.md) | `ops` 先查能力与对象绑定。`layer.compose` 调整连续同级矩形的前后顺序及成组。`state_pair.insert` 在有明确角色的槽位内增补两框一线，`state_pair.reflow` 凭上次回执局部重排。普通换字不自动重排。旧配置目录和历史重放分开处理 |
 | 正文14 pt、最小9 pt，字体/富文本/行距/段距按全局角色 | [文字标准](ppt-text-standard.md)、[report-14pt profile](../assets/design-profiles/report-14pt.json) | profile解析是程序行为；绑定report-14pt的computed生成文字有9 pt发布闸门。源原生保真对象、图片内部文字及未绑定profile的兼容路径不获同等保证 |
 | 新稿采用Classic；正文黑、次要文字深灰，图形与标题沿统一语义角色 | [色彩标准](ppt-color-standard.md#颜色角色与优先级)、[色卡资源](../assets/design-system/palettes.json) | 程序解析注册palette与语义角色；显式固定色、图片及原生资产按实际能力保留，审阅实际成图，不宣称所有内部对象全局改色 |
 | 新稿与全部美化派生模板使用本项目tokens覆盖样式，禁止渐变；原件保真不擅改 | [色彩实现](ppt-color-standard.md#颜色角色与优先级)、[原生取用边界](ppt-storybook.md#浏览与取用) | 这是新稿和美化派生设计的硬约束；原样保真重放保留源样式，不代表任意旧导入资产已自动转为实色 |
@@ -29,24 +31,26 @@
 
 ### 同一论点需要多块互补或并列图示时
 
-沿用[汇报材料通用规范](report-standard.md)。先确认各块材料服务于同一判断、能按同一时间/实体/条件核对。故事线报告的 `composition_suggestion` 仅提示组合关系；缺少真实证据时保留单图，不能用示例补齐业务事实。
+沿用[汇报材料通用规范](report-standard.md)。先确认各块材料服务于同一判断，时间、实体和条件可核对。`composition_suggestion` 只提示组合关系。缺少证据时保留单图，不能用示例补事实。
 
-在常规作者稿的 `page.blocks` 中保留页眉、来源，把 2–3 个有实际数据的语义积木放入一个顶层 `block: "auto_layout"`。支持两类声明：
-- **显式关系模式（推荐）**：填 `id`、`block`、`relation`（`overview_detail` / `parallel_compare` / `mechanism_rules` / `claim_evidence` / `cause_effect` / `summary_breakdown`）、`items`（2–3 项）及可选 `quality_gates`。`parallel_compare` 支持等权平排（可省 `focus_role` 或填 `"equal"`）；其余关系可用 `focal`/`context` 区分主辅。该模式默认开启卡内空洞率硬闸门（`max_unused_inner <= 0.45`）与主次/平权面积占比底线，无解时在 `pages[].recovery_plan` 输出按栏宽测算的精简建议及语义两页拆分方案。
-- **旧双元主辅模式（兼容）**：仅填 `id`、`block`、`items`（2 项，分别标 `focal` 与 `context`）。作者不指定坐标、分栏比例、画布尺寸、朝向、间距或流程节点行列号。
+作者意图稿在 `page.blocks` 中保留页眉、来源和一个顶层 `auto_layout`。AI 填稳定 `id`、`block`、[关系](storyline-to-ppt-bridge.md#合成示例) `relation` 和 2–3 项 `items`，写真实数据、阅读顺序与 `focus_role`，沿用用户锁定内容及已有 `quality_gates`。不写高度、比例、坐标、朝向、间距或流程节点行列号。旧稿省略关系时仅支持一主一辅。
 
-写作前可用 `capacity` 或 `discover <block> --split 3:2` 查目标栏宽的条目与字数上限；`measure` 默认单次收集全稿/单页内全部积木与布局错误（输出 `error_summary` 与 `fix_hint`），加 `--cache-dir <包外目录>` 可在改稿时跳过未改动页，加 `--fail-fast` 可切回首错即停。
+主辅用一个 `focal` 配一至两个 `context`，主图面积下限随关系和项数而定。等权对照用 `parallel_compare`，可省角色或填 `equal`。默认按实测槽位总面积检查，两项时每项至少占 38%，三项时至少占 24%，最大与最小之比不超过 1.65。标出重点仍会检查等权门槛。显式关系默认限制可测卡内未用面积占比 `max_unused_inner` 为 0.45。
+
+`discover` 查积木，`capacity` 估容量。三项按关系试排，常规候选含 T 或 L 型。未通过可限次补测栏宽。图示、FT 图表、证据表各一项时可按原序补试 T/L 变体。部分图表与图示叠排可重分高度。`measure` 默认给出 `error_summary` 和 `fix_hint`，`--cache-dir` 复用未改页，`--fail-fast` 首错即停。
 
 ```powershell
-python -B scripts/report_engine.py capacity --blocks ui.gantt_roadmap,ui.callout_banner --split 3:2
+python -B scripts/report_engine.py capacity --blocks ui.evidence_table,ui.process_flow
 python -B scripts/report_engine.py draft --auto-layout intent.json --output author.json --report layout.json
 python -B scripts/report_engine.py measure --input author.json --cache-dir .htr-cache
 python -B scripts/report_engine.py build --input author.json --geometry-policy computed --for-audience --render-pngs --output built --pptx report.pptx
 ```
 
-命令示意采用外部工作目录的相对文件名，脚本路径指向安装包。输出路径须为新路径。素材或母版用相对路径时，三步保持同一个 `--assets` 根目录，量测可直接沿用返回的 `measure_command`。事实变更后修改意图稿重新求解，可加 `--prior-report layout.json` 让引擎参考上一轮失败，跨进程仍要实测。无可行候选时查看报告，先处理证据缺口、文案重复或图示关系，再排版。检查 `copy_budget` 和语气、正文含图示标签 ≤200 字、正文 12–14pt、标注 ≥9pt，最后逐页复核实机图、来源与遮挡。
+在包外工作目录运行，脚本指向安装包。输出用新路径，素材或母版用相对路径时沿用同一 `--assets` 根目录和回执的 `measure_command`。保留原始 `intent.json`。内容或约束有变，改原稿重跑 `draft`，不手调尺寸。`--prior-report layout.json` 只供参考，跨进程仍须实测。按[汇报材料通用规范](report-standard.md)查 `copy_budget` 和 `voice_flags`，常规中文页含图示标签 ≤200 字、正文 12–14pt、标注 ≥9pt。逐页复核实机图、来源与遮挡。
 
-在 `layout.json` 的 `pages[].trials` 中，退回候选的 `code`、`layer`、`action` 指明主因、所属环节和处理建议。完整测量发现的其他阻碍列在 `additional_blockers`。未完成测量时，不能据此排除其他问题。遇到 `non_native` 时核对 `non_native_editability`，矢量图片仍可能缺少原生形状编辑能力。无解页的 `failures` 只统计主因，`next_actions` 汇总去重后的建议。先核对 `copy_floor.minimum_excess`，再按具体候选的证据修改，避免把不同方案的建议全部套在同一页上。
+`layout.json` 的 `pages[].trials` 记录试排。`pages[].table_expansion.selected` 有索引（含 0）表示所列各表单元格字号从 12pt 增至 14pt。退回查主因 `code`、环节 `layer`、建议 `action` 及 `additional_blockers`。无解页先读 `diagnosis.first_step` 和 `diagnosis.controls`，对照 `copy_floor.minimum_excess`。单项全宽通过仍须实测同页。单项测量若破坏锁定或事实绑定，查 `unavailable`，保留未知。`failures` 仅统计主因，`next_actions` 已去重。`recovery_plan` 的精简和拆页建议须核实，保留单位、来源及限制条件。
+
+遇 `non_native` 查 `non_native_editability`。矢量未必可原生编辑。FT `chart.network` 线宽表示权重，不自动吸附。拖动跟随须双端绑定原生连接符并实机复验。拓扑另查 `topology_routes` 的 `branch_warnings` 和逐边 `checks.prior_conflicts`。遇 `SEARCH_INCOMPLETE` 查预算、槽位及端口限制，保留锁定约束。
 
 ## 制作输入
 
@@ -100,10 +104,10 @@ HTR的定向挑战与独立审计继续按[真实委派](agent-delegation.md)执
 
 ## 曲线克制与选型规范（何时用、用哪类、怎么画、禁用场景）
 
-非规则曲线是**稀缺的视觉注意力武器**，绝不是装饰花边。制作汇报与 PPT 时严守以下四条硬规则：
+本节约束承担叙事或视线引导的曲线。拓扑节点之间的功能连线优先按[计算拓扑](ppt-layout.md#按端口曲率与净距求解)求解，依据端口、曲率、净距与真实连接选择线形。
 
 1. **全稿克制配额（严禁滥用）**：一份 10–15 页的正式汇报中，曲线叙事页（`ui.organic_split_focus` / `ui.milestone_wave` / `ui.causal_loop` 或局部 `canvas_svg` 曲线）**最多 1–2 页**；绝大多数页面仍以正交网格、清晰表格、直线/正交避障连线和克制图表为主。
-2. **三选一语义触发条件（何时用什么曲线）**：
+2. **按语义选型**
    - **有机 S 曲线区域分隔 + 贝塞尔视线牵引（`ui.organic_split_focus`）**：仅用于“左全局盘面/唯一症结 → 右唯一核心破局动作”的**非对称焦点转移页**；多方案平权比选用 `ui.option_cards`，精细对账用 `ui.evidence_table`，绝不乱画 S 曲线。
    - **光滑波浪 / S-Curve 演进曲线（`ui.milestone_wave`）**：仅用于表达 3–6 个阶段的**势能节奏与爬坡拐点**（如试点→拐点→稳态）；需要精确日历比例或任务依赖时禁曲线，回退 `ui.interval_timeline` / `ui.gantt_roadmap`。
    - **正负极性系统因果回路弧（`ui.causal_loop`）**：仅用于表达**增强（R+）/ 调节（B-）系统反馈飞轮**；单向顺序步骤用 `ui.step_sequence`，带网关回退的审批流用 `ui.bpmn_gateway_flow`（正交 A* 避障，不画曲线）。
@@ -120,13 +124,13 @@ HTR的定向挑战与独立审计继续按[真实委派](agent-delegation.md)执
 1. **何时画 SVG（四级判定矩阵）**：
    - **优先不手画（直接用内置积木 + 82 枚语义图标）**：常规流程/泳道/时序/BPMN/甘特/RACI/对比矩阵/68 种量化图表，直接调内置参数化弹性积木并挂 `<icon/>` / `icon` 字段，零手画成本。
    - **最高价值手画场景（`role="diagram"`，扁平纯色、原生可编辑）**：
-     - **IT / 网络 / 安全部署架构**：纯文字写“外部应用经防火墙/WAF 进网关，再读写核心服务器与数据库”极为干涩；用 `ui.custom_svg` 直接组合内置 IT 专用扁平图标 `<icon name="external-app|firewall|load-balancer|api-gateway|server|container|database|cache|message-queue|cloud|shield|lock"/>` + DMZ/VPC 虚线安全区 + 动态吸附连线（`<p:cxnSp>`）连起来，一眼看懂拓扑与隔离边界；**跨行/错位节点连线默认自动升级为 PowerPoint 原生光滑 S 曲线连接符（`curvedConnector3`），杜绝生硬斜直线**（水平/竖直对齐保持直线，亦可显式指定 `data-htr-prst="curvedConnector3" | "bentConnector3" | "line"`）；
+     - **IT / 网络 / 安全部署架构**。常规节点关系优先交给计算拓扑。需要专用图标和 DMZ/VPC 分区时，用局部 `ui.custom_svg` 组合 `<icon name="server"/>` 与原生连接符（`<p:cxnSp>`）。图标可从 `external-app|firewall|load-balancer|api-gateway|server|container|database|cache|message-queue|cloud|shield|lock` 中择一。预设外形如 `curvedConnector3` 只描述线形，端点与整线避障分别检查。
      - **工业产线 / 硬件接线 / 物理空间改造**：旧 PLC 旁路、硬件单向光隔离、车间/仓库/门店平面动线对比（现状 vs 改造后）；
      - **非标复合结构**：55 种标准拓扑装不下、硬套会扭曲原意时。
    - **克制使用概念剖面 / 微插画（`role="illustration"` / 4 类编排积木）**：仅当抽象产品机制、软硬协同原理或核心支柱靠框线仍难建立画面感时启用；全稿原画/插画页建议控制在 **≤ 25–30%**，严禁为填空白或堆美感硬塞无关装饰插画。
    - **极克制封面氛围底图（`ui.hero_backdrop`）**：仅用于无锁定企业母版的封面或关键章节定调页（0–1 页）。
 2. **双轨渲染分工（`diagram` vs `illustration`）**：
-   - **结构图/物理拓扑轨（`role="diagram"`，默认）**：面向 IT 部署图、设备拓扑、示意链路，经 `presentation_canvas_svg.py` 转为 PowerPoint 原生可编辑形状组（`<p:grpSp>`），支持 `<icon name="..."/>` 矢量宏与动态吸附连接符（`<p:cxnSp>` + 原生箭头）；
+   - **结构图/物理拓扑轨（`role="diagram"`，默认）**：面向 IT 部署图、设备拓扑、示意链路，经 `presentation_canvas_svg.py` 转为 PowerPoint 原生可编辑形状组（`<p:grpSp>`），支持 `<icon name="..."/>` 矢量宏与原生连接符。确需双端吸附时在 `<line>` 上声明 `data-htr-require-snap="both"`，按[画布约定](svg-asset-pipeline.md#可编辑画布的原生连接)绑定两端节点和站点。装饰线或单端引线可省略此要求。
    - **原画/插画轨（`role="illustration" | "editorial_backdrop" | "spot_accent"`）**：面向概念剖面图、氛围底图与微插画（单图上限 512 KiB / 1500 元素 / 12000 路径命令，严格拦截脚本与外链），经 OOXML 双流 `<asvg:svgBlip>` 无损矢量 + `2048px` 透明 PNG 兼容回退嵌入，任意缩放零锯齿且可在 PowerPoint 中右键「转换为形状」；支持 `fit="cover" | "contain"`、9 锚点 `align`、`clip_rx` 圆角裁切与 `aspect_ratio="auto"`。
 3. **渐变谨慎使用硬红线（能力支持 ≠ 鼓励滥用）**：
    - 渐变是评价高度两极分化的视觉风格——用得克制能营造景深，用得泛滥立刻显得廉价炫技。引擎支持原生 `<a:gradFill>` 与双流原画渐变**仅作为兼容兜底能力，绝不代表正文该加渐变**。
@@ -147,14 +151,14 @@ HTR的定向挑战与独立审计继续按[真实委派](agent-delegation.md)执
 
 复盘跨环境实战后，以下五条实操经验直接决定制作速度（10 分钟级 vs 1.5 小时）与首版观感质量，制作与审阅须一并遵守：
 
-1. **封面主次不填反（`design.cover/split`）**：`design.cover/split` 底层 `subtitle` 是 36pt 大主标题、`title` 是横线上方 18pt 眉标、`topic` 是副主题。直接写 `hero_title` + `eyebrow` + `topic` 直观别名即可，引擎会自动正确映射并在 `--for-audience` 下拦截倒挂封面。
+1. **封面主次不填反（`design.cover/split`）**：`design.cover/split` 底层 `subtitle` 是大主标题、`title` 是横线上方眉标、`topic` 是副主题。直接写 `hero_title` + `eyebrow` + `topic` 直观别名即可，引擎会自动正确映射并在 `--for-audience` 下拦截倒挂封面。
 2. **反面选型护栏（别为了用复杂积木而用）**：
    - **长句不硬塞 `ui.mind_map`**：每个叶子框控制在 ≤25 字的凝练短语（引擎已改为自动 2 行折行、放不下直接 `measure` 报错，绝不再静默截断成 `…`）；原话长句明细请下沉 `ui.evidence_table`。
    - **普通 3–4 列要点严禁硬用 `ui.spot_card_grid` 画深灰简笔画**：行政盘点、三类工作、附件清单优先用 `ui.card_grid` / `ui.option_cards` / `ui.kpi_strip` / `ui.evidence_table` 配 82 枚内置矢量 `icon`。
-   - **跨度极度偏斜的时间点不单独铺满整页 `ui.interval_timeline`**：若前两个日期隔半年、后四个日期挤在 1 个月内（造成左空右挤 + 下半屏 50% 死白），请改用 `ui.step_sequence` / `ui.workstream_roadmap` / `ui.gantt_roadmap`，或用非对称 `split` 把 `interval_timeline` 放在右辅 35% 竖轴。
+   - **跨度极度偏斜的历史/里程碑时间线使用 `ui.interval_timeline` 的 `spacing: "equal"` 等距模式**：不要硬套 `ui.step_sequence`（步序箭头适合操作流程而非历年沿革），也不用默认比例拉距造成左空右挤；直接传 `spacing: "equal"` 或仅写 `label` + `action` 即可均匀排布 2–8 个节点（窄辅栏自动切竖轴）。
    - **单行 3–5 步流程（`ui.process_flow`）优先精炼边标签**：长交接物名称引擎已自动抬升到节点上方独立轨道避免压字，但仍建议边标签 ≤10 字保持视觉清爽。
-3. **不手写 300 行临时脚本绕弯路**：直接走 `storyline.json` → `draft --storyline` → 就地填真实事实 → `measure` → `build --for-audience --render-pngs`；不要给每页硬写 `visual_hint` 绕过自动路由，也不要自己拼接 SVG 简笔画。
+3. **不手写 300 行临时脚本绕弯路**：直接走 `storyline.json` → `draft --storyline` → 就地填真实事实 → `measure` → `build --geometry-policy computed --for-audience --pptx report.pptx --render-pngs`；不要给每页硬写 `visual_hint` 绕过自动路由。仅在标准图示无法保真表达时用局部画布。`draft --storyline` 的 `supplied_pages` 列出已给图示内容的页，`example_pages` 标明待替换页，核实并换完该页示例图文和数据后再移除页脚 `right_text` 的“图中内容为示例”，保留真实出处。
 4. **一键提文本与生成审计骨架（把审计构造耗时压到 1 分钟内）**：
-   - 核对渲染文案用 `report_engine.py dump-text --build-dir built`（或 `audit_checklist.py dump-text`），**禁止**手写正则去 `svg_output/*.svg` 抠字；
-   - 启动审计先跑 `report_engine.py audit-scaffold --build-dir built --pptx report.pptx --output audit-results.json`（自动填齐 3 个 SHA-256、页码与 A8 必填字段骨架，所有判定保持 `TODO_REVIEW` 守住独立性），审阅者专注做真实盲读与 PNG 目检。
+   - 核对构建阶段 SVG 文案用 `report_engine.py dump-text --build-dir built`（或 `audit_checklist.py dump-text`）。实物另查 [PPTX 与 PNG](ppt-acceptance.md#发布前后怎样复核)，不能用 SVG 计数代替。
+   - 审阅者独立初读正文后再跑 `report_engine.py audit-scaffold --build-dir built --pptx report.pptx --output audit-results.json`（自动填齐 3 个 SHA-256、页码与 A8 必填字段骨架，所有判定保持 `TODO_REVIEW` 守住独立性），随后逐页看 PNG 并核验。
 5. **PNG 目检 6 条硬核查清单（绝不走过场）**：逐页打开 PNG 实查 ① 封面主标题是否最大且不断词；② 是否存在 `…` 截断或 `□□□` / `☒` 缺字乱码；③ 边标签/基准日红线/图标是否压盖正文；④ 是否存在半屏以上无意义死白或极度左空右挤；⑤ 单页字数与重点色是否克制；⑥ 事实日期/数字/年份（例如严防把往年旧邮件混入本年）是否 100% 忠于原件。

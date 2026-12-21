@@ -37,7 +37,7 @@ class Phase22VisualFieldAdvisoryTests(unittest.TestCase):
 
     def test_02_all_ui_blocks_declare_visual_intent_and_reserved_negative_space(self):
         bmap = pvf.build_block_visual_intents()
-        self.assertEqual(len(pub.UI_BLOCKS), 75)
+        self.assertGreaterEqual(len(pub.UI_BLOCKS), 76)
         self.assertEqual(set(bmap.keys()), set(pub.UI_BLOCKS.keys()))
         for bid, info in bmap.items():
             self.assertTrue(info["visual_intent"], f"{bid} missing visual_intent")

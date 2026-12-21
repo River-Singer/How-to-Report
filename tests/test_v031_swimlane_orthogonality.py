@@ -2,12 +2,16 @@
 system_strip carrier bar, PowerPoint CJK width headroom guidance, and report-audit P1 checks."""
 from __future__ import annotations
 
+from copy import deepcopy
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
 
 PROJECT = Path(__file__).resolve().parents[1]
 HTR_SCRIPTS = PROJECT / "skills" / "how-to-report" / "scripts"
@@ -36,6 +40,7 @@ class V031SwimlaneOrthogonalityTests(unittest.TestCase):
     def test_grouped_two_level_swimlane_and_system_strip_build_cleanly(self):
         if str(HTR_SCRIPTS) not in sys.path:
             sys.path.insert(0, str(HTR_SCRIPTS))
+        from pptx_facts import inspect_pptx_facts
         from presentation_ui_topologies import swimlane_flow_svg
 
         colors = {
@@ -126,21 +131,66 @@ class V031SwimlaneOrthogonalityTests(unittest.TestCase):
                 }
             ],
         }
-        author_path = self.root / "author.json"
-        author_path.write_text(json.dumps(author, ensure_ascii=False, indent=2), encoding="utf-8")
-        built_dir = self.root / "built"
-        pptx_path = self.root / "out.pptx"
-        res = _run(
-            HTR_ENGINE,
-            "build", "--for-audience",
-            "--input", str(author_path),
-            "--output", str(built_dir),
-            "--pptx", str(pptx_path),
-        )
-        self.assertEqual(res.returncode, 0, res.stderr + "\n" + res.stdout)
-        self.assertTrue(pptx_path.exists())
-        payload = json.loads(res.stdout)
-        self.assertEqual(payload["check_status"], "pass")
+
+        def build(doc, stem, *, for_audience):
+            path = self.root / f"{stem}.json"
+            path.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+            pptx = self.root / f"{stem}.pptx"
+            result = _run(
+                HTR_ENGINE, "build", *(["--for-audience"] if for_audience else []),
+                "--input", str(path), "--output", str(self.root / stem), "--pptx", str(pptx),
+            )
+            return result, pptx
+
+        # Keep the full technical specimen. It cannot be published to an audience.
+        rejected, missing = build(author, "rejected", for_audience=True)
+        self.assertNotEqual(rejected.returncode, 0)
+        error = json.loads(rejected.stderr or rejected.stdout)["error"]
+        self.assertIn("copy_over_200", error)
+        self.assertIn("271", error)
+        self.assertFalse(missing.exists())
+        self.assertFalse(Path(f"{missing}.final-binding.json").exists())
+
+        def verify_native(doc, stem, *, for_audience, expected_chars):
+            res, pptx = build(doc, stem, for_audience=for_audience)
+            self.assertEqual(res.returncode, 0, res.stderr + "\n" + res.stdout)
+            self.assertTrue(pptx.is_file())
+            payload = json.loads(res.stdout)
+            self.assertEqual(payload["check_status"], "pass")
+            self.assertEqual(payload["audience_gate"]["enforced"], for_audience)
+            for key in ("orthogonality_flagged_pages", "ellipsis_truncation_pages", "voice_flagged_pages"):
+                self.assertEqual(payload["copy_budget"][key], [], key)
+            facts = inspect_pptx_facts(pptx)
+            page, = facts["pages"]
+            self.assertEqual(page["rendered_pptx_chars"], expected_chars)
+            expected = [] if for_audience else ["copy_over_200"]
+            self.assertEqual([b["category"] for b in facts["blockers"]], expected)
+            # Count entity groups, lanes, stages, nodes, arrows and system cards in the actual slide.
+            with ZipFile(pptx) as package:
+                slide = ET.fromstring(package.read("ppt/slides/slide1.xml"))
+            names = [x.get("name", "") for x in slide.findall(".//{*}cNvPr")]
+            for tag, count in {"gc": 3, "lb": 5, "sh": 6, "nd": 9, "ah": 8, "scard": 3}.items():
+                self.assertEqual(sum(1 for n in names if re.search(rf"-{tag}\d+", n)), count, tag)
+
+        verify_native(author, "engineering", for_audience=False, expected_chars=271)
+
+        # Remove labels repeated in group and stage headers. Keep all roles, steps and edges.
+        concise: dict = deepcopy(author)
+        header, diagram, _ = concise["pages"][0]["blocks"]
+        header.pop("kicker")
+        header.update(title="跨主体协作", takeaway="审批不变，接入飞书和 AITC")
+        diagram["lanes"][4]["label"] = "研发"  # Already grouped under AITC.
+        diagram["stages"] = ["提案", "编制", "评审", "决断", "投产", "绩效"]
+        labels = [
+            "提案", "01 分解", "02-03 H0→H1", "04 评估表态", "06 内部评审",
+            "H3/H6", "07 VAVE 实施", "08 确认节约值", "接入主链",
+        ]
+        for node, label in zip(diagram["nodes"], labels, strict=True):
+            node["label"] = label
+        strip = diagram["system_strip"]
+        strip.update(title="IT 系统", subtitle="工具")
+        strip["items"][0].update(title="PKO 不变", detail="原审批·数据隔离")
+        verify_native(concise, "audience", for_audience=True, expected_chars=200)
 
     def test_flat_swimlane_remains_backward_compatible(self):
         if str(HTR_SCRIPTS) not in sys.path:

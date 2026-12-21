@@ -672,15 +672,12 @@ def chart(c, *, frame=None, content=None, config=None, field_prefix="", include_
 def _composition_chart(c, content, config, frame, field_prefix, include_conclusions):
     """Adapt template slots to the scene/native chart's shared proportion renderer."""
     from types import SimpleNamespace
-    import sys
-    from report_ppt import SKILL_ROOT
+    from report_ppt import use_shared_scripts
     from presentation_svg import chart_fragment, runtime_helpers
     from presentation_palette import classic_style
     policy = classic_style("chart")
 
-    shared = SKILL_ROOT.parent / "shared" / "scripts"
-    if shared.is_dir() and str(shared) not in sys.path:
-        sys.path.insert(0, str(shared))
+    use_shared_scripts()
 
     x, y, width, height = frame or c.body
     layout = c.variant["layout_key"] + f"-{config['chart_type']}-{len(content['categories'])}-{int(config['show_legend'])}-{int(config['show_data_labels'])}"

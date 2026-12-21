@@ -1,0 +1,96 @@
+{
+  "schema_version": "0.1",
+  "project_id": "curve-topology-example",
+  "revision": 1,
+  "brief": {
+    "audience": "工程验收",
+    "purpose": "比较同一计算布局中的原生连接器与可编辑自由曲线",
+    "design_profile": {
+      "id": "report-14pt",
+      "sha256": "886b0d9fdd20f8ee023099e348c91285f93c59a4751fc108cfdcdff01b71f020",
+      "hash_method": "sha256-file-bytes"
+    },
+    "palette_id": "classic"
+  },
+  "sources": [],
+  "facts": {},
+  "pages": [
+    {
+      "id": "native-detour", "kind": "layout", "layout_version": "0.1", "intent": "demo",
+      "notes": "合成样本。两条曲线分别连接下方节点，跨层依赖沿水平方向直达，三条边均使用原生连接器。",
+      "layout": {
+        "id": "native-root", "type": "column", "padding": [56, 40, 56, 36], "justify": "space-between",
+        "children": [
+          {"id": "native-title", "type": "leaf", "element": {"type": "text", "role": "title", "text": "中间节点让出直连通道，三条依赖均保留连接"}},
+          {"id": "native", "type": "leaf", "height": 500, "element": {
+            "type": "component", "component": "topology", "layout": "layered", "direction": "right",
+            "node_width": 192, "node_height": 84, "layer_gap": 170, "arrow": true,
+            "routing": {"mode": "native", "clearance": 8, "min_radius": 8},
+            "nodes": [
+              {"id": "a", "shape": "rect", "label": "原始数据"},
+              {"id": "b", "label": "校验记录"},
+              {"id": "c", "shape": "ellipse", "label": "复核结果"}
+            ],
+            "edges": [
+              {"id": "ab", "from": "a", "to": "b"},
+              {"id": "bc", "from": "b", "to": "c"},
+              {"id": "ac", "from": "a", "to": "c"}
+            ]
+          }},
+          {"id": "native-note", "type": "leaf", "element": {"type": "text", "role": "caption", "text": "合成示例　复核同时依赖原始数据和校验记录。箭头指向使用方。"}}
+        ]
+      }
+    },
+    {
+      "id": "native-tree", "kind": "layout", "layout_version": "0.1", "intent": "demo",
+      "notes": "合成样本。两条分支从父节点底端出发，分别接到子节点顶端。",
+      "layout": {
+        "id": "tree-root", "type": "column", "padding": [56, 40, 56, 36], "justify": "space-between",
+        "children": [
+          {"id": "tree-title", "type": "leaf", "element": {"type": "text", "role": "title", "text": "两条分支共用起点，分别连接下层节点"}},
+          {"id": "tree", "type": "leaf", "height": 500, "element": {
+            "type": "component", "component": "topology", "layout": "tree", "direction": "down",
+            "node_width": 216, "node_height": 84, "layer_gap": 200, "node_gap": 180, "arrow": true,
+            "routing": {"min_radius": 16},
+            "nodes": [
+              {"id": "parent", "label": "样本数据"},
+              {"id": "left", "shape": "rect", "label": "完整性检查"},
+              {"id": "right", "shape": "rect", "label": "一致性检查"}
+            ],
+            "edges": [
+              {"id": "first", "from": "parent", "to": "left", "from_port": "bottom", "to_port": "top"},
+              {"id": "second", "from": "parent", "to": "right", "from_port": "bottom", "to_port": "top"}
+            ]
+          }},
+          {"id": "tree-note", "type": "leaf", "element": {"type": "text", "role": "caption", "text": "合成示例　两项检查使用同一份样本数据，彼此没有先后依赖。"}}
+        ]
+      }
+    },
+    {
+      "id": "precise-detour", "kind": "layout", "layout_version": "0.1", "intent": "demo",
+      "notes": "合成样本。各边均采用可编辑自由路径，端点位置由布局计算，移动节点后需要重新构建。",
+      "layout": {
+        "id": "precise-root", "type": "column", "padding": [56, 40, 56, 36], "justify": "space-between",
+        "children": [
+          {"id": "precise-title", "type": "leaf", "element": {"type": "text", "role": "title", "text": "同高端口固定时，自由曲线可绕开中间节点"}},
+          {"id": "precise", "type": "leaf", "height": 500, "element": {
+            "type": "component", "component": "topology", "layout": "layered", "direction": "right",
+            "node_width": 192, "node_height": 84, "layer_gap": 170,
+            "routing": {"mode": "precise", "clearance": 8, "min_radius": 8},
+            "nodes": [
+              {"id": "a", "shape": "rect", "label": "原始数据"},
+              {"id": "b", "label": "校验记录"},
+              {"id": "c", "shape": "ellipse", "label": "复核结果"}
+            ],
+            "edges": [
+              {"id": "ab", "from": "a", "to": "b"},
+              {"id": "bc", "from": "b", "to": "c"},
+              {"id": "ac", "from": "a", "to": "c", "from_port": "right", "to_port": "left"}
+            ]
+          }},
+          {"id": "precise-note", "type": "leaf", "element": {"type": "text", "role": "caption", "text": "合成示例　自由路径可单独编辑，移动节点后须重新构建以更新连线。"}}
+        ]
+      }
+    }
+  ]
+}

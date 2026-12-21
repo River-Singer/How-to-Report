@@ -190,6 +190,7 @@ _BLOCK_ARCHETYPE = {
     "annotated_illustration": "editorial_full",
     "hero_backdrop": "editorial_full",
     "spot_card_grid": "card_track",
+    "card_grid": "card_track",
     # activity
     "status_track": "card_track",
     "interval_timeline": "wide_schedule",
@@ -242,13 +243,16 @@ _BLOCK_ARCHETYPE = {
 
 # Targeted per-block overrides where empirical layout constraints are sharper than archetype defaults.
 _BLOCK_OVERRIDES = {
-    "swimlane_flow": {"min_comfortable_w": 780.0, "min_tight_w": 620.0, "max_items_cap": 6},
-    "gantt_roadmap": {"min_comfortable_w": 760.0, "min_tight_w": 580.0, "max_items_cap": 8},
-    "triage_flow": {"min_comfortable_w": 720.0, "min_tight_w": 540.0, "max_items_cap": 5},
-    "sequence_diagram": {"min_comfortable_w": 740.0, "min_tight_w": 560.0, "max_items_cap": 6},
-    "raci_matrix": {"min_comfortable_w": 720.0, "min_tight_w": 540.0, "max_items_cap": 7},
-    "kpi_strip": {"min_comfortable_w": 420.0, "min_tight_w": 320.0, "min_comfortable_h": 110.0, "max_items_cap": 5},
-    "status_track": {"min_comfortable_w": 460.0, "min_tight_w": 340.0, "min_comfortable_h": 140.0, "min_items": 3, "max_items_cap": 5},
+    "swimlane_flow": {"min_comfortable_w": 780.0, "min_tight_w": 620.0, "max_items_cap": 8},
+    "gantt_roadmap": {"min_comfortable_w": 760.0, "min_tight_w": 580.0, "max_items_cap": 18},
+    "step_sequence": {"min_comfortable_w": 640.0, "min_tight_w": 460.0, "max_items_cap": 10},
+    "interval_timeline": {"min_comfortable_w": 520.0, "min_tight_w": 360.0, "max_items_cap": 8},
+    "card_grid": {"min_comfortable_w": 520.0, "min_tight_w": 380.0, "min_comfortable_h": 180.0, "min_items": 2, "recommended_items": 4, "max_items_cap": 6},
+    "triage_flow": {"min_comfortable_w": 720.0, "min_tight_w": 540.0, "max_items_cap": 6},
+    "sequence_diagram": {"min_comfortable_w": 740.0, "min_tight_w": 560.0, "max_items_cap": 7},
+    "raci_matrix": {"min_comfortable_w": 720.0, "min_tight_w": 540.0, "max_items_cap": 8},
+    "kpi_strip": {"min_comfortable_w": 420.0, "min_tight_w": 320.0, "min_comfortable_h": 110.0, "max_items_cap": 6},
+    "status_track": {"min_comfortable_w": 460.0, "min_tight_w": 340.0, "min_comfortable_h": 140.0, "min_items": 3, "max_items_cap": 10},
     "callout_banner": {"min_comfortable_w": 320.0, "min_tight_w": 240.0, "min_comfortable_h": 72.0},
     "decision_ask": {"min_comfortable_w": 340.0, "min_tight_w": 260.0, "min_comfortable_h": 150.0},
     "risk_mitigation_rows": {"min_comfortable_w": 380.0, "min_tight_w": 300.0, "min_comfortable_h": 180.0},

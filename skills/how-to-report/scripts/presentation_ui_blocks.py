@@ -1,8 +1,8 @@
 """Curated mid-level Storybook UI blocks DSL lowered to presentation_layout.py trees.
 
-75 active curated blocks (incl. 55 parameterized diagrams + 4 editorial SVG blocks + 68 FT charts + 25 page templates + 24 orthogonal skins)
-across 7 groups + `split` (horizontal) & `stack` (vertical) composites:
-- Single Source of Truth: assets/design-system/visual-asset-registry.json (168 registered assets total).
+Use ui_block_catalog() for current UI blocks and groups. The `split` (horizontal)
+and `stack` (vertical) composites arrange these blocks.
+- The full visual asset registry lives in assets/design-system/visual-asset-registry.json.
 - Every block compiles deterministically to pure geometry-free presentation_layout.py
   nodes, preserving full text measurement, automatic reflow, live fact references, and
   active Theme Pack / palette color inheritance while cutting typical single-slide JSON
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import re
+from typing import Callable, TypedDict
 
 from presentation_chart_context import FT_CHART_FLOOR_PX, note_floor
 from presentation_palette import label_ink
@@ -566,7 +567,8 @@ def _b_evidence_table(bid, spec, tokens):
         "columns": copy.deepcopy(spec["columns"]),
         "rows": copy.deepcopy(spec["rows"]),
     }
-    for opt in ("column_weights", "column_alignments", "column_constraints", "title", "title_variant", "banded", "compact", "font_size", "table_style", "highlight_column"):
+    for opt in ("column_weights", "column_alignments", "column_constraints", "title", "title_variant", "banded",
+                "compact", "font_size", "row_min_height", "table_style", "highlight_column"):
         if opt in spec:
             table_el[opt] = copy.deepcopy(spec[opt])
     if "style_variant" in spec and "table_style" not in table_el:
@@ -866,12 +868,38 @@ def _b_annotated_figure(bid, spec, tokens):
 
 def _diagram_colors_for(tokens):
     from presentation_ui_diagrams import diagram_colors
-    risk = None
+    risk = ink = muted = rule = surface = line = font = None
     if isinstance(tokens, dict):
         from presentation_palette import palette_color
         risk = palette_color(tokens, "danger")
-    return diagram_colors(dark=_resolve_hex("primary", tokens),
-                          accent=_resolve_hex("secondary", tokens), risk=risk)
+        ink = palette_color(tokens, "text")
+        muted = palette_color(tokens, "muted")
+        rule = palette_color(tokens, "neutral")
+        surface = palette_color(tokens, "accentSurface")
+        line = palette_color(tokens, "border")
+        font = (tokens.get("font") or {}).get("families", {}).get("body")
+    return diagram_colors(
+        dark=_resolve_hex("primary", tokens),
+        accent=_resolve_hex("secondary", tokens),
+        risk=risk,
+        ink=ink,
+        muted=muted,
+        rule=rule,
+        surface=surface,
+        line=line,
+        font=font,
+    )
+
+
+def _draws_own_surface(kind, gen, spec, skin):
+    """Mirror only the branches that render their own cards or table borders."""
+    if kind == "business_capability_map":
+        from presentation_ui_vsc_blocks import business_capability_map_svg
+        return gen is business_capability_map_svg and str(spec.get("layout", "columns")).strip().lower() == "columns"
+    if kind == "dimension_compare":
+        from presentation_ui_relations import DIMENSION_TABLE_STYLES, dimension_compare_svg
+        return gen is dimension_compare_svg and skin in DIMENSION_TABLE_STYLES
+    return False
 
 
 def _diagram_block(kind):
@@ -894,7 +922,16 @@ def _diagram_block(kind):
             gen_spec["_max_height"] = max(140.0, float(spec["_slot_height"]) - (36.0 if spec.get("heading") else 0.0))
         gen_spec["_prefix"] = bid.replace(".", "-").replace(":", "-")
         dcolors = _diagram_colors_for(tokens)
-        markup, width, height = gen(gen_spec, dcolors, where=f"{bid} ({kind})")
+        # Keep automatic focal enlargement internal. The original canvas
+        # constraint is no longer distinguishable after slot injection.
+        options = {}
+        if (kind == "raci_matrix" and spec.get("focus_role") == "focal"
+                and not {"canvas_width", "canvas_height", "_joint_height"}.intersection(spec)
+                and all(type(spec.get(k)) in (int, float) and spec[k] > 0
+                        for k in ("_slot_width", "_slot_height"))
+                and automatic_dimensions(set(spec) - {"_slot_width", "_slot_height"})):
+            options["fit_focal"] = True
+        markup, width, height = gen(gen_spec, dcolors, where=f"{bid} ({kind})", **options)
         from presentation_ui_styles import SKIN_FAMILY_BY_BLOCK, SKIN_PARAM_BY_FAMILY, apply_svg_surface_skin
         skin_fam = SKIN_FAMILY_BY_BLOCK.get(kind)
         # These generators draw the requested card/step style themselves, including
@@ -903,7 +940,7 @@ def _diagram_block(kind):
         if skin_fam and gen is not V037_BATCH_GENERATORS.get(kind):
             skin_param = SKIN_PARAM_BY_FAMILY.get(skin_fam, "card_style")
             skin_val = str(spec.get(skin_param) or spec.get("style_variant") or "").strip().lower()
-            if skin_val and skin_val != "default":
+            if skin_val and skin_val != "default" and not _draws_own_surface(kind, gen, spec, skin_val):
                 markup = apply_svg_surface_skin(
                     markup,
                     family=skin_fam,
@@ -921,7 +958,7 @@ def _diagram_block(kind):
         }
         slot_w = spec.get("_slot_width")
         slot_h = spec.get("_slot_height")
-        if ("width" not in spec and "height" not in spec
+        if ("width" not in spec and "height" not in spec and "_joint_height" not in spec
                 and isinstance(slot_w, (int, float)) and isinstance(slot_h, (int, float))):
             avail_h = max(140.0, float(slot_h) - (36.0 if spec.get("heading") else 0.0))
             if (float(slot_w) / ratio) > avail_h + 2.0:
@@ -947,6 +984,13 @@ def _has_fact_ref(val):
     return False
 
 
+def automatic_dimensions(block):
+    """Explicit constraints survive even when their values match a default."""
+    fixed = {"aspect_ratio", "width", "height", "min_width", "max_width", "min_height", "max_height", "basis",
+             "shrink", "grow", "margin", "_slot_height", "_slot_width"}
+    return not fixed.intersection(block)
+
+
 def automatic_chart_blocks(page):
     """IDs of auto-sized FT blocks with only stack ancestors in a resolved author page.
 
@@ -955,13 +999,11 @@ def automatic_chart_blocks(page):
     """
     if not isinstance(page, dict) or "layout" in page or not isinstance(page.get("blocks"), list):
         return set()
-    fixed = {"aspect_ratio", "width", "height", "min_width", "max_width", "min_height", "max_height", "basis",
-             "shrink", "grow", "margin", "_slot_height", "_slot_width"}
     pending, seen, automatic = list(page["blocks"]), set(), set()
     while pending:
         block = pending.pop()
         if (not isinstance(block, dict) or block.get("type") not in (None, "ui_block", "stack")
-                or block.get("block") == "split" or fixed.intersection(block)):
+                or block.get("block") == "split" or not automatic_dimensions(block)):
             continue
         bid = block.get("id")
         if not isinstance(bid, str) or bid in seen:
@@ -1161,6 +1203,135 @@ def _b_template_design(bid, spec, tokens):
     return subtree
 
 
+def _b_card_grid(bid, spec, tokens):
+    """Native 2..6 parallel concept/pillar/culture cards with optional built-in semantic icons (zero hand-drawn SVG)."""
+    raw_items = spec.get("items") if isinstance(spec.get("items"), list) else spec.get("cards")
+    if not isinstance(raw_items, list) or not 2 <= len(raw_items) <= 6:
+        raise TemplateInputError(f"{bid} (card_grid): requires 'items' (or 'cards') list with 2..6 entries")
+    n = len(raw_items)
+    cols_raw = spec.get("columns")
+    if cols_raw is not None:
+        cols = int(cols_raw)
+        if not 1 <= cols <= 4:
+            raise TemplateInputError(f"{bid} (card_grid): columns must be 1..4")
+    else:
+        cols = n if n <= 4 else (3 if n in {5, 6} else 2)
+
+    accent_hex = _resolve_hex("secondary", tokens)
+    risk_hex = _resolve_hex("danger", tokens)
+    primary_hex = _resolve_hex("primary", tokens)
+    border_hex = _resolve_hex("border", tokens)
+    surface_hex = _resolve_hex("surface", tokens)
+    soft_surface = _resolve_hex("accentSurface", tokens)
+
+    from presentation_icons import render_icon_svg_fragment
+
+    card_nodes = []
+    for idx, item in enumerate(raw_items):
+        if not isinstance(item, dict) or not str(item.get("title") or "").strip():
+            raise TemplateInputError(f"{bid} (card_grid): items[{idx}] requires non-empty 'title'")
+        tone = str(item.get("tone") or "").strip().lower()
+        is_risk = tone in {"risk", "danger", "negative"}
+        is_focus = bool(item.get("highlight")) or tone in {"focus", "accent", "recommend", "primary"}
+        bar_col = risk_hex if is_risk else (accent_hex if is_focus else primary_hex)
+        stroke_col = risk_hex if is_risk else (accent_hex if is_focus else border_hex)
+        bg_col = soft_surface if (is_focus or is_risk) else surface_hex
+
+        inner = []
+        # Top accent stripe + optional icon/badge header
+        inner.append(_rule_leaf(f"{bid}--c{idx}-bar", height=4 if (is_focus or is_risk) else 2, fill=bar_col))
+        badge_txt = str(item.get("badge") or item.get("tag") or "").strip()
+        icon_key = str(item.get("icon") or "").strip()
+        metric_txt = str(item.get("metric") or "").strip()
+
+        if icon_key:
+            try:
+                frag = render_icon_svg_fragment(icon_key, cx=16, cy=16, size=18, color=bar_col)
+                icon_svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="8" fill="{soft_surface}" stroke="{stroke_col}" stroke-width="1"/>{frag}</svg>'
+                icon_leaf = {
+                    "id": f"{bid}--c{idx}-icon",
+                    "type": "leaf",
+                    "width": 32,
+                    "height": 32,
+                    "element": {"type": "canvas_svg", "role": "diagram", "fallback": "reject", "svg": icon_svg, "alt": icon_key},
+                }
+                if badge_txt or metric_txt:
+                    meta = " · ".join(x for x in (badge_txt, metric_txt) if x)
+                    inner.append({
+                        "id": f"{bid}--c{idx}-top",
+                        "type": "row",
+                        "gap": 10,
+                        "align": "center",
+                        "children": [
+                            icon_leaf,
+                            _text_leaf(f"{bid}--c{idx}-meta", meta, role="caption", grow=1, style={"color": bar_col if (is_focus or is_risk) else "muted", "weight": 700, "font_size": 12}),
+                        ],
+                    })
+                else:
+                    inner.append(icon_leaf)
+            except Exception:
+                if badge_txt or metric_txt:
+                    meta = " · ".join(x for x in (badge_txt, metric_txt) if x)
+                    inner.append(_text_leaf(f"{bid}--c{idx}-meta", meta, role="caption", style={"color": bar_col if (is_focus or is_risk) else "muted", "weight": 700, "font_size": 12}))
+        elif badge_txt or metric_txt:
+            meta = " · ".join(x for x in (badge_txt, metric_txt) if x)
+            inner.append(_text_leaf(f"{bid}--c{idx}-meta", meta, role="caption", style={"color": bar_col if (is_focus or is_risk) else "muted", "weight": 700, "font_size": 12}))
+
+        inner.append(_text_leaf(
+            f"{bid}--c{idx}-title",
+            str(item["title"]).strip(),
+            role="heading",
+            style={"color": bar_col if (is_focus or is_risk) else "primary", "weight": 700, "font_size": 16, "line_height": 1.25},
+        ))
+
+        body_txt = str(item.get("detail") or item.get("body") or "").strip()
+        if body_txt:
+            inner.append(_text_leaf(
+                f"{bid}--c{idx}-body",
+                body_txt,
+                role="body",
+                style={"color": "text", "font_size": 14, "line_height": 1.38},
+            ))
+        pts = item.get("points")
+        if isinstance(pts, list) and pts:
+            bullet_txt = "\n".join(f"• {str(pt).strip()}" for pt in pts if str(pt).strip())
+            if bullet_txt:
+                inner.append(_text_leaf(
+                    f"{bid}--c{idx}-pts",
+                    bullet_txt,
+                    role="body",
+                    style={"color": "text", "font_size": 13.5, "line_height": 1.38},
+                ))
+        foot_txt = str(item.get("footer") or item.get("owner") or "").strip()
+        if foot_txt:
+            inner.append(_text_leaf(
+                f"{bid}--c{idx}-foot",
+                foot_txt,
+                role="caption",
+                style={"color": "muted", "font_size": 12},
+            ))
+
+        card_nodes.append(_col(
+            f"{bid}--c{idx}",
+            inner,
+            gap=8,
+            padding=[16, 14, 16, 14],
+            surface={
+                "fill": bg_col,
+                "stroke": stroke_col,
+                "stroke_width": 2.0 if (is_focus or is_risk) else 1.0,
+                "shape": "roundRect",
+                "rx": 8,
+            },
+        ))
+
+    grid_node = _grid(f"{bid}--grid", card_nodes, [1] * cols, column_gap=18, row_gap=16)
+    if spec.get("heading"):
+        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), grid_node], gap=12)
+    grid_node["id"] = bid
+    return grid_node
+
+
 def _editorial_svg_block(name):
     def _compile(bid, spec, tokens):
         from presentation_ui_svg_editorial import EDITORIAL_SVG_COMPILERS
@@ -1172,7 +1343,18 @@ def _editorial_svg_block(name):
 # Registry & Discovery Catalog
 # ============================================================================
 
-UI_BLOCKS = {
+class _UIBlock(TypedDict):
+    group: str
+    label: str
+    purpose: str
+    relations: list[str]
+    required: list[str]
+    optional: list[str]
+    example: dict
+    compiler: Callable[[str, dict, dict | None], dict]
+
+
+UI_BLOCKS: dict[str, _UIBlock] = {
     "slide_header": {
         "group": "skeleton", "label": "页眉骨架 · 导航标 + 主标题 + 判断副标题/口径",
         "purpose": "支持双层页眉（概括主标题 + takeaway 核心判断副标题）或高层观点主标题 + 口径副标题",
@@ -1524,7 +1706,7 @@ UI_BLOCKS = {
         "relations": ["as-is-to-be", "hypothesis", "comparison", "debate", "diagram"],
         "required": ["as_is", "to_be", "assumptions"], "optional": ["rebuttal", "heading", "canvas_width", "alt"],
         "compiler": _diagram_block("as_is_to_be"),
-        "example": {"id": "astb", "block": "as_is_to_be", "as_is": {"title": "As-Is · 现状", "metric": "36.2%", "metric_label": "1,520 / 4,200 家", "points": ["1,180 家重名卡核验", "逐户确认超 3 周", "覆盖率不足四成"]}, "assumptions": {"actions": ["近12月开票主体并表", "休眠壳只读归档"], "premises": ["85% 适用默认规则", "例外 ≤15% 周五报备"]}, "to_be": {"title": "To-Be · 测算", "tag": "测算", "metric": "74%–80%", "delta": "+38~44 pct", "metric_label": "3,100–3,350 家", "points": ["核验率升至约 88%", "缩至 5 工作日内", "如期下周三割接"]}, "rebuttal": {"concern": "默认并表会否错账？", "response": "抽样 85% 为改名/休眠；15% 例外白名单复核，不误割接。"}},
+        "example": {"id": "astb", "block": "as_is_to_be", "as_is": {"title": "现状覆盖率", "metric": "36.2%", "metric_label": "1,520 / 4,200 家", "points": ["重名卡核验 1,180 家", "逐户确认超 3 周"]}, "assumptions": {"bridge_label": "方案", "actions_title": "措施", "premises_title": "假设", "actions": ["近12月开票主体并表", "休眠壳只读归档"], "premises": ["85% 默认并表", "例外 ≤15% 周五报备"]}, "to_be": {"title": "目标覆盖率", "tag": "测算", "metric": "74%–80%", "delta": "+38~44 pct", "metric_label": "3,100–3,350 家", "points": ["核验率升至约 88%", "缩至 5 工作日内", "下周三割接"]}, "rebuttal": {"concern": "并表错账风险", "response": "抽样 85% 改名或休眠，15% 例外白名单复核，不误割接。"}},
     },
     "decision_ask": {
         "group": "roadmap", "label": "分级焦点决策与资源请示卡（P0 主拍板 → P1 配套授权 → 底部协调条）",
@@ -1532,7 +1714,7 @@ UI_BLOCKS = {
         "relations": ["decision-ask", "escalation", "next-steps", "diagram"],
         "required": ["decisions"], "optional": ["supports", "variant", "decision_header", "support_header", "heading", "canvas_width", "alt"],
         "compiler": _diagram_block("decision_ask"),
-        "example": {"id": "dask", "block": "decision_ask", "decisions": [{"priority": "P0", "category": "首要拍板", "topic": "华东客户默认并表口径", "options": ["A：逐户确认（顺延 2 周）", "B：默认并表+例外白名单"], "recommendation": "采纳 B，例外上限 15%", "resource": "需大区 2 日内提供例外名单", "impact": "阻塞 4/06 压测与割接，全盘顺延 2 周", "owner": "项目赞助人", "deadline": "周四 17:00"}, {"priority": "P1", "category": "预算授权", "topic": "旧 PLC 旁路先验预算", "recommendation": "先放行 25 万先验费，过关再放二期 450 万", "impact": "无验证硬改存停机风险", "owner": "预算评审会", "deadline": "周五 12:00"}], "supports": [{"blocker": "旧 PLC 缺协议文档（滞后 5 天）", "ask": "协调厂商开放 4h 只读抓取窗口", "owner": "采购设备部", "deadline": "周五前"}]},
+        "example": {"id": "dask", "block": "decision_ask", "decisions": [{"priority": "P0", "category": "口径", "topic": "华东客户并表", "options": ["A 逐户确认延 2 周", "B 默认并表"], "recommendation": "建议 B，例外≤15%", "resource": "大区 2 日内报白名单", "impact": "4/6 压测割接受阻，整体延 2 周", "owner": "项目赞助人", "deadline": "周四 17:00"}, {"priority": "P1", "category": "预算", "topic": "旧 PLC 旁路验证", "recommendation": "先批 25 万，合格再批二期 450 万", "impact": "直接改造有停机风险", "owner": "预算评审会", "deadline": "周五 12:00"}], "supports": [{"blocker": "PLC 缺协议文档延 5 天", "ask": "厂商开放 4h 只读采集", "owner": "采购设备部", "deadline": "周五前"}]},
     },
     "entity_topology": {
         "group": "architecture", "label": "多主体关系拓扑图（2–8 实体 + 嵌套子单元 + 颜色/线型正交连线）",
@@ -1572,7 +1754,7 @@ UI_BLOCKS = {
         "relations": ["triage", "routing", "classification-rules", "escalation", "if-then"],
         "required": ["tracks"], "optional": ["trigger_header", "action_header", "approver_header", "merge_approvers", "heading", "canvas_width", "alt"],
         "compiler": _diagram_block("triage_flow"),
-        "example": {"id": "trgf", "block": "triage_flow", "trigger_header": "触发情形", "action_header": "配额处置与时效边界", "approver_header": "审批收口", "tracks": [{"code": "A", "trigger": "一次性临时活动", "condition": "专项工作等短期突发需求", "action": "3K / 5K / 10K 临时加量包", "boundary": "当月有效 · 次月自动回收", "approver": "AI 治理组", "approver_note": "常规内部审批通道", "tone": "focus"}, {"code": "B", "trigger": "持续性业务增长", "condition": "连续 2 个月用量超 80%", "action": "永久上调个人月配额", "boundary": "长期生效 · 待补周期复核机制", "approver": "AI 治理组"}, {"code": "C", "trigger": "新增 AI 员工", "condition": "新设岗位级自动化代理", "action": "按 5,000 点/个核发配额", "boundary": "须附业务 ROI 说明", "approver": "AI 治理组"}, {"code": "D", "trigger": "企业额度池不足", "condition": "整体额度触顶需扩容", "action": "采购豆包企业用量套餐", "boundary": "对接客户经理发起采购", "approver": "IT + 财务 + 采购", "approver_note": "跨部门三方联合审批", "tone": "risk"}]},
+        "example": {"id": "trgf", "block": "triage_flow", "trigger_header": "触发", "action_header": "配额与时效", "approver_header": "审批", "tracks": [{"code": "A", "trigger": "单次活动", "condition": "专项等短期突发需求", "action": "3K / 5K / 10K 加量包", "boundary": "当月有效，次月自动回收", "approver": "AI 治理组", "approver_note": "常规内部审批", "tone": "focus"}, {"code": "B", "trigger": "持续业务增长", "condition": "连续 2 个月用量超 80%", "action": "永久调高个人月配额", "boundary": "待补定期复核", "approver": "AI 治理组"}, {"code": "C", "trigger": "新增 AI 员工", "condition": "新设岗位级自动化代理", "action": "5,000 点/个", "boundary": "须附业务 ROI 说明", "approver": "AI 治理组"}, {"code": "D", "trigger": "企业额度池不足", "condition": "总量触顶需扩容", "action": "采购豆包企业用量套餐", "boundary": "联系客户经理发起采购", "approver": "IT + 财务 + 采购", "approver_note": "三方联审", "tone": "risk"}]},
     },
     "business_capability_map": {
         "group": "architecture", "label": "无屋顶业务能力地图（2–5 能力域 × 嵌套子能力卡 + 可选共享支撑带）",
@@ -1684,7 +1866,7 @@ UI_BLOCKS = {
         "relations": ["focus-attention", "organic-divider", "problem-to-action", "curve-narrative"],
         "required": ["context_cards", "action_cards"], "optional": ["context_title", "action_title", "divider_label", "bridge_label", "source_mode", "converge_all", "style_variant", "card_style", "heading", "canvas_width", "alt"],
         "compiler": _diagram_block("organic_split_focus"),
-        "example": {"id": "osf", "block": "organic_split_focus", "context_title": "全局背景锚点（现状盘面）", "action_title": "核心破局动作（视线落点）", "divider_label": "有机 S 曲线区域分隔", "bridge_label": "视线牵引直指", "context_cards": [{"tag": "常规功能 · 整体受控", "headline": "5 / 6 项按期推进"}, {"tag": "唯一主要矛盾 · 瓶颈源头", "headline": "高算力超额 3.2×", "detail": "无月封顶挤占企业池 68% 额度", "tone": "risk", "focal": True}], "action_cards": [{"title": "动作 1：实施 1,000 点/人/月硬封顶 + 四类分级分流", "bullets": ["临时包（3K/5K/10K）当月有效次月自动回收", "视线牵引聚焦唯一高优动作，避免多栏分散焦点"]}, {"title": "配套保障：统一飞书审批入口 + 季末复核回收周期", "detail": "预计两周内压降无序消耗 45% 以上"}]},
+        "example": {"id": "osf", "block": "organic_split_focus", "context_title": "额度使用情况", "action_title": "限额方案", "divider_label": "超额处置", "bridge_label": "优先处理", "context_cards": [{"tag": "常规功能整体受控", "headline": "5 / 6 项按期推进"}, {"tag": "主要瓶颈", "headline": "高算力超额 3.2×", "detail": "无月封顶挤占企业池 68% 额度", "tone": "risk", "focal": True}], "action_cards": [{"title": "每人每月封顶 1,000 点", "bullets": ["临时包（3K/5K/10K）当月有效，次月自动收回", "超额申请按四类分级处理"]}, {"title": "飞书统一审批，季末复核回收周期", "detail": "预计两周内无序消耗下降 45% 以上"}]},
     },
     "milestone_wave": {
         "group": "activity", "label": "波浪形里程碑 / S-Curve 演进图（光滑贝塞尔波浪或 S 曲线 + 上下错位里程碑卡）",
@@ -1724,7 +1906,7 @@ UI_BLOCKS = {
         "relations": ["rag-dashboard", "executive-status", "health-tracking"],
         "required": ["kpis", "tracks"], "optional": ["escalation", "style_variant", "card_style", "heading", "canvas_width", "alt"],
         "compiler": _diagram_block("executive_dashboard"),
-        "example": {"id": "edash", "block": "executive_dashboard", "kpis": [{"label": "整体按期率", "value": "83%", "delta": "+6pp", "highlight": True}, {"label": "企业池余量", "value": "32%", "delta": "预警", "tone": "risk"}, {"label": "待决升级项", "value": "1 项", "delta": "本周拍板"}], "tracks": [{"domain": "限额规则定稿", "status": "green", "metric": "100%", "summary": "四类分级口径已对齐", "owner": "治理组"}, {"domain": "飞书审批表单", "status": "amber", "metric": "75%", "summary": "待确认是否替代 ITSM", "owner": "IT/运维"}, {"domain": "普通员工高算力管控", "status": "red", "metric": "超额 3.2×", "summary": "无月封顶导致单月挤占 68% 池额度", "owner": "PMO"}], "escalation": {"title": "需拍板事项：统一飞书审批入口并立即启用 1,000 点硬封顶", "owner": "AI 治理委员会", "deadline": "周五 17:00"}},
+        "example": {"id": "edash", "block": "executive_dashboard", "kpis": [{"label": "整体按期率", "value": "83%", "delta": "+6pp", "highlight": True}, {"label": "企业池余量", "value": "32%", "delta": "预警", "tone": "risk"}, {"label": "待决事项", "value": "1 项", "delta": "本周决策"}], "tracks": [{"domain": "限额规则", "status": "green", "metric": "100%", "summary": "四类分级口径已统一", "owner": "治理组"}, {"domain": "飞书审批表单", "status": "amber", "metric": "75%", "summary": "是否替代 ITSM 待定", "owner": "IT/运维"}, {"domain": "普通员工高算力", "status": "red", "metric": "超额 3.2×", "summary": "无月上限导致单月占池 68%", "owner": "PMO"}], "escalation": {"title": "拟统一飞书审批并立即封顶 1,000 点", "owner": "AI 治理委员会", "deadline": "周五 17:00"}},
     },
     "governance_escalation": {
         "group": "diagram", "label": "分级授权与升级路径图（L1–L4 阶梯授权 + 额度阈值 + SLA 时限）",
@@ -1774,6 +1956,14 @@ UI_BLOCKS = {
         "compiler": _editorial_svg_block("spot_card_grid"),
         "example": {"id": "scg", "block": "spot_card_grid", "cards": [{"badge": "01", "title": "机制可视化", "detail": "把抽象系统机制转化为具象空间隐喻", "tone": "focus", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 140'><circle cx='120' cy='70' r='44' fill='#0077C8' opacity='0.2'/><circle cx='120' cy='70' r='22' fill='#0077C8'/></svg>"}, {"badge": "02", "title": "版式强秩序", "detail": "统一图槽高度与原生文字换行，零错位", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 140'><rect x='60' y='30' width='120' height='80' rx='14' fill='#333F48' opacity='0.15'/><rect x='84' y='48' width='72' height='44' rx='8' fill='#333F48'/></svg>"}, {"badge": "03", "title": "高保真交付", "detail": "PowerPoint 任意缩放无锯齿且文本全可改", "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 140'><polygon points='120,24 176,112 64,112' fill='#0077C8' opacity='0.25'/><circle cx='120' cy='82' r='16' fill='#0077C8'/></svg>"}]},
     },
+    "card_grid": {
+        "group": "architecture", "label": "并列图标卡片网格（2–6 张原生卡片 · 内置语义图标 · 14pt 正文）",
+        "purpose": "以 2–6 张纯色扁平原生卡片并列呈现文化理念、核心维度、行动要点或主题解读，内置矢量图标且无需手画 SVG",
+        "relations": ["parallel-pillars", "card-grid", "concept-dimensions", "overview"],
+        "required": ["items"], "optional": ["heading", "columns", "cards"],
+        "compiler": _b_card_grid,
+        "example": {"id": "cg", "block": "card_grid", "items": [{"badge": "01", "icon": "flag", "title": "先锋攻坚", "detail": "聚焦核心痛点立项揭榜，明确责任人与节点交付", "highlight": True}, {"badge": "02", "icon": "users", "title": "跨部协同", "detail": "打通研发、制造与职能部门横向联动边界"}, {"badge": "03", "icon": "shield", "title": "合规底线", "detail": "坚守数据安全、质量红线与审计留痕口径"}, {"badge": "04", "icon": "target", "title": "务实见效", "detail": "以可核查业务指标检验成果，不搞空泛口号"}]},
+    },
 }
 
 DIAGRAM_BLOCKS = frozenset({
@@ -1800,6 +1990,7 @@ ELASTIC_VARIANTS = {
     "annotated_illustration": "1 幅干净无拥挤字的 AI 概念原画/系统剖面图 + 1..6 条引擎按 anchor[ax,ay] 自动纵排的原生 PowerPoint 批注卡（layout_mode=auto|both|left|right）+ 零交叉原生矢量引线与目标靶点",
     "hero_backdrop": "满幅 cover 圆角氛围/概念 SVG 底图 + 引擎自动保底 WCAG AA ≥4.5:1 的半透明遮罩面板（scrim_side=left|right|bottom|full、scrim_tone=light|dark）+ 原生大标题/指标/结论",
     "spot_card_grid": "2..4 列等高概念卡网格，每卡等高内置 1 枚风格统一的 AI 手画微插画（art_position=top|left、art_height 自适应）配原生标题/指标/说明",
+    "card_grid": "2..6 张并列原生纯色卡片网格（2–4 列自适应，支持内置语义 icon、badge、14pt 原生正文与 highlight/tone 双兼容焦点高亮），替代普通并列盘点中的手画简笔画",
     "template_design": "25 套精选非重叠结构页模板（19 套基础原型 cover/toc/chapter/kpi/parallel/comparison/image/ending/matrix + 6 套 v0.37 高管非对称正文模板 split/chart-left-insight-right、split/asymmetric-1-plus-3、table/annotated-focus、summary/exec-one-pager、case/before-after-metric、timeline/roadmap-banded）",
     "swimlane_flow": "2..8 阶段 × 2..7 泳道（最多 42 节点，支持 6×5）；支持 lanes[].group 两级嵌套主体竖向合并列（主体 | 部门/角色）、底部独立 system_strip 系统载体栏、orientation='horizontal'|'vertical'|'auto' 及图标",
     "step_sequence": "2..10 步：2–5 步单行展开，6–10 步自动（或 variant='serpentine'）切 S 形双行带折返箭头；支持每步 icon",
@@ -1810,7 +2001,7 @@ ELASTIC_VARIANTS = {
     "fishbone_cause": "3..8 根上下主骨（人机料法环等）+ 细分子因汇流向右鱼头问题",
     "gantt_roadmap": "2..18 任务（自动压行高保 ≥9pt）+ 分组 + progress + baseline_end 延期红段 + status_date 今日线 + milestones + dependencies",
     "workstream_roadmap": "2..8 条工作流 × 2..8 周期列 + current_period 当前期高亮带 + 阶段 gates",
-    "interval_timeline": "2..8 节点按真实日期/offset 拉距；窄栏（≤560px）自动切竖向紧凑时间轴（支持 orientation='auto'|'horizontal'|'vertical'）",
+    "interval_timeline": "2..8 节点时间轴：默认 proportional 按真实日期/offset 拉距；支持 spacing='equal' 等距历史沿革/里程碑模式（无需强制 date 即可均匀排布）；窄栏（≤560px）自动切竖向紧凑时间轴",
     "status_track": "3..10 事项自动分组计数；窄栏（≤560px）自动切竖向全局盘面锚点，适配 split 左辅",
     "composition_bar": "2..6 构成项严格加总校验；窄栏（≤560px）自动切竖向全局占比锚点，适配 split 左辅",
     "house_pillars": "2..6 支柱 + 可选 beam 横梁 + side_rail 跨层治理栏 + 支柱 icon",
@@ -1833,7 +2024,7 @@ ELASTIC_VARIANTS = {
     "entity_topology": "2..8 个组织/系统主体（支持宿主内嵌 1..4 个子单元 children）+ 0..16 条颜色/虚实线语义正交连线（自动直连/90°圆角折线 + 居中状态胶囊 + 底部图例），严禁照搬白板红蓝大圈",
     "dimension_compare": "2..5 个对比对象 × 2..7 个维度；顶部对象投影卡片支持 icon/tag/focus 整列高亮，单元格支持 5 点评分（score 1..5）与语义状态胶囊",
     "relationship_matrix": "2..6 行 × 2..6 列两两关联/依赖/RACI 矩阵；支持对称方阵对角线自反（tone='self'）、实/虚线语义状态胶囊与底部图例",
-    "form_template": "单栏或双栏企业审批单/申请表（1..10 分区），原生支持输入框 fields、复选框 checkboxes、选项条+红标勘误 option_bar、文本域 textarea、内嵌复选签核表 table 与底部校对条 footer_note；页级自动适用 verbatim_exempt 保真豁免字数红线",
+    "form_template": "单栏或双栏企业审批单/申请表（1..10 分区），原生支持输入框 fields、复选框 checkboxes、选项条+红标勘误 option_bar、文本域 textarea、内嵌复选签核表 table 与底部校对条 footer_note。正文仅含原样表单时自动适用 verbatim_exempt 字数豁免，可保留页眉和来源页脚",
     "triage_flow": "2..6 条互斥条件分流规则轨（触发情形 → 处置方案与时效边界 → 审批/结果收口），相邻同审批方自动竖向合并收口，内置 _max_height 自适应可与顶部 kpi_strip 组合",
     "business_capability_map": "2..5 个无屋顶业务能力域（支持 columns 竖列或 rows 横排）× 每域 1..6 张子能力卡（带状态胶囊与焦点高亮）+ 可选底部横贯 shared_enablers 共享支撑带",
     "state_transition": "3..8 个有限状态节点（initial 初始态 / normal 常规态 / risk 异常态 / terminal 双框终态，6..8 态自动 S 形双行）+ 2..16 条带触发/守卫标签的正向、回退与自环边",
@@ -2388,20 +2579,68 @@ BLOCK_SEMANTICS = {
         "pair_with": ["ui.slide_header", "ui.callout_banner"],
         "focus_cue": "微插画内禁塞 <text> 标签（全部文字放原生 badge/metric/title/detail），禁手画粗糙深灰块配简单旗帜/山峰/重复文档框；仅唯一主攻卡标 focus 高亮",
     },
+    "card_grid": {
+        "logic_relation": "2–6 项并列概念、文化维度、主题原则或核心要点（原生纯色卡片 + 内置语义图标，14pt 正文，零手画 SVG）",
+        "when_to_use": ["解读四大文化、三大主题、核心理念、工作抓手或 2–6 个平级维度要点", "替代不需要手画定制插画的普通并列卡片页（绝不用 status_track 或 spot_card_grid 凑数）"],
+        "when_not_to_use": ["存在严格先后步骤用 ui.step_sequence；进度/风险追踪用 ui.status_track；多维度精细量化横评用 ui.dimension_compare"],
+        "pair_with": ["ui.slide_header", "ui.callout_banner", "ui.source_footer"],
+        "focus_cue": "仅高亮 1 张核心聚焦卡（highlight=true 或 tone='focus'），其余保持白底中性边框与 14pt 清晰正文",
+    },
+}
+
+
+_BLOCK_HIGHLIGHT_KEYS: dict[str, str] = {
+    "status_track": "items[].status ('done'|'active'|'risk')",
+    "interval_timeline": "events[].emphasis (bool)",
+    "fork_paths": "paths[].tone ('recommend'|'risk'|'neutral')",
+    "composition_bar": "parts[].tone ('focus'|'risk'|'neutral')",
+    "step_sequence": "steps[].tone ('focus'|'risk'|'neutral')",
+    "chevron_flow": "stages[].tone ('focus'|'risk'|'neutral')",
+    "process_flow": "nodes[].tone ('focus'|'risk'|'neutral')",
+    "swimlane_flow": "nodes[].tone ('focus'|'risk'|'neutral')",
+    "option_cards": "options[].recommended (bool) / tone",
+    "triage_flow": "tracks[].tone ('focus'|'risk'|'neutral')",
+    "dimension_compare": "objects[].tone ('focus'|'risk'|'neutral')",
+    "house_pillars": "pillars[].highlight (bool)",
+    "kpi_strip": "items[].highlight (bool)",
+    "card_grid": "items[].highlight (bool) or items[].tone ('focus'|'risk')",
+    "spot_card_grid": "cards[].tone ('focus'|'risk')",
+}
+
+_BLOCK_HARDCODED_COPY: dict[str, str] = {
+    "status_track": "自动硬编码分组标题「已完成 / 推进中 / 风险 N 项」（可用 group_labels 改写）；非进度/状态/风险追踪页严禁使用！",
+    "gantt_roadmap": "默认内置中文列头/今日线标签，外语汇报请显式传入自定义标签。",
+    "as_is_to_be": "默认内置「现状 As-Is / 干预前提 / 目标态 To-Be」三区锚标。",
+    "pros_cons_balance": "默认内置正反收益/风险双栏锚标。",
 }
 
 
 def ui_block_catalog(identifier=None):
-    """Return discoverable metadata and live examples for the curated mid-level UI blocks."""
+    """Return discoverable single-source-of-truth metadata and live examples for curated UI blocks."""
+    try:
+        from presentation_semantic_compiler import load_asset_registry
+        reg_by_id = (load_asset_registry() or {}).get("by_id") or {}
+    except Exception:
+        reg_by_id = {}
+    try:
+        from presentation_capacity import _ARCHETYPE_DEFAULTS, _BLOCK_ARCHETYPE, _BLOCK_OVERRIDES
+    except Exception:
+        _ARCHETYPE_DEFAULTS, _BLOCK_ARCHETYPE, _BLOCK_OVERRIDES = {}, {}, {}
+
     records = []
     for key, spec in UI_BLOCKS.items():
         sheet = CONTACT_SHEETS[spec["group"]]
         sem = BLOCK_SEMANTICS[key]
+        reg_entry = reg_by_id.get(f"ui.{key}") or {}
+        arch_name = _BLOCK_ARCHETYPE.get(key)
+        arch_cfg = dict(_ARCHETYPE_DEFAULTS.get(arch_name, {}))
+        arch_cfg.update(_BLOCK_OVERRIDES.get(key, {}))
         record = {
             "id": f"ui.{key}",
             "block_id": key,
             "kind": "ui-block",
             "version": VERSION,
+            "tier": reg_entry.get("tier", 2),
             "status": "high_level",
             "executable": True,
             "group": spec["group"],
@@ -2413,6 +2652,9 @@ def ui_block_catalog(identifier=None):
             "when_not_to_use": list(sem["when_not_to_use"]),
             "pair_with": list(sem["pair_with"]),
             "focus_cue": sem["focus_cue"],
+            "highlight_key": _BLOCK_HIGHLIGHT_KEYS.get(key, "tone ('focus'|'risk') or highlight (bool)"),
+            "hardcoded_copy": _BLOCK_HARDCODED_COPY.get(key),
+            "max_items": arch_cfg.get("max_items_cap"),
             "relations": list(spec["relations"]),
             "asset_layer": "component",
             "presentation_role": "curated-ui-block",
@@ -2527,12 +2769,82 @@ def _estimate_block_height(node, slot_width=None):
     return None
 
 
-def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None):
+def _joint_scope(page, index, tokens, asset_root):
+    """Only the original top-level slot can replay a joint stack."""
+    block = page["blocks"][index]
+    if not isinstance(block, dict) or "joint_reflow" not in block:
+        return None
+    from presentation_stack_reflow import replay_scope
+    from report_ppt import fingerprint
+
+    return replay_scope(page, index, fingerprint(tokens) if tokens is not None else None, asset_root)
+
+
+def _stack_slots(node, slot_width, slot_height, scope):
+    """Use one budget calculation for normal lowering and error collection."""
+    items = node["items"]
+    gap = node.get("gap", 12)
+    frole = node.get("focus_role")
+    child_w = max(240.0, float(slot_width)) if isinstance(slot_width, (int, float)) else None
+    child_heights = [None] * len(items)
+    if isinstance(slot_height, (int, float)):
+        v_pad = (24.0 if frole == "context" else 20.0) if frole else 0.0
+        tag_h = 28.0 if (frole and node.get("focus_tag")) else 0.0
+        usable_h = max(160.0, float(slot_height) - v_pad - tag_h - float(gap) * (len(items) - 1))
+        fixed_est = [_estimate_block_height(it, _content_width(it, child_w)) for it in items]
+        fixed_sum = sum(h for h in fixed_est if h is not None)
+        flex_indices = [i for i, h in enumerate(fixed_est) if h is None]
+        if flex_indices:
+            per_flex = max(140.0, (usable_h - fixed_sum) / len(flex_indices))
+            for i in flex_indices:
+                child_heights[i] = per_flex
+    slots = [dict(slot_width=child_w, slot_height=h) for h in child_heights]
+    if "joint_reflow" in node:
+        from presentation_stack_reflow import replay_height
+        idx, target = replay_height(node, child_w, child_heights, scope)
+        slots[idx].update(slot_height=target, _joint_height=target)
+    return slots
+
+
+def _mark_joint_chart(chart_node, target):
+    """Signal a verified joint pass without setting a height on the automatic chart."""
+    leaf = chart_node
+    while leaf.get("type") == "column" and len(leaf.get("children", [])) == 1:
+        leaf = leaf["children"][0]
+    element = leaf.get("element", {})
+    if element.get("type") != "chart":
+        raise TemplateInputError("joint_reflow requires a single automatic chart leaf")
+    metadata = element.get("metadata", leaf.get("metadata")) or {}
+    element["metadata"] = {**metadata, "joint_height_px": target}
+
+
+def _mark_diagram_art(node):
+    """Identify only generated artwork, even inside heading and focus wrappers."""
+    element = node.get("element", {})
+    if element.get("type") == "canvas_svg":
+        # An explicit element metadata object shadows the leaf's in layout.
+        leaf_meta, art_meta = node.get("metadata"), element.get("metadata")
+        if any(meta is not None and not isinstance(meta, dict) for meta in (leaf_meta, art_meta)):
+            raise TemplateInputError(f"{node['id']}: diagram metadata must be an object")
+        element["metadata"] = {**(leaf_meta or {}), **(art_meta or {}), "_htr_generated_diagram": True}
+    for child in node.get("children", []):
+        _mark_diagram_art(child)
+
+
+def _reserved_height(node):
+    meta = node.get("metadata")
+    return "joint_height_px" in node or (isinstance(meta, dict) and "joint_height_px" in meta)
+
+
+def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None, _joint_height=None, _scope=None):
     """Lower a single ui_block, split (horizontal), or stack (vertical) into a geometry-free layout node."""
     if not isinstance(spec, dict):
         raise TemplateInputError("ui_block specification must be a JSON object")
     bid = _safe_id(spec.get("id"), "ui_block.id")
     block_name = spec.get("block")
+    if (_reserved_height(spec) or "_joint_height" in spec or "_joint_scope" in spec
+            or ("joint_reflow" in spec and (block_name != "stack" or "type" in spec))):
+        raise TemplateInputError(f"{bid}: internal stack sizing belongs to computed lowering")
     slot_width = _content_width(spec, slot_width)
     if block_name == "split" or spec.get("type") == "split":
         items = spec.get("items")
@@ -2570,25 +2882,13 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None):
         if not isinstance(items, list) or not 2 <= len(items) <= 4:
             raise TemplateInputError(f"{bid}: stack requires 2..4 items")
         gap = spec.get("gap", 12)
-        frole = spec.get("focus_role")
-        child_w = max(240.0, float(slot_width)) if isinstance(slot_width, (int, float)) else None
-        child_heights = [None] * len(items)
-        if isinstance(slot_height, (int, float)):
-            v_pad = (24.0 if frole == "context" else 20.0) if frole else 0.0
-            tag_h = 28.0 if (frole and spec.get("focus_tag")) else 0.0
-            usable_h = max(160.0, float(slot_height) - v_pad - tag_h - float(gap) * (len(items) - 1))
-            fixed_est = [_estimate_block_height(it, _content_width(it, child_w)) for it in items]
-            fixed_sum = sum(h for h in fixed_est if h is not None)
-            flex_indices = [i for i, h in enumerate(fixed_est) if h is None]
-            if flex_indices:
-                per_flex = max(140.0, (usable_h - fixed_sum) / len(flex_indices))
-                for i in flex_indices:
-                    child_heights[i] = per_flex
-        lowered_items = [
-            lower_ui_node(ch, tokens=tokens, slot_width=child_w, slot_height=ch_h)
-            for ch, ch_h in zip(items, child_heights)
-        ]
+        slots = _stack_slots(spec, slot_width, slot_height, _scope)
+        lowered_items = [lower_ui_node(ch, tokens=tokens, **slot) for ch, slot in zip(items, slots)]
         node = _col(bid, lowered_items, gap=gap)
+        if "joint_reflow" in spec:
+            (idx, target), = [(i, s["_joint_height"]) for i, s in enumerate(slots) if "_joint_height" in s]
+            _mark_joint_chart(lowered_items[1-idx], target)
+            node["metadata"] = {"joint_height_px": target}
         node = _apply_focus_role(bid, spec, node, tokens)
         return _copy_refs(spec, node)
 
@@ -2602,6 +2902,10 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None):
         if req not in spec:
             raise TemplateInputError(f"{bid} ({clean}): missing required field {req!r}")
     compile_spec = dict(spec)
+    if _joint_height is not None:
+        if type(_joint_height) is not int or _joint_height <= 0:
+            raise TemplateInputError(f"{bid}: invalid joint height")
+        compile_spec["_joint_height"] = _joint_height
     if slot_width is not None and "_slot_width" not in compile_spec:
         compile_spec["_slot_width"] = slot_width
     if slot_height is not None and "_slot_height" not in compile_spec:
@@ -2617,15 +2921,23 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None):
             meta.setdefault("template_design_id", str(spec["design"]))
         node["metadata"] = meta
     node = _apply_focus_role(bid, spec, node, tokens)
-    return _copy_refs(spec, node)
+    _copy_refs(spec, node)
+    if clean in DIAGRAM_BLOCKS:
+        _mark_diagram_art(node)
+    return node
 
 
-def lower_ui_node(node, tokens=None, *, slot_width=None, slot_height=None):
+def lower_ui_node(node, tokens=None, *, slot_width=None, slot_height=None, _joint_height=None, _scope=None):
     """Recursively expand any ui_block, split, or stack nodes inside a layout tree."""
     if not isinstance(node, dict):
         return node
     if node.get("type") in {"ui_block", "split", "stack"} or ("block" in node and node.get("type") not in {"column", "row", "grid", "overlay", "leaf"}):
-        return lower_ui_block(node, tokens=tokens, slot_width=slot_width, slot_height=slot_height)
+        extra = {"_joint_height": _joint_height} if _joint_height is not None else {}
+        if _scope is not None:
+            extra["_scope"] = _scope
+        return lower_ui_block(node, tokens=tokens, slot_width=slot_width, slot_height=slot_height, **extra)
+    if _reserved_height(node) or (isinstance(node.get("element"), dict) and _reserved_height(node["element"])):
+        raise TemplateInputError("internal stack sizing belongs to computed lowering")
     if "children" in node and isinstance(node["children"], list):
         copied = copy.deepcopy(node)
         copied["children"] = [lower_ui_node(child, tokens=tokens, slot_width=slot_width, slot_height=slot_height) for child in copied["children"]]
@@ -2638,18 +2950,23 @@ def page_has_ui_blocks(page):
         return False
     if "blocks" in page:
         return True
-    layout = page.get("layout")
-    if not isinstance(layout, dict):
-        return False
-    stack = [layout]
+    # Raw layout and scene leaves bypass lower_ui_block. Neither may supply
+    # the private chart signal, even in a document with no UI blocks.
+    stack = [page]
+    found = False
     while stack:
         cur = stack.pop()
         if not isinstance(cur, dict):
             continue
+        if _reserved_height(cur):
+            raise TemplateInputError("internal stack sizing belongs to computed lowering")
         if cur.get("type") in {"ui_block", "split", "stack"} or ("block" in cur and cur.get("type") not in {"column", "row", "grid", "overlay", "leaf"}):
-            return True
-        stack.extend(cur.get("children", []))
-    return False
+            found = True
+        for key in ("children", "elements", "components"):
+            if isinstance(cur.get(key), list):
+                stack.extend(cur[key])
+        stack.extend(cur[k] for k in ("layout", "element", "interior") if isinstance(cur.get(k), dict))
+    return found
 
 
 def _effective_page_tokens(page, tokens):
@@ -2749,8 +3066,9 @@ def expand_ui_blocks_in_page(page, tokens=None, *, asset_root=None):
         )
         children = [
             lower_ui_node(b, tokens=page_tokens, slot_width=page_inner_w,
-                          slot_height=(per_flex_h if h is None else None))
-            for b, h in zip(blocks, est_heights)
+                          slot_height=(per_flex_h if h is None else None),
+                          _scope=_joint_scope(page, index, tokens, asset_root))
+            for index, (b, h) in enumerate(zip(blocks, est_heights))
         ]
         result["kind"] = "layout"
         result["layout_version"] = "0.1"
@@ -2773,7 +3091,8 @@ def expand_ui_blocks_in_page(page, tokens=None, *, asset_root=None):
     return result, used_blocks
 
 
-def _collect_block_errors(node, tokens, *, slot_width=None, slot_height=None, path="blocks", errors=None):
+def _collect_block_errors(node, tokens, *, slot_width=None, slot_height=None, path="blocks", errors=None,
+                          _joint_height=None, _scope=None):
     """Attempt lowering every block independently so all UI-block errors on a page surface in one pass."""
     if errors is None:
         errors = []
@@ -2831,7 +3150,7 @@ def _collect_block_errors(node, tokens, *, slot_width=None, slot_height=None, pa
                 "stage": "ui_block_expansion", "block_id": bid, "block": "split", "path": path,
                 "slot_width": slot_width, "slot_height": slot_height,
                 "error": str(exc),
-                "diagnostic": copy.deepcopy(getattr(exc, "diagnostic", {"code": "ui_block_expansion_failed", "node_id": bid, "path": path, "reason": str(exc)})),
+                "diagnostic": copy.deepcopy(getattr(exc, "diagnostic", None) or {"code": "ui_block_expansion_failed", "node_id": bid, "path": path, "reason": str(exc)}),
             })
             return None, errors
 
@@ -2846,43 +3165,26 @@ def _collect_block_errors(node, tokens, *, slot_width=None, slot_height=None, pa
                 "diagnostic": {"code": "ui_block_invalid", "node_id": bid, "path": path, "reason": f"{bid}: stack requires 2..4 items"},
             })
             return None, errors
-        gap = node.get("gap", 12)
-        frole = node.get("focus_role")
-        eff_w = _content_width(node, slot_width)
-        child_w = max(240.0, float(eff_w)) if isinstance(eff_w, (int, float)) else None
-        child_heights = [None] * len(items)
-        if isinstance(slot_height, (int, float)):
-            v_pad = (24.0 if frole == "context" else 20.0) if frole else 0.0
-            tag_h = 28.0 if (frole and node.get("focus_tag")) else 0.0
-            usable_h = max(160.0, float(slot_height) - v_pad - tag_h - float(gap) * (len(items) - 1))
-            fixed_est = [_estimate_block_height(it, _content_width(it, child_w)) for it in items]
-            fixed_sum = sum(h for h in fixed_est if h is not None)
-            flex_indices = [i for i, h in enumerate(fixed_est) if h is None]
-            if flex_indices:
-                per_flex = max(140.0, (usable_h - fixed_sum) / len(flex_indices))
-                for i in flex_indices:
-                    child_heights[i] = per_flex
-        child_ok = True
-        for idx, (ch, ch_h) in enumerate(zip(items, child_heights)):
-            before_n = len(errors)
-            _collect_block_errors(ch, tokens, slot_width=child_w, slot_height=ch_h, path=f"{path}.items[{idx}]", errors=errors)
-            if len(errors) > before_n:
-                child_ok = False
-        if not child_ok:
-            return None, errors
         try:
-            return lower_ui_block(node, tokens=tokens, slot_width=slot_width, slot_height=slot_height), errors
+            slots = _stack_slots(node, _content_width(node, slot_width), slot_height, _scope)
+            before_n = len(errors)
+            for idx, (ch, slot) in enumerate(zip(items, slots)):
+                _collect_block_errors(ch, tokens, path=f"{path}.items[{idx}]", errors=errors, **slot)
+            if len(errors) > before_n:
+                return None, errors
+            return lower_ui_block(node, tokens=tokens, slot_width=slot_width, slot_height=slot_height, _scope=_scope), errors
         except (TemplateInputError, ValueError, KeyError, TypeError, OSError) as exc:
             errors.append({
                 "stage": "ui_block_expansion", "block_id": bid, "block": "stack", "path": path,
                 "slot_width": slot_width, "slot_height": slot_height,
                 "error": str(exc),
-                "diagnostic": copy.deepcopy(getattr(exc, "diagnostic", {"code": "ui_block_expansion_failed", "node_id": bid, "path": path, "reason": str(exc)})),
+                "diagnostic": copy.deepcopy(getattr(exc, "diagnostic", None) or {"code": "ui_block_expansion_failed", "node_id": bid, "path": path, "reason": str(exc)}),
             })
             return None, errors
 
     try:
-        return lower_ui_node(node, tokens=tokens, slot_width=slot_width, slot_height=slot_height), errors
+        return lower_ui_node(node, tokens=tokens, slot_width=slot_width, slot_height=slot_height,
+                             _joint_height=_joint_height), errors
     except (TemplateInputError, ValueError, KeyError, TypeError, OSError) as exc:
         bid = str(node.get("id") or path)
         bkind = str(block_name or node_type or "unknown").removeprefix("ui.")
@@ -2894,13 +3196,13 @@ def _collect_block_errors(node, tokens, *, slot_width=None, slot_height=None, pa
             "slot_width": round(float(slot_width), 1) if isinstance(slot_width, (int, float)) else None,
             "slot_height": round(float(slot_height), 1) if isinstance(slot_height, (int, float)) else None,
             "error": str(exc),
-            "diagnostic": copy.deepcopy(getattr(exc, "diagnostic", {
+            "diagnostic": copy.deepcopy(getattr(exc, "diagnostic", None) or {
                 "code": "ui_block_expansion_failed",
                 "node_id": bid,
                 "block": bkind,
                 "path": path,
                 "reason": str(exc),
-            })),
+            }),
         })
         return None, errors
 
@@ -2918,7 +3220,7 @@ def expand_ui_blocks_in_page_collect(page, tokens=None, *, asset_root=None):
             return None, [], [{
                 "stage": "ui_block_expansion", "block_id": pid, "block": "layout", "path": "layout",
                 "slot_width": None, "slot_height": None, "error": str(exc),
-                "diagnostic": copy.deepcopy(getattr(exc, "diagnostic", {"code": "ui_block_expansion_failed", "node_id": pid, "reason": str(exc)})),
+                "diagnostic": copy.deepcopy(getattr(exc, "diagnostic", None) or {"code": "ui_block_expansion_failed", "node_id": pid, "reason": str(exc)}),
             }]
 
     result = copy.deepcopy(page)
@@ -2978,6 +3280,7 @@ def expand_ui_blocks_in_page_collect(page, tokens=None, *, asset_root=None):
             slot_height=(per_flex_h if h is None else None),
             path=f"blocks[{idx}]",
             errors=errors,
+            _scope=_joint_scope(page, idx, tokens, asset_root),
         )
     if errors:
         return None, [], errors

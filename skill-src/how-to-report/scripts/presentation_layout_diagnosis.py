@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import hashlib
 from copy import deepcopy
+from fractions import Fraction
 from functools import partial
+import math
 from xml.etree import ElementTree as ET
 
 import presentation_auto_layout as solver
@@ -265,13 +267,131 @@ def _controls(document, resolved, plans, p, i, plan, base, options, note):
             note["outcome"] = "all_fit"
         else:
             note["outcome"] = "partial_fit"
-        if note["outcome"] == "both_fit" and n_items == 2 and not document["pages"][p].get("verbatim_artifact"):
+        if note["outcome"] == "both_fit" and n_items == 2 and not plan["copy_floor"]["verbatim_reason"]:
             return snapshots
+
+
+def _stack_bottom(group, slots, root, layout):
+    """Count only residual space below the final body block of the measured column."""
+    nodes = {n["id"]: n for n in layout["nodes"]}
+    if len(nodes) != len(layout["nodes"]):
+        raise ValueError("ambiguous layout")
+    page, stack = nodes[root["id"]], nodes[group["id"]]
+    if (page["parent_id"] is not None or page["type"] != "column" or stack["type"] != "column"
+            or root["type"] != "column" or stack["outer_frame"] != stack["frame"]
+            or any(nodes[k]["parent_id"] != group["id"] or nodes[k]["frame"] != box
+                   for k, box in slots.items())):
+        raise ValueError("unverified stack")
+    _, top, _, height = page["frame"]
+    padding = page["effective_padding"][3]
+    limit = top + height - padding
+    # The occupied height, assigned slot positions and safe bounds are
+    # independently rounded. Do not count quantization noise as free space.
+    epsilon = 3 * 10.0 ** -layout["precision_decimals"]
+    edge = dict(basis="safe_bottom", bottom_padding_px=padding)
+    body = root
+    if root.get("justify", "start") == "space-between":
+        body, footer = root["children"]
+        main, foot = nodes[body["id"]], nodes[footer["id"]]
+        gap = root["gap"]
+        _, y, _, h = foot["outer_frame"]
+        if (main["parent_id"] != page["id"] or foot["parent_id"] != page["id"]
+                or foot["metadata"]["ui_block_id"] != "source_footer"
+                or main["type"] != "column" or any(main["effective_padding"])
+                or not math.isfinite(gap) or gap < 0 or abs(y + h - limit) > epsilon):
+            raise ValueError("unverified footer")
+        limit = y - gap
+        edge.update(basis="pinned_footer", footer_id=foot["id"], footer_gap_px=gap)
+    column = body["children"][-1]
+    if (stack["parent_id"] != body["id"] or column["id"] != stack["id"]
+            or body.get("justify", "start") != "start" or any(stack["effective_padding"])):
+        raise ValueError("additional flow")
+    _, y, _, h = stack["frame"]
+    first, second = (slots[item["id"]] for item in group["items"])
+    gap = column["gap"]
+    if (not math.isfinite(gap) or gap < 0 or abs(first[1] - y) > epsilon
+            or abs(second[1] - first[1] - first[3] - gap) > epsilon
+            or abs(y + h - second[1] - second[3]) > epsilon):
+        raise ValueError("inconsistent slot bounds")
+    spare = limit - (y + h)
+    # A second bound comes from the solver's minimum height, including all
+    # reserved inter-block gaps. Disagreeing bounds cannot establish slack.
+    if (not all(map(math.isfinite, (limit, spare, page["minimum_height"]))) or spare < -epsilon
+            or abs(spare - (height - page["minimum_height"])) > epsilon):
+        raise ValueError("inconsistent bottom bounds")
+    return dict(**edge, slot_gap_px=gap, limit_y_px=round(limit, 6),
+                slack_px=0.0 if spare <= epsilon else round(spare, 6))
+
+
+def stack_height_gap(group, metrics, root, layout):
+    """Explain a rejected share at fixed slot widths, without assuming a shrinkable sibling."""
+    gate, = (g for g in metrics["quality_checks"] if g["gate"] == "min_focal_share" and g["status"] == "rejected")
+    roles = {item["focus_role"]: item["id"] for item in group["items"]}
+    focal, context = roles["focal"], roles["context"]
+    report = dict(status="not_assessable", advisory_only=True, focal_id=focal, context_id=context,
+                  focal_share=gate["value"], min_focal_share=gate["threshold"], tolerance=gate["tolerance"],
+                  bottom=dict(status="not_assessable", slack_px=None),
+                  review="按当前槽宽和目标份额估算。未验证辅项可缩高度，不能据此缩图、改字或解除锁定。")
+    slots = metrics.get("slots") or {}
+    if set(slots) != {focal, context} or gate["item_ids"] != [focal]:
+        return report
+    boxes = (slots[focal], slots[context])
+    if any(not isinstance(box, (list, tuple)) or len(box) != 4 or
+           any(type(v) not in (int, float) or not math.isfinite(v) for v in box) or min(box[2:]) <= 0
+           for box in boxes):
+        return report
+    wf, hf, wc, hc = (Fraction(str(v)) for box in boxes for v in box[2:])
+    r = Fraction(str(gate["threshold"]))
+    # At the target share, (1-r) * focal_area = r * context_area.
+    # Transferring one pixel changes both areas, even at unequal widths.
+    a, b = (1 - r) * wf, r * wc
+    debt = b * hc - a * hf
+    share = wf * hf / (wf * hf + wc * hc)
+    if not 0 < r < 1 or debt <= 0 or abs(float(share) - gate["value"]) > gate["tolerance"]:
+        return report
+    report.update(status="partial", basis="outer_slots_at_fixed_widths",
+                  target_focal_area_px2=round(float(b * hc / (1 - r)), 6),
+                  increase_focal_alone_px=round(float(debt / a), 6),
+                  transfer_at_constant_total_px=round(float(debt / (a + b)), 6))
+    try:
+        edge = _stack_bottom(group, slots, root, layout)
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError, OverflowError):
+        return report
+    report.update(status="measured", bottom=dict(status="measured", **edge))
+    return report
+
+
+def _layout_step(trials):
+    """Route an actual rejected preview before reasoning from isolated controls."""
+    measured = [t for t in trials if t.get("metrics")]
+    covered = [t for t in measured if t["metrics"].get("audience_observations", {}).get("occlusions")]
+    if covered and len(covered) == len(measured):
+        first = min(covered, key=lambda t: (len(t.get("additional_blockers", ())), t["index"]))
+        return dict(code="text_frame_occluded", action=solver._BY_CODE["text_frame_occluded"],
+                    trial_index=first["index"], occlusions=first["metrics"]["audience_observations"]["occlusions"])
+    # A single complete candidate blocked only by a local quality check is
+    # stronger evidence than a failing full-width control or a taller stack.
+    candidates = []
+    for trial in measured:
+        code = trial.get("code")
+        if code not in solver._BY_CODE or code == "text_frame_occluded" or trial.get("additional_blockers"):
+            continue
+        for check in trial["metrics"].get("quality_checks", ()):
+            if check["status"] == "rejected":
+                error = abs(check["value"] - check["threshold"]) / check["threshold"]
+                candidates.append((error, trial["index"], code, check, trial["metrics"].get("stack_height")))
+    if candidates:
+        _, index, code, check, height = min(candidates, key=lambda c: c[:2])
+        return dict(code=code, action=solver._BY_CODE[code], trial_index=index, item_ids=check["item_ids"],
+                    gate=check["gate"], value=check["value"], threshold=check["threshold"],
+                    **({"stack_height": height} if height else {}))
+    return None
 
 
 def _first_step(plan, note):
     controls = note["controls"]
-    codes = {t.get("code") for t in [*plan["trials"], *controls] if "unavailable" not in t}
+    codes = {issue.get("code") for t in [*plan["trials"], *controls] if "unavailable" not in t
+             for issue in [t, *t.get("additional_blockers", ())]}
     if (
         "source_or_fact" in codes
         or note.get("unverified_sources")
@@ -289,6 +409,9 @@ def _first_step(plan, note):
                 "action": action,
                 "item_ids": [t["item_id"] for t in controls if t.get("code") == code],
             }
+    layout = _layout_step(plan["trials"])
+    if layout:
+        return layout
     if plan["copy_floor"]["minimum_excess"]:
         return {
             "code": "required_copy_over_limit",
@@ -339,16 +462,18 @@ def diagnose_failure(document, resolved, plans, p, i, plan, base, options, note)
     note["scope"] = "Full-width item and retained flow only. No split, content edit or publication authorized."
     note["copy_policy"] = "Consolidate only verified repetition. Retain facts, sources, units and qualifiers."
     complete = [
-        t["metrics"]["rendered_svg_chars"]
+        t["metrics"]
         for t in plan["trials"]
         if "metrics" in t and not t["metrics"]["missing_fields"] and not t["metrics"]["ellipsis"]
     ]
-    over = sum(n > plan["copy_floor"]["limit"] for n in complete)
+    over = sum(m.get("audience_observations", {}).get(
+        "exceeds_user_200_limit", m["rendered_svg_chars"] > plan["copy_floor"]["limit"]
+    ) for m in complete)
     note["paired_copy"] = {
         "trials": len(plan["trials"]),
         "complete": len(complete),
         "over_limit": over,
-        "minimum_observed_chars": min(complete, default=None),
+        "minimum_observed_chars": min((m["rendered_svg_chars"] for m in complete), default=None),
     }
     try:
         snapshots = _controls(document, resolved, plans, p, i, plan, base, options, note)

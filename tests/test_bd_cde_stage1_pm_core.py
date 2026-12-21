@@ -31,8 +31,10 @@ import unittest
 
 PROJECT = Path(__file__).resolve().parents[1]
 SHARED = PROJECT / "skill-src" / "shared" / "scripts"
-if str(SHARED) not in sys.path:
-    sys.path.insert(0, str(SHARED))
+ARCHIVE_SCRIPTS = PROJECT / "archive" / "ml-experiments" / "scripts"
+for _p in (ARCHIVE_SCRIPTS, SHARED):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 
 import cde_cognitive_core as cde  # noqa: E402
 
@@ -367,23 +369,22 @@ class BDCDEStage1PMCoreTests(unittest.TestCase):
         self.assertEqual(packed["dropped_mandatory_count"], 0)
         self.assertGreaterEqual(packed["mandatory_count"], 2)
 
-        # Step 9: Verify packaged scripts in `business-discovery/` and `how-to-report/` execute cleanly under `python -I -B`
-        for script_path in (
-            PROJECT / "business-discovery" / "scripts" / "cde_cognitive_core.py",
-            PROJECT / "skills" / "how-to-report" / "scripts" / "cde_cognitive_core.py",
-        ):
-            self.assertTrue(script_path.is_file(), f"Missing packaged script: {script_path}")
-            with tempfile.TemporaryDirectory(prefix="htr-bd-iso-") as tmp:
-                inp = Path(tmp) / "seed.json"
-                inp.write_text(json.dumps({"user_prompt": "想建设一个 AI 供应商管理平台，现在审批太慢", "nodes": []}, ensure_ascii=False), encoding="utf-8")
-                proc = subprocess.run(
-                    [sys.executable, "-I", "-B", str(script_path), "seed-check", "--input", str(inp)],
-                    capture_output=True, text=True, encoding="utf-8",
-                )
-                self.assertEqual(proc.returncode, 0, proc.stderr)
-                out = json.loads(proc.stdout)
-                self.assertTrue(out["solution_first_detected"])
-        # Confirm `evidence_fidelity.py` is now also packaged inside standalone `business-discovery/`!
+        # Step 9: Verify archived script executes cleanly under `python -I -B`, and is NOT shipped in skill packages
+        script_path = ARCHIVE_SCRIPTS / "cde_cognitive_core.py"
+        self.assertTrue(script_path.is_file(), f"Missing archived script: {script_path}")
+        self.assertFalse((PROJECT / "business-discovery" / "scripts" / "cde_cognitive_core.py").exists())
+        self.assertFalse((PROJECT / "skills" / "how-to-report" / "scripts" / "cde_cognitive_core.py").exists())
+        with tempfile.TemporaryDirectory(prefix="htr-bd-iso-") as tmp:
+            inp = Path(tmp) / "seed.json"
+            inp.write_text(json.dumps({"user_prompt": "想建设一个 AI 供应商管理平台，现在审批太慢", "nodes": []}, ensure_ascii=False), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, "-I", "-B", str(script_path), "seed-check", "--input", str(inp)],
+                capture_output=True, text=True, encoding="utf-8",
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            out = json.loads(proc.stdout)
+            self.assertTrue(out["solution_first_detected"])
+        # Confirm `evidence_fidelity.py` is still packaged inside standalone `business-discovery/`!
         self.assertTrue((PROJECT / "business-discovery" / "scripts" / "evidence_fidelity.py").is_file())
 
 

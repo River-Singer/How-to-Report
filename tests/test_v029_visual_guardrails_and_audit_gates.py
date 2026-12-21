@@ -4,7 +4,7 @@ Locks the 8 defects uncovered in the 2026-12-06 real-world test:
 1. deck_pure_text_wall fires even when 0 visuals exist across the entire deck (fixing empty content_visuals blind spot).
 2. accent_color_body_abuse flags raw layout body text painted with Classic 'secondary' (#0077C8) or 'danger'.
 3. floating_footer_or_top_crushed flags raw layout slides crushed into upper <440px in both measure and build/audit.
-4. build --for-audience hard-blocks pure-text-wall & accent-blue-body decks unless explicitly waived (--allow-text-wall).
+4. --allow-text-wall only waives the pure-text wall, never an independent accent-color violation.
 5. audit_checklist.py generate & build emit full visual_flags, accent_color_abuse_pages, layout_crushed_pages, deck_visual_flags.
 6. verify_audit_results() blocks rubber-stamped A5_visual_craft=pass / gate_status=pass when objective visual blockers exist.
 7. _render_slide_pngs falls back to cairosvg when Playwright is unavailable.
@@ -19,6 +19,8 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 PROJECT = Path(__file__).resolve().parents[1]
 SRC = PROJECT / "skill-src"
@@ -31,7 +33,6 @@ sys.path.insert(0, str(SHARED / "scripts"))
 sys.path.insert(0, str(HTR / "scripts"))
 
 import audit_checklist as audit_mod  # noqa: E402
-from presentation_copy_budget import copy_budget  # noqa: E402
 from presentation_library import profile_identity  # noqa: E402
 from presentation_ui_blocks import UI_BLOCKS  # noqa: E402
 import report_engine  # noqa: E402
@@ -118,7 +119,7 @@ class VisualGuardrailsAndAuditGatesTests(unittest.TestCase):
         # 3. Raw layout without bottom-pinned footer must trigger floating_footer_or_top_crushed
         self.assertEqual(cb["layout_crushed_pages"], ["summary", "background", "tasks", "status"])
 
-    def test_build_for_audience_hard_blocks_text_wall_and_blue_body_unless_waived(self):
+    def test_build_for_audience_waives_only_the_text_wall_and_retains_technical_audit_evidence(self):
         doc = _bad_text_wall_doc(blue_body=True)
         author = self.root / "bad.json"
         author.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -131,12 +132,30 @@ class VisualGuardrailsAndAuditGatesTests(unittest.TestCase):
         self.assertIn("pure-text-wall deck rejected", res.stderr)
         self.assertIn("accent-color body text abuse", res.stderr)
 
-        # With explicit --allow-text-wall -> builds, AND audit-checklist + verify still expose & block rubber-stamp pass
-        waived_built = self.root / "waived-built"
-        pptx = self.root / "waived.pptx"
+        bypass = _run_cli(
+            "build", "--for-audience", "--allow-text-wall", "--input", str(author),
+            "--output", str(built), "--pptx", str(self.root / "blocked.pptx"), cwd=self.root,
+        )
+        self.assertEqual(bypass.returncode, 1)
+        self.assertIn("accent-color body text abuse", bypass.stderr)
+        self.assertNotIn("pure-text-wall deck rejected", bypass.stderr)
+        self.assertFalse(built.exists())
+        self.assertFalse((self.root / "blocked.pptx").exists())
+
+        neutral = self.root / "neutral.json"
+        neutral.write_text(json.dumps(_bad_text_wall_doc(blue_body=False)), encoding="utf-8")
+        accepted = _run_cli(
+            "build", "--for-audience", "--allow-text-wall", "--input", str(neutral),
+            "--output", str(self.root / "neutral"), "--pptx", str(self.root / "neutral.pptx"), cwd=self.root,
+        )
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        self.assertTrue((self.root / "neutral.pptx").is_file())
+
+        # A technical export of the original blue-body document must retain all four audit findings.
+        waived_built = self.root / "technical-built"
+        pptx = self.root / "technical.pptx"
         res_ok = _run_cli(
-            "build", "--for-audience", "--allow-text-wall",
-            "--input", str(author), "--output", str(waived_built), "--pptx", str(pptx),
+            "build", "--input", str(author), "--output", str(waived_built), "--pptx", str(pptx),
             cwd=self.root,
         )
         self.assertEqual(res_ok.returncode, 0, res_ok.stderr)
@@ -183,13 +202,16 @@ class VisualGuardrailsAndAuditGatesTests(unittest.TestCase):
         with self.assertRaisesRegex(audit_mod.AuditValidationError, "overclaims gate_status='pass'"):
             audit_mod.verify_audit_results(cl_path, fake_results, build_dir=waived_built, pptx_path=pptx)
 
-        # Marking gate_status='blocked' reports all 3 objective visual blockers honestly
+        # A blocked report identifies all four machine-observed defects.
         fake_results["gate_status"] = "blocked"
         fake_results["objectives"]["A5_visual_craft"]["status"] = "fail"
         out_blk = audit_mod.verify_audit_results(cl_path, fake_results, build_dir=waived_built, pptx_path=pptx)
         self.assertEqual(out_blk["gate_status"], "blocked")
         blk_cats = {b["category"] for b in out_blk["objective_visual_blockers"]}
-        self.assertEqual(blk_cats, {"deck_pure_text_wall", "accent_color_body_abuse", "floating_footer_or_top_crushed"})
+        self.assertEqual(
+            blk_cats,
+            {"deck_pure_text_wall", "accent_color_body_abuse", "floating_footer_or_top_crushed", "widespread_body_underfill"},
+        )
 
     def test_clean_page_blocks_deck_passes_build_and_audit_with_zero_blockers(self):
         pages = [
@@ -220,7 +242,18 @@ class VisualGuardrailsAndAuditGatesTests(unittest.TestCase):
                 "id": "p3", "kind": "layout", "intent": "decision",
                 "blocks": [
                     {"id": "h3", "block": "slide_header", "kicker": "专项推进", "title": "需决策事项", "takeaway": "支委会今日敲定动员时间与分工以守住 11-30 死线"},
-                    UI_BLOCKS["decision_ask"]["example"],
+                    # A local fixture for this meeting. The full catalog example
+                    # is rendered separately by test_report_standard.
+                    {"id": "decision", "block": "decision_ask", "decisions": [
+                        {"priority": "P0", "category": "时间", "topic": "动员时间",
+                         "options": ["A 今日集中", "B 明日分批"], "recommendation": "建议 A，统一口径",
+                         "resource": "会议室", "impact": "11-30 前难以汇总",
+                         "owner": "支委会", "deadline": "今日"},
+                        {"priority": "P1", "category": "分工", "topic": "反馈核实",
+                         "recommendation": "联络员收集，支委复核", "impact": "缺项难以补正",
+                         "owner": "支委会", "deadline": "今日"}],
+                     "supports": [{"blocker": "名单待核", "ask": "核对参会名册",
+                                   "owner": "组织员", "deadline": "会前"}]},
                     {"id": "f3", "block": "source_footer", "text": "来源：支委会审议事项"},
                 ],
             },
@@ -257,6 +290,16 @@ class VisualGuardrailsAndAuditGatesTests(unittest.TestCase):
 
         cl_path = built / "validation" / "audit-checklist.json"
         cl = json.loads(cl_path.read_text(encoding="utf-8"))
+        self.assertEqual(cl["pages"][3]["page_id"], "p3")
+        self.assertLessEqual(cl["pages"][3]["copy_review"]["rendered_pptx_chars"], 200)
+        with ZipFile(pptx) as deck:
+            page = ET.fromstring(deck.read("ppt/slides/slide4.xml"))
+        visible = "".join("".join(e.text or "" for e in page.iterfind(".//{*}t")).split())
+        for phrase in ("P0", "A今日集中", "B明日分批", "建议A", "会议室", "11-30前难以汇总",
+                       "P1", "联络员收集，支委复核", "缺项难以补正", "核对参会名册", "组织员"):
+            self.assertIn(phrase, visible)
+        self.assertNotIn("华东客户", visible)
+        self.assertNotIn("PLC", visible)
         all_pids = ["cover", "p1", "p2", "p3", "closing"]
         results = {
             "schema": audit_mod.RESULTS_SCHEMA,

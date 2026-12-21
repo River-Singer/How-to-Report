@@ -846,10 +846,10 @@ def _apply_confidentiality_level(bar_text, level):
     if not isinstance(bar_text, str) or not bar_text.strip() or not isinstance(level, str) or not level.strip():
         return bar_text
     lvl = level.strip()
-    pat = re.compile(r"[☐☑■](\s*" + re.escape(lvl) + r"(?=[\s\-·_/]|$))", re.IGNORECASE)
+    pat = re.compile(r"[☐☑■□☒▪▫](\s*" + re.escape(lvl) + r"(?=[\s\-·_/]|$))", re.IGNORECASE)
     if not pat.search(bar_text):
         return bar_text
-    reset = re.sub(r"[☑■](?=\s*[A-Za-z0-9\u4e00-\u9fff])", "☐", bar_text)
+    reset = re.sub(r"[☑■☒▪](?=\s*[A-Za-z0-9\u4e00-\u9fff])", "☐", bar_text)
     return pat.sub(r"☑\1", reset, count=1)
 
 
@@ -879,12 +879,19 @@ def apply_theme_pack(tokens, spec, base_dir=None, *, confidentiality_level=None)
     ).hexdigest()
     result["color"]["palette"] = palette
 
-    # Override font families while strictly keeping report-14pt font sizes (>= 12px / 9pt)!
+    # Override font families while strictly enforcing report-14pt / 9pt body guardrails!
     fonts = pack["fonts"]
     result["font"]["families"]["title"] = fonts["title"]
     result["font"]["families"]["body"] = fonts["body"]
     result["font"]["families"]["latin"] = fonts["latin"]
     result["font"]["families"]["fallback"] = fonts.get("fallback", fonts["body"])
+    sizes = result.get("font", {}).get("sizes")
+    if isinstance(sizes, dict):
+        if "body" in sizes and isinstance(sizes["body"], (int, float)):
+            sizes["body"] = max(float(sizes["body"]), 18.67)
+        for k, v in list(sizes.items()):
+            if isinstance(v, (int, float)):
+                sizes[k] = max(float(v), 12.0)
 
     # Compute allowed canvas backgrounds for ppt_runtime._check_canvas_background
     allowed_bgs = {"#FFFFFF", content_color.upper()}

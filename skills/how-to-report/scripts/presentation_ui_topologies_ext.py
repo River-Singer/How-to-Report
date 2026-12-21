@@ -16,7 +16,7 @@ from __future__ import annotations
 import math
 from xml.sax.saxutils import escape as _xml_escape
 
-from presentation_ui_diagrams import FONT, _tint, text_width, wrap
+from presentation_ui_diagrams import FONT, _tint, joint_height, text_width, wrap
 from report_ppt import TemplateInputError
 
 
@@ -88,16 +88,25 @@ def _tone_fill(tone, p):
     return p["surface"]
 
 
-def _diagram_breaker():
-    """Balance lines as usual, but require every line to fit its actual boundary."""
+def _diagram_width():
+    """Use the wider of the diagram and final DrawingML advances."""
     from functools import lru_cache
     from presentation_ui_diagrams import _track_measure
 
     measure = _track_measure()
 
     @lru_cache(maxsize=512)
-    def width(text, size, bold):
+    def width(text, size, bold=False):
         return max(text_width(text, size, bold), measure(text, size, bold))
+
+    return width
+
+
+def _diagram_breaker(measure=None, *, reflow=False):
+    """Balance lines as usual, but require every line to fit its actual boundary."""
+    from functools import lru_cache
+
+    width = measure or _diagram_width()
 
     @lru_cache(maxsize=512)
     def lines(text, size, room, limit, field, bold=False):
@@ -109,6 +118,16 @@ def _diagram_breaker():
         if "\n" not in text and width(text, size, bold) <= room:
             return [text]
         result = wrap(text, size, room, limit, field, bold=bold)
+        if reflow and limit > 1:
+            # The fast estimator in wrap() can underestimate long runs
+            # of slashes or digits. Try one corrected wrap before rejecting.
+            ratio = min((text_width(s, size, bold) / width(s, size, bold)
+                         for s in result if width(s, size, bold) > room), default=1.)
+            if ratio < 1:
+                result = wrap(text, size, room * ratio, limit, field, bold=bold)
+            if len(result) > 1:
+                from presentation_ui_diagrams import _fork_quantity_lines
+                result = _fork_quantity_lines(text, result, size, room, bold, width)
         # wrap() permits punctuation overhang. There is no overhang allowance
         # against a sloped edge or an adjacent icon.
         if any(width(line, size, bold) > room for line in result):
@@ -229,8 +248,95 @@ def pyramid_tiers_svg(spec, tokens=None, where="pyramid_tiers"):
     return "\n".join(out), W, H
 
 
+def _onion_geometry(layers, width, where):
+    """Solve the circle chords and the text demand of the adjacent column together."""
+    measure = _diagram_width()
+    lines = _diagram_breaker(measure, reflow=True)
+    n = len(layers)
+    fields = []
+    for i, layer in enumerate(layers):
+        if not isinstance(layer, dict) or not str(layer.get("label") or "").strip():
+            raise TemplateInputError(f"{where}.layers[{i}]: requires label")
+        label = str(layer["label"])
+        metric = str(layer.get("metric", "")).strip() if layer.get("metric") is not None else ""
+        if "\n" in label or "\n" in metric:
+            raise TemplateInputError(f"{where}.layers[{i}]: ring labels and metrics require one line")
+        fields.append((label, metric, str(layer.get("detail", "")).strip()))
+
+    # All circles have the same bottom tangent. At the centre of a crescent
+    # the offset from the outer centre is exactly the *next* radius. Reserve
+    # the narrower chord at the text corners and the leader dot on the midline.
+    def radii(outer):
+        result = []
+        for i in reversed(range(n)):
+            label, metric, _ = fields[i]
+            if not result:
+                half = max(measure(label, 15, True), measure(metric, 14, True)) / 2
+                required = max(math.hypot(half + 4, 24 if metric else 13), (half + 8) / .85)
+            else:
+                inner = result[-1]
+                half = measure(label, 13, True) / 2
+                required = max(inner + 15, math.hypot(half + 4, inner + 12),
+                               math.hypot((half + 8) / .88, inner))
+            result.append(max(required, outer * (1 - i * .64 / (n - 1))))
+        return result[::-1]
+
+    preferred = radii(162.0)
+    minimum = radii(0.0)
+    titles = [label + (f"  ·  {metric}" if metric else "") for label, metric, _ in fields]
+    # Preserve the original geometry and baselines when the full text fits.
+    original_w = min(560.0, width - 2 * preferred[0] - 108)
+    if all(measure(title, 15, True) <= original_w - 28 and "\n" not in detail
+           and measure(detail, 13) <= original_w - 28
+           for title, (_, _, detail) in zip(titles, fields)):
+        rows = [([title], [detail] if detail else []) for title, (_, _, detail) in zip(titles, fields)]
+        return preferred, 56.0, original_w, 2 * preferred[0], rows
+
+    leader = 32.0
+    room = width - 52 - leader
+    max_card = min(560.0, room - 2 * minimum[0])
+    if max_card <= 28:
+        raise TemplateInputError(f"{where}: insufficient width for circle labels and callouts")
+    # Try the column widths at actual line-break demands. Convex combinations
+    # of valid radius vectors preserve every chord and leader inequality.
+    widths = {room - 2 * preferred[0], max_card,
+              30 + max(measure(label, 15, True) for label in titles),
+              30 + max(measure(text, 15, True) for row in fields for text in row[:2])}
+    best = None
+    reason = f"{where}: insufficient width for onion callouts"
+    for card in sorted(widths):
+        if not 28 < card <= max_card:
+            continue
+        scale = (min(1., max(0., ((room - card) / 2 - minimum[0]) / (preferred[0] - minimum[0])))
+                 if preferred[0] > minimum[0] else 1.)
+        rings = [lo + (hi - lo) * scale for lo, hi in zip(minimum, preferred)]
+        rows = []
+        try:
+            for i, (label, metric, detail) in enumerate(fields):
+                field = f"{where}.layers[{i}]"
+                if measure(titles[i], 15, True) <= card - 28:
+                    main = [titles[i]]
+                else:
+                    main = lines(label, 15, card - 28, 2, field + ".label", True)
+                    main = main + lines(metric, 15, card - 28, 1, field + ".metric", True)
+                sub = lines(detail, 13, card - 28, 3, field + ".detail")
+                rows.append((main, sub))
+        except TemplateInputError as exc:
+            reason = str(exc)
+            continue
+        counts = [len(a) + len(b) for a, b in rows]
+        height = max(324., 2 * rings[0], n * (12 + max(counts) * 21) + (n - 1) * 12)
+        rank = (height, sum(counts), -rings[0])
+        if best is None or rank < best[0]:
+            best = rank, rings, card, rows
+    if best is None:
+        raise TemplateInputError(reason)
+    rank, rings, card, rows = best
+    return rings, leader, card, rank[0], rows
+
+
 def onion_layers_svg(spec, tokens=None, where="onion_layers"):
-    """Concentric nested onion circles (3-4 layers, outer->inner) + right structured legend cards."""
+    """Bottom-tangent circles (outer to inner) with original, measured labels."""
     p = _palette(tokens)
     layers = spec.get("layers")
     if not isinstance(layers, list) or not 2 <= len(layers) <= 5:
@@ -239,30 +345,27 @@ def onion_layers_svg(spec, tokens=None, where="onion_layers"):
     W = int(spec.get("canvas_width") or 1180)
     n = len(layers)
     top_y = 40 if heading else 14
-    max_r = 162.0
-    H = int(top_y + max_r * 2 + 24)
-
+    radii, leader_w, card_w, column_h, rows = _onion_geometry(layers, W, where)
+    max_r = radii[0]
+    H = math.ceil(top_y + column_h + 24)
     diag_w = max_r * 2 + 12.0
-    leader_w = 56.0
-    card_w = min(560.0, W - diag_w - leader_w - 40.0)
     block_w = diag_w + leader_w + card_w
     ox = max(16.0, (W - block_w) / 2.0)
     cx = ox + max_r + 6.0
-    base_y = top_y + max_r * 2 + 4.0  # Bottom-tangent nesting keeps clean readable top bands!
+    base_y = top_y + column_h / 2 + max_r + 4.0
     card_x = ox + diag_w + leader_w
 
     ring_fills = ["#F3F5F7", "#E3E9EE", "#CED8E1", p["accent"]]
     ring_strokes = ["#B8C4CE", "#9BAAB7", "#7D91A2", p["accent"]]
     out = [_svg_header(W, H, p["font"])]
     if heading:
+        _diagram_breaker()(heading, 16, W - ox - 8, 1, f"{where}.inner_heading", True)
         out.append(f'<text x="{ox:.1f}" y="24" font-size="16" font-weight="700" fill="{p["ink"]}">{_esc(heading)}</text>')
 
-    radii = [max_r * (1.0 - i * (0.64 / max(1, n - 1))) for i in range(n)]
-    card_h = (max_r * 2 - (n - 1) * 12.0) / n
+    card_h = (column_h - (n - 1) * 12.0) / n
+    previous_bend = -math.inf
 
     for i, layer in enumerate(layers):
-        if not isinstance(layer, dict) or not layer.get("label"):
-            raise TemplateInputError(f"onion_layers.layers[{i}]: requires label")
         r = radii[i]
         cy = base_y - r
         is_core = (i == n - 1)
@@ -280,15 +383,16 @@ def onion_layers_svg(spec, tokens=None, where="onion_layers"):
 
         # Label in upper crescent (or center for core)
         if is_core:
-            ly = cy - 4.0 if layer.get("metric") else cy + 5.0
-            out.append(f'<text x="{cx:.1f}" y="{ly:.1f}" text-anchor="middle" font-size="15" font-weight="700" fill="{txt_c}">{_esc(_fit(str(layer["label"]), r * 1.7, 15))}</text>')
-            if layer.get("metric"):
-                out.append(f'<text x="{cx:.1f}" y="{cy + 18:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="#E6F2FA">{_esc(_fit(str(layer["metric"]), r * 1.6, 14))}</text>')
+            has_metric = layer.get("metric") not in (None, "")
+            ly = cy - 4.0 if has_metric else cy + 5.0
+            out.append(f'<text x="{cx:.1f}" y="{ly:.1f}" text-anchor="middle" font-size="15" font-weight="700" fill="{txt_c}">{_esc(layer["label"])}</text>')
+            if has_metric:
+                out.append(f'<text x="{cx:.1f}" y="{cy + 18:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="#E6F2FA">{_esc(layer["metric"])}</text>')
         else:
             band_top = cy - r
             band_bot = base_y - 2 * radii[i + 1]
             ly = (band_top + band_bot) / 2.0 + 5.0
-            out.append(f'<text x="{cx:.1f}" y="{ly:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="{txt_c}">{_esc(_fit(str(layer["label"]), r * 1.35, 13))}</text>')
+            out.append(f'<text x="{cx:.1f}" y="{ly:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="{txt_c}">{_esc(layer["label"])}</text>')
 
         # Leader line from right side of circle band to corresponding right card
         cy_card = top_y + 4.0 + i * (card_h + 12.0)
@@ -302,6 +406,9 @@ def onion_layers_svg(spec, tokens=None, where="onion_layers"):
             dx_c = math.sqrt(max(16.0, r * r - dy_c * dy_c)) * 0.88
             ax, ay = cx + dx_c, band_mid_y
         bend_x = ox + diag_w + 18.0
+        if min(ay, card_mid) < previous_bend + 3:
+            raise TemplateInputError(f"{where}.layers[{i}]: insufficient vertical space between leaders")
+        previous_bend = max(ay, card_mid)
         lc = stroke
         out.append(f'<line x1="{ax:.1f}" y1="{ay:.1f}" x2="{bend_x:.1f}" y2="{ay:.1f}" stroke="{lc}" stroke-width="1.4"/>')
         out.append(f'<line x1="{bend_x:.1f}" y1="{ay:.1f}" x2="{bend_x:.1f}" y2="{card_mid:.1f}" stroke="{lc}" stroke-width="1.4"/>')
@@ -313,11 +420,17 @@ def onion_layers_svg(spec, tokens=None, where="onion_layers"):
         c_stroke = stroke if (is_core or tone in {"focus", "risk"}) else p["border"]
         out.append(f'<rect x="{card_x:.1f}" y="{cy_card:.1f}" width="{card_w:.1f}" height="{card_h:.1f}" rx="5" fill="{c_fill}" stroke="{c_stroke}" stroke-width="{"1.8" if is_core else "1"}"/>')
         out.append(f'<rect x="{card_x:.1f}" y="{cy_card:.1f}" width="4" height="{card_h:.1f}" rx="2" fill="{stroke}"/>')
-        title_txt = str(layer["label"]) + (f"  ·  {layer['metric']}" if layer.get("metric") else "")
-        out.append(f'<text x="{card_x + 16:.1f}" y="{cy_card + 25:.1f}" font-size="15" font-weight="700" fill="{stroke if is_core or tone else p["ink"]}">{_esc(_fit(title_txt, card_w - 28, 15))}</text>')
-        detail = str(layer.get("detail", "")).strip()
-        if detail:
-            out.append(f'<text x="{card_x + 16:.1f}" y="{cy_card + 48:.1f}" font-size="13" fill="{p["muted"]}">{_esc(_fit(detail, card_w - 28, 13))}</text>')
+        main, details = rows[i]
+        ty = (cy_card + 25 if len(main) == 1 and len(details) <= 1 else
+              card_mid + 5 - 10.5 * (len(main) + len(details) - 1))
+        for line in main:
+            out.append(f'<text x="{card_x + 16:.1f}" y="{ty:.1f}" font-size="15" font-weight="700" fill="{stroke if is_core or tone else p["ink"]}">{_esc(line)}</text>')
+            ty += 21
+        if len(main) == 1 and len(details) == 1:
+            ty = cy_card + 48
+        for line in details:
+            out.append(f'<text x="{card_x + 16:.1f}" y="{ty:.1f}" font-size="13" fill="{p["muted"]}">{_esc(line)}</text>')
+            ty += 21
 
     out.append("</svg>")
     return "\n".join(out), W, H
@@ -549,57 +662,105 @@ def bridge_gap_svg(spec, tokens=None, where="bridge_gap"):
     return "\n".join(out), W, H
 
 
+def _org_spacing(target, heading, advisors, sub, group_height, where):
+    """Interpolate only the free vertical margins, never the contents of a group."""
+    preferred = (44 if heading else 18, 70, 34, 24, 18)
+    natural = group_height + sum(preferred)
+    if target is None or target >= natural:
+        return (*preferred[:4], int(natural))
+    # The root baseline is at 28px, the optional role/owner baseline at
+    # 52px. Keep descenders and five pixels of inset below the last line.
+    baseline, size = (52, 13) if sub else (28, 16)
+    root_min = max(baseline + math.ceil(.35 * size) + 5, 56 if advisors else 0)
+    # Allow one title em on both sides of the horizontal bus. An inner
+    # heading has its own baseline at y=24 and must clear the root box.
+    minimum = (24 + 12 if heading else 10, root_min, 16, 16, 10)
+    required = sum(minimum) + group_height
+    if target < required:
+        raise TemplateInputError(f"{where}.groups: insufficient space, need {required:g}px height")
+    share = (target - required) / (natural - required)
+    return (*(lo + (hi - lo) * share for lo, hi in zip(minimum[:4], preferred[:4])), target)
+
+
 def org_chart_svg(spec, tokens=None, where="org_chart"):
-    """Governance Org Chart: Top committee + optional dashed advisors + 2-4 reporting workstreams."""
+    """Governance chart with a root, two optional advisors and 2–6 workstreams."""
     p = _palette(tokens)
     root = spec.get("root")
     groups = spec.get("groups")
     if not isinstance(root, dict) or not root.get("title") or not isinstance(groups, list) or not 2 <= len(groups) <= 6:
         raise TemplateInputError("org_chart: requires root and 2..6 groups")
-    advisors = [a for a in (spec.get("advisors") or []) if isinstance(a, dict) and a.get("title")][:2]
+    advisors = spec.get("advisors") or []
+    if not isinstance(advisors, list) or len(advisors) > 2:
+        raise TemplateInputError(f"{where}.advisors: at most one advisor per side")
+    for i, grp in enumerate(groups):
+        if not isinstance(grp, dict) or not grp.get("title"):
+            raise TemplateInputError(f"{where}.groups[{i}]: requires title")
+        if not isinstance(grp.get("items", []), list):
+            raise TemplateInputError(f"{where}.groups[{i}].items: expected an array")
     heading = str(spec.get("inner_heading", "")).strip()
     W = int(spec.get("canvas_width") or 1180)
-    top_y = 40 if heading else 14
+    fit = _diagram_breaker()
 
-    root_w, root_h = 300.0, 70.0
+    def one_line(text, room, size, field, bold=False):
+        fit(str(text), size, room, 1, f"{where}.{field}", bold)
+        return _esc(text)
+
+    root_w = 300.0
     root_x = (W - root_w) / 2.0
-    root_y = top_y + 4.0
-    bus_y = root_y + root_h + 34.0
-    grp_y = bus_y + 24.0
-
-    max_items = max((len(g.get("items") or []) for g in groups), default=2)
-    grp_h = 74.0 + max(1, min(4, max_items)) * 34.0
-    H = int(grp_y + grp_h + 18)
+    if root_x < 0:
+        raise TemplateInputError(f"{where}: insufficient width for root and advisors")
+    sub = " · ".join(x for x in (str(root.get("role", "")).strip(), str(root.get("owner", "")).strip()) if x)
+    max_items = max(len(g.get("items", [])) for g in groups)
+    grp_h = 74.0 + max(1, max_items) * 34.0
+    root_y, root_h, trunk, branch, H = _org_spacing(
+        joint_height(spec, where), heading, advisors, sub, grp_h, where)
+    bus_y = root_y + root_h + trunk
+    grp_y = bus_y + branch
 
     out = [_svg_header(W, H, p["font"])]
     if heading:
-        out.append(f'<text x="0" y="24" font-size="16" font-weight="700" fill="{p["ink"]}">{_esc(heading)}</text>')
+        out.append(f'<text x="0" y="24" font-size="16" font-weight="700" fill="{p["ink"]}">{one_line(heading, W, 16, "inner_heading", True)}</text>')
 
     # Top Root Governance Node
     rc = _tone_color(root.get("tone"), p) if root.get("tone") in {"focus", "recommend", "risk"} else p["ink"]
     out.append(f'<rect x="{root_x:.1f}" y="{root_y:.1f}" width="{root_w:.1f}" height="{root_h:.1f}" rx="6" fill="{rc}"/>')
-    out.append(f'<text x="{W / 2:.1f}" y="{root_y + 28:.1f}" text-anchor="middle" font-size="16" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(root["title"]), root_w - 24, 16))}</text>')
-    sub = " · ".join(x for x in (str(root.get("role", "")).strip(), str(root.get("owner", "")).strip()) if x)
+    out.append(f'<text x="{W / 2:.1f}" y="{root_y + 28:.1f}" text-anchor="middle" font-size="16" font-weight="700" fill="#FFFFFF">{one_line(root["title"], root_w - 24, 16, "root.title", True)}</text>')
     if sub:
-        out.append(f'<text x="{W / 2:.1f}" y="{root_y + 52:.1f}" text-anchor="middle" font-size="13" fill="#D8E2EA">{_esc(_fit(sub, root_w - 24, 13))}</text>')
+        out.append(f'<text x="{W / 2:.1f}" y="{root_y + 52:.1f}" text-anchor="middle" font-size="13" fill="#D8E2EA">{one_line(sub, root_w - 24, 13, "root.role/owner")}</text>')
 
     # Optional side Advisors connected via dashed lines (虚线协同/审计监督)
-    adv_w, adv_h = 240.0, 56.0
+    # Preserve the anchor of each advisor, but contract the box symmetrically
+    # if its decorative border would otherwise extend past the canvas.
+    edge_to_center = 56 + 240 / 2
+    adv_w, adv_h = min(240., 2 * (root_x - edge_to_center - 1)), 56.
+    if advisors and adv_w <= 20:
+        raise TemplateInputError(f"{where}.advisors: insufficient width for advisor labels")
+    gap = edge_to_center - adv_w / 2
     adv_y = root_y + (root_h - adv_h) / 2.0
+    occupied = set()
     for idx, adv in enumerate(advisors):
-        side = str(adv.get("side") or ("right" if idx == 0 else "left")).lower()
+        if not isinstance(adv, dict) or not adv.get("title"):
+            raise TemplateInputError(f"{where}.advisors[{idx}]: requires title")
+        other = advisors[1 - idx] if len(advisors) == 2 else {}
+        reserved = str(other.get("side") or "").lower() if isinstance(other, dict) else ""
+        side = str(adv.get("side") or ("left" if "right" in occupied or reserved == "right" else "right")).lower()
+        if side not in {"left", "right"} or side in occupied:
+            raise TemplateInputError(f"{where}.advisors[{idx}].side: expected an unused side")
+        occupied.add(side)
         if side == "left":
-            ax = root_x - 56.0 - adv_w
+            ax = root_x - gap - adv_w
             lx1, lx2 = ax + adv_w, root_x
         else:
-            ax = root_x + root_w + 56.0
+            ax = root_x + root_w + gap
             lx1, lx2 = root_x + root_w, ax
         ay_mid = adv_y + adv_h / 2.0
         out.append(f'<line x1="{lx1:.1f}" y1="{ay_mid:.1f}" x2="{lx2:.1f}" y2="{ay_mid:.1f}" stroke="{p["muted"]}" stroke-width="1.6" stroke-dasharray="6,4"/>')
         out.append(f'<rect x="{ax:.1f}" y="{adv_y:.1f}" width="{adv_w:.1f}" height="{adv_h:.1f}" rx="5" fill="{p["surface"]}" stroke="{p["muted"]}" stroke-width="1.2" stroke-dasharray="5,3"/>')
-        out.append(f'<text x="{ax + adv_w / 2:.1f}" y="{adv_y + 23:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="{p["ink"]}">{_esc(_fit(str(adv["title"]), adv_w - 20, 14))}</text>')
+        text = one_line(adv["title"], adv_w - 20, 14, f"advisors[{idx}].title", True)
+        out.append(f'<text x="{ax + adv_w / 2:.1f}" y="{adv_y + 23:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="{p["ink"]}">{text}</text>')
         if adv.get("role"):
-            out.append(f'<text x="{ax + adv_w / 2:.1f}" y="{adv_y + 43:.1f}" text-anchor="middle" font-size="13" fill="{p["muted"]}">{_esc(_fit(str(adv["role"]), adv_w - 20, 13))}</text>')
+            text = one_line(adv["role"], adv_w - 20, 13, f"advisors[{idx}].role")
+            out.append(f'<text x="{ax + adv_w / 2:.1f}" y="{adv_y + 43:.1f}" text-anchor="middle" font-size="13" fill="{p["muted"]}">{text}</text>')
 
     # Trunk + horizontal bus down to reporting groups
     n = len(groups)
@@ -610,8 +771,6 @@ def org_chart_svg(spec, tokens=None, where="org_chart"):
     out.append(f'<line x1="{centers[0]:.1f}" y1="{bus_y:.1f}" x2="{centers[-1]:.1f}" y2="{bus_y:.1f}" stroke="{p["ink"]}" stroke-width="2"/>')
 
     for i, grp in enumerate(groups):
-        if not isinstance(grp, dict) or not grp.get("title"):
-            raise TemplateInputError(f"org_chart.groups[{i}]: requires title")
         gx = i * (grp_w + gap_x)
         gcx = centers[i]
         tone = grp.get("tone")
@@ -625,14 +784,17 @@ def org_chart_svg(spec, tokens=None, where="org_chart"):
         if g_icon:
             out.append(_icon_tag(g_icon, gx + 20.0, grp_y + 19.0, 17.0, "#FFFFFF"))
         t_fs = 14 if n >= 5 else 15
-        out.append(f'<text x="{gcx + (10 if g_icon else 0):.1f}" y="{grp_y + 25:.1f}" text-anchor="middle" font-size="{t_fs}" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(grp["title"]), grp_w - (36 if g_icon else 20), t_fs))}</text>')
+        title = one_line(grp["title"], grp_w - (48 if g_icon else 20), t_fs, f"groups[{i}].title", True)
+        out.append(f'<text x="{gcx + (10 if g_icon else 0):.1f}" y="{grp_y + 25:.1f}" text-anchor="middle" font-size="{t_fs}" font-weight="700" fill="#FFFFFF">{title}</text>')
         meta = " · ".join(x for x in (str(grp.get("owner", "")).strip(), str(grp.get("headcount", "")).strip()) if x)
         if meta:
-            out.append(f'<text x="{gcx:.1f}" y="{grp_y + 58:.1f}" text-anchor="middle" font-size="13" font-weight="600" fill="{gc if tone else p["muted"]}">{_esc(_fit(meta, grp_w - 20, 13))}</text>')
+            text = one_line(meta, grp_w - 20, 13, f"groups[{i}].owner/headcount", True)
+            out.append(f'<text x="{gcx:.1f}" y="{grp_y + 58:.1f}" text-anchor="middle" font-size="13" font-weight="600" fill="{gc if tone else p["muted"]}">{text}</text>')
         iy = grp_y + 72.0
-        for item in [str(x) for x in (grp.get("items") or [])[:4]]:
+        for j, item in enumerate(grp.get("items", [])):
+            text = one_line(item, grp_w - 42, 13, f"groups[{i}].items[{j}]")
             out.append(f'<rect x="{gx + 12:.1f}" y="{iy:.1f}" width="{grp_w - 24:.1f}" height="28" rx="4" fill="{p["surface"] if not tone else "#FFFFFF"}" stroke="{p["border"]}" stroke-width="0.8"/>')
-            out.append(f'<text x="{gx + 22:.1f}" y="{iy + 19:.1f}" font-size="13" fill="{p["ink"]}">{_esc(_fit(item, grp_w - 42, 13))}</text>')
+            out.append(f'<text x="{gx + 22:.1f}" y="{iy + 19:.1f}" font-size="13" fill="{p["ink"]}">{text}</text>')
             iy += 34.0
 
     out.append("</svg>")
@@ -750,10 +912,13 @@ def mind_map_svg(spec, tokens=None, where="mind_map"):
     W = int(spec.get("canvas_width") or 1180)
     top_y = 40 if heading else 14
 
+    target = joint_height(spec, where)
     left_b, right_b = [], []
     for i, b in enumerate(branches):
         if not isinstance(b, dict) or not b.get("label"):
             raise TemplateInputError(f"mind_map.branches[{i}]: requires label")
+        if not isinstance(b.get("items", []), list):
+            raise TemplateInputError(f"{where}.branches[{i}].items: expected an array")
         if variant == "right":
             right_b.append(b)
         else:
@@ -774,39 +939,42 @@ def mind_map_svg(spec, tokens=None, where="mind_map"):
     br_w = 178.0 if variant == "right" else 148.0
     leaf_gap = 22.0
     if variant == "right":
-        leaf_w = max(260.0, W - (hub_x + hub_w + wing_gap + br_w + leaf_gap) - 16.0)
+        leaf_w = W - (hub_x + hub_w + wing_gap + br_w + leaf_gap) - 16.0
     else:
-        leaf_w = max(180.0, hub_x - wing_gap - br_w - leaf_gap - 10.0)
+        leaf_w = hub_x - wing_gap - br_w - leaf_gap - 10.0
+    if leaf_w < 18 and any(b.get("items") for b in branches):
+        raise TemplateInputError(f"{where}.branches: insufficient width for leaf nodes")
+    if min(hub_x if left_b else W, W - hub_x - hub_w if right_b else W) < wing_gap + br_w:
+        raise TemplateInputError(f"{where}.branches: insufficient width for branch nodes")
 
     # Pre-wrap every branch leaf WITHOUT silent ellipsis truncation:
     # allow 1-2 clean lines per leaf; overflow raises TemplateInputError so measure/build catches it immediately.
-    max_leaves = 3 if rows_max <= 4 else 2
     leaf_font = 13.5
     leaf_lh_1 = 24.0 if rows_max > 4 else 26.0
     leaf_lh_2 = 40.0
     leaf_line_step = 16.0
     leaf_inner_w = leaf_w - 18.0
+    fit = _diagram_breaker(reflow=True)
 
     def _prepare_wing(w_branches, side_name):
         prepared = []
         for idx, b in enumerate(w_branches):
             b_icon = b.get("icon")
-            br_inner_w = br_w - (34.0 if b_icon else 16.0)
             b_lbl = str(b["label"])
             b_size = 14.0
-            if text_width(b_lbl, b_size, bold=True) <= br_inner_w:
-                b_lines = [b_lbl]
-            elif text_width(b_lbl, 12.5, bold=True) <= br_inner_w:
-                b_size = 12.5
-                b_lines = [b_lbl]
-            else:
-                b_size = 12.5
-                b_lines = wrap(b_lbl, b_size, br_inner_w, 2, f"{where}.{side_name}[{idx}].label", bold=True)
-            raw_items = [str(it) for it in (b.get("items") or [])[:max_leaves]]
+            # The label centre is offset 8px. The icon ends 26px from
+            # the left edge, leaving 4px between its edge and the title.
+            key = f"{where}.{side_name}[{idx}].label"
+            b_lines = fit(b_lbl, b_size, br_w - (44 if b_icon else 16), 2, key, True)
+            if not b_lines:
+                raise TemplateInputError(f"{key}: requires nonempty text")
+            raw_items = [str(it) for it in b.get("items", [])]
             wrapped_items = []
             for li, item in enumerate(raw_items):
-                max_ln = 2 if (len(raw_items) <= 2 and rows_max <= 4) else 1
-                lines = wrap(item, leaf_font, leaf_inner_w, max_ln, f"{where}.{side_name}[{idx}].items[{li}]")
+                key = f"{where}.{side_name}[{idx}].items[{li}]"
+                if not item.strip():
+                    raise TemplateInputError(f"{key}: requires nonempty text")
+                lines = fit(item, leaf_font, leaf_inner_w, 2, key)
                 wrapped_items.append(lines)
             prepared.append((b, b_lines, b_size, wrapped_items))
         return prepared
@@ -827,7 +995,7 @@ def mind_map_svg(spec, tokens=None, where="mind_map"):
     slot_h = 112.0 if rows_max <= 3 else (88.0 if rows_max == 4 else (68.0 if rows_max == 5 else (62.0 if rows_max == 6 else 54.0)))
     slot_h = max(slot_h, min_req_slot)
     slot_gap = 14.0 if rows_max <= 4 else 8.0
-    max_h = spec.get("_max_height")
+    max_h = target if target is not None else spec.get("_max_height")
     if isinstance(max_h, (int, float)) and max_h > 0:
         avail_h = float(max_h) - top_y - 18.0
         if rows_max * slot_h + (rows_max - 1) * slot_gap > avail_h:
@@ -836,19 +1004,29 @@ def mind_map_svg(spec, tokens=None, where="mind_map"):
             slot_h = max(min_slot, round((avail_h - (rows_max - 1) * slot_gap) / rows_max, 1))
     total_h = rows_max * slot_h + (rows_max - 1) * slot_gap
     H = int(top_y + total_h + 18)
+    if target is not None and H > target:
+        raise TemplateInputError(f"{where}.branches: insufficient space for leaves, need {H}px height")
     mid_y = top_y + total_h / 2.0
-    hub_y = mid_y - hub_h / 2.0
 
     out = [_svg_header(W, H, p["font"])]
     if heading:
+        fit(heading, 16, W - 6, 1, f"{where}.inner_heading", True)
         out.append(f'<text x="0" y="24" font-size="16" font-weight="700" fill="{p["ink"]}">{_esc(heading)}</text>')
 
     # Center / root hub (no silent truncation)
+    if isinstance(center, dict) and not str(center.get("title") or "").strip():
+        raise TemplateInputError(f"{where}.center.title: requires nonempty text")
     c_title = str(center["title"] if isinstance(center, dict) else center)
     c_sub = str(center.get("subtitle", "") if isinstance(center, dict) else "")
     c_icon = center.get("icon") if isinstance(center, dict) else None
-    c_t_lines = wrap(c_title, 16.0, hub_w - 18.0, 2, f"{where}.center.title", bold=True)
-    c_s_lines = wrap(c_sub, 13.5, hub_w - 18.0, 1, f"{where}.center.subtitle") if c_sub else []
+    c_t_lines = fit(c_title, 16.0, hub_w - 18.0, 2, f"{where}.center.title", True)
+    c_s_lines = fit(c_sub, 13.5, hub_w - 18.0, 1, f"{where}.center.subtitle") if c_sub else []
+    if c_icon and len(c_t_lines) > 1:
+        # The second title line consumes the clearance below the icon.
+        hub_h += 20
+    if hub_h > total_h:
+        raise TemplateInputError(f"{where}.center: insufficient space for center text")
+    hub_y = mid_y - hub_h / 2.0
     out.append(f'<rect x="{hub_x:.1f}" y="{hub_y:.1f}" width="{hub_w:.1f}" height="{hub_h:.1f}" rx="12" fill="{p["ink"]}"/>')
     if c_icon:
         out.append(_icon_tag(c_icon, hub_x + hub_w / 2.0, hub_y + 20.0, 20.0, "#FFFFFF"))
@@ -929,6 +1107,36 @@ def mind_map_svg(spec, tokens=None, where="mind_map"):
     return "\n".join(out), W, H
 
 
+def _porter_breaker(measure):
+    """Keep inline separators away from the start of a native text shape."""
+    wrap_lines = _diagram_breaker(measure, reflow=True)
+
+    def lines(value, size, room, limit, field, bold=False):
+        parts = list(wrap_lines(value, size, room, limit, field, bold))
+        for i in range(1, len(parts)):
+            if not parts[i].startswith(("·", "•")):
+                continue
+            # PowerPoint converts a leading middle dot into a list bullet.
+            # Prefer hanging it off the previous row, keeping the separator
+            # in the text. A short word can move with it if that row is full.
+            prev, current = parts[i - 1:i + 1]
+            prefix = prev + (" " if prev + " " + current[0] in value else "") + current[0]
+            if current[1:].strip() and measure(prefix, size, bold) <= room:
+                parts[i - 1:i + 1] = [prefix, current[1:].lstrip()]
+                continue
+            for n in (2, 1):
+                tail = prev[-n:]
+                if (len(prev) > n and all("\u4e00" <= ch <= "\u9fff" for ch in tail)
+                        and measure(tail + " " + current, size, bold) <= room):
+                    parts[i - 1:i + 1] = [prev[:-n].rstrip(), tail + " " + current]
+                    break
+            else:
+                raise TemplateInputError(f"{field}: insufficient room to preserve the inline separator")
+        return parts
+
+    return lines
+
+
 def porter_value_chain_svg(spec, tokens=None, where="porter_value_chain"):
     """Porter Value Chain: Horizontal support activities on top + interlocked primary chevrons below + right margin arrow."""
     p = _palette(tokens)
@@ -936,20 +1144,93 @@ def porter_value_chain_svg(spec, tokens=None, where="porter_value_chain"):
     primaries = spec.get("primary_activities")
     margin = spec.get("outcome") or spec.get("value_arrow") or {"label": "价值 / 利润", "metric": ""}
     if not isinstance(supports, list) or not 1 <= len(supports) <= 5:
-        raise TemplateInputError("porter_value_chain: requires 1..5 support_activities")
+        raise TemplateInputError(f"{where}: requires 1..5 support_activities")
     if not isinstance(primaries, list) or not 3 <= len(primaries) <= 7:
-        raise TemplateInputError("porter_value_chain: requires 3..7 primary_activities")
+        raise TemplateInputError(f"{where}: requires 3..7 primary_activities")
+    if not isinstance(margin, dict):
+        raise TemplateInputError(f"{where}.outcome: expected an object")
+    for name, activities in (("support_activities", supports), ("primary_activities", primaries)):
+        for i, activity in enumerate(activities):
+            if not isinstance(activity, dict) or not str(activity.get("label") or "").strip():
+                raise TemplateInputError(f"{where}.{name}[{i}]: requires label")
     heading = str(spec.get("inner_heading", "")).strip()
     W = int(spec.get("canvas_width") or 1180)
     top_y = 40 if heading else 14
 
-    margin_w = 156.0
+    measure = _diagram_width()
+    lines = _porter_breaker(measure)
+    if heading:
+        lines(heading, 16, W - 6, 1, f"{where}.inner_heading", True)
+    n = len(primaries)
+    col_gap = 8.0
+    # Retain the full arrow where the activity headers have enough space.
+    # For smaller columns reserve its rectangular core using actual advances.
+    fields = [("label", str(margin.get("label", "价值产出")), 16, True, -18),
+              ("metric", str(margin["metric"]) if margin.get("metric") is not None else "", 20, True, 12),
+              ("detail", str(margin["detail"]) if margin.get("detail") is not None else "", 13, False, 38)]
+    need = max(measure(value, size, bold) for _, value, size, bold, _ in fields)
+    reach = max(max(abs(dy - size), abs(dy + size * .35)) for _, _, size, _, dy in fields)
+    # The sloping edge intrudes by at most this fraction of the arrow's
+    # width over the single-line stack, even at minimum body height.
+    intrusion = .28 * 2 * reach / (38 * len(supports) + 16 + 186)
+    minimum = min(156., max(96., math.ceil((need + 10) / (1 - intrusion))))
+    col_pref = max(max(measure(str(a["label"]), 14, True) + 36,
+                       measure(str(a.get("metric", "")), 13, True) + 24) for a in primaries)
+    margin_w = min(156., max(minimum, W - 14 - col_gap * (n - 1) - n * col_pref))
+    arrow_tip = 44. if margin_w == 156 else .28 * margin_w
     body_w = W - margin_w - 14.0
-    sup_h = 38.0
+    col_w = (body_w - col_gap * (n - 1)) / n
+    if col_w < 2 * 14 + 18:
+        raise TemplateInputError(f"{where}.primary_activities: canvas too narrow for {n} chevrons")
+
+    # Only take extra space from the support heading if its words still fit.
+    title_w = max(measure(str(s["label"]), 14, True) + 18 for s in supports)
+    detail_w = max(measure(str(s.get("detail", "")), 13) + 32 for s in supports)
+    sup_label_w = min(190., max(title_w, body_w - detail_w), body_w * .6)
     sup_gap = 6.0
-    sup_total = len(supports) * sup_h + (len(supports) - 1) * sup_gap
+    support_rows = []
+    for i, s in enumerate(supports):
+        field = f"{where}.support_activities[{i}]"
+        label = lines(str(s["label"]), 14, sup_label_w - 18, 2, field + ".label", True)
+        detail = lines(str(s.get("detail", "")), 13, body_w - sup_label_w - 32, 3, field + ".detail")
+        support_rows.append((label, detail, max(38., max(len(label), len(detail)) * 20 + 10)))
+    sup_total = sum(h for _, _, h in support_rows) + (len(supports) - 1) * sup_gap
     prim_y = top_y + sup_total + 16.0
-    prim_h = 186.0
+
+    primary_rows = []
+    tip = min(14., .14 * col_w)
+    chev_h, bh = 44., 136.
+    bullet_x, item_x = (10., 17.) if col_w < 30 + 5 * 13 else (14., 22.)
+    for i, pr in enumerate(primaries):
+        field = f"{where}.primary_activities[{i}]"
+        left, right = (tip if i else 0.) + 4, col_w - tip - 4
+        label = lines(str(pr["label"]), 14, right - left, 2, field + ".label", True)
+        # Clamp the historical optical offset inside the common section
+        # of both sloping sides, including the chevron's left-hand notch.
+        half = max(measure(line, 14, True) for line in label) / 2
+        text_x = (col_w - tip / 2) / 2 + (tip / 2 if i else 0)
+        text_x = min(right - half, max(left + half, text_x))
+        items = pr.get("items") or []
+        if not isinstance(items, list):
+            raise TemplateInputError(f"{field}.items: expected a list")
+        rows = []
+        for k, item in enumerate(items):
+            parts = lines(str(item if item is not None else ""), 13, col_w - item_x - 8, 3, f"{field}.items[{k}]")
+            if not parts:
+                raise TemplateInputError(f"{field}.items[{k}]: expected nonempty text")
+            # Rebalance a final single ideograph without splitting a number,
+            # a unit, a Latin token or an explicit line break.
+            if (len(parts) > 1 and len(parts[-1]) == 1 and len(parts[-2]) >= 3 and "\n" not in str(item)
+                    and all("\u4e00" <= c <= "\u9fff" for c in parts[-2] + parts[-1])
+                    and measure(parts[-2][-1] + parts[-1], 13) <= col_w - item_x - 8):
+                parts = [*parts[:-2], parts[-2][:-1], parts[-2][-1] + parts[-1]]
+            rows.append(parts)
+        metric = lines(str(pr.get("metric", "")), 13, col_w - 24, 2, field + ".metric", True)
+        primary_rows.append((label, text_x, rows, metric))
+        chev_h = max(chev_h, 20 * len(label) + 12)
+        last = 26 + sum(19 * (len(row) - 1) + 28 for row in rows) - 28 if rows else 0
+        bh = max(bh, last + 16 + (30 + 19 * (len(metric) - 1) if metric else 0))
+    prim_h = chev_h + 6 + bh
     total_h = (prim_y + prim_h) - top_y
     H = int(top_y + total_h + 18)
 
@@ -958,30 +1239,23 @@ def porter_value_chain_svg(spec, tokens=None, where="porter_value_chain"):
         out.append(f'<text x="0" y="24" font-size="16" font-weight="700" fill="{p["ink"]}">{_esc(heading)}</text>')
 
     # Support activity horizontal bars (top)
-    sup_label_w = 190.0
-    for i, s in enumerate(supports):
-        if not isinstance(s, dict) or not s.get("label"):
-            raise TemplateInputError(f"porter_value_chain.support_activities[{i}]: requires label")
-        sy = top_y + i * (sup_h + sup_gap)
+    sy = top_y
+    for s, (label, detail, sup_h) in zip(supports, support_rows):
         tone = s.get("tone")
         sc = _tone_color(tone, p) if tone in {"focus", "recommend", "risk"} else p["ink"]
         sfill = _tone_fill(tone, p) if tone in {"focus", "recommend", "risk"} else p["surface"]
         out.append(f'<rect x="0" y="{sy:.1f}" width="{body_w:.1f}" height="{sup_h:.1f}" rx="4" fill="{sfill}" stroke="{sc if tone else p["border"]}" stroke-width="{"1.6" if tone else "1"}"/>')
         out.append(f'<rect x="0" y="{sy:.1f}" width="{sup_label_w:.1f}" height="{sup_h:.1f}" rx="4" fill="{sc}"/>')
-        out.append(f'<text x="{sup_label_w / 2:.1f}" y="{sy + 24:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(s["label"]), sup_label_w - 18, 14))}</text>')
-        det = str(s.get("detail", "")).strip()
-        if det:
-            out.append(f'<text x="{sup_label_w + 18:.1f}" y="{sy + 24:.1f}" font-size="13" fill="{p["ink"]}">{_esc(_fit(det, body_w - sup_label_w - 32, 13))}</text>')
+        for j, line in enumerate(label):
+            ty = sy + sup_h / 2 + 5 + (2 * j + 1 - len(label)) * 10
+            out.append(f'<text x="{sup_label_w / 2:.1f}" y="{ty:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">{_esc(line)}</text>')
+        for j, line in enumerate(detail):
+            ty = sy + sup_h / 2 + 5 + (2 * j + 1 - len(detail)) * 10
+            out.append(f'<text x="{sup_label_w + 18:.1f}" y="{ty:.1f}" font-size="13" fill="{p["ink"]}">{_esc(line)}</text>')
+        sy += sup_h + sup_gap
 
     # Primary activity interlocked chevron columns (bottom)
-    n = len(primaries)
-    col_gap = 8.0
-    col_w = (body_w - col_gap * (n - 1)) / n
-    chev_h = 44.0
-    tip = 14.0
-    for i, pr in enumerate(primaries):
-        if not isinstance(pr, dict) or not pr.get("label"):
-            raise TemplateInputError(f"porter_value_chain.primary_activities[{i}]: requires label")
+    for i, (pr, (label, text_x, rows, metric)) in enumerate(zip(primaries, primary_rows)):
         px = i * (col_w + col_gap)
         tone = pr.get("tone")
         pc = _tone_color(tone, p) if tone in {"focus", "recommend", "risk"} else p["ink"]
@@ -993,35 +1267,70 @@ def porter_value_chain_svg(spec, tokens=None, where="porter_value_chain"):
         else:
             pts = f"{px:.1f},{prim_y:.1f} {px + col_w - tip:.1f},{prim_y:.1f} {px + col_w:.1f},{prim_y + chev_h / 2:.1f} {px + col_w - tip:.1f},{prim_y + chev_h:.1f} {px:.1f},{prim_y + chev_h:.1f} {px + tip:.1f},{prim_y + chev_h / 2:.1f}"
         out.append(f'<polygon points="{pts}" fill="{pc}"/>')
-        tx = px + (col_w - tip / 2.0) / 2.0 + (tip / 2.0 if i > 0 else 0.0)
-        out.append(f'<text x="{tx:.1f}" y="{prim_y + 27:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(pr["label"]), col_w - 28, 14))}</text>')
+        for j, line in enumerate(label):
+            ty = prim_y + chev_h / 2 + 5 + (2 * j + 1 - len(label)) * 10
+            out.append(f'<text x="{px + text_x:.1f}" y="{ty:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="#FFFFFF">{_esc(line)}</text>')
 
         # Column body
         by = prim_y + chev_h + 6.0
-        bh = prim_h - chev_h - 6.0
         out.append(f'<rect x="{px:.1f}" y="{by:.1f}" width="{col_w:.1f}" height="{bh:.1f}" rx="4" fill="{pfill}" stroke="{pc if tone else p["border"]}" stroke-width="{"1.6" if tone else "1"}"/>')
         iy = by + 26.0
-        for item in [str(x) for x in (pr.get("items") or [])[:3]]:
-            out.append(f'<circle cx="{px + 14:.1f}" cy="{iy - 4:.1f}" r="2.5" fill="{pc}"/>')
-            out.append(f'<text x="{px + 22:.1f}" y="{iy:.1f}" font-size="13" fill="{p["ink"]}">{_esc(_fit(item, col_w - 30, 13))}</text>')
-            iy += 28.0
-        metric = str(pr.get("metric", "")).strip()
+        for item in rows:
+            out.append(f'<circle cx="{px + bullet_x:.1f}" cy="{iy - 4:.1f}" r="2.5" fill="{pc}"/>')
+            for part in item:
+                out.append(f'<text x="{px + item_x:.1f}" y="{iy:.1f}" font-size="13" fill="{p["ink"]}">{_esc(part)}</text>')
+                iy += 19
+            iy += 9
         if metric:
-            out.append(f'<rect x="{px + 8:.1f}" y="{by + bh - 30:.1f}" width="{col_w - 16:.1f}" height="22" rx="3" fill="{pc if tone else p["surface"]}"/>')
-            out.append(f'<text x="{px + col_w / 2:.1f}" y="{by + bh - 15:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="{"#FFFFFF" if tone else p["ink"]}">{_esc(_fit(metric, col_w - 24, 13))}</text>')
+            mh = 22 + 19 * (len(metric) - 1)
+            my = by + bh - 8 - mh
+            out.append(f'<rect x="{px + 8:.1f}" y="{my:.1f}" width="{col_w - 16:.1f}" height="{mh}" rx="3" fill="{pc if tone else p["surface"]}"/>')
+            for j, line in enumerate(metric):
+                out.append(f'<text x="{px + col_w / 2:.1f}" y="{my + 15 + j * 19:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="{"#FFFFFF" if tone else p["ink"]}">{_esc(line)}</text>')
 
     # Right full-height Margin / Value Arrow uniting Support + Primary
     mx = body_w + 14.0
     m_mid_y = top_y + total_h / 2.0
-    m_pts = f"{mx:.1f},{top_y:.1f} {W - 44:.1f},{top_y:.1f} {W:.1f},{m_mid_y:.1f} {W - 44:.1f},{top_y + total_h:.1f} {mx:.1f},{top_y + total_h:.1f}"
+    m_pts = f"{mx:.1f},{top_y:.1f} {W - arrow_tip:.1f},{top_y:.1f} {W:.1f},{m_mid_y:.1f} {W - arrow_tip:.1f},{top_y + total_h:.1f} {mx:.1f},{top_y + total_h:.1f}"
     mc = _tone_color(margin.get("tone") or "focus", p)
     out.append(f'<polygon points="{m_pts}" fill="{mc}"/>')
-    mcx = mx + (margin_w - 28.0) / 2.0
-    out.append(f'<text x="{mcx:.1f}" y="{m_mid_y - 18:.1f}" text-anchor="middle" font-size="16" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(margin.get("label", "价值产出")), margin_w - 36, 16))}</text>')
-    if margin.get("metric"):
-        out.append(f'<text x="{mcx:.1f}" y="{m_mid_y + 12:.1f}" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(margin["metric"]), margin_w - 36, 20))}</text>')
-    if margin.get("detail"):
-        out.append(f'<text x="{mcx:.1f}" y="{m_mid_y + 38:.1f}" text-anchor="middle" font-size="13" fill="#E3F1FB">{_esc(_fit(str(margin["detail"]), margin_w - 36, 13))}</text>')
+    inset = 28.0 if margin_w == 156 else arrow_tip * 2 * reach / total_h
+    mcx = mx + (margin_w - inset) / 2.0
+    labels = []
+    multiline = False
+    for _, value, size, bold, dy in fields:
+        if not value:
+            continue
+        # Horizontal section at the upper/lower corners of the native text
+        # box. The SVG uses the alphabetic baseline for these labels.
+        reach = max(abs(dy - size), abs(dy + size * .35))
+        right = W - arrow_tip * reach * 2 / total_h
+        if "\n" in value or measure(value, size, bold) + 10 > 2 * min(mcx - mx, right - mcx):
+            multiline = True
+            break
+        labels.append((value, size, bold, m_mid_y + dy))
+    if multiline:
+        # A taller multiline stack stays inside the rectangular portion of
+        # the arrow, independent of the slope and item count.
+        mcx = mx + (margin_w - arrow_tip) / 2
+        labels = []
+        content = []
+        for key, value, size, bold, _ in fields:
+            if value:
+                rows = lines(value, size, margin_w - arrow_tip - 10, 2, f"{where}.outcome.{key}", bold)
+                content.append((rows, size, bold, math.ceil(1.4 * size)))
+        extent = sum(len(rows) * pitch + 6 for rows, _, _, pitch in content) - 6
+        if extent + 16 > total_h:
+            raise TemplateInputError(f"{where}.outcome: insufficient height for arrow text")
+        ty = m_mid_y - extent / 2
+        for rows, size, bold, pitch in content:
+            for line in rows:
+                labels.append((line, size, bold, ty + pitch / 2 + size * .35))
+                ty += pitch
+            ty += 6
+    for value, size, bold, ty in labels:
+        style = 'font-weight="700" fill="#FFFFFF"' if bold else 'fill="#E3F1FB"'
+        out.append(f'<text x="{mcx:.1f}" y="{ty:.1f}" text-anchor="middle" font-size="{size}" {style}>{_esc(value)}</text>')
 
     out.append("</svg>")
     return "\n".join(out), W, H
@@ -1184,6 +1493,96 @@ def step_sequence_svg(spec, tokens=None, where="step_sequence"):
     return "\n".join(out), W, H
 
 
+def _sequence_rows(messages, phases, centers, width, start, where, measure):
+    """Reserve real label lines, badge space and phase headers before drawing lifelines."""
+    fit = _diagram_breaker(measure, reflow=True)
+    base = 44.0 if len(messages) <= 6 else (38.0 if len(messages) <= 10 else 33.0)
+    phase_start, occupied = {}, set()
+    for i, phase in enumerate(phases):
+        field = f"{where}.phases[{i}]"
+        if not isinstance(phase, dict):
+            raise TemplateInputError(f"{field}: expected a step range")
+        first = phase.get("from_step", 1)
+        last = phase.get("to_step", len(messages))
+        if type(first) is not int or type(last) is not int or not 1 <= first <= last <= len(messages):
+            raise TemplateInputError(f"{field}: invalid step range")
+        steps = range(first, last + 1)
+        if occupied.intersection(steps):
+            raise TemplateInputError(f"{field}: overlapping phase backgrounds")
+        occupied.update(steps)
+        phase_start[first] = (last, fit(str(phase.get("label") or ""), 13, width - 32, 2, field, True))
+
+    rows, bands = [], []
+    interruptions = {actor: [] for actor in centers}
+
+    def reserve(x0, x1, y0, y1):
+        for actor, cx in centers.items():
+            if x0 - 3 < cx < x1 + 3:
+                interruptions[actor].append((y0, y1))
+
+    cursor, bottom, phase_end = start, start - 10, 0
+    phase_top, phase_lines = 0., []
+    for step, msg in enumerate(messages, 1):
+        field = f"{where}.messages[{step - 1}]"
+        if not isinstance(msg, dict) or not msg.get("from") or not msg.get("to") or not str(msg.get("label") or "").strip():
+            raise TemplateInputError(f"{field}: requires from, to, label")
+        src, dst = str(msg["from"]), str(msg["to"])
+        if src not in centers or dst not in centers:
+            raise TemplateInputError(f"{field}: unknown participant {src!r} or {dst!r}")
+        if src != dst and str(msg.get("kind", "")).lower() == "self":
+            raise TemplateInputError(f"{field}: self message requires identical participants")
+        if step in phase_start:
+            phase_end, phase_lines = phase_start[step]
+            phase_top = cursor
+            cursor += 6 + 21 * len(phase_lines)
+            if phase_lines:
+                reserve(4, 20 + max(measure(s, 13, True) for s in phase_lines), phase_top, cursor)
+
+        x1, x2 = centers[src], centers[dst]
+        radius = 8.5 if step < 10 else math.ceil(math.hypot(measure(str(step), 13, True) / 2, 7)) + 1
+        offset = max(14., radius + 5)
+        if src == dst:
+            # At the right-hand edge mirror the complete loop, including
+            # its arrowhead and label, rather than writing past the canvas.
+            direction = 1 if x1 <= width / 2 else -1
+            available = width - x1 if direction == 1 else x1
+            adjacent = min(abs(cx - x1) for cx in centers.values() if cx != x1)
+            elbow = min(46., adjacent - offset - radius - 5)
+            if elbow < 24:
+                raise TemplateInputError(f"{field}: insufficient width for self loop")
+            badge = x1 + direction * (elbow + offset)
+            anchor = badge + direction * (radius + 5.5)
+            label = fit(str(msg["label"]), 13, available - abs(anchor - x1) - 8, 3, field, True)
+            extra = 19 * (len(label) - 1) / 2
+            y = max(cursor + base * .52 + extra, bottom + max(12 + extra, radius) + 5)
+            ty = y + 5 - extra
+            extent = anchor + direction * max(measure(s, 13, True) for s in label)
+            reserve(min(extent, anchor), max(extent, anchor), ty - 15, y + extra + 11)
+            bottom = y + max(15, extra + 11, radius + 1)
+        else:
+            direction = 1 if x2 > x1 else -1
+            badge = x1 + direction * (5 + offset)
+            span = abs(x2 - x1) - 10
+            inset = offset + radius + 6
+            label = fit(str(msg["label"]), 13, span - inset - 4, 3, field, True)
+            actual = max(measure(s, 13, True) for s in label)
+            anchor = (x1 + x2) / 2
+            if actual > span - 2 * inset:
+                anchor += direction * (inset - 4) / 2
+            extra = 19 * (len(label) - 1)
+            rise = max(12., radius + 3)
+            y = max(cursor + base * .52 + extra, bottom + rise + max(10 + extra, radius) + 4)
+            ty = y - rise + 4 - extra
+            reserve(anchor - actual / 2, anchor + actual / 2, ty - 15, ty + extra + 6)
+            bottom = y + 12
+        rows.append((y, direction, badge, radius, anchor, ty, label))
+        cursor = max(y + base * .48, bottom + 4)
+        if step == phase_end:
+            bands.append((phase_top, cursor, phase_lines))
+            cursor += 10
+    return rows, bands, interruptions, cursor + 16
+
+
 def sequence_diagram_svg(spec, tokens=None, where="sequence_diagram"):
     """Elastic UML Sequence Diagram (时序图): 2-7 lifelines + 2-14 numbered messages + participant icons."""
     p = _palette(tokens)
@@ -1200,65 +1599,92 @@ def sequence_diagram_svg(spec, tokens=None, where="sequence_diagram"):
     n_a = len(actors)
     actor_w = min(190.0, (W - 24.0) / n_a - 14.0)
     actor_h = 54.0
-    col_span = (W - actor_w) / max(1, n_a - 1)
+    measure = _diagram_width()
+    fit = _diagram_breaker(measure, reflow=True)
+    if heading:
+        fit(heading, 16, W - 8, 1, f"{where}.inner_heading", True)
     actor_cx = {}
-    actor_ids = []
+    headers = []
+    a_fs = 14 if n_a >= 6 else 15
+    # Prefer the normal gutters. Reclaim their surplus before wrapping a
+    # participant name, without squeezing the arrow between two lifelines.
+    if any(isinstance(a, dict) and measure(str(a.get("label", "")), a_fs, True) > actor_w - 14
+           for a in actors):
+        actor_w = min(190., (W - 12 * (n_a - 1)) / n_a)
+    col_span = (W - actor_w) / (n_a - 1)
     for i, a in enumerate(actors):
-        if not isinstance(a, dict) or not a.get("id") or not a.get("label"):
-            raise TemplateInputError(f"sequence_diagram.participants[{i}]: requires id and label")
+        field = f"{where}.participants[{i}]"
+        if not isinstance(a, dict) or not a.get("id") or not str(a.get("label") or "").strip():
+            raise TemplateInputError(f"{field}: requires id and label")
         aid = str(a["id"])
-        actor_ids.append(aid)
+        if aid in actor_cx:
+            raise TemplateInputError(f"{field}: duplicate participant {aid!r}")
         actor_cx[aid] = actor_w / 2.0 + i * col_span
+        name, role = str(a["label"]), str(a.get("role") or "").strip()
+        # An icon above or beside the subtitle frees the entire title width.
+        move = bool(a.get("icon") and max(measure(name, a_fs, True), measure(role, 13)) > actor_w - 42)
+        text_w = actor_w - (42 if a.get("icon") and not move else 14)
+        labels = fit(name, a_fs, text_w, 2, field + ".label", True)
+        roles = fit(role, 13, actor_w - 37 if move else text_w, 2, field + ".role")
+        lines = len(labels) + max(len(roles), int(move))
+        actor_h = max(actor_h, 14 + lines * 20)
+        headers.append((labels, roles, move, lines))
 
-    row_h = 44.0 if len(messages) <= 6 else (38.0 if len(messages) <= 10 else 33.0)
-    msg_top = top_y + actor_h + 26.0
-    life_bot = msg_top + len(messages) * row_h + 16.0
-    H = int(life_bot + 16)
+    # With multiline headers the first message still starts a full text
+    # clearance below the card. Keep only the necessary end of the lifeline.
+    reflow = actor_h > 54
+    rows, bands, interruptions, life_bot = _sequence_rows(
+        messages, spec.get("phases") or [], actor_cx, W, top_y + actor_h + (12 if reflow else 26), where, measure)
+    H = math.ceil(life_bot + (12 if reflow else 16) - 1e-8)
 
     out = [_svg_header(W, H, p["font"])]
     if heading:
         out.append(f'<text x="0" y="24" font-size="16" font-weight="700" fill="{p["ink"]}">{_esc(heading)}</text>')
 
-    for ph in (spec.get("phases") or []):
-        if not isinstance(ph, dict):
-            continue
-        f_s = int(ph.get("from_step", 1)) - 1
-        t_s = int(ph.get("to_step", len(messages))) - 1
-        if 0 <= f_s <= t_s < len(messages):
-            py0 = msg_top + f_s * row_h - 12.0
-            py1 = msg_top + (t_s + 1) * row_h - 5.0
-            out.append(f'<rect x="4" y="{py0:.1f}" width="{W - 8:.1f}" height="{py1 - py0:.1f}" rx="4" fill="{p["surface"]}" stroke="{p["border"]}" stroke-width="1" stroke-dasharray="4,3"/>')
-            if ph.get("label"):
-                out.append(f'<rect x="4" y="{py0:.1f}" width="110" height="20" rx="3" fill="{p["border"]}"/>')
-                out.append(f'<text x="12" y="{py0 + 14:.1f}" font-size="13" font-weight="700" fill="{p["ink"]}">{_esc(_fit(str(ph["label"]), 96, 13))}</text>')
+    for py0, py1, labels in bands:
+        out.append(f'<rect x="4" y="{py0:.1f}" width="{W - 8:.1f}" height="{py1 - py0:.1f}" rx="4" fill="{p["surface"]}" stroke="{p["border"]}" stroke-width="1" stroke-dasharray="4,3"/>')
+        if labels:
+            pw = 16 + max(measure(s, 13, True) for s in labels)
+            out.append(f'<rect x="4" y="{py0:.1f}" width="{pw:.1f}" height="{21 * len(labels)}" rx="3" fill="{p["border"]}"/>')
+            for j, text in enumerate(labels):
+                out.append(f'<text x="12" y="{py0 + 15 + 21*j:.1f}" font-size="13" font-weight="700" fill="{p["ink"]}">{_esc(text)}</text>')
 
     for i, a in enumerate(actors):
         aid = str(a["id"])
         cx = actor_cx[aid]
         tone = a.get("tone")
         ac = _tone_color(tone, p) if tone in {"focus", "recommend", "risk"} else p["ink"]
-        out.append(f'<line x1="{cx:.1f}" y1="{top_y + actor_h:.1f}" x2="{cx:.1f}" y2="{life_bot:.1f}" stroke="{ac if tone else p["border"]}" stroke-width="1.6" stroke-dasharray="6,4"/>')
+        # Break only the lifeline section directly behind a crossing label.
+        begin = top_y + actor_h
+        for end, resume in [*interruptions[aid], (life_bot, life_bot)]:
+            if end > begin:
+                out.append(f'<line x1="{cx:.1f}" y1="{begin:.1f}" x2="{cx:.1f}" y2="{end:.1f}" stroke="{ac if tone else p["border"]}" stroke-width="1.6" stroke-dasharray="6,4"/>')
+            begin = max(begin, resume)
         ax = cx - actor_w / 2.0
         out.append(f'<rect x="{ax:.1f}" y="{top_y:.1f}" width="{actor_w:.1f}" height="{actor_h:.1f}" rx="6" fill="{ac}"/>')
         a_icon = a.get("icon")
-        role = str(a.get("role", "")).strip()
+        labels, roles, move, count = headers[i]
+        tx = cx + (10 if a_icon and not move else 0)
+        ty = top_y + actor_h / 2 + (6 if count == 1 else 7 - 10 * (count - 1))
+        role_x = tx
         if a_icon:
-            out.append(_icon_tag(a_icon, ax + 18.0, top_y + actor_h / 2.0, 17.0, "#FFFFFF"))
-        tx = cx + (10 if a_icon else 0)
-        t_w = actor_w - (34 if a_icon else 16)
-        a_fs = 14 if n_a >= 6 else 15
-        out.append(f'<text x="{tx:.1f}" y="{top_y + (24 if role else 33):.1f}" text-anchor="middle" font-size="{a_fs}" font-weight="700" fill="#FFFFFF">{_esc(_fit(str(a["label"]), max(60.0, t_w), a_fs))}</text>')
-        if role:
-            out.append(f'<text x="{tx:.1f}" y="{top_y + 44:.1f}" text-anchor="middle" font-size="13" fill="#DCE6EE">{_esc(_fit(role, max(60.0, t_w), 13))}</text>')
+            ix, iy = ax + 18.0, top_y + actor_h / 2
+            if move:
+                ix = cx - 3 - max(measure(r, 13) for r in roles) / 2 if roles else cx
+                iy = ty + 20 * len(labels) - 6
+                role_x += 11.5
+            out.append(_icon_tag(a_icon, ix, iy, 17.0, "#FFFFFF"))
+        for text in labels:
+            out.append(f'<text x="{tx:.1f}" y="{ty:.1f}" text-anchor="middle" font-size="{a_fs}" font-weight="700" fill="#FFFFFF">{_esc(text)}</text>')
+            ty += 20
+        for text in roles:
+            out.append(f'<text x="{role_x:.1f}" y="{ty:.1f}" text-anchor="middle" font-size="13" fill="#DCE6EE">{_esc(text)}</text>')
+            ty += 20
 
     # Draw numbered interaction messages + activation bars
     for idx, msg in enumerate(messages):
-        if not isinstance(msg, dict) or not msg.get("from") or not msg.get("to") or not msg.get("label"):
-            raise TemplateInputError(f"sequence_diagram.messages[{idx}]: requires from, to, label")
         src, dst = str(msg["from"]), str(msg["to"])
-        if src not in actor_cx or dst not in actor_cx:
-            raise TemplateInputError(f"sequence_diagram.messages[{idx}]: unknown participant {src!r} or {dst!r}")
-        y = msg_top + idx * row_h + row_h * 0.52
+        y, direction, badge, radius, anchor, ty, label = rows[idx]
         kind = str(msg.get("kind", "sync")).lower()
         tone = msg.get("tone")
         mc = _tone_color(tone, p) if tone in {"focus", "recommend", "risk"} else (p["muted"] if kind == "return" else p["ink"])
@@ -1269,15 +1695,16 @@ def sequence_diagram_svg(spec, tokens=None, where="sequence_diagram"):
         # Activation bar on receiver (or sender for self)
         out.append(f'<rect x="{x2 - 5:.1f}" y="{y - 12:.1f}" width="10" height="24" rx="2" fill="{_tone_fill(tone, p) if tone else "#E5ECF2"}" stroke="{mc}" stroke-width="1"/>')
 
-        if src == dst or kind == "self":
-            loop_w = 46.0
-            out.append(f'<line x1="{x1 + 5:.1f}" y1="{y - 8:.1f}" x2="{x1 + loop_w:.1f}" y2="{y - 8:.1f}" stroke="{mc}" stroke-width="1.8"/>')
-            out.append(f'<line x1="{x1 + loop_w:.1f}" y1="{y - 8:.1f}" x2="{x1 + loop_w:.1f}" y2="{y + 10:.1f}" stroke="{mc}" stroke-width="1.8"/>')
-            out.append(f'<line x1="{x1 + loop_w:.1f}" y1="{y + 10:.1f}" x2="{x1 + 11:.1f}" y2="{y + 10:.1f}" stroke="{mc}" stroke-width="1.8"/>')
-            out.append(f'<polygon points="{x1 + 5:.1f},{y + 10:.1f} {x1 + 13:.1f},{y + 5.5:.1f} {x1 + 13:.1f},{y + 14.5:.1f}" fill="{mc}"/>')
-            out.append(f'<circle cx="{x1 + loop_w + 14:.1f}" cy="{y + 1:.1f}" r="9" fill="{mc}"/>')
-            out.append(f'<text x="{x1 + loop_w + 14:.1f}" y="{y + 5:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">{num}</text>')
-            out.append(f'<text x="{x1 + loop_w + 28:.1f}" y="{y + 5:.1f}" font-size="13" font-weight="{"700" if tone else "600"}" fill="{mc}">{_esc(_fit(str(msg["label"]), 220, 13))}</text>')
+        if src == dst:
+            tip, back = x1 + 5 * direction, x1 + 13 * direction
+            elbow = badge - direction * max(14., radius + 5)
+            out.append(f'<line x1="{tip:.1f}" y1="{y - 8:.1f}" x2="{elbow:.1f}" y2="{y - 8:.1f}" stroke="{mc}" stroke-width="1.8"/>')
+            out.append(f'<line x1="{elbow:.1f}" y1="{y - 8:.1f}" x2="{elbow:.1f}" y2="{y + 10:.1f}" stroke="{mc}" stroke-width="1.8"/>')
+            out.append(f'<line x1="{elbow:.1f}" y1="{y + 10:.1f}" x2="{x1 + 11*direction:.1f}" y2="{y + 10:.1f}" stroke="{mc}" stroke-width="1.8"/>')
+            out.append(f'<polygon points="{tip:.1f},{y + 10:.1f} {back:.1f},{y + 5.5:.1f} {back:.1f},{y + 14.5:.1f}" fill="{mc}"/>')
+            badge_y = y + 1
+            radius = max(9, radius)
+            align = ' text-anchor="end"' if direction < 0 else ""
         else:
             going_right = x2 > x1
             sx = x1 + (5.0 if going_right else -5.0)
@@ -1285,13 +1712,13 @@ def sequence_diagram_svg(spec, tokens=None, where="sequence_diagram"):
             tip_back = ex + (-9.0 if going_right else 9.0)
             out.append(f'<line x1="{sx:.1f}" y1="{y:.1f}" x2="{tip_back:.1f}" y2="{y:.1f}" stroke="{mc}" stroke-width="{"2.2" if tone else "1.8"}"{dash}/>')
             out.append(f'<polygon points="{ex:.1f},{y:.1f} {tip_back:.1f},{y - 5:.1f} {tip_back:.1f},{y + 5:.1f}" fill="{mc}"/>')
-            # Number badge + message label centered above arrow
-            mid_x = (sx + ex) / 2.0
-            span_w = abs(ex - sx) - 26.0
-            lbl = _fit(str(msg["label"]), max(80.0, span_w), 13)
-            out.append(f'<circle cx="{sx + (14 if going_right else -14):.1f}" cy="{y - 12:.1f}" r="8.5" fill="{mc}"/>')
-            out.append(f'<text x="{sx + (14 if going_right else -14):.1f}" y="{y - 8:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">{num}</text>')
-            out.append(f'<text x="{mid_x:.1f}" y="{y - 8:.1f}" text-anchor="middle" font-size="13" font-weight="{"700" if tone else "600"}" fill="{mc}">{_esc(lbl)}</text>')
+            badge_y = y - max(12, radius + 3)
+            align = ' text-anchor="middle"'
+        out.append(f'<circle cx="{badge:.1f}" cy="{badge_y:.1f}" r="{radius:g}" fill="{mc}"/>')
+        out.append(f'<text x="{badge:.1f}" y="{badge_y + 4:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="#FFFFFF">{num}</text>')
+        for text in label:
+            out.append(f'<text x="{anchor:.1f}" y="{ty:.1f}"{align} font-size="13" font-weight="{"700" if tone else "600"}" fill="{mc}">{_esc(text)}</text>')
+            ty += 19
 
     out.append("</svg>")
     return "\n".join(out), W, H

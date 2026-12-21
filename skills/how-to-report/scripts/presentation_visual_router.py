@@ -142,14 +142,16 @@ ROUTING_RULES: list[dict] = [
     },
     {
         "target": "ui.interval_timeline", "kind": "ui_block", "family": "schedule_plan",
-        "label": "比例间隔时间轴（按真实天数拉开疏密 · 横/纵自适应）",
+        "label": "时间轴（支持真实天数比例拉距与 spacing='equal' 历年等距模式 · 横/纵自适应）",
         "keywords": {
-            "时间轴": 8, "时间点": 6, "下一步": 6, "截止": 6, "死线": 6, "未来两周": 6,
+            "时间轴": 8, "时间线": 9, "历年": 9, "发展历程": 9, "历史沿革": 9, "历史回顾": 8,
+            "大事记": 8, "年度回顾": 8, "演进历程": 8, "当前时间节点": 8, "时间节点": 7,
+            "时间点": 6, "下一步": 6, "截止": 6, "死线": 6, "未来两周": 6,
             "节点安排": 6, "里程碑节点": 5, "timeline": 8, "时点": 5,
         },
-        "data_shapes": ("timeline", "milestones"),
-        "variants": "按真实 date/offset 比例拉距；在右辅窄栏（≤560px）自动切换为竖向紧凑时间轴（orientation='auto'|'horizontal'|'vertical'）。",
-        "visual_encoding": "节点间距直接等于真实时间间隔，紧迫死线一眼可辨。",
+        "data_shapes": ("timeline", "milestones", "chronology"),
+        "variants": "支持按真实 date/offset 比例拉距，或设 spacing='equal'（/仅传 label）作等距历年时间线；在右辅窄栏（≤560px）自动切换为竖向紧凑时间轴（orientation='auto'|'horizontal'|'vertical'）。",
+        "visual_encoding": "比例模式以间距编码紧迫度；等距模式以清晰横轴呈现历年演进与当前节点定位。",
         "anti_pattern": "任务有持续周期和并行重叠时改用 ui.gantt_roadmap。",
     },
     # --- 4. Structure, Hierarchy, Layers, Mind Map ---
@@ -706,13 +708,14 @@ ROUTING_RULES: list[dict] = [
         "target": "ui.status_track", "kind": "ui_block", "family": "argument_governance",
         "label": "状态轨道（总体受控 + 唯一瓶颈红标 · 横/纵自适应）",
         "keywords": {
-            "整体受控": 8, "周报": 6, "月报": 6, "进度总览": 7, "盘面": 6, "红绿灯": 7,
+            "整体受控": 8, "周报": 6, "月报": 6, "进度总览": 8, "整体进度": 8, "项目进度": 8,
+            "推进进度": 8, "当前进展": 7, "进展状态": 8, "风险跟踪": 7, "盘面": 6, "红绿灯": 7,
             "健康度": 7, "卡点定位": 6, "status": 6,
         },
         "data_shapes": ("status", "portfolio"),
         "variants": "3–10 个事项自动按 done/active/risk 分组计数；在左辅窄栏（≤560px）自动切竖向盘面锚搭配右主甘特或分岔图。",
         "visual_encoding": "受控项黑灰退居背景、唯一阻塞项红标加 callout，2 秒交代“总体稳不稳、风险在哪”。",
-        "anti_pattern": "需要看跨月持续条长与延期天数改用 ui.gantt_roadmap。",
+        "anti_pattern": "非进度/状态/风险追踪页严禁使用（会自动硬编码「已完成/推进中/风险 N 项」）；并列概念/文化解读改用 ui.card_grid；需要看跨月持续条长与延期天数改用 ui.gantt_roadmap。",
     },
     {
         "target": "ui.cycle_loop", "kind": "ui_block", "family": "argument_governance",
@@ -893,12 +896,27 @@ ROUTING_RULES: list[dict] = [
         "label": "证据明细表（仅用于逐项精确查阅核算）",
         "keywords": {
             "明细": 7, "台账": 7, "清单": 6, "单价": 7, "人天": 7, "核算表": 8, "对照表": 6,
+            "工作盘点": 8, "三类工作": 8, "任务清单": 8, "清单盘点": 8, "明细汇总": 8,
             "逐行核对": 8, "table": 6,
         },
         "data_shapes": ("lookup_table",),
         "variants": "仅在听众必须精确查阅明细数字/属性时使用，建议与主图示/瀑布图搭配而非单独铺满整页。",
         "visual_encoding": "对齐列宽 + 轻斑马纹 + 仅高亮汇总行/异常格。",
         "anti_pattern": "如果本页重点是趋势、占比、流程、因果或排名，严禁用纯表格替代图示或图表！",
+    },
+    {
+        "target": "ui.card_grid", "kind": "ui_block", "family": "comparison_matrix",
+        "label": "并列图标卡片网格（2–6 张纯色扁平原生卡片 · 内置语义图标 · 14pt 正文）",
+        "keywords": {
+            "四大文化": 12, "三大主题": 11, "核心文化": 10, "文化解读": 10, "主题解读": 10,
+            "活动解读": 10, "核心理念": 10, "核心维度": 9, "四个方面": 9, "三个维度": 9,
+            "核心内涵": 10, "并列要点": 9, "原则清单": 9, "核心主题": 9, "三问": 9,
+            "card_grid": 12, "卡片网格": 11, "parallel pillars": 10, "key pillars": 10,
+        },
+        "data_shapes": ("parallel_concepts", "pillars", "cards"),
+        "variants": "2–6 张原生纯色卡片（2–4 列自适应），内置 82 枚语义矢量图标、badge、14pt 正文与 highlight/tone 双兼容焦点高亮，零手画 SVG。",
+        "visual_encoding": "干净纯色圆角卡 + 顶栏语义色条 + 内置矢量图标，仅高亮 1 张聚焦卡，其余保持中性灰白。",
+        "anti_pattern": "存在严格先后步骤用 ui.step_sequence；进度风险跟踪用 ui.status_track；精细多维评分横评用 ui.dimension_compare。",
     },
 ]
 
@@ -1474,6 +1492,7 @@ def route_visual(
         certify_m05_dominance,
         compute_nested_family_probabilities,
         evaluate_asset_gates,
+        infer_routing_features,
         load_asset_registry,
         load_visual_policy,
         normalize_audience_context,
@@ -1513,7 +1532,8 @@ def route_visual(
         for i in range(3)
     ]
     ctx_active = any(abs(v) > 1e-9 for v in eff_ctx)
-    has_features = isinstance(features, dict) and bool(features)
+    eff_features = infer_routing_features(intent, shape, explicit_features=features if isinstance(features, dict) else None)
+    has_features = bool(eff_features)
 
     dim_info = _detect_dimensions_and_variants(intent)
     suggested_icons = _suggest_icons(intent, limit=5)
@@ -1528,9 +1548,9 @@ def route_visual(
     gates_cache: list[dict] = []
     for rule in rules_all:
         target_id = rule.get("template_id") or rule.get("ft_asset") or rule["target"]
-        gate = evaluate_asset_gates(target_id, features if has_features else None, policy=policy)
+        gate = evaluate_asset_gates(target_id, eff_features if has_features else None, policy=policy)
         if rule.get("ft_asset") and not gate["blocked_rules"] and not gate["warning_rules"]:
-            base_gate = evaluate_asset_gates(rule["target"], features if has_features else None, policy=policy)
+            base_gate = evaluate_asset_gates(rule["target"], eff_features if has_features else None, policy=policy)
             if base_gate["is_blocked"] or base_gate["warning_rules"]:
                 gate = base_gate
         gates_cache.append(gate)
@@ -1540,13 +1560,27 @@ def route_visual(
                     warned_alternatives[alt] = warned_alternatives.get(alt, 0) + 1
 
     verbatim_required = bool(
-        (isinstance(features, dict) and features.get("verbatim_carrier") is True)
+        (eff_features.get("verbatim_carrier") is True)
         or (isinstance(aud_ctx_info, dict) and (aud_ctx_info.get("formalized_constraints") or {}).get("verbatim_carrier_required"))
     )
     VERBATIM_ALLOWED_TARGETS = frozenset({"ui.form_template"})
 
     for rule, gate in zip(rules_all, gates_cache):
         target_id = rule.get("template_id") or rule.get("ft_asset") or rule["target"]
+
+        # Guard against ui.status_track on non-status parallel-concept or chronological-history slides
+        if rule["target"] == "ui.status_track" and eff_features.get("has_status_or_risk") is False:
+            blocked_candidates.append({
+                "target": rule["target"],
+                "ft_asset": None,
+                "template_id": None,
+                "blocked_rules": [{
+                    "id": "STATUS-TRACK-SEMANTIC-GUARD",
+                    "reason": "ui.status_track 会硬编码「已完成/推进中/风险 N 项」分组标题，不适用于文化解读/并列要点/历年时间线页面。",
+                    "alternatives": ["ui.card_grid", "ui.interval_timeline"],
+                }],
+            })
+            continue
 
         # Non-compensatory full-pool verbatim_carrier gate (applies to ALL assets including newly added charts!)
         if verbatim_required and rule["target"] not in VERBATIM_ALLOWED_TARGETS:
@@ -1636,11 +1670,11 @@ def route_visual(
 
     scored.sort(key=lambda x: (-x[0], -x[1], -x[7], x[2]["target"], x[2].get("template_id") or x[2].get("ft_asset") or ""))
 
-    # If zero keywords matched, rotate clean low-precondition fallback pool (excluding strong-semantic shells)
+    # If zero keywords matched, rotate clean low-precondition fallback pool (excluding custom_svg & onion_layers)
     if scored[0][1] <= 0:
         fallback_pool = [
-            "ui.step_sequence", "ui.bridge_gap", "ui.kpi_strip",
-            "ui.evidence_table", "ui.onion_layers", "ui.custom_svg",
+            "ui.card_grid", "ui.evidence_table", "ui.step_sequence",
+            "ui.kpi_strip", "ui.bridge_gap",
         ]
         pool_idx = {t: idx for idx, t in enumerate(fallback_pool)}
         cand_items = [item for item in scored if item[2]["target"] in pool_idx]
@@ -1745,6 +1779,20 @@ def route_visual(
     primary["skin_family"] = skin_rec["active_skin_family"]
     if skin_rec["skin_param"] and skin_rec["recommended_skin"] and isinstance(primary.get("starter_skeleton"), dict):
         primary["starter_skeleton"][skin_rec["skin_param"]] = skin_rec["recommended_skin"]
+
+    # Attach compact lazy Asset Rationale summaries on primary + top-2 alternatives
+    try:
+        from presentation_experience import compact_rationale_summary
+        for cand in [primary, *alternatives[:2]]:
+            if not isinstance(cand, dict):
+                continue
+            lookup_id = cand.get("ft_asset") or cand.get("template_id") or cand.get("target")
+            if lookup_id:
+                rs = compact_rationale_summary(str(lookup_id))
+                if rs:
+                    cand["rationale_summary"] = rs
+    except Exception:
+        pass
 
     deck_diversity = None
     if used_clean and not series_exempt:

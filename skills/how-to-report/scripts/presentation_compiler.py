@@ -12,7 +12,7 @@ import tempfile
 from xml.etree import ElementTree as ET
 
 from report_ppt import (DEFAULT_TEMPLATE, TemplateInputError, external_target, fingerprint,
-                        load_template, read_json, render_page, validate_document as validate_template)
+                        load_template, read_json, render_page, shared_scripts_dir, validate_document as validate_template)
 from presentation_svg import SceneRenderer
 from presentation_composition import expand_page
 
@@ -44,8 +44,8 @@ def _compiler_identity():
     for p in sorted(directory.glob("*.py")):
         if p.is_file():
             result[p.name] = hashlib.sha256(p.read_bytes()).hexdigest()
-    shared_dir = directory.parents[1] / "shared" / "scripts"
-    if shared_dir.is_dir():
+    shared_dir = shared_scripts_dir()
+    if shared_dir != directory and shared_dir.is_dir():
         for p in sorted(shared_dir.glob("*.py")):
             if p.is_file() and p.name not in result:
                 result[p.name] = hashlib.sha256(p.read_bytes()).hexdigest()
@@ -192,8 +192,11 @@ def _template_parameters(template, catalog, facts, path):
     return parameters
 
 
-def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None, asset_root=None, *, geometry_policy="legacy-replay", source_root=None, for_audience=False):
+def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None, asset_root=None, *, geometry_policy="legacy-replay", source_root=None, for_audience=False,
+                  allow_text_wall=False, defer_svg_gate=False):
     """Validate and render every page before publishing a new project."""
+    if type(allow_text_wall) is not bool or type(defer_svg_gate) is not bool:
+        raise TemplateInputError("allow_text_wall and defer_svg_gate must be booleans")
     from presentation_document import artifact_purpose, validate_document, evaluate_facts, resolve_text, resolve_value, resolve_document_fact_bindings
     from presentation_sources import SourceSnapshot, _path
     source = _path(str(Path(document).absolute()), None) if isinstance(document, (str, Path)) else None
@@ -240,6 +243,9 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
     if not data["pages"]:
         raise TemplateInputError("pages: provide at least one page")
     assets_root = asset_root or (source.parent if source else None)
+    if for_audience:
+        from presentation_copy_budget import enforce_audience_design
+        enforce_audience_design(data, assets_root, allow_text_wall=allow_text_wall)
     from presentation_visual_assets import VisualAssetSnapshot
     visual_snapshot = VisualAssetSnapshot(data, assets_root)
     rendered=[]
@@ -362,13 +368,15 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                     report["wireframe"] = observe_wireframe_page(page, report)
                     wireframe_receipts[page["id"]] = report["wireframe"]
                 layout_results[page["id"]] = (scene, report)
-            expanded=expand_page(scene,facts,canvas, values)
+            expanded = expand_page(scene, facts, canvas, values, layout_report=report if kind == "layout" else None)
             if kind == "layout":
                 layout_results[page["id"]] = (expanded, report)
             elif page["id"] in layout_results:
                 layout_results[page["id"]] = (expanded, layout_results[page["id"]][1])
             renderer=SceneRenderer(expanded,values,assets_root,resolve_text,resolve_value,facts, visual_assets=visual_snapshot,
-                                   literal_list_markers=geometry_policy == "computed")
+                                   literal_list_markers=geometry_policy == "computed",
+                                   page_number=number_index,
+                                   show_slide_number=bool(data.get("brief", {}).get("show_slide_numbers", False)))
             svg,mapping,assets=renderer.render()
             if kind == "layout" and any("table" in m for m in mapping):
                 report["tables"] = [copy.deepcopy(m["table"]) for m in mapping if "table" in m]
@@ -434,6 +442,12 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         if observed_messages is not None:
             message_receipts[page["id"]] = observed_messages
         rendered.append((page,svg,mapping,assets))
+    if for_audience and not defer_svg_gate:
+        blockers = [finding for page in content_diagnostics
+                    for finding in page["audience_observations"]["blockers"]]
+        if blockers:
+            raise TemplateInputError("Rendered SVG audience gate rejected candidate: "
+                                     + json.dumps(blockers, ensure_ascii=False))
     message_architecture = project_message_architecture(message_contract, content_diagnostics)
     asset_usage = {"scene_pages": kind_counts["scene"], "template_pages": kind_counts["template"],
                    "families": dict(sorted(family_counts.items())), "variants": dict(sorted(variant_counts.items())),
@@ -456,7 +470,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         prefix_width=max(2,len(str(len(rendered))))
         for index,(page,svg,mapping,assets) in enumerate(rendered,1):
             stem=f"{index:0{prefix_width}d}_{page['id']}"
-            (temporary/"svg_output"/(stem+".svg")).write_text(svg,encoding="utf-8")
+            (temporary/"svg_output"/(stem+".svg")).write_bytes(svg.encode("utf-8"))
             (temporary/"notes"/(stem+".md")).write_text(resolve_text(page.get("notes",""),facts),encoding="utf-8")
             for relative,payload in assets.items():
                 target=temporary/relative
@@ -532,6 +546,9 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             "pages":page_receipts,"page_count":len(rendered),"asset_usage":asset_usage}
         if purpose or for_audience:
             receipt["artifact_purpose"] = purpose or "audience_report"
+        if for_audience:
+            receipt["enforce_audience"] = True
+            receipt["allow_text_wall"] = bool(allow_text_wall)
         if isinstance(values.get("theme_pack"), dict):
             tp = values["theme_pack"]
             receipt["theme_pack"] = {

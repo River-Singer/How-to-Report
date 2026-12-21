@@ -9,7 +9,7 @@
     "3": "explicit task justification and readability review required; not blanket ban"
   },
   "counts": {
-    "ui_block": 75,
+    "ui_block": 76,
     "page_template": 25,
     "ft_chart": 68
   },
@@ -4194,6 +4194,34 @@
         0.74,
         0.89,
         0.09
+      ]
+    },
+    {
+      "id": "ui.card_grid",
+      "asset_type": "ui_block",
+      "relations": [
+        "parallel-pillars",
+        "card-grid",
+        "concept-dimensions",
+        "overview"
+      ],
+      "task": "present_parallel_pillars",
+      "tier": 1,
+      "when": "并列呈现 2–6 项文化理念、核心维度、行动要点或主题解读（原生纯色卡片 + 内置语义图标，14pt 正文）",
+      "avoid": "存在严格先后顺序用 step_sequence；进度/风险追踪用 status_track；精细量化对比用 dimension_compare",
+      "alternatives": [
+        "option_cards",
+        "dimension_compare",
+        "evidence_table"
+      ],
+      "change": "v0.41 新增原生纯色卡片网格，彻底消灭用 spot_card_grid 硬画简笔画或误用 status_track 的现象",
+      "family": "comparison_matrix",
+      "capability_phi": [
+        0.9,
+        0.88,
+        0.8,
+        0.9,
+        0.08
       ]
     }
   ]

@@ -8,12 +8,11 @@ from __future__ import annotations
 
 import copy
 import hashlib
-import json
 from pathlib import Path
-import sys
 from xml.etree import ElementTree as ET
 
-from report_ppt import DEFAULT_TEMPLATE, TemplateInputError, load_template, validate_document as validate_template
+from report_ppt import (DEFAULT_TEMPLATE, TemplateInputError, load_template, use_shared_scripts,
+                        validate_document as validate_template)
 from presentation_document import evaluate_facts, resolve_value, validate_document
 from presentation_library import profile_identity, profile_path
 from presentation_palette import describe_palette, label_ink
@@ -160,9 +159,7 @@ class _Page:
         staged = ET.tostring(svg, encoding="utf-8", xml_declaration=True)
         digest = hashlib.sha256(staged).hexdigest()
         relative = Path("template-design-icons") / (digest + ".svg")
-        shared = Path(__file__).resolve().parents[2] / "shared/scripts"
-        if shared.is_dir() and str(shared) not in sys.path:
-            sys.path.insert(0, str(shared))
+        use_shared_scripts()
         from write_boundary import require_external_write
         if not self.read_only:
             destination = require_external_write(Path(self.assets) / relative)
@@ -634,7 +631,10 @@ def instantiate_template_design(request, *, template_root=DEFAULT_TEMPLATE, toke
         source_snapshot.stable()
         report["valid"] = report["preflight"]["valid"]
         if not report["valid"]:
-            raise TemplateDesignError("derived design exceeds a measured geometry or rendering constraint", report)
+            hint = ""
+            if any(p.get("design_id") == "design.cover/split" for p in report.get("pages", [])):
+                hint = " (design.cover/split: keep topic <= 28 CJK chars and use intuitive hero_title + eyebrow aliases)"
+            raise TemplateDesignError(f"derived design exceeds a measured geometry or rendering constraint{hint}", report)
         return author, report
     except TemplateDesignError:
         raise

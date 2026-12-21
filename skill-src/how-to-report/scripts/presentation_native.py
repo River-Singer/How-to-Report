@@ -505,13 +505,8 @@ def _xml_content_type(mime):
     return isinstance(mime, str) and (mime.endswith(("+xml", "/xml")) or "vmlDrawing" in mime)
 
 
-def _validate_trees(trees, names):
-    content_types = _content_types(trees, names)
-    for name, mime in content_types.items():
-        if (_xml_content_type(mime) or name.lower().endswith((".xml", ".rels", ".svg", ".vml"))) and name not in trees:
-            raise NativeRoundtripError(f"XML part must be a configuration tree, not a binary asset: {name}")
-    relationships = _relationships(trees, names)
-    presentation, slides = _ordered_slides(trees, relationships)
+def _validate_references(trees, relationships, *, empty_id_markers=()):
+    """Check native IDs and r:* references, with prevalidated empty-ID markers by location."""
     for name, tree in trees.items():
         ids = {}
         for path, node in _walk(tree):
@@ -528,7 +523,20 @@ def _validate_trees(trees, names):
                     if (_is(node, DGM, "shape") and attr.split(":")[-1] == "blip"
                             and node["attrs"][attr] == ""):
                         continue
+                    if (not node["attrs"][attr] and attr.split(":")[-1] == "id"
+                            and (name, tuple(path)) in empty_id_markers):
+                        continue
                     raise NativeRoundtripError(f"unresolved relationship {node['attrs'][attr]} in {name}")
+
+
+def _validate_trees(trees, names):
+    content_types = _content_types(trees, names)
+    for name, mime in content_types.items():
+        if (_xml_content_type(mime) or name.lower().endswith((".xml", ".rels", ".svg", ".vml"))) and name not in trees:
+            raise NativeRoundtripError(f"XML part must be a configuration tree, not a binary asset: {name}")
+    relationships = _relationships(trees, names)
+    presentation, slides = _ordered_slides(trees, relationships)
+    _validate_references(trees, relationships)
     for part in slides:
         if part not in trees:
             raise NativeRoundtripError(f"slide has no XML tree: {part}")

@@ -1,7 +1,7 @@
 """Deterministic, measured topology lowering to editable native scene groups.
 
-This is a bounded layout engine, not an arbitrary graph router.  Successful
-straight edges are checked against every non-endpoint node's occupied boxes.
+By default straight edges avoid non-endpoint node interiors. Tree and layered
+graphs can opt into checked, port-normal routes within their allocated slot.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import math
 import re
 
 from presentation_document import resolve_text, resolve_value
-from presentation_svg import frame, number, runtime_helpers
+from presentation_svg import connection_site, frame, number, route_path_data, runtime_helpers
 from presentation_typography import STYLE_FIELDS, measure_text_block, resolve_text_style
 from report_ppt import TemplateInputError, load_template
 
@@ -22,12 +22,14 @@ MAX_EDGES = 256
 COMMON = {"id", "type", "component", "frame", "metadata", "source_ref", "content_ref", "relation_ref", "role"}
 OPTIONS = {"layout", "nodes", "edges", "style", "node_width", "node_height", "node_padding", "node_gap",
            "layer_gap", "padding", "direction", "root_id", "center_id", "arrow", "marker_size", "label_gap",
-           "band", "interior", "variant", "coordinate_refiner"}
+           "band", "interior", "variant", "coordinate_refiner", "routing"}
 NODE_FIELDS = {"id", "label", "width", "height", "shape", "fill", "stroke", "style", "role", "marker"}
-EDGE_FIELDS = {"id", "from", "to", "arrow", "preset", "label"}
+EDGE_FIELDS = {"id", "from", "to", "arrow", "preset", "label", "from_port", "to_port"}
 PAINT_FIELDS = {"fill", "stroke", "stroke_width", "marker_fill", "marker_color"}
 ID = re.compile(r"[A-Za-z_][A-Za-z0-9_.:-]*\Z")
 EPS = .01
+DEFAULT_RANK_WIDTH = 160
+_SIZE_FAILURES = {"capacity", "text_measurement", "text_overflow"}
 
 
 class TopologyError(TemplateInputError):
@@ -43,8 +45,27 @@ def topology_label_id(component_id, node_id):
     return f"{component_id}--node--{node_id}--label"
 
 
+def topology_shape_id(component_id, node_id):
+    return f"{component_id}--node--{node_id}--shape"
+
+
+def native_label_frame(preset, bounds):
+    """The preset's actual DrawingML text rectangle in page coordinates."""
+    from pptx_shapes import get_preset_registry
+    x, y, w, h = bounds
+    adjustments = {}
+    if preset == "roundRect":
+        short = min(w, h)
+        adjustments["adj"] = round(min(8, short/2)/short*100000)
+    rect = get_preset_registry().evaluate(preset, w, h, adjustments=adjustments).text_rectangle
+    if rect is None:
+        raise TemplateInputError(f"{preset}: missing native text rectangle")
+    return [x+rect.left, y+rect.top, rect.right-rect.left, rect.bottom-rect.top]
+
+
 def topology_catalog(name=None, tokens=None):
     """Return the actual supported schema, algorithms, examples and limitations."""
+    from presentation_curve_router import validate_routing
     if name is not None and name not in LAYOUTS:
         raise TemplateInputError(f"unknown topology layout {name!r}")
     if tokens is None:
@@ -83,7 +104,7 @@ def topology_catalog(name=None, tokens=None):
         "fields": sorted(COMMON | OPTIONS), "node_fields": sorted(NODE_FIELDS), "edge_fields": sorted(EDGE_FIELDS),
         "capacity": {"nodes": [1, MAX_NODES], "edges": [0, MAX_EDGES]},
         "definitions": {key: definitions[key] for key in selected},
-        "defaults": {"direction": "down", "node_width": "up to 160px (arch: natural label width capped at 120px)",
+        "defaults": {"direction": "down", "node_width": "initially up to 160px, native ranks may reflow (arch: natural label width capped at 120px)",
                      "node_height": "measured; never shrink font", "node_padding": 12, "node_gap": 20,
                      "layer_gap": 36, "padding": 12, "marker_size": 40, "label_gap": 10, "band": True, "arrow": False},
         "style_fields": sorted(STYLE_FIELDS | PAINT_FIELDS), "text_style": resolve_text_style(tokens, "body"),
@@ -103,10 +124,27 @@ def topology_catalog(name=None, tokens=None):
                                                                {"id": "verify", "label": "Verify"}, {"id": "improve", "label": "Improve"}]}}},
         "automatic_edges": "radial: first node (or center_id) to every spoke; cycle: node input order closed; tree/layered: explicit edges; arch: none",
         "interior": "arch only: normal row/column/grid/leaf layout root; node IDs are prefixed by topology ID; nested topology is rejected",
-        "connectors": {"presets": ["line"], "arrow": "boolean, straight native connectors only", "labels": "not supported; explicit labels reject",
-                       "scope": "all endpoints and connectors in the same native group",
+        "connectors": {"presets": ["line"], "arrow": "boolean, native connectors only", "labels": "not supported; explicit labels reject",
+                       "scope": "default without routing: all endpoints and connectors in the same native group",
                        "routing_check": "straight segments against non-endpoint occupied rectangles; crossings between edges are not removed",
-                       "limits": "no obstacle detours, orthogonal routes, edge labels or automatic crossing minimization guarantee"},
+                       "limits": "without routing there are no detours or automatic crossing minimization guarantees"},
+        "routing": {
+            "layouts": ["tree", "layered"], "defaults_when_enabled": validate_routing({}),
+            "modes": {"native": "one line or curvedConnector2..5 with both connection sites",
+                      "precise": "one open editable path per edge, no attachment or arrows"},
+            "edge_fields": {"from_port": "top/right/bottom/left", "to_port": "top/right/bottom/left"},
+            "placement": "native layered automatic ports may shift one obstructing singleton rank to clear a direct edge",
+            "native_labels": "measured in the preset text rectangle, preserving the node's minimum padding",
+            "width_reflow": "if ordinary native ranks cannot contain text, try measured automatic widths before routing",
+            "layer_gap_reflow": "native two-child forks with fixed facing ports may expand the default gap before routing unless coordinate_refiner is set",
+            "inverse": "native opposing sites, two provably unusable or empty candidate slots, checked curvedConnector5",
+            "constraints": ["omitted ports are selected automatically, supplied ports are fixed",
+                            "clearance >= 0 px, min_radius > 0 px, candidate_cap integer 1..4096",
+                            "positive visible stroke_width >= 0.01 px, no authored preset, guides or waypoints"],
+            "scope": "component frame and all its node and label boxes; no cross-component or post-drag rerouting",
+            "report": "topology_routes in the measured layout and saved layout report",
+            "example_ref": "assets/design-system/examples/curve-topology.json",
+        },
         "measurement": "shared DrawingML text estimator; actual PowerPoint rendering remains a separate check",
         "output": "editable native group with topology_report metadata and stable node/edge IDs",
         "examples": {key: examples[key] for key in selected},
@@ -171,7 +209,7 @@ class _Topology:
         if min(self.area[2:]) <= 0:
             self.fail("padding leaves no topology area", reason="capacity", available=self.bounds[2:])
         self.direction = self.item.get("direction", "down")
-        if self.direction not in {"down", "right"}:
+        if self.direction not in ("down", "right"):
             self.fail("direction must be down or right", path="direction")
         for key in ("arrow",):
             if key in self.item and type(self.item[key]) is not bool:
@@ -189,7 +227,23 @@ class _Topology:
             self.fail("unsupported topology style fields", path="style")
         self.paint = {"fill": "surfaceMuted", "stroke": "primary", "stroke_width": 2,
                       "marker_fill": "primary", "marker_color": "#FFFFFF", **{k: v for k, v in self.supplied_style.items() if k in PAINT_FIELDS}}
-        number(self.paint["stroke_width"], self.identifier + ".style.stroke_width", 0)
+        try:
+            number(self.paint["stroke_width"], self.identifier + ".style.stroke_width", 0)
+        except TemplateInputError as exc:
+            self.fail(str(exc), path="style.stroke_width")
+        self.routing = None
+        if "routing" in self.item:
+            from presentation_curve_router import validate_routing
+            if self.kind not in {"tree", "layered"}:
+                self.fail("routing applies to tree/layered only", path="routing", reason="unsupported_route")
+            try:
+                self.routing = validate_routing(self.item["routing"])
+            except ValueError as exc:
+                self.fail(str(exc), path="routing")
+            if (self.paint["stroke_width"] < .01 or not isinstance(self.paint["stroke"], str)
+                    or not self.paint["stroke"].strip() or self.paint["stroke"] == "none"):
+                self.fail("routed edges require a visible stroke at least 0.01px wide", path="style")
+        self.native_nodes = self.routing is not None and self.routing["mode"] == "native"
         self.helpers = runtime_helpers()
         self.children, self.boxes, self.occupied, self.measurements = [], {}, {}, {}
         self.read_graph()
@@ -207,7 +261,7 @@ class _Topology:
         return self.identifier + "--" + suffix
 
     def shape_id(self, node_id):
-        return self.cid("node--" + node_id + "--shape")
+        return topology_shape_id(self.identifier, node_id)
 
     def read_graph(self):
         self.nodes = self.item.get("nodes")
@@ -225,8 +279,13 @@ class _Topology:
                 self.fail("marker applies to arch only", path=path + ".marker")
             if self.kind == "arch" and set(node) & {"height", "shape"}:
                 self.fail("arch uses measured external labels and ellipse markers; height/shape are unsupported", path=path)
-            if node.get("shape", "roundRect") not in {"rect", "roundRect", "ellipse"}:
+            if node.get("shape", "roundRect") not in ("rect", "roundRect", "ellipse"):
                 self.fail("node shape must be rect, roundRect or ellipse", path=path + ".shape")
+            if self.routing:
+                for field in ("fill", "stroke"):
+                    value = node.get(field, self.paint[field])
+                    if not isinstance(value, str) or not value.strip():
+                        self.fail("expected a color or role", node_id=identifier, path=path + "." + field)
             self.by_id[identifier] = node
         self.center = self.item.get("center_id", self.nodes[0]["id"])
         if self.kind == "radial" and (not isinstance(self.center,str) or self.center not in self.by_id):
@@ -256,10 +315,21 @@ class _Topology:
             pair = edge["from"], edge["to"]
             if pair[0] == pair[1] or pair in pairs:
                 self.fail("self edges and duplicate directed edges are unsupported", path=path)
-            if edge.get("preset", "line") != "line" or "label" in edge:
-                self.fail("only straight native connectors without edge labels are supported", path=path, reason="unsupported_route")
             if "arrow" in edge and type(edge["arrow"]) is not bool:
                 self.fail("edge arrow must be a boolean", path=path + ".arrow")
+            if self.routing is None:
+                if edge.get("preset", "line") != "line" or set(edge) & {"label", "from_port", "to_port"}:
+                    self.fail("only straight native connectors without edge labels or explicit ports are supported without routing",
+                              path=path, reason="unsupported_route")
+            else:
+                if set(edge) & {"preset", "label"}:
+                    self.fail("routing does not accept explicit presets or labels", path=path, reason="unsupported_route")
+                for field in ("from_port", "to_port"):
+                    if field in edge and edge[field] not in ("top", "right", "bottom", "left"):
+                        self.fail("port must be top, right, bottom or left", path=path + "." + field)
+                if self.routing["mode"] == "precise" and edge.get("arrow", self.item.get("arrow", False)):
+                    self.fail("precise paths do not support arrows; use native routing or omit the arrow",
+                              path=path + ".arrow", reason="unsupported_route")
             seen.add(identifier)
             pairs.add(pair)
             self.edges.append(edge)
@@ -287,38 +357,88 @@ class _Topology:
         overrides = {"align": "center", "vertical_anchor": "middle", **{k: v for k, v in self.supplied_style.items() if k in STYLE_FIELDS}, **explicit}
         try:
             return resolve_text_style(self.tokens, node.get("role", self.item.get("role", "body")), overrides)
-        except ValueError as exc:
+        except (TypeError, ValueError, OverflowError) as exc:
             self.fail(str(exc), node_id=node["id"], path="nodes.style")
 
-    def measure(self, node, width, padding=None):
+    def measure(self, node, width, padding=None, *, known_height=None):
         padding = self.node_pad if padding is None else padding
         style = self.node_style(node)
         left, top, right, bottom = style["insets"]
-        content_width = width - padding * 2 - left - right
+        inset_x = inset_y = padding
+        preset = node.get("shape", "roundRect")
+        if self.native_nodes:
+            # A roundRect's 8px corner radius saturates at a short side of
+            # 16px. Ellipse horizontal insets depend only on the width.
+            dx, dy, _, _ = native_label_frame(preset, [0, 0, width, known_height or 16])
+            inset_x = max(padding, dx)
+            if preset != "ellipse":
+                inset_y = max(padding, dy)
+        content_width = width - inset_x * 2 - left - right
         if content_width <= 0:
             self.fail("node padding leaves no text width", node_id=node["id"], reason="capacity", available=width)
         try:
             measured = measure_text_block(resolve_text(node["label"], self.facts), content_width, style, self.helpers)
         except ValueError as exc:
             self.fail(str(exc), node_id=node["id"], path="nodes.label", reason="text_measurement", available=content_width)
-        height = measured["height"] + padding * 2 + top + bottom
+        if self.routing:
+            if measured["text"].strip() and style["color"] == "none":
+                self.fail("routed node text requires a visible color", node_id=node["id"], path="nodes.style.color")
+            if not measured["text"].strip() and all(node.get(k, self.paint[k]) == "none" for k in ("fill", "stroke")):
+                self.fail("routed node has no visible shape or label", node_id=node["id"], path="nodes.label")
+        text_height = measured["height"] + top + bottom
+        height = text_height + inset_y * 2
+        if self.native_nodes and preset == "ellipse":
+            # The text rectangle occupies 1/sqrt(2) of the bounding height.
+            height = max(height, text_height*math.sqrt(2))
         self.measurements[node["id"]] = {"label": measured["text"], "lines": len(measured["lines"]),
             "text_width": max(measured["widths"]), "required_height": height, "font_size": style["font_size"]}
         return height
+
+    def node_size(self, node, default_width):
+        width = number(node.get("width", self.item.get("node_width", default_width)), "node width", .000001)
+        known = node.get("height", self.item.get("node_height"))
+        if known is not None:
+            known = number(known, "node height", .000001)
+        required = self.measure(node, width, known_height=known)
+        height = number(node.get("height", self.item.get("node_height", required)), "node height", .000001)
+        if height + EPS < required:
+            self.fail("node height cannot contain measured text", node_id=node["id"], reason="text_overflow",
+                      available=height, required=required, overflow_px=required-height, axis="y")
+        return [width, height]
 
     def dimensions(self, width_limit=None):
         width_limit = self.area[2] if width_limit is None else width_limit
         if width_limit <= 0:
             self.fail("nodes and gaps exceed available width", reason="capacity", available=self.area[2], axis="x")
-        sizes = {}
-        for node in self.nodes:
-            width = number(node.get("width", self.item.get("node_width", min(160, width_limit))), "node width", .000001)
-            required = self.measure(node, width)
-            height = number(node.get("height", self.item.get("node_height", required)), "node height", .000001)
-            if height + EPS < required:
-                self.fail("node height cannot contain measured text", node_id=node["id"], reason="text_overflow",
-                          available=height, required=required, overflow_px=required-height, axis="y")
-            sizes[node["id"]] = [width, height]
+        return {n["id"]: self.node_size(n, min(DEFAULT_RANK_WIDTH, width_limit)) for n in self.nodes}
+
+    def reflow_sizes(self, layers, width_limit, failure):
+        """Recover text capacity before any edge budget has been consumed."""
+        from presentation_topology_widths import fit_widths
+
+        preferred = min(DEFAULT_RANK_WIDTH, width_limit)
+        fixed = {n["id"]: self.node_size(n, preferred) for n in self.nodes if "width" in n}
+
+        def measure(identifier, width):
+            try:
+                return self.node_size(self.by_id[identifier], width)[1]
+            except TopologyError as exc:
+                if exc.diagnostic["reason"] not in _SIZE_FAILURES:
+                    raise
+                return None
+
+        evidence = {"initial_reason": failure.diagnostic["reason"]}
+        widths = fit_widths(layers=layers, down=self.direction == "down", fixed=fixed,
+                            width=self.area[2], height=self.area[3], preferred=preferred,
+                            node_gap=self.gap, layer_gap=self.layer_gap, measure=measure,
+                            evidence=evidence, epsilon=EPS)
+        if widths is None:
+            failure.diagnostic["width_reflow"] = evidence
+            raise failure
+        # Restore only final measurements, never the last sampled width.
+        sizes = {n["id"]: self.node_size(n, widths.get(n["id"], preferred)) for n in self.nodes}
+        evidence["line_counts"] = {n: self.measurements[n]["lines"] for n in widths}
+        self.report["width_reflow"] = evidence
         return sizes
 
     def add_node(self, node, bounds):
@@ -328,9 +448,24 @@ class _Topology:
         self.children.append({"id": self.shape_id(identifier), "type": "shape", "shape": node.get("shape", "roundRect"), "frame": list(bounds),
             "fill": node.get("fill", self.paint["fill"]), "stroke": node.get("stroke", self.paint["stroke"]), "stroke_width": self.paint["stroke_width"]})
         x, y, width, height = bounds
+        label = [x+self.node_pad, y+self.node_pad, width-2*self.node_pad, height-2*self.node_pad]
+        style = self.node_style(node)
+        if self.native_nodes:
+            preset = node.get("shape", "roundRect")
+            label = native_label_frame(preset, bounds)
+            # Subtract the preset inset once. User-supplied style insets
+            # apply on top of the larger of node_padding and preset inset.
+            dx, dy = label[0]-x, label[1]-y
+            style["insets"] = [extra + max(0, self.node_pad-inset)
+                               for extra, inset in zip(style["insets"], (dx, dy, dx, dy))]
+            if preset == "roundRect" and self.node_pad < 3:
+                # A shared rank height can change the rounded corner's guide.
+                required = self.measure(node, width, known_height=height)
+                if height + EPS < required:
+                    self.fail("native node text does not fit the preset", node_id=identifier,
+                              reason="text_overflow", available=height, required=required, axis="y")
         self.children.append({"id": topology_label_id(self.identifier, identifier), "type": "text", "text": node["label"],
-            "frame": [x+self.node_pad, y+self.node_pad, width-2*self.node_pad, height-2*self.node_pad],
-            "role": node.get("role", self.item.get("role", "body")), "style": self.node_style(node)})
+            "frame": label, "role": node.get("role", self.item.get("role", "body")), "style": style})
 
     def ranked(self):
         degree = {n: len(p) for n, p in self.parents.items()}
@@ -441,21 +576,27 @@ class _Topology:
         max_count = max(map(len, layers))
         # For left-to-right, each rank gets an independent measured width and packed heights.
         width_limit = (width-(max_count-1)*self.gap)/max_count if down else (width-(len(layers)-1)*self.layer_gap)/len(layers)
-        sizes = self.dimensions(width_limit)
-        # Automatic heights may share a rank's measured maximum, keeping adjacent-rank
-        # fan-out above the next row. Explicit authored heights remain exact.
-        if down:
-            for layer in layers:
-                rank_height=max(sizes[n][1] for n in layer)
-                for n in layer:
-                    if "height" not in self.by_id[n] and "node_height" not in self.item:
-                        sizes[n][1]=rank_height
-        cross_sizes = [sum(sizes[n][0 if down else 1] for n in layer)+(len(layer)-1)*self.gap for layer in layers]
-        main_sizes = [max(sizes[n][1 if down else 0] for n in layer) for layer in layers]
-        required = sum(main_sizes)+(len(layers)-1)*self.layer_gap
-        if max(cross_sizes) > cross_available + EPS or required > main_available + EPS:
-            self.fail("ranked nodes do not fit the available frame", reason="capacity", available=[width,height],
-                      required=[max(cross_sizes),required] if down else [required,max(cross_sizes)])
+        try:
+            sizes = self.dimensions(width_limit)
+            cross_sizes, main_sizes, required = self.rank_spans(layers, sizes, down)
+        except TopologyError as failure:
+            if (not self.native_nodes or "node_width" in self.item or width_limit <= 0
+                    or all("width" in n for n in self.nodes)
+                    or failure.diagnostic["reason"] not in _SIZE_FAILURES):
+                raise
+            sizes = self.reflow_sizes(layers, width_limit, failure)
+            cross_sizes, main_sizes, required = self.rank_spans(layers, sizes, down)
+        layer_gap = self.layer_gap
+        if (self.routing is not None and self.native_nodes and "layer_gap" not in self.item
+                and "coordinate_refiner" not in self.item):
+            from presentation_topology_offsets import fork_gap
+            spacing = fork_gap(layers=layers, edges=self.edges, sizes=sizes, down=down, node_gap=self.gap,
+                               initial=layer_gap, available=main_available-sum(main_sizes),
+                               radius=self.routing["min_radius"])
+            if spacing is not None:
+                self.report["layer_gap_reflow"] = spacing
+                layer_gap = spacing["selected_gap_px"]
+                required = sum(main_sizes)+layer_gap
         cursor = (y if down else x)+(main_available-required)/2
         use_pava = str(self.item.get("coordinate_refiner") or "").strip().lower() == "pava"
         pava_across: dict[str, float] | None = None
@@ -478,10 +619,29 @@ class _Topology:
                 box = [pos_across,cursor,w,h] if down else [cursor,pos_across,w,h]
                 self.add_node(self.by_id[n], box)
                 across += (w if down else h)+self.gap
-            cursor += main_sizes[index]+self.layer_gap
+            cursor += main_sizes[index]+layer_gap
         self.report["layers"] = layers
         self.report["crossings"] = best_crossings
         self.report["algorithm"] = "kahn-longest-path+barycenter-4+bounded-pava" if use_pava else "kahn-longest-path+barycenter-4"
+
+    def rank_spans(self, layers, sizes, down):
+        width, height = self.area[2:]
+        cross_available, main_available = (width, height) if down else (height, width)
+        # Automatic heights may share a rank's measured maximum, keeping adjacent-rank
+        # fan-out above the next row. Explicit authored heights remain exact.
+        if down:
+            for layer in layers:
+                rank_height=max(sizes[n][1] for n in layer)
+                for n in layer:
+                    if "height" not in self.by_id[n] and "node_height" not in self.item:
+                        sizes[n][1]=rank_height
+        cross_sizes = [sum(sizes[n][0 if down else 1] for n in layer)+(len(layer)-1)*self.gap for layer in layers]
+        main_sizes = [max(sizes[n][1 if down else 0] for n in layer) for layer in layers]
+        required = sum(main_sizes)+(len(layers)-1)*self.layer_gap
+        if max(cross_sizes) > cross_available + EPS or required > main_available + EPS:
+            self.fail("ranked nodes do not fit the available frame", reason="capacity", available=[width,height],
+                      required=[max(cross_sizes),required] if down else [required,max(cross_sizes)])
+        return cross_sizes, main_sizes, required
 
     def circular(self):
         sizes = self.dimensions(min(160, self.area[2]/3))
@@ -620,7 +780,9 @@ class _Topology:
         for i,a in enumerate(identifiers):
             for b in identifiers[i+1:]:
                 if any(_overlap(first,last,self.gap) for first in self.occupied[a] for last in self.occupied[b]):
-                    self.fail(f"nodes or labels {a!r} and {b!r} violate node_gap",node_id=a,reason="node_overlap",other_node_id=b,required_gap=self.gap)
+                    self.fail(f"nodes or labels {a!r} and {b!r} violate node_gap", node_id=a,
+                              reason="node_overlap", other_node_id=b, required_gap=self.gap,
+                              **self.reflow_evidence())
 
     @staticmethod
     def port(box, target):
@@ -630,7 +792,108 @@ class _Topology:
             return ("right",(x+w,y+h/2)) if dx>=0 else ("left",(x,y+h/2))
         return ("bottom",(x+w/2,y+h)) if dy>=0 else ("top",(x+w/2,y))
 
+    def reflow_evidence(self):
+        return {key: self.report[key] for key in ("width_reflow", "layer_gap_reflow") if key in self.report}
+
+    def routed_edge(self, edge, index, route):
+        path = f"edges[{index}]"
+        arrow = edge["arrow"]
+        if route["status"] != "ROUTED":
+            suggestions = ["allow automatic ports or change the node layout"]
+            if route["status"] == "SEARCH_INCOMPLETE":
+                spacing = self.report.get("layer_gap_reflow")
+                advice = spacing.get("suggestion") if isinstance(spacing, dict) else None
+                suggestions.append(advice or "enlarge the slot or increase the layer gap")
+                if route["budget_reached"] and route["candidate_cap"] < 4096:
+                    suggestions.append("increase routing.candidate_cap up to 4096")
+            self.fail(f"edge {edge['id']!r}: {route['status']} ({route['reason']})",
+                      path=path, code="topology_route_failed", **route, suggestions=suggestions,
+                      **self.reflow_evidence())
+
+        if self.routing is None:
+            raise TemplateInputError(f"{self.identifier}: computed edge requires routing")
+        native = self.routing["mode"] == "native"
+        if (route["mode"] != self.routing["mode"] or route["native_endpoint_references"] != native
+                or (route["preset"] == "path") == native):
+            self.fail("solver changed the requested connection type", path=path,
+                      reason="unsupported_route", edge_id=edge["id"])
+        shape_id = self.cid("edge--" + edge["id"])
+        route.update(shape_id=shape_id, arrow=arrow, native_binding=native)
+        for key, point in (("from", "start"), ("to", "end")):
+            node_id = edge[key]
+            port = route[key + "_port"]
+            site_point, site = connection_site(self.by_id[node_id].get("shape", "roundRect"),
+                                               self.boxes[node_id], port)
+            if math.dist(site_point, route[point]) > 1e-7:
+                self.fail("route endpoint does not coincide with its preset site", path=path,
+                          reason="connection_site_mismatch", edge_id=edge["id"])
+            route[key] = node_id
+            route[key + "_shape"] = self.shape_id(node_id)
+            route[key + "_site"] = site if native else None
+            route["requested_" + key + "_port"] = edge.get(key + "_port")
+
+        common = {"id": shape_id, "stroke": self.paint["stroke"], "stroke_width": route["stroke_width"]}
+        if native:
+            return {**common, "type": "connector", "from": route["from_shape"], "to": route["to_shape"],
+                    "from_port": route["from_port"], "to_port": route["to_port"], "arrow": arrow,
+                    "preset": route["preset"], "adjustments": route["adjustments"]}
+
+        # The scene frame is the converter's control-point envelope. Straight
+        # horizontal/vertical paths still require positive encoding dimensions.
+        commands = route["commands"]
+        xs = [x for cmd in commands for x in cmd[1::2]]
+        ys = [y for cmd in commands for y in cmd[2::2]]
+        encoding_frame = [min(xs), min(ys), max(max(xs)-min(xs), 1), max(max(ys)-min(ys), 1)]
+        return {**common, "type": "shape", "shape": "path", "fill": "none",
+                "frame": encoding_frame, "d": route_path_data(commands)}
+
     def add_edges(self):
+        if self.routing is not None:
+            from presentation_topology_offsets import solve_edges
+            requests = [{"arrow": self.item.get("arrow", False), **edge} for edge in self.edges]
+            movable = self.kind == "layered" and "coordinate_refiner" not in self.item
+            try:
+                boxes, routes, placement = solve_edges(
+                    boxes=self.boxes, edges=requests, layers=self.report["layers"] if movable else None,
+                    direction=self.direction, area=self.bounds, inner=self.area, routing=self.routing,
+                    stroke=self.paint["stroke_width"], node_gap=self.gap)
+            except ValueError as exc:
+                self.fail(str(exc), path="routing")
+            if boxes is not self.boxes:
+                self.children = []
+                for identifier, box in boxes.items():
+                    self.add_node(self.by_id[identifier], box)
+                self.validate_boxes()
+            connectors = [self.routed_edge(requests[index], index, route) for index, route in enumerate(routes)]
+            self.children[0:0] = connectors
+            self.report["routing"] = {
+                "routing_version": "0.1", **self.routing, "component_id": self.identifier,
+                "direction": self.direction, "area": list(self.bounds), "node_frames": copy.deepcopy(self.boxes),
+                "edges": routes, "paint_order": [child["id"] for child in self.children],
+                "scope": "all node and label frames in this topology group, edges painted first",
+                "visibility": "all node boxes protected regardless of fill, no hidden node exemptions",
+                "external_layers": "not_measured", "post_edit": "not_measured",
+                **({"placement": placement} if placement is not None else {}),
+                **self.reflow_evidence(),
+            }
+            if self.native_nodes:
+                self.report["routing"]["native_nodes"] = [
+                    {"node_id": node, "shape_id": self.shape_id(node), "label_id": topology_label_id(self.identifier, node)}
+                    for node in self.boxes]
+                warnings = []
+                for route in routes:
+                    checks = route["checks"]
+                    if checks.get("branch_departure") == "against_target" or checks["shared_site_intersections"]:
+                        warnings.append({
+                            "edge_id": route["edge_id"], "from": route["from"], "to": route["to"],
+                            "departure": checks.get("branch_departure"),
+                            "shared_site_intersections": checks["shared_site_intersections"],
+                            "suggestion": "expand the slot across the flow, review layer_gap and node_gap, "
+                                          "or confirm changes to port locks",
+                        })
+                if warnings:
+                    self.report["routing"]["branch_warnings"] = warnings
+            return
         connectors=[]
         for edge in self.edges:
             a,b=self.boxes[edge["from"]],self.boxes[edge["to"]]
@@ -649,7 +912,7 @@ class _Topology:
                 if n not in {edge["from"],edge["to"]} and any(_segment_hits_box(start,end,box) for box in boxes):
                     self.fail(f"straight edge {edge['id']!r} intersects non-endpoint node {n!r}; obstacle routing is unavailable",
                         node_id=n,path="edges."+edge["id"],reason="edge_obstruction",edge_id=edge["id"],
-                        suggestions=["use adjacent ranks, change the graph/order, or split the structure; this version does not detour edges"])
+                        suggestions=["use adjacent ranks, enable routing for tree/layered, or split the structure"])
             if "interior_bounds" in self.report and _segment_hits_box(start,end,self.report["interior_bounds"]):
                 self.fail(f"straight edge {edge['id']!r} crosses the reserved interior; obstacle routing is unavailable",
                           path="edges."+edge["id"],reason="edge_obstruction",edge_id=edge["id"])
@@ -679,7 +942,8 @@ class _Topology:
         if self.variant != "arrow-ring":
             self.add_edges()
         self.report.update(node_frames=copy.deepcopy(self.boxes),occupied_frames=copy.deepcopy(self.occupied),measurements=self.measurements,
-                           checks=["text measurement","component containment","pairwise node and label gap","straight edge obstruction"])
+                           checks=["text measurement","component containment","pairwise node and label gap",
+                                   "whole route, stroke, ports and curvature" if self.routing else "straight edge obstruction"])
         if self.variant == "arrow-ring":
             self.report["checks"] = ["text measurement", "component containment", "label rectangle inside annular body",
                                      "pairwise label gap", "disjoint directed angular sectors", "palette contrasting label ink"]

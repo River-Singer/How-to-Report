@@ -33,4 +33,4 @@
 ## 四、工具联动与分级边界
 
 - 运行 `knowledge_pack.py pack` 时，纯文字或跨语言汇报会自动匹配本卡而无需加载 PPT 视觉栅格卡；
-- 运行 `audit_checklist.py generate` 时，系统自动附带非阻断 `writing_argument_fact_checks`（超长句、弱化词密度、无依据主张页及 FRANK 七类排查清单），供独立审计者与人工复核结合使用；底层统计先验来自公开语料（`references/priors/item1_writing_argument_priors.v1.json`），缺失或校验失败时自动退回上述硬规则。
+- 运行 `report_engine.py check-prose --input 汇报方案.md [--sources ...]` 可一键对纯文字交付执行确定性自检（语态、语种、禁用套话、内部编号泄漏、用户排除项、长句/弱化词及确定性源材料年份/口径核对）；运行 `audit_checklist.py generate` 时，系统自动附带 `writing_argument_fact_checks`（超长句、弱化词密度、无依据主张页及 FRANK 七类排查清单）。

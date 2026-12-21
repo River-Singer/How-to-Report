@@ -626,7 +626,16 @@ def _validate_special(key, data):
             _object(region, {"id", "label", "boundary", "value"}, "region", {"id", "label", "boundary", "value"})
             ids.append(_label(region["id"], "region id")); _label(region["label"], "region label")
             boundary = [_pair(p, "boundary point") for p in _list(region["boundary"], "boundary", 3, 300)]
-            if abs(_polygon_area(boundary)) < 1e-12:
+            if key in {"equalised-cartogram", "dot-density"}:
+                # Preserve small areas at large offsets in the source plane.
+                # Integer coordinates keep the quadratic edge check inexpensive.
+                source = _tile_vertices(region["boundary"])
+                area = abs(_polygon_area(source))
+                scale = math.lcm(*(v.denominator for point in source for v in point))
+                boundary = [(int(x * scale), int(y * scale)) for x, y in source]
+            else:
+                area = abs(_polygon_area(boundary))
+            if area < 1e-12:
                 raise TemplateInputError("region polygon must have positive area")
             _validate_polygon(boundary)
             if _num(region["value"], "region value") < 0:
@@ -891,7 +900,7 @@ def _limits(identifier):
         "fan-chart":"One externally supplied interval band and central estimate. Engine does not produce forecasts or infer statistical confidence.",
         "waterfall":"Use ordered steps with unique IDs: start and delta take signed values; subtotal and final total are cumulative. Optional comparison.from/to bind ending levels by ID. Signed change is divided by a strictly positive source level for the percent label. Legacy categories/series still draws increments from zero. Single bridge, unstacked totals, one comparison. Rebuild from the request to refresh editable PowerPoint shapes.",
         "chord":"Incident arc allocation and ribbon widths represent supplied link values. Aggregated directional endpoints are recorded, but ribbons have no directional arrowheads.",
-        "network":"Deterministic circular node layout; line width encodes link weight. No automatic community discovery or force-directed optimization.",
+        "network":"Deterministic elliptical node layout with bounded crossing reduction. Line width encodes link weight. No automatic community discovery or force-directed optimization.",
         "sankey":"Acyclic flow network with multi-pass barycenter crossing minimization, port-sorted translucent cubic Bezier ribbons, semantic/source coloring, stage column headers, collision-free labels, strict flow conservation by default, and optional opt-in residual sink/source nodes (balance_mode='auto_residual').",
         "treemap":"Recursive area-proportional slices. Each leaf contains its complete measured path. Enlarge the chart if any path cannot fit.",
         "sunburst":"Hierarchical leaf paths determine branch totals and arc spans. Maximum four levels; labels appear only where measured capacity permits.",
@@ -1045,6 +1054,9 @@ def chart_story(identifier, data=None, options=None):
 
 
 class _Canvas:
+    map_label_tail: float = 0.
+    map_authored_lines: dict[str, tuple[str, ...]] | None = None
+
     def __init__(self, renderer, item):
         from presentation_svg import frame, svg_node
         self.node = svg_node("g", {"id": item["id"]})
@@ -1118,6 +1130,7 @@ class _Canvas:
             self.bottom -= self.size * 1.1
         self.width, self.height = self.right - self.left, self.bottom - self.top
         self._direct_anchors = []
+        self._point_values = []
         self._data_is_integer = _data_values_are_integers(item.get("data"))
         if self.scenario:
             _sc_tags = {"actual": "[AC]", "plan": "[PL]", "forecast": "[FC]", "prior_actual": "[PY]"}
@@ -1536,14 +1549,23 @@ def _extent(values, zero=True):
     return lo, hi
 
 
-def _reference_extent(c, values, zero=True, *, series=None):
+def _reference_extent(c, values, zero=True, *, series=None, allow_nonzero_min=False):
     """Expand an unlocked axis before measuring ticks; keep at least 1px of observed span."""
     lo, hi = _extent(values, zero)
-    if series is None and isinstance(c.options, dict):
+    if (series is None or series == 0) and isinstance(c.options, dict):
         if "axis_min" in c.options:
-            lo = min(lo, float(c.options["axis_min"]))
+            req_min = float(c.options["axis_min"])
+            if allow_nonzero_min:
+                if values and req_min > min(values):
+                    raise TemplateInputError(f"axis_min ({req_min:g}) cannot exceed minimum data value ({min(values):g})")
+                lo = req_min
+            else:
+                lo = min(lo, req_min)
         if "axis_max" in c.options:
-            hi = max(hi, float(c.options["axis_max"]))
+            req_max = float(c.options["axis_max"])
+            if values and req_max < max(values):
+                raise TemplateInputError(f"axis_max ({req_max:g}) cannot be less than maximum data value ({max(values):g})")
+            hi = max(hi, req_max)
     if not c.references:
         return lo, hi
     # Single-series averages and medians are already inside their observed
@@ -2621,6 +2643,19 @@ def _category(c, key, data, options, *, numeric_bins=False):
             c.reserve_ticks()
         total = sum(values[0])
         if key in {"pie", "doughnut"}:
+            is_pct_declared = (
+                str(data.get("unit") or "").strip() == "%"
+                or str(options.get("number_format") or "").strip().lower() == "percent"
+            )
+            if is_pct_declared:
+                if max(values[0]) > 1.0 and abs(total - 100.0) > 1.0:
+                    raise TemplateInputError(
+                        f"{key}: percentage slices sum to {total:g}% (expected 100%); fix slice values or add an explicit remainder slice instead of silent renormalization"
+                    )
+                if max(values[0]) <= 1.0 and abs(total - 1.0) > 0.01:
+                    raise TemplateInputError(
+                        f"{key}: fractional percentage slices sum to {total:g} (expected 1.0 / 100%); fix slice values or add an explicit remainder slice"
+                    )
             radius = min(c.width * .34, c.height * .46)
             cx, cy = c.left + radius, c.top + c.height / 2
             angle = -math.pi / 2
@@ -2760,7 +2795,7 @@ def _category(c, key, data, options, *, numeric_bins=False):
     stacked = key in {"stacked-column-bar", "area", "streamgraph"}
     domain = [v for row in values for v in row]
     if stacked: domain += [sum(max(0, row[i]) for row in values) for i in range(n)] + [sum(min(0, row[i]) for row in values) for i in range(n)]
-    lo, hi = _extent(domain) if numeric_bins else _reference_extent(c, domain)
+    lo, hi = _extent(domain) if numeric_bins else _reference_extent(c, domain, allow_nonzero_min=(key in {"line", "slope"}))
     if key == "bump":lo,hi=_extent(domain,False)
     if key == "streamgraph":
         hi = max(sum(row[i] for row in values) for i in range(n)) / 2; lo = -hi
@@ -2793,8 +2828,12 @@ def _category(c, key, data, options, *, numeric_bins=False):
             c.y_label_baseline = c.top - .45 * c.size
     if key in ANNOTATABLE_CATEGORY and data.get("annotations"):
         _draw_category_annotations(c, key, data, cats, values)
+    neg_val_lane = False
     if (show_totals or show_vals) and key not in {"area", "streamgraph", "seismogram"}:
         c.top += c.size * 1.4
+        if show_vals and not lines and not stacked and domain and min(domain) < 0:
+            c.bottom -= c.size * 1.1
+            neg_val_lane = True
         c.height = c.bottom - c.top
     c.axes(lo, hi, descending=key == "bump", integer=key == "bump", scale=ticks)
 
@@ -2808,8 +2847,9 @@ def _category(c, key, data, options, *, numeric_bins=False):
     if numeric_bins:
         c.x_ticks([((i + .5) / n, label) for i, label in enumerate(cats)])
     else:
+        lane_shift = 1.1 if neg_val_lane else 0.0
         for i, label in enumerate(cats):
-            c.text(label, c.left + step * (i + .5), c.bottom + c.size * offsets[i], "middle")
+            c.text(label, c.left + step * (i + .5), c.bottom + c.size * (offsets[i] + lane_shift), "middle")
     if lines:
         accumulated = [0] * n
         if key == "streamgraph": accumulated = [-sum(row[i] for row in values) / 2 for i in range(n)]
@@ -2834,7 +2874,8 @@ def _category(c, key, data, options, *, numeric_bins=False):
                 for idx_pt, (x, y) in enumerate(coords):
                     c.circle(x, y, 3.5, palette[j % 6])
                     if show_vals and key in {"line", "slope", "bump"}:
-                        c.text(c.fmt(row[idx_pt]), x, max(c.top + c.size, y - c.size * .45), "middle", palette[j % 6])
+                        label = c.fmt(row[idx_pt])
+                        c._point_values.append((idx_pt, x, y, label, palette[j % 6], _label_span(c, label)))
             if coords and c.legend_position == "direct":
                 c._direct_anchors.append((series[j]["name"], coords[-1][0], coords[-1][1], palette[j % 6]))
             if stacked: accumulated = [accumulated[i] + row[i] for i in range(n)]
@@ -2850,7 +2891,8 @@ def _category(c, key, data, options, *, numeric_bins=False):
                     cx_l = c.left + step * (i + .5)
                     c.line(cx_l, scale(0), cx_l, end, bar_col, 2.2); c.circle(cx_l, end, 5.5, bar_col)
                     if show_vals:
-                        c.text(c.fmt(value), cx_l, end - c.size * .55, "middle")
+                        ly = (end - c.size * .55) if value >= 0 else (end + c.size * 1.15)
+                        c.text(c.fmt(value), cx_l, ly, "middle")
                 else:
                     bx = c.left + i * step + offset
                     by, bh = min(start, end), abs(end - start)
@@ -2868,7 +2910,8 @@ def _category(c, key, data, options, *, numeric_bins=False):
                                                 "font-weight": "700", "fill": c.contrast(bar_col)})
                             tn.text = lbl
                         else:
-                            c.text(_column_label(c, value), bx + band / 2, by - c.size * .35, "middle")
+                            ly = (by - c.size * .35) if value >= 0 else (by + bh + c.size * 1.05)
+                            c.text(_column_label(c, value), bx + band / 2, ly, "middle")
                 if value >= 0: pos[i] += value
                 else: neg[i] += value
         if show_totals:
@@ -3075,7 +3118,7 @@ def _samples(c,key,data,options):
             for i,count in enumerate(row["values"]):
                 # Shared bins, touching rectangles; series use translucent overlays.
                 h=count/maximum*c.height
-                node=c.add("rect",{"x":c.left+i*band,"y":c.bottom-h,"width":band,"height":h,"fill":c.colors[j%6],"stroke":"#FFFFFF","stroke-width":.5,"fill-opacity":1 if len(counts)==1 else .5})
+                c.add("rect",{"x":c.left+i*band,"y":c.bottom-h,"width":band,"height":h,"fill":c.colors[j%6],"stroke":"#FFFFFF","stroke-width":.5,"fill-opacity":1 if len(counts)==1 else .5})
         c.x_ticks(scale)
         c.legend([s["name"] for s in series])
 
@@ -3141,7 +3184,7 @@ def _matrix(c,data):
     for i,label in enumerate(data["x_labels"]):c.text(label,c.left+(i+.5)*c.width/cols,c.bottom+c.size*1.3,"middle")
 
 
-def _timeline(c,key,data):
+def _timeline(c, key, data, *, joint=False):
     rows=data["rows"];lo,hi=_extent([v for r in rows for v in (r["start"],r["end"])],False);maximum=max(r["value"] for r in rows) or 1
     times = [v for r in rows for v in (r["start"], r["end"])]
     scale = _bounded_ticks(lo, hi, integer=_values_are_integers(times))
@@ -3150,12 +3193,20 @@ def _timeline(c,key,data):
         c.reserve_ticks(y_labels=labels, x_labels=categories)
     else:
         c.reserve_ticks(x_labels=labels, y_labels=categories)
+    stroke = 18 if key == "priestley-timeline" else 2
+    if key == "priestley-timeline" and joint:
+        # Pitch must cover the full 1.3em label and a .2em line gap.
+        # Keep equal ink and whitespace, capped for very sparse charts.
+        pitch = c.height / len(rows)
+        if pitch < 1.5 * c.size:
+            raise TemplateInputError("priestley-timeline rows leave insufficient room for readable labels")
+        stroke = min(pitch / 2, 2.5 * c.size)
     for i,r in enumerate(rows):
         if key=="vertical-timeline":
             x=c.left+c.width*(i+.5)/len(rows);y1=c.top+(r["start"]-lo)/(hi-lo)*c.height;y2=c.top+(r["end"]-lo)/(hi-lo)*c.height;c.line(x,y1,x,y2,c.colors[i%6],10);c.text(r["label"],x,c.bottom+c.size*c.tick_offset,"middle")
         else:
             y=c.top+c.height*(i+.5)/len(rows);x1=c.left+(r["start"]-lo)/(hi-lo)*c.width;x2=c.left+(r["end"]-lo)/(hi-lo)*c.width
-            c.line(x1,y,x2,y,c.colors[i%6],18 if key=="priestley-timeline" else 2)
+            c.line(x1,y,x2,y,c.colors[i%6],stroke)
             if key=="circle-timeline":c.circle((x1+x2)/2,y,min(25,c.height/len(rows)*.35)*math.sqrt(r["value"]/maximum),c.colors[i%6])
             c.text(r["label"],c.left-c.size*.5,y+c.size*.3,"end")
     if key == "vertical-timeline":
@@ -4045,14 +4096,8 @@ def _graph(c,key,data,options):
     if key=="sankey":
         _render_sankey(c, data, options)
         return
-    radius=min(c.width,c.height)*.38;cx=c.left+c.width/2;cy=c.top+c.height/2;positions={i:(cx+radius*math.cos(math.tau*j/len(ids)-math.pi/2),cy+radius*math.sin(math.tau*j/len(ids)-math.pi/2)) for j,i in enumerate(ids)}
-    maximum=max(e["value"] for e in links)
-    for e in links:
-        a,b=positions[e["source"]],positions[e["target"]];width=1+8*e["value"]/maximum
-        if key=="chord":c.add("path",{"d":f"M {a[0]} {a[1]} Q {cx} {cy} {b[0]} {b[1]}","fill":"none","stroke":c.colors[3],"stroke-width":width})
-        else:c.line(*a,*b,c.colors[3],width)
-    for i,node in enumerate(nodes):
-        x,y=positions[node["id"]];c.circle(x,y,9,c.colors[i%6]);c.text(node["label"],x,y-c.size,"middle")
+    from presentation_chart_network import draw_network
+    draw_network(c, nodes, links, _label_span, _voronoi_cells, _flow_label_center)
 
 
 def render_chart_asset(renderer, item):
@@ -4074,10 +4119,41 @@ def render_chart_asset(renderer, item):
     elif family == "samples": _samples(c, key, data, options)
     elif family == "ranges": _ranges(c, key, data)
     elif family == "matrix": _matrix(c, data)
-    elif family == "timeline": _timeline(c, key, data)
+    elif family == "timeline":
+        metadata = item.get("metadata")
+        target = metadata.get("joint_height_px") if isinstance(metadata, dict) else None
+        _timeline(c, key, data, joint=type(target) is int and target > 0)
     elif family == "hierarchy": _hierarchy(c, key, data)
     elif family == "graph": _graph(c, key, data, options)
-    elif family == "geography": _geography(c, key, data)
+    elif family == "geography":
+        metadata = item.get("metadata")
+        if (key in {"map-proportional-symbol", "scaled-cartogram"} and not options
+                and "role" not in item and "opacity" not in item
+                and isinstance(metadata, dict) and metadata.get("ui_block_id") == "ft_chart"
+                and metadata.keys() == {"ui_block_id", "ui_block_instance_id"}
+                and isinstance(metadata["ui_block_instance_id"], str)
+                and metadata["ui_block_instance_id"].strip()):
+            # These bare FT maps have no axis text, key or footer. Reclaim
+            # the Cartesian gutters symmetrically before uniform projection.
+            inset = c.size / 2
+            c.left, c.right = c.x + inset, c.x + c.w - inset
+            c.top, c.bottom = c.y + inset, c.y + c.h - inset
+            c.width, c.height = c.right - c.left, c.bottom - c.top
+            # Native PowerPoint text bounds can extend about .3em to the
+            # right of the measured run, even with a centred SVG anchor.
+            c.map_label_tail = .35 * c.size
+            authored = _map_authored_lines(data["regions"])
+            c.map_authored_lines = authored
+            try:
+                _geography(c, key, data)
+            except TemplateInputError:
+                # Retry on an untouched canvas. Even a late label failure
+                # must not leave duplicated regions or orphaned symbols.
+                c = _Canvas(renderer, item)
+                c.map_authored_lines = authored
+                _geography(c, key, data)
+        else:
+            _geography(c, key, data)
     elif family == "field": _field(c, key, data)
     elif family == "sets": _sets(c, data)
     elif family == "voronoi": _voronoi(c, data)
@@ -4095,6 +4171,11 @@ def render_chart_asset(renderer, item):
         if c.min_reference_axis > (c.width if c.reference_scale.get("horizontal") else c.height):
             raise TemplateInputError("chart reference_lines cannot fit without reducing the observed range below one pixel")
         draw_reference_lines(c, c.references, **c.reference_scale)
+    if c._point_values:
+        # All series, legend leaders, axis labels and analytical overlays now
+        # have final coordinates. Keep the original series/category order.
+        from presentation_chart_point_labels import draw_point_values
+        draw_point_values(c, c._point_values, _map_band)
     return c.node
 
 
@@ -4237,7 +4318,8 @@ def _combo(c, data, options=None):
         x=c.left+step*(i+.5); y=project(value)
         c.rect(x-step*.3,min(zero,y),step*.6,abs(zero-y),c.colors[1])
         if options.get("show_values"):
-            c.text(_bridge_number(Decimal(str(value))), x, min(zero, y) - c.size * .35, "middle")
+            ly = (min(zero, y) - c.size * .35) if value >= 0 else (max(zero, y) + c.size * 1.05)
+            c.text(_bridge_number(Decimal(str(value))), x, ly, "middle")
         coords.append((x, project(rate, llo, lhi)))
         c.text(label,x,c.bottom+c.size*c.tick_offset,"middle")
     c.path(coords,c.colors[2],width=3)
@@ -4281,19 +4363,28 @@ def _contrast_color(color):
     return "#333333" if .2126*r+.7152*g+.0722*b>155 else "#FFFFFF"
 
 
-def _map_strip(a, b, u, v, half):
-    """Distances left and right to the edge (a,b)-(u,v) clipped to |y| <= half."""
+def _map_band(a, b, u, v, half):
+    """Project the part of a segment inside |y| <= half onto the x axis."""
     if b > v:
         a, b, u, v = u, v, a, b
     if b > half or v < -half:
-        return math.inf, math.inf
+        return None
     if v > b:
         dx = u - a
         a, u = a + dx * max(0., (-half - b) / (v - b)), u - dx * max(0., (v - half) / (v - b))
-    if max(a, u) < 0:
-        return -max(a, u), math.inf
-    if min(a, u) > 0:
-        return math.inf, min(a, u)
+    return min(a, u), max(a, u)
+
+
+def _map_strip(a, b, u, v, half):
+    """Distances left and right to the edge (a,b)-(u,v) clipped to |y| <= half."""
+    span = _map_band(a, b, u, v, half)
+    if span is None:
+        return math.inf, math.inf
+    a, u = span
+    if u < 0:
+        return -u, math.inf
+    if a > 0:
+        return math.inf, a
     return 0., 0.
 
 
@@ -4365,6 +4456,21 @@ def _map_label_lines(c, label, regions):
             yield lines  # never rescue a cramped label with isolated characters
 
 
+def _map_authored_lines(regions):
+    """Preserve explicit FT line breaks even on a classic-viewport retry."""
+    authored = {}
+    for region in regions:
+        label = region["label"]
+        lines = tuple(label.splitlines())
+        if lines == (label,):
+            continue
+        if (not lines or not label.endswith(lines[-1])
+                or any(not line or line.strip() != line or "\t" in line or "  " in line for line in lines)):
+            raise TemplateInputError(f"map region {region['id']!r}: blank line or ambiguous multiline whitespace")
+        authored[region["id"]] = lines
+    return authored
+
+
 def _paint_region_map(c, key, regions, polygons, centers, lo, hi):
     from presentation_palette import contrast_ratio, label_ink
 
@@ -4393,7 +4499,9 @@ def _paint_region_map(c, key, regions, polygons, centers, lo, hi):
             if not ratio:
                 raise TemplateInputError(f"map region {rid!r}: positive symbol below numeric resolution")
         fits_label = False
-        for lines in _map_label_lines(c, label, regions):
+        authored = c.map_authored_lines and c.map_authored_lines.get(rid)
+        candidates = (authored,) if authored else _map_label_lines(c, label, regions)
+        for lines in candidates:
             hw = max(map(c.text_width, lines)) / 2 + pad
             hh = .65 * c.size + pad + (len(lines) - 1) * leading / 2
             radius, up, right, down, left = _map_room(c, polygons, rid, (x, y), hw, hh)
@@ -4422,28 +4530,388 @@ def _paint_region_map(c, key, regions, polygons, centers, lo, hi):
     for r, _, _, _, _, ratio, _, _ in rows:
         if ratio and ratio * scale < 1:
             raise TemplateInputError(f"map region {r['id']!r}: insufficient room for a positive value symbol and label")
-    for r, color, *_ in rows:
-        c.path(polygons[r["id"]], "#A6A6A6", True, color, 1)
-    for r, _, ink, hw, hh, ratio, room, lines in rows:
-        x, y = centers[r["id"]]
+    shift = c.map_label_tail / 2
+    domains = _region_domains(c, polygons) if shift else {}
+    full_scale = scale
+    floor_scale = min(scale, math.nextafter(1 / least, math.inf)) if least else 0.
+    # Allow .01 px per axis against rounding at coincident corner contacts.
+    epsilon = .01
+    if shift and bubble:
+        # A label inside the region must also fit its bounding rectangle.
+        # The farthest corner bounds disk clearance. Eliminate infeasible
+        # radii in one pass, even for a grid of many small regions.
+        for r, _, _, hw, hh, ratio, _, _ in rows:
+            if not ratio:
+                continue
+            rid = r["id"]
+            x, y = centers[rid]
+            left, top, right, bottom = domains[rid][0]
+            gap_x = max(0., max(x - left, right - x) - 2 * (hw + shift))
+            gap_y = max(0., max(y - top, bottom - y) - 2 * hh)
+            ceiling = math.hypot(gap_x, gap_y)
+            if ratio * full_scale > ceiling:
+                scale = min(scale, max(floor_scale, (ceiling - 2 * epsilon) / ratio))
+
+    def locate(row, symbol_scale):
+        r, _, _, hw, hh, ratio, room, _ = row
+        rid = r["id"]
+        x, y = centers[rid]
+        dx = 0
+        radius = ratio * symbol_scale
         if ratio:
-            radius = ratio * scale
-            c.circle(x, y, radius, c.colors[1])
             distance = radius + pad
             direction = next(d for d in order if room[d] >= distance - 1e-7)
             dx, dy = ((0, -1), (1, 0), (0, 1), (-1, 0))[direction]
             x, y = x + dx * (distance + hw), y + dy * (distance + hh)
+        if not shift:
+            return x, y
+        # Move only the padded text box within this region, restoring
+        # its SVG anchor after solving against the actual symbol radius.
+        bounds, local = domains[rid]
+        if symbol_scale < full_scale:
+            left, top, right, bottom = bounds
+            bounds = left + epsilon, top + epsilon, right - epsilon, bottom - epsilon
+        disks = [(*centers[rid], radius)] if ratio else []
+        views = [bounds]
+        if dx:
+            # Try the current row and lower corner first. Floating-point
+            # ties must not flip a lateral label when the slot moves.
+            left, top, right, bottom = bounds
+            views.insert(0, (left, max(top, y - hh), right, bottom))
+        anchor = (x + shift, y)
+        for view in views:
+            center = _flow_label_center(anchor, view, hw + shift, hh, rid, local, (), disks)
+            if center is not None:
+                return (x, y) if math.dist(center, anchor) <= 1e-7 else (center[0] - shift, center[1])
+        return None
+
+    # Test every region against the same scale. A blocked region gets one
+    # extra bounded scan for a witness at its largest sampled clearance.
+    # Taking the minimum only afterwards keeps area ratios independent of
+    # input order, without changing the order of paths, labels or symbols.
+    positions = []
+    for row in rows:
+        r, _, _, hw, hh, ratio, _, _ = row
+        rid = r["id"]
+        fitted = scale
+        pos = locate(row, scale)
+        if pos is None and ratio and scale > floor_scale:
+            bounds, local = domains[rid]
+            origin = centers[rid]
+            disk = (*origin, ratio * floor_scale)
+            center = _flow_label_center(origin, bounds, hw + shift, hh, rid, local, (), [disk],
+                                        maximize_clearance=True)
+            if center is not None:
+                clearance = _map_box_distance(center, origin, hw + shift, hh)
+                fitted = min(scale, max(floor_scale, (clearance - 2 * epsilon) / ratio))
+                pos = center[0] - shift, center[1]
+        if pos is None:
+            raise TemplateInputError(f"map region {rid!r}: label cannot fit clear of symbol and boundary")
+        positions.append((pos, fitted))
+
+    scale = min(fitted for _, fitted in positions)
+    for r, color, *_ in rows:
+        c.path(polygons[r["id"]], "#A6A6A6", True, color, 1)
+    for row, (pos, fitted) in zip(rows, positions, strict=True):
+        r, _, ink, _, _, ratio, _, lines = row
+        # A placement verified against a larger disk is still safe. Prefer
+        # the closer position when another region reduced the common scale.
+        x, y = (locate(row, scale) or pos) if scale < fitted else pos
+        if ratio:
+            c.circle(*centers[r["id"]], ratio * scale, c.colors[1])
         for j, line in enumerate(lines):
             offset = (j - (len(lines) - 1) / 2) * leading
             c.text(line, x, y + .35 * c.size + offset, "middle", ink)
 
 
+def _flow_blocked(y, hw, hh, rid, regions, marks, disks=()):
+    """Forbidden label-center intervals on one scanline.
+
+    Even/odd crossings ensure unique region ownership. Excluding all edges
+    across the *full* text band also catches concave notches and enclosed
+    islands. Thus two labels in distinct regions cannot share any area.
+    """
+    for key, edges in regions.items():
+        crossings = []
+        for (a, b), (u, v) in edges:
+            if (b > y) != (v > y):
+                crossings.append(a + (u - a) * (y - b) / (v - b))
+            span = _map_band(a, b - y, u, v - y, hh)
+            if span is not None:
+                yield span[0] - hw, span[1] + hw
+        if key == rid:
+            crossings.extend((-math.inf, math.inf))  # exclude the exterior
+        crossings.sort()
+        yield from zip(crossings[::2], crossings[1::2], strict=True)
+    for edges, radius in marks:
+        # A segment and a filled triangular arrow are both convex. Their
+        # clipped projections are single intervals. Inflate in both axes by
+        # half the stroke for a conservative bound even at a diagonal cap.
+        spans = [part for (a, b), (u, v) in edges
+                 if (part := _map_band(a, b - y, u, v - y, hh + radius)) is not None]
+        if spans:
+            yield min(v[0] for v in spans) - hw - radius, max(v[1] for v in spans) + hw + radius
+    for x, v, radius in disks:
+        # Intersect the actual disk with the padded vertical label band.
+        dy = max(0., abs(v - y) - hh)
+        if dy < radius:
+            reach = hw + math.sqrt(radius * radius - dy * dy)
+            yield x - reach, x + reach
+
+
+def _map_box_distance(center, point, hw, hh):
+    return math.hypot(max(0., abs(center[0] - point[0]) - hw),
+                      max(0., abs(center[1] - point[1]) - hh))
+
+
+def _flow_label_center(anchor, bounds, hw, hh, rid, regions, marks, disks=(), *, maximize_clearance=False):
+    """Minimize label displacement or maximize box clearance from a symbol."""
+    cx, cy = anchor
+    left, top, right, bottom = bounds
+    left, top, right, bottom = left + hw, top + hh, right - hw, bottom - hh
+    if right < left or bottom < top:
+        return None
+    # Keep the search bounded. Include exact contact heights for horizontal
+    # strokes and tips so a narrow corridor between links is not skipped.
+    n = max(1, min(128, math.ceil(bottom - top)))
+    rows = {top + (bottom - top) * i / n for i in range(n + 1)}
+    rows.add(min(bottom, max(top, cy)))
+    for edges, radius in marks:
+        for edge in edges:
+            for _, v in edge:
+                for y in (v - hh - radius - .01, v + hh + radius + .01):
+                    if top <= y <= bottom:
+                        rows.add(y)
+    if disks:
+        # Dot charts accept up to 1,000 events. Limit additional exact
+        # tangency rows while testing *all* nearby events at every row.
+        contacts = {y for _, v, radius in disks for y in (v - hh - radius - .01, v + hh + radius + .01)
+                    if top <= y <= bottom}
+        rows.update(sorted(contacts, key=lambda y: (abs(y - cy), y))[:32])
+    best = None
+    for y in sorted(rows, key=lambda v: (abs(v - cy), v)):
+        if not maximize_clearance and best is not None and (y - cy) ** 2 > best[0]:
+            break
+        start = left
+        blocked = sorted(_flow_blocked(y, hw, hh, rid, regions, marks, disks))
+        for lo, hi in blocked + [(right, math.inf)]:
+            if lo >= start:
+                if maximize_clearance:
+                    # On a free horizontal interval distance to the padded
+                    # box is convex. Its maximum occurs at an endpoint.
+                    x = max((start, min(lo, right)), key=lambda u: abs(u - cx))
+                    candidate = (-round(_map_box_distance((x, y), anchor, hw, hh), 8), y, x)
+                else:
+                    x = min(max(cx, start), lo, right)
+                    candidate = ((x - cx) ** 2 + (y - cy) ** 2, y, x)
+                if best is None or candidate < best:
+                    best = candidate
+            start = max(start, hi)
+            if start > right:
+                break
+    return (best[2], best[1]) if best is not None else None
+
+
+def _region_domains(c, polygons):
+    """Clip label ownership to its plot and the outlines meeting this cell."""
+    edges = {k: list(pairwise(p + p[:1])) for k, p in polygons.items()}
+    boxes = {}
+    for key, polygon in polygons.items():
+        x_coords, y_coords = zip(*polygon)
+        boxes[key] = min(x_coords), min(y_coords), max(x_coords), max(y_coords)
+    domains = {}
+    for rid, (left, top, right, bottom) in boxes.items():
+        local = {k: edges[k] for k, (l, t, r, b) in boxes.items()
+                 if l < right and r > left and t < bottom and b > top}
+        bounds = max(c.left, left), max(c.top, top), min(c.right, right), min(c.bottom, bottom)
+        domains[rid] = bounds, local
+    return domains
+
+
+def _paint_flow_map(c, regions, polygons, centers, links):
+    from presentation_palette import contrast_ratio, label_ink
+
+    paths, marks = [], []
+    maximum = max(e["value"] for e in links)
+    for link in links:
+        a, b = centers[link["source"]], centers[link["target"]]
+        length = math.dist(a, b)
+        if length <= 1e-9:
+            raise TemplateInputError("flow-map endpoints have coincident centroids; supply distinct regional geometries")
+        ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+        width = 1 + 9 * (link["value"] / maximum)
+        arrow = [b, (b[0] - 12 * ux + 5 * uy, b[1] - 12 * uy - 5 * ux),
+                 (b[0] - 12 * ux - 5 * uy, b[1] - 12 * uy + 5 * ux)]
+        paths.append((a, b, width, arrow))
+        marks.extend([([(a, b)], width / 2), (list(pairwise(arrow + [b])), 1.)])
+
+    pad = 2.
+    leading = 1.3 * c.size + pad
+    labels = []
+    domains = _region_domains(c, polygons)
+    for region in regions:
+        rid = region["id"]
+        bounds, local = domains[rid]
+        cx, cy = centers[rid]
+        for lines in _map_label_lines(c, region["label"], regions):
+            # Retain the established 1.3em label box and allow for side
+            # bearings in native single-glyph PowerPoint text boxes.
+            hw = max(map(c.text_width, lines)) / 2 + .25 * c.size + pad
+            hh = .65 * c.size + pad + (len(lines) - 1) * leading / 2
+            center = _flow_label_center((cx, cy - .75 * c.size), bounds, hw, hh, rid, local, marks)
+            if center is not None:
+                labels.append((lines, center))
+                break
+        else:
+            raise TemplateInputError(f"flow-map region {rid!r}: label cannot fit clear of boundaries, links and arrows")
+
+    fill = "#EEF4FA"
+    ink = c.text_color if contrast_ratio(c.text_color, fill) >= 4.5 else label_ink(fill)
+    for polygon in polygons.values():
+        c.path(polygon, "#A6A6A6", True, fill, 1)
+    for a, b, width, arrow in paths:
+        c.line(*a, *b, c.colors[1], width)
+        c.path(arrow, c.colors[1], True, c.colors[1], 2)
+    for lines, (x, y) in labels:
+        for j, line in enumerate(lines):
+            c.text(line, x, y + .35 * c.size + (j - (len(lines) - 1) / 2) * leading, "middle", ink)
+
+
+def _tile_vertices(points):
+    """Retain source decimals through signed area and centroid calculation."""
+    return [(Fraction(str(x)), Fraction(str(y))) for x, y in points]
+
+
+def _paint_equalised_cartogram(c, regions, coordinates):
+    from presentation_palette import contrast_ratio, label_ink
+
+    # The supported regional projection is affine, with positive longitude
+    # scale and inverted latitude. Order before projection so translated
+    # viewports cannot swap the colours of regions on the same parallel.
+    polygons = {r["id"]: _tile_vertices(r["boundary"]) for r in regions}
+    centers = {rid: _centroid(polygon) for rid, polygon in polygons.items()}
+    project = _projector(c, [p for poly in polygons.values() for p in poly], coordinates)
+    count = max(2, math.ceil(math.sqrt(len(regions))))
+    pitch = min(c.width, c.height) / count
+    if pitch <= 3:
+        raise TemplateInputError("equalised cartogram needs a larger plot")
+    cols, rows = max(count, int(c.width / pitch)), max(count, int(c.height / pitch))
+    free = {(i, j) for i in range(cols) for j in range(rows)}
+
+    def north_west(region):
+        x, y = centers[region["id"]]
+        return -y, x  # stable sort retains input order for coincident centers
+
+    for i, region in enumerate(sorted(regions, key=north_west)):
+        cx, cy = project(centers[region["id"]])
+        tx, ty = (cx - c.left) / pitch - .5, (cy - c.top) / pitch - .5
+        # Tie-break numerically indistinguishable cell distances in local
+        # grid units. Grid rounding never affects the source ordering.
+        x, y = min(free, key=lambda cell: (round(math.dist((tx, ty), cell), 12), cell))
+        free.remove((x, y))
+        color = c.colors[i % 6]
+        ink = c.contrast(color)
+        if contrast_ratio(ink, color) < 4.5:
+            ink = label_ink(color)
+        # Validate the coloured square, not just the containing plot. A
+        # neighbouring tile may be drawn over a protruding label later.
+        side = pitch - 3
+        pad = 2.
+        leading = 1.3 * c.size + pad
+        for lines in _map_label_lines(c, region["label"], regions):
+            hw = max(map(c.text_width, lines)) / 2 + .25 * c.size + pad
+            hh = .65 * c.size + pad + (len(lines) - 1) * leading / 2
+            if 2 * max(hw, hh) <= side:
+                break
+        else:
+            raise TemplateInputError(f"equalised cartogram region {region['id']!r}: label cannot fit in its tile")
+        px, py = c.left + x * pitch, c.top + y * pitch
+        c.rect(px, py, side, side, color)
+        # Keep the normal grid anchor whenever the entire label fits.
+        if (len(lines) == 1 and hw <= side - pitch / 2
+                and c.size + pad <= pitch / 2 and .3 * c.size + pad <= side - pitch / 2):
+            c.text(lines[0], c.left + (x + .5) * pitch, c.top + (y + .5) * pitch, "middle", ink)
+        else:
+            for j, line in enumerate(lines):
+                baseline = py + side / 2 + .35 * c.size + (j - (len(lines) - 1) / 2) * leading
+                c.text(line, px + side / 2, baseline, "middle", ink)
+
+
+def _paint_point_regions(c, key, rows, polygons, anchors, dots):
+    """Keep data positions fixed. Label each region in its own unobstructed area."""
+    from presentation_palette import contrast_ratio, label_ink
+
+    density = key == "dot-density"
+    stroke, radius = (1 if density else 2), 3
+    if any(not (c.left - .01 <= x <= c.right + .01 and c.top - .01 <= y <= c.bottom + .01)
+           for x, y in dots):
+        raise TemplateInputError(f"{key}: point outside the finite projected viewport")
+    gap = max(3., .2 * c.size)
+    inset = stroke / 2 + gap
+    leading = 1.3 * c.size + gap
+    edges = "#A6A6A6" if density else "#FFFFFF"
+    labels, inks = [], []
+    domains = _region_domains(c, polygons)
+    for i, row in enumerate(rows):
+        rid = row["id"] if density else i
+        bounds, local = domains[rid]
+        left, top, right, bottom = bounds
+        obstacles = [(x, y, radius) for x, y in dots
+                     if left - radius < x < right + radius and top - radius < y < bottom + radius]
+        fill = "#EEF4FA" if density else c.colors[rid % 6]
+        ink = c.text_color if density else c.contrast(fill)
+        if contrast_ratio(ink, fill) < 4.5:
+            ink = label_ink(fill)
+        inks.append(ink)
+        cx, cy = anchors[rid]
+        cy -= (.75 if density else .65) * c.size
+        authored = tuple(row["label"].splitlines())
+        candidates = (authored,) if len(authored) > 1 else _map_label_lines(c, row["label"], rows)
+        for lines in candidates:
+            # Native text extends farther to the right of the SVG anchor.
+            # Solve for the measured box center, then restore that anchor.
+            before, after = (max(side) for side in zip(*(_label_span(c, line) for line in lines)))
+            shift = (after - before) / 2
+            hw = (before + after) / 2 + inset
+            hh = .65 * c.size + inset + (len(lines) - 1) * leading / 2
+            center = _flow_label_center((cx + shift, cy), bounds, hw, hh, rid, local, (), obstacles)
+            if center is not None:
+                labels.append((lines, center[0] - shift, center[1], ink))
+                break
+        else:
+            raise TemplateInputError(f"{key} region {rid!r}: label cannot fit clear of points and boundaries")
+        c.path(polygons[rid], edges, True, fill, stroke)
+    # A later neighboring cell must not overpaint a marker near its edge.
+    dot_ink = c.colors[1]
+    if density and contrast_ratio(dot_ink, "#EEF4FA") < 3:
+        dot_ink = label_ink("#EEF4FA")
+    for i, (x, y) in enumerate(dots):
+        c.circle(x, y, radius, dot_ink if density else inks[i])
+    for lines, x, y, ink in labels:
+        for j, line in enumerate(lines):
+            if line.strip():
+                c.text(line, x, y + .35 * c.size + (j - (len(lines) - 1) / 2) * leading, "middle", ink)
+
+
+def _reserve_point_region_header(c):
+    # The scenario tag is emitted before the region fills. A shape behind
+    # the label solver could otherwise overpaint the lower half of the tag.
+    if c.scenario:
+        c.top = max(c.top, c.y + 2 * c.size)
+        c.height = c.bottom - c.top
+
+
 def _geography(c,key,data):
+    if key == "equalised-cartogram":
+        _paint_equalised_cartogram(c, data["regions"], data["coordinates"])
+        return
+    if key == "dot-density":
+        _reserve_point_region_header(c)
     regions=data["regions"]; points=[p for r in regions for p in r["boundary"]]+data.get("points",[])
     project=_projector(c,points,data["coordinates"])
     polygons={r["id"]:[project(p) for p in r["boundary"]] for r in regions}
     region_map = key in {"choropleth", "scaled-cartogram", "map-proportional-symbol"}
-    if region_map:
+    if region_map or key in {"flow-map", "dot-density"}:
         if min(c.width, c.height) <= 0:
             raise TemplateInputError("insufficient space for projected map regions")
         for rid, points in polygons.items():
@@ -4451,17 +4919,13 @@ def _geography(c,key,data):
             if not math.isfinite(area) or area < 1e-8:
                 raise TemplateInputError(f"map region {rid!r} too small at projected resolution")
     centers={i:_centroid(p) for i,p in polygons.items()}
-    values=[r["value"] for r in regions];lo,hi=_extent(values,False) if values else (0,1)
-    if key=="equalised-cartogram":
-        # Equal-size tiles preserve approximate relative position; each tile is one region.
-        pitch=min(c.width,c.height)/max(2,math.ceil(math.sqrt(len(regions))));used=set()
-        for i,r in enumerate(sorted(regions,key=lambda r:(centers[r["id"]][1],centers[r["id"]][0]))):
-            cx,cy=centers[r["id"]];cols=max(1,int(c.width/pitch));rows=max(1,int(c.height/pitch))
-            cells=[(x,y) for x in range(cols) for y in range(rows) if (x,y) not in used]
-            if not cells:raise TemplateInputError("equalised cartogram needs a larger plot")
-            x,y=min(cells,key=lambda p:((c.left+(p[0]+.5)*pitch-cx)**2+(c.top+(p[1]+.5)*pitch-cy)**2,p))
-            used.add((x,y));c.rect(c.left+x*pitch,c.top+y*pitch,pitch-3,pitch-3,c.colors[i%6]);c.text(r["label"],c.left+(x+.5)*pitch,c.top+(y+.5)*pitch,"middle",c.contrast(c.colors[i%6]))
+    if key == "flow-map":
+        _paint_flow_map(c, regions, polygons, centers, data["links"])
         return
+    if key == "dot-density":
+        _paint_point_regions(c, key, regions, polygons, centers, [project(p) for p in data["points"]])
+        return
+    values=[r["value"] for r in regions];lo,hi=_extent(values,False) if values else (0,1)
     if key=="scaled-cartogram":
         if any(not v for v in values):
             raise TemplateInputError("scaled cartogram cannot place a label inside a zero-area region")
@@ -4481,24 +4945,7 @@ def _geography(c,key,data):
             if not overlaps:break
             polygons={i:[(centers[i][0]+(x-centers[i][0])*.85,centers[i][1]+(y-centers[i][1])*.85) for x,y in p] for i,p in polygons.items()}
         else:raise TemplateInputError("cartogram region centroids coincide; cannot place nonoverlapping scaled polygons")
-    if region_map:
-        _paint_region_map(c, key, regions, polygons, centers, lo, hi)
-    else:
-        for r in regions:
-            c.path(polygons[r["id"]],"#A6A6A6",True,"#EEF4FA",1)
-            x,y=centers[r["id"]]
-            c.text(r["label"],x,y-c.size*.4,"middle",c.text_color)
-    if key=="dot-density":
-        for p in data["points"]:c.circle(*project(p),3,c.colors[1])
-    if key=="flow-map":
-        maximum=max(e["value"] for e in data["links"])
-        for e in data["links"]:
-            a,b=centers[e["source"]],centers[e["target"]];width=1+9*e["value"]/maximum
-            c.line(*a,*b,c.colors[1],width)
-            dx,dy=b[0]-a[0],b[1]-a[1];norm=math.hypot(dx,dy)
-            if norm<=1e-9:raise TemplateInputError("flow-map endpoints have coincident centroids; supply distinct regional geometries")
-            ux,uy=dx/norm,dy/norm
-            c.path([b,(b[0]-12*ux+5*uy,b[1]-12*uy-5*ux),(b[0]-12*ux-5*uy,b[1]-12*uy+5*ux)],c.colors[1],True,c.colors[1])
+    _paint_region_map(c, key, regions, polygons, centers, lo, hi)
     if key=="choropleth":
         # Keep both range ends and share exact numeric values with the colour function.
         values = _bounded_scale(lo, hi, integer=_values_are_integers(values))
@@ -4559,32 +5006,58 @@ def _field(c,key,data):
             x=c.left+i*c.width/len(levels);c.rect(x,c.y+c.h-c.size,c.size*.7,c.size*.7,c.ramp(value,levels[0],levels[-1]));c.text(f"{value:g}",x+c.size,c.y+c.h-.4*c.size)
 
 
-def _clip_halfplane(poly,a,b,threshold):
-    result=[]
-    for p,q in zip(poly,poly[1:]+poly[:1]):
-        pv=a*p[0]+b*p[1]-threshold;qv=a*q[0]+b*q[1]-threshold
-        if pv<=1e-10:result.append(p)
-        if (pv<=0)!=(qv<=0):
-            t=pv/(pv-qv);result.append((p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1])))
+def _clip_halfplane(poly, site, other):
+    """Clip at the perpendicular bisector without subtracting squared coordinates."""
+    sx, sy = site
+    ox, oy = other
+    dx, dy = ox - sx, oy - sy
+    norm = math.hypot(dx, dy)
+    if not norm or not math.isfinite(norm):
+        raise TemplateInputError("voronoi sites cannot be distinguished at projected resolution")
+    a, b = dx / norm, dy / norm
+    # A single signed-distance predicate for both inclusion and crossings
+    # prevents an absolute tolerance from accepting both sides at small scales.
+    distances = [a * ((x - sx) - dx / 2) + b * ((y - sy) - dy / 2) for x, y in poly]
+    result = []
+    for i, p in enumerate(poly):
+        j = (i + 1) % len(poly)
+        q = poly[j]
+        pv, qv = distances[i], distances[j]
+        if pv <= 0:
+            result.append(p)
+        if (pv < 0 < qv) or (qv < 0 < pv):
+            t = pv / (pv - qv)
+            result.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
     return result
 
 
 def _voronoi_cells(data):
     x1,y1,x2,y2=data["bounds"];cells=[]
     for site in data["sites"]:
-        poly=[(x1,y1),(x2,y1),(x2,y2),(x1,y2)];sx,sy=site["point"]
+        poly=[(x1,y1),(x2,y1),(x2,y2),(x1,y2)]
         for other in data["sites"]:
             if other is site:continue
-            ox,oy=other["point"];poly=_clip_halfplane(poly,2*(ox-sx),2*(oy-sy),ox*ox+oy*oy-sx*sx-sy*sy)
+            poly = _clip_halfplane(poly, site["point"], other["point"])
         cells.append(poly)
     return cells
 
 
-def _voronoi(c,data):
-    x1,y1,x2,y2=data["bounds"];project=_projector(c,[(x1,y1),(x2,y2)])
-    for i,(site,poly) in enumerate(zip(data["sites"],_voronoi_cells(data))):
-        c.path([project(p) for p in poly],"#FFFFFF",True,c.colors[i%6],2)
-        x,y=project(site["point"]);contrast=c.contrast(c.colors[i%6]);c.circle(x,y,3,contrast);c.text(site["label"],x,y-c.size*.3,"middle",contrast)
+def _voronoi(c, data):
+    _reserve_point_region_header(c)
+    x1, y1, x2, y2 = data["bounds"]
+    # Work in a translated frame. Rounding a new fractional intersection
+    # back to a large source offset can move it by several screen pixels.
+    width, height = x2 - x1, y2 - y1
+    project = _projector(c, [(0, 0), (width, height)])
+    sites = [{"point": (x - x1, y - y1)} for x, y in (site["point"] for site in data["sites"])]
+    cells = _voronoi_cells({"bounds": (0, 0, width, height), "sites": sites})
+    polygons = {i: [project(p) for p in poly] for i, poly in enumerate(cells)}
+    for i, points in polygons.items():
+        area = abs(_polygon_area(points))
+        if min(c.width, c.height) <= 0 or not math.isfinite(area) or area < 1e-8:
+            raise TemplateInputError(f"voronoi region {i}: cell too small at projected resolution")
+    dots = [project(site["point"]) for site in sites]
+    _paint_point_regions(c, "voronoi", data["sites"], polygons, dots, dots)
 
 
 def _sets(c, data):
@@ -4613,7 +5086,9 @@ def _sets(c, data):
         top = max(top, c.y + 2 * size)
     bottom = c.bottom if c.options.get("x_label") else c.y + c.h - pad
     note_top = bottom - leading * len(note)
-    upper, lower = top + leading, note_top - (leading if n == 3 else 0)
+    names = [row["label"].splitlines() for row in sets]
+    upper = top + leading * max(len(name) for name in names[:2])
+    lower = note_top - (leading * len(names[2]) if n == 3 else 0)
     triangle = math.sqrt(3) / 2 if n == 3 else 0.
     r = min((c.w - 2 * pad) / 3, (lower - upper) / (2 + triangle))
     if r <= 0:
@@ -4621,13 +5096,26 @@ def _sets(c, data):
     cx, cy = c.x + c.w / 2, (upper + lower) / 2 - triangle * r / 6
     offsets = [(-.5, -triangle / 3), (.5, -triangle / 3), (0., 2 * triangle / 3)][:n]
     centers = [(cx + r * dx, cy + r * dy) for dx, dy in offsets]
-    for i, (row, (x, y)) in enumerate(zip(sets, centers)):
+    # The circle projection is fixed. Use the spare leading in the lower
+    # rows to clear the full outer stroke and the subsequent caption.
+    stroke = 2
+    clearance = .2 * size
+    below = max(y for _, y in centers) + r + stroke / 2 + clearance
+    if n == 3:
+        lower = max(lower, below)
+        below = lower + (len(names[2]) - 1) * leading + 1.3 * size + clearance
+    note_top = max(note_top, below)
+    if note_top + (len(note) - 1) * leading + 1.3 * size > bottom:
+        raise TemplateInputError("venn names and caption cannot clear the circle outlines")
+    for i, (lines, (x, y)) in enumerate(zip(names, centers, strict=True)):
         c.add("circle", {"cx": x, "cy": y, "r": r, "fill": c.colors[i],
-                         "fill-opacity": .18, "stroke": c.colors[i], "stroke-width": 2})
-        hw = c.text_width(row["label"]) / 2
+                         "fill-opacity": .18, "stroke": c.colors[i], "stroke-width": stroke})
+        hw = max(map(c.text_width, lines)) / 2
         if i < 2:
             x = cx + (-1 if i == 0 else 1) * max(r / 2, hw + pad)
-        c.text(row["label"], x, (top if i < 2 else lower) + size, "middle")
+        for j, line in enumerate(lines):
+            if line.strip():
+                c.text(line, x, (top if i < 2 else lower) + size + j * leading, "middle")
 
     # For the three-set lens opposite vertex v, balance clearance to the
     # excluded disk and the two included disks along -k*v. The unit side is
@@ -4640,11 +5128,14 @@ def _sets(c, data):
         x = cx + scale * r * sum(offsets[i][0] for i in indices)
         y = cy + scale * r * sum(offsets[i][1] for i in indices)
         label = str(counts[mask])
-        hw, hh = c.text_width(label) / 2, .65 * size
+        # Include the native 2pt right-side bearing in the checked box,
+        # without moving its SVG anchor or changing any circle or count.
+        bearing = 2 * 96 / 72
+        hw, hh = (c.text_width(label) + bearing) / 2, .65 * size
         # Verify the entire label against each actual circle, including
         # exclusions (checking just the four corners misses edge crossings).
         for i, (sx, sy) in enumerate(centers):
-            dx, dy = abs(x - sx), abs(y - sy)
+            dx, dy = abs(x + bearing / 2 - sx), abs(y - sy)
             clearance = (r - math.hypot(dx + hw, dy + hh) if i in indices else
                          math.hypot(max(0, dx - hw), max(0, dy - hh)) - r)
             if clearance < 2:

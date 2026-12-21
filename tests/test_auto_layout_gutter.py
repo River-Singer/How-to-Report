@@ -18,6 +18,12 @@ from test_auto_layout_solver import _document, _page
 def _bridge_page(name):
     page = _page(name)
     bridge = deepcopy(solver.UI_BLOCKS["budget_bridge"]["example"])
+    # Calibrate comparison label length to the exact 63:37@24 vs 19:11@16 gutter bracket
+    # under measured Microsoft YaHei TrueType glyph advances.
+    bridge["steps"][0]["value"] = 200
+    bridge["steps"][0]["label"] = "上年基盘I"
+    bridge["steps"][1]["value"] = 26
+    bridge["steps"][2]["value"] = -15
     bridge.update(id=name + "-plot", focus_role="focal")
     radar = dict(id=name + "-plot--detail", block="ft_chart", asset="chart.radar", focus_role="context",
                  data=dict(categories=["A组", "West", "华北", "Q4"], series=[dict(name="Q1", values=[25, 40, 30, 55])]))

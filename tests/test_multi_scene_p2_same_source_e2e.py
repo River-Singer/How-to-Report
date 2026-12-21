@@ -18,7 +18,6 @@ Verifies end-to-end:
 """
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 from pathlib import Path
@@ -35,7 +34,6 @@ for p in (str(SCRIPTS), str(SHARED)):
         sys.path.insert(0, p)
 
 import audit_checklist as ac  # noqa: E402
-import fact_disposition as fd  # noqa: E402
 import ppt_runtime  # noqa: E402
 import presentation_compiler as pcomp  # noqa: E402
 import presentation_ui_styles as pstyles  # noqa: E402
@@ -149,9 +147,9 @@ def _make_scene_internal_exec_board() -> dict:
                     {
                         "id": "e1-hdr",
                         "block": "slide_header",
-                        "kicker": "内部经营会 · 预算决策",
-                        "title": "拟附条件批准 2 万元扩试至 2 个新站，同步完成缺失字段核查",
-                        "takeaway": "三站前后各四周首次响应中位数由 4.0 小时降至 2.8 小时（无同期对照），建议先核清 12/40 单缺分派字段再放行扩试",
+                        "kicker": "内部经营会",
+                        "title": "2 万元扩试拟附条件批准",
+                        "takeaway": "三站前后各四周首次响应中位数从 4.0 小时降至 2.8 小时，无同期对照",
                     },
                     {
                         "id": "e1-ask",
@@ -160,23 +158,23 @@ def _make_scene_internal_exec_board() -> dict:
                         "decisions": [
                             {
                                 "priority": "P0",
-                                "category": "预算审批",
-                                "topic": "追加 2 万元扩大试点至 2 个新服务站",
+                                "category": "预算",
+                                "topic": "试点扩至 2 个新站",
                                 "options": [
-                                    "A：直接放行 2 万元扩试（归因未验证）",
-                                    "B：附条件批准 2 万元，增设对照组并先补核字段",
+                                    "A 直接放行，归因未明",
+                                    "B 先核字段，再增设对照",
                                 ],
-                                "recommendation": "采纳 B：核清字段缺失后启动 2 站带对照扩试",
-                                "resource": "2 万元扩试预算 + 2 个新增试点站",
-                                "impact": "三站观察降幅 1.2 小时，但无同期对照不可直接归因",
+                                "recommendation": "按 B 有条件放行",
+                                "resource": "追加 2 万元",
+                                "impact": "1.2 小时降幅仍无法直接归因",
                                 "owner": "经营评审会",
                                 "deadline": "本周五 17:00",
                             }
                         ],
                         "supports": [
                             {
-                                "blocker": "后台抽查 40 单中有 12 单缺少分派字段",
-                                "ask": "运营与 IT 3 日内完成缺失工单排查并锁定口径",
+                                "blocker": "抽查 40 单，12 单缺分派字段",
+                                "ask": "运营与 IT 3 日内排查并定口径",
                                 "owner": "服务运营部",
                                 "deadline": "下周二前",
                             }
@@ -202,8 +200,8 @@ def _make_scene_internal_exec_board() -> dict:
                         "id": "e2-hdr",
                         "block": "slide_header",
                         "kicker": "内部经营会 · 证据摘要",
-                        "title": "观察降幅具备验证价值，但因果归因与字段完整性仍存缺口",
-                        "takeaway": "三站前后各四周响应中位数缩短 1.2 小时；因无同期对照且抽查存在 12/40 单缺分派字段，需以带对照扩试控风险",
+                        "title": "响应时长降幅仍需验证",
+                        "takeaway": "三站前后各四周首次响应中位数缩短 1.2 小时，无同期对照，须先核缺失字段",
                     },
                     {
                         "id": "e2-split",
@@ -269,6 +267,8 @@ def _make_scene_internal_exec_board() -> dict:
                     {
                         "id": "eb-tbl",
                         "block": "evidence_table",
+                        "layout_mode": "stack",
+                        "font_size": 20,
                         "table_style": "bottom_rule_white",
                         "heading": "核心指标口径定义",
                         "columns": ["指标项", "统计口径"],
@@ -359,25 +359,27 @@ def _make_scene_internal_ops_review() -> dict:
                     {
                         "id": "o1-hdr",
                         "block": "slide_header",
-                        "kicker": "内部运营复盘 · 首要排查项",
-                        "title": "抽查 40 单中有 12 单缺少分派字段，须优先定位缺失工单批次",
-                        "takeaway": "分派字段直接决定首次有效分派响应的口径定义，缺失率达 30% 将干扰中位数复核",
+                        "kicker": "内部运营复盘",
+                        "title": "优先排查 12 单缺分派字段的工单",
+                        "takeaway": "抽查缺失率为 30%，应先定位工单批次再复核中位数",
                     },
                     {
                         "id": "o1-tbl",
                         "block": "evidence_table",
+                        "layout_mode": "stack",
+                        "font_size": 20,
                         "table_style": "full_grid_white",
-                        "heading": "工单抽查缺口与优先排查清单",
-                        "columns": ["核查维度", "实测记录", "口径影响与下一步排查"],
+                        "heading": "工单核查",
+                        "columns": ["项目", "记录", "影响与排查"],
                         "rows": [
-                            ["抽查样本", "40 单（三站试点工单抽样）", "需按站点与班次还原抽样分布"],
-                            ["缺失字段", "12 单缺分派字段（占样本 30%）", "首要动作：核查是否集中于夜班或特定接入渠道"],
-                            ["口径锚点", "工单创建至首次有效分派响应时长中位数", "缺失分派时间将导致该批工单被剔除或误算"],
+                            ["抽样", "三站试点抽查 40 单", "按站点和班次还原抽样分布"],
+                            ["缺口", "12 单缺分派字段", "核查是否集中在夜班或特定渠道"],
+                            ["口径", "工单创建至首次有效分派响应时长中位数", "缺分派时间可能误算或剔除工单"],
                         ],
-                        "notes_heading": "排查边界",
+                        "notes_heading": "复核要求",
                         "notes": [
-                            {"label": "排查顺序", "text": "先拉取 12 单原始日志，再按站点复算剔除前后差异"},
-                            {"label": "禁止跳步", "text": "字段成因未明前不作单站点绩效排名"},
+                            {"label": "顺序", "text": "先取 12 单原始日志，再分站复算剔除前后差异"},
+                            {"label": "约束", "text": "查明前暂缓站点绩效排名"},
                         ],
                     },
                     {
@@ -530,9 +532,9 @@ def _make_scene_external_client_demo() -> dict:
                     {
                         "id": "c2-hdr",
                         "block": "slide_header",
-                        "kicker": "对外客户演示 · 验证路径",
-                        "title": "建议采用单站四周对照验证，沿用首次有效分派响应中位数口径",
-                        "takeaway": "以工单创建至首次有效分派响应时长中位数为统一标尺，低成本验证自身站点适配度",
+                        "kicker": "客户验证路径",
+                        "title": "建议单站开展四周对照验证",
+                        "takeaway": "按工单创建至首次有效分派响应时长中位数，评估站点适配度",
                     },
                     {
                         "id": "c2-opts",
@@ -544,22 +546,22 @@ def _make_scene_external_client_demo() -> dict:
                                 "headline_value": "2 周观察",
                                 "subtitle": "零流程改动",
                                 "features": [
-                                    {"text": "统一对齐首次有效分派口径", "included": True},
-                                    {"text": "仅测现状基线，无对照实验", "included": False},
+                                    {"text": "统一首次有效分派口径", "included": True},
+                                    {"text": "只测基线，缺同期对照", "included": False},
                                 ],
                                 "verdict": "适合口径未对齐站点",
                             },
                             {
                                 "title": "路径 B · 单站对照验证",
                                 "headline_value": "4 周对照",
-                                "subtitle": "投入轻、结论实",
+                                "subtitle": "投入低、便于复核",
                                 "recommended": True,
                                 "badge": "推荐路径",
                                 "features": [
-                                    {"text": "同步设立对照组验证真实改善", "included": True},
-                                    {"text": "复用中位数指标直接横向比较", "included": True},
+                                    {"text": "设置同期对照核实改善", "included": True},
+                                    {"text": "按中位数横向比较", "included": True},
                                 ],
-                                "verdict": "验证性价比最高",
+                                "verdict": "适合低成本验证",
                             },
                             {
                                 "title": "路径 C · 多站全面上线",
@@ -567,7 +569,7 @@ def _make_scene_external_client_demo() -> dict:
                                 "subtitle": "跨站协同高",
                                 "features": [
                                     {"text": "覆盖多类型服务站样本", "included": True},
-                                    {"text": "前期未验证直接铺开风险高", "included": False},
+                                    {"text": "跳过验证风险高", "included": False},
                                 ],
                                 "verdict": "待单站验证通过后再议",
                             },
@@ -651,26 +653,28 @@ def _make_scene_external_advisory_review() -> dict:
                     {
                         "id": "a1-hdr",
                         "block": "slide_header",
-                        "kicker": "对外受托审阅 · 口径与证据总表",
-                        "title": "现有证据支持观察期中位数缩短，尚不足以确认因果归因",
-                        "takeaway": "按首次有效分派响应中位数核算，三站前后各四周由 4.0 小时降至 2.8 小时；无同期对照且 12/40 单缺分派字段待核",
+                        "kicker": "受托审阅",
+                        "title": "中位数缩短，因果归因待核",
+                        "takeaway": "三站前后各四周无同期对照，须补核缺失的分派记录",
                     },
                     {
                         "id": "a1-tbl",
                         "block": "evidence_table",
+                        "layout_mode": "stack",
+                        "font_size": 20,
                         "table_style": "full_grid_white",
-                        "heading": "口径定义、汇总观察值与抽查缺口审阅表",
-                        "columns": ["审阅项", "口径 / 实测值", "证据支持强度与待核材料"],
+                        "heading": "审阅底稿",
+                        "columns": ["项目", "口径与记录", "边界与待核项"],
                         "rows": [
-                            ["口径定义", "工单创建至首次有效分派响应时长中位数", "定义清晰，待核底层时间戳日志一致性"],
-                            ["样本对照", "三个服务站、前后各四周、无同期对照", "仅构成前后观察，不构成因果对照实验"],
-                            ["观察汇总", "4.0 小时降至 2.8 小时（缩短 1.2 小时）", "方向明确，需排除季节波动与工单结构变化"],
-                            ["抽查缺口", "抽查 40 单，12 单缺少分派字段（30%）", "待核：缺失工单原始分派记录及剔除敏感性测试"],
+                            ["口径", "工单创建至首次有效分派响应时长中位数", "核对日志时间戳一致性"],
+                            ["样本", "三站前后各四周", "无同期对照"],
+                            ["观察", "4.0 小时降至 2.8 小时", "核查季节和工单结构影响"],
+                            ["抽查", "40 单中 12 单缺分派字段（30%）", "核查原始记录，复算剔除影响"],
                         ],
-                        "notes_heading": "审阅结论边界",
+                        "notes_heading": "结论",
                         "notes": [
-                            {"label": "可支持结论", "text": "已记录工单在观察期内首次响应中位数下降 1.2 小时"},
-                            {"label": "不可支持结论", "text": "不得宣称新流程单独导致响应提速 30%"},
+                            {"label": "可支持", "text": "已记录工单中位数降 1.2 小时"},
+                            {"label": "归因边界", "text": "降幅 30% 不可单独归因于新流程"},
                         ],
                     },
                     {
@@ -692,9 +696,9 @@ def _make_scene_external_advisory_review() -> dict:
                     {
                         "id": "a2-hdr",
                         "block": "slide_header",
-                        "kicker": "对外受托审阅 · 结论分岔边界",
-                        "title": "补齐缺失字段与同期对照前，结论应严格限定在观察期变化",
-                        "takeaway": "针对三站前后各四周（无同期对照）4.0→2.8 小时结果与 12/40 缺分派字段，给出两条审阅确认路径",
+                        "kicker": "受托审阅",
+                        "title": "当前仅能报告观察期变化",
+                        "takeaway": "归因评估须先补核缺失字段并设置同期对照",
                     },
                     {
                         "id": "a2-fork",
@@ -702,7 +706,7 @@ def _make_scene_external_advisory_review() -> dict:
                         "card_style": "solid_outline_white",
                         "headers": ["当前证据", "关键缺口", "审阅确认路径", "可发布口径"],
                         "source": {
-                            "label": "三站前后各四周观察变化",
+                            "label": "三站前后各四周首次响应中位数",
                             "value": 2.8,
                             "unit": "小时",
                             "detail": [
@@ -716,23 +720,23 @@ def _make_scene_external_advisory_review() -> dict:
                         },
                         "paths": [
                             {
-                                "title": "路径 A｜出具观察性意见",
+                                "title": "A 观察性意见",
                                 "tone": "neutral",
                                 "points": [
-                                    "确认已记录样本观察期下降",
-                                    "并列披露无对照与 12/40 缺口",
+                                    "确认已记录样本降幅",
+                                    "披露无对照和 12/40 缺口",
                                 ],
-                                "outcome": "限定观察性结论，禁作因果背书",
+                                "outcome": "仅披露观察结果",
                             },
                             {
-                                "title": "路径 B｜补核复算因果",
+                                "title": "B 补核复算",
                                 "tone": "recommend",
                                 "tag": "建议",
                                 "points": [
                                     "补核 12 单日志做敏感性复算",
-                                    "增设对照站观察四周验净效应",
+                                    "增设对照站观察四周",
                                 ],
-                                "outcome": "形成可复核的因果评估证据链",
+                                "outcome": "复核净效应",
                             },
                         ],
                     },
@@ -895,6 +899,21 @@ class MultiSceneP2SameSourceE2ETests(unittest.TestCase):
                     self.assertEqual(cl.get("voice_flagged_pages") or [], [], f"{name} has voice flags")
                     self.assertEqual(bundle["verify"]["gate_status"], "pass", bundle["verify"])
                     self.assertEqual(bundle["verify"]["objective_fact_blockers"], [])
+                    self.assertEqual(bundle["verify"]["objective_visual_blockers"], [])
+                    self.assertEqual(fd_chk["disposed_facts"], len(bundle["doc"]["fact_registry"]))
+                    self.assertEqual(cl["body_underfill_pages"], [])
+                    observed = bundle["verify"]["pptx_audience_observations"]
+                    self.assertEqual(observed["stage"], "pptx")
+                    self.assertEqual(observed["author_binding"], "bound")
+                    self.assertEqual(
+                        [p["page_id"] for p in observed["pages"]],
+                        [p["id"] for p in bundle["doc"]["pages"]],
+                    )
+                    for page in observed["pages"]:
+                        with self.subTest(page=page["page_id"]):
+                            self.assertGreater(page["rendered_pptx_chars"], 0)
+                            self.assertLessEqual(page["rendered_pptx_chars"], 200)
+                            self.assertEqual(page["user_hard_line_status"], "compliant_le_200")
 
             # 2. Byte-level PPTX OOXML zero-unauthorized-leakage verification across slides, notes & charts!
             ops_xml = _extract_pptx_all_xml_text(built_map["internal_ops_review"]["pptx"])
@@ -915,6 +934,36 @@ class MultiSceneP2SameSourceE2ETests(unittest.TestCase):
             # Exec board IS authorized for F5 (20k expansion ask) and MUST contain it
             exec_xml = _extract_pptx_all_xml_text(built_map["internal_exec_board"]["pptx"])
             self.assertIn("2 万元", exec_xml)
+
+    def test_03_rendered_copy_exceeds_limit_despite_author_estimate_of_exactly_200(self) -> None:
+        # Original split page. Actual chart and table copy exceeds its source estimate.
+        doc = _make_scene_internal_exec_board()
+        doc["pages"][1]["blocks"][0].update(
+            title="观察降幅具备验证价值，但因果归因与字段完整性仍存缺口",
+            takeaway="三站前后各四周响应中位数缩短 1.2 小时；因无同期对照且抽查存在 12/40 单缺分派字段，需以带对照扩试控风险",
+        )
+        with tempfile.TemporaryDirectory(prefix="htr-p2-chart-limit-") as tmp:
+            built = Path(tmp) / "built"
+            pptx = Path(tmp) / "over-budget.pptx"
+            pcomp.build_project(doc, built, geometry_policy="computed")
+            self.assertEqual(ppt_runtime.check_project(built)["status"], "pass")
+            self.assertEqual(ppt_runtime.export_project(built, pptx, built / "tokens.json")["status"], "pass")
+            cl = ac.build_audit_checklist(built, pptx_path=pptx)
+            review = cl["pages"][1]["copy_review"]
+            self.assertEqual(review["author_estimated_chars"], 200)
+            self.assertEqual(review["rendered_pptx_chars"], 209)
+            self.assertEqual(cl["fact_disposition_checks"]["blocking_violation_count"], 0)
+            result = _make_clean_audit_results(cl)
+            result["pptx_sha256"] = ac.file_sha256(pptx)
+            with self.assertRaisesRegex(ac.AuditValidationError, "overclaims"):
+                ac.verify_audit_results(cl, result, build_dir=built, pptx_path=pptx)
+            result.pop("gate_status")
+            checked = ac.verify_audit_results(cl, result, build_dir=built, pptx_path=pptx)
+            self.assertEqual(checked["computed_gate_status"], "blocked")
+            self.assertEqual(
+                [(b["page_id"], b["category"]) for b in checked["objective_visual_blockers"]],
+                [("p2-exec-evidence", "copy_over_200")],
+            )
 
 
 if __name__ == "__main__":

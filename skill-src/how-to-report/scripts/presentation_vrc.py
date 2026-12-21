@@ -176,7 +176,8 @@ BLOCK_TO_VRC_META: dict[str, dict[str, Any]] = {
     "ui.gantt_roadmap": {"task": "VT11_DEPENDENCY", "channel": "length"},
     "ui.fork_paths": {"task": "VT11_DEPENDENCY", "channel": "direction_slope"},
     "ui.decision_tree": {"task": "VT11_DEPENDENCY", "channel": "direction_slope"},
-    "ui.status_track": {"task": "VT03_TREND", "channel": "position_common_scale"},
+    "ui.status_track": {"task": "VT09_PROCESS", "channel": "position_common_scale"},
+    "ui.card_grid": {"task": "VT01_COMPARISON", "channel": "position_unaligned"},
     "ui.workstream_roadmap": {"task": "VT03_TREND", "channel": "length"},
     "ui.mind_map": {"task": "VT06_HIERARCHY", "channel": "position_unaligned"},
     "ui.tree_diagram": {"task": "VT06_HIERARCHY", "channel": "position_unaligned"},
@@ -370,11 +371,28 @@ def _collect_page_text(page: dict[str, Any]) -> str:
 
 
 def _extract_series_direction(page: dict[str, Any]) -> tuple[str | None, list[float]]:
-    """Inspect explicit numeric series in chart blocks to detect monotonic start->end direction."""
+    """Inspect explicit numeric series in chart blocks (including ft_chart dict data) to detect start->end direction."""
     vals: list[float] = []
-    for blk in page.get("blocks") or []:
+    for blk in _iter_semantic_blocks(page):
         if not isinstance(blk, dict):
             continue
+        # Handle ft_chart structured dict `data`: {"series": [{"values": [...]}]} or {"values": [...]}
+        data_obj = blk.get("data")
+        if isinstance(data_obj, dict):
+            candidates = []
+            if isinstance(data_obj.get("values"), list):
+                candidates.append(data_obj["values"])
+            if isinstance(data_obj.get("series"), list):
+                for s in data_obj["series"]:
+                    if isinstance(s, dict) and isinstance(s.get("values"), list):
+                        candidates.append(s["values"])
+            for cand in candidates:
+                nums = [float(x) for x in cand if isinstance(x, (int, float)) and not isinstance(x, bool)]
+                if len(nums) >= 2:
+                    vals = nums
+                    break
+            if vals:
+                break
         for key in ("values", "series", "data", "points"):
             raw = blk.get(key)
             if isinstance(raw, list) and len(raw) >= 2:
@@ -470,10 +488,11 @@ def audit_cross_modal_fidelity(page: dict[str, Any], *, facts: dict[str, Any] | 
     detected_blocks: list[dict[str, Any]] = []
     for blk in blocks:
         raw_bid = str(blk.get("block") or blk.get("type") or "").strip()
-        # Handle ft_chart specific chart types
-        if raw_bid in {"ft_chart", "ui.ft_chart"} and isinstance(blk.get("chart_type"), str):
-            ct = blk["chart_type"].strip().lower()
-            cand = f"chart.{ct}"
+        # Handle ft_chart specific chart assets (asset='chart.bar' or legacy chart_type='bar')
+        if raw_bid in {"ft_chart", "ui.ft_chart"}:
+            raw_asset = str(blk.get("asset") or "").strip().lower()
+            raw_ct = str(blk.get("chart_type") or "").strip().lower()
+            cand = raw_asset if raw_asset.startswith("chart.") else (f"chart.{raw_asset}" if raw_asset else (f"chart.{raw_ct}" if raw_ct else ""))
             bid = cand if cand in BLOCK_TO_VRC_META else "ui.ft_chart"
         else:
             bid = normalize_vrc_block_id(raw_bid)
@@ -488,6 +507,7 @@ def audit_cross_modal_fidelity(page: dict[str, Any], *, facts: dict[str, Any] | 
                 "block": bid,
                 "visual_task": task,
                 "channel": BLOCK_TO_VRC_META[bid]["channel"],
+                "_raw_block": blk,
             })
 
     findings: list[dict[str, Any]] = []
@@ -525,19 +545,69 @@ def audit_cross_modal_fidelity(page: dict[str, Any], *, facts: dict[str, Any] | 
                 "message": "Slide text asserts decline/reduction while embedded quantitative series trends upward.",
             })
 
-    # 3) Explicit VT08 Flow / VT09 Process / VT11 Dependency check when page declares visual_task
+    # 3) Draco visual-encoding & task-relation check (both explicit visual_task and inferred from slide text)
     declared_vt = str(page.get("visual_task") or "").strip().upper()
-    if declared_vt in VISUAL_TASK_ONTOLOGY and block_ids:
-        for bid in block_ids:
-            draco = evaluate_draco_constraints(visual_task=declared_vt, block_id=bid)
+    inferred_vt_info = classify_visual_task(text) if text.strip() else None
+    active_vt = declared_vt if declared_vt in VISUAL_TASK_ONTOLOGY else (
+        inferred_vt_info["primary_task"] if (inferred_vt_info and inferred_vt_info.get("matched_keywords")) else ""
+    )
+
+    def _derive_encoding_spec(blk_entry: dict[str, Any]) -> dict[str, Any] | None:
+        raw = blk_entry.get("_raw_block")
+        if not isinstance(raw, dict):
+            return None
+        enc: dict[str, Any] = {"channel": blk_entry.get("channel")}
+        raw_b = str(raw.get("block") or "").removeprefix("ui.")
+        asset = str(raw.get("asset") or raw.get("chart_type") or "").lower()
+        opts = raw.get("options") if isinstance(raw.get("options"), dict) else {}
+        data = raw.get("data") if isinstance(raw.get("data"), dict) else {}
+        if raw_b == "ft_chart" or asset.startswith("chart."):
+            if any(k in asset for k in ("bar", "column", "waterfall")):
+                enc["mark"] = "stacked_bar" if "stack" in asset else "bar"
+            elif any(k in asset for k in ("pie", "donut")):
+                enc["mark"] = "pie"
+            elif "line" in asset:
+                enc["mark"] = "line"
+            axis_min = opts.get("axis_min")
+            if isinstance(axis_min, (int, float)) and axis_min > 0:
+                enc["zero_baseline"] = False
+            if opts.get("dual_axis") or "dual" in asset or "combo" in asset:
+                enc["dual_axis"] = True
+                if opts.get("dual_axis_justified") or (data.get("unit") and data.get("secondary_unit") and data.get("unit") != data.get("secondary_unit")):
+                    enc["dual_axis_justified"] = True
+            cats = data.get("categories") or data.get("labels") or data.get("slices") or []
+            if isinstance(cats, list):
+                enc["category_count"] = len(cats)
+        return enc
+
+    if active_vt in VISUAL_TASK_ONTOLOGY and detected_blocks:
+        for bentry in detected_blocks:
+            bid = bentry["block"]
+            enc_spec = _derive_encoding_spec(bentry)
+            draco = evaluate_draco_constraints(visual_task=active_vt, block_id=bid, encoding_spec=enc_spec)
             for hv in draco["hard_violations"]:
+                # Only trigger H4/H5 automatically when explicitly declared or high-confidence lexical match
+                if hv["rule"] in {"H4_TASK_RELATION_CONFUSION", "H5_VERBATIM_CARRIER_REQUIRED"} and not declared_vt:
+                    if not (inferred_vt_info and len(inferred_vt_info.get("matched_keywords") or []) >= 2):
+                        continue
                 findings.append({
                     "code": hv["rule"].lower(),
                     "severity": "advisory",
                     "block_id": bid,
-                    "declared_visual_task": declared_vt,
+                    "visual_task": active_vt,
+                    "declared_visual_task": declared_vt or None,
                     "message": hv["message"],
                 })
+            for sw in draco["soft_warnings"]:
+                findings.append({
+                    "code": sw["rule"].lower(),
+                    "severity": "advisory",
+                    "block_id": bid,
+                    "visual_task": active_vt,
+                    "message": sw["message"],
+                })
+
+    clean_detected_blocks = [{k: v for k, v in b.items() if k != "_raw_block"} for b in detected_blocks]
 
     if findings:
         vrc_status = "review_recommended"
@@ -549,7 +619,8 @@ def audit_cross_modal_fidelity(page: dict[str, Any], *, facts: dict[str, Any] | 
     return {
         "advisory_only": True,
         "status": vrc_status,
+        "inferred_visual_task": active_vt or None,
         "detected_visual_tasks": sorted(set(detected_tasks)),
-        "detected_blocks": detected_blocks,
+        "detected_blocks": clean_detected_blocks,
         "findings": findings,
     }

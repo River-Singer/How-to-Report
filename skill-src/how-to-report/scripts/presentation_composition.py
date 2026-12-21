@@ -38,11 +38,11 @@ COMPONENTS = {
         "invariants": ["fixed source topology", "fonts retain declared role sizes", "text collision or insufficient parent frame rejects build"],
     },
     "topology": {
-        "purpose": "Compute editable tree, layered, radial, cycle and arch geometry; cycle arrow-ring provides thick curved stage arrows.",
+        "purpose": "Compute editable tree, layered, radial, cycle and arch geometry. Tree and layered support obstacle-aware connectors. Cycle arrow-ring provides thick curved stage arrows.",
         "required": ["layout", "nodes"],
-        "optional": ["edges", "interior", "variant"],
+        "optional": ["edges", "interior", "variant", "routing"],
         "contract_command": "components topology",
-        "invariants": ["computed node frames", "native shapes and connector endpoints", "same tokens as the page"],
+        "invariants": ["computed node frames", "native connector endpoints unless explicit precise paths", "same tokens as the page"],
     },
     "paragraph-flow": {
         "purpose": "Stack measured semantic paragraphs with one shared gap, inset and top alignment.",
@@ -789,7 +789,7 @@ def measure_component_intrinsic(element, facts, tokens, width=None):
     return Composition(sample, facts, [1000000, 1000000], tokens).measure_progress_ring()
 
 
-def expand_page(page, facts, canvas, tokens=None):
+def expand_page(page, facts, canvas, tokens=None, *, layout_report=None):
     """Return a new page; expansion never mutates its authoring source."""
     def expand(items):
         output = []
@@ -807,6 +807,11 @@ def expand_page(page, facts, canvas, tokens=None):
                 elif item.get("component") == "topology":
                     from presentation_topology import lower_topology
                     lowered = lower_topology(item, facts, canvas, tokens)
+                    # Collect only this invocation's solved edges. Author metadata
+                    # on unrelated groups is never evidence of a route check.
+                    routing = lowered["metadata"]["topology_report"]["routing"]
+                    if layout_report is not None and isinstance(routing, dict):
+                        layout_report.setdefault("topology_routes", []).append(copy.deepcopy(routing))
                     output.append({**lowered, "children": expand(lowered.get("children", []))})
                 elif item.get("component") == "template-gantt":
                     from presentation_template_gantt import lower_gantt

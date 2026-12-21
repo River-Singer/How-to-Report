@@ -162,6 +162,17 @@ def _tone_colors(tone: str, p: dict) -> tuple[str, str]:
 # 1. ui.organic_split_focus (有机 S 曲线双区聚焦图)
 # ============================================================================
 
+def _card_field(value, field, *, required=False):
+    """Keep zero readings and identify malformed entries by their input path."""
+    try:
+        text = _panel_text(value)
+    except TemplateInputError as exc:
+        raise TemplateInputError(f"{field}: {exc}") from exc
+    if required and not text:
+        raise TemplateInputError(f"{field}: requires a complete label")
+    return text
+
+
 def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_split_focus") -> tuple[str, float, float]:
     ctx_cards = spec.get("context_cards")
     act_cards = spec.get("action_cards")
@@ -182,12 +193,35 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
     right_w = W - right_x - 20.0                # ~546px
     top_y = 48.0
     avail_h = H - top_y - 26.0
+    max_h_cap = max(430.0, float(spec.get("_max_height") or 460.0))
+    measure = _panel_measure()
+    fit = _panel_breaker(measure)
+
+    def complete(value, room, size, field, bold=False):
+        label = _card_field(value, field)
+        if len(label.splitlines()) > 1 or measure(label, size, bold) > room:
+            raise TemplateInputError(f"{field}: cannot fit the complete label")
+        return label
+
+    def wrapped(value, room, size, field, bold=False):
+        text = _card_field(value, field)
+        if not text:
+            return []
+        lines = _wrap_lines(text, room, size, bold, family=p["font"])
+        if ("".join("".join(lines).split()) == "".join(text.split())
+                and all(measure(line, size, bold) <= room for line in lines)):
+            return lines
+        return _panel_lines(fit, text, size, room, field, bold=bold, limit=math.floor(max_h_cap / size))
+
+    def reading(card, key, alias, path):
+        return (_card_field(card.get(key), f"{path}.{key}")
+                or _card_field(card.get(alias), f"{path}.{alias}"))
 
     # Zone headers
-    ctx_title = str(spec.get("context_title") or "全局背景与核心症结")
-    act_title = str(spec.get("action_title") or "唯一破局动作（视线落点）")
-    els.append(f'<text x="{left_x:.1f}" y="30" font-family="{p["font"]}" font-size="14" font-weight="700" fill="{p["muted"]}">{_esc(_fit(ctx_title, left_w, 14, True))}</text>')
-    els.append(f'<text x="{right_x:.1f}" y="30" font-family="{p["font"]}" font-size="14" font-weight="700" fill="{p["accent"]}">{_esc(_fit(act_title, right_w, 14, True))}</text>')
+    ctx_title = complete(spec.get("context_title", "全局背景与核心症结"), left_w, 14, f"{where}.context_title", True)
+    act_title = complete(spec.get("action_title", "唯一破局动作（视线落点）"), right_w, 14, f"{where}.action_title", True)
+    els.append(f'<text x="{left_x:.1f}" y="30" font-family="{p["font"]}" font-size="14" font-weight="700" fill="{p["muted"]}">{_esc(ctx_title)}</text>')
+    els.append(f'<text x="{right_x:.1f}" y="30" font-family="{p["font"]}" font-size="14" font-weight="700" fill="{_panel_ink(p["accent"], p["white"])}">{_esc(act_title)}</text>')
 
     # Measure left context cards & right focal action cards using genuine wrap_text() BEFORE sizing canvas/cards
     left_inner_w = left_w - 32.0
@@ -207,21 +241,29 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
     left_layouts: list[dict] = []
     for i, card in enumerate(ctx_cards):
         is_f = (i == focal_left_idx)
-        tag = str(card.get("tag") or card.get("kicker") or "").strip()
-        headline = str(card.get("headline") or card.get("title") or "").strip()
-        detail = str(card.get("detail") or card.get("subtitle") or "").strip()
+        path = f"{where}.context_cards[{i}]"
+        if not isinstance(card, dict):
+            raise TemplateInputError(f"{path}: expected a context card")
+        tag = reading(card, "tag", "kicker", path)
+        headline = reading(card, "headline", "title", path)
+        detail = reading(card, "detail", "subtitle", path)
         hsize = 19.0 if (n_l <= 2 and is_f) else 16.5
-        tag_lines = _wrap_lines(tag, left_inner_w, 13.0, True, family=p["font"], max_lines=2) if tag else []
-        head_lines = _wrap_lines(headline, left_inner_w, hsize, True, family=p["font"], max_lines=2) if headline else []
-        det_lines = _wrap_lines(detail, left_inner_w, 13.0, False, family=p["font"], max_lines=3) if detail else []
+        tag_lines = wrapped(tag, left_inner_w, 13.0, f"{path}.tag", True)
+        head_lines = wrapped(headline, left_inner_w, hsize, f"{path}.headline", True)
+        det_lines = wrapped(detail, left_inner_w, 13.0, f"{path}.detail")
+        # The ink envelope is one em above the baseline and .3em below it.
+        # Only repeated headline rows need the extra interline allowance.
+        h_pitch = math.ceil(hsize * 1.45)
+        head_height = hsize * 1.24 + (len(head_lines) - 1) * h_pitch if head_lines else 0.
+        tag_gap = 7. if tag_lines and head_lines else 0.
         h_need = (
             26.0
-            + len(tag_lines) * 18.0 + (6.0 if tag_lines else 0.0)
-            + len(head_lines) * (hsize * 1.24) + (6.0 if head_lines and det_lines else 0.0)
+            + len(tag_lines) * 18.0 + tag_gap
+            + head_height + (6.0 if head_lines and det_lines else 0.0)
             + len(det_lines) * 18.0
         )
         left_layouts.append({
-            "card": card, "is_f": is_f, "hsize": hsize,
+            "card": card, "is_f": is_f, "hsize": hsize, "h_pitch": h_pitch, "tag_gap": tag_gap,
             "tag_lines": tag_lines, "head_lines": head_lines, "det_lines": det_lines,
             "demand": max(86.0 if is_f else 74.0, h_need),
         })
@@ -232,13 +274,26 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
         is_primary = (i == 0)
         tsize = 15.0 if is_primary else 13.5
         bsize = 13.0
-        title = str(card.get("title") or card.get("headline") or "").strip()
-        raw_bullets = list(card.get("bullets") or ([] if not card.get("detail") else [card["detail"]]))[:4]
-        title_lines = _wrap_lines(title, right_inner_w, tsize, True, family=p["font"], max_lines=2) if title else []
+        path = f"{where}.action_cards[{i}]"
+        if not isinstance(card, dict):
+            raise TemplateInputError(f"{path}: expected an action card")
+        title = reading(card, "title", "headline", path)
+        raw_bullets = card.get("bullets", [])
+        if not isinstance(raw_bullets, list):
+            raise TemplateInputError(f"{path}.bullets: expected a list")
+        detail = _card_field(card.get("detail"), f"{path}.detail")
+        if detail:
+            raw_bullets = [detail, *raw_bullets]
+        if len(raw_bullets) * bsize > max_h_cap - top_y:
+            raise TemplateInputError(f"{path}.bullets: complete list exceeds card capacity")
+        title_lines = wrapped(title, right_inner_w, tsize, f"{path}.title", True)
         wrapped_bullets: list[list[str]] = []
-        for b in raw_bullets:
-            btxt = f"· {b}" if len(raw_bullets) > 1 and not str(b).startswith(("·", "•", "-")) else str(b)
-            wrapped_bullets.append(_wrap_lines(btxt, right_inner_w, bsize, False, family=p["font"], max_lines=3))
+        for j, value in enumerate(raw_bullets):
+            field = f"{path}.bullets[{j}]"
+            b = _card_field(value, field, required=True)
+            btxt = f"· {b}" if len(raw_bullets) > 1 and not b.startswith(("·", "•", "-")) else b
+            indent = 10 if btxt.startswith(("· ", "• ", "- ")) else 0
+            wrapped_bullets.append(wrapped(btxt, right_inner_w - indent, bsize, field))
         total_b_lines = sum(len(bl) for bl in wrapped_bullets)
         t_lh = round(tsize * 1.32, 1)
         b_lh = 18.5
@@ -262,12 +317,15 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
     # Expand canvas H gracefully up to max_h if wrapped content needs slightly more room (never truncate!)
     req_left = sum(x["demand"] for x in left_layouts) + gap_l * max(0, n_l - 1)
     req_right = sum(x["demand"] for x in right_layouts) + gap_r * max(0, n_r - 1)
-    max_h_cap = max(430.0, float(spec.get("_max_height") or 460.0))
     needed_canvas_h = top_y + max(req_left, req_right) + 28.0
     if needed_canvas_h > H:
         H = min(max_h_cap, round(needed_canvas_h, 1))
         avail_h = H - top_y - 26.0
         els[0] = f'<rect x="0" y="0" width="{W:.1f}" height="{H:.1f}" fill="#FFFFFF"/>'
+
+    if req_left > avail_h or req_right > avail_h:
+        field = "context_cards" if req_left > req_right else "action_cards (title / bullets)"
+        raise TemplateInputError(f"{where}.{field}: complete content exceeds card capacity")
 
     def _allocate_heights(demands: list[float], total_avail: float, gap: float) -> list[float]:
         n = len(demands)
@@ -275,14 +333,9 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
             return [round(total_avail, 1)]
         usable = max(60.0 * n, total_avail - gap * (n - 1))
         sum_d = sum(demands) or 1.0
-        if sum_d <= usable:
-            # Distribute surplus proportionally while preserving demand floor
-            surplus = usable - sum_d
-            raw = [d + surplus * (d / sum_d) for d in demands]
-        else:
-            # Proportionally compress while keeping relative content weights intact
-            scale = usable / sum_d
-            raw = [d * scale for d in demands]
+        # Only the surplus is flexible. Do not compress measured lines.
+        surplus = usable - sum_d
+        raw = [d + surplus * (d / sum_d) for d in demands]
         out = [round(v, 1) for v in raw]
         out[-1] = round(usable - sum(out[:-1]), 1)
         return out
@@ -295,15 +348,17 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
         (div_x, H - 24.0),
     ]
     els.extend(render_bezier_curve_svg(div_pts, role="region_divider", stroke="#94A3B8", stroke_width=2.0, dashed=True))
-    div_lbl = str(spec.get("divider_label") or "").strip()
+    div_lbl = complete(spec.get("divider_label"), 2 * min(div_x, W - div_x) - 12, 13, f"{where}.divider_label")
     if div_lbl:
-        els.append(f'<text x="{div_x:.1f}" y="{H - 6:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(_fit(div_lbl, 190, 13))}</text>')
+        els.append(f'<text x="{div_x:.1f}" y="{H - 6:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(div_lbl)}</text>')
 
     # Left context cards
     left_demands = [
         x["demand"] * (1.15 if (n_l == 2 and x["is_f"]) else 1.0)
         for x in left_layouts
     ]
+    if sum(left_demands) + gap_l * (n_l - 1) > avail_h:
+        left_demands = [x["demand"] for x in left_layouts]
     left_heights = _allocate_heights(left_demands, avail_h, gap_l)
 
     cy = top_y
@@ -327,26 +382,29 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
         hsize = lay["hsize"]
         tag_lines, head_lines, det_lines = lay["tag_lines"], lay["head_lines"], lay["det_lines"]
         h_lh = round(hsize * 1.22, 1)
+        bg = soft if is_f else p["surface"]
+        tag_ink = _panel_ink(guide_color if is_f else p["muted"], bg)
+        head_ink = _panel_ink(guide_color if is_f else p["ink"], bg)
         d_lh = 17.5
         t_lh_l = 17.5
         content_h = (
-            len(tag_lines) * t_lh_l + (5.0 if tag_lines and head_lines else 0.0)
-            + len(head_lines) * h_lh + (5.0 if head_lines and det_lines else 0.0)
+            len(tag_lines) * t_lh_l + lay["tag_gap"]
+            + (h_lh + (len(head_lines) - 1) * lay["h_pitch"] if head_lines else 0.)
+            + (5.0 if head_lines and det_lines else 0.0)
             + len(det_lines) * d_lh
         )
         ty = cy + max(18.0, (ch - content_h) * 0.5) + 12.0
         for tl in tag_lines:
-            els.append(f'<text x="{left_x + 16:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{guide_color if is_f else p["muted"]}">{_esc(tl)}</text>')
+            els.append(f'<text x="{left_x + 16:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{tag_ink}">{_esc(tl)}</text>')
             ty += t_lh_l
-        if tag_lines and head_lines:
-            ty += 5.0
-        for hl in head_lines:
-            els.append(f'<text x="{left_x + 16:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="{hsize:.1f}" font-weight="700" fill="{guide_color if is_f else p["ink"]}">{_esc(hl)}</text>')
-            ty += h_lh
+        ty += lay["tag_gap"]
+        for j, hl in enumerate(head_lines):
+            els.append(f'<text x="{left_x + 16:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="{hsize:.1f}" font-weight="700" fill="{head_ink}">{_esc(hl)}</text>')
+            ty += lay["h_pitch"] if j + 1 < len(head_lines) else h_lh
         if head_lines and det_lines:
             ty += 4.0
         for dl in det_lines:
-            els.append(f'<text x="{left_x + 16:.1f}" y="{min(cy + ch - 8.0, ty):.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(dl)}</text>')
+            els.append(f'<text x="{left_x + 16:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(dl)}</text>')
             ty += d_lh
         cy += ch + gap_l
 
@@ -397,33 +455,25 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
             dst_anchor = (right_x, round(ry + ch * 0.50, 1))
         else:
             els.append(f'<rect x="{right_x:.1f}" y="{ry:.1f}" width="{right_w:.1f}" height="{ch:.1f}" rx="8" fill="{p["surface"]}" stroke="{p["border"]}" stroke-width="1.2"/>')
-        hdr_ink = "#FFFFFF" if (is_primary and style_v == "dark_header_body") else (p["accent"] if is_primary else p["ink"])
+        bg = (p["accent_soft"] if style_v == "soft_tinted_flat" else p["white"]) if is_primary else p["surface"]
+        hdr_ink = (_panel_ink("#FFFFFF", p["accent"]) if is_primary and style_v == "dark_header_body"
+                   else _panel_ink(p["accent"] if is_primary else p["ink"], bg))
         total_b_lines = sum(len(bl) for bl in wrapped_bullets)
-        # Fit line heights gracefully inside ch if card was compressed slightly
-        avail_text_h = ch - (42.0 if (is_primary and style_v == "dark_header_body") else 24.0)
         raw_text_h = (
             len(title_lines) * t_lh
             + (8.0 if title_lines and wrapped_bullets else 0.0)
             + total_b_lines * b_lh
             + max(0, len(wrapped_bullets) - 1) * b_gap
         )
-        eff_b_lh = b_lh
-        eff_b_gap = b_gap
-        if raw_text_h > avail_text_h and total_b_lines > 0:
-            shrink = max(0.84, avail_text_h / max(1.0, raw_text_h))
-            eff_b_lh = max(15.5, round(b_lh * shrink, 1))
-            eff_b_gap = max(2.0, round(b_gap * shrink, 1))
-            raw_text_h = (
-                len(title_lines) * t_lh
-                + (6.0 if title_lines and wrapped_bullets else 0.0)
-                + total_b_lines * eff_b_lh
-                + max(0, len(wrapped_bullets) - 1) * eff_b_gap
-            )
         if is_primary and style_v == "dark_header_body":
             ty = ry + 20.0
-            for tl in title_lines[:1]:
+            extra = max(0, len(title_lines) - 1) * t_lh
+            if extra:
+                els.append(f'<rect x="{right_x:.1f}" y="{ry + 28:.1f}" width="{right_w:.1f}" height="{extra:.1f}" fill="{p["accent"]}"/>')
+            for tl in title_lines:
                 els.append(f'<text x="{right_x + 20:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="{tsize:.1f}" font-weight="700" fill="{hdr_ink}">{_esc(tl)}</text>')
-            by = ry + 50.0
+                ty += t_lh
+            by = ry + 50.0 + extra
         else:
             top_pad = max(16.0, (ch - raw_text_h) * 0.5)
             ty = ry + top_pad + tsize * 0.85
@@ -431,13 +481,13 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
                 els.append(f'<text x="{right_x + 20:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="{tsize:.1f}" font-weight="700" fill="{hdr_ink}">{_esc(tl)}</text>')
                 ty += t_lh
             by = ty + (4.0 if title_lines else 0.0)
-        body_ink = p["ink"] if is_primary else p["muted"]
+        body_ink = _panel_ink(p["ink"] if is_primary else p["muted"], bg)
         for bl in wrapped_bullets:
             for li, ln in enumerate(bl):
                 lx = right_x + 20.0 + (10.0 if (li > 0 and bl[0].startswith(("· ", "• ", "- "))) else 0.0)
-                els.append(f'<text x="{lx:.1f}" y="{min(ry + ch - 8.0, by):.1f}" font-family="{p["font"]}" font-size="{bsize:.0f}" fill="{body_ink}">{_esc(ln)}</text>')
-                by += eff_b_lh
-            by += eff_b_gap
+                els.append(f'<text x="{lx:.1f}" y="{by:.1f}" font-family="{p["font"]}" font-size="{bsize:.0f}" fill="{body_ink}">{_esc(ln)}</text>')
+                by += b_lh
+            by += b_gap
         ry += ch + gap_r
 
     # Exact de Casteljau trimmed attention-guide Bezier curve from left edge -> right edge
@@ -445,17 +495,26 @@ def organic_split_focus_svg(spec: dict, colors: dict, *, where: str = "organic_s
     dx, dy = dst_anchor
     mid_x = round((sx + dx) * 0.5, 1)
     guide_pts = [(sx, sy), (mid_x + 8.0, sy), (mid_x - 8.0, dy), (dx, dy)]
+    arrow_size = 10.
     els.extend(render_bezier_curve_svg(
-        guide_pts, role="attention_guide", stroke=guide_color, stroke_width=3.0, arrow_size=10.0,
+        guide_pts, role="attention_guide", stroke=guide_color, stroke_width=3.0, arrow_size=arrow_size,
     ))
-    bridge_lbl = str(spec.get("bridge_label") or "").strip()
+    bridge_lbl = _card_field(spec.get("bridge_label"), f"{where}.bridge_label")
     if bridge_lbl:
-        pw = min(162.0, max(96.0, text_width(bridge_lbl, 13, True) + 26.0))
-        ph = 26.0
+        # Protect both base corners of the tangent arrowhead even on an
+        # oblique approach. Leave the center unchanged on roomy diagrams.
+        end = dx - math.hypot(1.28, .56) * arrow_size - 2
+        room = end - sx - 5
+        lines = _panel_lines(fit, bridge_lbl, 13, room - 16, f"{where}.bridge_label", bold=True, limit=2)
+        pw = min(room, max(96.0, max(text_width(line, 13, True) for line in lines) + 26,
+                           max(measure(line, 13, True) for line in lines) + 16))
+        ph = 26.0 + (len(lines) - 1) * 19
+        mid_x = min(mid_x, end - pw * .5)
         px = round(mid_x - pw * 0.5, 1)
         py = round((sy + dy) * 0.5 - ph * 0.5, 1)
         els.append(f'<rect x="{px:.1f}" y="{py:.1f}" width="{pw:.1f}" height="{ph:.1f}" rx="13" fill="{guide_color}"/>')
-        els.append(f'<text x="{mid_x:.1f}" y="{py + 17.5:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="#FFFFFF">{_esc(_fit(bridge_lbl, pw - 16, 13, True))}</text>')
+        for j, line in enumerate(lines):
+            els.append(f'<text x="{mid_x:.1f}" y="{py + 17.5 + j * 19:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{_panel_ink("#FFFFFF", guide_color)}">{_esc(line)}</text>')
 
     return _svg_wrap(W, H, els)
 
@@ -642,6 +701,28 @@ def _panel_breaker(measure):
         return lines
 
     return fit
+
+
+def _panel_lines(fit, value, size, width, field, *, bold=False, limit=3):
+    """Keep a complete label, including quantities, inside its measured band."""
+    text = _panel_text(value)
+    if not text:
+        return []
+    # Balancing may overhang punctuation at one width but not at the next.
+    # Try at most half an em of nearby insets, always at the original size.
+    room = math.floor(width)
+    first_error = None
+    for inset in range(math.ceil(size / 2)):
+        try:
+            lines = fit(text, size, room - inset, limit, field, bold)
+        except TemplateInputError as exc:
+            if not inset:
+                first_error = exc
+            continue
+        if "".join("".join(lines).split()) != "".join(text.split()):
+            raise TemplateInputError(f"{field}: cannot fit the complete label")
+        return lines
+    raise first_error or TemplateInputError(f"{field}: insufficient label width")
 
 
 def _panel_tracks(fields, width, fit, where):
@@ -1028,6 +1109,9 @@ def _bpmn_paths(nodes, links, frames, captions, obstacles, width, height, where)
         return (math.floor((x - pad) / pitch), math.floor((y - pad) / pitch),
                 math.ceil((x + w + pad) / pitch), math.ceil((y + h + pad) / pitch))
 
+    # The caller starts obstacles with the node frames in insertion order.
+    # Only the matching normal stub may pass through its own 4px padding.
+    node_indices = {key: index for index, key in enumerate(frames)}
     blocked = [forbidden(box, 4) for box in obstacles]
     used, paths, wires = set(), [], []
     for i, (u, v, style, label) in enumerate(links):
@@ -1045,13 +1129,13 @@ def _bpmn_paths(nodes, links, frames, captions, obstacles, width, height, where)
         for fp, tp in options:
             if (u, fp) in used or (v, tp) in used:
                 continue
-            # Keep a return loop high enough for its caption. Check port stubs,
-            # which the grid search connects outside its obstacle test.
+            # Keep a return loop high enough for its caption.
             stub = 9 if fp == tp and label else 3
             route = route_ir.route_grid_orthogonal(
                 grid_max=(width // pitch - 1, height // pitch - 1),
                 start=port(u, fp), end=port(v, tp), blocked_rects_inclusive=blocked,
                 from_port=fp, to_port=tp, port_stub_cells=stub,
+                port_owners=(node_indices[u], node_indices[v]),
             )
             if route["status"] == "SEARCH_INCOMPLETE":
                 raise TemplateInputError(f"{where}.edges[{i}]: route search incomplete")
@@ -1571,6 +1655,51 @@ def executive_dashboard_svg(spec: dict, colors: dict, *, where: str = "executive
 # 7. ui.governance_escalation (分级授权与升级路径图 L1–L4)
 # ============================================================================
 
+_GOVERNANCE_FIELDS = (("sla", 13, True), ("role", 15.5, True), ("threshold", 13, True), ("scope", 13, False))
+
+
+def _governance_layout(levels, review, cw, width, height, dark, where):
+    """Align like fields across steps and solve the rise left after text placement."""
+    measure = _panel_measure()
+    fit = _panel_breaker(measure)
+    rows, tiers = [], []
+    count = len(levels)
+    default_rise = 48.0 if count == 3 else 38.0
+    reflow = dark or height < 192 + 28 + default_rise * (count - 1) + 12
+    for i, level in enumerate(levels):
+        owner = f"{where}.levels[{i}]"
+        if not isinstance(level, dict):
+            raise TemplateInputError(f"{owner}: expected an escalation level object")
+        tier = _panel_text(level.get("tier")) or f"L{i+1}"
+        badge = max(46, measure(tier) + 16)
+        if badge > cw - 12 or len(tier.splitlines()) > 1:
+            raise TemplateInputError(f"{owner}.tier: cannot fit a single-line tier")
+        reflow |= badge > 46
+        tiers.append((tier, badge))
+        row = []
+        # Original bands leave room for a tier plus 12px beside the SLA,
+        # and a further 8px on each side inside the threshold inset.
+        for (name, size, bold), pad in zip(_GOVERNANCE_FIELDS, (86, 28, 44, 28)):
+            value = _panel_text(level.get(name))
+            if value and (measure(value, size, bold) > cw - pad or len(value.splitlines()) > 1):
+                reflow = True
+            row.append(_panel_lines(fit, value, size, cw - 18, f"{owner}.{name}", bold=bold))
+        rows.append(row)
+    notes = _panel_lines(fit, review, 13, width - 28, f"{where}.review_loop", bold=True)
+    if not reflow and len(notes) <= 1:
+        return tiers, rows, notes, [], 192.0, default_rise, 28.0
+    bands = [max(len(row[j]) for row in rows) * math.ceil(size * 1.45)
+             for j, (_, size, _) in enumerate(_GOVERNANCE_FIELDS)]
+    # Top/bottom insets include the tier and the threshold's 4px inset.
+    # Every two consecutive bands have at least 8px clear of the inset.
+    ch = 44 + sum(bands) + 12 * max(0, sum(bool(h) for h in bands) - 1) + 16
+    bottom = 16 + len(notes) * 19
+    rise = min(default_rise, (height - 12 - bottom - ch) / (count - 1))
+    if rise < 16:
+        raise TemplateInputError(f"{where}: insufficient height for the complete escalation steps")
+    return tiers, rows, notes, bands, ch, rise, bottom
+
+
 def governance_escalation_svg(spec: dict, colors: dict, *, where: str = "governance_escalation") -> tuple[str, float, float]:
     levels = spec.get("levels")
     if not isinstance(levels, list) or not 3 <= len(levels) <= 4:
@@ -1579,15 +1708,17 @@ def governance_escalation_svg(spec: dict, colors: dict, *, where: str = "governa
     p = _pal(colors)
     style_v = str(spec.get("card_style") or spec.get("style_variant") or "top_accent_white").strip().lower()
     W = float(spec.get("canvas_width", 1120))
-    H = min(430.0, max(360.0, float(spec.get("_max_height") or 405.0)))
+    H = min(430.0, float(spec.get("_max_height", 405.0)))
     els = [f'<rect x="0" y="0" width="{W:.0f}" height="{H:.0f}" fill="#FFFFFF"/>']
 
     n = len(levels)
     gap = 28.0
     cw = round((W - 28.0 - gap * (n - 1)) / n, 1)
-    ch = 192.0
-    step_rise = 48.0 if n == 3 else 38.0
-    base_y = H - ch - 28.0
+    review_note = _panel_text(spec.get("review_loop"))
+    review = "升级与复核原则：" + review_note if review_note else ""
+    dark = style_v == "dark_header_body"
+    tiers, rows, notes, bands, ch, step_rise, bottom = _governance_layout(levels, review, cw, W, H, dark, where)
+    base_y = H - ch - bottom
     rects: list[tuple[float, float, float, float]] = []
 
     for i, lv in enumerate(levels):
@@ -1603,38 +1734,52 @@ def governance_escalation_svg(spec: dict, colors: dict, *, where: str = "governa
             style_variant=style_v, accent_color=col, soft_fill=soft,
             border_color=p["border"], dark_color=p["ink"], rx=8, is_focal=(is_top or is_hi),
         ))
-        tier = str(lv.get("tier") or f"L{i + 1}").strip()
-        sla = str(lv.get("sla") or "").strip()
-        role = str(lv.get("role") or "").strip()
-        thresh = str(lv.get("threshold") or "").strip()
-        scope = str(lv.get("scope") or "").strip()
-
-        # Tier pill + SLA right tag
-        els.append(f'<rect x="{x + 14:.1f}" y="{y + 18:.1f}" width="46" height="24" rx="12" fill="{col}"/>')
-        els.append(f'<text x="{x + 37:.1f}" y="{y + 34.5:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="#FFFFFF">{_esc(tier)}</text>')
-        if sla:
-            els.append(f'<text x="{x + cw - 14:.1f}" y="{y + 34.5:.1f}" text-anchor="end" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{col}">{_esc(_fit(sla, cw - 80, 13, True))}</text>')
-        els.append(f'<text x="{x + 14:.1f}" y="{y + 74:.1f}" font-family="{p["font"]}" font-size="15.5" font-weight="700" fill="{p["ink"]}">{_esc(_fit(role, cw - 28, 15.5, True))}</text>')
-        if thresh:
-            els.append(f'<rect x="{x + 14:.1f}" y="{y + 88:.1f}" width="{cw - 28:.1f}" height="34" rx="6" fill="{soft}"/>')
-            els.append(f'<text x="{x + 22:.1f}" y="{y + 110:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{col}">{_esc(_fit(thresh, cw - 44, 13, True))}</text>')
-        if scope:
-            els.append(f'<text x="{x + 14:.1f}" y="{y + 150:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(_fit(scope, cw - 28, 13))}</text>')
+        tier, badge = tiers[i]
+        if bands:
+            cx = x + cw / 2
+            if not dark:
+                els.append(f'<rect x="{cx - badge / 2:.1f}" y="{y+12:.1f}" width="{badge}" height="24" rx="12" fill="{col}"/>')
+            tier_fill = p["ink"] if dark and not (is_top or is_hi) else col
+            _panel_label(els, [tier], cx, y + (14 if dark else 24), label_ink(tier_fill))
+            top = y + 44
+            for lines, (name, size, bold), band in zip(rows[i], _GOVERNANCE_FIELDS, bands):
+                if not band:
+                    continue
+                if name == "threshold" and lines:
+                    els.append(f'<rect x="{x+6:.1f}" y="{top-4:.1f}" width="{cw-12:.1f}" height="{band+8}" rx="6" fill="{soft}"/>')
+                ink = {"sla": col, "role": p["ink"], "threshold": col, "scope": p["muted"]}[name]
+                fill = soft if name == "threshold" or style_v == "soft_tinted_flat" else "#FFFFFF"
+                _panel_label(els, lines, cx, top + band / 2, _panel_ink(ink, fill), size, bold=bold)
+                top += band + 12
+        else:
+            # The original one-line geometry passed the stronger measured checks.
+            sla, role, thresh, scope = ("".join(lines) for lines in rows[i])
+            els.append(f'<rect x="{x + 14:.1f}" y="{y + 18:.1f}" width="46" height="24" rx="12" fill="{col}"/>')
+            els.append(f'<text x="{x + 37:.1f}" y="{y + 34.5:.1f}" text-anchor="middle" font-family="{p["font"]}" font-size="13" font-weight="700" fill="#FFFFFF">{_esc(tier)}</text>')
+            if sla:
+                els.append(f'<text x="{x + cw - 14:.1f}" y="{y + 34.5:.1f}" text-anchor="end" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{col}">{_esc(sla)}</text>')
+            els.append(f'<text x="{x + 14:.1f}" y="{y + 74:.1f}" font-family="{p["font"]}" font-size="15.5" font-weight="700" fill="{p["ink"]}">{_esc(role)}</text>')
+            if thresh:
+                els.append(f'<rect x="{x + 14:.1f}" y="{y + 88:.1f}" width="{cw - 28:.1f}" height="34" rx="6" fill="{soft}"/>')
+                els.append(f'<text x="{x + 22:.1f}" y="{y + 110:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{col}">{_esc(thresh)}</text>')
+            if scope:
+                els.append(f'<text x="{x + 14:.1f}" y="{y + 150:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(scope)}</text>')
 
         # Stepped escalation arrow from card i -> card i+1
         if i > 0:
             px, py, pw, ph = rects[i - 1]
-            sx, sy = px + pw, round(py + ph * 0.45, 1)
-            ex, ey = x, round(y + ch * 0.55, 1)
+            sx, sy = px + pw, round(py + ph * (0.5 if bands else 0.45), 1)
+            ex, ey = x, round(y + ch * (0.5 if bands else 0.55), 1)
             mx = round((sx + ex) * 0.5, 1)
             els.append(f'<polyline points="{sx:.1f},{sy:.1f} {mx:.1f},{sy:.1f} {mx:.1f},{ey:.1f} {ex - 7:.1f},{ey:.1f}" fill="none" stroke="{p["accent"]}" stroke-width="2.0"/>')
             poly, _ = render_tangent_arrowhead_svg((ex, ey), (1.0, 0.0), color=p["accent"], arrow_size=7.0, anchor="tip")
             els.append(poly)
 
     # Optional bottom review/reclaim feedback caption
-    review_note = str(spec.get("review_loop") or "").strip()
-    if review_note:
-        els.append(f'<text x="14" y="{H - 8:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["muted"]}">{_esc(_fit("升级与复核原则：" + review_note, W - 28, 13, True))}</text>')
+    if notes and bands:
+        _panel_label(els, notes, 14, H - bottom / 2, p["muted"], anchor="start")
+    elif notes:
+        els.append(f'<text x="14" y="{H - 8:.1f}" font-family="{p["font"]}" font-size="13" font-weight="700" fill="{p["muted"]}">{_esc(review)}</text>')
 
     return _svg_wrap(W, H, els)
 
@@ -1643,11 +1788,53 @@ def governance_escalation_svg(spec: dict, colors: dict, *, where: str = "governa
 # 8. ui.data_lineage_flow (端到端数据/系统血缘流向图)
 # ============================================================================
 
+def _lineage_columns(layers, width, gap, where):
+    """Preserve equal columns when possible, otherwise share only excess width."""
+    measure = _panel_measure()
+    minima = []
+    for i, layer in enumerate(layers):
+        if not isinstance(layer, dict):
+            raise TemplateInputError(f"{where}.layers[{i}]: expected a layer object")
+        title = _panel_text(layer.get("title")) or f"层 {i + 1}"
+        fields = [(title, 13.5, True, 16, "title")]
+        nodes = layer.get("nodes")
+        if not isinstance(nodes, list) or not 1 <= len(nodes) <= 5:
+            raise TemplateInputError(f"{where}: layer {i} requires 1..5 nodes")
+        for j, node in enumerate(nodes):
+            if not isinstance(node, dict):
+                raise TemplateInputError(f"{where}.layers[{i}].nodes[{j}]: expected a node object")
+            # A node has a 12 px inset in the layer and its own 12 px text inset.
+            sub = _panel_text(node.get("sub")) or _panel_text(node.get("detail"))
+            fields.extend([(_panel_text(node.get("label")), 13.5, True, 48, f"nodes[{j}].label"),
+                           (sub, 13, False, 48, f"nodes[{j}].sub")])
+        for text, _, _, _, key in fields:
+            if len(text.splitlines()) > 1:
+                raise TemplateInputError(f"{where}.layers[{i}].{key}: cannot fit multiline lineage label")
+        minima.append(max((measure(text, size, bold) + pad, i, key, size, pad)
+                          for text, size, bold, pad, key in fields))
+    count = len(layers)
+    available = width - 28 - gap * (count - 1)
+    equal = round(available / count, 1)
+    required, index, field, size, pad = max(minima)
+    if required <= equal:
+        return [equal] * count
+    spare = available - sum(m[0] for m in minima)
+    if spare < 0:
+        # Even granting this column all space above its siblings' minima
+        # cannot keep its widest label on one line.
+        raise TemplateInputError(
+            f"{where}.layers[{index}].{field}: needs more than 1 line(s) at {size}px "
+            f"within {math.floor(required + spare - pad)}px at the available layer widths")
+    return [m[0] + spare / count for m in minima]
+
+
 def data_lineage_flow_svg(spec: dict, colors: dict, *, where: str = "data_lineage_flow") -> tuple[str, float, float]:
     layers = spec.get("layers")
-    links = spec.get("links") or []
+    links = spec.get("links", [])
     if not isinstance(layers, list) or not 3 <= len(layers) <= 4:
         raise TemplateInputError(f"{where}: layers requires 3..4 architectural lineage columns")
+    if not isinstance(links, list) or any(not isinstance(link, dict) for link in links):
+        raise TemplateInputError(f"{where}.links: expected a list of link objects")
 
     p = _pal(colors)
     style_v = str(spec.get("card_style") or spec.get("style_variant") or "solid_outline_white").strip().lower()
@@ -1657,7 +1844,7 @@ def data_lineage_flow_svg(spec: dict, colors: dict, *, where: str = "data_lineag
 
     n_l = len(layers)
     col_gap = 64.0 if n_l == 3 else 46.0
-    col_w = round((W - 28.0 - col_gap * (n_l - 1)) / n_l, 1)
+    widths = _lineage_columns(layers, W, col_gap, where)
     hdr_h = 34.0
     body_top = 56.0
     body_h = H - body_top - 14.0
@@ -1666,24 +1853,31 @@ def data_lineage_flow_svg(spec: dict, colors: dict, *, where: str = "data_lineag
     node_frames: dict[str, tuple[float, float, float, float]] = {}
     node_draw: list[tuple[dict, tuple[float, float, float, float], str]] = []
     for ci, lay in enumerate(layers):
-        lx = round(14.0 + ci * (col_w + col_gap), 1)
+        col_w = widths[ci]
+        lx = round(14.0 + sum(widths[:ci]) + ci * col_gap, 1)
         lcol, _ = _tone_colors(lay.get("tone") or ("accent" if ci == 1 else "neutral"), p)
         if lcol == p["border"]:
             lcol = p["header"]
         # Column band backdrop + header
         els.append(f'<rect x="{lx:.1f}" y="10" width="{col_w:.1f}" height="{hdr_h:.1f}" rx="6" fill="{lcol}"/>')
-        els.append(f'<text x="{lx + col_w * 0.5:.1f}" y="32" text-anchor="middle" font-family="{p["font"]}" font-size="13.5" font-weight="700" fill="#FFFFFF">{_esc(_fit(lay.get("title") or f"层 {ci + 1}", col_w - 16, 13.5, True))}</text>')
+        title = _panel_text(lay.get("title")) or f"层 {ci + 1}"
+        els.append(f'<text x="{lx + col_w * 0.5:.1f}" y="32" text-anchor="middle" font-family="{p["font"]}" font-size="13.5" font-weight="700" fill="{_panel_ink("#FFFFFF", lcol)}">{_esc(title)}</text>')
         els.append(f'<rect x="{lx:.1f}" y="{body_top - 4:.1f}" width="{col_w:.1f}" height="{body_h + 8:.1f}" rx="8" fill="{p["surface"]}" stroke="{p["border"]}" stroke-width="1.0" stroke-dasharray="5 4"/>')
 
-        lnodes = lay.get("nodes") or []
-        if not isinstance(lnodes, list) or not 1 <= len(lnodes) <= 5:
-            raise TemplateInputError(f"{where}: layer {ci} requires 1..5 nodes")
+        lnodes = lay["nodes"]
         ngap = 12.0
-        nh = min(72.0, max(44.0, (body_h - 16.0 - ngap * (len(lnodes) - 1)) / len(lnodes)))
+        nh = min(72.0, (body_h - 16.0 - ngap * (len(lnodes) - 1)) / len(lnodes))
+        needs_sub = any(_panel_text(nd.get("sub")) or _panel_text(nd.get("detail")) for nd in lnodes)
+        if nh < (52.0 if needs_sub and style_v == "dark_header_body" else 44.0):
+            raise TemplateInputError(f"{where}.layers[{ci}]: insufficient node height")
         total_nh = len(lnodes) * nh + ngap * (len(lnodes) - 1)
         ny = body_top + (body_h - total_nh) * 0.5
         for nd in lnodes:
-            nid = str(nd.get("id") or nd.get("label"))
+            nid = _panel_text(nd.get("id")) or _panel_text(nd.get("label"))
+            if not nid:
+                raise TemplateInputError(f"{where}.layers[{ci}]: expected a node ID or label")
+            if nid in node_frames:
+                raise TemplateInputError(f"{where}: duplicate lineage node {nid!r}")
             fr = (lx + 12.0, round(ny, 1), col_w - 24.0, round(nh, 1))
             node_frames[nid] = fr
             node_draw.append((nd, fr, str(lay.get("tone") or "")))
@@ -1691,14 +1885,23 @@ def data_lineage_flow_svg(spec: dict, colors: dict, *, where: str = "data_lineag
 
     # Draw smooth S-curve lineage wires with exact de Casteljau tangent arrowheads flush on borders
     for lk in links:
-        u, v = str(lk.get("from") or ""), str(lk.get("to") or "")
+        u, v = _panel_text(lk.get("from")), _panel_text(lk.get("to"))
         if u not in node_frames or v not in node_frames or u == v:
-            continue
+            raise TemplateInputError(f"{where}: invalid lineage endpoints {u!r} and {v!r}")
         fx, fy, fw, fh = node_frames[u]
-        tx, ty, _, th = node_frames[v]
-        sx, sy = fx + fw, round(fy + fh * 0.5, 1)
-        ex, ey = tx, round(ty + th * 0.5, 1)
-        mx = round((sx + ex) * 0.5, 1)
+        tx, ty, tw, th = node_frames[v]
+        # Draw on the facing borders. A leftward arrow on the target's
+        # left edge would be completely hidden once the card is painted.
+        sx, ex = (fx, tx + tw) if fx > tx else (fx + fw, tx)
+        sy, ey = round(fy + fh * 0.5, 1), round(ty + th * 0.5, 1)
+        if fx == tx:
+            # Return along the layer's 12px inset, clear of intervening cards.
+            # For a cubic with coincident endpoint x, the maximum excursion
+            # is 3/4 of the control point displacement.
+            ex = sx
+            mx = sx + 14
+        else:
+            mx = round((sx + ex) * 0.5, 1)
         st = str(lk.get("style") or "solid").strip().lower()
         wcol = p["risk"] if st == "risk" else (p["accent"] if st == "focus" else "#64748B")
         els.extend(render_bezier_curve_svg(
@@ -1718,13 +1921,14 @@ def data_lineage_flow_svg(spec: dict, colors: dict, *, where: str = "data_lineag
             style_variant=style_v, accent_color=col, soft_fill=soft,
             border_color=p["border"], dark_color=p["ink"], rx=6, is_focal=is_hi,
         ))
-        lbl = str(nd.get("label") or "").strip()
-        sub = str(nd.get("sub") or nd.get("detail") or "").strip()
-        hdr_ink = "#FFFFFF" if (is_hi and style_v == "dark_header_body") else (col if is_hi else p["ink"])
-        ty = ny + (18.0 if (is_hi and style_v == "dark_header_body") else (nh * 0.44 if sub else nh * 0.58))
-        els.append(f'<text x="{nx + 12:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="13.5" font-weight="700" fill="{hdr_ink}">{_esc(_fit(lbl, nw - 24, 13.5, True))}</text>')
+        lbl = _panel_text(nd.get("label"))
+        sub = _panel_text(nd.get("sub")) or _panel_text(nd.get("detail"))
+        hdr_ink = (_panel_ink("#FFFFFF", col if is_hi else p["ink"])
+                   if style_v == "dark_header_body" else (col if is_hi else p["ink"]))
+        ty = ny + (18.0 if style_v == "dark_header_body" else (nh * 0.44 if sub else nh * 0.58))
+        els.append(f'<text x="{nx + 12:.1f}" y="{ty:.1f}" font-family="{p["font"]}" font-size="13.5" font-weight="700" fill="{hdr_ink}">{_esc(lbl)}</text>')
         if sub:
-            els.append(f'<text x="{nx + 12:.1f}" y="{ny + nh - 10.0:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(_fit(sub, nw - 24, 13))}</text>')
+            els.append(f'<text x="{nx + 12:.1f}" y="{ny + nh - 10.0:.1f}" font-family="{p["font"]}" font-size="13" fill="{p["muted"]}">{_esc(sub)}</text>')
 
     return _svg_wrap(W, H, els)
 

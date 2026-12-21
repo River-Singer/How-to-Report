@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://htr.local/schemas/experience-case.v0.1.schema.json",
+  "title": "HTR Experience Case v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "case_id", "case_status", "provenance", "scenario_signature", "audience_task", "report_intent_ref", "pages", "transfer_policy", "validation"],
+  "properties": {
+    "schema_version": {"const": "htr.experience-case.v0.1"},
+    "case_id": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 1},
+    "case_status": {"enum": ["illustrative", "synthetic_control", "human_reviewed", "production_verified"]},
+    "provenance": {"type": "object", "required": ["source_refs", "source_commit", "case_authority"], "properties": {"source_refs": {"type": "array", "items": {"type": "string"}}, "source_commit": {"type": ["string", "null"]}, "case_authority": {"enum": ["illustrative_only", "human_reviewed_with_scope", "production_evidence"]}, "review_refs": {"type": "array", "items": {"type": "string"}}}},
+    "scenario_signature": {"type": "object", "required": ["scenario_type", "relation_signature", "evidence_shape"], "properties": {"scenario_type": {"type": "string"}, "relation_signature": {"type": "array", "items": {"type": "string"}}, "evidence_shape": {"type": "array", "items": {"type": "string"}}, "decision_scale": {"type": ["string", "null"]}, "constraints": {"type": "array", "items": {"type": "string"}}}},
+    "audience_task": {"type": "object", "required": ["roles", "task", "reader_outcome"], "properties": {"roles": {"type": "array", "items": {"type": "string"}}, "task": {"type": "string"}, "reader_outcome": {"type": "string"}, "decision_authority": {"type": ["string", "null"]}}},
+    "report_intent_ref": {"type": ["string", "null"]},
+    "epistemic_ledger": {"type": "object", "properties": {"facts": {"type": "array", "items": {"type": "string"}}, "assumptions": {"type": "array", "items": {"type": "string"}}, "hypotheses": {"type": "array", "items": {"type": "string"}}, "unknowns": {"type": "array", "items": {"type": "string"}}, "counterevidence": {"type": "array", "items": {"type": "string"}}}},
+    "pages": {"type": "array", "items": {"type": "object", "required": ["page_id", "reader_question", "claim", "relation_signature", "asset_decision"], "properties": {"page_id": {"type": "string"}, "reader_question": {"type": "string"}, "claim": {"type": "string"}, "evidence_refs": {"type": "array", "items": {"type": "string"}}, "relation_signature": {"type": "array", "items": {"type": "string"}}, "cognitive_task": {"type": "string"}, "asset_decision": {"type": "object", "required": ["selected_asset", "why_fit", "rejected_alternatives"], "properties": {"selected_asset": {"type": "string"}, "why_fit": {"type": "string"}, "rationale_refs": {"type": "array", "items": {"type": "string"}}, "rejected_alternatives": {"type": "array", "items": {"type": "object", "required": ["asset_id", "reason"], "properties": {"asset_id": {"type": "string"}, "reason": {"type": "string"}}}}, "engine_contract_ref": {"type": ["string", "null"]}}}}}},
+    "transfer_policy": {"type": "object", "required": ["case_facts_transferable", "must_rederive_asset_choice"], "properties": {"case_facts_transferable": {"const": false}, "must_rederive_asset_choice": {"const": true}, "applicability_conditions": {"type": "array", "items": {"type": "string"}}, "non_transferable_assumptions": {"type": "array", "items": {"type": "string"}}}},
+    "validation": {"type": "object", "required": ["rendered_pptx", "independent_human_review", "audience_outcome_verified"], "properties": {"rendered_pptx": {"type": "boolean"}, "engine_receipt_ref": {"type": ["string", "null"]}, "independent_human_review": {"type": "boolean"}, "review_scope": {"type": "array", "items": {"type": "string"}}, "audience_outcome_verified": {"type": "boolean"}, "limitations": {"type": "array", "items": {"type": "string"}}}}
+  }
+}

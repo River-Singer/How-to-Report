@@ -33,6 +33,14 @@ CORE_REFERENCES = (
     "references/workspace-contract.md",
     "references/host-capabilities.md",
 )
+# Only the read-only copy review used by standalone audit generation. Keep
+# these canonical HTR sources in the usual dependency scan and manifest.
+AUDIT_COPY_SOURCES = (
+    "scripts/presentation_copy_budget.py",
+    "scripts/presentation_audience_svg.py",
+    "scripts/presentation_semantic_compiler.py",
+    "scripts/presentation_document.py",
+)
 PROJECT = Path(__file__).resolve().parents[1]
 
 
@@ -201,10 +209,10 @@ def expected_packages(project: Path) -> dict[str, dict[str, bytes]]:
     source = project / "skill-src"
     require_directory(source)
     common = source_tree(source / "shared")
+    sources = {skill: source_tree(source / skill) for skill in SKILLS}
     packages: dict[str, dict[str, bytes]] = {}
-    for skill in SKILLS:
-        own = source_tree(source / skill)
-        selected = select_shared(project, skill, own[0], common)
+    for skill, own in sources.items():
+        selected = select_shared(project, skill, own[0], common, htr=sources["how-to-report"][0])
         payload = merge_payloads(skill, own, selected)
         validate_payload(skill, payload)
         manifest = {
@@ -219,7 +227,7 @@ def expected_packages(project: Path) -> dict[str, dict[str, bytes]]:
     return packages
 
 
-def select_shared(project, skill, own, common):
+def select_shared(project, skill, own, common, *, htr=None):
     """Materialize declared roots plus Markdown/Python dependencies, not all shared."""
     profile_path = project / "tools/package_profiles.json"
     if not profile_path.exists():
@@ -237,6 +245,13 @@ def select_shared(project, skill, own, common):
                 or ":" in value for value in values):
             raise PackageError(f"{skill}: invalid {field} in package resource profile")
     files, _ = common
+    if skill == "report-audit" and "scripts/audit_checklist.py" in files:
+        helpers = {}
+        for name in AUDIT_COPY_SOURCES:
+            if htr is None or name not in htr:
+                raise PackageError(f"{skill}: missing copy review dependency how-to-report/{name}")
+            helpers[name] = htr[name]
+        files = merge_payloads(skill, common, (helpers, {"scripts"}))
     selected = set()
     queue = list(own)
     available = {**files, **own}

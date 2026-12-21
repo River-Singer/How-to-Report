@@ -36,23 +36,23 @@ import evidence_fidelity as ef  # noqa: E402
 import eval_audit_crossmodal_pack as pack_mod  # noqa: E402
 
 
+ARCHIVE_PRIORS = PROJECT_ROOT / "archive" / "ml-experiments" / "priors"
+
+
 class OptionAAuditCrossModalEvalPackTests(unittest.TestCase):
     def test_01_signed_priors_load_and_tamper_fallback(self) -> None:
-        src_prior = PROJECT_ROOT / "skill-src" / "shared" / "references" / "priors" / ef.PRIOR_FILENAME
-        self.assertTrue(src_prior.is_file(), f"Missing signed prior: {src_prior}")
+        src_prior = ARCHIVE_PRIORS / ef.PRIOR_FILENAME
+        self.assertTrue(src_prior.is_file(), f"Missing archived signed prior: {src_prior}")
         payload, meta = ef.load_verified_eval_priors(src_prior)
         self.assertIsNotNone(payload)
         self.assertTrue(meta["verified"])
         self.assertEqual(meta["mode"], "verified_signed_priors")
         self.assertEqual(len(meta["payload_sha256"]), 64)
 
-        # Packaged copies must also load & verify identically
+        # Offline RAGTruth ML prior file must NOT be shipped inside skill-src/ or skills/ anymore
         for skill in ("how-to-report", "report-audit"):
             pkg_prior = PROJECT_ROOT / "skills" / skill / "references" / "priors" / ef.PRIOR_FILENAME
-            self.assertTrue(pkg_prior.is_file(), f"Packaged prior missing in {skill}: {pkg_prior}")
-            p2, m2 = ef.load_verified_eval_priors(pkg_prior)
-            self.assertTrue(m2["verified"])
-            self.assertEqual(m2["payload_sha256"], meta["payload_sha256"])
+            self.assertFalse(pkg_prior.exists(), f"Archived ML prior should not ship in {skill}: {pkg_prior}")
 
         # Tampered payload must gracefully fail closed to fallback_signature_mismatch
         with tempfile.TemporaryDirectory(prefix="htr-tamper-") as tmp:
@@ -72,7 +72,7 @@ class OptionAAuditCrossModalEvalPackTests(unittest.TestCase):
             self.assertEqual(m_miss["mode"], "fallback_missing")
 
     def test_02_zero_overlap_and_provenance_separation_invariants(self) -> None:
-        payload, meta = ef.load_verified_eval_priors()
+        payload, meta = ef.load_verified_eval_priors(ARCHIVE_PRIORS / ef.PRIOR_FILENAME)
         self.assertTrue(meta["verified"])
         assert payload is not None
 
@@ -131,8 +131,8 @@ class OptionAAuditCrossModalEvalPackTests(unittest.TestCase):
             "In 2026, Meridian Robotics expanded the rollout to 19 facilities, generating $84.7 million in bonus revenue."
         )
 
-        res_ok = ef.audit_response_against_source(source, faithful_draft, task_type="Summary")
-        res_bad = ef.audit_response_against_source(source, hallucinated_draft, task_type="Summary")
+        res_ok = ef.audit_response_against_source(source, faithful_draft, task_type="Summary", prior_path=ARCHIVE_PRIORS / ef.PRIOR_FILENAME)
+        res_bad = ef.audit_response_against_source(source, hallucinated_draft, task_type="Summary", prior_path=ARCHIVE_PRIORS / ef.PRIOR_FILENAME)
 
         self.assertTrue(res_ok["priors_status"]["verified"])
         self.assertEqual(res_ok["flagged_sentences"], [])
@@ -173,7 +173,7 @@ class OptionAAuditCrossModalEvalPackTests(unittest.TestCase):
         top_codes = [r["code"] for r in calvi["misleader_ranking"][:4]]
         self.assertEqual(top_codes, ["MD", "OP", "MN", "MS-ISR"])
 
-        bal = ef.get_balance_annotation_guidance()
+        bal = ef.get_balance_annotation_guidance(prior_path=ARCHIVE_PRIORS / ef.PRIOR_FILENAME)
         self.assertTrue(bal["priors_status"]["verified"])
         set_a = bal["preference_ranking_separate_from_comprehension"]["set_a_chart_vs_text_mix"]
         self.assertLess(

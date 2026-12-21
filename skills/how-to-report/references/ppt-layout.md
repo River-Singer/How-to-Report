@@ -69,7 +69,7 @@ python <Skill>/scripts/report_engine.py build --input <author.json> --output <ne
 
 `row/column`显式声明`connect:"sequence"`才会生成相邻直接子项之间的有向连接，至少两项且gap大于0。端点必须是未旋转的区域形状叶或有surface的子容器，并且形状预设提供连接点。横排使用right→left，竖排使用bottom→top，computed连接器默认取Classic diagram线色与1px线宽，并可在PPT继续编辑；旧scene没有显式样式时保持其原primary/2px默认。并列能力、平级比较不声明sequence；引擎不根据位置推断因果。层序固定为父背景→父accent→关系线→子树，关系线位于子节点后方；connector_ids、端点ID和relation_ref可追溯。没有任意障碍路由，也没有全局CSS zIndex或自动原生容器group。
 
-仅在`connect:"sequence"`的row/column上可加`connector_style`，闭合字段为`stroke`、`stroke_width`、`stroke_dash: solid|dash|dot`、`start_marker/end_marker: none|arrow|circle`和兼容`arrow`布尔值。不声明end_marker/arrow时仍为有向顺序；同时声明二者须一致。端点与几何仍由solver计算；显式圆端点不自动表达业务因果。虚实段长、线色/线宽和标记集合单源维护于classic.styles.diagram，SVG与原生DrawingML共同消费；scene非直线连接器尚不支持端点标记。形状或surface可用`fill:"diagram_band"`读取同源弱灰带，仍采用纯色填充。
+仅在`connect:"sequence"`的row/column上可加`connector_style`，闭合字段为`stroke`、`stroke_width`、`stroke_dash: solid|dash|dot`、`start_marker/end_marker: none|arrow|circle`和兼容`arrow`布尔值。不声明end_marker/arrow时仍为有向顺序；同时声明二者须一致。端点与几何仍由solver计算；显式圆端点不自动表达业务因果。虚实段长、线色/线宽和标记集合单源维护于classic.styles.diagram，SVG与原生DrawingML共同消费。通用非直线连接器不支持此标记配置，计算拓扑的原生曲线以 `arrow` 声明终点箭头。形状或surface可用`fill:"diagram_band"`读取同源弱灰带，仍采用纯色填充。
 
 可同时用已有chevron/ellipse等注册形状、progress-ring和拓扑组件表达方向、循环或比例，再用上述容器管理层级。算法负责尺寸、间距与端点；作者负责保证关系及形状语义成立。SVG和原生PPT沿同一场景顺序导出，几何通过后仍需查看PowerPoint成图。
 
@@ -116,11 +116,91 @@ python scripts/report_engine.py build --input author.json --output build --geome
 
 预检通过只说明这次已执行的几何/文字检查通过，不代表全稿内容正确、完成 PowerPoint 成图验收或自动分页。最终交付仍走正常 computed build 与目标软件复核。
 
-## 底层计算拓扑（旧兼容原语；新稿请用 29 种弹性 `ui.*` 图示）
+## 多图自动排版的留白与遮挡
 
-> **注意**：日常汇报的阶段推进、流程图、甘特、架构、组织图、思维导图等请直接使用 `page.blocks` 下的 29 种弹性 `ui.*` 积木（如 `ui.chevron_flow`、`ui.step_sequence`、`ui.gantt_roadmap`、`ui.swimlane_flow`、`ui.process_flow`），避免使用本节旧版 `component: "topology"`（其默认 `node_width ≤ 160px` 且 `arrow: False`，中文阶段卡易断字且无箭头）。
+同一判断由两到三块证据共同支撑时，沿[多图组合入口](ppt-handoff.md#同一论点需要多块互补或并列图示时)在 `page.blocks` 中声明一个 `auto_layout`。提供内容、`relation` 和主辅角色。引擎计算分栏比例、文字和位置。用 `draft --auto-layout intent.json --output author.json --report layout.json` 保存试算，再对生成的作者稿执行 `measure` 和 `build --geometry-policy computed --for-audience`。更改内容后从意图稿重算。
 
-使用`type: "component", component: "topology"`，在scene中声明frame，或放进layout叶让求解器提供frame。`layout`选择tree、layered、radial、cycle或arch，nodes和edges保存参数化节点及关系。拓扑根据文字及可用空间计算原生形状、标签和同group连接器，继承当前tokens。树核父子关系，layered计算有向层级，radial/cycle按圆周分配，arch按椭圆弧计算。
+从 `layout.json` 的 `pages[].trials[].metrics` 分开读取以下证据。
+
+| 字段 | 可据此判断 |
+| --- | --- |
+| `inner_space[积木 ID]` | 主辅卡用 1 减子内容框与包裹框的面积比，记录四边余量。无主辅包装时按直接子项底边或同排网格高度估计底部空余，具体口径见 `basis`。没有可用参照时标记 `not_assessable` |
+| `page_space.whitespace_ratio` | 整页矩形并集估算的留白率，仅作复核提示。图示变高时，整页空白可以减小，邻卡内部空余仍可能增大 |
+| `quality_checks[]` | 查看生效的规则、实测值、阈值、容差及涉及的积木。部分可测时为 `partial`，已证实超限则为 `rejected`。未测项见 `unmeasured_item_ids` |
+| `stack_height` | 双项上下排列的主区面积份额未达要求时，按主辅外框的实际宽高估算高度缺口。主因和并存问题分别保留在 `code` 与 `additional_blockers` |
+| `audience_observations.occlusions` | SVG 试排中能证实的文字遮挡。定位 `target` 和 `masks`，优先核对层序。成品另查实际 PPTX 与宿主页图 |
+
+显式关系模式默认用 `max_unused_inner=0.45` 检查卡内空余。面积占比记录到小数点后六位，按报告的十进制数值比较，保留自定义阈值的精度。容差 `0.000001` 包含边界。默认上限下 `0.450001` 可通过此项，`0.450002` 超限。还须检查角色面积占比、文字完整性、字号和可编辑性。
+
+当 `stack` 明确一主一辅且触发 `focal_hierarchy_breach` 时，`stack_height.focal_share` 和 `min_focal_share` 分别记录实测份额与目标。按原槽宽达到目标，保持辅项尺寸所需的主项增高量见 `increase_focal_alone_px`，保持总高所需从辅项转给主项的高度见 `transfer_at_constant_total_px`。两种估算都用目标份额计算，容差仅用于判定。读取 `bottom.slack_px` 核实页底余量，页边保护、槽间距和固定页脚所需的间距都已扣除。后面还有其他正文或边界无法核实时，该值为 `null`。不能直接把 `available_height_px` 或卡内空白当成可用高度。若 `diagnosis.first_step` 选中了这次上下排列，同一份估算也随首项建议返回。高度缺口仅供判断重排方向，不能证明辅助图可缩，不能据此改字、降字号或移动被锁对象。
+
+原候选都失败时，非并列关系的双栏 `focal` 与 `context` 可以再试至多两种宽度。要求同一表达方式下，等宽和主栏更宽的试排仅有辅卡内部空余超限，且扩大主栏会使问题加重。引擎在等宽与有效主区下限之间先试中点。仅当问题仍相同且空余变小，才再试下限。每次重新测量全部条件，保留文字、角色顺序和锁。查看 `trial.width_refinement.kind=inner_space` 和 `from_indices` 追溯依据。关系未声明、主区下限不低于一半，或发现遮字、超字数等独立阻碍时，不走这项补排。
+
+仍无可行候选时，先查 `diagnosis.first_step`、候选主因 `code` 和 `additional_blockers`。来源缺失先核实证据，卡内空余超限先改空间分配，遮挡先改层序，超字数再审查重复信息。`recovery_plan` 提供建议，不能据此自动删改事实或放宽锁。有限试排失败只说明当前尝试未通过，后续仍按[汇报材料通用规范](report-standard.md)复核文字与实图。
+
+## 计算拓扑与原生曲线
+
+日常阶段推进、甘特、泳道等优先使用 `page.blocks` 中相应的 `ui.*` 积木。需要按节点依赖计算曲率、避开中间节点、在 PowerPoint 保留原生连接站点时，可在计算布局的叶子使用 `component: "topology"`。节点先按至多 160 px 的默认宽度试排，显式启用原生布线后可按实测文字重新分配自动宽度。只有确有方向的关系才设 `arrow: true`。业务稿沿[汇报材料通用规范](report-standard.md)核对 `copy_budget`、`voice_flags` 和成图。
+
+在 `layout` 叶的 `element` 内声明 `type: "component"`、`component: "topology"`、图布局 `layout`、节点 `nodes` 和关系 `edges`。两个节点和一条边即可画一条线。`tree` 核对父子关系，`layered` 处理有向无环依赖，`radial` 和 `cycle` 按圆周分配，`arch` 按椭圆弧计算。父容器分配画框，文字和节点按当前主题测量。
+
+### 按端口、曲率与净距求解
+
+[三页计算样例](../assets/design-system/examples/curve-topology.json)依次展示中间节点给跨层直线让位、纵向树形分支、同高固定端口的自由曲线。样例仅供工程演示。下列命令在包外工作目录运行，构建目标须为新路径。
+
+```text
+python <Skill>/scripts/report_engine.py measure --input <Skill>/assets/design-system/examples/curve-topology.json --geometry-policy computed
+python <Skill>/scripts/report_engine.py build --input <Skill>/assets/design-system/examples/curve-topology.json --geometry-policy computed --output curve-build --pptx curve-demo.pptx
+```
+
+以下叶子可放入 `layout.children`。相邻依赖和跨层依赖分别声明，路径、调整柄和坐标由引擎生成。
+
+```json
+{
+  "id": "links", "type": "leaf", "height": 500,
+  "element": {
+    "type": "component", "component": "topology", "layout": "layered",
+    "direction": "right", "layer_gap": 170, "node_width": 192, "node_height": 84, "arrow": true,
+    "routing": {"mode": "native", "clearance": 8, "min_radius": 8, "candidate_cap": 256},
+    "nodes": [{"id": "a", "label": "原始数据"}, {"id": "b", "label": "校验记录"}, {"id": "c", "label": "复核结果"}],
+    "edges": [
+      {"id": "ab", "from": "a", "to": "b"},
+      {"id": "bc", "from": "b", "to": "c"},
+      {"id": "ac", "from": "a", "to": "c"}
+    ]
+  }
+}
+```
+
+| 选择 | 输出与限制 |
+| --- | --- |
+| 省略 `routing` | 沿用原生直线和原有穿越检查。此时不接受显式端口。 |
+| `routing: {}` 或 `mode: "native"` | 优先保留手拖所需的原生绑定。每条边生成一个 `p:cxnSp`，两端分别写入 `a:stCxn` 和 `a:endCxn`。符合两端法向且无遮挡时可直达，其余候选使用 `curvedConnector2` 至 `curvedConnector5`。可在终点加箭头。 |
+| `mode: "precise"` | 显式备选。组内每条边生成一条可编辑的 `p:sp/a:custGeom` 自由路径，使用直线和三次贝塞尔段。没有原生端点吸附，不支持箭头。 |
+
+`routing` 仅适用于 `tree` 和 `layered`。净距 `clearance` 默认 4 px，可为零。最小转弯半径 `min_radius` 默认 4 px，须大于零。每边候选数上限 `candidate_cap` 默认 256，取 1 到 4096 的整数。节点轮廓和边共用 `style.stroke_width`，默认 2 px，路由要求可见线色且线宽至少 0.01 px。每条边的 `from_port`、`to_port` 可分别选 `top`、`right`、`bottom`、`left`。省略的端口由引擎选择，显式端口固定。不能指定预设、调整柄、途经点、控制点或边标签。
+
+**文字变长时。** 希望节点自动适配时，省略 `node_width` 及相应节点的 `width`。采用原生布线后，引擎先试原有宽度。文字或层内空间不足时，在父槽中重新分配自动宽度。向下布局按同行分配，向右布局按各列分配。每个自动节点最多加测 25 个宽度，按实测结果求最小可行行高，再用剩余空间尽量恢复原宽度。显式宽高、字号、文字和间距保持不变。选定宽度后重测所有节点，再计算站点和整条连线。查看 `width_reflow` 的触发原因、探测次数、选定宽度和行数。若有限宽度中未找到可用方案，诊断保留原失败原因，附上 `width_reflow.status=SEARCH_INCOMPLETE`。这时可扩大父槽或解除不必要的固定尺寸。
+
+**中间节点如何让位。** 当原生 `layered` 的所有端口均自动选择、未指定 `coordinate_refiner` 时，引擎会检查第一组符合条件的 A→B→C 和 A→C。若 A、C 的中心沿布局方向对齐，唯一的中间层节点 B 挡住直线，可沿垂直于布局方向的轴移动 B。其余节点不动。两条相邻边使用无调整柄的单段曲线，跨层边直达。曲线两轴跨度为 `u`、`v` 时，最小半径为 `0.75 × min(u,v)² / max(u,v)`。由此结合净距、端口出入方向、可用空间，算出两侧的最小位移，再试算留出余量的中点。
+
+引擎用同一套规则检查每种位置下的全部边，优先减少交叉、过近、共用站点和带调整柄的边，再比较移动余量与位移。每侧最多两个位置，每个位置每条边最多试一条路线，与原位置共用每边总预算。空间不足、端口固定或只有一个候选时保留原位置。试排结果在 `placement.trials`，`selected` 从零计数，`candidates_by_edge` 汇总消耗。`placement_reserve_px` 是当前几何模型下候选位移距上下限的较小值，不能当作手拖安全距离。
+
+求解范围是分配给该拓扑的槽位。先绘制边，再绘制同组节点和文字。检查整条线、线宽、终点箭头、端口切向、最小半径和所有节点外框。原生曲线和直线的终点箭头以中号三角形输出，预览标记宽高均为线宽的 3 倍，碰撞检查按线宽的 4 倍预留。原生节点的文字按形状内接文字区测量，按每边取内接缩进与 `node_padding` 的较大值，再加 `style.insets`。圆角矩形与椭圆按外接矩形避障，窄缝可能被保守拒绝。边按输入次序求解，已布线的交叉和靠近会影响择优，仍需复核剩余冲突。其它组件、叠层遮罩及母版不属于本次检查，交付前应查看最终页面。
+
+**原生曲线如何绕障。** 当普通候选尚未通过、预算至少为 3，且最后两个普通名额为空或已能证明不合格时，引擎在同一预算内尝试两条反向绕行的 `curvedConnector5`。按端口优先级取首对相向、前向和侧向跨度均非零的站点，在量化后的 EMU 尺寸上反推整数调整柄。只有经过整线、半径、净距、箭头及端点验证的方案才能输出。作者无需填写控制点。
+
+`edges[].inverse` 记录是否采用反推、普通尾部预筛与替换数及实际整线检查数 `geometry_calls`。后者已计入 `candidates`。整数搜索另计，每边最多 31 次定位迭代、96 次横向调整量试探，区间检查次数见 `fit_calls` 与 `fit_upper_bound`。有位置试排时，原位置的额外工作保存在 `placement.trials[].inverse_by_edge`。若整数搜索未完成则保留原候选。`optimum_at_scale` 只说明该量化尺寸和曲线族在百万分之一像素精度下的半径结果，无法推断整图最优或移动后仍避障。
+
+**看结果。** `measure` 的 `pages[].layout.topology_routes[]` 和构建目录 `layout/*.report.json` 的 `report.topology_routes[]` 记录相同求解结果。查看 `edges[]` 中的实际端口、站点索引、预设、调整柄、旋转、路径、长度、最小半径和 `checks.prior_conflicts`。直线半径为 `null`，原生曲线按真实预设和量化尺寸取最小值，自由曲线给出下界。页面坐标中的 `bounds` 是中心线包围盒，`ink_bounds` 还计入笔画和箭头。两者均为 `[x,y,width,height]`，单位 px。弯曲部分可能超出连接器自身的原生变换框，检查外缘应使用 `ink_bounds`。
+
+**检查分叉。** 对可能共用出发站点的原生分支，引擎先比较与先前各边的整线相交、过近和共站次数，再优先向目标所在一侧转弯。查看 `checks.branch_departure` 和 `checks.shared_site_intersections`。若只能反向起弯或在共站附近之外仍有交叉风险，`branch_warnings` 会标出对应边。可扩大垂直于流程方向的槽位，复查层距及节点间距。改变锁定端口前须确认。按顺序布线无法保证所有分支全局无交叉。
+
+**处理失败。** `ROUTED` 表示当前候选通过静态检查。`SEARCH_INCOMPLETE` 表示预算耗尽或有限候选中未找到可验证的路径，可扩大父槽、增加层距、允许自动选端口，或在预算不足时提高候选数。`INFEASIBLE` 只针对诊断指明的模型。例如同高且固定右出左入时，原生预设的局部高度为零，无法绕过正中的节点。若必须保留吸附，优先放开一端或调整布局。若允许放弃吸附，可另选 `precise` 并关闭箭头。非法配置会指出字段或边。失败时不会自动改成自由曲线、分段拼接或穿过节点的直线。
+
+**在 PowerPoint 移动节点。** 原生模式将文字写入节点形状。保留外层组，在选择窗格内选中 `<图ID>--node--<节点ID>--shape` 移动，文字随节点一起移动。作者稿仍用 `…--label` 定位文字。移动后和保存重开后都应检查两端是否仍相连、文字是否完整、弯道是否压住其它节点。PowerPoint 可能重算调整柄，即使保持吸附，转弯半径和净距也可能减小。手拖不会触发本引擎重新避障。需要恢复约束时，修改作者稿的节点尺寸、层距或端口，重新运行 `measure` 和 `build`。`precise` 保留独立的形状与文字，移动时需同时选择两者，连线不会跟随节点。
+
+### 弧形与闭环
 
 arch的可选interior接受同一种布局树，在弧内安全矩形中调用相同求解器，可继续放Grid、文字及普通组件。interior首版禁止递归topology。可选实色弧带及标记能力以components topology返回的合同为准。首版连接器为原生直线，可声明箭头；不声称实现任意折线路由，穿过非端点节点或不能安全容纳时明确失败。
 

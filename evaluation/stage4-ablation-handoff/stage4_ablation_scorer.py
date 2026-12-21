@@ -25,8 +25,10 @@ from typing import Any
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parents[1]
 SHARED_SCRIPTS = PROJECT_ROOT / "skill-src" / "shared" / "scripts"
-if str(SHARED_SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(SHARED_SCRIPTS))
+ARCHIVE_SCRIPTS = PROJECT_ROOT / "archive" / "ml-experiments" / "scripts"
+for _p in (ARCHIVE_SCRIPTS, SHARED_SCRIPTS):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 
 from facet_router import FacetRouter  # noqa: E402
 from knowledge_pack import KnowledgeIndex  # noqa: E402

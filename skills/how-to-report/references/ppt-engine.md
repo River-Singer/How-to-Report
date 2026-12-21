@@ -2,6 +2,8 @@
 
 ## 从成品恢复工作
 
+只有外来 PPTX 时，先分清本次需要的操作。改字、调层成组、在图表旁增补或重排两节点状态图沿[受管原稿操作](ppt-native-ops.md)，读取或重建旧 XML 目录沿[原生配置](ppt-native-roundtrip.md)。有同版计算工程时再使用下列命令。
+
 在实际作者工作目录，以 `python -B "<HTR包绝对路径>/scripts/report_engine.py" checkpoint --build-dir built --pptx report.pptx` 查看当前成稿。回执标识的是实际版本。可追加 `--author author.json` 对照正在编辑的作者稿，或用 `--page PAGE_ID` 查看具体页。已有 Run 或制作控制记录时，分别传 `--run RUN目录` 和 `--controller 控制记录.json`，按其本次实际关联范围解释结果。
 
 对照当初委托来读结果。例如用户要求复核能否少一页，追加 `--review pagination`。固定页构建可能已经成功，同时保留“候选未搜索”这一记录。先查对本版是否已有基于主题、论点、责任边界或转场的保留理由；有可行候选时再计算和复读。对本场决定确有影响的未决，才带入下一轮。阅读量、工具调用次数和版面容纳程度各有独立含义。[全稿减页审阅](ppt-visual-review.md#全稿减页挑战)
@@ -10,7 +12,7 @@
 
 需要独立复核时，将要查的业务问题和对应位置随生成侧计划冻结。协调者先收回只看交付正文的初读，再把计划和原资料交给审查方；修订后保留上一版未决及审查者补项，逐项复看。独立读者能否得到正确判断，由实际审查和使用证据回答。[审查交接与新版复验](audit-handoff.md)
 
-新稿默认走 **`route` → `discover` → `draft --init` → `page.blocks`**（45 个中层 `ui.*` 积木、29 弹性拓扑、68 种 FT 图表 `ui.ft_chart`、74 语义图标、手画 `ui.custom_svg` 与 `split`+`stack` 组合，引擎自动完成页脚贴底与黑灰白克制），沿 `build --for-audience --geometry-policy computed --render-pngs` 构建。底层 `atoms` 与手写裸 `kind: layout` 树仅保留给自定义布局扩展或历史兼容，**不得用来堆砌纯文本框替代主图示**。[主次焦点与选型](diagram-logic-and-focus.md) · [积木与 Storybook](ppt-storybook.md) · [底层布局合同](ppt-layout.md)
+新稿默认走 **`route` → `discover` → `draft --init` → `page.blocks`**。按本版 `discover` 查询积木、图表和图标。作者给出内容、关系、主次与约束，位置、尺寸和重排交给引擎。底层 `atoms` 与手写裸 `kind: layout` 树仅保留给自定义布局扩展或历史兼容，**不得用来堆砌纯文本框替代主图示**。[主次焦点与选型](diagram-logic-and-focus.md) · [积木与 Storybook](ppt-storybook.md) · [底层布局合同](ppt-layout.md)
 
 模板设计使用`designs`发现、`design-compose`生成正常作者工程；可执行模块使用`design-block`生成可混合进父栅格的layout子树。源锚点派生的`--output-template`及后续全局`--template`、内容变更重算和来源计数见[模板派生设计](ppt-template-designs.md)。
 
@@ -27,11 +29,15 @@ AI 通过 `library` 查询对象、局部组件、完整模板及推荐组合；
 
 纯结构原型使用`library --layer wireframe`发现，再经`wireframe-compose --input REQUEST --output AUTHOR --report REPORT`实例化；有限task-local候选可随本次作者稿冻结，不要求先入全局库。`production-lock`核真实来源与layout一致后正常computed build，源与现状不一致的custom稿不会获旧原型映射。完整请求沿[Storybook结构原型](ppt-storybook.md#结构原型与任务内候选)，字节与映射边界沿[生产输入](ppt-production-inputs.md#wireframe结构来源与实际映射)。
 
-局部SVG图片先用`visual-validate --input AUTHOR --output NEW_DIRECTORY [--assets ROOT]`取得真实透明预览，再正常computed build；`assets.visual`与`image.asset_ref`的唯一合同见[SVG资产](svg-asset-pipeline.md)。报表与甘特可复用[计算派生设计](ppt-template-designs.md)，也可用支持的图表或日期组件配上必要说明，按当前数据和画布组织页面。Classic tokens 提供样式。明细查阅及明确采用的表内日期区间沿[table组件](ppt-tables.md)。实虚线和圆/箭头端点沿[顺序连接](ppt-layout.md#实际计算范围)。
+两层树或分层图中，若两个子节点共用父节点的同一原生连接站，且两条线都固定在沿排布方向相向的端口，省略 `layer_gap` 和 `coordinate_refiner` 时，引擎按实测节点尺寸、跨层节点净距、槽位余量及两条对称曲线的最小半径要求，在首次布线前决定是否增大缺省层距。查看 `topology_routes[].layer_gap_reflow` 中的半径允许范围 `gap_bounds_px`、节点净距 `node_gap_px` 和最终选值 `selected_gap_px`。若只能取边界值，还会核对设计值与写入单位 EMU 下的曲率。空间不足时保留原值，布线失败的诊断也会给出本次间距判断。该范围只适用于对称的 `curvedConnector3`，其余布线、箭头及避障仍须逐条检查。`checks.prior_conflicts` 包含无法排除的线间净距风险，即使 `prior_intersections` 为空，也要复核分支是否过近。
+
+对已有线的保守提示，原生模式在选定候选后补充 `checks.prior_proximity[]`，按 `prior_conflicts` 原序逐项解释，保留原提示和选线代价。两条线自同一站点沿同一轴前进并分别向两侧单调分开时，按原方形净距复核。中心线阈值 `gap_px` 为所需净距、两条笔画半宽与坐标余量之和，记为 g。两点都在站点半宽 2g 的方框内时豁免。`transverse_sum_bounds_px` 给出两种先后下的横向偏移量之和的区间，分别令当前线或已有线前进 2g，另一条线前进 g。`too_close` 表示能证明站点方框外仍有过近点对，应复核分支间距或端口。`separated` 只排除上述条件下的过近。`unresolved` 保留复核要求，原因见 `reason`。每条选定线至多试算 16 对，每次反求最多二分 48 次。此项不测欧氏最短距离、箭头墨迹或后续拖动效果。
+
+可编辑关系图优先用[计算拓扑](ppt-layout.md#按端口曲率与净距求解)或[局部画布](svg-asset-pipeline.md#可编辑画布的原生连接)。用作静态图片的 SVG 先用 `visual-validate --input AUTHOR --output NEW_DIRECTORY [--assets ROOT]`取得真实透明预览，再正常computed build；`assets.visual`与`image.asset_ref` 的合同见[SVG资产](svg-asset-pipeline.md)。报表与甘特可复用[计算派生设计](ppt-template-designs.md)，也可用支持的图表或日期组件配上必要说明，按当前数据和画布组织页面。Classic tokens 提供样式。明细查阅及明确采用的表内日期区间沿[table组件](ppt-tables.md)。实虚线和圆/箭头端点沿[顺序连接](ppt-layout.md#实际计算范围)。
 
 ## 制作顺序
 
-先沿[生成主线](reporting-method.md)确定页面任务和证据。每页先运行 `route` 匹配主视觉与弹性变式，用 `draft --init` 起草 `page.blocks` 作者工程，过 `measure` 核溢出、`canvas_svg` ≥9pt 与 `copy_budget`（去文本墙、正文色阶与页脚贴底），再 `build --for-audience --render-pngs` 出图并过独立 `audit`。底层 `atoms` 仅在扩展自定义布局容器时使用。
+先沿[生成主线](reporting-method.md)确定页面任务和证据。每页先运行 `route` 匹配主视觉与弹性变式，用 `draft --init` 起草 `page.blocks` 作者工程，过 `measure` 核溢出、`canvas_svg` ≥9pt 与 `copy_budget`（去文本墙、正文色阶与页脚贴底），按下列命令导出。随后用 `doctor` 查同版 PPTX，逐页看 PNG，再沿[发布前后复核](ppt-acceptance.md#发布前后怎样复核)完成独立 `audit`。底层 `atoms` 仅在扩展自定义布局容器时使用。
 
 ```text
 python <Skill>/scripts/report_engine.py route --intent "<本页核心逻辑>" --used "<前页积木>"

@@ -24,9 +24,11 @@ import unittest
 
 PROJECT = Path(__file__).resolve().parents[1]
 SHARED = PROJECT / "skill-src" / "shared" / "scripts"
+ARCHIVE_SCRIPTS = PROJECT / "archive" / "ml-experiments" / "scripts"
+ARCHIVE_PRIORS = PROJECT / "archive" / "ml-experiments" / "priors"
 EVAL_TOOLS = PROJECT / "evaluation" / "tools"
 EVAL_DIR = PROJECT / "evaluation" / "bd-cde-eval"
-for p in (str(SHARED), str(EVAL_TOOLS)):
+for p in (str(ARCHIVE_SCRIPTS), str(SHARED), str(EVAL_TOOLS)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
@@ -64,27 +66,26 @@ class BDCDEStage2PriorsAndEvalTests(unittest.TestCase):
         self.assertEqual(by_id["P04_epsilon"]["status"], "Calibrated")
         self.assertEqual(by_id["P04_epsilon"]["estimated_value"], 0.0)
 
-    def test_02_signed_priors_sha256_verified_and_packaged_in_bd_and_htr(self) -> None:
-        src_prior = PROJECT / "skill-src" / "shared" / "references" / "priors" / "bd_cde_priors.v1.json"
-        bd_prior = PROJECT / "business-discovery" / "references" / "priors" / "bd_cde_priors.v1.json"
-        htr_prior = PROJECT / "skills" / "how-to-report" / "references" / "priors" / "bd_cde_priors.v1.json"
-        for p in (src_prior, bd_prior, htr_prior):
-            self.assertTrue(p.is_file(), f"Missing signed prior at {p}")
-            payload, meta = cde.load_verified_cde_priors(priors_path=p)
-            self.assertIsNotNone(payload, meta)
-            self.assertTrue(meta["priors_loaded"], meta)
-            self.assertEqual(meta["fallback_level"], "level3_signed_priors")
-            # Honest CDE-07 pruning reflected in signed prior (`epsilon == 0.0`)
-            self.assertEqual(payload["diffusion_hyperparams"]["epsilon"], 0.0)
-            self.assertIn("P08_theta_voi", payload["locked_unidentified_parameters"])
-            self.assertIn("P14_theta_causal", payload["locked_unidentified_parameters"])
+    def test_02_signed_priors_sha256_verified_and_archived(self) -> None:
+        arch_prior = ARCHIVE_PRIORS / "bd_cde_priors.v1.json"
+        self.assertTrue(arch_prior.is_file(), f"Missing archived signed prior at {arch_prior}")
+        payload, meta = cde.load_verified_cde_priors(priors_path=arch_prior)
+        self.assertIsNotNone(payload, meta)
+        self.assertTrue(meta["priors_loaded"], meta)
+        self.assertEqual(meta["fallback_level"], "level3_signed_priors")
+        self.assertEqual(payload["diffusion_hyperparams"]["epsilon"], 0.0)
+        self.assertIn("P08_theta_voi", payload["locked_unidentified_parameters"])
+        self.assertIn("P14_theta_causal", payload["locked_unidentified_parameters"])
 
-        # Isolated `python -I -B` runtime check from packaged business-discovery loads Level-3 signed prior cleanly!
-        bd_scripts = PROJECT / "business-discovery" / "scripts"
+        # Archived prior must NOT ship in business-discovery or skills/how-to-report
+        self.assertFalse((PROJECT / "business-discovery" / "references" / "priors" / "bd_cde_priors.v1.json").exists())
+        self.assertFalse((PROJECT / "skills" / "how-to-report" / "references" / "priors" / "bd_cde_priors.v1.json").exists())
+
+        # Isolated `python -I -B` runtime check from archive loads Level-3 signed prior cleanly
         proc = subprocess.run(
             [
                 sys.executable, "-I", "-B", "-c",
-                f"import sys, json; sys.path.insert(0, {str(bd_scripts)!r}); "
+                f"import sys, json; sys.path.insert(0, {str(ARCHIVE_SCRIPTS)!r}); "
                 "import cde_cognitive_core as c; _, m = c.load_verified_cde_priors(); print(json.dumps(m))",
             ],
             capture_output=True, text=True, check=True,
@@ -94,7 +95,7 @@ class BDCDEStage2PriorsAndEvalTests(unittest.TestCase):
         self.assertEqual(iso_meta["fallback_level"], "level3_signed_priors")
 
     def test_03_cde07_evaluation_5_leakage_guards_and_honest_pruning(self) -> None:
-        src_prior = PROJECT / "skill-src" / "shared" / "references" / "priors" / "bd_cde_priors.v1.json"
+        src_prior = ARCHIVE_PRIORS / "bd_cde_priors.v1.json"
         out = cde_eval.run_full_cde07_evaluation(priors_path=src_prior, write_outputs=False)
         self.assertTrue(out["leakage_guards"]["all_guards_passed"], out["leakage_guards"])
         self.assertEqual(out["heldout_strict_pass_rate"], 1.0)

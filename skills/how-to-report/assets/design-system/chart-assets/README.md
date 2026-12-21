@@ -3361,7 +3361,7 @@ build_project(author, output_dir, geometry_policy="computed")
 - Options: `note`, `title`
 - Use: 表达有定义的连接或守恒的数量流。
 - Avoid: Do not invent missing data or replace unknown values with zero. Keep units, populations, periods and denominators comparable.
-- Limits: PPT output is editable shapes; change the data and rebuild to recalculate. It is not an Excel-linked native chart. Examples are synthetic. This contract does not establish business comparability or causality. Deterministic circular node layout; line width encodes link weight. No automatic community discovery or force-directed optimization.
+- Limits: PPT output is editable shapes; change the data and rebuild to recalculate. It is not an Excel-linked native chart. Examples are synthetic. This contract does not establish business comparability or causality. Deterministic elliptical node layout with bounded crossing reduction. Line width encodes link weight. No automatic community discovery or force-directed optimization.
 
 ```json
 {

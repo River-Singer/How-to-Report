@@ -1,16 +1,17 @@
 """Explicit author source snapshots; no source discovery or business approval."""
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 import re
 import sys
 from urllib.parse import unquote, urlsplit
 
-_SHARED = Path(__file__).resolve().parents[2] / "shared/scripts"
-if _SHARED.is_dir():
-    sys.path.insert(0, str(_SHARED))
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+from report_ppt import use_shared_scripts
+use_shared_scripts()
 from run_store import ObservedValidator, no_links, sha
 from validate_run import unique_keys
 

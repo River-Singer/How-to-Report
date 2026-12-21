@@ -40,26 +40,45 @@ def _fit(text, max_w: float, size: float, bold: bool = False) -> str:
 
 
 def _pal(tokens: dict | None) -> dict:
-    pal = ((tokens or {}).get("color") or {}).get("palette") or {}
-    accent = pal.get("accent") or "#0077C8"
-    risk = pal.get("risk") or "#CB333B"
+    color_cfg = (tokens or {}).get("color") or {}
+    pal = color_cfg.get("palette") or {}
+    roles = pal.get("roles") if isinstance(pal.get("roles"), dict) else {}
+    slots = ((tokens or {}).get("theme") or {}).get("slots") or {}
+    fonts = ((tokens or {}).get("font") or {}).get("families") or {}
+
+    def _pick(*vals: str | None, fallback: str) -> str:
+        for v in vals:
+            if isinstance(v, str) and v.startswith("#") and len(v) == 7:
+                return v
+        return fallback
+
+    accent = _pick(roles.get("secondary"), pal.get("accent"), slots.get("accent2"), fallback="#0077C8")
+    risk = _pick(roles.get("danger"), pal.get("risk"), slots.get("accent5"), fallback="#CB333B")
+    primary = _pick(roles.get("primary"), slots.get("accent1"), fallback="#333F48")
+    ink = _pick(roles.get("text"), roles.get("body"), slots.get("dk1"), fallback="#000000")
+    muted = _pick(roles.get("muted"), roles.get("textMuted"), slots.get("dk2"), fallback="#505050")
+    border = _pick(roles.get("border"), roles.get("tertiary"), slots.get("lt2"), fallback="#A6BBC8")
+    surface = _pick(roles.get("accentSurface"), fallback="#F2F2F2")
+    success = _pick(roles.get("success"), slots.get("accent6"), fallback="#84BD00")
+    warn = _pick(roles.get("warning"), roles.get("accent"), slots.get("accent4"), fallback="#FFC72C")
+    body_font = str(fonts.get("body") or FONT).strip() or FONT
     return {
-        "dark": "#111827",
-        "header": "#24303B",
-        "ink": "#111827",
-        "muted": "#5A6672",
-        "border": "#CBD5E1",
-        "surface": "#F8FAFC",
+        "dark": primary,
+        "header": primary,
+        "ink": ink,
+        "muted": muted,
+        "border": border,
+        "surface": surface,
         "white": "#FFFFFF",
         "accent": accent,
         "accent_soft": _tint(accent, 0.90),
         "risk": risk,
         "risk_soft": _tint(risk, 0.92),
-        "warn": "#B45309",
-        "warn_soft": "#FEF3C7",
-        "success": "#1F7A4C",
-        "success_soft": "#EAF6EF",
-        "font": FONT,
+        "warn": warn,
+        "warn_soft": _tint(warn, 0.88),
+        "success": success,
+        "success_soft": _tint(success, 0.88),
+        "font": body_font,
     }
 
 
@@ -123,8 +142,8 @@ def _insight_panel_svg(
             style_variant=card_style, accent_color=col, soft_fill=soft,
             border_color=p["border"], dark_color=p["ink"], rx=7, is_focal=is_f,
         ))
-        hdr_ink = "#FFFFFF" if (is_f and card_style == "dark_header_body") else (col if is_f else p["ink"])
-        ty = y + (19.0 if (is_f and card_style == "dark_header_body") else 28.0)
+        hdr_ink = "#FFFFFF" if card_style == "dark_header_body" else (col if is_f else p["ink"])
+        ty = y + (19.0 if card_style == "dark_header_body" else 28.0)
         els.append(f'<text x="20" y="{ty:.1f}" font-family="{p["font"]}" font-size="14" font-weight="700" fill="{hdr_ink}">{_esc(_fit(obj.get("title") or "", w - 40, 14, True))}</text>')
         det = str(obj.get("detail") or obj.get("text") or "").strip()
         if det:
@@ -232,8 +251,8 @@ def _compile_asymmetric_1_plus_3(bid: str, content: dict, tokens: dict) -> dict:
         tag = str(it.get("tag") or "").strip()
         tag_w = min(130.0, max(58.0, text_width(tag, 13, True) + 20.0)) if tag else 0.0
         title_w = rw - 72.0 - (tag_w + 12.0 if tag else 0.0)
-        hdr_ink = "#FFFFFF" if (is_f and card_style == "dark_header_body") else (col if is_f else p["ink"])
-        els.append(f'<text x="{rx + 56:.1f}" y="{ry + (20.0 if (is_f and card_style == "dark_header_body") else rh * 0.42):.1f}" font-family="{p["font"]}" font-size="15" font-weight="700" fill="{hdr_ink}">{_esc(_fit(it.get("title") or "", title_w, 15, True))}</text>')
+        hdr_ink = "#FFFFFF" if card_style == "dark_header_body" else (col if is_f else p["ink"])
+        els.append(f'<text x="{rx + 56:.1f}" y="{ry + (20.0 if card_style == "dark_header_body" else rh * 0.42):.1f}" font-family="{p["font"]}" font-size="15" font-weight="700" fill="{hdr_ink}">{_esc(_fit(it.get("title") or "", title_w, 15, True))}</text>')
         det = str(it.get("detail") or "").strip()
         if det:
             els.append(f'<text x="{rx + 56:.1f}" y="{ry + rh - 18.0:.1f}" font-family="{p["font"]}" font-size="13.5" fill="{p["muted"]}">{_esc(_fit(det, rw - 76, 13.5))}</text>')

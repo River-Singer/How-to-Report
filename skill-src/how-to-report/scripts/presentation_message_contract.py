@@ -434,6 +434,17 @@ def observe_message_page(page, contract, scene, mapping, svg, diagnostics, page_
         if (mapped.get("page_id") != page["id"] or mapped.get("svg_id") != identifier
                 or str(mapped.get("source_shape_id")) != nodes[0].get("data-pptx-shape-id")):
             raise ValueError(f"message {identifier}: rendered object identity mismatch")
+        # Native topology labels are still addressable SVG text. Verify the
+        # precise geometry that will carry their text body in PowerPoint.
+        parent = parents.get(nodes[0])
+        embedded = parent is not None and parent.get("data-pptx-semantic-object") == "shape"
+        if embedded or "native_text_owner" in mapped:
+            owners = [m for m in mapping if m.get("kind") == "shape" and m.get("page_id") == page["id"]
+                      and m.get("svg_id") == parent.get("id")] if embedded else []
+            if (parent is None or len(owners) != 1 or xmls.get(parent.get("id")) != [parent]
+                    or str(owners[0]["source_shape_id"]) != parent.get("data-pptx-shape-id")
+                    or mapped.get("native_text_owner") != {k: owners[0][k] for k in ("svg_id", "source_shape_id")}):
+                raise ValueError(f"message {identifier}: native text owner mismatch")
         observation = {"node_id": identifier, "text": emitted, "text_sha256": hashlib.sha256(emitted.encode("utf-8")).hexdigest(),
                        "object": deepcopy(mapped),
                        "rendered_line_lengths": [[len(line) for line in lines] for lines in paragraphs]}

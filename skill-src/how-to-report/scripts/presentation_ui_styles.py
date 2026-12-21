@@ -1570,7 +1570,7 @@ def apply_svg_surface_skin(
                         }))
                 else:  # highlight_col
                     is_hi = ci == hi_col_i
-                    r.set("fill", "#EAF3FB" if is_hi else "#FFFFFF")
+                    r.set("fill", (soft_fill or "#F2F2F2") if is_hi else "#FFFFFF")
                     r.set("stroke", accent_hex if is_hi else border_hex)
                     r.set("stroke-width", "1.5" if is_hi else "0.75")
                 _insert_after(r, overlays)

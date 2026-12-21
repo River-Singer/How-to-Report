@@ -19,7 +19,7 @@ from pathlib import Path, PureWindowsPath
 import re
 from xml.etree import ElementTree as ET
 
-from report_ppt import SVG_NS, TemplateInputError
+from report_ppt import SVG_NS, TemplateInputError, use_shared_scripts
 
 PROFILE = "htr-svg-editable-0.2"
 ILLUSTRATION_PROFILE = "htr-svg-illustration-0.2"
@@ -78,7 +78,7 @@ INHERITED_STYLE_KEYS = {
     "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin",
     "stroke-miterlimit", "stroke-dasharray", "fill-opacity", "stroke-opacity",
     "opacity", "font-family", "font-size", "font-weight", "font-style",
-    "text-anchor", "dominant-baseline", "letter-spacing", "fill-rule",
+    "text-anchor", "dominant-baseline", "letter-spacing", "fill-rule", "visibility", "display",
 }
 GENERIC_FAMILIES = {"sans-serif", "serif", "monospace", "system-ui", "-apple-system", "ui-sans-serif", "arial, sans-serif"}
 
@@ -87,7 +87,11 @@ class CanvasSvgError(TemplateInputError):
     """Structured diagnostic error for canvas_svg validation or scaled text safety."""
 
     def __init__(self, message, diagnostic=None):
-        self.diagnostic = copy.deepcopy(diagnostic) if diagnostic else None
+        self.diagnostic = (
+            copy.deepcopy(diagnostic)
+            if isinstance(diagnostic, dict)
+            else {"code": "canvas_svg_error", "reason": str(message)}
+        )
         super().__init__(message)
 
 
@@ -249,23 +253,28 @@ _CJK_SAFE_FONT_STACK = "Microsoft YaHei, PingFang SC, Noto Sans CJK SC, WenQuanY
 _SVG_OPEN_TAG_RE = re.compile(rb"<svg\b([^>]*)>", re.IGNORECASE)
 
 
-def _inject_cjk_fallback_font(raw: bytes) -> bytes:
+def _inject_cjk_fallback_font(raw: bytes, tokens=None) -> bytes:
     """Inject a CJK-safe font-family on root <svg> when <text>/<tspan> exists without font-family.
 
-    Prevents Linux CairoSVG from rendering □□□ tofu boxes for hand-authored inline SVGs
-    that omit font-family while keeping Windows PowerPoint typography consistent.
+    Propagates tokens['font']['families']['body'] (e.g. corporate Theme Pack font) first
+    when available, preventing Linux CairoSVG tofu boxes while preserving brand typography.
     """
     if b"<text" not in raw and b"<tspan" not in raw:
         return raw
     m = _SVG_OPEN_TAG_RE.search(raw)
     if not m or b"font-family" in m.group(1).lower():
         return raw
-    injected = f' font-family="{_CJK_SAFE_FONT_STACK}"'.encode("utf-8")
+    stack = _CJK_SAFE_FONT_STACK
+    if isinstance(tokens, dict):
+        body_fam = str(tokens.get("font", {}).get("families", {}).get("body") or "").strip()
+        if body_fam and body_fam.lower() not in _CJK_SAFE_FONT_STACK.lower():
+            stack = f"{body_fam}, {_CJK_SAFE_FONT_STACK}"
+    injected = f' font-family="{stack}"'.encode("utf-8")
     pos = m.end(1)
     return raw[:pos] + injected + raw[pos:]
 
 
-def _read_canvas_bytes(item, asset_root=None):
+def _read_canvas_bytes(item, asset_root=None, tokens=None):
     has_inline = "svg" in item and item["svg"] is not None
     has_path = "svg_path" in item and item["svg_path"] is not None
     if has_inline == has_path:
@@ -273,12 +282,12 @@ def _read_canvas_bytes(item, asset_root=None):
     if has_inline:
         if not isinstance(item["svg"], str) or not item["svg"].strip():
             raise CanvasSvgError("canvas_svg.svg must be nonempty SVG text")
-        raw = _inject_cjk_fallback_font(item["svg"].encode("utf-8"))
+        raw = _inject_cjk_fallback_font(item["svg"].encode("utf-8"), tokens=tokens)
         if len(raw) > LIMITS["bytes"]:
             raise CanvasSvgError(f"{PROFILE}: inline SVG exceeds {LIMITS['bytes']} byte budget")
         return raw, None
     raw, resolved = _safe_relative_svg(item["svg_path"], asset_root)
-    return _inject_cjk_fallback_font(raw), resolved
+    return _inject_cjk_fallback_font(raw, tokens=tokens), resolved
 
 
 def _expand_icon_macros(root):
@@ -567,10 +576,10 @@ def _normalize_options(item):
     return role, render_mode, fit, align, clip_rx
 
 
-def inspect_canvas_svg(item, asset_root=None):
+def inspect_canvas_svg(item, asset_root=None, tokens=None):
     """Auto-compute sha256, viewBox, aspect_ratio, role, fit/align and dual-track editability."""
     role, render_mode, fit, align, clip_rx = _normalize_options(item)
-    raw, resolved_path = _read_canvas_bytes(item, asset_root=asset_root)
+    raw, resolved_path = _read_canvas_bytes(item, asset_root=asset_root, tokens=tokens)
     helpers = _engine_helpers()
     root = _parse_svg_root(raw)
     vx, vy, vw, vh = _extract_viewbox(root, helpers)
@@ -604,6 +613,15 @@ def inspect_canvas_svg(item, asset_root=None):
         editability = "vector_picture_svgblip"
     else:
         editability = "native_shapes"
+
+    for node in root.iter():
+        if "data-htr-require-snap" not in node.attrib:
+            continue
+        if (_local_tag(node) != "line" or node.get("data-htr-require-snap") != "both"
+                or (node.get("data-htr-connector") or "").strip().lower() not in {"1", "true", "yes"}):
+            raise CanvasSvgError("data-htr-require-snap='both' belongs on a declared <line> connector")
+        if editability != "native_shapes":
+            raise CanvasSvgError("Required SVG connections need editable native shapes, not a picture")
 
     return {
         "profile": ILLUSTRATION_PROFILE if editability != "native_shapes" else PROFILE,
@@ -676,14 +694,14 @@ def _ellipse_to_path_commands(cx, cy, rx, ry, PathCommand):
 
 def _merged_style(elem, inherited, helpers):
     style = dict(inherited)
+    for k in INHERITED_STYLE_KEYS:
+        if k in elem.attrib:
+            style[k] = elem.attrib[k]
     inline = elem.get("style")
     if inline:
         for k, v in helpers["parse_inline_style"](inline).items():
             if k in INHERITED_STYLE_KEYS:
                 style[k] = v
-    for k in INHERITED_STYLE_KEYS:
-        if k in elem.attrib:
-            style[k] = elem.attrib[k]
     return style
 
 
@@ -833,13 +851,107 @@ def _hoist_native_gradients(root, item_id, defs_container, tokens, helpers):
     return id_map
 
 
+def _canvas_snaps(group, root, pending, scope):
+    """Resolve forward references only to drawn leaves. A plain SVG id never binds."""
+    use_shared_scripts()
+    import pptx_connections as snap
+    from svg_to_pptx.drawingml.utils import EMU_PER_PX
+
+    def emu(node, *fields):
+        return tuple(float(node.attrib[key]) * EMU_PER_PX for key in fields)
+
+    owner = group.attrib["id"]
+    group_names = {(n.get("data-htr-snap-node") or "").strip() for n in root.iter()
+                   if _local_tag(n) in {"g", "svg"}}
+    ordinary_ids = {n.get("id") for n in root.iter()}
+    targets = {}
+    for node in group:
+        name = node.get("data-pptx-shape-name")
+        if not name:
+            continue
+        preset, box = _local_tag(node), None
+        if preset == "rect":
+            box = emu(node, "x", "y", "width", "height")
+            if "rx" in node.attrib:
+                preset = "roundRect"
+        elif preset in {"circle", "ellipse"}:
+            x, y = emu(node, "cx", "cy")
+            rx, ry = emu(node, "r", "r") if preset == "circle" else emu(node, "rx", "ry")
+            box = (x-rx, y-ry, rx*2, ry*2)
+            preset = "ellipse"
+        targets[name] = snap.canvas_target(node.attrib["data-pptx-shape-id"], name, owner, preset, box)
+
+    rows, required = [], []
+    for line, original in pending:
+        edge = snap.canvas_edge(line.attrib["id"], owner, line.get("data-pptx-prst"),
+                                emu(line, "x1", "y1"), emu(line, "x2", "y2"))
+        strict = "data-htr-require-snap" in original.attrib
+        ends = []
+        for i, (side, alias) in enumerate((("start", "from"), ("end", "to"))):
+            node = (original.get(f"data-htr-{side}-node") or "").strip()
+            old = (original.get(f"data-{alias}-node") or "").strip()
+            name = node or old
+            raw = (original.get(f"data-htr-{side}-site") or "").strip()
+            site = int(raw) if re.fullmatch(r"[0-9]{1,10}", raw) else None
+            target = targets.get(name)
+            reason = None
+            if node and old and node != old:
+                reason = "conflicting_aliases"
+            elif not name:
+                reason = "missing_node" if raw else "unbound"
+            elif not raw:
+                reason = "missing_site"
+            elif site is None or site > 0xFFFFFFFF:
+                reason = "invalid_site"
+            elif name in group_names:
+                reason = "ambiguous_target" if target else "unsupported_group"
+            elif not target:
+                reason = "element_id_not_snap_node" if name in ordinary_ids else "missing_target"
+            if reason:
+                target = None
+            sid = target.native_id if target else None
+            end = snap.endpoint(edge, i, target, sid, site, reason)
+            if end["reason"] in ("invalid_site", "conflicting_aliases", "ambiguous_target"):
+                raise CanvasSvgError(
+                    f"{owner}/{edge.name} {side}: {end['reason']} for node {name!r}, site {raw!r}",
+                    {"code": "canvas_svg_invalid_snap", "node_id": owner, "connector": edge.name,
+                     "end": side, "target": name, "site": raw, "reason": end["reason"]},
+                )
+            end["requested_name"] = name or None
+            if end["bound"]:
+                line.set(f"data-pptx-{side}-shape-id", str(sid))
+                line.set(f"data-pptx-{side}-shape-scope", scope)
+                line.set(f"data-pptx-{side}-site", str(site))
+            ends.append(end)
+            if strict:
+                if end["contact"] is not True:
+                    raise CanvasSvgError(
+                        f"{owner}/{edge.name} {side}: required station {name!r}/{raw} is not verified "
+                        f"({end['reason']}). Bind a unique leaf and place the endpoint on its declared site.",
+                        {"code": "canvas_svg_required_snap", "node_id": owner, "connector": edge.name,
+                         "end": side, **end},
+                    )
+                end["intent"] = "match"
+        rows.append(snap.connection(edge, *ends))
+        if strict:
+            required.append({"name": edge.name, "parent": owner, **{
+                side: {"name": end["target_name"], "site": end["site"], "parent": owner}
+                for side, end in zip(("start", "end"), ends)
+            }})
+    declared = {node for node in root.iter() if "data-htr-require-snap" in node.attrib}
+    if declared.difference(node for _, node in pending):
+        raise CanvasSvgError(f"{owner}: required SVG connector is not a drawable line")
+    return snap.summarize(rows, stage="canvas_svg", required=required or None,
+                          matched=len(required) if required else None)
+
+
 def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_id=100, page_id="page", defs_container=None):
     """Lower a canvas_svg leaf into a native <g data-pptx-object='group'> or OOXML dual-stream svgBlip <image>.
 
     Returns (svg_element, extra_assets_dict, receipt_dict).
     """
     fx, fy, fw, fh = [float(v) for v in frame_box]
-    info = inspect_canvas_svg(item, asset_root=asset_root)
+    info = inspect_canvas_svg(item, asset_root=asset_root, tokens=tokens)
     helpers = _engine_helpers()
     vx, vy, vw, vh = info["viewBox"]
     par_align, ax, ay = ALIGN_SPECS[info["align"]]
@@ -860,6 +972,27 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
         for node in root_expanded.iter():
             if isinstance(node.tag, str) and "}" in node.tag:
                 node.tag = node.tag.split("}", 1)[1]
+        # Close ILLUSTRATION_PROFILE <text> bypass: always count embedded text and enforce forbid_embedded_text
+        embedded_texts = [
+            "".join(el.itertext()).strip()
+            for el in root_expanded.iter()
+            if el.tag == "text" and "".join(el.itertext()).strip()
+        ]
+        embedded_text_chars = sum(len(re.sub(r"\s+", "", t)) for t in embedded_texts)
+        if embedded_texts and bool(item.get("forbid_embedded_text", False)):
+            raise CanvasSvgError(
+                f"{item['id']}: embedded <text> inside illustration/spot SVG is forbidden ({embedded_texts[0][:30]!r}); "
+                "move all labels to native card title/detail/badge slots or use ui.card_grid with built-in icons",
+                diagnostic={
+                    "code": "illustration_embedded_text_forbidden",
+                    "node_id": item["id"],
+                    "page_id": page_id,
+                    "embedded_text_count": len(embedded_texts),
+                    "embedded_text_chars": embedded_text_chars,
+                    "sample": embedded_texts[:3],
+                    "fix_hint": "Remove all <text>/<tspan> tags from spot_card_grid SVG and put text in native card title/detail/badge fields (or switch to ui.card_grid).",
+                },
+            )
         root_expanded.set("xmlns", SVG_NS)
         expanded_bytes = ET.tostring(root_expanded, encoding="utf-8", xml_declaration=True)
         norm_svg_bytes, val_obs = validate_svg_bytes(expanded_bytes, ILLUSTRATION_PROFILE)
@@ -887,6 +1020,11 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
         if item.get("alt"):
             desc = ET.SubElement(img_elem, f"{{{SVG_NS}}}desc")
             desc.text = str(item["alt"])
+        ill_warnings = []
+        if embedded_texts:
+            ill_warnings.append(
+                f"illustration svgBlip embeds {len(embedded_texts)} <text> node(s) ({embedded_text_chars} chars) which cannot be edited natively in PowerPoint"
+            )
         receipt = {
             "node_id": item["id"],
             "page_id": page_id,
@@ -905,8 +1043,9 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             "editability": info["editability"],
             "fallback_reasons": info["fallback_reasons"],
             "shape_count": val_obs["elements"],
-            "text_count": 0,
-            "text_box_warnings": [],
+            "text_count": len(embedded_texts),
+            "embedded_text_chars": embedded_text_chars,
+            "text_box_warnings": ill_warnings,
             "validation": val_obs,
             "slot_frame": [round(fx, 1), round(fy, 1), round(fw, 1), round(fh, 1)],
         }
@@ -930,23 +1069,27 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
     shape_counter = [0]
     text_counter = [0]
     text_warnings = []
-    # Phase 2.3 Route IR internal canvas_svg dynamic-snap connector bindings
+    # Keep preferred IDs for existing drawings. Separate source scopes let the
+    # native converter resolve hash-bucket collisions and drawings over 100 nodes.
+    snap_scope = f"canvas-{source_shape_id}"
     snap_base = 700000 + (int(hashlib.sha256(f"{page_id}:{item['id']}".encode("utf-8")).hexdigest()[:4], 16) % 1000) * 100
     snap_seq = [snap_base]
     snap_shape_ids: dict[str, int] = {}
-    pending_snap_connectors: list[tuple[ET.Element, str | None, str | None, str | None, str | None]] = []
+    pending_snap_connectors: list[tuple[ET.Element, ET.Element]] = []
 
     def _register_snap_node(raw_node: ET.Element, out_attrs: dict[str, str]) -> None:
         sname = (raw_node.get("data-htr-snap-node") or "").strip()
         if not sname:
             return
-        sid = snap_shape_ids.get(sname)
-        if sid is None:
-            snap_seq[0] += 1
-            sid = snap_seq[0]
-            snap_shape_ids[sname] = sid
-        out_attrs["data-pptx-shape-id"] = str(sid)
-        out_attrs["data-pptx-shape-scope"] = "slide"
+        if sname in snap_shape_ids:
+            raise CanvasSvgError(
+                f"{page_id}/{item['id']}: duplicate data-htr-snap-node {sname!r}",
+                {"code": "canvas_svg_duplicate_snap_node", "node_id": item["id"], "target": sname},
+            )
+        snap_seq[0] += 1
+        snap_shape_ids[sname] = snap_seq[0]
+        out_attrs["data-pptx-shape-id"] = str(snap_seq[0])
+        out_attrs["data-pptx-shape-scope"] = snap_scope
         out_attrs["data-pptx-shape-name"] = sname
     # Track visual ink bounding box inside slot (ignoring full-canvas backgrounds & thin full-width dividers)
     ink = [float("inf"), float("inf"), float("-inf"), float("-inf")]
@@ -990,6 +1133,12 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
         local_m = helpers["parse_transform_matrix"](node.get("transform", "")) if tag != "svg" else (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
         m = helpers["matrix_multiply"](parent_matrix, local_m)
         style = _merged_style(node, inherited, helpers)
+        # A hidden subtree must not reappear as visible DrawingML or supply a
+        # snap target. Descendants may override visibility, but not display:none.
+        if style.pop("display", "").strip().lower() == "none":
+            return
+        if _parse_number(style.get("opacity"), 1.0) <= 0:
+            return
 
         if tag in {"svg", "g"}:
             local_op = _parse_number(style.get("opacity"), 1.0)
@@ -1000,6 +1149,8 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             local_pills = []
             for child in node:
                 visit(child, m, child_style, child_opacity, local_boxes, local_pills)
+            return
+        if style.get("visibility", "").strip().lower() in {"hidden", "collapse"}:
             return
 
         a, b, c, d, e, f = m
@@ -1106,13 +1257,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                     attrs["marker-end"] = f"url(#{mk_id})"
             line_el = ET.SubElement(group, f"{{{SVG_NS}}}line", attrs)
             if is_snap_conn:
-                pending_snap_connectors.append((
-                    line_el,
-                    (node.get("data-htr-start-node") or node.get("data-from-node") or "").strip() or None,
-                    (node.get("data-htr-start-site") or "").strip() or None,
-                    (node.get("data-htr-end-node") or node.get("data-to-node") or "").strip() or None,
-                    (node.get("data-htr-end-site") or "").strip() or None,
-                ))
+                pending_snap_connectors.append((line_el, node))
             record_ink(x1, y1, x2, y2, is_line=True)
             return
 
@@ -1333,19 +1478,7 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                             sub.text = run["text"]
 
     visit(root, fit_matrix, {}, 1.0, [], [])
-    resolved_snap_connectors = 0
-    for conn_el, st_node, st_site, en_node, en_site in pending_snap_connectors:
-        bound_any = False
-        if st_node and st_node in snap_shape_ids and st_site is not None:
-            conn_el.set("data-pptx-start-shape-id", str(snap_shape_ids[st_node]))
-            conn_el.set("data-pptx-start-site", st_site)
-            bound_any = True
-        if en_node and en_node in snap_shape_ids and en_site is not None:
-            conn_el.set("data-pptx-end-shape-id", str(snap_shape_ids[en_node]))
-            conn_el.set("data-pptx-end-site", en_site)
-            bound_any = True
-        if bound_any:
-            resolved_snap_connectors += 1
+    snap_diagnostics = _canvas_snaps(group, root, pending_snap_connectors, snap_scope)
     if len(group) == 0:
         raise CanvasSvgError(f"{page_id}/{item['id']}: canvas_svg produced no drawable native shapes")
 
@@ -1370,7 +1503,8 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
         "shape_count": shape_counter[0],
         "text_count": text_counter[0],
         "icon_count": icon_count,
-        "dynamic_snap_connectors": resolved_snap_connectors,
+        "dynamic_snap_connectors": snap_diagnostics["any_bound"],
+        "snap_diagnostics": snap_diagnostics,
         "text_box_warnings": text_warnings,
         "slot_frame": [round(fx, 1), round(fy, 1), round(fw, 1), round(fh, 1)],
     }

@@ -21,9 +21,19 @@ import tempfile
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
+# Installed helpers sit beside this script. Only the source tree splits them.
+_SCRIPT_DIR = Path(__file__).resolve().parent
+SKILL_ROOT = _SCRIPT_DIR.parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+if (SKILL_ROOT.parent.name == "skill-src" and not (_SCRIPT_DIR / "write_boundary.py").is_file()
+        and not (SKILL_ROOT / "bundle-manifest.json").is_file()):
+    _SHARED_DIR = str(SKILL_ROOT.parent / "shared" / "scripts")
+    if _SHARED_DIR not in sys.path:
+        sys.path.insert(0, _SHARED_DIR)
+
 from write_boundary import require_external_write
 
-SKILL_ROOT = Path(__file__).resolve().parents[1]
 ENGINE = SKILL_ROOT / "runtime" / "ppt-engine"
 THEME_SLOTS = ("dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3",
                "accent4", "accent5", "accent6", "hlink", "folHlink")
@@ -451,7 +461,65 @@ def inspect_pptx(pptx, tokens=None):
             "external_relationships": external, "errors": errors}
 
 
-def export_project(project, output, tokens, notes=None):
+def _normalize_bcp47(raw: str | None) -> str | None:
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    low = raw.strip().lower().replace("_", "-")
+    if low in {"zh", "zh-cn", "zh-hans", "cn"}:
+        return "zh-CN"
+    if low in {"zh-tw", "zh-hk", "zh-hant"}:
+        return "zh-TW"
+    if low in {"en", "en-us"}:
+        return "en-US"
+    if low in {"en-gb"}:
+        return "en-GB"
+    if low in {"de", "de-de"}:
+        return "de-DE"
+    if low in {"ja", "ja-jp"}:
+        return "ja-JP"
+    if re.fullmatch(r"[a-z]{2,3}(?:-[a-z0-9]{2,8})*", low):
+        parts = low.split("-")
+        return parts[0] + ("-" + parts[1].upper() if len(parts) > 1 and len(parts[1]) == 2 else "".join("-" + p for p in parts[1:]))
+    return None
+
+
+def _resolve_primary_language(root: Path, token_data: dict, svg_files: list[Path]) -> str:
+    explicit = _normalize_bcp47(token_data.get("language"))
+    if explicit:
+        return explicit
+    author_path = root / "author.json"
+    if author_path.is_file():
+        try:
+            author = json.loads(author_path.read_text(encoding="utf-8"))
+            brief_lang = _normalize_bcp47((author.get("brief") or {}).get("language"))
+            if brief_lang:
+                return brief_lang
+        except (OSError, ValueError, AttributeError):
+            pass
+    cjk = 0
+    latin = 0
+    german = 0
+    for svg_file in svg_files[:12]:
+        try:
+            tree = ET.parse(svg_file)
+            for el in tree.getroot().iter():
+                if el.tag.rsplit("}", 1)[-1] == "text":
+                    txt = "".join(el.itertext())
+                    cjk += len(re.findall(r"[\u4e00-\u9fff\u3400-\u4dbf]", txt))
+                    latin += len(re.findall(r"[A-Za-z]", txt))
+                    german += len(re.findall(r"[äöüÄÖÜß]", txt))
+        except (OSError, ET.ParseError):
+            continue
+    if cjk >= 5:
+        return "zh-CN"
+    if german >= 2 and latin >= 10:
+        return "de-DE"
+    if latin >= 10:
+        return "en-US"
+    return "zh-CN"
+
+
+def export_project(project, output, tokens, notes=None, *, for_audience=False):
     """Export only current checked sources, then compare the actual theme."""
     root = _project(project)
     output = require_external_write(output)
@@ -486,11 +554,13 @@ def export_project(project, output, tokens, notes=None):
         trace_path = Path(temporary) / "conversion.json"
         binding_candidate = Path(temporary) / "final-binding.json"
         snapshot = _source_snapshot(root, Path(temporary) / "sources", current)
-        ok = builder(_svg_files(snapshot), candidate, resource_root=snapshot,
+        svg_list = _svg_files(snapshot)
+        primary_lang = _resolve_primary_language(root, token_data, svg_list)
+        ok = builder(svg_list, candidate, resource_root=snapshot,
                      verbose=False, transition=None, native_objects=True, notes=note_data,
                      theme_color_spec=color_spec, theme_font_spec=font_spec,
                      master_text_style_spec=text_style, expected_viewbox=f"0 0 {width:g} {height:g}",
-                     workers=1, primary_language="zh-CN", conversion_trace_path=trace_path)
+                     workers=1, primary_language=primary_lang, conversion_trace_path=trace_path)
         if not ok:
             raise PptRuntimeError("native PPTX compiler did not complete")
         inspection = inspect_pptx(candidate, token_data)
@@ -503,6 +573,50 @@ def export_project(project, output, tokens, notes=None):
         binding = build_final_binding(candidate, json.loads(trace_path.read_text(encoding="utf-8")),
                                       inspection["checked_inputs"], snapshot)
         validate_final_binding(candidate, binding)
+        compiled = snapshot / "engine-receipt.json"
+        authored = snapshot / "inputs" / "presentation.project.json"
+        # The historical standalone SVG runtime has no author project or HTR dependency.
+        compiled_project = compiled.is_file() or authored.is_file() or (
+            (snapshot / "object-map.json").is_file() and (snapshot / "content-diagnostics.json").is_file()
+        )
+        if for_audience or compiled_project:
+            from pptx_facts import PPTX_ERRORS, bind_author, inspect_pptx_facts
+            strict = bool(for_audience)
+            try:
+                author = None
+                receipt = json.loads(compiled.read_text(encoding="utf-8")) if compiled.is_file() else {}
+                if not isinstance(receipt, dict):
+                    raise ValueError("Invalid engine receipt")
+                if (any(type(receipt[key]) is not bool for key in ("enforce_audience", "allow_text_wall") if key in receipt)
+                        or "allow_text_wall" in receipt and receipt.get("enforce_audience") is not True):
+                    raise ValueError("Invalid audience policy in engine receipt")
+                strict = strict or receipt.get("enforce_audience") is True
+                if compiled_project and not (compiled.is_file() and authored.is_file()):
+                    raise ValueError("Compiled export needs both engine receipt and compiled author")
+                if compiled.is_file() and authored.is_file():
+                    author = json.loads(authored.read_text(encoding="utf-8"))
+                    if not isinstance(author, dict):
+                        raise ValueError("Invalid compiled author")
+                    bind_author(binding, author, receipt, snapshot)
+                    if strict and receipt.get("enforce_audience") is not True:
+                        # A caller can upgrade a technical build at export. Apply
+                        # the same author checks without assuming a wall waiver.
+                        from presentation_copy_budget import enforce_audience_design
+                        from presentation_document import artifact_purpose, evaluate_facts, resolve_document_fact_bindings
+                        if artifact_purpose(author["brief"]) == "logic_review":
+                            raise ValueError("Cannot export a logic review as an audience report")
+                        enforce_audience_design(author, None)
+                        resolve_document_fact_bindings(author, evaluate_facts(author), enforce_strict=True)
+                facts = inspect_pptx_facts(candidate, author=author, bindings=binding)
+            except PPTX_ERRORS as exc:
+                raise PptRuntimeError(f"PPTX candidate inspection failed: {exc}") from exc
+            inspection["audience_observations"] = facts
+            if strict:
+                if author is not None and facts["author_binding"] != "bound":
+                    raise PptRuntimeError(f"Cannot bind final slides to author: {facts['author_binding']}")
+                if facts["blockers"]:
+                    raise PptRuntimeError("PPTX audience gate rejected candidate: "
+                                          + json.dumps(facts["blockers"], ensure_ascii=False))
         _write_json(binding_candidate, binding)
         inspection["final_binding"] = {
             "path": str(binding_path),

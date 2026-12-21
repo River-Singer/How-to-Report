@@ -25,9 +25,10 @@ def _chart_text_styles(payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
     if not isinstance(raw, dict) or set(raw) - {"base", "axis", "legend", "data_label"}:
         raise RuntimeError("Native chart text_styles supports base, axis, legend and data_label")
     fields = {"font_family", "font_size", "weight", "line_height", "paragraph_gap", "insets", "align", "vertical_anchor", "color"}
+    allowed_fields = fields | {"latin_font_family"}
     for purpose, style in raw.items():
         prefix = f"Native chart text_styles.{purpose}"
-        if not isinstance(style, dict) or set(style) != fields:
+        if not isinstance(style, dict) or not fields.issubset(set(style)) or (set(style) - allowed_fields):
             raise RuntimeError(f"{prefix} requires a complete resolved text style")
         if not isinstance(style["font_family"], str) or not style["font_family"].strip():
             raise RuntimeError(f"{prefix}.font_family must be a nonempty string")

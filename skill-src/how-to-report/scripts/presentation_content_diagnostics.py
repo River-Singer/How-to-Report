@@ -957,7 +957,8 @@ def _complexity_profile(page, scene, svg, layout_report, observations, occupancy
 
 def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendered_svg=None, authored_page=None):
     """Inspect an already expanded, successfully rendered scene without edits."""
-    from presentation_copy_budget import count_rendered_svg_chars, measure_body_geometry
+    from presentation_copy_budget import measure_body_geometry
+    from presentation_audience_svg import svg_observations
     semantic_page = authored_page if isinstance(authored_page, dict) else page
     validate_page_intent(page)
     svg_root = ET.fromstring(rendered_svg) if rendered_svg else None
@@ -965,11 +966,13 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
     canvas = (tokens["canvas"]["width"], tokens["canvas"]["height"])
     area = canvas[0] * canvas[1]
     intent = page.get("intent")
-    result = {"version": VERSION, "page_id": page["id"], "intent": intent,
+    result: dict = {"version": VERSION, "page_id": page["id"], "intent": intent,
               "job": page.get("job"), "semantic_quality": "not_assessed",
               "scope": "measured text rectangles and declared visual data/graph structure; not pixel ink density or information value",
               "heuristics": dict(HEURISTICS), "observations": {}, "warnings": []}
-    result["rendered_svg_chars"] = count_rendered_svg_chars(svg_root) if svg_root is not None else None
+    result["audience_observations"] = (svg_observations(svg_root, semantic_page)
+                                       if svg_root is not None else {"stage": "unmeasured", "blockers": []})
+    result["rendered_svg_chars"] = result["audience_observations"].get("rendered_svg_chars")
 
     def record_layout_diagnostics():
         result["body_geometry"] = measure_body_geometry(
@@ -1169,18 +1172,11 @@ ITEM2_PRIORS_SCHEMA = "htr.item2-visual-calibration-priors.v1"
 
 
 def load_verified_item2_priors(priors_path: Path | None = None) -> tuple[dict | None, dict]:
-    """Load and SHA-256 verify Item 2 SlideAudit/Slides-Align priors with Level-1 hard fallback."""
-    candidates: list[Path] = []
-    if priors_path is not None:
-        candidates.append(Path(priors_path))
-    else:
-        here = Path(__file__).resolve()
-        candidates.extend([
-            here.parent.parent / "assets" / "design-system" / "item2_visual_calibration_priors.v1.json",
-            here.parents[2] / "how-to-report" / "assets" / "design-system" / "item2_visual_calibration_priors.v1.json",
-        ])
-    chosen = next((c for c in candidates if c.is_file()), None)
-    if chosen is None:
+    """Load and SHA-256 verify optional Item 2 priors when explicitly provided; defaults to deterministic Level-1."""
+    if priors_path is None:
+        return None, {"priors_loaded": False, "mode": "level1_deterministic", "reason": "offline_ml_priors_archived"}
+    chosen = Path(priors_path)
+    if not chosen.is_file():
         return None, {"priors_loaded": False, "mode": "level1_hard_fallback", "reason": "prior_file_not_found"}
     try:
         doc = json.loads(chosen.read_text(encoding="utf-8-sig"))

@@ -15,8 +15,11 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-from report_ppt import DEFAULT_TEMPLATE, external_target, load_template, read_json
+from report_ppt import DEFAULT_TEMPLATE, external_target, load_template, read_json, use_shared_scripts
 from presentation_assets import asset_summary, inventory_assets, query_assets
+import presentation_ops
+from presentation_ops import execute_operation as execute_operation
+from presentation_ops_common import OpsError, SCHEMA as OPS_SCHEMA, is_managed_header, is_managed_target
 
 
 def encoded(value):
@@ -40,16 +43,78 @@ def write_new_json(destination, value):
     return destination
 
 
+def _pid_is_alive(pid: int) -> bool:
+    if not isinstance(pid, int) or pid <= 0:
+        return False
+    if os.name == "nt":
+        try:
+            import ctypes
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+            if not handle:
+                return False
+            try:
+                exit_code = ctypes.c_ulong()
+                if ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                    return exit_code.value == 259  # STILL_ACTIVE
+                return True
+            finally:
+                ctypes.windll.kernel32.CloseHandle(handle)
+        except Exception:
+            return True
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def _try_reclaim_stale_lock(lock_path: Path, max_age_seconds: float = 600.0) -> bool:
+    """Reclaim a lock file ONLY when it carries our own JSON metadata and its PID is dead or expired."""
+    try:
+        raw = lock_path.read_bytes()
+        meta = json.loads(raw.decode("utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(meta, dict) or meta.get("owner") != "htr-control":
+        return False
+    pid = meta.get("pid")
+    ts = meta.get("ts")
+    now = dt.datetime.now(dt.timezone.utc).timestamp()
+    expired = isinstance(ts, (int, float)) and (now - float(ts)) > max_age_seconds
+    dead = isinstance(pid, int) and not _pid_is_alive(pid)
+    if dead or expired:
+        try:
+            lock_path.unlink(missing_ok=True)
+            return True
+        except OSError:
+            return False
+    return False
+
+
 def mutate_control(path, expected, transform):
     """Serialize cooperating writers and retain the exact previous state."""
     path = external_target(path)
     history = external_target(path.parent / (path.stem + "-history"))
     lock_path = external_target(path.with_name(path.name + ".lock"))
     temporary = external_target(path.with_name("." + path.name + "-" + uuid.uuid4().hex + ".tmp"))
-    lock = lock_path.open("xb")
+    try:
+        lock = lock_path.open("xb")
+    except FileExistsError:
+        if not _try_reclaim_stale_lock(lock_path):
+            raise
+        lock = lock_path.open("xb")
     try:
         with lock:
-            lock.write(b"presentation control writer\n")
+            lock.write(encoded({
+                "owner": "htr-control",
+                "pid": os.getpid(),
+                "ts": dt.datetime.now(dt.timezone.utc).timestamp(),
+            }))
         raw = path.read_bytes()
         digest = hashlib.sha256(raw).hexdigest()
         if digest != expected:
@@ -89,8 +154,17 @@ def controller_action(state, action):
     return getattr(controller, name)(state, **action)
 
 
+class _EngineParser(argparse.ArgumentParser):
+    """Keep legacy usage diagnostics and give ops callers JSON even on bad flags."""
+
+    def error(self, message):
+        if self.prog.endswith(" ops") or getattr(self, "ops_errors", False):
+            raise OpsError("INVALID_INPUT", "invalid_arguments", stage="request", error=message)
+        super().error(message)
+
+
 def parser():
-    result = argparse.ArgumentParser(description=__doc__)
+    result = _EngineParser(description=__doc__)
     result.add_argument("--template", type=Path, default=DEFAULT_TEMPLATE)
     result.add_argument(
         "--trace-out",
@@ -100,6 +174,10 @@ def parser():
     )
     commands = result.add_subparsers(dest="command", required=True)
     commands.add_parser("capabilities")
+    ops = commands.add_parser("ops", allow_abbrev=False,
+                              help="Execute one versioned native presentation request")
+    ops.add_argument("--request", type=Path, required=True, action="append", metavar="REQUEST.json",
+                     help=f"One UTF-8 {OPS_SCHEMA} JSON request. Relative paths use the current directory.")
     logic = commands.add_parser("logic-author", help="Draw selected BD models for a logic review")
     logic.add_argument("--run", required=True, type=Path)
     logic.add_argument("--model", required=True, action="append", type=Path, help="Pinned bd-logic-selection/1, repeatable")
@@ -297,14 +375,15 @@ def parser():
     build.add_argument("--tokens", type=Path)
     build.add_argument("--pptx", type=Path)
     build.add_argument("--render-pngs", action="store_true", help="Render each SVG slide to PNG under <output>/validation/previews")
-    build.add_argument("--for-audience", action="store_true", help="Build a business report; reject analysis-only editions and pure-text-wall / accent-color-abuse decks")
-    build.add_argument("--allow-text-wall", action="store_true", help="Explicitly waive the --for-audience pure-text-wall / body-color guardrail (only when user locked pure text)")
+    build.add_argument("--for-audience", action="store_true", help="Apply audience design rules and checked-slide copy and occlusion gates before publication")
+    build.add_argument("--allow-text-wall", action="store_true", help="Waive only the pure-text-wall rule when the user explicitly requires pure text")
     build.add_argument("--geometry-policy", choices=("computed", "legacy-replay"), default="computed")
     build.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     patch = commands.choices["patch"]
     patch.add_argument("--patch", required=True, type=Path)
     patch.add_argument("--expected-revision", required=True, type=int)
     patch.add_argument("--operation-id", required=True)
+    patch.add_argument("--unlock-path", action="append", default=[], help="JSON Pointer path explicitly authorized to override a lock (repeatable)")
     initial = commands.choices["control-init"]
     initial.add_argument("--validation-policy", choices=("legacy", "production-v1"), default="production-v1")
     initial.add_argument("--max-calls", type=int, default=40)
@@ -333,15 +412,17 @@ def parser():
     tpl_cmd = commands.add_parser("templates", help="[Primary] List or resolve installed enterprise/scenario PPT Theme Packs under assets/enterprise-templates/")
     tpl_cmd.add_argument("--query", default="", help="Optional enterprise name, alias, or scenario keyword to resolve")
     # --- Phase 3: 5 Primary Front-Door CLI Verbs (discover / draft / measure / build / audit) ---
-    discover = commands.add_parser("discover", help="[Primary] Discover curated UI blocks, Contact Sheets, 68 FT charts + think-cell features, 19 active page templates, or Theme Packs")
+    discover = commands.add_parser("discover", help="[Primary] Discover UI blocks, Contact Sheets, FT charts, page templates and Theme Packs")
     discover.add_argument("identifier", nargs="?")
     discover.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram", "topology", "roadmap"))
     discover.add_argument("--sheets", action="store_true")
-    discover.add_argument("--templates", action="store_true", help="List the 19 active non-overlapping structural page templates callable via ui.template_design")
+    discover.add_argument("--templates", action="store_true", help="List active page templates callable via ui.template_design")
     discover.add_argument("--enterprise-templates", action="store_true", help="List installed enterprise/scenario PPT Theme Packs under assets/enterprise-templates/")
-    discover.add_argument("--charts", action="store_true", help="List all 68 FT Visual Vocabulary charts + think-cell capabilities callable via ui.ft_chart")
-    discover.add_argument("--icons", action="store_true", help="List all 74 curated semantic vector icons (8 categories) usable via icon field or <icon/> macro")
-    discover.add_argument("--styles", action="store_true", help="List all orthogonal multi-style skins (8 table_style + 7 card_style + 5 flow_style) usable across blocks")
+    discover.add_argument("--charts", action="store_true", help="List FT Visual Vocabulary charts and features callable via ui.ft_chart")
+    discover.add_argument("--icons", action="store_true", help="List semantic vector icons usable via icon field or <icon/> macro")
+    discover.add_argument("--styles", action="store_true", help="List table, card, flow and chart styles")
+    discover.add_argument("--rationale", action="store_true", help="Lazily retrieve top 2-5 Asset Rationale cards (why a visual form exists, encoding mechanism, misleading inferences)")
+    discover.add_argument("--cases", action="store_true", help="Lazily retrieve 1-3 non-authoritative Experience Cases (analogies only; facts never transfer)")
     discover.add_argument("--category", default="", help="Filter --charts by FT category or --icons by icon category (business/finance/analytics/tech/process/governance/strategy/ops)")
     discover.add_argument("--logic", default="", help="Filter UI blocks by logic relation, usage scenario, or pairing keyword")
     discover.add_argument("--query", default="")
@@ -361,7 +442,7 @@ def parser():
     cap_cmd.add_argument("--focus-role", choices=("focal", "context"), default=None)
     cap_cmd.add_argument("--chart", default="", help="Optional chart asset ID when inspecting ui.ft_chart (e.g. chart.waterfall)")
     cap_cmd.add_argument("--language", choices=("zh", "en", "mixed"), default="zh")
-    cap_cmd.add_argument("--all", action="store_true", help="Summarize slot-width suitability across all 75 curated UI blocks")
+    cap_cmd.add_argument("--all", action="store_true", help="Summarize slot-width suitability across all curated UI blocks")
     route = commands.add_parser("route", help="[Primary] Route an abstract reporting idea (or full storyline.json) to visual topologies / FT charts / custom_svg + elastic variants")
     route.add_argument("--intent", default="", help="Describe what one slide needs to prove, explain, or compare (including exact dimensions like '6列5行泳道')")
     route.add_argument("--storyline", type=Path, help="Plan visuals and check declared focal/context pairs without measuring or rendering")
@@ -385,7 +466,7 @@ def parser():
     draft.add_argument("--init", action="store_true", help="Scaffold a visual starter page.blocks author.json")
     draft.add_argument("--storyline-template", action="store_true", help="Scaffold an editable storyline.json blueprint (cover -> summary -> diagnosis -> debate -> decision)")
     draft.add_argument("--storyline", type=Path, help="Compile a storyline, measuring supplied blocks with auto_layout and leaving other visuals as examples")
-    draft.add_argument("--auto-layout", type=Path, metavar="INTENT_JSON", help="Measure focal/context pairs and select computed page.blocks before build")
+    draft.add_argument("--auto-layout", type=Path, metavar="INTENT_JSON", help="Measure focal/context pairs or 2-3 items with a declared relation before build")
     draft.add_argument("--prior-report", type=Path, help="Previous auto-layout report for matching failures only")
     draft.add_argument("--report", type=Path, help="New JSON report path. Required for --auto-layout. Storylines with supplied pairs default to <output-stem>.layout.json")
     draft.add_argument("--output", required=True, type=Path)
@@ -434,6 +515,30 @@ def parser():
     refresh.add_argument("--input", required=True, type=Path)
     refresh.add_argument("--output", required=True, type=Path)
     refresh.add_argument("--data-root", type=Path, help="Base directory for relative data_links paths (defaults to input directory)")
+    doctor = commands.add_parser("doctor", help="[Primary] Unified deterministic self-diagnosis & performance profiling across author.json, PPTX OOXML, and sources")
+    doctor.add_argument("--work-dir", type=Path, help="Working directory to auto-discover author.json, built/, *.pptx, and sources/")
+    doctor.add_argument("--author", type=Path, help="Explicit author.json path")
+    doctor.add_argument("--pptx", type=Path, help="Explicit built .pptx path for real OOXML inspection")
+    doctor.add_argument("--route-min-radius", type=float, metavar="PX",
+                        help="Require a positive minimum bend radius for native curves in the saved PPTX (96 dpi pixels)")
+    doctor.add_argument("--route-text-clearance", type=float, metavar="PX",
+                        help="Check saved native connectors against third-party text frames with a nonnegative gap in layout pixels")
+    doctor.add_argument("--build-dir", type=Path, help="Explicit build output directory")
+    doctor.add_argument("--sources", nargs="*", type=Path, default=[], help="Optional source files/dirs for deterministic year/scope/numeric grounding")
+    doctor.add_argument("--no-preflight", action="store_true", help="Skip live layout preflight (faster OOXML-only or static inspection)")
+    doctor.add_argument("--profile", action="store_true", help="Include detailed stage timing & performance bottleneck hints")
+    doctor.add_argument("--output", type=Path, help="Optional path to write JSON diagnostic report")
+    doctor.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
+    check_prose = commands.add_parser("check-prose", help="[Primary] Deterministic linter for non-PPT written reports (汇报方案.md, executive memos, summaries)")
+    check_prose.add_argument("--input", required=True, type=Path, help="Markdown or plain-text written report path")
+    check_prose.add_argument("--lang", choices=("auto", "zh", "en", "de"), default="auto")
+    check_prose.add_argument("--exclude", action="append", default=[], help="User-excluded topic/term (repeatable)")
+    check_prose.add_argument("--preserve-term", action="append", default=[], help="Official source term exempt from slogan check")
+    check_prose.add_argument("--brief", type=Path, help="Optional brief/storyline JSON carrying exclusions, language, preserved_terms")
+    check_prose.add_argument("--sources", nargs="*", type=Path, default=[], help="Optional source files/dirs for deterministic grounding")
+    check_prose.add_argument("--personal-review", action="store_true", help="Allow up to 3 occurrences of 本人 for personal reviews")
+    check_prose.add_argument("--output", type=Path, help="Optional path to write JSON lint report")
+    check_prose.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     return result
 
 
@@ -507,9 +612,7 @@ def _render_slide_pngs(project: Path):
 
 
 def _import_audit_checklist():
-    shared = Path(__file__).resolve().parents[2] / "shared" / "scripts"
-    if shared.is_dir() and str(shared) not in sys.path:
-        sys.path.insert(0, str(shared))
+    use_shared_scripts()
     import audit_checklist
     return audit_checklist
 
@@ -521,39 +624,15 @@ def build_author(source, args, *, asset_root=None):
         target = external_target(args.pptx)
         if target.exists():
             raise ValueError("PPTX output already exists")
-    authored_pre = read_json(source) if isinstance(source, (str, Path)) else source
     pre_base = Path(asset_root).resolve() if asset_root else (Path(source).resolve().parent if isinstance(source, (str, Path)) else None)
-    if getattr(args, "for_audience", False) and not getattr(args, "allow_text_wall", False):
-        if isinstance(authored_pre, dict) and isinstance(authored_pre.get("pages"), list):
-            from presentation_copy_budget import copy_budget
-            pre_review = copy_budget(authored_pre, pre_base)
-            pure_wall = [f for f in pre_review.get("deck_visual_flags", []) if f.get("category") == "deck_pure_text_wall"]
-            accent_abuse = pre_review.get("accent_color_abuse_pages", [])
-            cover_inverted = pre_review.get("cover_inverted_pages", [])
-            blockers = []
-            if pure_wall:
-                blockers.append(
-                    f"pure-text-wall deck rejected: {pure_wall[0]['summary']}. "
-                    f"Switch pages {pure_wall[0]['text_wall_pages']} to page.blocks and run `report_engine.py route --intent \"...\" --used \"...\"` "
-                    f"to add topologies/FT charts/custom_svg (or pass --allow-text-wall ONLY if pure text was explicitly locked by user)"
-                )
-            if accent_abuse:
-                blockers.append(
-                    f"accent-color body text abuse on pages {accent_abuse}: in Classic palette 'secondary' (#0077C8) is bright accent blue, not gray; "
-                    f"use 'text' (#000000) or 'muted'/'textMuted' (#505050) for body copy, or use page.blocks"
-                )
-            if cover_inverted:
-                blockers.append(
-                    f"inverted design.cover/split hierarchy on pages {cover_inverted}: in design.cover/split 'subtitle' is the 36pt hero title and 'title' is the 18pt top eyebrow; "
-                    f"swap title/subtitle or use intuitive hero_title + eyebrow + topic aliases"
-                )
-            if blockers:
-                raise ValueError("; ".join(blockers))
+    for_audience = getattr(args, "for_audience", False)
     import presentation_compiler as compiler
     import ppt_runtime
     receipt = compiler.build_project(source, args.output, template_root=args.template,
                                      tokens=args.tokens, asset_root=asset_root,
-                                     geometry_policy=args.geometry_policy, for_audience=getattr(args, "for_audience", False))
+                                     geometry_policy=args.geometry_policy, for_audience=for_audience,
+                                     allow_text_wall=getattr(args, "allow_text_wall", False),
+                                     defer_svg_gate=bool(args.pptx))
     project = args.output.resolve()
     result = {"project": str(project), "project_id": receipt["project_id"],
               "revision": receipt["revision"], "page_count": receipt["page_count"],
@@ -568,7 +647,11 @@ def build_author(source, args, *, asset_root=None):
         result["asset_usage"] = receipt["asset_usage"]
     if args.pptx:
         check = ppt_runtime.check_project(args.output)
-        inspection = ppt_runtime.export_project(args.output, args.pptx, args.output / "tokens.json")
+        inspection = ppt_runtime.export_project(args.output, args.pptx, args.output / "tokens.json",
+                                                for_audience=for_audience)
+        facts = inspection["audience_observations"]
+        result["audience_gate"] = {"stage": facts["stage"], "enforced": for_audience,
+                                   "author_binding": facts["author_binding"], "blockers": facts["blockers"]}
         result.update(pptx=str(args.pptx.resolve()), check_status=check["status"],
                       check_ref=str(project / "validation" / "ppt-check.json"),
                       inspection={"status": inspection["status"], "counts": inspection["counts"],
@@ -584,9 +667,10 @@ def build_author(source, args, *, asset_root=None):
             preview_dir = Path(preview_info["dir"])
     # Auto-emit lightweight author-unfilled audit-checklist.json under validation/ (outside runtime fingerprint).
     copy_review = None
+    copy_review_error = None
     try:
         from presentation_copy_budget import copy_budget
-        authored = authored_pre
+        authored = read_json(project / "inputs" / "presentation.project.json")
         if isinstance(authored, dict) and isinstance(authored.get("pages"), list):
             diag_path = project / "content-diagnostics.json"
             diag_pages = read_json(diag_path).get("pages", []) if diag_path.is_file() else None
@@ -602,6 +686,8 @@ def build_author(source, args, *, asset_root=None):
                                      "rendered_over_260_pages": copy_review.get("rendered_over_260_pages", []),
                                      "ellipsis_truncation_pages": copy_review.get("ellipsis_truncation_pages", []),
                                      "voice_flagged_pages": copy_review["voice_flagged_pages"],
+                                     "hard_voice_leak_pages": copy_review.get("hard_voice_leak_pages", []),
+                                     "spot_svg_embedded_text_pages": copy_review.get("spot_svg_embedded_text_pages", []),
                                      "focus_flagged_pages": copy_review["focus_flagged_pages"],
                                      "visual_flagged_pages": copy_review["visual_flagged_pages"],
                                      "accent_color_abuse_pages": copy_review["accent_color_abuse_pages"],
@@ -614,14 +700,17 @@ def build_author(source, args, *, asset_root=None):
                                      "deck_visual_flags": copy_review["deck_visual_flags"],
                                      "visual_variety_score": copy_review["visual_variety_score"],
                                      "advice": copy_review["advice"]}
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as exc:
         copy_review = None
+        copy_review_error = f"{type(exc).__name__}: {exc}"
+        result["copy_review_error"] = copy_review_error
     audit_mod = _import_audit_checklist()
     checklist = audit_mod.build_audit_checklist(
         project,
         pptx_path=args.pptx.resolve() if args.pptx else None,
         preview_dir=preview_dir,
         copy_review=copy_review,
+        copy_review_error=copy_review_error,
     )
     checklist_path = project / "validation" / "audit-checklist.json"
     checklist_path.parent.mkdir(parents=True, exist_ok=True)
@@ -721,26 +810,68 @@ def _draft_storyline(args):
                                "report": str(report_path), "author_written": False}) from exc
         write_new_json(report_path, report)
         extra.update(_layout_receipt(args, output, assets), report=str(report_path),
-                     supplied_pages=report["supplied_pages"], example_pages=report["example_pages"],
                      unverified_source_ref_pages=report["unverified_source_ref_pages"],
                      semantic_quality=report["auto_layout"]["semantic_quality"])
         path = write_new_json(output, author)
     else:
         if args.prior_report:
             raise ValueError("--prior-report requires --auto-layout or a storyline with a declared pair")
-        author, report = compile_storyline_to_author(request, theme_pack=args.theme_pack)
+        author, report = compile_storyline_to_author(request, theme_pack=args.theme_pack, template_root=args.template)
         path = write_new_json(output, author)
         if report_path:
             report_path = write_new_json(report_path, report)
     if report_path:
         extra["report_output"] = str(report_path)
     return {"mode": "storyline_compiled_author", "valid": True, "output": str(path),
+            "supplied_pages": report["supplied_pages"], "example_pages": report["example_pages"],
             "page_count": len(author["pages"]), "storyline_audit": report["storyline_audit"],
             "deck_visual_summary": report["deck_visual_summary"], "pages": report["pages"],
             "next_steps": report["next_steps"], **extra}
 
 
+def _legacy_target(path):
+    target = external_target(path)
+    if is_managed_target(target):
+        raise ValueError("managed native projects and their SQLite sidecars require ops")
+    return target
+
+
+def _write_gate_signals(path, signals):
+    # Routing may have taken time since the CLI preflight. Preserve the legacy
+    # overwrite behavior for ordinary reports without truncating before checking.
+    target = _legacy_target(path)
+    if not target.exists():
+        return write_new_json(target, signals)
+    with target.open("r+b") as stream:
+        if is_managed_header(stream.read(72)):
+            raise ValueError("managed native projects require ops")
+        stream.seek(0)
+        stream.write(encoded(signals))
+        stream.truncate()
+    return target
+
+
+def _guard_legacy_outputs(args):
+    """Old commands have no authority to replace a managed DB or its journal."""
+    fields = ["output", "report", "output_template", "trace_out", "write_checklist", "emit_gate_signals"]
+    if args.command in {"native-build", "build", "catalog-build", "chart-build"}:
+        fields.append("pptx")
+    if args.command == "control":
+        fields.append("state")
+    for field in fields:
+        path = getattr(args, field, None)
+        if path is not None:
+            _legacy_target(path)
+
+
 def execute(args):
+    if args.command == "ops":
+        if len(args.request) != 1 or args.trace_out is not None or args.template != DEFAULT_TEMPLATE:
+            return presentation_ops.failure(OpsError(
+                "INVALID_INPUT", "invalid_arguments", stage="request",
+                expected="ops --request REQUEST.json"))
+        return presentation_ops.execute_file(args.request[0])
+    _guard_legacy_outputs(args)
     if args.command == "report-author":
         from presentation_logic_author import compose_report_author
         assets = (args.assets or args.input.parent).resolve()
@@ -1022,16 +1153,27 @@ def execute(args):
                 "recipe_usage": author["brief"]["recipe_usage"], "validation": "normal compiler measured all lowered scenes"}
     if args.command == "capabilities":
         from presentation_composition import COMPONENTS
+        from presentation_multi_visual import RELATIONS
+        counts = presentation_ops.asset_counts(args.template)
+        summary = (f"{counts['ui_blocks_count']} ui.* blocks, "
+                   f"{counts['diagram_blocks_count']} diagram blocks within that set, "
+                   f"{counts['ft_charts_count']} FT charts via ui.ft_chart, "
+                   f"{counts['semantic_icons_count']} semantic icons")
         return {"schema_version": "0.1", "author_document": "0.1",
+                "operations": {"schema": OPS_SCHEMA, "cli": "ops --request REQUEST.json",
+                               "python": "report_engine.execute_operation(request)",
+                               "discover": {"schema": OPS_SCHEMA, "action": "capabilities"}},
                 "page_kinds": ["scene", "template", "layout"],
                 "logic_author": "logic-author --run DIR --model SELECTOR [--model SELECTOR ...] --edition EDITION --output NEW_AUTHOR",
                 "report_author": "report-author --run DIR --model SELECTOR [--model SELECTOR ...] --input AUDIENCE_DRAFT --output NEW_AUTHOR",
                 "checkpoint": "checkpoint --pptx FILE [--build-dir DIR] [--author FILE] [--run DIR] [--controller FILE] [--audit-return FILE] [--page ID] [--node ID] [--review pagination|content]",
                 "new_author": {"primary_front_door": ["route", "discover", "draft --storyline", "draft --init", "measure", "build --for-audience --render-pngs", "audit"],
-                               "preferred_page_format": "page.blocks (45 ui.* blocks, 29 elastic topologies, 68 FT charts via ui.ft_chart, 74 semantic icons, ui.custom_svg, split+stack, automatic bottom-pinned source_footer)",
+                               "assets": counts,
+                               "preferred_page_format": f"page.blocks ({summary}, ui.custom_svg, split+stack, automatic bottom-pinned source_footer)",
                                "start": "draft --init --output author.json",
                                "storyline_bridge": "Put each supplied auto_layout focal/context pair in pages[i].blocks. route --storyline storyline.json plans only. draft --storyline storyline.json --output author.json measures pairs and identifies remaining examples.",
-                               "auto_layout": "draft --auto-layout intent.json --output author.json --report layout.json (one focal and one context block with real data, no dimensions)",
+                               "auto_layout": "draft --auto-layout intent.json --output author.json --report layout.json (one focal and one context block or 2-3 items with a declared relation, no dimensions)",
+                               "auto_layout_relations": sorted(RELATIONS),
                                "route_visuals": "route --intent '<slide argument>' --used '<earlier blocks>' (or route --storyline storyline.json for whole-deck planning)",
                                "legacy_low_level": "atoms (only for custom engine extensions or legacy compatibility; do NOT hand-author raw text-only layout grids for audience decks)",
                                "layout_contract": "layouts [name]",
@@ -1044,7 +1186,7 @@ def execute(args):
                     "chart_discovery": "chart-assets [ID] [--category TYPE] [--executable true]",
                     "palette_discovery": "palettes [ID]; author brief.palette_id or chart request palette_id",
                     "chart_build": "chart-build --request REQUEST_JSON --output NEW_PROJECT [--pptx NEW_PPTX]",
-                    "new_author_rule": "For new audience decks, author via `route` + `draft --init` + `page.blocks` (45 ui.* blocks / 29 elastic topologies / 68 FT charts / ui.custom_svg). Low-level `atoms` and raw `layout` trees are retained only for custom layout extensions.",
+                    "new_author_rule": f"For new audience decks, author via `route` + `draft --init` + `page.blocks` ({summary}, ui.custom_svg). Low-level `atoms` and raw `layout` trees are retained only for custom layout extensions.",
                     "offline_browser": "search, source-region/engine previews, parameter requests; generation via normal CLI"},
                 "native_roundtrip": {
                     "import": "native-import --input SOURCE_PPTX --output NEW_PROJECT [--slides 4]",
@@ -1196,9 +1338,22 @@ def execute(args):
             from presentation_theme_pack import load_theme_pack
             pack, pack_dir = load_theme_pack(str(args.theme_pack))
             return {"theme_pack": pack, "pack_dir": str(pack_dir) if pack_dir else None}
+        if getattr(args, "rationale", False):
+            from presentation_experience import search_asset_rationales
+            return search_asset_rationales(
+                query=args.query or getattr(args, "logic", "") or (args.identifier or ""),
+                limit=5,
+            )
+        if getattr(args, "cases", False):
+            from presentation_experience import search_experience_cases
+            return search_experience_cases(
+                query=args.query or getattr(args, "logic", "") or (args.identifier or ""),
+                limit=3,
+            )
         if args.identifier:
+            from presentation_experience import get_asset_rationale
             if args.identifier.startswith("ui.") or args.identifier in {b["block_id"] for b in ui_block_catalog()}:
-                record = ui_block_catalog(args.identifier)
+                record = dict(ui_block_catalog(args.identifier))
                 if getattr(args, "slot_width", None) is not None or getattr(args, "slot_height", None) is not None or getattr(args, "split", ""):
                     from presentation_capacity import block_capacity, parse_split_ratios, slot_geometry
                     ratios = parse_split_ratios(args.split) if args.split else None
@@ -1207,11 +1362,19 @@ def execute(args):
                         sw = float(args.slot_width)
                     if args.slot_height is not None:
                         sh = float(args.slot_height)
-                    record = dict(record)
                     record["capacity_at_slot"] = block_capacity(record["block_id"], slot_width=sw, slot_height=sh)
+                rat = get_asset_rationale(record.get("id") or args.identifier)
+                if rat:
+                    record["rationale"] = rat
                 return record
             from presentation_library import library
-            return library(args.identifier, template_root=args.template)
+            res = library(args.template, identifier=args.identifier)
+            if isinstance(res, dict):
+                rat = get_asset_rationale(args.identifier)
+                if rat:
+                    res = dict(res)
+                    res["rationale"] = rat
+            return res
         if args.sheets:
             return {"version": UI_VERSION, "contact_sheets": CONTACT_SHEETS, "ft_chart_sheets": FT_CHART_SHEETS,
                     "icon_contact_sheet": ICON_CONTACT_SHEET}
@@ -1284,39 +1447,25 @@ def execute(args):
             q = args.query.lower()
             blocks = [b for b in blocks if q in json.dumps(b, ensure_ascii=False).lower()]
             from presentation_library import library
-            lib_hits = library(query=args.query, template_root=args.template, limit=10)
+            lib_hits = library(args.template, query=args.query, limit=10)
         else:
             lib_hits = None
-        from presentation_chart_assets import chart_assets as _chart_assets_fn
-        from presentation_executive_templates import EXECUTIVE_PAGE_TEMPLATES as _EXEC_TPLS
-        from presentation_icons import SEMANTIC_ICONS as _SEM_ICONS
-        from presentation_template_designs import template_design_catalog as _proto_tpl_fn
-        from presentation_ui_styles import style_variants_catalog as _styles_fn
-        _proto_cnt = len(_proto_tpl_fn(template_root=args.template))
-        _exec_cnt = len(_EXEC_TPLS)
-        _chart_cnt = len(_chart_assets_fn())
-        _style_cat = _styles_fn()
-        _skins_total = (
-            _style_cat["table_styles_count"] + _style_cat["card_styles_count"]
-            + _style_cat["flow_styles_count"] + _style_cat["chart_styles_count"]
-        )
         out = {
             "version": UI_VERSION,
+            **presentation_ops.asset_counts(args.template),
             "ui_blocks_count": len(blocks),
-            "ft_charts_count": _chart_cnt,
-            "semantic_icons_count": len(_SEM_ICONS),
-            "active_templates_count": _proto_cnt + _exec_cnt,
-            "prototype_templates_count": _proto_cnt,
-            "executive_templates_count": _exec_cnt,
-            "style_skins_count": _skins_total,
-            "total_registered_assets": len(ui_block_catalog()) + _proto_cnt + _exec_cnt + _chart_cnt,
             "composites": ["split (2..4 horizontal columns with ratios)", "stack (2..4 vertical stacked blocks inside a split column)"],
             "contact_sheets": CONTACT_SHEETS,
             "ft_chart_sheets": FT_CHART_SHEETS,
             "icon_contact_sheet": ICON_CONTACT_SHEET,
-            "ui_blocks": [{"id": b["id"], "group": b["group"], "label": b["label"],
-                           "logic_relation": b["logic_relation"], "elastic_variants": b.get("elastic_variants"),
-                           "required": b["required_fields"]} for b in blocks],
+            "ui_blocks": [{
+                "id": b["id"], "group": b["group"], "tier": b.get("tier", 2), "label": b["label"],
+                "logic_relation": b["logic_relation"], "elastic_variants": b.get("elastic_variants"),
+                "when_to_use": b.get("when_to_use", []), "when_not_to_use": b.get("when_not_to_use", []),
+                "focus_cue": b.get("focus_cue"), "highlight_key": b.get("highlight_key"),
+                "hardcoded_copy": b.get("hardcoded_copy"), "max_items": b.get("max_items"),
+                "required": b["required_fields"], "optional": b.get("optional_fields", []),
+            } for b in blocks],
         }
         if lib_hits is not None:
             out["library_matches"] = lib_hits.get("items", [])
@@ -1324,7 +1473,7 @@ def execute(args):
     if args.command == "route":
         if getattr(args, "storyline", None):
             from presentation_storyline_bridge import plan_storyline
-            result = plan_storyline(read_json(args.storyline))
+            result = plan_storyline(read_json(args.storyline), template_root=args.template)
             result.pop("_compiled_plans", None)
             return result
         if not str(args.intent or "").strip():
@@ -1373,16 +1522,12 @@ def execute(args):
         )
         emit_signals_path = getattr(args, "emit_gate_signals", None)
         if emit_signals_path is not None:
-            shared_scripts = Path(__file__).resolve().parents[2] / "shared" / "scripts"
-            if shared_scripts.is_dir() and str(shared_scripts) not in sys.path:
-                sys.path.insert(0, str(shared_scripts))
+            use_shared_scripts()
             import bd_htr_handoff
             norm_aud = (routed.get("semantic_compiler") or {}).get("audience_context")
             eff_aud = norm_aud if (isinstance(norm_aud, dict) and norm_aud.get("active")) else aud_ctx_parsed
             signals = bd_htr_handoff.build_htr_signal_packet(routed, audience_context=eff_aud)
-            sig_dest = external_target(emit_signals_path)
-            sig_dest.parent.mkdir(parents=True, exist_ok=True)
-            sig_dest.write_text(json.dumps(signals, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            sig_dest = _write_gate_signals(emit_signals_path, signals)
             routed["gate_signals_output"] = str(sig_dest)
         return routed
     if args.command == "draft":
@@ -1425,27 +1570,30 @@ def execute(args):
                 brief["theme_pack"] = args.theme_pack
             else:
                 brief["palette_id"] = "classic"
+            starter_page = {
+                "id": "p1-overview", "kind": "layout", "intent": "summary",
+                "gap": 12,
+                "job": "交代本场核心结论、关键指标快照与状态卡点",
+                "notes": "请用书面口播交代核心结论、关键依据、卡点影响与本场需定事项。",
+                "blocks": [
+                    {"id": "hdr", "block": "slide_header", "kicker": "汇报主题", "title": "当前盘面与判断",
+                     "takeaway": "先写核心判断", "takeaway_highlight": "核心判断"},
+                    {"id": "kpi", "block": "kpi_strip", "items": [
+                        {"label": "核心指标", "value": "85%", "unit": "达成", "highlight": True},
+                        {"label": "剩余窗口", "value": "2", "unit": "工作日"},
+                        {"label": "唯一卡点", "value": "1", "unit": "项滞后"},
+                    ]},
+                    {"id": "ban", "block": "callout_banner", "label": "核心依据",
+                     "text": "请换为真实事实与主图示（多页用 draft --storyline）。"},
+                    {"id": "ft", "block": "source_footer", "text": "来源：真实出处。"},
+                ],
+            }
+            if not args.theme_pack:
+                starter_page["padding"] = [50, 26, 50, 22]
             starter = {
                 "schema_version": "0.1", "project_id": args.project_id, "revision": 1,
                 "brief": brief, "sources": [], "facts": {},
-                "pages": [{
-                    "id": "p1-overview", "kind": "layout", "intent": "summary",
-                    "padding": [50, 26, 50, 22], "gap": 12,
-                    "job": "交代本场核心结论、关键指标快照与状态卡点",
-                    "notes": "请用书面口播交代核心结论、关键依据、卡点影响与本场需定事项。",
-                    "blocks": [
-                        {"id": "hdr", "block": "slide_header", "kicker": "汇报主题", "title": "当前盘面与判断",
-                         "takeaway": "先写核心判断", "takeaway_highlight": "核心判断"},
-                        {"id": "kpi", "block": "kpi_strip", "items": [
-                            {"label": "核心指标", "value": "85%", "unit": "达成", "highlight": True},
-                            {"label": "剩余窗口", "value": "2", "unit": "工作日"},
-                            {"label": "唯一卡点", "value": "1", "unit": "项滞后"},
-                        ]},
-                        {"id": "ban", "block": "callout_banner", "label": "核心依据",
-                         "text": "请换为真实事实与主图示（多页用 draft --storyline）。"},
-                        {"id": "ft", "block": "source_footer", "text": "来源：真实出处。"},
-                    ],
-                }],
+                "pages": [starter_page],
             }
             path = write_new_json(args.output, starter)
             return {"mode": "scaffold", "valid": True, "output": str(path), "page_count": 1}
@@ -1577,6 +1725,57 @@ def execute(args):
             path = write_new_json(args.output, dumped)
             return {"valid": True, "output": str(path), "page_count": dumped["page_count"]}
         return dumped
+    if args.command == "doctor":
+        from presentation_doctor import run_doctor
+        report = run_doctor(
+            work_dir=args.work_dir,
+            author_path=args.author,
+            pptx_path=args.pptx,
+            build_dir=args.build_dir,
+            source_paths=args.sources or None,
+            for_audience=True,
+            run_preflight=not bool(args.no_preflight),
+            include_profile=bool(args.profile),
+            route_min_radius=args.route_min_radius,
+            route_text_clearance=args.route_text_clearance,
+        )
+        if args.output:
+            path = write_new_json(args.output, report)
+            report = dict(report, report_path=str(path))
+        return report
+    if args.command == "check-prose":
+        use_shared_scripts()
+        import prose_lint
+        if not args.input.is_file():
+            raise ValueError(f"prose input file not found: {args.input}")
+        exclusions = list(args.exclude or [])
+        preserved = list(args.preserve_term or [])
+        lang = args.lang
+        if args.brief and args.brief.is_file():
+            bdoc = read_json(args.brief)
+            brief_obj = bdoc.get("brief") if isinstance(bdoc.get("brief"), dict) else bdoc
+            if isinstance(brief_obj, dict):
+                for item in brief_obj.get("exclusions") or []:
+                    if isinstance(item, str) and item.strip():
+                        exclusions.append(item.strip())
+                for item in brief_obj.get("preserved_terms") or []:
+                    if isinstance(item, str) and item.strip():
+                        preserved.append(item.strip())
+                if lang == "auto" and isinstance(brief_obj.get("language"), str) and brief_obj["language"].strip():
+                    lang = brief_obj["language"].strip().lower()[:2]
+        src_texts = prose_lint._load_source_texts(args.sources) if args.sources else None
+        report = prose_lint.lint_prose(
+            args.input.read_text(encoding="utf-8-sig"),
+            target_lang=lang,
+            exclusions=exclusions,
+            preserved_terms=preserved,
+            source_texts=src_texts,
+            personal_review=bool(args.personal_review),
+        )
+        if args.output:
+            path = write_new_json(args.output, report)
+            report = dict(report, report_path=str(path))
+        return report
 
     import presentation_document as document
     if args.command == "build":
@@ -1589,8 +1788,11 @@ def execute(args):
     if args.command == "facts":
         return {"facts": document.evaluate_facts(source)}
     if args.command == "patch":
-        updated = document.apply_patch_to_document(source, read_json(args.patch),
-                                                   args.expected_revision, args.operation_id)
+        updated = document.apply_patch_to_document(
+            source, read_json(args.patch),
+            args.expected_revision, args.operation_id,
+            unlock_paths=tuple(getattr(args, "unlock_path", ()) or ()),
+        )
         output = write_new_json(args.output, updated)
         return {"output": str(output), "revision": updated["revision"],
                 "sha256": hashlib.sha256(output.read_bytes()).hexdigest()}
@@ -1615,7 +1817,8 @@ def _collect_trace_versions():
     if policy_path.is_file():
         raw = policy_path.read_bytes()
         try:
-            ver = json.loads(raw.decode("utf-8")).get("policy_version", "unknown")
+            _pdoc = json.loads(raw.decode("utf-8"))
+            ver = _pdoc.get("policy_version") or _pdoc.get("version") or "unknown"
         except (ValueError, KeyError):
             ver = "unknown"
         policy_ver = f"{ver}@{hashlib.sha256(raw).hexdigest()[:12]}"
@@ -1648,7 +1851,7 @@ def _summarize_trace_outcome(command, result):
             summary["vsc_not_assessable_count"] = len(sc.get("not_assessable_summary") or [])
             missing = []
             for item in sc.get("not_assessable_summary") or []:
-                for mf in item.get("missing_fields") or []:
+                for mf in (item.get("missing_evidence_fields") or item.get("missing_fields") or []):
                     if mf not in missing:
                         missing.append(mf)
             summary["vsc_missing_fields"] = missing
@@ -1685,19 +1888,30 @@ def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
-    args = parser().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else list(argv)
+    engine = parser()
+    engine.ops_errors = argv[:1] == ["ops"]
     try:
+        args = engine.parse_args(argv)
         result = execute(args)
+        if args.command == "ops":
+            print(json.dumps(result, ensure_ascii=False, allow_nan=False))
+            return 0 if result["status"] == "OK" else 1
         trace_out = getattr(args, "trace_out", None)
         if trace_out is not None:
             _write_execution_trace(trace_out, args, result)
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
         if isinstance(result, dict):
+            if args.command in {"doctor", "check-prose"} and result.get("status") == "blocked":
+                return 2
             if result.get("valid") is False:
                 return 1
             if args.command == "audit" and result.get("gate_status") == "blocked":
                 return 2
         return 0
+    except OpsError as exc:
+        print(json.dumps(presentation_ops.failure(exc), ensure_ascii=False, allow_nan=False))
+        return 1
     except (ValueError, KeyError, TypeError, OSError) as exc:
         result = {"valid": False, "error": str(exc)}
         if isinstance(getattr(exc, "report", None), dict) and "pagination_request_version" in exc.report:

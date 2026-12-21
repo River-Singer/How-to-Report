@@ -52,17 +52,24 @@ def _verify_run_binding(binding, source, run_path, files):
 
 def _native_wording(raw, final, events, page, message):
     obj = message["object"]
-    matches = [e for e in events if e.get("decision") == "native" and e.get("tag") == "text"
-               and e.get("id") == obj["svg_id"] and e.get("data-pptx-shape-id") == str(obj["source_shape_id"])]
-    if len(matches) != 1:
+    # A semantic shape emits one native event for its SVG group. The child
+    # label keeps its independent source identity in the compiler receipt.
+    embedded = "native_text_owner" in obj
+    target = obj.get("native_text_owner", obj)
+    if embedded and (not isinstance(target, dict) or not isinstance(target.get("svg_id"), str)
+                     or not target["svg_id"] or type(target.get("source_shape_id")) is not int):
+        return {"status": "native_address_unverified"}
+    matches = [e for e in events if e.get("decision") == "native" and e.get("tag") == ("g" if embedded else "text")
+               and e.get("id") == target["svg_id"] and e.get("data-pptx-shape-id") == str(target["source_shape_id"])]
+    if len(matches) != 1 or "shape_id" not in matches[0]:
         return {"status": "native_address_unverified"}
     native_id = str(matches[0]["shape_id"])
     address = final["final_roster"][page["part"]]["objects"].get(native_id)
-    names = {obj["svg_id"]}
+    names = {target["svg_id"]}
     # The exporter preserves a structured text placeholder's slot name and ID
     # on its final carrier. A conversion ID in isolation is pre-postprocessing.
     slot = "slot-" + obj["svg_id"]
-    if any(e.get("id") == slot and str(e.get("shape_id")) == native_id for e in events):
+    if not embedded and any(e.get("id") == slot and str(e.get("shape_id")) == native_id for e in events):
         names.add(slot + " Placeholder Carrier")
     if not address or address.get("name") not in names:
         return {"status": "native_address_unverified"}

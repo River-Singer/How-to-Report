@@ -22,17 +22,17 @@ from __future__ import annotations
 from datetime import date, timedelta
 import math
 from typing import NamedTuple
-from xml.sax.saxutils import escape
 
 from presentation_topology_pava import solve_bounded_weighted_pava
 from presentation_ui_diagrams import (
-    DEFAULT_WIDTH,
-    FONT,
     _Svg,
+    _fit_bands,
+    _frame_pack,
     _ink,
     _items,
     _tint,
     _width,
+    joint_height,
     text_width,
     wrap,
 )
@@ -1036,7 +1036,145 @@ def _plan_gantt_marks(milestones, d0, d1, x_of, plot_x, plot_w, colors, where):
     return [placed[i] for i in range(len(marks))], len(tracks)
 
 
+def _inline_gantt_marks(marks, plot_x, plot_w):
+    """Use one text line per track without moving or reordering any dates.
+
+    Visit right to left. Putting the text to the right leaves the largest
+    possible free prefix for earlier dates. Thus a left placement is only
+    necessary when the right placement would hit a neighbour or the edge.
+    """
+    measure = _shape_measure()
+    edges = {}
+    choices = {}
+    for mark, track in sorted(marks, key=lambda item: item[0].mx, reverse=True):
+        mx = mark.mx
+        width = measure(mark.label, 14, True)
+        limit = edges.get(track, plot_x + plot_w - 2)
+        # Keep 6px between each 8px-radius diamond and its own label.
+        for anchor, lx, left, right in (
+            ("start", mx + 14, mx - 8, mx + 14 + width),
+            ("end", mx - 14, mx - 14 - width, mx + 8),
+        ):
+            if left >= plot_x + 2 and right <= limit:
+                choices[mark.index] = mark._replace(lx=lx, anchor=anchor)
+                edges[track] = left - 4
+                break
+        else:
+            return None
+    return [(choices[m.index], row) for m, row in marks]
+
+
+def _gantt_dependency(fx, fy, tx, ty, pitch, left, right, obstacles, where):
+    """Find a clear vertical channel between rows, including backtracking edges.
+
+    Cross a bar's horizontal span only in the gutter between two rows. The
+    final leg always enters the next task from the left, even for overlapping
+    dates. Label and bar footprints are in the same calendar coordinates.
+    """
+    if fy == ty or fx + 8 > right or tx - 10 < left:
+        raise TemplateInputError(f"{where}: no free exit or entry for this dependency")
+    direction = 1 if fy < ty else -1
+    start, end = fy + direction * pitch / 2, ty - direction * pitch / 2
+    lo, hi = sorted((start, end))
+    blocked = [(x0 - 2, x1 + 2) for x0, x1, y0, y1 in obstacles if y0 - 2 < hi and y1 + 2 > lo]
+    exit_x, entry_x = fx + 8, tx - 10
+    # Start with the two short legs. Besides these, a free interval must
+    # have a boundary at the plot edge or the edge of a blocked interval.
+    candidates = {exit_x, entry_x, left, right, *(x for pair in blocked for x in pair)}
+    for x in sorted(candidates, key=lambda x: (abs(x - exit_x) + abs(x - entry_x), abs(x - exit_x), x)):
+        if not left <= x <= right or any(a < x < b for a, b in blocked):
+            continue
+        path = f"M{fx:.1f} {fy:.1f} H{exit_x:.1f}"
+        if exit_x != x:
+            path += f" V{start:.1f} H{x:.1f}"
+        if x != entry_x:
+            path += f" V{end:.1f} H{entry_x:.1f}"
+        return path + f" V{ty:.1f} H{tx - 6:.1f}"
+    raise TemplateInputError(f"{where}: no vertical channel clear of bars and labels")
+
+
+def _gantt_progress(raw, field):
+    """Keep the reported precision separate from the floating-point bar geometry."""
+    from decimal import Decimal, InvalidOperation
+
+    try:
+        value = Decimal(str(raw))
+    except (InvalidOperation, ValueError) as exc:
+        raise TemplateInputError(f"{field} must be 0..100") from exc
+    if not value.is_finite() or not 0 <= value <= 100:
+        raise TemplateInputError(f"{field} must be 0..100")
+    displayed = str(int(value)) if value == int(value) else str(value)
+    return float(value), displayed + "%"
+
+
+def _gantt_diamond(svg, mx, cy, radius, right, color, tag, field):
+    """Keep the date at the diamond centre even for the very last calendar day."""
+    half = min(radius, right - mx)
+    if half < .1:
+        raise TemplateInputError(f"{field}: milestone is narrower than the calendar resolution")
+    _poly(svg, [(mx, cy - radius), (mx + half, cy), (mx, cy + radius), (mx - half, cy)], color, tag=tag)
+    return half
+
+
+def _gantt_annotations(left, split, right, plot_start, plot_end, incoming, outgoing,
+                       delay, percent, fill, colors, measure, field):
+    """Pack two independent labels without crossing a fill boundary or an arrow.
+
+    The two outer intervals reserve the dependency entry and exit. Inside the
+    bar each interval has one background. On a delayed task the split encodes
+    the calendar baseline, never the percentage. Try at most 4 × 4 assignments.
+    """
+    first_fill = colors["dark"] if delay else fill
+    track_ink = colors["dark"] if _ink(colors["dark"]) == "#FFFFFF" else "#000000"
+    # (left edge, right edge, place from the right, ink for in-bar labels)
+    slots = {
+        "after": (right + (14 if outgoing else 6), plot_end, False, None),
+        "before": (plot_start + 2, left - (16 if incoming else 6), True, None),
+        "first": (left + 6, split - 6, True, _ink(first_fill)),
+        "last": (split + 6, right - 6, not delay, _ink(colors["risk"]) if delay else track_ink),
+    }
+    # Preserve a clear, existing single-label placement. Keep progress away
+    # from the red extension whenever a neutral background is available.
+    delay_order = ("after", "before", "last", "first") if delay else (None,)
+    if not percent:
+        percent_order = (None,)
+    elif delay:
+        percent_order = ("first", "after", "before", "last")
+    elif outgoing:
+        percent_order = ("last", "first", "after", "before")
+    else:
+        percent_order = ("after", "last", "first", "before")
+    delay_w = measure(delay, 14, True) if delay else 0
+    percent_w = measure(percent, 14) if percent else 0
+    for sd in delay_order:
+        for sp in percent_order:
+            placed = []
+            for slot, label, width, tag, ink in ((sd, delay, delay_w, "slipt", colors["risk"]),
+                                                 (sp, percent, percent_w, "ptx", colors["muted"])):
+                if slot is None:
+                    continue
+                lo, hi, from_right, inside = slots[slot]
+                if slot == "after" and tag == "ptx":
+                    hi -= 2
+                # If both labels need the same interval, keep the delay near
+                # its red boundary and separate the two independent values.
+                if placed and sd == sp:
+                    if from_right:
+                        hi -= delay_w + 12
+                    else:
+                        lo += delay_w + 12
+                if hi - lo < width:
+                    break
+                x = hi - width if from_right else lo
+                placed.append((tag, label, x, width, inside or ink, from_right))
+            else:
+                return placed
+    fields = [f"{field}.{key}" for key, value in (("baseline_end", delay), ("progress", percent)) if value]
+    raise TemplateInputError(f"{' and '.join(fields)}: no room for complete labels clear of bars and dependencies")
+
+
 def gantt_roadmap_svg(spec, colors, where="gantt_roadmap"):
+    target = joint_height(spec, where)
     d0 = _parse_iso(spec.get("start"), f"{where}.start")
     d1 = _parse_iso(spec.get("end"), f"{where}.end")
     if d0 >= d1:
@@ -1059,8 +1197,49 @@ def gantt_roadmap_svg(spec, colors, where="gantt_roadmap"):
     has_status = bool(spec.get("status_date"))
     top_pad = 30.0 if has_status else 0.0
     top_h, sub_h = 28.0, 26.0
+    dependencies = spec.get("dependencies") or []
+    if not isinstance(dependencies, list) or any(not isinstance(d, dict) for d in dependencies):
+        raise TemplateInputError(f"{where}.dependencies: expected a list of task links")
+    dep_sources = {str(d.get("from", "")) for d in dependencies}
+    dep_targets = {str(d.get("to", "")) for d in dependencies}
+    measure = _shape_measure()
+
+    # Count every divider and every independently packed milestone track
+    # before sizing the header. Date columns and label fonts stay fixed.
+    rows = []
+    cur_group = None
+    for idx, t in enumerate(tasks):
+        grp = t.get("group")
+        if grp and grp != cur_group:
+            rows.append(("group", grp))
+            cur_group = grp
+        rows.append(("task", idx, t))
+    row_h = 38.0 if len(rows) <= 8 else (32.0 if len(rows) <= 13 else 27.0)
+    grp_h = 28.0
+    marks, track_count = _plan_gantt_marks(spec.get("milestones"), d0, d1, x_of, plot_x, plot_w, colors, where)
+    track_h = 46.0
+    inline = False
+    if target:
+        line_h = math.ceil(1.4 * 14)
+        # Room for header rules, the task text and its dependency gutter,
+        # and a diamond (16px) plus its own label on each milestone track.
+        bands = [(1, top_h, line_h + 3), (1, sub_h, line_h + 2),
+                 (len(rows) - len(tasks), grp_h, line_h + 2),
+                 (len(tasks), row_h, line_h + 5), (track_count, track_h, 16 + line_h + 8)]
+        room = target - top_pad - 8
+        if marks and sum(n * floor for n, _, floor in bands) > room:
+            compact = _inline_gantt_marks(marks, plot_x, plot_w)
+            if compact:
+                marks = compact
+                inline = True
+                bands[-1] = (track_count, line_h + 12, line_h + 6)
+        top_h, sub_h, grp_h, row_h, track_h = _fit_bands(bands, room, where)
+    wrap(spec.get("task_header", "任务 / 阶段"), 15, name_w - 22, 1, f"{where}.task_header", bold=True)
+    if has_owner:
+        wrap(spec.get("owner_header", "责任方"), 15, owner_w - 14, 1, f"{where}.owner_header", bold=True)
+    if marks:
+        wrap(spec.get("milestone_header", "关键里程碑"), 14, name_w - 22, 1, f"{where}.milestone_header", bold=True)
     hdr_h = top_pad + top_h + sub_h
-    dep_sources = {d.get("from") for d in (spec.get("dependencies") or [])}
 
     # Header bands
     svg.rect(0, top_pad, name_w, top_h + sub_h, colors["dark"], rx=0, tag="hname")
@@ -1081,27 +1260,14 @@ def gantt_roadmap_svg(spec, colors, where="gantt_roadmap"):
         if xb - xa >= text_width(lbl, 14) + 4:
             svg.text((xa + xb) / 2, top_pad + top_h + sub_h / 2, lbl, 14, colors["dark"], anchor="middle", tag="sbt")
 
-    # Build row sequence with optional group dividers
-    rows = []
-    cur_group = None
-    for idx, t in enumerate(tasks):
-        grp = t.get("group")
-        if grp and grp != cur_group:
-            rows.append(("group", grp))
-            cur_group = grp
-        rows.append(("task", idx, t))
-
-    row_h = 38.0 if len(rows) <= 8 else (32.0 if len(rows) <= 13 else 27.0)
-    grp_h = 28.0
     y = hdr_h
     body_top = y
 
     # Compute total body height first to draw vertical gridlines behind bars
     body_h = sum(grp_h if r[0] == "group" else row_h for r in rows)
-    marks, track_count = _plan_gantt_marks(spec.get("milestones"), d0, d1, x_of, plot_x, plot_w, colors, where)
-    track_h = 46.0
     ms_h = track_h * track_count
     status_obstacles = []
+    bar_obstacles = []
 
     for a, b, _ in sub_ticks:
         xa = x_of(a, False)
@@ -1110,12 +1276,15 @@ def gantt_roadmap_svg(spec, colors, where="gantt_roadmap"):
     task_bars = {}
     for row in rows:
         if row[0] == "group":
+            wrap(row[1], 14, name_w - 22, 1, f"{where}.tasks.group", bold=True)
             svg.rect(0, y, W, grp_h, "#EAECEF", rx=0, tag="grp")
             svg.text(14, y + grp_h / 2, row[1], 14, colors["ink"], bold=True, tag="grpt")
             y += grp_h
             continue
         _, idx, t = row
-        tid = str(t.get("id") or f"t{idx + 1}")
+        tid = str(t.get("id", f"t{idx + 1}"))
+        if not tid.strip() or tid in task_bars:
+            raise TemplateInputError(f"{where}: tasks[{idx}].id must be unique")
         name = t.get("name") or t.get("label")
         if not name:
             raise TemplateInputError(f"{where}: tasks[{idx}].name is required")
@@ -1129,64 +1298,78 @@ def gantt_roadmap_svg(spec, colors, where="gantt_roadmap"):
 
         cy = y + row_h / 2
         if t.get("milestone"):
+            annotations = [key for key in ("progress", "baseline_end") if t.get(key) is not None]
+            if annotations:
+                raise TemplateInputError(f"{where}: tasks[{idx}].{', '.join(annotations)} require a task interval; "
+                                         "a milestone displays a date and optional note")
             md = _parse_iso(t.get("date") or t.get("start"), f"{where}.tasks[{idx}].date")
             if not (d0 <= md <= d1):
                 raise TemplateInputError(f"{where}: tasks[{idx}] milestone date outside [{d0}, {d1}]")
             mx = x_of(md, False) + (x_of(md, True) - x_of(md, False)) / 2
             mcol = colors["risk"] if t.get("tone") == "risk" else colors["accent"]
             r = 8.5
-            _poly(svg, [(mx, cy - r), (mx + r, cy), (mx, cy + r), (mx - r, cy)], mcol, tag="ms")
-            mlbl = f"{md.month}/{md.day}" + (f" {t['note']}" if t.get("note") else "")
-            if mx + 12 + text_width(mlbl, 14) <= plot_x + plot_w - 4:
-                svg.text(mx + 13, cy, mlbl, 14, mcol, bold=True, tag="msl")
-                ml = mx + 13
+            half = _gantt_diamond(svg, mx, cy, r, plot_x + plot_w, mcol, "ms", f"{where}.tasks[{idx}]")
+            note = str(t["note"]).strip() if t.get("note") is not None else ""
+            mlbl = f"{md.month}/{md.day}" + (f" {note}" if note else "")
+            width = measure(mlbl, 14, True)
+            mx_label = mx + (23 if tid in dep_sources else 13)
+            if "\n" in mlbl or "\r" in mlbl:
+                raise TemplateInputError(f"{where}: tasks[{idx}].note requires a single line")
+            if mx_label + width <= plot_x + plot_w - 2:
+                svg.text(mx_label, cy, mlbl, 14, mcol, bold=True, tag="msl")
+                ml = mx_label
             else:
-                svg.text(mx - 13, cy, mlbl, 14, mcol, bold=True, anchor="end", tag="msl")
-                ml = mx - 13 - text_width(mlbl, 14, True)
-            status_obstacles.extend([(mx - r, mx + r, cy - r, cy + r),
-                                     (ml, ml + text_width(mlbl, 14, True), cy - 7, cy + 7)])
-            task_bars[tid] = (mx - r, cy, mx + r, cy)
+                mx_label = mx - (23 if tid in dep_targets else 13)
+                ml = mx_label - width
+                if ml < plot_x + 2:
+                    raise TemplateInputError(f"{where}: tasks[{idx}].note cannot fit on either side of its milestone")
+                svg.text(mx_label, cy, mlbl, 14, mcol, bold=True, anchor="end", tag="msl")
+            status_obstacles.extend([(mx - half, mx + half, cy - r, cy + r),
+                                     (ml, ml + width, cy - 9.8, cy + 9.8)])
+            task_bars[tid] = (mx - half, cy, mx + half, cy)
         else:
             ts = _parse_iso(t.get("start"), f"{where}.tasks[{idx}].start")
             te = _parse_iso(t.get("end"), f"{where}.tasks[{idx}].end")
             if not (d0 <= ts <= te <= d1):
                 raise TemplateInputError(f"{where}: tasks[{idx}] dates [{ts}..{te}] must lie inside [{d0}..{d1}]")
             bx0, bx1 = x_of(ts, False), x_of(te, True)
-            bw = max(6.0, bx1 - bx0)
+            bw = bx1 - bx0
+            if bw < .1:
+                raise TemplateInputError(f"{where}: tasks[{idx}] is narrower than the calendar resolution")
             bh = row_h * 0.56
+            if target or t.get("progress") is not None:
+                bh = max(18.0, bh)
             by = cy - bh / 2
             tone = t.get("tone", "neutral")
             base_fill = colors["accent"] if tone == "focus" else (colors["risk"] if tone == "risk" else colors["dark"])
 
-            if t.get("baseline_end"):
-                bd = _parse_iso(t["baseline_end"], f"{where}.tasks[{idx}].baseline_end")
-                if bd < te:
-                    b_split = max(bx0 + 4, x_of(bd, True))
-                    svg.rect(bx0, by, b_split - bx0, bh, colors["dark"], rx=3, tag="bar")
-                    svg.rect(b_split, by, max(4.0, bx1 - b_split), bh, colors["risk"], rx=3, tag="slip")
-                    slip_days = (te - bd).days
-                    tag_txt = f"+{slip_days}天"
-                    pad_x = 14 if tid in dep_sources else 6
-                    if bx1 + pad_x + text_width(tag_txt, 14, True) <= plot_x + plot_w:
-                        svg.text(bx1 + pad_x, cy, tag_txt, 14, colors["risk"], bold=True, tag="slipt")
-                else:
-                    svg.rect(bx0, by, bw, bh, base_fill, rx=3, tag="bar")
-            elif t.get("progress") is not None:
-                prog = float(t["progress"])
-                if not 0 <= prog <= 100:
-                    raise TemplateInputError(f"{where}: tasks[{idx}].progress must be 0..100")
+            field = f"{where}: tasks[{idx}]"
+            bd = _parse_iso(t["baseline_end"], field + ".baseline_end") if t.get("baseline_end") is not None else te
+            delay = f"+{(te - bd).days}天" if bd < te else None
+            progress, percent = _gantt_progress(t["progress"], field + ".progress") if t.get("progress") is not None else (0, None)
+            if delay:
+                split = max(bx0, x_of(bd, True))
+                if split > bx0:
+                    svg.rect(bx0, by, split - bx0, bh, colors["dark"], rx=3, tag="bar")
+                svg.rect(split, by, bx1 - split, bh, colors["risk"], rx=3, tag="slip")
+            elif percent:
+                filled = bw * progress / 100
+                split = bx0 + filled
                 svg.rect(bx0, by, bw, bh, "#D9DDE0", rx=3, tag="btrk")
-                if prog > 0:
-                    svg.rect(bx0, by, max(3.0, bw * prog / 100.0), bh, base_fill, rx=3, tag="bprg")
-                ptxt = f"{prog:g}%"
-                pw_txt = text_width(ptxt, 14)
-                if tid in dep_sources and bw >= pw_txt + 14:
-                    # Place percentage cleanly inside bar right edge so outgoing dependency arrow never overlaps text
-                    svg.text(bx1 - 6, cy, ptxt, 14, colors["dark"] if prog < 80 else colors["white"], anchor="end", tag="ptx")
-                elif bx1 + 6 + pw_txt <= plot_x + plot_w:
-                    svg.text(bx1 + 6, cy, ptxt, 14, colors["muted"], tag="ptx")
+                if round(filled, 1) > 0:
+                    svg.rect(bx0, by, filled, bh, base_fill, rx=3, tag="bprg")
             else:
+                split = bx1
                 svg.rect(bx0, by, bw, bh, base_fill, rx=3, tag="bar")
+            if delay or percent:
+                placements = _gantt_annotations(
+                    bx0, split, bx1, plot_x, plot_x + plot_w, tid in dep_targets, tid in dep_sources,
+                    delay, percent, base_fill, colors, measure, field)
+                for tag, label, x, width, ink, from_right in placements:
+                    svg.text(x + width if from_right else x, cy, label, 14, ink, bold=tag == "slipt",
+                             anchor="end" if from_right else "start", tag=tag)
+                    status_obstacles.append((x, x + width, cy - 9.8, cy + 9.8))
+            bar_obstacles.append((bx0, bx1, by, by + bh))
             task_bars[tid] = (bx0, cy, bx1, cy)
 
         svg.line(0, y + row_h, W, y + row_h, "#ECEEEF", sw=1, tag="hd")
@@ -1200,22 +1383,31 @@ def gantt_roadmap_svg(spec, colors, where="gantt_roadmap"):
             mx = mark.mx
             mcy = y + track * track_h + track_h * 0.42
             ty = y + track * track_h + track_h * 0.80
-            _poly(svg, [(mx, mcy - 8), (mx + 8, mcy), (mx, mcy + 8), (mx - 8, mcy)], mark.color, tag="msd")
+            if inline:
+                mcy = ty = y + (track + .5) * track_h
+            elif target:
+                # Center a diamond, a 3px gap and one 14px label on each track.
+                mcy = y + track * track_h + (track_h - 16 - 3 - 1.4 * 14) / 2 + 8
+                ty = mcy + 8 + 3 + 0.7 * 14
+            half = _gantt_diamond(svg, mx, mcy, 8, plot_x + plot_w, mark.color, "msd",
+                                  f"{where}.milestones[{mark.index}]")
             svg.text(mark.lx, ty, mark.label, 14, mark.color, bold=True, anchor=mark.anchor, tag="mst")
-            tw = text_width(mark.label, 14, True)
+            tw = measure(mark.label, 14, True)
             left = mark.lx - {"start": 0, "middle": 0.5, "end": 1}[mark.anchor] * tw
-            status_obstacles.extend([(mx - 8, mx + 8, mcy - 8, mcy + 8), (left, left + tw, ty - 7, ty + 7)])
+            status_obstacles.extend([(mx - half, mx + half, mcy - 8, mcy + 8),
+                                     (left, left + tw, ty - 9.8, ty + 9.8)])
         y += ms_h
 
     # Dependencies (finish-to-start arrows)
-    for d_i, dep in enumerate(spec.get("dependencies") or []):
-        f_id, t_id = dep.get("from"), dep.get("to")
+    for d_i, dep in enumerate(dependencies):
+        f_id, t_id = str(dep.get("from", "")), str(dep.get("to", ""))
         if f_id not in task_bars or t_id not in task_bars:
             raise TemplateInputError(f"{where}: dependencies[{d_i}] references unknown task ID")
         _, fy, fx1, _ = task_bars[f_id]
         tx0, ty, _, _ = task_bars[t_id]
-        mid_x = max(fx1 + 8, min(tx0 - 10, (fx1 + tx0) / 2))
-        svg.path(f"M{fx1:.1f} {fy:.1f} H{mid_x:.1f} V{ty:.1f} H{tx0 - 6:.1f}", colors["soft"], sw=1.5, tag="dep")
+        path = _gantt_dependency(fx1, fy, tx0, ty, row_h, plot_x + 2, plot_x + plot_w - 2,
+                                 bar_obstacles + status_obstacles, f"{where}.dependencies[{d_i}]")
+        svg.path(path, colors["soft"], sw=1.5, tag="dep")
         _arrow_tip(svg, tx0, ty, "right", colors["soft"], size=5.5)
 
     # Status / Today vertical dashed line: pill above header + top tick + body-only dashed line (never slices header text)
@@ -1226,18 +1418,29 @@ def gantt_roadmap_svg(spec, colors, where="gantt_roadmap"):
         sx = x_of(sd, False)
         scol = colors["risk"]
         svg.line(sx, 24.0, sx, top_pad, scol, sw=1.8, tag="today_tick")
-        _poly(svg, [(sx - 4.5, body_top), (sx + 4.5, body_top), (sx, body_top + 6.0)], scol, tag="today_mark")
+        # A short first row can put a label under the triangle, even when
+        # every dashed segment clears it. Use the 6px tick above the calendar
+        # in that case, preserving the date and the same marker size.
+        at_tick = any(left - 6.5 <= sx <= right + 6.5 and top < body_top + 8
+                      for left, right, top, _ in status_obstacles)
+        mark_y = top_pad - 6 if at_tick else body_top
+        mark_half = min(4.5, W - sx)
+        _poly(svg, [(sx - mark_half, mark_y), (sx + mark_half, mark_y), (sx, mark_y + 6.0)], scol, tag="today_mark")
         # Subtract occupied vertical intervals from the true date line. Do not
         # move the date or paint over the line with a background rectangle.
-        cursor = body_top + 5.0
+        cursor = body_top if at_tick else body_top + 5.0
         blocked = sorted((top - 2, bottom + 2) for left, right, top, bottom in status_obstacles
                          if left - 2 <= sx <= right + 2)
         for start, end in blocked + [(y, y)]:
             if start - cursor >= 2:
                 svg.line(sx, cursor, sx, start, scol, sw=1.8, dash="5 4", tag="today")
             cursor = max(cursor, end)
-        _badge_pill(svg, min(max(sx, plot_x + 48), plot_x + plot_w - 48), 13.0,
-                    spec.get("status_label", f"基准日 {sd.month}/{sd.day}"), scol, colors["white"], size=14)
+        label = spec.get("status_label", f"基准日 {sd.month}/{sd.day}")
+        inset = max(48.0, _badge_width(label, 14) / 2)
+        if 2 * inset > plot_w:
+            raise TemplateInputError(f"{where}: status_label is wider than the calendar")
+        _badge_pill(svg, min(max(sx, plot_x + inset), plot_x + plot_w - inset), 13.0,
+                    label, scol, colors["white"], size=14)
 
     svg.rect(0, top_pad, W, y - top_pad, "none", stroke=colors["rule"], sw=1, rx=0, tag="frame")
     return svg.markup(bottom_pad=8)
@@ -1247,7 +1450,36 @@ def gantt_roadmap_svg(spec, colors, where="gantt_roadmap"):
 # 4. house_pillars (房型图 / 战略屋: 尖屋顶 + 可选横梁 + 2-4 支柱 + 底座 + 可选右竖栏)
 # ============================================================================
 
+def _house_roof(width, height, title_width, subtitle_width):
+    """Fit the upper two corners of each native text box under both slopes.
+
+    At the top of a centered label of width B, the roof's full width W and
+    pitch height P require y >= P * B/W. First move the stack down while
+    preserving baseline separation. Shorten the slope and add vertical eaves
+    only when a triangle cannot contain the stack at the given total height.
+    """
+    has_sub = bool(subtitle_width)
+    half, sub_half = .7 * 20, .7 * 14
+    edge, spacing = 4.0, half + sub_half + 2.0
+    title_y = height * (.55 if has_sub else .65)
+    sub_y = height * .82
+    last_sub = height - sub_half - edge
+    last_title = last_sub - spacing if has_sub else height - half - edge
+    pitch = min(height, (last_title - half - edge) * width / (title_width + 12))
+    if has_sub:
+        pitch = min(pitch, (last_sub - sub_half - edge) * width / (subtitle_width + 12))
+    title_y = max(min(title_y, last_title), pitch * (title_width + 12) / width + half + edge)
+    if has_sub:
+        sub_y = max(min(sub_y, last_sub), title_y + spacing, pitch * (subtitle_width + 12) / width + sub_half + edge)
+    points = [(width / 2, 0), (width, pitch)]
+    if pitch < height - .1:
+        points.extend([(width, height), (0, height)])
+    points.append((0, pitch))
+    return points, title_y, sub_y
+
+
 def house_pillars_svg(spec, colors, where="house_pillars"):
+    target = joint_height(spec, where)
     roof = spec.get("roof")
     if not isinstance(roof, dict) or not roof.get("title"):
         raise TemplateInputError(f"{where}: roof requires title")
@@ -1263,46 +1495,107 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
     gap_r = (18.0 if W >= 960 else 12.0) if rail else 0.0
     main_w = W - rail_w - gap_r
 
-    # Pitched architectural roof polygon
-    roof_h = 96.0
-    _poly(svg, [(main_w / 2, 0), (main_w, roof_h), (0, roof_h)], colors["dark"], tag="roof")
+    measure = _shape_measure()
     wrap(roof["title"], 20, main_w * 0.56, 1, f"{where}.roof.title", bold=True)
-    svg.text(main_w / 2, roof_h * (0.55 if roof.get("subtitle") else 0.65), roof["title"], 20, colors["white"], bold=True, anchor="middle", tag="rt")
+    title_w = measure(str(roof["title"]), 20, True)
+    subtitle_w = 0.0
     if roof.get("subtitle"):
         wrap(roof["subtitle"], 14, main_w * 0.72, 1, f"{where}.roof.subtitle")
-        svg.text(main_w / 2, roof_h * 0.82, roof["subtitle"], 14, "#D9E2EC", anchor="middle", tag="rs")
-
-    y = roof_h + 10.0
-    body_top = y
-
-    # Optional cross-beam
+        subtitle_w = measure(str(roof["subtitle"]), 14)
+    if max(title_w, subtitle_w) + 12 > main_w:
+        raise TemplateInputError(f"{where}.roof: insufficient width for title or subtitle")
+    roof_h, roof_gap = 96.0, 10.0
     beam = spec.get("beam")
-    if beam:
-        btxt = beam["title"] if isinstance(beam, dict) else str(beam)
-        bh = 38.0
-        svg.rect(0, y, main_w, bh, colors["accent"], rx=4, tag="beam")
-        wrap(btxt, 16, main_w - 32, 1, f"{where}.beam", bold=True)
-        svg.text(main_w / 2, y + bh / 2, btxt, 16, _ink(colors["accent"]), bold=True, anchor="middle", tag="bt")
-        y += bh + 12.0
+    beam_h, beam_gap, base_gap = 38.0, 12.0, 12.0
+    cstyle = str(spec.get("card_style") or spec.get("style_variant") or "").strip().lower()
 
-    # Parallel pillars
+    # Measure all three stacks before drawing. A pillar with an icon first
+    # uses any free space at the right, then wraps the title if needed.
     p_gap = 18.0
     pw = (main_w - p_gap * (len(pillars) - 1)) / len(pillars)
     p_plans = []
     max_ph = 180.0
+    min_ph = 0.0
     for i, p in enumerate(pillars):
-        if not p.get("title"):
+        if not str(p.get("title") or "").strip():
             raise TemplateInputError(f"{where}: pillars[{i}].title is required")
-        t_lines = wrap(p["title"], 17, pw - 24, 2, f"{where}.pillars[{i}].title", bold=True)
+        icon_x = 22.0
+        title_x = (pw + 18) / 2 if p.get("icon") else pw / 2
+        field = f"{where}.pillars[{i}].title"
+        t_lines = wrap(p["title"], 17, pw - 24, 2, field, bold=True)
+        if p.get("icon"):
+            title_span = max(measure(line, 17, True) for line in t_lines)
+            if title_x - title_span / 2 < icon_x + 13 or title_x + title_span / 2 > pw - 6:
+                icon_x = 18.0
+                room = pw - (icon_x + 13) - 6
+                if title_span > room:
+                    t_lines = wrap(p["title"], 17, room, 2, field, bold=True)
+                if any(measure(line, 17, True) > room for line in t_lines):
+                    raise TemplateInputError(f"{field}: insufficient room beside icon")
+                title_x = icon_x + 13 + room / 2
         item_lines = [wrap(it, 15, pw - 36, 2, f"{where}.pillars[{i}].items[{k}]")
                       for k, it in enumerate(p.get("items") or [])]
         hdr_h = 20 + len(t_lines) * 22
         body_need = sum(len(il) * 22 + 16 for il in item_lines) + 18
-        p_plans.append((p, t_lines, item_lines, hdr_h))
+        min_header = math.ceil(1.4 * 17) + 6 + 22 * (len(t_lines) - 1)
+        if cstyle == "top_accent_white":
+            min_header += 4
+        bands = [(1, hdr_h, min_header), (1, 14, 4), (max(0, len(item_lines) - 1), 8, 4), (1, 8, 4)]
+        bands.extend((1, len(il) * 22 + 10, len(il) * 22 + 2) for il in item_lines)
+        min_ph = max(min_ph, sum(n * low for n, _, low in bands))
+        p_plans.append((p, t_lines, item_lines, bands, icon_x, title_x))
         max_ph = max(max_ph, hdr_h + body_need)
 
-    cstyle = str(spec.get("card_style") or spec.get("style_variant") or "").strip().lower()
-    for i, (p, t_lines, item_lines, hdr_h) in enumerate(p_plans):
+    f_items = foundation.get("items") or []
+    fh = 74.0 if f_items else 52.0
+    wrap(foundation["title"], 17, main_w - 32, 1, f"{where}.foundation.title", bold=True)
+    f_offset = 0.0
+    r_lines = []
+    rail_bands = []
+    if rail:
+        wrap(rail["title"], 16, rail_w - 16, 1, f"{where}.side_rail.title", bold=True)
+        r_lines = [wrap(ri, 14, rail_w - 28, 2, f"{where}.side_rail.items[{k}]")
+                   for k, ri in enumerate(rail.get("items") or [])]
+        rail_bands = [(1, 42, math.ceil(1.4 * 16) + 8), (len(r_lines) + 1, 10, 4)]
+        rail_bands.extend((1, max(36, len(il) * 20 + 14), len(il) * 20 + 6) for il in r_lines)
+    if target:
+        # Inline foundations need a full title plus one distinct cell per
+        # measured item. If this fails retain the two-row arrangement.
+        if f_items:
+            offset = math.ceil(measure(str(foundation["title"]), 17, True) + 32)
+            cell_w = (main_w - offset - 24 - 12 * (len(f_items) - 1)) / len(f_items)
+            if all(measure(str(item), 14) + 12 <= cell_w for item in f_items):
+                f_offset = offset
+        base_min = 26 + 14 if f_offset or not f_items else math.ceil(1.4 * 17) + 26 + 12
+        body_bands = [(int(bool(beam)), beam_h, math.ceil(1.4 * 16) + 6),
+                      (int(bool(beam)), beam_gap, 5), (1, max_ph, min_ph),
+                      (1, base_gap, 5), (1, fh, base_min)]
+        main_min = sum(n * low for n, _, low in body_bands)
+        rail_min = sum(n * low for n, _, low in rail_bands)
+        preferred = sum(n * high for n, high, _ in body_bands)
+        # Leave 0.6em of crest above the padded text stack.
+        roof_min = math.ceil(.6 * 20 + 8 + 1.4 * 20 + (1.4 * 14 + 2 if subtitle_w else 0))
+        roof_h, roof_gap, body_h = _fit_bands([(1, roof_h, roof_min), (1, roof_gap, 5),
+                                              (1, preferred, max(main_min, rail_min))], target - 8, where)
+        beam_h, beam_gap, max_ph, base_gap, fh = _fit_bands(body_bands, body_h, where)
+        max_ph += max(0., body_h - (beam_h + beam_gap if beam else 0) - max_ph - base_gap - fh)
+
+    roof_points, rt, rs = _house_roof(main_w, roof_h, title_w, subtitle_w)
+    _poly(svg, roof_points, colors["dark"], tag="roof")
+    svg.text(main_w / 2, rt, roof["title"], 20, colors["white"], bold=True, anchor="middle", tag="rt")
+    if roof.get("subtitle"):
+        svg.text(main_w / 2, rs, roof["subtitle"], 14, "#D9E2EC", anchor="middle", tag="rs")
+    y = body_top = roof_h + roof_gap
+    if beam:
+        btxt = beam["title"] if isinstance(beam, dict) else str(beam)
+        svg.rect(0, y, main_w, beam_h, colors["accent"], rx=4, tag="beam")
+        wrap(btxt, 16, main_w - 32, 1, f"{where}.beam", bold=True)
+        svg.text(main_w / 2, y + beam_h / 2, btxt, 16, _ink(colors["accent"]), bold=True, anchor="middle", tag="bt")
+        y += beam_h + beam_gap
+
+    for i, (p, t_lines, item_lines, bands, icon_x, title_x) in enumerate(p_plans):
+        heights = _fit_bands(bands, max_ph, where) if target else [b[1] for b in bands]
+        hdr_h, first_gap, item_gap, _, *item_heights = heights
         px = i * (pw + p_gap)
         hi = bool(p.get("highlight"))
         cap_bg = colors["accent"] if hi else colors["dark"]
@@ -1338,37 +1631,37 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
             svg.rect(px, y + hdr_h - 8, pw, 8, cap_fill, rx=0, tag="pcaps")
         p_icon = p.get("icon")
         if p_icon:
-            svg.icon(p_icon, px + 22, y + hdr_h / 2, 18, cap_ink)
+            svg.icon(p_icon, px + icon_x, y + hdr_h / 2, 18, cap_ink)
         ty = y + hdr_h / 2 - (len(t_lines) - 1) * 11
-        tx_p = px + (pw + 18) / 2 if p_icon else (px + pw / 2)
+        tx_p = px + title_x
         for ln in t_lines:
             svg.text(tx_p, ty, ln, 16 if len(pillars) >= 5 else 17, cap_ink, bold=True, anchor="middle", tag="pt")
             ty += 22
-        iy = y + hdr_h + 14
-        for il in item_lines:
-            ih = len(il) * 22 + 10
+        iy = y + hdr_h + first_gap
+        for il, ih in zip(item_lines, item_heights):
             svg.rect(px + 10, iy, pw - 20, ih, colors["white"], stroke=colors["rule"], sw=1, rx=4, tag="pi")
             lty = iy + ih / 2 - (len(il) - 1) * 11
             for ln in il:
                 svg.text(px + pw / 2, lty, ln, 15, colors["dark"], anchor="middle", tag="pit")
                 lty += 22
-            iy += ih + 8
+            iy += ih + item_gap
 
-    y += max_ph + 12.0
+    y += max_ph + base_gap
 
     # Foundation base
-    f_items = foundation.get("items") or []
-    fh = 74.0 if f_items else 52.0
     svg.rect(0, y, main_w, fh, colors["dark"], rx=6, tag="fnd")
-    wrap(foundation["title"], 17, main_w - 32, 1, f"{where}.foundation.title", bold=True)
-    svg.text(main_w / 2, y + (22 if f_items else fh / 2), foundation["title"], 17, colors["white"], bold=True, anchor="middle", tag="ft")
+    stacked = f_items and not f_offset
+    f_title_y = (fh - 30) / 2 if stacked else fh / 2
+    svg.text((f_offset or main_w) / 2, y + f_title_y, foundation["title"], 17,
+             colors["white"], bold=True, anchor="middle", tag="ft")
     if f_items:
-        fw = (main_w - 24 - 12 * (len(f_items) - 1)) / len(f_items)
+        fw = (main_w - f_offset - 24 - 12 * (len(f_items) - 1)) / len(f_items)
+        fy = y + (f_title_y + 16 if stacked else fh / 2 - 13)
         for k, fi in enumerate(f_items):
-            fx = 12 + k * (fw + 12)
+            fx = 12 + f_offset + k * (fw + 12)
             wrap(fi, 14, fw - 12, 1, f"{where}.foundation.items[{k}]")
-            svg.rect(fx, y + 38, fw, 26, "#4A5660", rx=4, tag="fi")
-            svg.text(fx + fw / 2, y + 51, fi, 14, colors["white"], anchor="middle", tag="fit")
+            svg.rect(fx, fy, fw, 26, "#4A5660", rx=4, tag="fi")
+            svg.text(fx + fw / 2, fy + 13, fi, 14, colors["white"], anchor="middle", tag="fit")
 
     total_bottom = y + fh
 
@@ -1376,24 +1669,29 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
     if rail:
         rx0 = main_w + gap_r
         rh = total_bottom - body_top
+        rail_header = 42.0
+        if target:
+            rail_header, _, *rail_heights = _fit_bands(rail_bands, rh, where)
+            rail_gap = (rh - rail_header - sum(rail_heights)) / (len(r_lines) + 1)
+            rail_y = body_top + rail_header + rail_gap
+            rail_cells = []
+            for height in rail_heights:
+                rail_cells.append((rail_y, height))
+                rail_y += height + rail_gap
+        else:
+            step_y = (rh - 60) / max(1, len(r_lines))
+            rail_cells = [(body_top + 52 + k * step_y, min(step_y - 10, max(36.0, len(il) * 20 + 14)))
+                          for k, il in enumerate(r_lines)]
         svg.rect(rx0, body_top, rail_w, rh, colors["surface"], stroke=colors["dark"], sw=1.5, rx=6, tag="rail")
-        svg.rect(rx0, body_top, rail_w, 42, colors["dark"], rx=6, tag="rh")
-        svg.rect(rx0, body_top + 34, rail_w, 8, colors["dark"], rx=0, tag="rhs")
-        wrap(rail["title"], 16, rail_w - 16, 1, f"{where}.side_rail.title", bold=True)
-        svg.text(rx0 + rail_w / 2, body_top + 21, rail["title"], 16, colors["white"], bold=True, anchor="middle", tag="rht")
-        ritems = rail.get("items") or []
-        if ritems:
-            avail = rh - 60
-            step_y = avail / len(ritems)
-            for k, ri in enumerate(ritems):
-                il = wrap(ri, 14, rail_w - 28, 2, f"{where}.side_rail.items[{k}]")
-                ry = body_top + 52 + k * step_y
-                bh = min(step_y - 10, max(36.0, len(il) * 20 + 14))
-                svg.rect(rx0 + 10, ry, rail_w - 20, bh, colors["white"], stroke=colors["rule"], sw=1, rx=4, tag="ri")
-                lty = ry + bh / 2 - (len(il) - 1) * 10
-                for ln in il:
-                    svg.text(rx0 + rail_w / 2, lty, ln, 14, colors["dark"], anchor="middle", tag="rit")
-                    lty += 20
+        svg.rect(rx0, body_top, rail_w, rail_header, colors["dark"], rx=6, tag="rh")
+        svg.rect(rx0, body_top + rail_header - 8, rail_w, 8, colors["dark"], rx=0, tag="rhs")
+        svg.text(rx0 + rail_w / 2, body_top + rail_header / 2, rail["title"], 16, colors["white"], bold=True, anchor="middle", tag="rht")
+        for il, (ry, bh) in zip(r_lines, rail_cells):
+            svg.rect(rx0 + 10, ry, rail_w - 20, bh, colors["white"], stroke=colors["rule"], sw=1, rx=4, tag="ri")
+            lty = ry + bh / 2 - (len(il) - 1) * 10
+            for ln in il:
+                svg.text(rx0 + rail_w / 2, lty, ln, 14, colors["dark"], anchor="middle", tag="rit")
+                lty += 20
     markup, w_out, h_out = svg.markup(bottom_pad=8)
     if cstyle:
         markup = markup.replace("<svg ", f'<svg data-htr-skin-family="card" data-htr-skin="{cstyle}" data-htr-skin-applied="1" ', 1)
@@ -1497,17 +1795,6 @@ def _frame_positions(tiles, room, gap, where):
         children = _frame_positions(tile.members, width - 16, 8, where) if tile.members else []
         placements.append(_FramePosition(tile, width, _frame_rows(tile.fields, width - 16), children))
     return placements
-
-
-def _frame_pack(natural, floors, room):
-    """Recover the same fraction of flexible padding in each row or gap."""
-    full, minimum = sum(natural), sum(floors)
-    if room >= full:
-        return natural
-    if room <= minimum:
-        return floors
-    fraction = (full - room) / (full - minimum)
-    return [h - fraction * (h - lo) for lo, h in zip(floors, natural)]
 
 
 def _frame_member_rows(cards, height):
@@ -1750,6 +2037,7 @@ def _validate_tree(node, depth, where, stats):
 
 
 def tree_diagram_svg(spec, colors, where="tree_diagram"):
+    target = joint_height(spec, where)
     root = spec.get("root")
     direction = spec.get("direction", "top_down")
     if direction not in {"top_down", "left_right"}:
@@ -1766,36 +2054,97 @@ def tree_diagram_svg(spec, colors, where="tree_diagram"):
         leaf_w = (W - leaf_gap * (total_leaves - 1)) / total_leaves
         if leaf_w < 84:
             raise TemplateInputError(f"{where}: too many leaves ({total_leaves}) for top_down; switch direction='left_right'")
-        level_h = 74.0 if stats["max_depth"] == 3 else 84.0
+        depth_count = stats["max_depth"]
+        levels = [74.0 if depth_count == 3 else 84.0] * depth_count
         v_gap = 46.0
+        floors = [0.0] * depth_count
+        layout = []
+        measure = _shape_measure()
 
-        def draw_td(node, depth, leaf_start):
+        def fit_label(value, size, bold, width, limit, field, max_width):
+            # Preserve an existing wrap that clears the card. A single
+            # unbreakable word can exceed the actual card even when the
+            # fast estimator accepts it with punctuation overhang.
+            try:
+                lines = wrap(value, size, width - 18, limit, field, bold=bold)
+            except TemplateInputError:
+                lines = []
+            if lines and all(measure(line, size, bold) <= width - 8 for line in lines):
+                return lines, width
+            rows = _shape_rows(value, size, max_width - 18, measure, field, bold)[0]
+            if len(rows) > limit:
+                raise TemplateInputError(f"{field}: cannot fit in {limit} line(s)")
+            needed = max(measure(line, size, bold) for line in rows) + 18
+            return list(rows), max(width, min(max_width, math.ceil(needed)))
+
+        def measure_td(node, depth, leaf_start):
             children = node.get("children") or []
+            child_pos = []
             if not children:
                 cx = leaf_start * (leaf_w + leaf_gap) + leaf_w / 2
                 bw = min(leaf_w, 220.0)
                 span = 1
             else:
-                child_pos = []
                 cur = leaf_start
                 for ch in children:
-                    ccx, cspan = draw_td(ch, depth + 1, cur)
+                    ccx, cspan = measure_td(ch, depth + 1, cur)
                     child_pos.append(ccx)
                     cur += cspan
                 span = cur - leaf_start
                 cx = (child_pos[0] + child_pos[-1]) / 2
                 bw = min(240.0 if depth == 1 else max(leaf_w, (child_pos[-1] - child_pos[0]) * 0.65), 280.0)
+            tone = node.get("tone", "focus" if depth == 1 else "neutral")
+            fsize = 17 if depth == 1 else (15 if depth == 2 else 14)
+            # A skewed tree need not be centered in its leaves' interval.
+            # Keep one pixel either side for the half stroke and rounding.
+            left = leaf_start * (leaf_w + leaf_gap)
+            right = (leaf_start + span) * (leaf_w + leaf_gap) - leaf_gap
+            max_width = max(bw, 2 * min(cx - left, right - cx) - 2) if child_pos else bw
+            field = f"{where}.{node['label']}"
+            lines, bw = fit_label(node["label"], fsize, depth < 3, bw, 2, field, max_width)
+            sub = []
+            if node.get("subtitle") is not None and str(node["subtitle"]).strip():
+                sub, bw = fit_label(node["subtitle"], 14, False, bw, 1, field + ".sub", max_width)
+            # The longest baseline offset is 0.63 em per additional line.
+            # Leave the accent strip and padding on both sides of the text.
+            padding = 8 if depth == 2 and tone == "neutral" else 6
+            extent = fsize * (0.7 + 0.63 * (len(lines) + len(sub) - 1))
+            floors[depth - 1] = max(floors[depth - 1], math.ceil(2 * (extent + padding)))
+            # Keep the original vertical fit and connector ports.
+            if child_pos and len(lines) == 2 and len(str(node["label"]).splitlines()) == 1:
+                label = str(node["label"]).strip()
+                required = math.ceil(max(measure(label, fsize, True), measure(sub[0], 14) if sub else 0)) + 18
+                if required <= max_width:
+                    bw, lines = max(bw, required), [label]
+            layout.append((depth, cx, bw, child_pos, tone, fsize, lines, sub))
+            return cx, span
+
+        measure_td(root, 1, 0)
+        if target:
+            # Spend the slack in the bus before changing the card heights.
+            # Preserve equally sized rows wherever the tallest text permits.
+            stems = depth_count - 1
+            preferred = sum(max(high, low) for high, low in zip(levels, floors))
+            v_gap = max(24.0, min(v_gap, (target - 10 - preferred) / stems))
+            room = target - 10 - stems * v_gap
+            if room >= max(floors) * depth_count:
+                floors = [max(floors)] * depth_count
+            levels = _fit_bands([(1, high, low) for high, low in zip(levels, floors)], room, where)
+        else:
+            levels = [max(high, low) for high, low in zip(levels, floors)]
+        for depth, cx, bw, child_pos, tone, fsize, lines, sub in layout:
+            y0 = sum(levels[:depth - 1]) + (depth - 1) * v_gap
+            level_h = levels[depth - 1]
+            if child_pos:
                 # Orthogonal bus connector from parent bottom to children tops
-                py_bot = (depth - 1) * (level_h + v_gap) + level_h
-                cy_top = depth * (level_h + v_gap)
+                py_bot = y0 + level_h
+                cy_top = py_bot + v_gap
                 ym = (py_bot + cy_top) / 2
                 svg.line(cx, py_bot, cx, ym, colors["line"], sw=1.8, tag="el")
                 svg.line(child_pos[0], ym, child_pos[-1], ym, colors["line"], sw=1.8, tag="eb")
                 for ccx in child_pos:
                     svg.line(ccx, ym, ccx, cy_top, colors["line"], sw=1.8, tag="ec")
 
-            y0 = (depth - 1) * (level_h + v_gap)
-            tone = node.get("tone", "focus" if depth == 1 else "neutral")
             if depth == 1 and tone == "focus":
                 fill, fg, stroke = colors["dark"], colors["white"], colors["dark"]
             elif depth == stats["max_depth"] and tone == "neutral":
@@ -1805,9 +2154,6 @@ def tree_diagram_svg(spec, colors, where="tree_diagram"):
             svg.rect(cx - bw / 2, y0, bw, level_h, fill, stroke=stroke, sw=1.5, rx=6, tag="nd")
             if depth == 2 and tone == "neutral":
                 svg.rect(cx - bw / 2, y0, bw, 4, colors["accent"], rx=0, tag="bar")
-            fsize = 17 if depth == 1 else (15 if depth == 2 else 14)
-            lines = wrap(node["label"], fsize, bw - 18, 2, f"{where}.{node['label']}", bold=(depth < 3))
-            sub = wrap(node["subtitle"], 14, bw - 18, 1, f"{where}.{node['label']}.sub") if node.get("subtitle") else []
             ty = y0 + level_h / 2 - (len(lines) + len(sub) - 1) * (fsize * 0.62)
             for ln in lines:
                 svg.text(cx, ty, ln, fsize, fg, bold=(depth < 3), anchor="middle", tag="nt")
@@ -1815,9 +2161,6 @@ def tree_diagram_svg(spec, colors, where="tree_diagram"):
             for ln in sub:
                 svg.text(cx, ty, ln, 14, colors["white"] if fill == colors["dark"] else colors["muted"], anchor="middle", tag="ns")
                 ty += 16
-            return cx, span
-
-        draw_td(root, 1, 0)
     else:
         # Left-to-right MECE breakdown tree
         depth_count = stats["max_depth"]
@@ -1826,7 +2169,30 @@ def tree_diagram_svg(spec, colors, where="tree_diagram"):
         leaf_h = 46.0 if total_leaves <= 8 else 36.0
         leaf_gap = 12.0
 
-        def draw_lr(node, depth, leaf_start):
+        def measure_lr(node, depth):
+            fsize = 16 if depth == 1 else 14
+            lines = wrap(node["label"], fsize, col_w - 24, 2, f"{where}.{node['label']}", bold=(depth < depth_count))
+            sub = wrap(node["subtitle"], 14, col_w - 24, 1, f"{where}.{node['label']}.subtitle") if node.get("subtitle") else []
+            height = math.ceil(fsize * (1.4 + 1.3 * (len(lines) + len(sub) - 1))) + 8
+            children = [measure_lr(ch, depth + 1) for ch in node.get("children") or []]
+            return fsize, lines, sub, height, children
+
+        labels = measure_lr(root, 1)
+
+        def lr_floor(fields):
+            _, _, _, height, children = fields
+            # A unary branch has only one leaf to contain the whole parent.
+            minimum = height if len(children) < 2 else 0
+            return max([minimum] + [lr_floor(c) for c in children])
+
+        if target:
+            leaf_h, leaf_gap = _fit_bands([(total_leaves, leaf_h, lr_floor(labels)),
+                                          (total_leaves - 1, leaf_gap, 8.0)], target - 10, where)
+        else:
+            leaf_h = max(leaf_h, lr_floor(labels))
+
+        def draw_lr(node, depth, leaf_start, fields):
+            fsize, lines, sub, text_h, child_fields = fields
             children = node.get("children") or []
             x0 = (depth - 1) * (col_w + col_gap)
             if not children:
@@ -1836,13 +2202,14 @@ def tree_diagram_svg(spec, colors, where="tree_diagram"):
             else:
                 child_ys = []
                 cur = leaf_start
-                for ch in children:
-                    ccy, cspan = draw_lr(ch, depth + 1, cur)
+                for ch, child in zip(children, child_fields):
+                    ccy, cspan = draw_lr(ch, depth + 1, cur, child)
                     child_ys.append(ccy)
                     cur += cspan
                 span = cur - leaf_start
                 cy = (child_ys[0] + child_ys[-1]) / 2
                 bh = min(68.0, max(leaf_h, 54.0))
+                bh = max(text_h, leaf_h) if len(children) == 1 else max(text_h, min(bh, 2 * leaf_h))
                 xm = x0 + col_w + col_gap / 2
                 cx_next = depth * (col_w + col_gap)
                 svg.line(x0 + col_w, cy, xm, cy, colors["line"], sw=1.8, tag="el")
@@ -1861,15 +2228,15 @@ def tree_diagram_svg(spec, colors, where="tree_diagram"):
             svg.rect(x0, y0, col_w, bh, fill, stroke=stroke, sw=1.5, rx=6, tag="nd")
             if depth == 2 and tone == "neutral":
                 svg.rect(x0, y0, 4, bh, colors["accent"], rx=0, tag="bar")
-            fsize = 16 if depth == 1 else 14
-            lines = wrap(node["label"], fsize, col_w - 24, 2, f"{where}.{node['label']}", bold=(depth < depth_count))
-            ty = cy - (len(lines) - 1) * (fsize * 0.6)
+            ty = cy - (len(lines) + len(sub) - 1) * (fsize * 0.6)
             for ln in lines:
                 svg.text(x0 + col_w / 2, ty, ln, fsize, fg, bold=(depth < depth_count), anchor="middle", tag="nt")
                 ty += fsize * 1.25
+            for ln in sub:
+                svg.text(x0 + col_w / 2, ty, ln, 14, fg, anchor="middle", tag="ns")
             return cy, span
 
-        draw_lr(root, 1, 0)
+        draw_lr(root, 1, 0, labels)
     return svg.markup(bottom_pad=10)
 
 
@@ -1882,6 +2249,8 @@ def _validate_binary(node, depth, where):
         raise TemplateInputError(f"{where}: binary tree node must be an object")
     if depth > 4:
         raise TemplateInputError(f"{where}: decision_tree supports up to 4 levels")
+    if "outcome" in node and any(k in node for k in ("question", "yes", "no")):
+        raise TemplateInputError(f"{where}: a node cannot contain both a branch and an outcome")
     if "question" in node:
         if "yes" not in node or "no" not in node:
             raise TemplateInputError(f"{where}: question node requires both 'yes' and 'no' branches")
@@ -1894,6 +2263,7 @@ def _validate_binary(node, depth, where):
 
 
 def decision_tree_svg(spec, colors, where="decision_tree"):
+    target = joint_height(spec, where)
     root = spec.get("root")
     total_leaves, max_depth = _validate_binary(root, 1, f"{where}.root")
     if max_depth < 2 or total_leaves > 8:
@@ -1907,12 +2277,32 @@ def decision_tree_svg(spec, colors, where="decision_tree"):
         raise TemplateInputError(f"{where}: canvas width {W}px too narrow for {max_depth}-level decision_tree")
     leaf_h = 66.0 if total_leaves <= 4 else (52.0 if total_leaves <= 6 else 44.0)
     leaf_gap = 18.0 if total_leaves <= 4 else 12.0
+    outcomes = []
+
+    def measure(node):
+        if "outcome" in node:
+            lines = wrap(node["outcome"], 15, col_w - 22, 2, f"{where}.{node['outcome']}", bold=True)
+            det = wrap(node["detail"], 14, col_w - 22, 1, f"{where}.{node['outcome']}.detail") if node.get("detail") else []
+            outcomes.append((lines, det))
+        else:
+            measure(node["yes"])
+            measure(node["no"])
+
+    measure(root)
+    # Each leaf gets its own outcome/detail stack. A third line only
+    # increases the height of that leaf, not every leaf in the column.
+    bands = [(1, leaf_h, 19 * (len(lines) + len(det) - 1) + 1.4 * 15 + 12) for lines, det in outcomes]
+    if target:
+        *heights, leaf_gap = _fit_bands([*bands, (total_leaves - 1, leaf_gap, 12.0)], target - 10, where)
+    else:
+        heights = [max(high, low) for _, high, low in bands]
 
     def draw(node, depth, leaf_start):
         x0 = (depth - 1) * (col_w + col_gap)
         if "outcome" in node:
-            cy = leaf_start * (leaf_h + leaf_gap) + leaf_h / 2
-            y0 = cy - leaf_h / 2
+            height = heights[leaf_start]
+            y0 = sum(heights[:leaf_start]) + leaf_start * leaf_gap
+            cy = y0 + height / 2
             tone = node.get("tone", "neutral")
             if tone == "recommend":
                 fill, fg, stroke = colors["dark"], colors["white"], colors["dark"]
@@ -1920,9 +2310,8 @@ def decision_tree_svg(spec, colors, where="decision_tree"):
                 fill, fg, stroke = colors["risk_soft"], colors["risk"], colors["risk"]
             else:
                 fill, fg, stroke = colors["surface"], colors["dark"], colors["rule"]
-            svg.rect(x0, y0, col_w, leaf_h, fill, stroke=stroke, sw=1.5, rx=6, tag="lf")
-            lines = wrap(node["outcome"], 15, col_w - 22, 2, f"{where}.{node['outcome']}", bold=True)
-            det = wrap(node["detail"], 14, col_w - 22, 1, f"{where}.{node['outcome']}.detail") if node.get("detail") else []
+            svg.rect(x0, y0, col_w, height, fill, stroke=stroke, sw=1.5, rx=6, tag="lf")
+            lines, det = outcomes[leaf_start]
             ty = cy - (len(lines) + len(det) - 1) * 9.5
             for l in lines:
                 svg.text(x0 + col_w / 2, ty, l, 15, fg, bold=True, anchor="middle", tag="lt")
@@ -1952,14 +2341,20 @@ def decision_tree_svg(spec, colors, where="decision_tree"):
         xm = x0 + col_w + (26.0 if W >= 660 else (14.0 if W >= 520 else 10.0))
         yes_lbl = node.get("yes_label", "是")
         no_lbl = node.get("no_label", "否")
+        # Leave the arrowhead and the split elbow outside both pills.
+        widest = max(_badge_width(yes_lbl, 14), _badge_width(no_lbl, 14))
+        xm = min(xm, nx - widest - 12)
+        if xm < x0 + col_w + 1:
+            raise TemplateInputError(f"{where}: yes_label/no_label too wide for branch connectors")
+        pill_x = min((xm + nx - 8) / 2, nx - 10 - widest / 2)
         # Yes (upper) branch
         svg.path(f"M{x0 + col_w:.1f} {cy:.1f} H{xm:.1f} V{y_cy:.1f} H{nx - 8:.1f}", colors["accent"], sw=2.0, tag="by")
         _arrow_tip(svg, nx, y_cy, "right", colors["accent"], size=6.5)
-        _badge_pill(svg, (xm + nx - 8) / 2, y_cy, yes_lbl, colors["accent"], _ink(colors["accent"]), size=14)
+        _badge_pill(svg, pill_x, y_cy, yes_lbl, colors["accent"], _ink(colors["accent"]), size=14)
         # No (lower) branch
         svg.path(f"M{x0 + col_w:.1f} {cy:.1f} H{xm:.1f} V{n_cy:.1f} H{nx - 8:.1f}", colors["muted"], sw=2.0, tag="bn")
         _arrow_tip(svg, nx, n_cy, "right", colors["muted"], size=6.5)
-        _badge_pill(svg, (xm + nx - 8) / 2, n_cy, no_lbl, colors["white"], colors["dark"], size=14, stroke=colors["rule"])
+        _badge_pill(svg, pill_x, n_cy, no_lbl, colors["white"], colors["dark"], size=14, stroke=colors["rule"])
         return cy, y_span + n_span
 
     draw(root, 1, 0)
@@ -2404,6 +2799,7 @@ def quadrant_matrix_svg(spec, colors, where="quadrant_matrix"):
 # ============================================================================
 
 def workstream_roadmap_svg(spec, colors, where="workstream_roadmap"):
+    target = joint_height(spec, where)
     periods = spec.get("periods")
     if not isinstance(periods, list) or not 2 <= len(periods) <= 8:
         raise TemplateInputError(f"{where}: periods requires 2..8 period labels")
@@ -2442,11 +2838,13 @@ def workstream_roadmap_svg(spec, colors, where="workstream_roadmap"):
                 raise TemplateInputError(f"{where}: workstreams[{wi}].items[{ii}].label is required")
             sc = it.get("start_col")
             sp = it.get("span", 1)
-            if not isinstance(sc, (int, float)) or not isinstance(sp, (int, float)) or sp <= 0:
+            if type(sc) not in (int, float) or type(sp) not in (int, float) or sp <= 0:
                 raise TemplateInputError(f"{where}: workstreams[{wi}].items[{ii}] requires valid start_col and positive span")
             sc_f, sp_f = float(sc), float(sp)
-            if sc_f < 0 or sc_f + sp_f > n_p + 1e-6:
+            if not math.isfinite(sc_f + sp_f) or sc_f < 0 or sc_f + sp_f > n_p + 1e-6:
                 raise TemplateInputError(f"{where}: workstreams[{wi}].items[{ii}] span [{sc_f}, {sc_f + sp_f}] exceeds 0..{n_p}")
+            if sp_f * col_w < 48:
+                raise TemplateInputError(f"{where}: workstreams[{wi}].items[{ii}].span is too narrow for its bar")
             placed = False
             for tr in tracks:
                 if all(sc_f >= e - 1e-6 or sc_f + sp_f <= s + 1e-6 for s, e, _ in tr):
@@ -2457,12 +2855,29 @@ def workstream_roadmap_svg(spec, colors, where="workstream_roadmap"):
                 tracks.append([(sc_f, sc_f + sp_f, it)])
         n_lines = wrap(ws["name"], 15, stream_w - 24, 2, f"{where}.workstreams[{wi}].name", bold=True)
         owner = str(ws.get("owner", "")).strip()
+        if owner:
+            wrap(owner, 14, stream_w - 24, 1, f"{where}.workstreams[{wi}].owner")
         min_text_h = len(n_lines) * 20 + (20 if owner else 0) + 20
         lane_h = max(min_text_h, lane_pad * 2 + len(tracks) * bar_h + max(0, len(tracks) - 1) * bar_gap)
         lanes_layout.append((ws, n_lines, owner, tracks, lane_h))
 
     gates = spec.get("gates") or []
     gate_h = 54.0 if gates else 0.0
+    wrap(spec.get("stream_header", "工作流 / 条线"), 15, stream_w - 24, 1, f"{where}.stream_header", bold=True)
+    if gates:
+        wrap(spec.get("gate_header", "阶段闸门"), 14, stream_w - 24, 1, f"{where}.gate_header", bold=True)
+    if target:
+        # 20px baselines and 5px edge padding for the name/owner stack.
+        # Parallel deliveries retain the full bar height and inter-track gap.
+        bands = [(1, hdr_h, math.ceil(1.4 * 15) + 10),
+                 (int(bool(gates)), gate_h, math.ceil(38 + 0.7 * 14) + 2)]
+        for _, n_lines, owner, tracks, lane_h in lanes_layout:
+            text_h = 20 * (len(n_lines) + bool(owner)) + 10
+            tracks_h = len(tracks) * (bar_h + bar_gap) - bar_gap + 14
+            bands.append((1, lane_h, max(text_h, tracks_h)))
+        hdr_h, gate_h, *heights = _fit_bands(bands, target - 8, where)
+        lanes_layout = [(ws, names, owner, tracks, height)
+                        for (ws, names, owner, tracks, _), height in zip(lanes_layout, heights)]
     total_body_h = sum(l[4] for l in lanes_layout)
 
     # Current-period subtle background wash
@@ -2497,11 +2912,14 @@ def workstream_roadmap_svg(spec, colors, where="workstream_roadmap"):
             svg.text(14, ty + 2, owner, 14, colors["muted"], tag="so")
 
         # Deliverable bars
+        top_inset = lane_pad
+        if target:
+            top_inset = min(lane_pad, (lane_h - len(tracks) * (bar_h + bar_gap) + bar_gap) / 2)
         for ti, tr in enumerate(tracks):
-            by = y + lane_pad + ti * (bar_h + bar_gap)
+            by = y + top_inset + ti * (bar_h + bar_gap)
             for sc_f, ec_f, it in tr:
                 bx = plot_x + sc_f * col_w + 6
-                bw = max(36.0, (ec_f - sc_f) * col_w - 12)
+                bw = (ec_f - sc_f) * col_w - 12
                 tone = it.get("tone", "neutral")
                 if tone == "focus":
                     fill, fg, stroke = colors["accent"], _ink(colors["accent"]), colors["accent"]
@@ -2523,11 +2941,12 @@ def workstream_roadmap_svg(spec, colors, where="workstream_roadmap"):
     if gates:
         svg.rect(0, y, W, gate_h, colors["surface"], stroke=colors["rule"], sw=1, rx=0, tag="gbg")
         svg.text(14, y + gate_h / 2, spec.get("gate_header", "阶段闸门"), 14, colors["dark"], bold=True, tag="gl")
+        gate_spans = []
         for gi, g in enumerate(gates):
             if not isinstance(g, dict) or not g.get("label"):
                 raise TemplateInputError(f"{where}: gates[{gi}] requires col and label")
-            gc = float(g.get("col", 0))
-            if gc < 0 or gc > n_p:
+            gc = g.get("col")
+            if type(gc) not in (int, float) or not 0 <= gc <= n_p:
                 raise TemplateInputError(f"{where}: gates[{gi}].col must be within 0..{n_p}")
             gx = min(max(plot_x + 48.0, plot_x + gc * col_w), W - 48.0)
             gtone = g.get("tone", "focus")
@@ -2535,6 +2954,11 @@ def workstream_roadmap_svg(spec, colors, where="workstream_roadmap"):
             dy = y + 16.0
             _poly(svg, [(gx, dy - 8), (gx + 8, dy), (gx, dy + 8), (gx - 8, dy)], gcol, tag="gd")
             wrap(g["label"], 14, col_w * 0.95, 1, f"{where}.gates[{gi}].label", bold=True)
+            half = max(8, text_width(g["label"], 14, True) / 2) + 2
+            if (gx - half < plot_x or gx + half > W or
+                    any(left < gx + half and right > gx - half for left, right in gate_spans)):
+                raise TemplateInputError(f"{where}: gates[{gi}].label needs more horizontal room")
+            gate_spans.append((gx - half, gx + half))
             svg.text(gx, y + 38.0, g["label"], 14, gcol, bold=True, anchor="middle", tag="gt")
     return svg.markup(bottom_pad=8)
 

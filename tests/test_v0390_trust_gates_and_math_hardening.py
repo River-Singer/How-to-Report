@@ -29,10 +29,11 @@ from zipfile import ZipFile
 PROJECT = Path(__file__).resolve().parents[1]
 HTR_SCRIPTS = PROJECT / "skill-src" / "how-to-report" / "scripts"
 SHARED_SCRIPTS = PROJECT / "skill-src" / "shared" / "scripts"
+ARCHIVE_SCRIPTS = PROJECT / "archive" / "ml-experiments" / "scripts"
 EVAL_TOOLS = PROJECT / "evaluation" / "tools"
 STAGE4_DIR = PROJECT / "evaluation" / "stage4-ablation-handoff"
 
-for p in (HTR_SCRIPTS, SHARED_SCRIPTS, EVAL_TOOLS, STAGE4_DIR):
+for p in (ARCHIVE_SCRIPTS, HTR_SCRIPTS, SHARED_SCRIPTS, EVAL_TOOLS, STAGE4_DIR):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 

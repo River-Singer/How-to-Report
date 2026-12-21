@@ -927,6 +927,7 @@ def _spot_art(card, where):
         raise TemplateInputError(f"{where}: clip_rx must be non-negative")
     el = _build_svg_element(card, where=where, default_role="spot_accent", default_clip_rx=10.0,
                             default_alt=str(card["title"]))
+    el["forbid_embedded_text"] = True
     automatic = el["render_mode"] == "auto" and (not card.get("role") or el["role"] == "diagram")
     if ("svg" in el and not rx and el["fit"] == "contain" and el["align"] == "center"
             and (el["render_mode"] == "native" or automatic)):
@@ -1052,7 +1053,7 @@ def _spot_cards(bid, spec, tokens, art, art_position, cols, art_w, art_h):
                 style={"color": "text", "font_size": _SPOT_BODY, "line_height": 1.34},
             ))
 
-        art_well_fill = _tint(acc_hex, 0.94) if is_emph else "#F8FAFC"
+        art_well_fill = _tint(acc_hex, 0.94) if is_emph else _resolve_hex("accentSurface", tokens)
         if art_position == "top":
             art_leaf = {"id": f"{bid}--c{idx}-art", "type": "leaf", "height": art_h, "element": svg_el}
             art_well = _col(

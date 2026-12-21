@@ -11,18 +11,19 @@ import json
 import os
 from pathlib import Path
 import re
-import sys
 from time import perf_counter
 import uuid
 
-from report_ppt import DEFAULT_TEMPLATE, TemplateInputError, external_target, fingerprint, load_template, read_json
+from report_ppt import (DEFAULT_TEMPLATE, TemplateInputError, external_target, fingerprint, load_template, read_json,
+                        shared_scripts_dir, use_shared_scripts)
+from presentation_ops_common import is_managed_target
 
-_PREFLIGHT_CACHE_SCHEMA = "how-to-report.preflight-page-cache.v1"
+_PREFLIGHT_CACHE_SCHEMA = "how-to-report.preflight-page-cache.v2"
 
 
 @lru_cache(maxsize=1)
 def _engine_scripts_sha256():
-    """Fingerprint local engine scripts so any code edit invalidates cached page preflights."""
+    """Fingerprint local engine scripts + runtime helpers so any code edit invalidates cached preflights."""
     scripts_dir = Path(__file__).resolve().parent
     h = hashlib.sha256()
     for p in sorted(scripts_dir.glob("*.py")):
@@ -30,19 +31,73 @@ def _engine_scripts_sha256():
         h.update(b"\0")
         h.update(p.read_bytes())
         h.update(b"\0")
+    shared_dir = shared_scripts_dir()
+    if shared_dir != scripts_dir and shared_dir.is_dir():
+        for p in sorted(shared_dir.glob("*.py")):
+            h.update(b"shared:")
+            h.update(p.name.encode("utf-8"))
+            h.update(b"\0")
+            h.update(p.read_bytes())
+            h.update(b"\0")
+    rt_dir = scripts_dir.parent / "runtime" / "ppt-engine" / "scripts"
+    if rt_dir.is_dir():
+        for p in sorted(rt_dir.rglob("*.py")) + sorted(rt_dir.rglob("font_advances.json")):
+            rel = p.relative_to(rt_dir).as_posix()
+            h.update(b"rt:")
+            h.update(rel.encode("utf-8"))
+            h.update(b"\0")
+            h.update(p.read_bytes())
+            h.update(b"\0")
     return h.hexdigest()
 
 
-def _page_cache_key(authored_page, *, facts, tokens_sha256, geometry_policy, source_bindings, visual_assets):
+def _page_external_file_hashes(authored_page, asset_root):
+    """Hash local SVG/image files referenced directly by authored_page so edits bust the cache."""
+    if asset_root is None:
+        return {}
+    root = Path(asset_root).resolve()
+    refs = set()
+
+    def _walk(node):
+        if isinstance(node, dict):
+            for k in ("svg_path", "path", "image_path"):
+                v = node.get(k)
+                if isinstance(v, str) and v.strip():
+                    refs.add(v.strip())
+            for val in node.values():
+                if isinstance(val, (dict, list)):
+                    _walk(val)
+        elif isinstance(node, list):
+            for it in node:
+                _walk(it)
+
+    _walk(authored_page)
+    digests = {}
+    for rel in sorted(refs):
+        try:
+            cand = (root / rel).resolve()
+            if cand.is_relative_to(root) and cand.is_file():
+                digests[rel] = hashlib.sha256(cand.read_bytes()).hexdigest()
+            else:
+                digests[rel] = "missing"
+        except OSError:
+            digests[rel] = "error"
+    return digests
+
+
+def _page_cache_key(authored_page, *, brief, facts, tokens_sha256, geometry_policy,
+                    source_bindings, visual_assets, external_files):
     return fingerprint([
         _PREFLIGHT_CACHE_SCHEMA,
         _engine_scripts_sha256(),
         authored_page,
+        brief,
         facts,
         tokens_sha256,
         geometry_policy,
         source_bindings,
         visual_assets,
+        external_files,
     ])
 
 
@@ -68,6 +123,8 @@ def _write_cached_page(cache_root, key, result):
     try:
         cache_root.mkdir(parents=True, exist_ok=True)
         target = cache_root / f"{key}.json"
+        if is_managed_target(target):
+            return
         tmp = cache_root / f".{key}-{uuid.uuid4().hex}.tmp"
         payload = {"schema": _PREFLIGHT_CACHE_SCHEMA, "cache_key": key, "result": result}
         tmp.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True), encoding="utf-8")
@@ -82,7 +139,6 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                        collect_all_errors=False, cache_dir=None):
     started = perf_counter()
     from presentation_document import (
-        evaluate_facts,
         resolve_document_fact_bindings,
         resolve_text,
         resolve_value,
@@ -100,9 +156,7 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
     # Installed packages materialize shared helpers beside these scripts. Source
     # checkouts keep them in shared/scripts; read-only preflight has no write
     # boundary call to initialize that path as build does.
-    shared = Path(__file__).resolve().parents[2] / "shared/scripts"
-    if shared.is_dir() and str(shared) not in sys.path:
-        sys.path.insert(0, str(shared))
+    use_shared_scripts()
     if geometry_policy not in {"computed", "legacy-replay"}:
         raise TemplateInputError("geometry_policy must be computed or legacy-replay")
     cache_root = None
@@ -181,11 +235,13 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
         if cache_root is not None:
             cache_key = _page_cache_key(
                 authored_pages[pid],
+                brief=data.get("brief", {}),
                 facts=facts,
                 tokens_sha256=tokens_hash,
                 geometry_policy=geometry_policy,
                 source_bindings=source_snapshot.receipt,
                 visual_assets=visual_assets_meta,
+                external_files=_page_external_file_hashes(authored_pages[pid], assets),
             )
             cached = _read_cached_page(cache_root, cache_key)
             if cached is not None:
@@ -218,7 +274,9 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                             item["fix_hint"] = hint
                         enriched.append(item)
                     result["error"] = enriched[0]["error"]
-                    result["diagnostic"] = copy.deepcopy(enriched[0]["diagnostic"])
+                    result["diagnostic"] = copy.deepcopy(enriched[0].get("diagnostic") or {
+                        "code": "ui_block_expansion_failed", "node_id": pid, "reason": enriched[0]["error"],
+                    })
                     result["diagnostic"].update(page_id=pid, stage="ui_block_expansion")
                     result["errors"] = enriched
                     timings["total"] = (perf_counter() - page_started) * 1000
@@ -260,7 +318,8 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                 result["layout"] = {"algorithm_version": "recipe-0.1", "recipe": recipe["recipe"]}
             timings[stage] = (perf_counter()-stage_started)*1000
             stage, stage_started = "component_expansion", perf_counter()
-            expanded = expand_page(scene, facts, canvas, values) if kind != "template" else None
+            expanded = expand_page(scene, facts, canvas, values,
+                                   layout_report=result.get("layout")) if kind != "template" else None
             timings[stage] = (perf_counter()-stage_started)*1000
             stage, stage_started = "render_validation", perf_counter()
             if kind == "template":
@@ -284,7 +343,7 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                 rendered_svg=svg, authored_page=authored_pages[pid],
             )
             for key in ("visual_field", "attention_contract", "body_geometry",
-                        "rendered_svg_chars", "occupancy", "warnings"):
+                        "rendered_svg_chars", "audience_observations", "occupancy", "warnings"):
                 result[key] = diagnostics[key]
             timings[stage] = (perf_counter()-stage_started)*1000
             if page_observer is not None:
@@ -298,8 +357,8 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
         except (ValueError, TypeError, KeyError, OSError) as exc:
             timings[stage] = (perf_counter()-stage_started)*1000
             result["error"] = str(exc)
-            result["diagnostic"] = copy.deepcopy(getattr(exc, "diagnostic", {
-                "code": "layout_preflight_failed", "node_id": pid, "reason": str(exc)}))
+            result["diagnostic"] = copy.deepcopy(getattr(exc, "diagnostic", None) or {
+                "code": "layout_preflight_failed", "node_id": pid, "reason": str(exc)})
             result["diagnostic"].update(page_id=pid, stage=stage)
             if collect_all_errors:
                 from presentation_capacity import error_fix_hint
@@ -317,10 +376,13 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
         if cache_root is not None and cache_key is not None and result["valid"]:
             _write_cached_page(cache_root, cache_key, result)
         reports.append(result)
-    if collect_all_errors and page_ids is None and len(expanded_valid_pages) == len(resolved_data["pages"]):
-        # All pages expanded cleanly; verify cross-page relations & message contracts too.
-        full_expanded = dict(resolved_data)
-        full_expanded["pages"] = expanded_valid_pages
+    if collect_all_errors and page_ids is None and reports and all(page.get("valid") for page in reports):
+        # Always verify cross-page relations & message contracts even when pages came from cache.
+        if len(expanded_valid_pages) == len(resolved_data["pages"]):
+            full_expanded = dict(resolved_data)
+            full_expanded["pages"] = expanded_valid_pages
+        else:
+            full_expanded, _ = expand_ui_blocks_in_document(resolved_data, tokens=values, asset_root=assets)
         validate_document(data, _preexpanded_doc=full_expanded)
     if profile_snapshot is not None and Path(resolved_tokens).read_bytes() != profile_snapshot:
         raise TemplateInputError("profile bytes changed during preflight")

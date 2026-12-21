@@ -11,7 +11,7 @@ import copy
 import csv
 import hashlib
 import math
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 from xml.etree import ElementTree as ET
 import zipfile
@@ -104,10 +104,11 @@ def _read_xlsx_sheet(path: Path, sheet_name: str | None) -> tuple[str, dict[tupl
         for sh in wb.findall(f".//{{{_NS_MAIN}}}sheet"):
             name = sh.get("name", "")
             rid = sh.get(f"{{{_NS_REL}}}id")
-            target = rel_map.get(rid, "")
-            if target and not target.startswith("xl/"):
-                target = "xl/" + target.lstrip("/")
-            sheets.append((name, target))
+            target = rel_map.get(rid, "").replace("\\", "/")
+            clean_target = target.lstrip("/")
+            if clean_target and not clean_target.startswith("xl/"):
+                clean_target = "xl/" + clean_target
+            sheets.append((name, clean_target))
         if not sheets:
             raise DataLinkError(f"workbook {path.name} has no worksheets")
 
@@ -181,7 +182,26 @@ def _resolve_source(rel_path: str, base_dir: Path) -> Path:
     if not isinstance(rel_path, str) or not rel_path.strip():
         raise DataLinkError("data_link.source must be a nonempty path")
     p = Path(rel_path)
-    resolved = (p if p.is_absolute() else (base_dir / p)).resolve()
+    if (p.is_absolute() or PureWindowsPath(rel_path).drive
+            or any(ch in rel_path for ch in ("\x00", "\\"))
+            or ".." in p.parts or rel_path.startswith("/")):
+        raise DataLinkError(f"data_link.source must be a relative path inside base_dir without traversal: {rel_path!r}")
+    try:
+        from run_store import no_links
+    except ModuleNotFoundError:
+        import sys
+        _shared = Path(__file__).resolve().parents[2] / "shared" / "scripts"
+        if _shared.is_dir() and str(_shared) not in sys.path:
+            sys.path.insert(0, str(_shared))
+        from run_store import no_links
+    root_raw = Path(base_dir).absolute()
+    no_links(root_raw)
+    root = root_raw.resolve(strict=True)
+    cand_raw = root_raw / p
+    no_links(cand_raw)
+    resolved = cand_raw.resolve()
+    if not resolved.is_relative_to(root):
+        raise DataLinkError(f"data_link.source escapes base_dir: {rel_path!r}")
     if not resolved.is_file():
         raise DataLinkError(f"data_link source file not found: {resolved}")
     return resolved

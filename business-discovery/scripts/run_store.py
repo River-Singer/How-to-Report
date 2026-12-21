@@ -21,13 +21,26 @@ def exclusive(path, data):
         stream.flush()
         os.fsync(stream.fileno())
 
+def _is_dangerous_reparse(info):
+    """Reject symlinks, junctions, mount points and unknown reparse tags; allow Windows Cloud Files (OneDrive)."""
+    if stat.S_ISLNK(info.st_mode):
+        return True
+    if not (getattr(info, "st_file_attributes", 0) & 0x400):
+        return False
+    tag = getattr(info, "st_reparse_tag", 0) or 0
+    # IO_REPARSE_TAG_CLOUD* live in 0x90000000..0x9000FFFF with IsReparseTagNameSurrogate (0x20000000) == 0.
+    if tag and (tag & 0x20000000) == 0 and (tag & 0xFFFF0000) == 0x90000000:
+        return False
+    return True
+
+
 def no_links(path):
-    """Reject existing reparse/link components before writes, not an OS sandbox."""
+    """Reject existing link/junction reparse components before writes, allowing OneDrive cloud placeholders."""
     path = Path(os.path.abspath(path))
     for part in reversed((path, *path.parents)):
         if os.path.lexists(part):
             info = part.lstat()
-            if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
+            if _is_dangerous_reparse(info):
                 raise ValueError(f"write path contains a link/reparse point: {part}")
     return path
 

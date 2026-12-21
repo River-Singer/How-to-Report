@@ -819,6 +819,8 @@ def apply_patch_to_document(document, operations, expected_revision, operation_i
         if entry.get("operation_id") == operation_id:
             if entry.get("request_hash") != request_hash:
                 raise ValueError("operation_id already used for a different patch")
+            if "result_snapshot" not in entry:
+                raise ValueError(f"operation_id {operation_id!r} snapshot was compacted; inspect current revision {document['revision']}")
             result = deepcopy(entry["result_snapshot"])
             result["_patch_history"] = deepcopy(history[:index + 1])
             return result
@@ -839,6 +841,16 @@ def apply_patch_to_document(document, operations, expected_revision, operation_i
     snapshot = {key: deepcopy(value) for key, value in result.items() if key != "_patch_history"}
     receipt = {"operation_id": operation_id, "request_hash": request_hash,
                "input_revision": expected_revision, "result_revision": result["revision"],
-               "affected_pages": _affected_pages(document, result), "result_snapshot": snapshot}
-    result["_patch_history"] = deepcopy(history) + [receipt]
+               "affected_pages": _affected_pages(document, result),
+               "result_sha256": document_hash(snapshot),
+               "result_snapshot": snapshot}
+    # Bound full result_snapshot retention to the most recent 8 patches to prevent O(N^2) JSON bloat
+    new_history = deepcopy(history) + [receipt]
+    max_snapshots = 8
+    if len(new_history) > max_snapshots:
+        for old in new_history[:-max_snapshots]:
+            if "result_snapshot" in old:
+                old.setdefault("result_sha256", document_hash(old["result_snapshot"]))
+                old.pop("result_snapshot", None)
+    result["_patch_history"] = new_history
     return result

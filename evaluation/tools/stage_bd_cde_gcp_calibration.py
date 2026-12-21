@@ -50,9 +50,10 @@ except ImportError:
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parents[1]
 SHARED_SCRIPTS = PROJECT_ROOT / "skill-src" / "shared" / "scripts"
+ARCHIVE_SCRIPTS = PROJECT_ROOT / "archive" / "ml-experiments" / "scripts"
 EVAL_DIR = PROJECT_ROOT / "evaluation" / "bd-cde-eval"
 DEFAULT_REGISTRY_OUT = EVAL_DIR / "bd_parameter_registry.v1.json"
-DEFAULT_PRIOR_OUT = PROJECT_ROOT / "skill-src" / "shared" / "references" / "priors" / "bd_cde_priors.v1.json"
+DEFAULT_PRIOR_OUT = PROJECT_ROOT / "archive" / "ml-experiments" / "priors" / "bd_cde_priors.v1.json"
 DEFAULT_REPORT_OUT = EVAL_DIR / "stage2_gcp_calibration_report.json"
 
 DEFAULT_PROJECT_ID = "how-to-report-ml-2026"
@@ -61,8 +62,9 @@ DEFAULT_EMBED_MODEL = "text-multilingual-embedding-002"
 DEFAULT_GCS_BUCKET = "htr-ml-research-how-to-report-ml-2026"
 DEFAULT_GCLOUD = r"D:\Google Clould CLI\google-cloud-sdk\bin\gcloud.cmd"
 
-if str(SHARED_SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(SHARED_SCRIPTS))
+for _p in (ARCHIVE_SCRIPTS, SHARED_SCRIPTS):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 
 import cde_cognitive_core as cde  # noqa: E402
 

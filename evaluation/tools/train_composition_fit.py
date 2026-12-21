@@ -20,6 +20,9 @@ from time import perf_counter
 import xml.etree.ElementTree as ET
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "skill-src/how-to-report/scripts"
+ARCHIVE_SCRIPTS = Path(__file__).resolve().parents[2] / "archive/ml-experiments/scripts"
+if str(ARCHIVE_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(ARCHIVE_SCRIPTS))
 TYPES = (
     "status_track", "chevron_flow", "process_flow", "composition_bar",
     "gantt_roadmap", "evidence_table", "decision_matrix", "step_sequence",

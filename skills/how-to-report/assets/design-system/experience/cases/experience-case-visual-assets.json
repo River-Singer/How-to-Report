@@ -1,0 +1,63 @@
+{
+  "schema_version": "htr.experience-case.v0.1",
+  "case_id": "case-htr-visual-asset-system-001",
+  "revision": 1,
+  "case_status": "illustrative",
+  "provenance": {
+    "source_refs": [
+      "skill-src/how-to-report/assets/design-system/visual-asset-registry.json",
+      "skill-src/how-to-report/assets/design-system/chart-assets/catalog.json",
+      "skill-src/how-to-report/assets/design-system/contact-sheets/index.json",
+      "skill-src/how-to-report/SKILL.md",
+      "business-discovery/scripts/cde_cognitive_core.py"
+    ],
+    "source_commit": "54401907bfeaf6da45d55703cd0760b634389e1a",
+    "case_authority": "illustrative_only",
+    "review_refs": []
+  },
+  "scenario_signature": {
+    "scenario_type": "product_and_engineering_capability_report",
+    "relation_signature": ["classification", "hierarchy", "count_comparison", "sequence", "semantic_fit"],
+    "evidence_shape": ["registry_counts", "catalog_metadata", "documented_asset_contracts"],
+    "decision_scale": "inform_and_align",
+    "constraints": ["do_not_claim_usage_frequency", "do_not_invent_business_data", "use_current_asset_ids"]
+  },
+  "audience_task": {
+    "roles": ["HTR product and engineering team"],
+    "task": "understand the asset system and the logic for selecting visual forms",
+    "reader_outcome": "understand that asset selection must follow information relations, evidence conditions and reader tasks rather than keywords or asset counts",
+    "decision_authority": null
+  },
+  "report_intent_ref": null,
+  "epistemic_ledger": {
+    "facts": ["75 UI Blocks", "25 Page Templates", "68 FT Charts", "82 Semantic Icons", "24 Visual Skins", "11 Contact Sheets", "12 chart runtime families"],
+    "assumptions": [],
+    "hypotheses": ["the main capability gap is not asset quantity but context-sensitive selection and transfer"],
+    "unknowns": ["actual production usage frequency by asset", "human preference ranking of asset choices", "audience comprehension outcomes"],
+    "counterevidence": []
+  },
+  "pages": [
+    {"page_id":"slide-01","reader_question":"What is this report about?","claim":"Visual assets should serve the communication task.","evidence_refs":[],"relation_signature":["hierarchy"],"cognitive_task":"orient","asset_decision":{"selected_asset":"design.cover/split","why_fit":"A formal title and a visual anchor need distinct regions; the cover is not the place to assert business causality.","rationale_refs":["design.cover/split"],"rejected_alternatives":[{"asset_id":"design.cover/arrow","reason":"The topic does not require a directional transformation metaphor."}],"engine_contract_ref":null}},
+    {"page_id":"slide-02","reader_question":"How large is the current asset system?","claim":"The registry contains 75 UI Blocks, 68 charts and 25 page templates.","evidence_refs":["visual-asset-registry.json@54401907"],"relation_signature":["parallel_metrics","count"],"cognitive_task":"recognize","asset_decision":{"selected_asset":"design.kpi/strip-4","why_fit":"The task is a parallel metric snapshot, not a time trend or a part-to-whole claim.","rationale_refs":["design.kpi/strip-4"],"rejected_alternatives":[{"asset_id":"chart.pie","reason":"The reader needs to compare several asset counts, not estimate a rough share."}],"engine_contract_ref":null}},
+    {"page_id":"slide-03","reader_question":"How are the assets organized?","claim":"Different asset classes have different responsibilities.","evidence_refs":["visual-asset-registry.json@54401907"],"relation_signature":["classification","hierarchy"],"cognitive_task":"recognize","asset_decision":{"selected_asset":"ui.tree_diagram","why_fit":"The content is a taxonomy with parent-child grouping, not a technical dependency architecture.","rationale_refs":["ui.tree_diagram"],"rejected_alternatives":[{"asset_id":"ui.architecture_frame","reason":"There is no actual layered dependency between the asset categories."},{"asset_id":"ui.org_chart","reason":"The categories do not represent reporting lines or authority."}],"engine_contract_ref":null}},
+    {"page_id":"slide-04","reader_question":"What is the difference between status, milestones and schedule risk?","claim":"Progress reporting requires different visual forms for different information structures.","evidence_refs":["visual-asset-registry.json@54401907"],"relation_signature":["status","time_point","time_interval","dependency"],"cognitive_task":"compare","asset_decision":{"selected_asset":"ui.evidence_table","why_fit":"The page compares exact preconditions and alternatives; no real project dates are available for a rendered schedule example.","rationale_refs":["ui.evidence_table","ui.status_track","ui.interval_timeline","ui.gantt_roadmap"],"rejected_alternatives":[{"asset_id":"ui.gantt_roadmap","reason":"The illustrative report contains no real task start/end intervals or dependencies."},{"asset_id":"ui.swimlane_flow","reason":"This page is not a cross-functional responsibility process."}],"engine_contract_ref":null}},
+    {"page_id":"slide-05","reader_question":"How are the 68 chart assets distributed across runtime families?","claim":"The category family contains 33 of the 68 chart assets.","evidence_refs":["chart-assets/catalog.json@54401907"],"relation_signature":["ranking","magnitude"],"cognitive_task":"compare","asset_decision":{"selected_asset":"chart.ordered-bar","why_fit":"A single measure across categories with long labels is a ranking task; a shared axis makes the count comparison legible.","rationale_refs":["chart.ordered-bar"],"rejected_alternatives":[{"asset_id":"chart.pie","reason":"Ranking is the primary reading task; a pie would make close category comparisons harder."},{"asset_id":"chart.line","reason":"The categories have no temporal order."}],"engine_contract_ref":null}},
+    {"page_id":"slide-06","reader_question":"What data relations justify different chart forms?","claim":"Chart choice depends on the relation and the data contract.","evidence_refs":["chart-assets/catalog.json@54401907"],"relation_signature":["lookup","comparison"],"cognitive_task":"lookup","asset_decision":{"selected_asset":"ui.evidence_table","why_fit":"The page is a reference comparison of chart preconditions and contraindications.","rationale_refs":["ui.evidence_table","chart.waterfall","chart.sankey","chart.line"],"rejected_alternatives":[{"asset_id":"ui.decision_matrix","reason":"There are no authorized weights or decision thresholds."}],"engine_contract_ref":null}},
+    {"page_id":"slide-07","reader_question":"What are the main production stages?","claim":"The current production path connects route, discovery, drafting, measurement, build and audit.","evidence_refs":["skill-src/how-to-report/SKILL.md@54401907"],"relation_signature":["sequence"],"cognitive_task":"trace","asset_decision":{"selected_asset":"ui.step_sequence","why_fit":"This is one main path with ordered stages and no conditional branch or multi-party message exchange.","rationale_refs":["ui.step_sequence"],"rejected_alternatives":[{"asset_id":"ui.process_flow","reason":"No branch, loop or concurrency is required to explain the sequence."},{"asset_id":"ui.swimlane_flow","reason":"The page is not organized around responsibility-by-stage lookup."}],"engine_contract_ref":null}},
+    {"page_id":"slide-08","reader_question":"What should the audience remember?","claim":"Understand the problem, find the facts, then choose the expression.","evidence_refs":[],"relation_signature":["closure"],"cognitive_task":"close","asset_decision":{"selected_asset":"design.ending/thanks","why_fit":"The report needs a formal close, not a new decision request or unconfirmed action list.","rationale_refs":["design.ending/thanks","ui.callout_banner"],"rejected_alternatives":[{"asset_id":"design.ending/actions","reason":"No action owner, date and deliverable have been confirmed."}],"engine_contract_ref":null}}
+  ],
+  "transfer_policy": {
+    "case_facts_transferable": false,
+    "must_rederive_asset_choice": true,
+    "applicability_conditions": ["The task is to explain an asset system or teach visual selection logic."],
+    "non_transferable_assumptions": ["Asset counts are pinned to the source commit.", "No human preference or production usage frequency is established.", "No actual PPTX rendering or audience comprehension result is established."]
+  },
+  "validation": {
+    "rendered_pptx": false,
+    "engine_receipt_ref": null,
+    "independent_human_review": false,
+    "review_scope": [],
+    "audience_outcome_verified": false,
+    "limitations": ["Illustrative only; not a gold standard.", "Asset counts and contracts must be re-read from the current registry before reuse.", "No claim is made about actual enterprise usage frequency or user preference."]
+  }
+}

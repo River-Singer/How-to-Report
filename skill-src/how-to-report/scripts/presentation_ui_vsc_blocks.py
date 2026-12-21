@@ -8,29 +8,17 @@ Three high-ROI consulting & governance diagrams addressing chronic template misu
 from __future__ import annotations
 
 import math
+from typing import NamedTuple
 from xml.sax.saxutils import escape as _xml_escape
 
-from presentation_ui_diagrams import FONT, _tint, text_width
+from presentation_route_ir import orthogonal_segment_intersects_box
+from presentation_ui_diagrams import FONT, _fit_bands, _tint, joint_height, text_width
+from presentation_ui_v037_blocks import _cell_label, _panel_measure
 from report_ppt import TemplateInputError
 
 
 def _esc(text) -> str:
     return _xml_escape(str(text or ""))
-
-
-def _fit(text, max_w: float, size: float, bold: bool = False) -> str:
-    s = str(text or "").strip()
-    if text_width(s, size, bold) <= max_w:
-        return s
-    ell = "…"
-    lo, hi = 0, len(s)
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        if text_width(s[:mid] + ell, size, bold) <= max_w:
-            lo = mid
-        else:
-            hi = mid - 1
-    return (s[:lo] + ell) if lo > 0 else ell
 
 
 def _pal(colors) -> dict:
@@ -97,6 +85,110 @@ def _icon_tag(name: str, cx: float, cy: float, size: float, color: str) -> str:
 # 1. ui.business_capability_map (无屋顶业务能力地图)
 # ============================================================================
 
+def _named_items(values, where):
+    result = []
+    for i, item in enumerate(values):
+        entry = {"name": item} if isinstance(item, str) else item
+        if not isinstance(entry, dict) or not str(entry.get("name") or "").strip():
+            raise TemplateInputError(f"{where}[{i}] requires nonempty 'name'")
+        result.append(entry)
+    return result
+
+
+def _sub_grid(count, inner_w):
+    columns = 2 if count >= 5 and inner_w >= 290.0 else 1
+    return columns, math.ceil(count / columns)
+
+
+def _capability_heights(groups, mode, width, pad, gap, shared, target, where):
+    """Reserve all child rows and the shared strip before releasing padding."""
+    # Single-line name plus optional status, then detail. The badge is
+    # 22px tall. Its bottom must clear the first detail glyph by 9px.
+    min_name = math.ceil(1.4 * 14)
+    detail_min = 5 + 22 + 9 + math.ceil(1.4 * 12.8)
+    header_min = math.ceil(1.4 * 14.5) + 10
+    count = len(groups)
+    floors = []
+    for caps in groups:
+        has_detail = any(c.get("detail") is not None and str(c["detail"]).strip() for c in caps)
+        need = detail_min if has_detail else max(min_name + 12, 22 + 10)
+        if mode == "columns":
+            inner_w = (width - 2 * pad - gap * (count - 1)) / count - 20
+            _, rows = _sub_grid(len(caps), inner_w)
+            floors.append(20 + rows * need + 8 * (rows - 1))
+        else:
+            floors.append(16 + need)
+    header, content, shared_gap, strip = _fit_bands([
+        (int(mode == "columns"), 40, header_min),
+        (1, 180 if mode == "columns" else 220,
+         max(floors) if mode == "columns" else count * max(floors) + (count - 1) * gap),
+        (int(shared), 14, 8),
+        (int(shared), 68, 20 + math.ceil(1.4 * 13.5) + 6),
+    ], target - 2 * pad, where)
+    return header, content + (header if mode == "columns" else 0), shared_gap if shared else 0, strip if shared else 0
+
+
+def _capability_text(els, cap, rect, p, cfg, is_hi, border, style, measure, field, *, row, joint):
+    """Place the same complete name, status and detail on both map orientations."""
+    cx, cy, w, h = rect
+    status = str(cap["status"]).strip() if cap.get("status") is not None else ""
+    detail = str(cap["detail"]).strip() if cap.get("detail") is not None else ""
+    icon = str(cap.get("icon") or "").strip()
+    if h < 32 or (detail and h < (54 if joint or status else 52)):
+        raise TemplateInputError(f"{field}: cannot fit capability name, status and detail in {h:g}px")
+    pill_w, pill_fs = 0., 12.8
+    # Dense maps reclaim outer padding while leaving the type scale fixed.
+    upper = 5. if joint or (status and h < 60) else 10.
+    if status:
+        pill_w = min(w * .42, max(44., text_width(status, pill_fs, True) + 14))
+        px = cx + w - pill_w - 8
+        py = cy + (upper if detail else (h - 22) / 2)
+        bg, fg = (cfg, p["white"]) if is_hi else (p["surface"], p["muted"])
+        label = _cell_label(status, pill_w - 10, pill_fs, True, measure, field + ".status")
+        els.append(
+            f'<rect x="{px:.1f}" y="{py:.1f}" width="{pill_w:.1f}" height="22.0" '
+            f'rx="11.0" fill="{bg}" stroke="{border}" stroke-width="0.8"/>'
+        )
+        els.append(
+            f'<text x="{px + pill_w / 2:.1f}" y="{py + 15:.1f}" font-size="{pill_fs}" '
+            f'font-weight="700" fill="{fg}" text-anchor="middle">{_esc(label)}</text>'
+        )
+    tx = cx + (12. if is_hi and not row else 10.)
+    dark = style == "dark_header_body"
+    if icon:
+        icon_y = cy + ((upper + 10) if detail or dark else h / 2)
+        icon_ink = p["white"] if dark else (cfg if is_hi else p["dark"])
+        els.append(_icon_tag(icon, tx + 7., icon_y, 13., icon_ink))
+        tx += 19.
+    size = 13.5 if row else (14. if joint or h >= 54 else 13.)
+    room = w - (tx - cx) - (pill_w + 20 if status else 10)
+    name = _cell_label(cap["name"], room, size, True, measure, field + ".name")
+    ink = p["white"] if dark else p["ink"]
+    align = ""
+    if detail:
+        ty = cy + (19 if dark else (upper + 13 if row else upper + 14))
+    else:
+        ty = cy + (19 if dark else h / 2 + 4.5)
+        if row and not status and not icon:
+            tx = cx + w / 2
+            align = ' text-anchor="middle"'
+    els.append(
+        f'<text x="{tx:.1f}" y="{ty:.1f}" font-size="{size}" font-weight="700" '
+        f'fill="{ink}"{align}>{_esc(name)}</text>'
+    )
+    if detail:
+        label = _cell_label(detail, w - (tx - cx) - 10, 12.8, False, measure, field + ".detail")
+        dy = cy + (44 if row else 46)
+        if status and (joint or tx + measure(label, 12.8, False) + 4 > cx + w - pill_w - 8):
+            dy = cy + upper + 22 + 9 + 12
+        if dy + 6 > cy + h + 1e-8:
+            raise TemplateInputError(f"{field}: cannot fit detail below status")
+        els.append(
+            f'<text x="{tx:.1f}" y="{dy:.1f}" font-size="12.8" '
+            f'fill="{p["muted"]}">{_esc(label)}</text>'
+        )
+
+
 def business_capability_map_svg(spec: dict, colors: dict, *, where: str = "business_capability_map") -> tuple[str, float, float]:
     domains = spec.get("domains")
     if not isinstance(domains, list) or not 2 <= len(domains) <= 5:
@@ -109,12 +201,28 @@ def business_capability_map_svg(spec: dict, colors: dict, *, where: str = "busin
         raise TemplateInputError(f"{where}: layout must be 'columns' or 'rows'")
     enablers = spec.get("shared_enablers")
     has_enablers = isinstance(enablers, dict) and isinstance(enablers.get("items"), list) and bool(enablers["items"])
+    if enablers is not None and (not has_enablers or len(enablers["items"]) > 6):
+        raise TemplateInputError(f"{where}: shared_enablers.items requires 1..6 items")
+    groups = []
+    for di, dom in enumerate(domains):
+        if not isinstance(dom, dict) or not str(dom.get("name") or "").strip():
+            raise TemplateInputError(f"{where}: domains[{di}] requires nonempty 'name'")
+        caps = dom.get("capabilities")
+        if not isinstance(caps, list) or not 1 <= len(caps) <= 6:
+            raise TemplateInputError(f"{where}: domains[{di}].capabilities requires 1..6 items")
+        groups.append(_named_items(caps, f"{where}.domains[{di}].capabilities"))
+    target = joint_height(spec, where)
+    measure = _panel_measure()
 
     pad = 8.0
     gap = 14.0
     enabler_h = 68.0 if has_enablers else 0.0
     enabler_gap = 14.0 if has_enablers else 0.0
     body_h = max(220.0, min(420.0, max_h - enabler_h - enabler_gap - pad * 2))
+    hdr_h = 40.0
+    if target:
+        hdr_h, body_h, enabler_gap, enabler_h = _capability_heights(
+            groups, layout_mode, W, pad, gap, has_enablers, target, where)
     H = round(pad * 2 + body_h + enabler_gap + enabler_h, 1)
 
     els: list[str] = [
@@ -124,13 +232,8 @@ def business_capability_map_svg(spec: dict, colors: dict, *, where: str = "busin
     if layout_mode == "columns":
         n = len(domains)
         col_w = (W - pad * 2 - gap * (n - 1)) / n
-        hdr_h = 40.0
         for di, dom in enumerate(domains):
-            if not isinstance(dom, dict) or not str(dom.get("name") or "").strip():
-                raise TemplateInputError(f"{where}: domains[{di}] requires nonempty 'name'")
-            caps = dom.get("capabilities")
-            if not isinstance(caps, list) or not 1 <= len(caps) <= 6:
-                raise TemplateInputError(f"{where}: domains[{di}].capabilities requires 1..6 items")
+            caps = groups[di]
             x = pad + di * (col_w + gap)
             y = pad
             fg, soft, mid = _tone_triplet(dom.get("tone", "neutral"), p)
@@ -157,7 +260,7 @@ def business_capability_map_svg(spec: dict, colors: dict, *, where: str = "busin
             if d_icon:
                 els.append(_icon_tag(d_icon, x + 22.0, y + hdr_h / 2, 16.0, p["white"]))
                 tx = x + 36.0
-            d_title = _fit(dom["name"], col_w - (tx - x) - 10.0, 14.5, bold=True)
+            d_title = _cell_label(dom["name"], col_w - (tx - x) - 10.0, 14.5, True, measure, f"{where}.domains[{di}].name")
             els.append(
                 f'<text x="{tx:.1f}" y="{y + hdr_h / 2 + 5.0:.1f}" font-size="14.5" font-weight="700" '
                 f'fill="{p["white"]}">{_esc(d_title)}</text>'
@@ -171,16 +274,13 @@ def business_capability_map_svg(spec: dict, colors: dict, *, where: str = "busin
             c_gap = 8.0
             c_count = len(caps)
             # Use 2 columns inside wide domains if 5-6 capabilities
-            sub_cols = 2 if (c_count >= 5 and inner_w >= 290.0) else 1
-            sub_rows = math.ceil(c_count / sub_cols)
+            sub_cols, sub_rows = _sub_grid(c_count, inner_w)
             card_w = (inner_w - c_gap * (sub_cols - 1)) / sub_cols
-            card_h = max(44.0, (inner_h - c_gap * (sub_rows - 1)) / sub_rows)
+            card_h = (inner_h - c_gap * (sub_rows - 1)) / sub_rows
+            if card_h < 32:
+                raise TemplateInputError(f"{where}.domains[{di}]: cannot fit all capability cards")
 
             for ci, cap in enumerate(caps):
-                if isinstance(cap, str):
-                    cap = {"name": cap}
-                if not isinstance(cap, dict) or not str(cap.get("name") or "").strip():
-                    raise TemplateInputError(f"{where}: domains[{di}].capabilities[{ci}] requires nonempty 'name'")
                 r_idx, c_idx = divmod(ci, sub_cols)
                 cx = inner_x + c_idx * (card_w + c_gap)
                 cy = inner_y + r_idx * (card_h + c_gap)
@@ -206,66 +306,15 @@ def business_capability_map_svg(spec: dict, colors: dict, *, where: str = "busin
                         els.append(
                             f'<rect x="{cx:.1f}" y="{cy + 4:.1f}" width="4" height="{card_h - 8:.1f}" rx="2" fill="{cfg}"/>'
                         )
-                status = str(cap.get("status") or "").strip()
-                pill_w = 0.0
-                pill_fs = 12.8
-                pill_h = 22.0
-                if status:
-                    pill_w = min(card_w * 0.42, max(44.0, text_width(status, pill_fs, True) + 14.0))
-                    px = cx + card_w - pill_w - 8.0
-                    py = cy + (10.0 if cap.get("detail") else (card_h - pill_h) / 2.0)
-                    p_bg = cfg if is_hi else p["surface"]
-                    p_fg = p["white"] if is_hi else p["muted"]
-                    els.append(
-                        f'<rect x="{px:.1f}" y="{py:.1f}" width="{pill_w:.1f}" height="{pill_h:.1f}" '
-                        f'rx="{pill_h / 2:.1f}" fill="{p_bg}" stroke="{c_stroke}" stroke-width="0.8"/>'
-                    )
-                    st_lbl = _fit(status, pill_w - 10.0, pill_fs, True)
-                    els.append(
-                        f'<text x="{px + pill_w / 2:.1f}" y="{py + pill_h / 2 + 4.0:.1f}" font-size="{pill_fs}" '
-                        f'font-weight="700" fill="{p_fg}" text-anchor="middle">{_esc(st_lbl)}</text>'
-                    )
-                title_left = cx + (12.0 if is_hi else 10.0)
-                c_icon = str(cap.get("icon") or "").strip()
-                if c_icon:
-                    icon_cy = cy + (20.0 if cap.get("detail") else card_h / 2.0)
-                    els.append(_icon_tag(c_icon, title_left + 7.0, icon_cy, 13.0, cfg if is_hi else p["dark"]))
-                    title_left += 19.0
-                avail_tw = max(40.0, card_w - (title_left - cx) - (pill_w + 16.0 if status else 10.0))
-                title_fs = 14.0 if card_h >= 54.0 else 13.0
-                t_lbl = _fit(cap["name"], avail_tw, title_fs, True)
-                detail = str(cap.get("detail") or "").strip()
-                if detail:
-                    # Ensure >=10px vertical clearance below top title/pill line
-                    ty = cy + 24.0
-                    els.append(
-                        f'<text x="{title_left:.1f}" y="{ty:.1f}" font-size="{title_fs}" font-weight="700" '
-                        f'fill="{p["ink"]}">{_esc(t_lbl)}</text>'
-                    )
-                    det_fs = 12.8
-                    d_lbl = _fit(detail, card_w - (title_left - cx) - 10.0, det_fs, False)
-                    dy = max(cy + 46.0, (cy + 10.0 + pill_h + 14.0) if status else (cy + 45.0))
-                    if dy + 4.0 <= cy + card_h:
-                        els.append(
-                            f'<text x="{title_left:.1f}" y="{dy:.1f}" font-size="{det_fs}" '
-                            f'fill="{p["muted"]}">{_esc(d_lbl)}</text>'
-                        )
-                else:
-                    els.append(
-                        f'<text x="{title_left:.1f}" y="{cy + card_h / 2 + 4.5:.1f}" font-size="{title_fs}" '
-                        f'font-weight="700" fill="{p["ink"]}">{_esc(t_lbl)}</text>'
-                    )
+                _capability_text(els, cap, (cx, cy, card_w, card_h), p, cfg, is_hi, c_stroke, cstyle,
+                                 measure, f"{where}.domains[{di}].capabilities[{ci}]", row=False, joint=bool(target))
     else:
         # Horizontal domain rows layout (roofless)
         n = len(domains)
         row_h = (body_h - gap * (n - 1)) / n
         hdr_w = min(210.0, W * 0.20)
         for di, dom in enumerate(domains):
-            if not isinstance(dom, dict) or not str(dom.get("name") or "").strip():
-                raise TemplateInputError(f"{where}: domains[{di}] requires nonempty 'name'")
-            caps = dom.get("capabilities")
-            if not isinstance(caps, list) or not 1 <= len(caps) <= 6:
-                raise TemplateInputError(f"{where}: domains[{di}].capabilities requires 1..6 items")
+            caps = groups[di]
             y = pad + di * (row_h + gap)
             fg, soft, mid = _tone_triplet(dom.get("tone", "neutral"), p)
             dom_focused = str(dom.get("tone", "")).strip().lower() in {"focus", "recommend", "risk", "accent"}
@@ -280,9 +329,12 @@ def business_capability_map_svg(spec: dict, colors: dict, *, where: str = "busin
             els.append(
                 f'<rect x="{pad + hdr_w - 8:.1f}" y="{y:.1f}" width="8" height="{row_h:.1f}" fill="{hdr_fill}"/>'
             )
-            d_title = _fit(dom["name"], hdr_w - 20.0, 14.0, True)
+            d_offset = 12 if dom.get("icon") else 0
+            if d_offset:
+                els.append(_icon_tag(dom["icon"], pad + 18, y + row_h / 2, 16, p["white"]))
+            d_title = _cell_label(dom["name"], hdr_w - 24 - 2*d_offset, 14.0, True, measure, f"{where}.domains[{di}].name")
             els.append(
-                f'<text x="{pad + hdr_w / 2:.1f}" y="{y + row_h / 2 + 5.0:.1f}" font-size="14" font-weight="700" '
+                f'<text x="{pad + hdr_w / 2 + d_offset:.1f}" y="{y + row_h / 2 + 5.0:.1f}" font-size="14" font-weight="700" '
                 f'fill="{p["white"]}" text-anchor="middle">{_esc(d_title)}</text>'
             )
             cx0 = pad + hdr_w + 10.0
@@ -291,8 +343,6 @@ def business_capability_map_svg(spec: dict, colors: dict, *, where: str = "busin
             cw = (avail_w - c_gap * (len(caps) - 1)) / len(caps)
             ch = row_h - 16.0
             for ci, cap in enumerate(caps):
-                if isinstance(cap, str):
-                    cap = {"name": cap}
                 cx = cx0 + ci * (cw + c_gap)
                 cy = y + 8.0
                 cfg, csoft, cmid = _tone_triplet(cap.get("tone", "neutral"), p)
@@ -301,21 +351,8 @@ def business_capability_map_svg(spec: dict, colors: dict, *, where: str = "busin
                     f'<rect x="{cx:.1f}" y="{cy:.1f}" width="{cw:.1f}" height="{ch:.1f}" '
                     f'rx="6" fill="{csoft if is_hi else p["white"]}" stroke="{cmid if is_hi else p["border"]}" stroke-width="1.2"/>'
                 )
-                t_lbl = _fit(cap["name"], cw - 16.0, 13.0, True)
-                detail = str(cap.get("detail") or "").strip()
-                if detail and ch >= 52.0:
-                    els.append(
-                        f'<text x="{cx + 10.0:.1f}" y="{cy + 23.0:.1f}" font-size="13.5" font-weight="700" fill="{p["ink"]}">{_esc(t_lbl)}</text>'
-                    )
-                    d_lbl = _fit(detail, cw - 16.0, 12.8, False)
-                    els.append(
-                        f'<text x="{cx + 10.0:.1f}" y="{cy + 44.0:.1f}" font-size="12.8" fill="{p["muted"]}">{_esc(d_lbl)}</text>'
-                    )
-                else:
-                    els.append(
-                        f'<text x="{cx + cw / 2:.1f}" y="{cy + ch / 2 + 4.5:.1f}" font-size="13.5" font-weight="700" '
-                        f'fill="{p["ink"]}" text-anchor="middle">{_esc(t_lbl)}</text>'
-                    )
+                _capability_text(els, cap, (cx, cy, cw, ch), p, cfg, is_hi, cmid if is_hi else p["border"], "",
+                                 measure, f"{where}.domains[{di}].capabilities[{ci}]", row=True, joint=bool(target))
 
     if has_enablers:
         ey = pad + body_h + enabler_gap
@@ -325,21 +362,20 @@ def business_capability_map_svg(spec: dict, colors: dict, *, where: str = "busin
         )
         en_title = str(enablers.get("title") or "共享支撑能力").strip()
         lbl_w = min(170.0, max(110.0, text_width(en_title, 13.5, True) + 24.0))
+        en_label = _cell_label(en_title, lbl_w - 12.0, 13.5, True, measure, f"{where}.shared_enablers.title")
         els.append(
             f'<rect x="{pad + 8:.1f}" y="{ey + 10:.1f}" width="{lbl_w:.1f}" height="{enabler_h - 20:.1f}" '
             f'rx="6" fill="{p["dark"]}"/>'
         )
         els.append(
             f'<text x="{pad + 8 + lbl_w / 2:.1f}" y="{ey + enabler_h / 2 + 4.5:.1f}" font-size="13.5" '
-            f'font-weight="700" fill="{p["white"]}" text-anchor="middle">{_esc(_fit(en_title, lbl_w - 12.0, 13.5, True))}</text>'
+            f'font-weight="700" fill="{p["white"]}" text-anchor="middle">{_esc(en_label)}</text>'
         )
-        items = enablers["items"][:6]
+        items = _named_items(enablers["items"], f"{where}.shared_enablers.items")
         ix0 = pad + lbl_w + 18.0
         igap = 10.0
         iw = (W - pad - ix0 - 8.0 - igap * (len(items) - 1)) / len(items)
         for ii, it in enumerate(items):
-            if isinstance(it, str):
-                it = {"name": it}
             ix = ix0 + ii * (iw + igap)
             ifg, isoft, imid = _tone_triplet(it.get("tone", "neutral"), p)
             is_hi = str(it.get("tone", "")).strip().lower() in {"focus", "risk", "accent"}
@@ -347,7 +383,7 @@ def business_capability_map_svg(spec: dict, colors: dict, *, where: str = "busin
                 f'<rect x="{ix:.1f}" y="{ey + 10:.1f}" width="{iw:.1f}" height="{enabler_h - 20:.1f}" '
                 f'rx="6" fill="{isoft if is_hi else p["surface"]}" stroke="{imid if is_hi else p["border"]}" stroke-width="1.1"/>'
             )
-            lbl = _fit(it.get("name", ""), iw - 14.0, 13.0, True)
+            lbl = _cell_label(it["name"], iw - 14.0, 13.0, True, measure, f"{where}.shared_enablers.items[{ii}].name")
             els.append(
                 f'<text x="{ix + iw / 2:.1f}" y="{ey + enabler_h / 2 + 4.5:.1f}" font-size="13" '
                 f'font-weight="700" fill="{ifg if is_hi else p["ink"]}" text-anchor="middle">{_esc(lbl)}</text>'
@@ -366,6 +402,113 @@ def business_capability_map_svg(spec: dict, colors: dict, *, where: str = "busin
 # 2. ui.state_transition (有限状态转换图)
 # ============================================================================
 
+class _Transition(NamedTuple):
+    start: str
+    end: str
+    lane: str
+    track: int
+    caption: str
+    width: float
+
+
+def _state_tracks(transitions, indices, cols, measure, where):
+    """Loops occupy the lane above their own row. Cross-row edges stay between rows."""
+    edges: list[_Transition] = []
+    counts = {"top": 0, "middle": 0, "bottom": 0}
+    loops = {}
+    adjacent = set()
+    for i, tr in enumerate(transitions):
+        field = f"{where}.transitions[{i}]"
+        if not isinstance(tr, dict):
+            raise TemplateInputError(f"{field} must be an object")
+        u = str(tr.get("from") or "").strip()
+        v = str(tr.get("to") or "").strip()
+        if u not in indices or v not in indices:
+            raise TemplateInputError(f"{field} references unknown state ({u!r} -> {v!r})")
+        trig = str(tr["trigger"]).strip() if tr.get("trigger") is not None else ""
+        guard = str(tr["guard"]).strip() if tr.get("guard") is not None else ""
+        text = f"{trig} [{guard}]" if (trig and guard) else (trig or guard)
+        width = 0.
+        if text:
+            # Preserve the previous 6px design inset and check the wider
+            # DrawingML estimate with at least 5px on each side, as in cells.
+            width = min(215., max(58., text_width(text, 12.8, True) + 18., measure(text, 12.8, True) + 10))
+            if text_width(text, 12.8, True) > width - 12:
+                raise TemplateInputError(f"{field}: cannot fit transition label")
+            _cell_label(text, width - 10, 12.8, True, measure, field + ".label")
+        a, b = indices[u], indices[v]
+        if a == b:
+            if u in loops:
+                raise TemplateInputError(f"{field}: cannot fit two self-loops on the same ports")
+            loops[u] = width
+            lane = "loop"
+        elif a // cols != b // cols:
+            lane = "middle"
+        elif b == a + 1 and (a, b) not in adjacent:
+            adjacent.add((a, b))
+            lane = "step"
+        elif b < a:
+            lane = "middle" if len(indices) > cols and a < cols else "bottom"
+        else:
+            lane = "top" if a < cols else "middle"
+        edges.append(_Transition(u, v, lane, counts.get(lane, 0), text, width))
+        if lane in counts:
+            counts[lane] += 1
+    return edges, counts, loops
+
+
+def _state_geometry(indices, cols, counts, loops, available, where):
+    """A 24px label and 8px gutter determine the lane pitch without clamping routes."""
+    rows = 2 if len(indices) > cols else 1
+    has_top_loop = any(indices[k] < cols for k in loops)
+    has_lower_loop = any(indices[k] >= cols for k in loops)
+    top_start = 44 + 32 if has_top_loop else 28
+    top_min = (top_start + 32 * (counts["top"] - 1) if counts["top"] else (44 if has_top_loop else 0)) + 18
+    mid_min = (28 + 32 * (counts["middle"] - 1) if counts["middle"] else 0) + (44 + 32 if has_lower_loop else 28)
+    bottom_min = (28 + 32 * (counts["bottom"] - 1) if counts["bottom"] else 0) + 18
+    if rows == 1 and top_min <= 84 and 84 + 78 + bottom_min <= available and bottom_min <= 92:
+        return 84., 78., 0., min(92., available - 84 - 78), top_start
+    bands = [(1, 84., top_min), (rows, 78. if rows == 1 else 68., 62.),
+             (rows - 1, 94., mid_min), (1, 92., bottom_min)]
+    top, node, middle, bottom = _fit_bands(bands, available, where)
+    return top, node, middle if rows == 2 else 0., bottom, top_start
+
+
+def _reserve_port(slots, used, preferred, x, width, where):
+    """Keep a separate stem for each arrow and stay outside self-loop badges."""
+    low, high = x + 10., x + width - 10.
+    blocked = [interval for key in slots for interval in used.get(key, ())]
+    choices = {low, preferred, high, *(v for interval in blocked for v in interval)}
+    for v in sorted(choices, key=lambda c: (abs(c - preferred), c)):
+        if low <= v <= high and not any(a < v < b for a, b in blocked):
+            for key in slots:
+                used.setdefault(key, []).append((v - 12, v + 12))
+            return v
+    raise TemplateInputError(f"{where}: cannot fit independent transition ports")
+
+
+def _caption_center(index, center, y, width, bounds, segments, boxes, where):
+    """Slide a badge along its own segment only. Other stems and labels are obstacles."""
+    lo, hi = bounds
+    margin = width / 2 + 4.
+    others = [segment for i, chain in enumerate(segments) if i != index for segment in chain]
+    options = {center, lo, hi}
+    for a, b in others:
+        if a[0] == b[0]:
+            options.update((a[0] - margin, a[0] + margin))
+    for cx in sorted(options, key=lambda v: (abs(v - center), v)):
+        if not lo <= cx <= hi:
+            continue
+        box = (cx - width / 2, y - 12, width, 24)
+        if any(orthogonal_segment_intersects_box(a, b, box, clearance=3) for a, b in others):
+            continue
+        if any(x - margin < cx < x + w + margin and by - 15 < y < by + h + 15 for x, by, w, h in boxes):
+            continue
+        boxes.append(box)
+        return cx
+    raise TemplateInputError(f"{where}: cannot fit transition label clear of other connectors and nodes")
+
+
 def state_transition_svg(spec: dict, colors: dict, *, where: str = "state_transition") -> tuple[str, float, float]:
     states = spec.get("states")
     transitions = spec.get("transitions")
@@ -375,7 +518,8 @@ def state_transition_svg(spec: dict, colors: dict, *, where: str = "state_transi
         raise TemplateInputError(f"{where}: transitions requires 2..16 directed transitions")
     p = _pal(colors)
     W = float(spec.get("canvas_width", 1120))
-    max_h = float(spec.get("_max_height") or 440.0)
+    max_h = joint_height(spec, where) or float(spec.get("_max_height") or 440.0)
+    measure = _panel_measure()
     n = len(states)
 
     # Validate state IDs
@@ -392,20 +536,15 @@ def state_transition_svg(spec: dict, colors: dict, *, where: str = "state_transi
     cols = n if n <= 5 else math.ceil(n / 2)
     rows = 1 if n <= 5 else 2
     pad_x = 36.0
-    top_lane = 84.0
-    bot_lane = 92.0
-    row_gap = 94.0 if rows == 2 else 0.0
-    node_h = 78.0 if rows == 1 else 68.0
-    H = round(min(max_h, top_lane + rows * node_h + (rows - 1) * row_gap + bot_lane), 1)
-    if rows == 2 and H < top_lane + 2 * node_h + row_gap + bot_lane:
-        top_lane = 64.0
-        bot_lane = 70.0
-        row_gap = 78.0
-        node_h = 62.0
-        H = round(top_lane + 2 * node_h + row_gap + bot_lane, 1)
+    edges, counts, loops = _state_tracks(transitions, state_idx, cols, measure, where)
+    top_lane, node_h, row_gap, bot_lane, top_start = _state_geometry(state_idx, cols, counts, loops, max_h, where)
+    H = round(top_lane + rows * node_h + row_gap + bot_lane, 1)
 
     gap_x = max(56.0, min(92.0, (W - pad_x * 2) * 0.08))
+    gap_x = max(gap_x, max((edge.width + 8 for edge in edges if edge.lane == "step"), default=0.))
     node_w = min(190.0, (W - pad_x * 2 - gap_x * (cols - 1)) / cols)
+    if node_w < 60:
+        raise TemplateInputError(f"{where}: cannot fit state nodes and transition labels")
     total_row_w = cols * node_w + (cols - 1) * gap_x
     x0 = (W - total_row_w) / 2.0
 
@@ -414,7 +553,6 @@ def state_transition_svg(spec: dict, colors: dict, *, where: str = "state_transi
         r, c = divmod(i, cols)
         # Serpentine right-to-left on row 2 for crisp transitions
         if r == 1:
-            row_items = n - cols
             c_eff = (cols - 1) - c
             nx = x0 + c_eff * (node_w + gap_x)
         else:
@@ -427,98 +565,87 @@ def state_transition_svg(spec: dict, colors: dict, *, where: str = "state_transi
         f'<rect x="0" y="0" width="{W:.1f}" height="{H:.1f}" fill="{p["white"]}"/>',
     ]
 
-    # Render transitions first (under state cards, pills on top)
-    edge_labels: list[str] = []
-    skip_top_count = 0
-    return_bot_count = 0
-
-    for ti, tr in enumerate(transitions):
-        if not isinstance(tr, dict):
-            raise TemplateInputError(f"{where}: transitions[{ti}] must be an object")
-        u = str(tr.get("from") or "").strip()
-        v = str(tr.get("to") or "").strip()
-        if u not in pos or v not in pos:
-            raise TemplateInputError(f"{where}: transitions[{ti}] references unknown state ({u!r} -> {v!r})")
-        trig = str(tr.get("trigger") or "").strip()
-        guard = str(tr.get("guard") or "").strip()
-        lbl_text = f"{trig} [{guard}]" if (trig and guard) else (trig or guard)
-        efg, esoft, _ = _tone_triplet(tr.get("tone", "neutral"), p)
+    # Node frames and every other connector are known before placing labels.
+    boxes = [(x, y, node_w, node_h) for x, y, _, _ in pos.values()]
+    used = {}
+    for sid, width in loops.items():
+        cx = pos[sid][0] + node_w / 2
+        blocked = max(20 + 12, width / 2 + 8)
+        used[(sid, -1)] = [(cx - blocked, cx + blocked)]
+    segments = []
+    captions = []
+    for ti, edge in enumerate(edges):
+        tr = transitions[ti]
+        u, v = edge.start, edge.end
+        field = f"{where}.transitions[{ti}]"
+        efg, _, _ = _tone_triplet(tr.get("tone", "neutral"), p)
         stroke_col = efg if str(tr.get("tone", "")).strip().lower() in {"focus", "risk", "accent", "success"} else p["dark"]
         dash = ' stroke-dasharray="5 3"' if str(tr.get("style", "")).strip().lower() == "dashed" else ""
-
         ux, uy, ur, uc = pos[u]
         vx, vy, vr, vc = pos[v]
-        ui, vi = state_idx[u], state_idx[v]
-
-        if u == v:
-            # Self-loop cleanly above node
-            cx = ux + node_w / 2.0
-            loop_top = max(14.0, uy - 44.0)
-            els.append(
-                f'<path d="M {cx - 20:.1f} {uy:.1f} L {cx - 20:.1f} {loop_top:.1f} '
-                f'L {cx + 20:.1f} {loop_top:.1f} L {cx + 20:.1f} {uy - 6:.1f}" '
-                f'fill="none" stroke="{stroke_col}" stroke-width="1.8"{dash}/>'
-            )
-            els.append(_arrow_poly(cx + 20.0, uy - 1.0, "down", stroke_col))
-            lx, ly = cx, loop_top
-        elif ur == vr and abs(uc - vc) == 1 and vi == ui + 1:
-            # Adjacent horizontal step in same row
-            if vc > uc:
-                sx, ex = ux + node_w, vx
-                sy = uy + node_h / 2.0
-                els.append(f'<line x1="{sx:.1f}" y1="{sy:.1f}" x2="{ex - 6:.1f}" y2="{sy:.1f}" stroke="{stroke_col}" stroke-width="2.0"{dash}/>')
-                els.append(_arrow_poly(ex, sy, "right", stroke_col))
-                lx, ly = (sx + ex) / 2.0, sy - 16.0
-            else:
-                sx, ex = ux, vx + node_w
-                sy = uy + node_h / 2.0
-                els.append(f'<line x1="{sx:.1f}" y1="{sy:.1f}" x2="{ex + 6:.1f}" y2="{sy:.1f}" stroke="{stroke_col}" stroke-width="2.0"{dash}/>')
-                els.append(_arrow_poly(ex, sy, "left", stroke_col))
-                lx, ly = (sx + ex) / 2.0, sy - 16.0
-        elif rows == 2 and vi == ui + 1 and ur == 0 and vr == 1:
-            # Serpentine turn from end of row 0 down to start of row 1
-            cx = ux + node_w / 2.0
-            els.append(f'<line x1="{cx:.1f}" y1="{uy + node_h:.1f}" x2="{cx:.1f}" y2="{vy - 6:.1f}" stroke="{stroke_col}" stroke-width="2.0"{dash}/>')
-            els.append(_arrow_poly(cx, vy, "down", stroke_col))
-            lx, ly = cx, (uy + node_h + vy) / 2.0
-        elif vi < ui:
-            # Rollback / reopen transition routed cleanly along bottom bus
-            return_bot_count += 1
-            bus_y = min(H - 18.0, top_lane + rows * node_h + (rows - 1) * row_gap + 28.0 + (return_bot_count - 1) * 26.0)
-            sx = ux + node_w * 0.55
-            ex = vx + node_w * 0.45
-            els.append(
-                f'<path d="M {sx:.1f} {uy + node_h:.1f} L {sx:.1f} {bus_y:.1f} '
-                f'L {ex:.1f} {bus_y:.1f} L {ex:.1f} {vy + node_h + 6:.1f}" '
-                f'fill="none" stroke="{stroke_col}" stroke-width="1.8"{dash}/>'
-            )
-            els.append(_arrow_poly(ex, vy + node_h + 1.0, "up", stroke_col))
-            lx, ly = (sx + ex) / 2.0, bus_y
+        half = edge.width / 2
+        if edge.lane == "step":
+            right = vc > uc
+            sx, ex = (ux + node_w, vx) if right else (ux, vx + node_w)
+            sy = uy + node_h / 2
+            tip = ex + (-6 if right else 6)
+            els.append(f'<line x1="{sx:.1f}" y1="{sy:.1f}" x2="{tip:.1f}" y2="{sy:.1f}" stroke="{stroke_col}" stroke-width="2.0"{dash}/>')
+            els.append(_arrow_poly(ex, sy, "right" if right else "left", stroke_col))
+            points = [(sx, sy), (ex, sy)]
+            lx, ly = (sx + ex) / 2, sy - 16
+            bounds = lx, lx
         else:
-            # Non-adjacent forward jump routed along top bus
-            skip_top_count += 1
-            bus_y = max(18.0, top_lane - 28.0 - (skip_top_count - 1) * 24.0)
-            sx = ux + node_w * 0.55
-            ex = vx + node_w * 0.45
+            if edge.lane == "loop":
+                lx, ly = ux + node_w / 2, uy - 44
+                sx, ex = lx - 20, lx + 20
+                sy, ey, dest_side = uy, uy, -1
+                bounds = lx, lx
+            else:
+                if edge.lane == "top":
+                    src_side = dest_side = -1
+                    ly = top_lane - top_start - 32 * edge.track
+                elif edge.lane == "bottom":
+                    src_side = dest_side = 1
+                    ly = top_lane + rows * node_h + row_gap + 28 + 32 * edge.track
+                else:
+                    src_side, dest_side = 1 - 2 * ur, 1 - 2 * vr
+                    ly = top_lane + node_h + 28 + 32 * edge.track
+                sy = uy + (node_h if src_side > 0 else 0.)
+                ey = vy + (node_h if dest_side > 0 else 0.)
+                if uc == vc:
+                    # A same-column return runs beside the outbound turn, never
+                    # through a state in the other row.
+                    sx = ex = _reserve_port([(u, src_side), (v, dest_side)], used, ux + node_w / 2,
+                                             ux, node_w, field)
+                    bounds = sx - half + 8, sx + half - 8
+                else:
+                    sx = _reserve_port([(u, src_side)], used, ux + node_w * .55, ux, node_w, field)
+                    ex = _reserve_port([(v, dest_side)], used, vx + node_w * .45, vx, node_w, field)
+                    bounds = min(sx, ex) + half + 4, max(sx, ex) - half - 4
+                lx = (sx + ex) / 2
+            tip_y = ey + dest_side
+            points = [(sx, sy), (sx, ly), (ex, ly), (ex, tip_y)]
             els.append(
-                f'<path d="M {sx:.1f} {uy:.1f} L {sx:.1f} {bus_y:.1f} '
-                f'L {ex:.1f} {bus_y:.1f} L {ex:.1f} {vy - 6:.1f}" '
+                f'<path d="M {sx:.1f} {sy:.1f} L {sx:.1f} {ly:.1f} '
+                f'L {ex:.1f} {ly:.1f} L {ex:.1f} {ey + 6 * dest_side:.1f}" '
                 f'fill="none" stroke="{stroke_col}" stroke-width="1.8"{dash}/>'
             )
-            els.append(_arrow_poly(ex, vy - 1.0, "down", stroke_col))
-            lx, ly = (sx + ex) / 2.0, bus_y
-
-        if lbl_text:
-            lfs = 12.8
-            pill_w = min(215.0, max(58.0, text_width(lbl_text, lfs, True) + 18.0))
-            pill_h = 24.0
-            pill_txt = _fit(lbl_text, pill_w - 12.0, lfs, True)
-            edge_labels.append(
-                f'<rect x="{lx - pill_w / 2:.1f}" y="{ly - pill_h / 2:.1f}" width="{pill_w:.1f}" height="{pill_h:.1f}" '
-                f'rx="12" fill="{p["white"]}" stroke="{stroke_col}" stroke-width="1.0"/>'
-                f'<text x="{lx:.1f}" y="{ly + 4.4:.1f}" font-size="{lfs}" font-weight="700" '
-                f'fill="{stroke_col}" text-anchor="middle">{_esc(pill_txt)}</text>'
-            )
+            els.append(_arrow_poly(ex, tip_y, "down" if dest_side < 0 else "up", stroke_col))
+        segments.append([(a, b) for a, b in zip(points, points[1:]) if a != b])
+        if edge.caption:
+            captions.append((ti, lx, ly, bounds, stroke_col))
+    edge_labels = []
+    for ti, lx, ly, bounds, stroke_col in captions:
+        edge = edges[ti]
+        w = edge.width
+        limits = max(w / 2 + 3, bounds[0]), min(W - w / 2 - 3, bounds[1])
+        lx = _caption_center(ti, lx, ly, w, limits, segments, boxes, f"{where}.transitions[{ti}]")
+        edge_labels.append(
+            f'<rect x="{lx - w / 2:.1f}" y="{ly - 12:.1f}" width="{w:.1f}" height="24.0" '
+            f'rx="12" fill="{p["white"]}" stroke="{stroke_col}" stroke-width="1.0"/>'
+            f'<text x="{lx:.1f}" y="{ly + 4.4:.1f}" font-size="12.8" font-weight="700" '
+            f'fill="{stroke_col}" text-anchor="middle">{_esc(edge.caption)}</text>'
+        )
 
     # Render state nodes
     for i, st in enumerate(states):
@@ -545,15 +672,16 @@ def state_transition_svg(spec: dict, colors: dict, *, where: str = "state_transi
         if kind == "initial":
             els.append(f'<circle cx="{nx + 16:.1f}" cy="{ny + 18:.1f}" r="5.5" fill="{fg}"/>')
 
-        lbl = _fit(st["label"], node_w - 28.0, 14.5, True)
-        detail = str(st.get("detail") or "").strip()
+        lbl = _cell_label(st["label"], node_w - (48 if kind == "initial" else 28), 14.5,
+                          True, measure, f"{where}.states[{i}].label")
+        detail = str(st["detail"]).strip() if st.get("detail") is not None else ""
         cx = nx + node_w / 2.0
         if detail:
             els.append(
                 f'<text x="{cx:.1f}" y="{ny + node_h * 0.42:.1f}" font-size="14.5" font-weight="700" '
                 f'fill="{p["ink"]}" text-anchor="middle">{_esc(lbl)}</text>'
             )
-            dlbl = _fit(detail, node_w - 22.0, 12.8, False)
+            dlbl = _cell_label(detail, node_w - 22., 12.8, False, measure, f"{where}.states[{i}].detail")
             els.append(
                 f'<text x="{cx:.1f}" y="{ny + node_h * 0.74:.1f}" font-size="12.8" '
                 f'fill="{p["muted"]}" text-anchor="middle">{_esc(dlbl)}</text>'
