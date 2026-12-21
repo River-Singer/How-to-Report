@@ -56,32 +56,74 @@ pip install -r How-to-Report/skills/how-to-report/runtime/ppt-engine/requirement
 - **纯 Python 标准库曲线与骨架管线（`presentation_curve_fit.py`）**：内置亚像素 Marching Squares 等值线、孔洞嵌套树（无需 PowerPoint 不支持的 `evenodd`）、Zhang-Suen 骨架细化 + 交叉口顺向续接开放曲线分解、Taubin 非收缩光顺、多尺度角点与 Philip Schneider 最小二乘三次贝塞尔拟合；AI 可按需编写简短 Python 脚本动态合成任意解析曲线与透明开放线稿，无需在文档里硬写固定图形模板。
 - **语义分层 DAG 与混合旋转文本框（`presentation_layered_polygons.py` + `canvas_svg`）**：自动求解层内包含与显式遮挡拓扑序、锐角限幅接缝防漏白（`apply_seam_bleed`）；支持 `kind="text"` 原生旋转文本框（透传精确角度 `rot`、`letter-spacing` 字距与选择窗格名称），以及 `preserve_layer_groups`（保留嵌套命名图层组）与 `ungroup_root`（拆除外组框直接铺上幻灯片画布）双输出模式。
 
-### 实证一：原创钢笔线稿 → 1,257 条 100% 透明开放三次贝塞尔曲线（0 白色遮罩、0 位图）
+### 实证一：红魔姐妹三档递进强度压测（线稿 → 平涂赛璐璐 → 透视/投影/原生渐变复杂原画）
 
-> **可下载 PPT 原件**：[`HTR_Original_Ink_Open_Curves.pptx`](examples/ppt-engine-native-vector/HTR_Original_Ink_Open_Curves.pptx)（337 KB · 3 页 · `1,257` 条 `<a:noFill/>` 开放曲线 · `1,707` 条 `<a:cubicBezTo>` · `<p:pic> == 0`） · **复现脚本**：[`build_ink_open_curves.py`](examples/ppt-engine-native-vector/build_ink_open_curves.py)
+以东方 Project 角色 **蕾米莉亚·斯卡雷特 & 芙兰朵露·斯卡雷特** 同人二次创作（仅作非商业技术验证）构建三级梯度压测，全部经 `ppt-engine` 编译为 **0 张位图（`<p:pic> == 0`）** 的纯原生 PowerPoint DrawingML 形状，实机 Microsoft PowerPoint 16.0 另存重开全 9 页 **`MAE = 0.00000` / `Max Diff = 0`** · **通用复现脚本**：[`build_scarlet_3tier.py`](examples/ppt-engine-native-vector/build_scarlet_3tier.py)
+
+| 压测档位 | 原生 PPTX 原件 | 体积 | 核心 DrawingML 指标（第 1 页） | 实机视觉与工程边界结论 |
+|---|---|---|---|---|
+| **强度一 · 纯线稿** | [`Scarlet_Sisters_01_LineArt_OpenCurves.pptx`](examples/ppt-engine-native-vector/Scarlet_Sisters_01_LineArt_OpenCurves.pptx) | 289 KB | `1,027` 条 `<a:noFill/>` 开放曲线 · `1,579` 条 `<a:cubicBezTo>` · `<p:pic> == 0` | 蕾丝褶皱、发丝、羽翼与晶石几乎无损还原；100% 真透明，零白色遮罩贴片，支持单根拖动与分区改色 |
+| **强度二 · 平涂插画**（无透视/无渐变） | [`Scarlet_Sisters_02_FlatCel_Vector.pptx`](examples/ppt-engine-native-vector/Scarlet_Sisters_02_FlatCel_Vector.pptx) | 815 KB | `796` 块接缝外扩实色填色 + `739` 条透明描边线稿 · `5,952` 条 `<a:cubicBezTo>` · `<p:pic> == 0` | 严格按赛璐璐「色块底涂 + 开放线稿叠层」分层建模，无接缝漏白，眼部高光与七彩晶翼锐利，与参考图 `PSNR = 18.97 dB` |
+| **强度三 · 复杂原画**（透视/投影/渐变） | [`Scarlet_Sisters_03_KeyVisual_NativeGradFill.pptx`](examples/ppt-engine-native-vector/Scarlet_Sisters_03_KeyVisual_NativeGradFill.pptx) | 1.98 MB | `2,111` 个原生形状 · **`185` 个原生线性 `<a:gradFill>`** + **`10` 个零硬边径向光晕** · `14,360` 条 `<a:cubicBezTo>` · `<p:pic> == 0` | 残差驱动由粗到细矢量绘画金字塔：`PSNR = 20.30 dB`（`MAE = 13.35`）；哥特拱廊透视、棋盘格反光、血月光晕与神枪火焰表现突出；**真实能力边界**：在单页 ~2,100 形状预算下，广角人物约 `8 px` 级眼部微细节与柔和体积雾呈厚涂矢量海报质感，特写级人脸精修需分区域单独建模 |
 
 <table>
   <tr>
     <td width="33.3%">
-      <img src="examples/ppt-engine-native-vector/previews/crane-ink-slide-01.png" alt="第 1 页：1257 条透明开放贝塞尔曲线直接上画布" />
-      <br /><sub><b>第 1 页：直接上画布（<code>ungroup_root=True</code>）</b><br />1,257 条透明开放贝塞尔曲线，无外层大组框，单根可拖动改色</sub>
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t1-slide-01.png" alt="强度一·纯线稿：1027条透明开放三次贝塞尔曲线直接上画布" />
+      <br /><sub><b>强度一 · 纯线稿（第 1 页）</b><br /><code>1,027</code> 条透明开放 <code>&lt;a:cubicBezTo&gt;</code> 曲线，<code>ungroup_root=True</code> 逐根可改色</sub>
     </td>
     <td width="33.3%">
-      <img src="examples/ppt-engine-native-vector/previews/crane-ink-slide-02.png" alt="第 2 页：宣纸底板验证 100% 透明与 5 个语义图层组" />
-      <br /><sub><b>第 2 页：宣纸米底透明度实证</b><br />5 个命名 <code>&lt;p:grpSp&gt;</code> 语义图层组，零白色遮罩贴片</sub>
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t2-slide-01.png" alt="强度二·平涂赛璐璐插画：796色块与739透明线稿分层叠加" />
+      <br /><sub><b>强度二 · 平涂赛璐璐插画（第 1 页）</b><br /><code>796</code> 块防漏白贝塞尔填色 + <code>739</code> 条透明开放描边，0 位图</sub>
     </td>
     <td width="33.3%">
-      <img src="examples/ppt-engine-native-vector/previews/crane-ink-slide-03.png" alt="第 3 页：按丹顶鹤头颈、羽翼、松枝、祥云语义分色" />
-      <br /><sub><b>第 3 页：按主体语义分色</b><br />鹤首/羽翼/松针/祥云分区着色，保留真实笔锋粗细变化</sub>
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t3-slide-01.png" alt="强度三·复杂原画：透视、投影与185个PowerPoint原生线性渐变及10个径向光晕" />
+      <br /><sub><b>强度三 · 透视/投影/渐变原画（第 1 页）</b><br /><code>185</code> 个原生 <code>&lt;a:gradFill&gt;</code> + <code>10</code> 个零硬边径向光晕，<code>14,360</code> 贝塞尔段</sub>
     </td>
   </tr>
   <tr>
-    <td colspan="3">
-      <img src="examples/ppt-engine-native-vector/previews/crane-ink-ppt-ui-selectall.png" alt="PowerPoint 16.0 实机全选 1257 条透明开放贝塞尔曲线与左侧 3 页缩略图" />
-      <br /><sub><b>Microsoft PowerPoint 16.0 实机实证</b>：左侧 3 页缩略图栏 + 第 1 页按 <code>Ctrl+A</code> 全选，1,257 条透明开放贝塞尔曲线逐根点亮控制柄（非图片、非组合黑块）</sub>
+    <td width="33.3%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t1-slide-02.png" alt="强度一第2页：暖色底板验证100%真透明零白色遮罩" />
+      <br /><sub><b>强度一 · 真透明实证（第 2 页）</b><br />置于暖色宣纸卡上，0 白色遮罩贴片</sub>
+    </td>
+    <td width="33.3%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t2-slide-03.png" alt="强度二第3页：赛璐璐色块层与透明线稿层分层拆解" />
+      <br /><sub><b>强度二 · 赛璐璐分层拆解（第 3 页）</b><br />左：<code>796</code> 纯色块底涂 · 右：<code>739</code> 透明开放线稿</sub>
+    </td>
+    <td width="33.3%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t3-slide-03.png" alt="强度三第3页：由粗到细原生渐变金字塔分层拆解" />
+      <br /><sub><b>强度三 · 原生渐变金字塔拆解（第 3 页）</b><br />左：<code>L01</code> 421 块渐变底涂 · 右：<code>+L02</code> 1,141 块中景光影</sub>
     </td>
   </tr>
 </table>
+
+<details>
+<summary><b>展开查看：Microsoft PowerPoint 16.0 三档全选（Ctrl+A）实机编辑态截图与强度一分色页</b></summary>
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t1-ppt-ui-selectall.png" alt="PowerPoint 16.0 实机全选强度一 1031 条开放曲线" />
+      <br /><sub><b>强度一 · PowerPoint 16.0 实机 <code>Ctrl+A</code></b>：1,027 条开放曲线逐根点亮控制柄</sub>
+    </td>
+    <td width="50%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t1-slide-03.png" alt="强度一第3页：按角色与羽翼部件独立改色" />
+      <br /><sub><b>强度一 · 按角色与部件分色（第 3 页）</b>：逐根独立可改色</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t2-ppt-ui-selectall.png" alt="PowerPoint 16.0 实机全选强度二 1535 个赛璐璐矢量形状" />
+      <br /><sub><b>强度二 · PowerPoint 16.0 实机 <code>Ctrl+A</code></b>：1,535 个色块与描边线直接铺上画布</sub>
+    </td>
+    <td width="50%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t3-ppt-ui-selectall.png" alt="PowerPoint 16.0 实机全选强度三 2111 个原生渐变与光晕形状" />
+      <br /><sub><b>强度三 · PowerPoint 16.0 实机 <code>Ctrl+A</code></b>：2,111 个原生渐变/曲线/光晕形状全部原生可选可改</sub>
+    </td>
+  </tr>
+</table>
+
+</details>
 
 ### 实证二：纯程序化参数几何 + 原生旋转文本框（48 KB · 零位图描摹）
 
