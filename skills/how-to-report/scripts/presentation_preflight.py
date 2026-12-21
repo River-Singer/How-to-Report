@@ -194,6 +194,14 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
             base_dir=asset_root or source_root or (source.parent if source else None),
             confidentiality_level=data.get("brief", {}).get("confidentiality_level"),
         )
+    if data.get("brief", {}).get("custom_skin") is not None:
+        from presentation_ui_styles import normalize_custom_skin
+        norm_skin = normalize_custom_skin(data["brief"]["custom_skin"], has_locked_theme_pack=bool(values.get("theme_pack")))
+        values = copy.deepcopy(values)
+        values["_custom_skin"] = norm_skin
+        if norm_skin.get("palette_overrides") and not values.get("theme_pack"):
+            roles = values.setdefault("color", {}).setdefault("palette", {}).setdefault("roles", {})
+            roles.update(norm_skin["palette_overrides"])
     from presentation_ui_blocks import expand_ui_blocks_in_document, expand_ui_blocks_in_page_collect
     from presentation_registration import validate_registered, stable_registrations
     authored_hash = fingerprint(data)

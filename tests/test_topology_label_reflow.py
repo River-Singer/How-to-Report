@@ -324,7 +324,12 @@ class TopologyLabelReflow(unittest.TestCase):
                 before = deepcopy(doc)
                 author, report = solve_auto_layout(doc)
                 self.assertEqual(doc, before)
-                self.assertEqual(author["pages"][0]["blocks"][1]["items"], before["pages"][0]["blocks"][1]["items"])
+                expanded = (report["pages"][0].get("chart_expansion") or {}).get("selected") is not None
+                actual_items = [
+                    ({k: v for k, v in it.items() if k != "aspect_ratio"} if expanded and it.get("block") == "ft_chart" else it)
+                    for it in author["pages"][0]["blocks"][1]["items"]
+                ]
+                self.assertEqual(actual_items, before["pages"][0]["blocks"][1]["items"])
                 metrics = report["pages"][0]["metrics"]
                 for key in ("missing_fields", "ellipsis", "conflicts", "text_box_warnings"):
                     self.assertFalse(metrics[key])

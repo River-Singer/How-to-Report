@@ -116,8 +116,8 @@ def _accent_colors(tokens):
 def _resolve_hex(color_token, tokens):
     if isinstance(color_token, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", color_token):
         return color_token
+    from presentation_palette import describe_palette, palette_color
     if isinstance(tokens, dict):
-        from presentation_palette import palette_color
         c = palette_color(tokens, color_token)
         if c:
             return c
@@ -125,6 +125,10 @@ def _resolve_hex(color_token, tokens):
         slot = tokens.get("theme", {}).get("slots", {}).get(role)
         if isinstance(slot, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", slot):
             return slot
+    if isinstance(color_token, str):
+        classic_roles = describe_palette("classic").get("roles", {})
+        if color_token in classic_roles:
+            return classic_roles[color_token]
     return "#333F48"
 
 
@@ -433,6 +437,26 @@ def _b_badge_row(bid, spec, tokens):
     return _col(bid, children, gap=spec.get("gap", 10), **extra)
 
 
+_KPI_TONE_COLOR = {
+    "risk": "danger",
+    "danger": "danger",
+    "negative": "danger",
+    "alert": "danger",
+    "warn": "warning",
+    "warning": "warning",
+    "positive": "positive",
+    "ok": "positive",
+    "success": "positive",
+    "good": "positive",
+    "accent": "secondary",
+    "focus": "secondary",
+    "focal": "secondary",
+    "neutral": "primary",
+    "muted": "muted",
+}
+_KPI_EMPHASIS_TONES = frozenset({"danger", "warning", "positive", "secondary"})
+
+
 def _b_kpi_strip(bid, spec, tokens):
     items = spec.get("items")
     if not isinstance(items, list) or not 1 <= len(items) <= 6:
@@ -440,13 +464,21 @@ def _b_kpi_strip(bid, spec, tokens):
     from presentation_palette import contrast_ratio
     card_fill = spec.get("card_fill", "accentSurface")
     card_bg_hex = _resolve_hex(card_fill, tokens)
-    any_explicit_hi = any(item.get("highlight") or item.get("accent") for item in items)
+    resolved_tones = []
+    for item in items:
+        raw_tone = str(item.get("tone") or "").strip().lower()
+        resolved_tones.append(_KPI_TONE_COLOR.get(raw_tone) if raw_tone else None)
+    any_explicit_hi = any(
+        item.get("highlight") or item.get("accent") or (t in _KPI_EMPHASIS_TONES)
+        for item, t in zip(items, resolved_tones)
+    )
     cards = []
-    for idx, item in enumerate(items):
-        # Black/gray/white structural primary; accent color restrained to explicitly highlighted or first focal card.
-        is_focal = bool(item.get("highlight")) or (not any_explicit_hi and idx == 0)
-        rule_color = item.get("accent") or ("secondary" if is_focal else "primary")
-        val_candidate = item.get("accent") or ("secondary" if item.get("highlight") else "primary")
+    for idx, (item, tone_color) in enumerate(zip(items, resolved_tones)):
+        # Black/gray/white structural primary; accent/semantic tone restrained to explicitly emphasized or first focal card.
+        has_sem_tone = tone_color in _KPI_EMPHASIS_TONES
+        is_focal = bool(item.get("highlight")) or has_sem_tone or (not any_explicit_hi and idx == 0)
+        rule_color = item.get("accent") or tone_color or ("secondary" if is_focal else "primary")
+        val_candidate = item.get("accent") or tone_color or ("secondary" if item.get("highlight") else "primary")
         val_hex = _resolve_hex(val_candidate, tokens)
         val_color = val_candidate if contrast_ratio(val_hex, card_bg_hex) >= 4.2 else "primary"
         val = item["value"]
@@ -472,7 +504,9 @@ def _b_kpi_strip(bid, spec, tokens):
         if micro is not None:
             parts.append(micro)
         if item.get("delta"):
-            delta_color = item.get("delta_color") or ("secondary" if is_focal else "muted")
+            delta_color = item.get("delta_color") or (
+                tone_color if has_sem_tone else ("secondary" if is_focal else "muted")
+            )
             d_hex = _resolve_hex(delta_color, tokens)
             if contrast_ratio(d_hex, card_bg_hex) < 4.2:
                 delta_color = "primary"
@@ -480,13 +514,14 @@ def _b_kpi_strip(bid, spec, tokens):
                                     style={"color": delta_color}))
         if item.get("note"):
             parts.append(_text_leaf(f"{bid}--k{idx+1}-note", item["note"], role="caption", style={"color": "muted"}))
-        if spec.get("card_style") or spec.get("style_variant"):
+        if spec.get("card_style") or spec.get("style_variant") or (isinstance(tokens, dict) and tokens.get("_custom_skin")):
             from presentation_ui_styles import resolve_layout_card_surface
             card_surface = resolve_layout_card_surface(
                 spec.get("card_style") or spec.get("style_variant"),
                 accent_color=rule_color,
                 is_focal=is_focal,
                 default_fill=card_fill,
+                custom_skin=tokens.get("_custom_skin") if isinstance(tokens, dict) else None,
             )
         else:
             card_surface = {
@@ -585,20 +620,38 @@ def _b_evidence_table(bid, spec, tokens):
                 note_nodes.append(_text_leaf(f"{bid}--n{idx+1}", runs, role="body"))
             else:
                 note_nodes.append(_text_leaf(f"{bid}--n{idx+1}", str(n), role="body"))
-        if spec.get("card_style") or spec.get("style_variant"):
+        if spec.get("card_style") or spec.get("style_variant") or (isinstance(tokens, dict) and tokens.get("_custom_skin")):
             from presentation_ui_styles import resolve_layout_card_surface
             panel_surface = resolve_layout_card_surface(
                 spec.get("card_style") or spec.get("style_variant"),
                 accent_color="primary",
                 is_focal=False,
                 default_fill="accentSurface",
+                custom_skin=tokens.get("_custom_skin") if isinstance(tokens, dict) else None,
             )
         else:
             panel_surface = {"fill": "accentSurface", "accent": {"kind": "rail", "color": "primary", "thickness": 3, "gap": 10}}
         panel = _col(f"{bid}--panel", note_nodes, gap=10, padding=[16, 14, 14, 14], surface=panel_surface)
-        mode = spec.get("layout_mode", "side")
+        slot_w = spec.get("_slot_width")
+        if "layout_mode" in spec:
+            mode = spec["layout_mode"]
+        elif isinstance(slot_w, (int, float)) and float(slot_w) < 520.0:
+            # Narrow supporting columns (<520px): auto-stack notes below the table whenever side-by-side
+            # placement would crush multi-line notes into a narrow vertical sliver (keep tiny 1-line tags
+            # alongside tall tables unchanged so explicit auto_layout side-vs-below probes remain intact).
+            ratios = spec.get("ratios", [1.6, 1])
+            r_sum = float(sum(ratios)) if isinstance(ratios, list) and len(ratios) == 2 and sum(ratios) > 0 else 2.6
+            panel_inner_w = max(40.0, (float(slot_w) - 24.0) * (float(ratios[1]) / r_sum) - 30.0)
+            note_chars = sum(
+                len(f"{n.get('label', '')} {n.get('text', '')}" if isinstance(n, dict) else str(n))
+                for n in notes
+            )
+            est_lines = note_chars / max(4.0, panel_inner_w / 15.0)
+            mode = "below" if (est_lines >= 2.2 or (panel_inner_w < 145.0 and len(spec.get("rows") or []) <= 5 and note_chars >= 10)) else "side"
+        else:
+            mode = "side"
         body = (_grid(f"{bid}--body", [table_leaf, panel], spec.get("ratios", [1.6, 1]), column_gap=24, row_gap=12)
-                if mode == "side" else _col(f"{bid}--body", [table_leaf, panel], gap=14))
+                if mode == "side" else _col(f"{bid}--body", [table_leaf, panel], gap=12))
     else:
         body = table_leaf
     if spec.get("heading"):
@@ -2602,7 +2655,7 @@ _BLOCK_HIGHLIGHT_KEYS: dict[str, str] = {
     "triage_flow": "tracks[].tone ('focus'|'risk'|'neutral')",
     "dimension_compare": "objects[].tone ('focus'|'risk'|'neutral')",
     "house_pillars": "pillars[].highlight (bool)",
-    "kpi_strip": "items[].highlight (bool)",
+    "kpi_strip": "items[].highlight (bool) / items[].tone ('risk'|'positive'|'warning'|'accent'|'neutral')",
     "card_grid": "items[].highlight (bool) or items[].tone ('focus'|'risk')",
     "spot_card_grid": "cards[].tone ('focus'|'risk')",
 }
@@ -2725,7 +2778,10 @@ def _apply_focus_role(bid, spec, node, tokens):
         else:
             children.append(_text_leaf(tag_id, tag.strip(), role=_label_role(tokens),
                                        style={"color": "muted", "font_size": 13, "weight": 700}))
-    children.append(_col(body_id, [inner], gap=0, grow=1, justify="center"))
+    body_justify = spec.get("justify") or "start"
+    if body_justify not in {"start", "center", "end"}:
+        raise TemplateInputError(f"{bid}: justify must be 'start', 'center', or 'end' (got {body_justify!r})")
+    children.append(_col(body_id, [inner], gap=0, grow=1, justify=body_justify))
     if role == "context":
         return _col(
             bid, children, gap=8, padding=list(_FOCUS_PADDING[role]),
@@ -2857,17 +2913,26 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None, _joi
         avail_w = float(slot_width) if slot_width else 1180.0
         total_ratio = float(sum(ratios))
         usable_w = max(320.0, avail_w - col_gap * (len(items) - 1))
+        split_inner_h = slot_height
+        split_frole = spec.get("focus_role")
+        if isinstance(split_inner_h, (int, float)) and split_frole:
+            sv_pad = 24.0 if split_frole == "context" else 20.0
+            stag_h = 28.0 if spec.get("focus_tag") else 0.0
+            split_inner_h = max(140.0, float(split_inner_h) - sv_pad - stag_h)
         lowered_items = []
         for child, r in zip(items, ratios):
             col_w = usable_w * (float(r) / total_ratio)
-            child_h = slot_height
+            child_h = split_inner_h
             if isinstance(child, dict):
+                child_is_container = child.get("block") in {"split", "stack"} or child.get("type") in {"split", "stack"}
                 frole = child.get("focus_role")
                 child_w = max(240.0, col_w)
-                if isinstance(slot_height, (int, float)) and frole:
+                # Container children (nested split/stack) deduct their own focus_role padding;
+                # only leaf blocks need split to pre-deduct focus padding so we never subtract twice.
+                if isinstance(split_inner_h, (int, float)) and frole and not child_is_container:
                     v_pad = 24.0 if frole == "context" else 20.0
                     tag_h = 28.0 if child.get("focus_tag") else 0.0
-                    child_h = max(140.0, float(slot_height) - v_pad - tag_h)
+                    child_h = max(140.0, float(split_inner_h) - v_pad - tag_h)
             else:
                 child_w = col_w
             lowered_items.append(lower_ui_node(child, tokens=tokens, slot_width=child_w, slot_height=child_h))
@@ -2912,6 +2977,30 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None, _joi
         compile_spec["_slot_height"] = slot_height
     if isinstance(tokens, dict) and tokens.get("_asset_root") is not None and "_asset_root" not in compile_spec:
         compile_spec["_asset_root"] = tokens.get("_asset_root")
+    # Inherit deck-scoped researched custom_skin defaults without overriding explicit per-block locks
+    cskin = tokens.get("_custom_skin") if isinstance(tokens, dict) else None
+    if isinstance(cskin, dict):
+        from presentation_ui_styles import SKIN_FAMILY_BY_BLOCK, SKIN_PARAM_BY_FAMILY
+        fam = SKIN_FAMILY_BY_BLOCK.get(clean)
+        if fam and isinstance(cskin.get(fam), dict):
+            param = SKIN_PARAM_BY_FAMILY.get(fam)
+            bv = cskin[fam].get("base_variant")
+            if param and bv and param not in compile_spec and "style_variant" not in compile_spec:
+                compile_spec[param] = bv
+        if clean == "milestone_wave" and "curve_mode" not in compile_spec:
+            cm = (cskin.get("flow") or {}).get("curve_mode")
+            if cm:
+                compile_spec["curve_mode"] = cm
+        if clean == "ft_chart" and isinstance(cskin.get("chart"), dict):
+            ch_ov = cskin["chart"]
+            opts = copy.deepcopy(compile_spec.get("options") or {}) if isinstance(compile_spec.get("options"), dict) else {}
+            if ch_ov.get("base_variant") and "chart_style" not in opts:
+                opts["chart_style"] = ch_ov["base_variant"]
+            for bk in ("show_gridlines", "show_values", "show_totals"):
+                if bk in ch_ov and bk not in opts:
+                    opts[bk] = ch_ov[bk]
+            if opts:
+                compile_spec["options"] = opts
     node = entry["compiler"](bid, compile_spec, tokens)
     if isinstance(node, dict):
         meta = dict(node.get("metadata") or {}) if isinstance(node.get("metadata"), dict) else {}
@@ -3124,17 +3213,24 @@ def _collect_block_errors(node, tokens, *, slot_width=None, slot_height=None, pa
         avail_w = float(_content_width(node, slot_width) or 1180.0)
         total_ratio = float(sum(ratios))
         usable_w = max(320.0, avail_w - col_gap * (len(items) - 1))
+        split_inner_h = slot_height
+        split_frole = node.get("focus_role")
+        if isinstance(split_inner_h, (int, float)) and split_frole:
+            sv_pad = 24.0 if split_frole == "context" else 20.0
+            stag_h = 28.0 if node.get("focus_tag") else 0.0
+            split_inner_h = max(140.0, float(split_inner_h) - sv_pad - stag_h)
         child_ok = True
         for idx, (child, r) in enumerate(zip(items, ratios)):
             col_w = usable_w * (float(r) / total_ratio)
-            child_h = slot_height
+            child_h = split_inner_h
             if isinstance(child, dict):
+                child_is_container = child.get("block") in {"split", "stack"} or child.get("type") in {"split", "stack"}
                 frole = child.get("focus_role")
                 child_w = max(240.0, col_w)
-                if isinstance(slot_height, (int, float)) and frole:
+                if isinstance(split_inner_h, (int, float)) and frole and not child_is_container:
                     v_pad = 24.0 if frole == "context" else 20.0
                     tag_h = 28.0 if child.get("focus_tag") else 0.0
-                    child_h = max(140.0, float(slot_height) - v_pad - tag_h)
+                    child_h = max(140.0, float(split_inner_h) - v_pad - tag_h)
             else:
                 child_w = col_w
             before_n = len(errors)
@@ -3295,10 +3391,20 @@ def expand_ui_blocks_in_document(document, tokens=None, *, asset_root=None):
     if not any(page_has_ui_blocks(p) for p in document["pages"]):
         return document, {}
     out = copy.deepcopy(document)
+    eff_tokens = tokens
+    raw_cskin = (out.get("brief") or {}).get("custom_skin") if isinstance(out.get("brief"), dict) else None
+    if raw_cskin is not None and not (isinstance(eff_tokens, dict) and "_custom_skin" in eff_tokens):
+        from presentation_ui_styles import normalize_custom_skin
+        has_tp = bool(
+            (isinstance(eff_tokens, dict) and eff_tokens.get("theme_pack"))
+            or (isinstance(out.get("brief"), dict) and out["brief"].get("theme_pack"))
+        )
+        eff_tokens = dict(eff_tokens) if isinstance(eff_tokens, dict) else {}
+        eff_tokens["_custom_skin"] = normalize_custom_skin(raw_cskin, has_locked_theme_pack=has_tp)
     usage = {}
     new_pages = []
     for page in out["pages"]:
-        expanded, used = expand_ui_blocks_in_page(page, tokens=tokens, asset_root=asset_root)
+        expanded, used = expand_ui_blocks_in_page(page, tokens=eff_tokens, asset_root=asset_root)
         new_pages.append(expanded)
         if used:
             usage[expanded["id"]] = used

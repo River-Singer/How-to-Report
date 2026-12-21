@@ -279,6 +279,15 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             base_dir=assets_root or (source.parent if source else None),
             confidentiality_level=data.get("brief", {}).get("confidentiality_level"),
         )
+    custom_skin_spec = data.get("brief", {}).get("custom_skin")
+    if custom_skin_spec is not None:
+        from presentation_ui_styles import normalize_custom_skin
+        norm_skin = normalize_custom_skin(custom_skin_spec, has_locked_theme_pack=bool(values.get("theme_pack")))
+        values = copy.deepcopy(values)
+        values["_custom_skin"] = norm_skin
+        if norm_skin.get("palette_overrides") and not values.get("theme_pack"):
+            roles = values.setdefault("color", {}).setdefault("palette", {}).setdefault("roles", {})
+            roles.update(norm_skin["palette_overrides"])
     from presentation_ui_blocks import expand_ui_blocks_in_document
     authored_data = data
     authored_hash = fingerprint(authored_data)

@@ -509,6 +509,12 @@ def validate_document_header(document):
             validate_theme_pack(tp)
         else:
             raise ValueError("brief.theme_pack must be a path string or Theme Pack object")
+    if "custom_skin" in document["brief"] and document["brief"]["custom_skin"] is not None:
+        from presentation_ui_styles import normalize_custom_skin
+        normalize_custom_skin(
+            document["brief"]["custom_skin"],
+            has_locked_theme_pack=bool(document["brief"].get("theme_pack")),
+        )
     if not isinstance(document.get("pages"), list):
         raise ValueError("pages must be an array")
     if not isinstance(document.get("sources", []), list):

@@ -29,13 +29,16 @@
 | 新稿与全部美化派生模板使用本项目tokens覆盖样式，禁止渐变；原件保真不擅改 | [色彩实现](ppt-color-standard.md#颜色角色与优先级)、[原生取用边界](ppt-storybook.md#浏览与取用) | 这是新稿和美化派生设计的硬约束；原样保真重放保留源样式，不代表任意旧导入资产已自动转为实色 |
 | 复核稀疏页面、大图少数据及内容是否完整，不追求铺满 | [空间诊断](ppt-storybook.md#页面空间诊断)、[诊断实现](../scripts/presentation_content_diagnostics.py) | 程序输出面积估计、未知范围与提示；AI结合page.job和实图审阅，没有自动80分或100%覆盖门槛 |
 
-### 同一论点需要多块互补或并列图示时
+### 同一论点需要多块互补或并列图示时（叙事主导排版，不再强绑 `auto_layout`）
 
-沿用[汇报材料通用规范](report-standard.md)。先确认各块材料服务于同一判断，时间、实体和条件可核对。`composition_suggestion` 只提示组合关系。缺少证据时保留单图，不能用示例补事实。
+沿用[汇报材料通用规范](report-standard.md)。先确认各块材料服务于同一判断，时间、实体和条件可核对。**引擎只提供排版与测字能力，叙事主次、放缩比例与图/表升降级由制作 AI 负责决策**：
 
-作者意图稿在 `page.blocks` 中保留页眉、来源和一个顶层 `auto_layout`。AI 填稳定 `id`、`block`、[关系](storyline-to-ppt-bridge.md#合成示例) `relation` 和 2–3 项 `items`，写真实数据、阅读顺序与 `focus_role`，沿用用户锁定内容及已有 `quality_gates`。不写高度、比例、坐标、朝向、间距或流程节点行列号。旧稿省略关系时仅支持一主一辅。
-
-主辅用一个 `focal` 配一至两个 `context`，主图面积下限随关系和项数而定。等权对照用 `parallel_compare`，可省角色或填 `equal`。默认按实测槽位总面积检查，两项时每项至少占 38%，三项时至少占 24%，最大与最小之比不超过 1.65。标出重点仍会检查等权门槛。显式关系默认限制可测卡内未用面积占比 `max_unused_inner` 为 0.45。
+- **两条合法路径（按需任选，不再强制所有 2–3 图页必走 `auto_layout`）**：
+  1. **显式叙事骨架（优先推荐，AI 已有清晰叙事主次时）**：直接在 `page.blocks` 中使用 `split`（显式主次 `ratios`，如 `[65, 35]` / `[6, 4]` / `[7, 3]` / `[1, 1]`）与 `stack` 嵌套组合出 **左右非对称、上下分层、T 型（顶部总盘+下方两栏）、倒 T 型（上方对照+底部通栏时间线/状态轨）或 L 型**。引擎默认**左上对齐**（`justify="start"`，严禁各框各自居中漂浮），窄辅栏（`<520px`）多行 `evidence_table + notes` 自动下叠避免挤压，并由 `doctor` 预警底部大留白（`DOC_EXCESSIVE_BOTTOM_VOID`，`tail >= 34%`）。
+  2. **声明式自动试排（`auto_layout`）**：当你希望引擎自动在多套拓扑间对比容积与留白时，在 `page.blocks` 放一个顶层 `auto_layout`，填稳定 `id`、`block`、[关系](storyline-to-ppt-bridge.md#合成示例) `relation`、2–3 项 `items`（声明 `focus_role`）与可选 `quality_gates`（含 `max_unused_inner`、`min_focal_share`、`max_tail` 底部留白硬上限）。浅宽横带主视觉（`interval_timeline`/`status_track`/`chevron_flow`/`kpi_strip`）在三项 T / 倒 T 通栏中已支持 `band_focal_adjusted`，不会被裸矩形面积误杀。
+- **反留白与次要图表降级原则**：
+  - **绝不把宽幅时间线/状态轨硬塞进窄右栏**：底部留出 35%–50% 死白时，立刻改用**倒 T 型**（把时间线拉通放到底部）或上下 `stack`；
+  - **辅区小数据图表主动降级为紧凑表格**：当次要/辅区（`context`）数据仅 ≤4–5 项且放在窄侧栏（`≤480px`）时，优先降级为紧凑型 `ui.evidence_table` 保留原数与单位，把绘图面积让给主视觉（`doctor` 会发出 `DOC_SECONDARY_CHART_DOWNGRADE_TABLE` 提示）。
 
 `discover` 查积木，`capacity` 估容量。三项按关系试排，常规候选含 T 或 L 型。未通过可限次补测栏宽。图示、FT 图表、证据表各一项时可按原序补试 T/L 变体。部分图表与图示叠排可重分高度。`measure` 默认给出 `error_summary` 和 `fix_hint`，`--cache-dir` 复用未改页，`--fail-fast` 首错即停。
 
@@ -102,6 +105,17 @@ HTR的定向挑战与独立审计继续按[真实委派](agent-delegation.md)执
 
 新材料或改稿先更新唯一当前内容及相关来源，再同步参数、页面、口播和检查。用户质疑建议依据、总体与子群关系、用途去向或遗漏解释时，重开相应内容判断，先回B更新分析摘要和主张证据，再修页面。纯样式修改可沿用未受影响的内容结论，实质判断变化须重新审阅相关范围。历史交付及审计绑定版本保留原字节，旧通过只覆盖旧产物。交付真实文件、实际检查结论与影响使用的待完成项，恢复时重新核对当前版本和仍有效约束。
 
+## 场景化样式调研与当次汇报定制皮肤（无锁定企业母版时必做）
+
+内置 24 套正交皮肤与 Classic 色卡是稳健底线，但不同行业场景的视觉语言差异显著（例如：**财经/投研/财报汇报**通常采用极细 `0.5pt` 表格框线、纯白数据格、强对比高突出的数据图表；**董事会高管汇报**重极简黑底线去框；**制造/质量工程**重清晰全框防串行；**外部客户演示**重高留白与柔和焦点）。因此，当用户**未提供锁定企业 PPTX 母版（`Theme Pack`）**且汇报带有明确行业或场景属性时，制作前须执行**场景样例调研 → 定制皮肤合成**两步：
+
+1. **必做前置：搜索并研究对应场景的主流样例 PPT 风格**：
+   - 使用网络检索查找该行业/场景下的主流高质量汇报样例与版式习惯（如财经/投行/券商研报、FT 数据新闻、咨询战略、临床医学、工业工程、SaaS 发布会等），提炼具体可量化的视觉特征：**表格框线粗细与竖线取舍、表头填充与对比、图表网格线与数值突出方式、卡片边框形态、主辅强调色比例（≤15%）与曲线风格**。
+   - 若当前宿主处于离线或无联网能力，**禁止伪造已检索结论**，明确告知用户离线状态并从 `discover --styles` 提供的 `custom_skin_starters`（`finance_research` / `executive_minimal` / `industrial_engineering` / `client_keynote`）中选择最匹配基线。
+2. **合成为当次汇报专用的 `brief.custom_skin`**：
+   - 将调研提炼的视觉参数写入 `storyline.json` 或 `author.json` 的 `brief.custom_skin`（含 `name`、`domain`、`research_sources` 及 `table` / `card` / `flow` / `chart` 细粒度参数，如 `table.inner_rule_width: 0.5`、`table.vertical_rules: false`、`chart.base_variant: "finance_audit"`、`flow.curve_mode: "kappa"`），引擎自动做 **WCAG ≥4.5:1 对比度兜底、线宽限幅 `[0.4, 2.5]`、去正文花哨渐变** 并全稿统一继承；
+   - 若用户已提供企业 PPTX 母版（`brief.theme_pack`），**企业母版外壳与品牌色始终处于 `Locked` 最高优先级**，`custom_skin` 仅允许在不冲突前提下微调正文表格/卡片细线。
+
 ## 曲线克制与选型规范（何时用、用哪类、怎么画、禁用场景）
 
 本节约束承担叙事或视线引导的曲线。拓扑节点之间的功能连线优先按[计算拓扑](ppt-layout.md#按端口曲率与净距求解)求解，依据端口、曲率、净距与真实连接选择线形。
@@ -113,7 +127,7 @@ HTR的定向挑战与独立审计继续按[真实委派](agent-delegation.md)执
    - **正负极性系统因果回路弧（`ui.causal_loop`）**：仅用于表达**增强（R+）/ 调节（B-）系统反馈飞轮**；单向顺序步骤用 `ui.step_sequence`，带网关回退的审批流用 `ui.bpmn_gateway_flow`（正交 A* 避障，不画曲线）。
    - **多对多分层数据血缘（`ui.data_lineage_flow`）**：仅用于 3–4 层上下游多对多系统/数据血缘映射，用光滑水平 S 曲线避免直角折线交叉成团。
 3. **工程画法硬契约（怎么画）**：
-   - 优先直接调用上述正式语义积木；确需在 `custom_svg` 里手画局部曲线时，**必须**调用 `presentation_ui_styles.py` 提供的 `render_bezier_curve_svg`、`render_quadratic_spline_svg` 或 `render_elliptical_arc_svg`（自动执行 de Casteljau / W3C F.6.5 曲线截断 + `anchor="tip"` 90° 正交切线箭头），**严禁**手写箭头三角形坐标、**严禁**曲线不截断斜穿箭头底边。
+   - 优先直接调用上述正式语义积木；确需在 `custom_svg` 里手画局部曲线或自定义皮肤装饰线时，**必须**调用 `presentation_ui_styles.py` 提供的 `render_kappa_curve_svg`（**κ-Curve，Yan et al. SIGGRAPH 2017**，稀疏关键锚点在局部最大曲率处精确插值且自动 $G^2$ 连续、无损升阶为 PowerPoint 原生 `<a:cubicBezTo>`，非常适合波浪里程碑 `milestone_wave` `curve_mode="kappa"`、有机分隔线、视线引导弧与无控制柄平滑曲线）、`render_bezier_curve_svg`、`render_quadratic_spline_svg` 或 `render_elliptical_arc_svg`（自动执行 de Casteljau / W3C F.6.5 曲线截断 + `anchor="tip"` 90° 正交切线箭头），**严禁**手写箭头三角形坐标、**严禁**曲线不截断斜穿箭头底边。
    - 单页最多 1 条区域分隔曲线 + 1 条视线牵引弧，严禁 ≥2 条视线牵引曲线互相交叉；起点紧贴源卡外边，箭头尖端精确轻触目标卡外边（0 越界、0 留缝）。
 4. **多语言测字基准**：涉及中/英/德混排或德文长复合词时，遵守 [中英德混排实测测字误差表](multilingual-text-width-calibration.md) 边界，预留 ≥12px 右内边距。
 

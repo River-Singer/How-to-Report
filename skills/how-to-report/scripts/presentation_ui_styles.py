@@ -9,7 +9,312 @@ zebra-banded, left-rail, or flat minimal styling without combinatorial block blo
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
+
+_HEX_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
+
+CUSTOM_SKIN_STARTERS: dict[str, dict[str, Any]] = {
+    "finance_research": {
+        "name": "finance_research",
+        "domain": "财经 / 投研 / 财报与经营财务分析",
+        "description": "借鉴主流券商研报、投行财报与 FT 数据新闻排版：极细 0.5pt 表格框线、纯白数据格、高对比突出图表与克制底线指标卡。",
+        "table": {
+            "base_variant": "booktabs_academic",
+            "header_rule_color": "#0F2942",
+            "rule_color": "#CBD5E1",
+            "outer_rule_width": 1.5,
+            "inner_rule_width": 0.5,
+            "header_fill": "#FFFFFF",
+            "header_ink": "#0F2942",
+            "body_fill": "#FFFFFF",
+            "zebra_fill": "#F8FAFC",
+            "vertical_rules": False,
+        },
+        "card": {
+            "base_variant": "bottom_rule_white",
+            "fill": "#FFFFFF",
+            "border_color": "#CBD5E1",
+            "border_width": 0.75,
+            "accent_color": "#0F4C81",
+            "accent_thickness": 2.0,
+        },
+        "flow": {
+            "base_variant": "minimal_numbered",
+            "curve_mode": "kappa",
+        },
+        "chart": {
+            "base_variant": "finance_audit",
+            "show_gridlines": True,
+            "show_values": True,
+        },
+    },
+    "executive_minimal": {
+        "name": "executive_minimal",
+        "domain": "董事会 / 高管决策汇报 / 咨询战略",
+        "description": "极低墨水比高管扫读风：无竖线黑底线表、去网格末端直标图表、简洁左轨或底线结论卡。",
+        "table": {
+            "base_variant": "bottom_rule_white",
+            "header_rule_color": "#111827",
+            "rule_color": "#D1D5DB",
+            "outer_rule_width": 1.5,
+            "inner_rule_width": 0.65,
+            "header_fill": "#FFFFFF",
+            "header_ink": "#111827",
+            "body_fill": "#FFFFFF",
+            "vertical_rules": False,
+        },
+        "card": {
+            "base_variant": "left_accent_white",
+            "fill": "#FFFFFF",
+            "border_color": "#E2E8F0",
+            "border_width": 0.85,
+            "accent_color": "#0077C8",
+            "accent_thickness": 3.0,
+        },
+        "flow": {
+            "base_variant": "bottom_rule_white",
+            "curve_mode": "kappa",
+        },
+        "chart": {
+            "base_variant": "consulting_minimal",
+            "show_gridlines": False,
+            "show_values": True,
+        },
+    },
+    "industrial_engineering": {
+        "name": "industrial_engineering",
+        "domain": "制造 / 质量工程 / IT 架构与审计核对",
+        "description": "强单元格边界、防跨列串行的工程台账与技术评审风格：清晰细框白底表、结构化实框节点与清晰对比指标。",
+        "table": {
+            "base_variant": "full_grid_white",
+            "header_rule_color": "#1E293B",
+            "rule_color": "#475569",
+            "outer_rule_width": 1.4,
+            "inner_rule_width": 0.75,
+            "header_fill": "#F1F5F9",
+            "header_ink": "#0F172A",
+            "body_fill": "#FFFFFF",
+            "vertical_rules": True,
+        },
+        "card": {
+            "base_variant": "top_accent_white",
+            "fill": "#FFFFFF",
+            "border_color": "#94A3B8",
+            "border_width": 1.0,
+            "accent_color": "#0077C8",
+            "accent_thickness": 3.0,
+        },
+        "flow": {
+            "base_variant": "boxed_outline_white",
+            "curve_mode": "bezier",
+        },
+        "chart": {
+            "base_variant": "finance_audit",
+            "show_gridlines": True,
+            "show_values": True,
+        },
+    },
+    "client_keynote": {
+        "name": "client_keynote",
+        "domain": "外部客户演示 / 试点展示 / 商业路演",
+        "description": "高留白视觉聚焦风：无框留白摘要表、柔和纯色卡、去网格高突出数据图与流畅 κ-Curve 引导线。",
+        "table": {
+            "base_variant": "borderless_clean",
+            "header_rule_color": "#1E293B",
+            "rule_color": "#E2E8F0",
+            "outer_rule_width": 1.2,
+            "inner_rule_width": 0.5,
+            "header_fill": "#FFFFFF",
+            "header_ink": "#1E293B",
+            "body_fill": "#FFFFFF",
+            "vertical_rules": False,
+        },
+        "card": {
+            "base_variant": "soft_tinted_flat",
+            "fill": "#F8FAFC",
+            "border_color": "#E2E8F0",
+            "border_width": 0.75,
+            "accent_color": "#0077C8",
+            "accent_thickness": 3.0,
+        },
+        "flow": {
+            "base_variant": "soft_flat",
+            "curve_mode": "kappa",
+        },
+        "chart": {
+            "base_variant": "exec_highlight",
+            "show_gridlines": False,
+            "show_values": True,
+        },
+    },
+}
+
+
+def _safe_hex(val: Any, where: str) -> str | None:
+    if val is None:
+        return None
+    if not isinstance(val, str) or not _HEX_RE.fullmatch(val.strip()):
+        raise ValueError(f"{where}: expected #RRGGBB hex color, got {val!r}")
+    return val.strip().upper()
+
+
+def _clamp_width(val: Any, where: str, lo: float = 0.4, hi: float = 2.5) -> float | None:
+    if val is None:
+        return None
+    if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+        raise ValueError(f"{where}: expected finite numeric width, got {val!r}")
+    return round(max(lo, min(hi, float(val))), 2)
+
+
+def _ensure_wcag_ink(ink_hex: str, bg_hex: str, min_ratio: float = 4.5) -> str:
+    """Guarantee >=4.5:1 WCAG contrast on custom skin text-on-fill pairs."""
+    from presentation_palette import contrast_ratio
+    if contrast_ratio(ink_hex, bg_hex) >= min_ratio:
+        return ink_hex
+    return "#111827" if contrast_ratio("#111827", bg_hex) >= contrast_ratio("#FFFFFF", bg_hex) else "#FFFFFF"
+
+
+def normalize_custom_skin(raw: Any, *, has_locked_theme_pack: bool = False) -> dict[str, Any]:
+    """Validate and normalize a deck-scoped `brief.custom_skin` specification.
+
+    Enforces:
+    - Strict #RRGGBB hex validation (no CSS gradients or arbitrary expressions on body surfaces).
+    - Safe stroke/rule width clamping to [0.4, 2.5] px so thin 0.5pt financial rules work cleanly.
+    - Automatic WCAG >=4.5:1 contrast correction for header/body ink on fill.
+    - Corporate Theme Pack supremacy: when a locked enterprise master is active, brand palette
+      overrides are suppressed while compatible hairline table/card refinements remain intact.
+    """
+    if isinstance(raw, str):
+        key = raw.strip().lower()
+        if key not in CUSTOM_SKIN_STARTERS:
+            raise ValueError(f"brief.custom_skin: unknown starter {raw!r}; valid: {', '.join(sorted(CUSTOM_SKIN_STARTERS))}")
+        spec = dict(CUSTOM_SKIN_STARTERS[key])
+    elif isinstance(raw, dict):
+        preset = raw.get("extends") or raw.get("preset")
+        if isinstance(preset, str) and preset.strip().lower() in CUSTOM_SKIN_STARTERS:
+            base = CUSTOM_SKIN_STARTERS[preset.strip().lower()]
+            spec = {
+                **base,
+                **{k: v for k, v in raw.items() if k not in {"table", "card", "flow", "chart"}},
+                "table": {**(base.get("table") or {}), **(raw.get("table") or {})} if isinstance(raw.get("table"), dict) else dict(base.get("table") or {}),
+                "card": {**(base.get("card") or {}), **(raw.get("card") or {})} if isinstance(raw.get("card"), dict) else dict(base.get("card") or {}),
+                "flow": {**(base.get("flow") or {}), **(raw.get("flow") or {})} if isinstance(raw.get("flow"), dict) else dict(base.get("flow") or {}),
+                "chart": {**(base.get("chart") or {}), **(raw.get("chart") or {})} if isinstance(raw.get("chart"), dict) else dict(base.get("chart") or {}),
+            }
+        else:
+            spec = dict(raw)
+    else:
+        raise ValueError("brief.custom_skin must be a preset string or JSON object")
+
+    out: dict[str, Any] = {
+        "name": str(spec.get("name") or "custom_scene_skin").strip() or "custom_scene_skin",
+        "domain": str(spec.get("domain") or "").strip(),
+        "research_sources": [str(s).strip() for s in (spec.get("research_sources") or []) if str(s).strip()],
+        "theme_pack_locked": bool(has_locked_theme_pack),
+    }
+
+    # Optional palette overrides (suppressed when locked corporate Theme Pack is active)
+    pal_in = spec.get("palette_overrides")
+    if isinstance(pal_in, dict) and not has_locked_theme_pack:
+        pal_out: dict[str, str] = {}
+        for rk in ("primary", "secondary", "accent", "danger", "positive", "muted"):
+            if rk in pal_in and pal_in[rk] is not None:
+                hx = _safe_hex(pal_in[rk], f"brief.custom_skin.palette_overrides.{rk}")
+                if hx:
+                    pal_out[rk] = hx
+        if pal_out:
+            out["palette_overrides"] = pal_out
+
+    # Table skin tokens
+    tbl_in = spec.get("table")
+    if isinstance(tbl_in, dict):
+        tbl_out: dict[str, Any] = {}
+        bv = tbl_in.get("base_variant")
+        if bv is not None:
+            bv_s = str(bv).strip().lower()
+            if bv_s not in TABLE_STYLE_VARIANTS:
+                raise ValueError(f"brief.custom_skin.table.base_variant: unknown {bv!r}")
+            tbl_out["base_variant"] = bv_s
+        for ck in ("rule_color", "header_rule_color", "header_fill", "header_ink", "body_fill", "body_ink", "zebra_fill"):
+            if ck in tbl_in and tbl_in[ck] is not None:
+                tbl_out[ck] = _safe_hex(tbl_in[ck], f"brief.custom_skin.table.{ck}")
+        for wk in ("outer_rule_width", "inner_rule_width"):
+            if wk in tbl_in and tbl_in[wk] is not None:
+                tbl_out[wk] = _clamp_width(tbl_in[wk], f"brief.custom_skin.table.{wk}", 0.4, 2.5)
+        if "vertical_rules" in tbl_in and tbl_in["vertical_rules"] is not None:
+            tbl_out["vertical_rules"] = bool(tbl_in["vertical_rules"])
+        # WCAG safeguard on header/body ink
+        if "header_ink" in tbl_out or "header_fill" in tbl_out:
+            hf = tbl_out.get("header_fill", "#FFFFFF")
+            hi = tbl_out.get("header_ink", "#111827")
+            tbl_out["header_ink"] = _ensure_wcag_ink(hi, hf)
+        if "body_ink" in tbl_out or "body_fill" in tbl_out:
+            bf = tbl_out.get("body_fill", "#FFFFFF")
+            bi = tbl_out.get("body_ink", "#111827")
+            tbl_out["body_ink"] = _ensure_wcag_ink(bi, bf)
+        if tbl_out:
+            out["table"] = tbl_out
+
+    # Card skin tokens
+    card_in = spec.get("card")
+    if isinstance(card_in, dict):
+        card_out: dict[str, Any] = {}
+        bv = card_in.get("base_variant")
+        if bv is not None:
+            bv_s = str(bv).strip().lower()
+            if bv_s not in CARD_STYLE_VARIANTS:
+                raise ValueError(f"brief.custom_skin.card.base_variant: unknown {bv!r}")
+            card_out["base_variant"] = bv_s
+        for ck in ("fill", "border_color", "accent_color"):
+            if ck in card_in and card_in[ck] is not None:
+                if ck == "accent_color" and has_locked_theme_pack:
+                    continue
+                card_out[ck] = _safe_hex(card_in[ck], f"brief.custom_skin.card.{ck}")
+        for wk, hi_lim in (("border_width", 2.5), ("accent_thickness", 5.0)):
+            if wk in card_in and card_in[wk] is not None:
+                card_out[wk] = _clamp_width(card_in[wk], f"brief.custom_skin.card.{wk}", 0.4, hi_lim)
+        if card_out:
+            out["card"] = card_out
+
+    # Flow skin tokens
+    flow_in = spec.get("flow")
+    if isinstance(flow_in, dict):
+        flow_out: dict[str, Any] = {}
+        bv = flow_in.get("base_variant")
+        if bv is not None:
+            bv_s = str(bv).strip().lower()
+            if bv_s not in FLOW_STYLE_VARIANTS:
+                raise ValueError(f"brief.custom_skin.flow.base_variant: unknown {bv!r}")
+            flow_out["base_variant"] = bv_s
+        cm = flow_in.get("curve_mode")
+        if cm is not None:
+            cm_s = str(cm).strip().lower()
+            if cm_s not in {"bezier", "kappa"}:
+                raise ValueError(f"brief.custom_skin.flow.curve_mode: expected 'bezier' or 'kappa', got {cm!r}")
+            flow_out["curve_mode"] = cm_s
+        if flow_out:
+            out["flow"] = flow_out
+
+    # Chart skin tokens
+    chart_in = spec.get("chart")
+    if isinstance(chart_in, dict):
+        chart_out: dict[str, Any] = {}
+        bv = chart_in.get("base_variant")
+        if bv is not None:
+            bv_s = str(bv).strip().lower()
+            if bv_s not in CHART_STYLE_VARIANTS:
+                raise ValueError(f"brief.custom_skin.chart.base_variant: unknown {bv!r}")
+            chart_out["base_variant"] = bv_s
+        for bk in ("show_gridlines", "show_values", "show_totals"):
+            if bk in chart_in and chart_in[bk] is not None:
+                chart_out[bk] = bool(chart_in[bk])
+        if "accent_color" in chart_in and chart_in["accent_color"] is not None and not has_locked_theme_pack:
+            chart_out["accent_color"] = _safe_hex(chart_in["accent_color"], "brief.custom_skin.chart.accent_color")
+        if chart_out:
+            out["chart"] = chart_out
+
+    return out
 
 
 TABLE_STYLE_VARIANTS: dict[str, dict[str, str]] = {
@@ -151,12 +456,20 @@ def style_variants_catalog() -> dict[str, Any]:
         "usage": (
             "Pass `table_style` on evidence_table / stage_table_with_rules / raci_matrix, "
             "`card_style` or `style_variant` on card/diagram blocks, `flow_style` on process/step/bpmn blocks, "
-            "and `options.chart_style` on any of the 68 FT charts."
+            "`options.chart_style` on any of the 68 FT charts, or declare a researched deck-scoped `brief.custom_skin` "
+            "(thin table rules, prominent charts, kappa curves, etc.) when no corporate Theme Pack is locked."
         ),
         "table_styles": TABLE_STYLE_VARIANTS,
         "card_styles": CARD_STYLE_VARIANTS,
         "flow_styles": FLOW_STYLE_VARIANTS,
         "chart_styles": CHART_STYLE_VARIANTS,
+        "custom_skin_starters": CUSTOM_SKIN_STARTERS,
+        "scene_style_research_workflow": (
+            "When no enterprise PPTX master is locked and the presentation targets a distinct domain "
+            "(e.g., finance/equity research, industrial ops, healthcare, client keynote), first research "
+            "mainstream authoritative deck conventions for that domain, then synthesize concrete tokens "
+            "into `brief.custom_skin` (recording `research_sources`)."
+        ),
     }
 
 
@@ -175,9 +488,15 @@ def resolve_table_cell_style(
     base_style: dict[str, Any],
     accent_hex: str = "#0077C8",
     accent_soft_hex: str = "#EAF3FB",
+    custom_skin: dict[str, Any] | None = None,
 ) -> tuple[str, str, dict[str, dict[str, Any]]]:
     """Compute exact (fill_hex, ink_hex, 4-side borders) for one native PowerPoint table cell."""
-    sname = (table_style_name or "default").strip().lower()
+    tbl_ov = (custom_skin or {}).get("table") if isinstance(custom_skin, dict) else None
+    raw_name = (table_style_name or "").strip().lower()
+    if (not raw_name or raw_name == "default") and isinstance(tbl_ov, dict) and tbl_ov.get("base_variant"):
+        sname = str(tbl_ov["base_variant"]).strip().lower()
+    else:
+        sname = raw_name or "default"
     if sname not in TABLE_STYLE_VARIANTS:
         raise ValueError(f"unknown table_style {sname!r}; valid: {', '.join(sorted(TABLE_STYLE_VARIANTS))}")
 
@@ -189,6 +508,66 @@ def resolve_table_cell_style(
     dark_hdr = "#24303B"
     soft_hdr = "#F1F5F9"
     zebra_bg = base_style.get("band_fill", "#F8FAFC")
+
+    def _apply_custom_table_overrides(
+        c_fill: str, c_ink: str, c_borders: dict[str, dict[str, Any]]
+    ) -> tuple[str, str, dict[str, dict[str, Any]]]:
+        if not isinstance(tbl_ov, dict) or not tbl_ov or is_title:
+            return c_fill, c_ink, c_borders
+        out_fill, out_ink = c_fill, c_ink
+        out_b = {k: dict(v) for k, v in c_borders.items()}
+        hdr_rule_col = tbl_ov.get("header_rule_color") or tbl_ov.get("rule_color")
+        inner_col = tbl_ov.get("rule_color")
+        outer_w = tbl_ov.get("outer_rule_width")
+        inner_w = tbl_ov.get("inner_rule_width")
+        if is_header:
+            if tbl_ov.get("header_fill"):
+                out_fill = tbl_ov["header_fill"]
+            if tbl_ov.get("header_ink"):
+                out_ink = _ensure_wcag_ink(tbl_ov["header_ink"], out_fill)
+            for side in ("top", "bottom"):
+                if out_b[side].get("style") != "none":
+                    if hdr_rule_col:
+                        out_b[side]["color"] = hdr_rule_col
+                    if outer_w is not None:
+                        out_b[side]["width"] = outer_w if side == "top" else round(max(0.5, outer_w * 0.8), 2)
+        else:
+            is_alt = banded and row_idx >= body_start and (row_idx - body_start) % 2 == 1
+            if is_alt and tbl_ov.get("zebra_fill") and sname in {"default", "header_tinted_zebra", "booktabs_academic"}:
+                out_fill = tbl_ov["zebra_fill"]
+            elif tbl_ov.get("body_fill") and sname != "highlight_col":
+                out_fill = tbl_ov["body_fill"]
+            if tbl_ov.get("body_ink"):
+                out_ink = _ensure_wcag_ink(tbl_ov["body_ink"], out_fill)
+            is_last = row_idx == total_rows - 1
+            if out_b["bottom"].get("style") != "none":
+                if is_last and outer_w is not None:
+                    out_b["bottom"]["width"] = outer_w
+                    if hdr_rule_col:
+                        out_b["bottom"]["color"] = hdr_rule_col
+                else:
+                    if inner_w is not None:
+                        out_b["bottom"]["width"] = inner_w
+                    if inner_col:
+                        out_b["bottom"]["color"] = inner_col
+        if "vertical_rules" in tbl_ov:
+            if tbl_ov["vertical_rules"]:
+                vc = inner_col or light_rule
+                vw = inner_w if inner_w is not None else 0.65
+                out_b["left"] = {"style": "solid", "color": vc, "width": vw}
+                out_b["right"] = {"style": "solid", "color": vc, "width": vw}
+            else:
+                out_b["left"] = {"style": "none"}
+                out_b["right"] = {"style": "none"}
+        else:
+            for side in ("left", "right"):
+                if out_b[side].get("style") != "none":
+                    if inner_col:
+                        out_b[side]["color"] = inner_col
+                    if inner_w is not None:
+                        out_b[side]["width"] = inner_w
+        out_ink = _ensure_wcag_ink(out_ink, out_fill)
+        return out_fill, out_ink, out_b
 
     if is_title:
         fill = base_style[{"white": "title_light_fill", "blue": "title_blue_fill", "primary": "title_fill"}[title_variant]]
@@ -205,7 +584,7 @@ def resolve_table_cell_style(
         fill = base_style["band_fill"] if is_band else base_style["body_fill"]
         ink = base_style["text_color"]
         borders["bottom"] = {"style": "solid", "color": light_rule, "width": base_style.get("rule_width_px", 0.75)}
-        return fill, ink, borders
+        return _apply_custom_table_overrides(fill, ink, borders)
 
     if sname == "full_grid_white":
         # User-requested style: black 4-side border + pure white fill
@@ -214,14 +593,14 @@ def resolve_table_cell_style(
         thin = {"style": "solid", "color": dark_ink, "width": 1.0}
         thick_b = {"style": "solid", "color": dark_ink, "width": 1.75}
         borders = {"left": thin, "right": thin, "top": thin, "bottom": thick_b if is_header else thin}
-        return fill, ink, borders
+        return _apply_custom_table_overrides(fill, ink, borders)
 
     if sname == "bottom_rule_white":
         # User-requested style: black bottom border only + pure white fill
         fill = white
         ink = dark_ink
         borders["bottom"] = {"style": "solid", "color": dark_ink, "width": 1.75 if is_header else 1.0}
-        return fill, ink, borders
+        return _apply_custom_table_overrides(fill, ink, borders)
 
     if sname == "booktabs_academic":
         fill = white
@@ -233,26 +612,26 @@ def resolve_table_cell_style(
             borders["bottom"] = {"style": "solid", "color": dark_ink, "width": 1.75}
         else:
             borders["bottom"] = {"style": "solid", "color": "#E5E7EB", "width": 0.5}
-        return fill, ink, borders
+        return _apply_custom_table_overrides(fill, ink, borders)
 
     if sname == "header_solid_grid":
         thin = {"style": "solid", "color": "#334155", "width": 0.85}
         if is_header:
-            return dark_hdr, white, {"left": thin, "right": thin, "top": thin, "bottom": thin}
-        return white, dark_ink, {"left": thin, "right": thin, "top": thin, "bottom": thin}
+            return _apply_custom_table_overrides(dark_hdr, white, {"left": thin, "right": thin, "top": thin, "bottom": thin})
+        return _apply_custom_table_overrides(white, dark_ink, {"left": thin, "right": thin, "top": thin, "bottom": thin})
 
     if sname == "header_tinted_zebra":
         if is_header:
             borders["bottom"] = {"style": "solid", "color": dark_ink, "width": 1.25}
-            return soft_hdr, dark_ink, borders
+            return _apply_custom_table_overrides(soft_hdr, dark_ink, borders)
         is_alt = (row_idx - body_start) % 2 == 1
         borders["bottom"] = {"style": "solid", "color": "#E2E8F0", "width": 0.75}
-        return (zebra_bg if is_alt else white), dark_ink, borders
+        return _apply_custom_table_overrides((zebra_bg if is_alt else white), dark_ink, borders)
 
     if sname == "borderless_clean":
         if is_header:
             borders["bottom"] = {"style": "solid", "color": dark_ink, "width": 1.0}
-        return white, dark_ink, borders
+        return _apply_custom_table_overrides(white, dark_ink, borders)
 
     # highlight_col
     is_hi = highlight_column is not None and col_idx == highlight_column
@@ -267,7 +646,7 @@ def resolve_table_cell_style(
             borders["top"] = {"style": "solid", "color": accent_hex, "width": 2.0}
         if row_idx == total_rows - 1:
             borders["bottom"] = {"style": "solid", "color": accent_hex, "width": 2.0}
-    return fill, ink, borders
+    return _apply_custom_table_overrides(fill, ink, borders)
 
 
 def resolve_layout_card_surface(
@@ -276,49 +655,74 @@ def resolve_layout_card_surface(
     accent_color: str = "primary",
     is_focal: bool = False,
     default_fill: str = "accentSurface",
+    custom_skin: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Build a presentation_layout surface dict from a named orthogonal `card_style`."""
+    """Build a presentation_layout surface dict from a named orthogonal `card_style` + optional `custom_skin`."""
+    card_ov = (custom_skin or {}).get("card") if isinstance(custom_skin, dict) else None
     sname = (card_style or "").strip().lower()
+    if not sname and isinstance(card_ov, dict) and card_ov.get("base_variant"):
+        sname = str(card_ov["base_variant"]).strip().lower()
+
+    def _apply_card_ov(surf: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(card_ov, dict) or not card_ov:
+            return surf
+        out_s = dict(surf)
+        if card_ov.get("fill") and out_s.get("fill") in {"surface", "accentSurface"}:
+            out_s["fill"] = card_ov["fill"]
+        if "stroke" in out_s:
+            if card_ov.get("border_color") and not is_focal:
+                out_s["stroke"] = card_ov["border_color"]
+            if card_ov.get("border_width") is not None:
+                out_s["stroke_width"] = card_ov["border_width"]
+        if isinstance(out_s.get("accent"), dict):
+            acc = dict(out_s["accent"])
+            if card_ov.get("accent_color") and is_focal and acc.get("color") in {"secondary", "primary"}:
+                acc["color"] = card_ov["accent_color"]
+            if card_ov.get("accent_thickness") is not None:
+                acc["thickness"] = card_ov["accent_thickness"]
+            out_s["accent"] = acc
+        return out_s
+
     if not sname:
-        return {
+        return _apply_card_ov({
             "fill": default_fill,
             "accent": {"kind": "rule", "color": accent_color, "thickness": 4 if is_focal else 3, "gap": 10},
-        }
+        })
     if sname not in CARD_STYLE_VARIANTS:
         raise ValueError(f"unknown card_style {sname!r}; valid: {', '.join(sorted(CARD_STYLE_VARIANTS))}")
 
     if sname == "solid_outline_white":
-        return {"fill": "surface", "stroke": accent_color if is_focal else "primary", "stroke_width": 1.6 if is_focal else 1.2}
+        return _apply_card_ov({"fill": "surface", "stroke": accent_color if is_focal else "primary", "stroke_width": 1.6 if is_focal else 1.2})
     if sname == "bottom_rule_white":
-        return {
+        return _apply_card_ov({
             "fill": "surface",
             "accent": {"kind": "bottom_rule", "color": accent_color if is_focal else "primary", "thickness": 2.5 if is_focal else 1.5, "gap": 8},
-        }
+        })
     if sname == "top_accent_white":
-        return {
+        return _apply_card_ov({
             "fill": "surface",
             "stroke": "border",
             "stroke_width": 1.0,
             "accent": {"kind": "rule", "color": accent_color, "thickness": 3.5 if is_focal else 2.5, "gap": 10},
-        }
+        })
     if sname == "left_accent_white":
-        return {
+        return _apply_card_ov({
             "fill": "surface",
             "stroke": "border",
             "stroke_width": 1.0,
             "accent": {"kind": "rail", "color": accent_color, "thickness": 4 if is_focal else 3, "gap": 12},
-        }
+        })
     if sname == "soft_tinted_flat":
-        return {"fill": "accentSurface"}
+        return _apply_card_ov({"fill": "accentSurface"})
     if sname == "dark_header_body":
-        return {
+        return _apply_card_ov({
             "fill": "surface",
             "stroke": "primary",
             "stroke_width": 1.2,
             "accent": {"kind": "rule", "color": "primary", "thickness": 6, "gap": 10},
-        }
+        })
     # minimal_outline
-    return {"fill": "surface", "stroke": "border", "stroke_width": 1.0}
+    return _apply_card_ov({"fill": "surface", "stroke": "border", "stroke_width": 1.0})
 
 
 def render_styled_card_svg(
@@ -1026,6 +1430,60 @@ def render_bezier_curve_svg(
         f'stroke-linecap="butt"{dash_attr}/>'
     )
 
+    if want_arrow:
+        poly, _ = render_tangent_arrowhead_svg(arrow_tip, arrow_tan, color=stroke, arrow_size=arrow_size, anchor="tip")
+        els.append(poly)
+    return els
+
+
+def render_kappa_curve_svg(
+    waypoints: list[tuple[float, float]],
+    *,
+    role: str = "attention_guide",
+    stroke: str = "#0077C8",
+    stroke_width: float = 2.6,
+    dashed: bool = False,
+    arrow_end: bool | None = None,
+    arrow_size: float = 9.0,
+    closed: bool = False,
+    fill: str = "none",
+    fill_opacity: float = 1.0,
+) -> list[str]:
+    """Emit native-editable G2 κ-Curve SVG primitives (Yan et al., SIGGRAPH 2017) through sparse waypoints.
+
+    Every interior waypoint is interpolated at exact local maximum curvature and losslessly elevated
+    to cubic Bezier (`C`) so PowerPoint compiles it directly to `<a:cubicBezTo>` with zero bitmaps.
+    """
+    from presentation_curve_fit import fit_kappa_curve_path
+    fitted = fit_kappa_curve_path(waypoints, closed=closed)
+    cubic_segs = list(fitted["cubic_segments"])
+    want_arrow = (False if closed else ((role == "attention_guide") if arrow_end is None else bool(arrow_end)))
+    arrow_len = float(arrow_size) * 1.28
+
+    arrow_tip = cubic_segs[-1][3]
+    arrow_tan = (cubic_segs[-1][3][0] - cubic_segs[-1][2][0], cubic_segs[-1][3][1] - cubic_segs[-1][2][1])
+    if math.hypot(*arrow_tan) < 1e-6:
+        arrow_tan = (cubic_segs[-1][3][0] - cubic_segs[-1][0][0], cubic_segs[-1][3][1] - cubic_segs[-1][0][1])
+
+    if want_arrow and cubic_segs:
+        p0, c1, c2, p3 = cubic_segs[-1]
+        _, q0, r0, b_pt = _trim_cubic_for_arrow(p0, c1, c2, p3, max(2.0, arrow_len - 1.2))
+        if math.hypot(p3[0] - b_pt[0], p3[1] - b_pt[1]) > 1e-3:
+            cubic_segs[-1] = (p0, q0, r0, b_pt)
+            arrow_tan = (p3[0] - b_pt[0], p3[1] - b_pt[1])
+
+    d_parts = [f"M {cubic_segs[0][0][0]:.2f} {cubic_segs[0][0][1]:.2f}"]
+    for _, c1, c2, p3 in cubic_segs:
+        d_parts.append(f"C {c1[0]:.2f} {c1[1]:.2f}, {c2[0]:.2f} {c2[1]:.2f}, {p3[0]:.2f} {p3[1]:.2f}")
+    if closed:
+        d_parts.append("Z")
+    d_str = " ".join(d_parts)
+    dash_attr = ' stroke-dasharray="7 5"' if dashed else ""
+    fo_attr = f' fill-opacity="{fill_opacity:.2f}"' if fill != "none" and fill_opacity < 0.999 else ""
+    els = [
+        f'<path d="{d_str}" fill="{fill}"{fo_attr} stroke="{stroke}" stroke-width="{stroke_width:.1f}" '
+        f'stroke-linecap="round" stroke-linejoin="round"{dash_attr}/>'
+    ]
     if want_arrow:
         poly, _ = render_tangent_arrowhead_svg(arrow_tip, arrow_tan, color=stroke, arrow_size=arrow_size, anchor="tip")
         els.append(poly)

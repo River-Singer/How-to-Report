@@ -88,7 +88,7 @@ class FixedSlotTests(unittest.TestCase):
         self.check_expansion(author, report)
 
     def test_rhythm_that_loses_occupancy_falls_back_to_natural_height_for_focal_and_peer_rows(self):
-        for doc in (_sample("status_track", "treemap", "CDT", "D", relation="summary_breakdown", rows=6),
+        for doc in (_sample("status_track", "treemap", "CDT", "D", relation="summary_breakdown", rows=5, footer=True),
                     _sample("maturity_ladder", "spine", "CDT", None, relation="parallel_compare", footer=True)):
             with self.subTest(relation=_group(doc)["relation"]):
                 original = deepcopy(doc)

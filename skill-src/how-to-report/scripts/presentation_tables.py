@@ -410,6 +410,7 @@ def lower_table(item, facts, canvas, tokens):
             base_style=style,
             accent_hex=accent_hex,
             accent_soft_hex=accent_soft_hex,
+            custom_skin=tokens.get("_custom_skin") if isinstance(tokens, dict) else None,
         )
         raw = {"paragraphs": copy.deepcopy(cell["paragraphs"]),
                "font_size": cell["font_size"], "bold": cell["bold"], "align": cell.get("align", "ctr"), "valign": cell.get("vertical_anchor", "middle"),

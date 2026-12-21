@@ -1060,7 +1060,7 @@ def _bound_brief(storyline, theme_pack, tokens):
     if not isinstance(brief, dict):
         raise TypeError("brief must be an object")
     for key in ("audience", "decision_goal", "scene_brief", "theme_pack", "palette_id", "design_profile",
-                "fact_binding_policy", "execution_ledger_verified", "confidentiality_level"):
+                "fact_binding_policy", "execution_ledger_verified", "confidentiality_level", "custom_skin"):
         if key in storyline:
             if key in brief and brief[key] != storyline[key]:
                 raise ValueError(f"{key} conflicts with brief.{key}")
@@ -1140,6 +1140,8 @@ def _storyline_intent(storyline, theme_pack, bound_brief=None, *, template_root=
             brief["preserved_terms"] = copy.deepcopy(storyline["preserved_terms"])
         if storyline.get("language") and not brief.get("language"):
             brief["language"] = str(storyline["language"])
+        if storyline.get("custom_skin") is not None and brief.get("custom_skin") is None:
+            brief["custom_skin"] = copy.deepcopy(storyline["custom_skin"])
         if isinstance(storyline.get("facts"), dict) and storyline["facts"] and not brief.get("fact_binding_policy"):
             brief["fact_binding_policy"] = "strict"
         tp = theme_pack or storyline.get("theme_pack") or raw_brief.get("theme_pack")

@@ -20,6 +20,7 @@ from presentation_palette import label_ink
 from presentation_ui_diagrams import FONT, _tint, text_width
 from presentation_ui_styles import (
     render_bezier_curve_svg,
+    render_kappa_curve_svg,
     render_styled_card_svg,
     render_styled_flow_node_svg,
     render_tangent_arrowhead_svg,
@@ -543,6 +544,7 @@ def milestone_wave_svg(spec: dict, colors: dict, *, where: str = "milestone_wave
     xs = [round(left_m + i * ((right_m - left_m) / max(1, n - 1)), 1) for i in range(n)]
     mid_y = round(body_h * 0.50, 1)
 
+    curve_mode = str(spec.get("curve_mode") or ("kappa" if variant == "kappa_wave" else "bezier")).strip().lower()
     if variant == "s_curve":
         # Smooth rising logistic S-curve from bottom-left to top-right
         y_low, y_high = round(body_h * 0.78, 1), round(body_h * 0.24, 1)
@@ -560,24 +562,41 @@ def milestone_wave_svg(spec: dict, colors: dict, *, where: str = "milestone_wave
 
         anchors = [_eval_s(0.10 + i * (0.78 / max(1, n - 1))) for i in range(n)]
         curve_pts = [s_p0, s_c1, s_c2, s_p3]
+        els.extend(render_bezier_curve_svg(
+            curve_pts, role="attention_guide", stroke=p["accent"], stroke_width=3.6, arrow_size=10.5,
+        ))
     else:
-        # Smooth alternating sinusoidal wave passing cleanly through all milestone anchors
+        # Smooth alternating wave passing cleanly through all milestone anchors
         amp = 30.0
         anchors = [(xs[i], round(mid_y + (-amp if i % 2 == 0 else amp), 1)) for i in range(n)]
-        start_pt = (26.0, round(mid_y + 18.0, 1))
-        end_pt = (W - 22.0, round(anchors[-1][1] - 10.0, 1))
-        all_pts = [start_pt, *anchors, end_pt]
-        # Build Catmull-Rom-style horizontal-tangent cubic Bezier spline through all_pts (3k + 1 points)
-        curve_pts = [all_pts[0]]
-        for i in range(len(all_pts) - 1):
-            a, b = all_pts[i], all_pts[i + 1]
-            dx = (b[0] - a[0]) * 0.42
-            curve_pts.extend([(round(a[0] + dx, 1), a[1]), (round(b[0] - dx, 1), b[1]), b])
-
-    # Render main curve with exact de Casteljau trimmed tangent arrowhead
-    els.extend(render_bezier_curve_svg(
-        curve_pts, role="attention_guide", stroke=p["accent"], stroke_width=3.6, arrow_size=10.5,
-    ))
+        if curve_mode == "kappa":
+            # G2 κ-Curve (Yan et al., SIGGRAPH 2017): match lead-in & lead-out slopes symmetrically
+            # to adjacent interior segments so visual wave crests/troughs align cleanly on every milestone
+            # node while passing through every waypoint at exact local maximum curvature (`<a:cubicBezTo>`).
+            dx_seg = max(1.0, (xs[1] - xs[0]) if n >= 2 else 180.0)
+            start_x = 20.0
+            end_x = round(W - 20.0, 1)
+            slope0 = (anchors[1][1] - anchors[0][1]) / dx_seg if n >= 2 else 0.0
+            slope1 = (anchors[-2][1] - anchors[-1][1]) / dx_seg if n >= 2 else 0.0
+            start_pt = (start_x, round(anchors[0][1] + slope0 * (xs[0] - start_x), 1))
+            end_pt = (end_x, round(anchors[-1][1] + slope1 * (end_x - xs[-1]), 1))
+            all_pts = [start_pt, *anchors, end_pt]
+            els.extend(render_kappa_curve_svg(
+                all_pts, role="attention_guide", stroke=p["accent"], stroke_width=3.6, arrow_size=10.5,
+            ))
+        else:
+            start_pt = (26.0, round(mid_y + 18.0, 1))
+            end_pt = (W - 22.0, round(anchors[-1][1] - 10.0, 1))
+            all_pts = [start_pt, *anchors, end_pt]
+            # Build Catmull-Rom-style horizontal-tangent cubic Bezier spline through all_pts (3k + 1 points)
+            curve_pts = [all_pts[0]]
+            for i in range(len(all_pts) - 1):
+                a, b = all_pts[i], all_pts[i + 1]
+                dx = (b[0] - a[0]) * 0.42
+                curve_pts.extend([(round(a[0] + dx, 1), a[1]), (round(b[0] - dx, 1), b[1]), b])
+            els.extend(render_bezier_curve_svg(
+                curve_pts, role="attention_guide", stroke=p["accent"], stroke_width=3.6, arrow_size=10.5,
+            ))
 
     # Render milestone nodes + alternating cards with clean vertical leaders (zero overlap)
     card_w = min(215.0, max(155.0, (W - 44.0) / max(3, math.ceil(n / 2.0) + 0.6)))

@@ -84,7 +84,37 @@ RELATIONS: dict[str, dict] = {
 }
 
 _ALLOWED_ROLES = {None, "equal", "focal", "context"}
-_ALLOWED_GATE_KEYS = {"max_unused_inner", "min_focal_share", "max_peer_share_ratio", "min_item_share"}
+_ALLOWED_GATE_KEYS = {"max_unused_inner", "min_focal_share", "max_peer_share_ratio", "min_item_share", "max_tail"}
+_WIDE_BAND_BLOCKS = frozenset({
+    "interval_timeline", "status_track", "chevron_flow", "step_sequence",
+    "gantt_roadmap", "kpi_strip", "composition_bar", "process_flow",
+})
+_SHALLOW_BAND_BLOCKS = frozenset({
+    "interval_timeline", "status_track", "chevron_flow", "step_sequence",
+    "kpi_strip", "composition_bar",
+})
+
+
+def _block_kind(item: dict) -> str:
+    return str(item.get("block", "")).removeprefix("ui.")
+
+
+def _chart_record_count(item: dict) -> int | None:
+    if _block_kind(item) != "ft_chart":
+        return None
+    data = item.get("data")
+    if not isinstance(data, dict):
+        return None
+    for key in ("categories", "items", "points", "rows", "steps", "nodes"):
+        val = data.get(key)
+        if isinstance(val, list) and val:
+            return len(val)
+    series = data.get("series")
+    if isinstance(series, list) and series and isinstance(series[0], dict):
+        vals = series[0].get("values") or series[0].get("points")
+        if isinstance(vals, list) and vals:
+            return len(vals)
+    return None
 
 
 def validate_relation_group(group: dict, where: str) -> tuple[str | None, dict]:
@@ -107,7 +137,7 @@ def validate_relation_group(group: dict, where: str) -> tuple[str | None, dict]:
             if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float))
                                   or v <= 0 or not math.isfinite(v)):
                 raise ValueError(f"{where}.quality_gates.{k}: expected a positive number or null")
-            if k in {"max_unused_inner", "min_focal_share", "min_item_share"} and v is not None and v >= 1.0:
+            if k in {"max_unused_inner", "min_focal_share", "min_item_share", "max_tail"} and v is not None and v >= 1.0:
                 raise ValueError(f"{where}.quality_gates.{k}: expected a fraction in (0, 1)")
     items = group.get("items")
     if relation is not None:
@@ -206,6 +236,8 @@ def _three_item_topologies(relation: str, items: list[dict]) -> list[dict]:
     t_32 = {"block": "stack", "topology": "t_layout", "sub_ratios": [3, 2], "relation": relation}
     t_23 = {"block": "stack", "topology": "t_layout", "sub_ratios": [2, 3], "relation": relation}
     inv_t = {"block": "stack", "topology": "inverted_t", "sub_ratios": [1, 1], "relation": relation}
+    inv_t_32 = {"block": "stack", "topology": "inverted_t", "sub_ratios": [3, 2], "relation": relation}
+    inv_t_23 = {"block": "stack", "topology": "inverted_t", "sub_ratios": [2, 3], "relation": relation}
     l_r32 = {"block": "split", "topology": "l_right", "ratios": [3, 2], "relation": relation}
     l_r21 = {"block": "split", "topology": "l_right", "ratios": [2, 1], "relation": relation}
     l_r11 = {"block": "split", "topology": "l_right", "ratios": [1, 1], "relation": relation}
@@ -215,26 +247,51 @@ def _three_item_topologies(relation: str, items: list[dict]) -> list[dict]:
     cols3 = {"block": "split", "topology": "split", "ratios": [1, 1, 1], "relation": relation}
     stack3 = {"block": "stack", "topology": "stack", "relation": relation}
 
+    def _dedup(seq: list[dict]) -> list[dict]:
+        seen = set()
+        out = []
+        for item in seq:
+            key = (item["block"], item["topology"], tuple(item.get("ratios") or ()), tuple(item.get("sub_ratios") or ()))
+            if key not in seen:
+                seen.add(key)
+                out.append(item)
+        return out
+
     if relation == "parallel_compare":
-        return [cols3, stack3, t_eq, inv_t]
-    if relation == "summary_breakdown":
-        return [t_eq, t_32, t_23, l_r32, cols3, stack3]
-    if relation == "mechanism_rules":
+        base = [cols3, stack3, t_eq, inv_t]
+    elif relation == "summary_breakdown":
+        base = [t_eq, t_32, t_23, l_r32, cols3, stack3]
+    elif relation == "mechanism_rules":
         if focal_idx == 2:
-            return [l_l23, l_l12, inv_t, l_l11, stack3]
-        return [l_r32, l_r21, t_eq, l_r11, stack3]
-    if relation == "cause_effect":
+            base = [l_l23, l_l12, inv_t, inv_t_32, inv_t_23, l_l11, stack3]
+        else:
+            base = [l_r32, l_r21, t_eq, l_r11, stack3]
+    elif relation == "cause_effect":
         if focal_idx == 2:
-            return [l_l23, l_l11, inv_t, cols3, stack3]
+            base = [l_l23, l_l11, inv_t, inv_t_32, inv_t_23, cols3, stack3]
+        elif focal_idx == 0:
+            base = [l_r32, l_r11, t_eq, cols3, stack3]
+        else:
+            base = [cols3, l_l23, l_r32, t_eq, inv_t, stack3]
+    else:
+        # overview_detail / claim_evidence
         if focal_idx == 0:
-            return [l_r32, l_r11, t_eq, cols3, stack3]
-        return [cols3, l_l23, l_r32, t_eq, inv_t, stack3]
-    # overview_detail / claim_evidence
-    if focal_idx == 0:
-        return [l_r32, t_eq, l_r21, l_r11, t_32, stack3]
-    if focal_idx == 2:
-        return [l_l23, inv_t, l_l12, l_l11, stack3]
-    return [t_eq, t_32, t_23, l_r32, l_l23, cols3, inv_t, stack3]
+            base = [l_r32, t_eq, l_r21, l_r11, t_32, stack3]
+        elif focal_idx == 2:
+            base = [l_l23, inv_t, inv_t_32, inv_t_23, l_l12, l_l11, stack3]
+        else:
+            base = [t_eq, t_32, t_23, l_r32, l_l23, cols3, inv_t, stack3]
+
+    # When an intrinsically wide horizontal visual (timeline/track/chevron/kpi_strip/gantt) sits at
+    # the start or end of reading order, ensure full-width T / inverted-T bands are explored so it
+    # does not get trapped in a cramped 1/3 column with 40%+ empty space underneath.
+    extra: list[dict] = []
+    if len(items) == 3:
+        if _block_kind(items[2]) in _WIDE_BAND_BLOCKS:
+            extra.extend([inv_t, inv_t_32, inv_t_23])
+        if _block_kind(items[0]) in _WIDE_BAND_BLOCKS:
+            extra.extend([t_eq, t_32, t_23])
+    return _dedup(base + extra)
 
 
 _SHAREABLE_SCALE_CHARTS = frozenset({
@@ -320,6 +377,7 @@ def effective_quality_gates(group: dict) -> dict | None:
         "min_focal_share": None,
         "max_peer_share_ratio": None,
         "min_item_share": None,
+        "max_tail": None,
     }
     if relation:
         # Emphasis within a peer comparison cannot cancel the peer gates.
@@ -347,8 +405,8 @@ def evaluate_quality_gates(group: dict, metrics: dict, *, checks=None) -> list[t
         return []
     violations: list[tuple[str, str, str]] = []
 
-    def compare(key, value, ids, code, label, unknown=()):
-        threshold = gates.get(key)
+    def compare(key, value, ids, code, label, unknown=(), *, threshold_override=None, extra_meta=None):
+        threshold = gates.get(key) if threshold_override is None else threshold_override
         if threshold is None:
             return
         floor = key.startswith("min_")
@@ -366,8 +424,11 @@ def evaluate_quality_gates(group: dict, metrics: dict, *, checks=None) -> list[t
                           f"(tolerance {_precision(_GATE_TOLERANCE)})")
                 violations.append((code, "capacity", reason))
         if checks is not None:
-            checks.append(dict(gate=key, value=value, threshold=threshold, tolerance=_GATE_TOLERANCE,
-                               status=status, item_ids=ids, unmeasured_item_ids=list(unknown)))
+            rec = dict(gate=key, value=value, threshold=threshold, tolerance=_GATE_TOLERANCE,
+                       status=status, item_ids=ids, unmeasured_item_ids=list(unknown))
+            if extra_meta:
+                rec.update(extra_meta)
+            checks.append(rec)
 
     items = group.get("items") or []
     inner = metrics.get("inner_space") or {}
@@ -381,15 +442,41 @@ def evaluate_quality_gates(group: dict, metrics: dict, *, checks=None) -> list[t
             [k for k, v in zip(keys, unused) if k and v is not None and v == worst],
             "inner_void_excess", "intra-card unused space",
             [k for k, v in zip(keys, unused) if k and v is None])
+    # Full-width horizontal band recognition: a shallow wide-ribbon focal item (timeline/track/
+    # chevron/kpi_strip spanning >=95% of group width over two narrower context columns in T /
+    # inverted-T layouts) holds visual primacy via full-span dominance even if its shallow
+    # intrinsic aspect ratio yields raw w*h area share slightly below 0.38. Respect explicit locks.
+    focal_threshold_override = None
+    focal_extra_meta = None
+    custom_gates = group.get("quality_gates") if isinstance(group.get("quality_gates"), dict) else {}
+    raw_focal_floor = gates.get("min_focal_share")
+    slots = metrics.get("slots") or {}
+    if (raw_focal_floor is not None and "min_focal_share" not in custom_gates
+            and len(items) == 3 and group.get("relation") != "parallel_compare" and slots):
+        focal_items = [c for c in items if c.get("focus_role") == "focal" and c.get("id") in slots]
+        ctx_items = [c for c in items if c.get("focus_role") == "context" and c.get("id") in slots]
+        if len(focal_items) == 1 and len(ctx_items) == 2 and _block_kind(focal_items[0]) in _SHALLOW_BAND_BLOCKS:
+            _, _, fw, fh = slots[focal_items[0]["id"]]
+            group_left = min(s[0] for s in slots.values())
+            group_right = max(s[0] + s[2] for s in slots.values())
+            group_w = max(1.0, group_right - group_left)
+            ctx_ws = [slots[c["id"]][2] for c in ctx_items]
+            if fw >= 0.95 * group_w and fh > 0 and (fw / fh) >= 4.0 and all(cw <= 0.68 * fw for cw in ctx_ws):
+                focal_threshold_override = min(raw_focal_floor, 0.28)
+                focal_extra_meta = {"band_focal_adjusted": True, "unadjusted_threshold": raw_focal_floor}
     compare("min_focal_share", metrics.get("focal_share"),
             [c["id"] for c in items if c.get("focus_role") == "focal" and c.get("id")],
-            "focal_hierarchy_breach", "focal area share")
+            "focal_hierarchy_breach", "focal area share",
+            threshold_override=focal_threshold_override, extra_meta=focal_extra_meta)
     shares = metrics.get("item_shares") or {}
     low, high = min(shares.values(), default=None), max(shares.values(), default=None)
     compare("min_item_share", low, [k for k, v in shares.items() if v == low],
             "parallel_balance_breach", "minimum peer share")
     compare("max_peer_share_ratio", high / low if low and low > 0 else None,
             [k for k, v in shares.items() if v in (low, high)], "parallel_balance_breach", "peer area ratio")
+    compare("max_tail", metrics.get("tail"),
+            [c["id"] for c in items if c.get("id")],
+            "bottom_void_excess", "bottom empty void")
     return violations
 
 
@@ -436,12 +523,21 @@ def build_recovery_plan(group: dict, trials: list[dict], copy_floor: dict, resol
     split_w = 576.0 if n == 2 else 374.0
     compact_adjustments: list[dict] = []
     full_verdicts = {}
+    downgrade_candidates: list[str] = []
     for item in resolved_items:
         bid = str(item.get("block", "")).removeprefix("ui.")
         chart_asset = item.get("asset") if bid == "ft_chart" else None
         cap_split = block_capacity(bid, slot_width=split_w, slot_height=496.0, chart_asset=chart_asset)
         cap_full = block_capacity(bid, slot_width=1180.0, slot_height=496.0, chart_asset=chart_asset)
         full_verdicts[item["id"]] = cap_full["fit_verdict"]
+        rec_count = _chart_record_count(item)
+        should_downgrade = (
+            bid == "ft_chart"
+            and item.get("focus_role") == "context"
+            and rec_count is not None and rec_count <= 5
+        )
+        if should_downgrade:
+            downgrade_candidates.append(item["id"])
         compact_adjustments.append({
             "item_id": item["id"],
             "block": f"ui.{bid}",
@@ -449,7 +545,12 @@ def build_recovery_plan(group: dict, trials: list[dict], copy_floor: dict, resol
             "full_width_verdict": cap_full["fit_verdict"],
             "split_item_label_zh_budget": cap_split["field_char_budgets"]["item_label_single_line"]["zh_chars"],
             "split_max_items": cap_split["item_bounds"]["max_items_at_slot"],
-            "tip": ("按实测子框调整栏宽，保留原有文字、顺序和主次关系。" if reflow_only else cap_split["authoring_tip"]),
+            "downgrade_to_table": should_downgrade,
+            "tip": (
+                "该辅区图表数据量较少（≤5项），建议降级为紧凑型 ui.evidence_table 保留原数与单位，把画布空间让给主视觉。"
+                if should_downgrade else
+                ("按实测子框调整栏宽，保留原有文字、顺序和主次关系。" if reflow_only else cap_split["authoring_tip"])
+            ),
             "advisory_only": True,
         })
 
@@ -492,6 +593,14 @@ def build_recovery_plan(group: dict, trials: list[dict], copy_floor: dict, resol
     if "focal_hierarchy_breach" in all_codes or "parallel_balance_breach" in all_codes:
         degrade_options.append(
             "Rebalance the measured item shares while retaining the declared relation and reading order."
+        )
+    if "bottom_void_excess" in all_codes:
+        degrade_options.append(
+            "Move intrinsically wide horizontal visuals (timeline/track/chevron/kpi_strip) into a full-width top/bottom band (T or inverted-T) or stack to eliminate excess bottom empty void."
+        )
+    if downgrade_candidates:
+        degrade_options.append(
+            f"Downgrade small-data secondary chart(s) ({', '.join(downgrade_candidates)}) to compact ui.evidence_table preserving exact numbers and units so the primary visual keeps dominance."
         )
     if not reflow_only and any(c["split_slot_verdict"] == "avoid" for c in compact_adjustments):
         wide_ids = [c["item_id"] for c in compact_adjustments if c["split_slot_verdict"] == "avoid"]

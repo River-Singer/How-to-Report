@@ -283,7 +283,7 @@
     "scripts/pptx_visibility.py": "d167a3776d6e77138913bc11cd6e68e6674fabaa46778abe568c551c5cf04621",
     "scripts/presentation_audience_svg.py": "d0d05b0ad42538030a833721483a1e1a4f1eec8fb0353d8a6fe673d69433a82b",
     "scripts/presentation_copy_budget.py": "0cb5ea1b3f9e53172d17427e224c6caa4f5a14d2fc2b6b70551879c4dec0cfaf",
-    "scripts/presentation_document.py": "38b83f19d42b51892187e913c6dd8f490e51f064b633bc3d9a376483a1f3641b",
+    "scripts/presentation_document.py": "49fffc69409a974973fe2985daaad07cbd2386719e41d8157af5364879e23f25",
     "scripts/presentation_semantic_compiler.py": "ecea2b503696869c316a0743524e1af0da0e1e5ae8375d7220d011035cc6d82d",
     "scripts/prose_lint.py": "fada81294e8418cf28b1a0a662e323a4be453a2de0d607611e2a646dea7209eb",
     "scripts/report_experience.py": "4a7dc4e7b869525cf0911812f66d81780e84658a7dc1f3e068562b1d92ac67a0",

@@ -6,7 +6,7 @@
 
 | 当前材料 | 在 `storyline.json` 中填写 | 生成内容 |
 |---|---|---|
-| 已有两至三份互补或并列证据 | 内容页 `blocks` 中写一个 `auto_layout`，声明 `relation`、2–3 个填好内容的 `items` 和可选 `quality_gates` | 引擎实测分栏、堆叠与嵌套，成功后输出含 `split` 或 `stack` 的作者稿 |
+| 已有两至三份互补或并列证据（需要明确主次比例或 T/倒 T 布局） | 可直接写显式 `split`（如 `ratios: [65, 35]` / `[6, 4]`）与 `stack` 嵌套，或写一个 `auto_layout`（声明 `relation`、2–3 项 `items` 和可选 `quality_gates`，含 `max_tail` 底部留白上限） | 引擎按左上对齐默认排布，显式容器直通测排；`auto_layout` 实测分栏、T/倒 T、L 型与堆叠并输出 `split`/`stack` 作者稿 |
 | 目前只有论点、逻辑或图示意向 | 保留 `logic_relation`，按需填单图 `visual_hint` | 路由建议与示例骨架。需替换示例文字和数值 |
 | 旧稿显式指定 `split:composition_bar+fork_paths` 或 `secondary_hint` | 继续使用原有提示 | 保持旧的预设组合示例。换成实测组合时，移除旧提示并在该页提供完整 `blocks` |
 
@@ -73,7 +73,8 @@ AI 按阅读顺序提交内容、关系和主次，保留用户已锁定的要�
 - 同页移除 `visual_hint`、`secondary_hint`、`secondary_logic`、`left_focus_tag` 和 `right_focus_tag`。有业务含义的区域标签可在子项使用 `focus_tag`。不输入页面坐标、字号、宽高、比例或流程节点行列号。流程图写节点与依赖。
 - `role` 可选 `cover`、`summary`、`diagnosis`、`argument`、`evidence`、`debate`、`plan`、`decision`、`ending` 或 `appendix`。`section` 默认 `main`，`appendix` 默认归入 `backup`。备查页会移动到分隔页后并带 `BACKUP` 眉标。
 - `kicker`、`title`、`claim` 组成页眉。可用 `evidence_summary`、`counter_argument` 和 `logic_relation` 交代依据、反方与推理，显式 `notes` 写成简练的书面议论，省略排版说明。
-- 顶层可提供 `theme_pack`、`palette_id`、`scene_brief`。新组合稿也保留 `brief` 中的主题、设计档、`confidentiality_level`、`fact_binding_policy` 和 `execution_ledger_verified`。同一字段多处声明时必须一致。通过 `templates` 查找可用企业母版。
+- 顶层可提供 `theme_pack`、`palette_id`、`scene_brief` 与调研合成的 **`custom_skin`**（无锁定企业母版时，先搜索对应行业主流 PPT 风格再合成当次皮肤，如财经汇报 `0.5pt` 细表框 + 高对比图表）。新组合稿也保留 `brief` 中的主题、设计档、`confidentiality_level`、`fact_binding_policy` 和 `execution_ledger_verified`。同一字段多处声明时必须一致。通过 `templates` 查找可用企业母版，通过 `discover --styles` 查看皮肤结构与行业起手式。
+- 辅区（`context`）数据仅 ≤4–5 项且放在窄侧栏时，优先将小图表降级为紧凑型 `ui.evidence_table` 保留原数与单位，避免压缩主视觉；宽幅时间线/状态轨优先置于倒 T 型底部或顶部通栏，消除 35% 以上底部大留白。
 
 ## 运行与复核
 

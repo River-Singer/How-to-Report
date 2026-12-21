@@ -53,7 +53,7 @@ pip install -r How-to-Report/skills/how-to-report/runtime/ppt-engine/requirement
 
 市面上大多数 AI PPT 工具把复杂图形压成不可编辑的位图，或只拼几个基础矩形。HTR 内置的 **`ppt-engine`** 打通了从数学参数曲线 / AI 线稿到 **PowerPoint 纯原生 DrawingML（`<a:cubicBezTo>` + `<a:lnTo>` + `<p:grpSp>` + 旋转 `<p:txBody>`）** 的完整编译管线——**0 张位图（`<p:pic> == 0`），PowerPoint 另存重开逐像素零漂移（`MAE = 0.00000` / `Max Diff = 0`）**：
 
-- **纯 Python 标准库曲线与骨架管线（`presentation_curve_fit.py`）**：内置亚像素 Marching Squares 等值线、孔洞嵌套树（无需 PowerPoint 不支持的 `evenodd`）、Zhang-Suen 骨架细化 + 交叉口顺向续接开放曲线分解、Taubin 非收缩光顺、多尺度角点与 Philip Schneider 最小二乘三次贝塞尔拟合；AI 可按需编写简短 Python 脚本动态合成任意解析曲线与透明开放线稿，无需在文档里硬写固定图形模板。
+- **纯 Python 标准库曲线与骨架管线（`presentation_curve_fit.py`）**：内置亚像素 Marching Squares 等值线、孔洞嵌套树（无需 PowerPoint 不支持的 `evenodd`）、Zhang-Suen 骨架细化 + 交叉口顺向续接开放曲线分解、Taubin 非收缩光顺、多尺度角点、Philip Schneider 最小二乘三次贝塞尔拟合与 **κ-Curves（Yan et al., SIGGRAPH 2017，$G^2$ 曲率极值精确插值并无损升阶为原生 `<a:cubicBezTo>`）**；该能力同步赋能弹性图示（如 `milestone_wave` `curve_mode="kappa"`）与无锁定企业母版时的**场景化自定义皮肤（`brief.custom_skin` + 必做场景样式调研，如财经研报 0.5pt 细表线与高辨识图表）**，AI 亦可按需编写简短 Python 脚本动态合成任意解析曲线与透明开放线稿。
 - **语义分层 DAG 与混合旋转文本框（`presentation_layered_polygons.py` + `canvas_svg`）**：自动求解层内包含与显式遮挡拓扑序、锐角限幅接缝防漏白（`apply_seam_bleed`）；支持 `kind="text"` 原生旋转文本框（透传精确角度 `rot`、`letter-spacing` 字距与选择窗格名称），以及 `preserve_layer_groups`（保留嵌套命名图层组）与 `ungroup_root`（拆除外组框直接铺上幻灯片画布）双输出模式。
 
 ### 实证一：红魔姐妹三档递进强度压测（线稿 → 平涂赛璐璐 → 透视/投影/原生渐变复杂原画）

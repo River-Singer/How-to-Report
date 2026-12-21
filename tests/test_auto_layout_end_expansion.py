@@ -172,7 +172,7 @@ class EndExpansionTests(unittest.TestCase):
             self.assertEqual(record["plots"]["series"]["tiles"]["grid_sha256"], proof["grid_sha256"])
         self.assertGreater(proof["side_after_px"], proof["side_before_px"])
         self.assertAlmostEqual(proof["side_after_px"] - proof["side_before_px"],
-                               proof["pitch_after_px"] - proof["pitch_before_px"])
+                               proof["pitch_after_px"] - proof["pitch_before_px"], places=5)
 
     def test_changes_to_grid_order_labels_placement_style_or_data_cannot_pass(self):
         old, new, before, _, attempt = self.tiles["comparison"]

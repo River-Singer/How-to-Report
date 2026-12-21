@@ -519,10 +519,18 @@ def status_track_svg(spec, colors, where="status_track"):
         return _status_track_vertical(spec, items, statuses, names, unit, colors, W, where)
     n = len(items)
     tone = {"done": colors["dark"], "active": colors["muted"], "risk": colors["risk"]}
+    measure = _track_measure(colors.get("font"))
 
-    def layout(margin):
-        step = (W - 2 * margin) / (n - 1)
-        max_w = max(80.0, step - 14)
+    def _edge_half(idx_k, block_pair):
+        lines_k, note_k = block_pair
+        is_risk = statuses[idx_k] == "risk"
+        widths = [max(measure(l, 18, is_risk), text_width(l, 18, is_risk)) for l in lines_k]
+        widths += [max(measure(l, 18, True), text_width(l, 18, True)) for l in note_k]
+        return (max(widths) / 2.0) if widths else 22.0
+
+    def layout(l_margin, r_margin):
+        step = (W - l_margin - r_margin) / (n - 1)
+        max_w = max(80.0, step - 14.0)
         blocks = []
         for i, it in enumerate(items):
             lines = wrap(it["label"], 18, max_w, 2, f"{where}.items[{i}].label", bold=statuses[i] == "risk")
@@ -530,11 +538,34 @@ def status_track_svg(spec, colors, where="status_track"):
             blocks.append((lines, note))
         return step, blocks
 
-    step, blocks = layout(60)
-    edge = max(max(text_width(l, 18, True) for l in blocks[k][0] + blocks[k][1]) / 2 for k in (0, n - 1))
-    margin = max(40.0, edge + 6)
-    step, blocks = layout(margin)
-    xs = [margin + i * step for i in range(n)]
+    l_margin = r_margin = 60.0
+    step, blocks = layout(l_margin, r_margin)
+    for _ in range(4):
+        new_l = max(40.0, _edge_half(0, blocks[0]) + 8.0)
+        new_r = max(40.0, _edge_half(n - 1, blocks[n - 1]) + 8.0)
+        if orient == "auto" and (W - new_l - new_r) / (n - 1) < 84.0:
+            names = _track_group_names(items, overrides)
+            return _status_track_vertical(spec, items, statuses, names, unit, colors, W, where)
+        if new_l <= l_margin + 0.5 and new_r <= r_margin + 0.5:
+            l_margin, r_margin = max(l_margin, new_l), max(r_margin, new_r)
+            step = (W - l_margin - r_margin) / (n - 1)
+            break
+        l_margin, r_margin = max(l_margin, new_l), max(r_margin, new_r)
+        try:
+            step, blocks = layout(l_margin, r_margin)
+        except TemplateInputError:
+            if orient == "auto":
+                names = _track_group_names(items, overrides)
+                return _status_track_vertical(spec, items, statuses, names, unit, colors, W, where)
+            raise
+    # Final safety guard against any edge label protruding outside [2, W-2]
+    l_margin = max(l_margin, _edge_half(0, blocks[0]) + 4.0)
+    r_margin = max(r_margin, _edge_half(n - 1, blocks[n - 1]) + 4.0)
+    step = (W - l_margin - r_margin) / (n - 1)
+    if orient == "auto" and step < 80.0:
+        names = _track_group_names(items, overrides)
+        return _status_track_vertical(spec, items, statuses, names, unit, colors, W, where)
+    xs = [l_margin + i * step for i in range(n)]
     svg = _Svg(W, spec.get("_prefix", "st"), font=colors.get("font"))
 
     runs, start = [], 0
@@ -544,10 +575,9 @@ def status_track_svg(spec, colors, where="status_track"):
             names = _track_group_names(items[start:i], overrides)
             runs.append((st, start, i - 1, f"{names[st]} {i - start} {unit}"))
             start = i
-    measure = _track_measure(colors.get("font"))
     for (st, a, b, label), cx in zip(runs, _track_group_centers(runs, xs, W, measure, where)):
-        half = min(34.0, step / 2 - 8)
-        x0, x1 = xs[a] - half, xs[b] + half
+        half = min(34.0, max(12.0, step / 2 - 8))
+        x0, x1 = max(2.0, xs[a] - half), min(W - 2.0, xs[b] + half)
         svg.text(cx, 34, label, 18, tone[st], bold=True, anchor="middle", tag="grp")
         svg.line(x0, 64, x1, 64, tone[st], sw=1.5, tag="br")
         svg.line(x0, 64, x0, 76, tone[st], sw=1.5, tag="br")

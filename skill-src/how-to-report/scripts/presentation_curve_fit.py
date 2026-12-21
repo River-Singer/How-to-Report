@@ -1288,3 +1288,318 @@ def thin_binary_grid(
             break
 
     return sorted(active, key=lambda pt: (pt[1], pt[0]))
+
+
+# ---------------------------------------------------------------------------
+# κ-Curves (Yan, Schiller, Schaefer — ACM TOG / SIGGRAPH 2017):
+# Piecewise Quadratic Bezier Interpolation at Local Maximum Curvature (G2)
+# Losslessly degree-elevated to PowerPoint native Cubic Bezier `<a:cubicBezTo>`
+# ---------------------------------------------------------------------------
+
+def _solve_tridiagonal(a: list[float], b: list[float], c: list[float], rhs: list[float]) -> list[float]:
+    """Pure-Python Thomas algorithm for diagonally dominant tridiagonal system."""
+    n = len(rhs)
+    if n == 0:
+        return []
+    if n == 1:
+        return [rhs[0] / (b[0] if abs(b[0]) > 1e-12 else 1.0)]
+    cp = [0.0] * n
+    dp = [0.0] * n
+    denom0 = b[0] if abs(b[0]) > 1e-12 else 1e-12
+    cp[0] = c[0] / denom0
+    dp[0] = rhs[0] / denom0
+    for i in range(1, n):
+        denom = b[i] - a[i] * cp[i - 1]
+        if abs(denom) < 1e-12:
+            denom = 1e-12
+        cp[i] = (c[i] / denom) if i < n - 1 else 0.0
+        dp[i] = (rhs[i] - a[i] * dp[i - 1]) / denom
+    x = [0.0] * n
+    x[-1] = dp[-1]
+    for i in range(n - 2, -1, -1):
+        x[i] = dp[i] - cp[i] * x[i + 1]
+    return x
+
+
+def _solve_cyclic_tridiagonal(a: list[float], b: list[float], c: list[float], rhs: list[float]) -> list[float]:
+    """Pure-Python Sherman-Morrison solver for cyclic tridiagonal systems (closed κ-Curves)."""
+    n = len(rhs)
+    if n <= 2:
+        return _solve_tridiagonal(a, b, c, rhs)
+    gamma = -b[0] if abs(b[0]) > 1e-9 else -1.0
+    bb = list(b)
+    bb[0] -= gamma
+    bb[-1] -= (a[0] * c[-1]) / gamma
+    aa = [0.0] + a[1:]
+    cc = c[:-1] + [0.0]
+    y = _solve_tridiagonal(aa, bb, cc, rhs)
+    u = [0.0] * n
+    u[0] = gamma
+    u[-1] = c[-1]
+    z = _solve_tridiagonal(aa, bb, cc, u)
+    denom = 1.0 + z[0] + (a[0] / gamma) * z[-1]
+    if abs(denom) < 1e-12:
+        return y
+    fact = (y[0] + (a[0] / gamma) * y[-1]) / denom
+    return [y[i] - fact * z[i] for i in range(n)]
+
+
+def _tri_area2(a: Point, b: Point, c: Point) -> float:
+    """Twice the signed triangle area `(b - a) x (c - a)`."""
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
+def _quad_max_curvature_t(c0: Point, c1: Point, c2: Point, *, min_t: float = 0.05) -> float:
+    """Exact parameter `t* in [min_t, 1-min_t]` maximizing curvature of quadratic Bezier `(c0, c1, c2)`.
+
+    Because B''(t) = 2(v - u) is constant for any quadratic Bezier, |B'(t) x B''(t)| is constant
+    and curvature kappa(t) = |B' x B''| / ||B'||^3 attains its unique maximum precisely where
+    squared speed ||B'(t)||^2 = 4 ||u + t(v - u)||^2 is minimized.
+    """
+    u = (c1[0] - c0[0], c1[1] - c0[1])
+    v = (c2[0] - c1[0], c2[1] - c1[1])
+    d = (v[0] - u[0], v[1] - u[1])
+    dd = d[0] * d[0] + d[1] * d[1]
+    if dd <= 1e-12:
+        return 0.5
+    t_star = -(u[0] * d[0] + u[1] * d[1]) / dd
+    return max(min_t, min(1.0 - min_t, t_star))
+
+
+def _eval_quad(c0: Point, c1: Point, c2: Point, t: float) -> Point:
+    u = 1.0 - t
+    return (
+        u * u * c0[0] + 2.0 * u * t * c1[0] + t * t * c2[0],
+        u * u * c0[1] + 2.0 * u * t * c1[1] + t * t * c2[1],
+    )
+
+
+def _elevate_quad_to_cubic(c0: Point, c1: Point, c2: Point) -> tuple[Point, Point, Point, Point]:
+    """Lossless exact degree elevation from quadratic Bezier `(c0, c1, c2)` to cubic `(p0, k1, k2, p3)`."""
+    k1 = (c0[0] + (2.0 / 3.0) * (c1[0] - c0[0]), c0[1] + (2.0 / 3.0) * (c1[1] - c0[1]))
+    k2 = (c2[0] + (2.0 / 3.0) * (c1[0] - c2[0]), c2[1] + (2.0 / 3.0) * (c1[1] - c2[1]))
+    return c0, k1, k2, c2
+
+
+def fit_kappa_curve_path(
+    points: Sequence[Point],
+    *,
+    closed: bool = False,
+    iterations: int = 14,
+    min_t: float = 0.05,
+) -> dict:
+    """Fit a G2 curvature-extremum interpolating κ-Curve (Yan et al., SIGGRAPH 2017) in pure Python stdlib.
+
+    Unlike cubic Bezier fitting (which approximates dense contours within an error tolerance),
+    a κ-Curve takes sparse designer waypoints `p_0..p_{n-1}` and interpolates EVERY interior
+    waypoint at the exact local maximum curvature of its quadratic Bezier piece, with automatic
+    G2 curvature continuity across inflection-free joins (zero hand-tuned control handles!).
+
+    Every quadratic piece is losslessly degree-elevated to an exact cubic Bezier segment (`C`)
+    for direct native PowerPoint `<a:cubicBezTo>` rendering (`0` geometric elevation error).
+    """
+    pts = deduplicate_points(points, closed=closed, min_step=1e-3)
+    n = len(pts)
+    if n < 2:
+        raise ValueError("fit_kappa_curve_path requires at least 2 distinct points")
+    if n == 2:
+        p0, p1 = pts[0], pts[1]
+        mid = (0.5 * (p0[0] + p1[0]), 0.5 * (p0[1] + p1[1]))
+        _, k1, k2, _ = _elevate_quad_to_cubic(p0, mid, p1)
+        d = f"M {_fmt(p0[0])} {_fmt(p0[1])} C {_fmt(k1[0])} {_fmt(k1[1])} {_fmt(k2[0])} {_fmt(k2[1])} {_fmt(p1[0])} {_fmt(p1[1])}"
+        return {
+            "d": d,
+            "quad_d": f"M {_fmt(p0[0])} {_fmt(p0[1])} Q {_fmt(mid[0])} {_fmt(mid[1])} {_fmt(p1[0])} {_fmt(p1[1])}",
+            "quadratic_segments": [(p0, mid, p1)],
+            "cubic_segments": [(p0, k1, k2, p1)],
+            "waypoints": pts,
+            "curvature_extrema_t": [0.5],
+            "max_interpolation_error": 0.0,
+            "cubic_count": 1,
+            "hull": [p0, p1],
+        }
+
+    if closed:
+        # Closed κ-Curve: n quadratic pieces, piece i interpolates pts[i] at local max curvature t[i].
+        ctrl = list(pts)
+        t_vals = [0.5] * n
+        lam = [0.5] * n  # c_{i,2} = c_{i+1,0} = (1 - lam[i]) * ctrl[i] + lam[i] * ctrl[i+1]
+
+        def _joins(c_pts: list[Point], l_vals: list[float]) -> list[Point]:
+            return [
+                (
+                    (1.0 - l_vals[i]) * c_pts[i][0] + l_vals[i] * c_pts[(i + 1) % n][0],
+                    (1.0 - l_vals[i]) * c_pts[i][1] + l_vals[i] * c_pts[(i + 1) % n][1],
+                )
+                for i in range(n)
+            ]
+
+        for _ in range(max(4, iterations)):
+            # Solve cyclic tridiagonal system for ctrl[0..n-1]
+            a_col, b_col, c_col = [], [], []
+            for i in range(n):
+                ti = t_vals[i]
+                ui = 1.0 - ti
+                l_prev = lam[(i - 1) % n]
+                l_cur = lam[i]
+                a_col.append(ui * ui * (1.0 - l_prev))
+                b_col.append(ui * ui * l_prev + 2.0 * ui * ti + ti * ti * (1.0 - l_cur))
+                c_col.append(ti * ti * l_cur)
+            xs = _solve_cyclic_tridiagonal(a_col, b_col, c_col, [p[0] for p in pts])
+            ys = _solve_cyclic_tridiagonal(a_col, b_col, c_col, [p[1] for p in pts])
+            ctrl = [(xs[i], ys[i]) for i in range(n)]
+            joins = _joins(ctrl, lam)
+            # Update exact max-curvature parameter t_i* per piece
+            for i in range(n):
+                c0 = joins[(i - 1) % n]
+                c2 = joins[i]
+                t_vals[i] = _quad_max_curvature_t(c0, ctrl[i], c2, min_t=min_t)
+            # Update G2 area-ratio lambda_i at inflection-free joins (Yan et al. Eq. 4)
+            new_lam = list(lam)
+            for i in range(n):
+                c0 = joins[(i - 1) % n]
+                c1 = ctrl[i]
+                n1 = ctrl[(i + 1) % n]
+                n2 = joins[(i + 1) % n]
+                a1 = _tri_area2(c0, c1, n1)
+                a2 = _tri_area2(c1, n1, n2)
+                if a1 * a2 > 1e-9:
+                    s1, s2 = math.sqrt(abs(a1)), math.sqrt(abs(a2))
+                    new_lam[i] = max(0.15, min(0.85, s1 / (s1 + s2)))
+                else:
+                    new_lam[i] = 0.5
+            lam = new_lam
+
+        # Final exact interpolation pass at converged (t_vals, lam)
+        a_col, b_col, c_col = [], [], []
+        for i in range(n):
+            ti = t_vals[i]
+            ui = 1.0 - ti
+            l_prev = lam[(i - 1) % n]
+            l_cur = lam[i]
+            a_col.append(ui * ui * (1.0 - l_prev))
+            b_col.append(ui * ui * l_prev + 2.0 * ui * ti + ti * ti * (1.0 - l_cur))
+            c_col.append(ti * ti * l_cur)
+        xs = _solve_cyclic_tridiagonal(a_col, b_col, c_col, [p[0] for p in pts])
+        ys = _solve_cyclic_tridiagonal(a_col, b_col, c_col, [p[1] for p in pts])
+        ctrl = [(xs[i], ys[i]) for i in range(n)]
+        joins = _joins(ctrl, lam)
+        quad_segs = [(joins[(i - 1) % n], ctrl[i], joins[i]) for i in range(n)]
+        max_err = max(_dist(_eval_quad(*quad_segs[i], t_vals[i]), pts[i]) for i in range(n))
+    else:
+        # Open κ-Curve: n-2 quadratic pieces interpolating pts[0] (start), every interior pts[1..n-2]
+        # at its exact local maximum curvature t_i*, and pts[n-1] (end).
+        m = n - 2  # number of quadratic pieces
+        ctrl = list(pts[1:-1])
+        t_vals = [0.5] * m
+        lam = [0.5] * max(0, m - 1)
+
+        def _open_segs(c_pts: list[Point], l_vals: list[float]) -> list[tuple[Point, Point, Point]]:
+            if m == 1:
+                return [(pts[0], c_pts[0], pts[-1])]
+            joins_in = [
+                (
+                    (1.0 - l_vals[i]) * c_pts[i][0] + l_vals[i] * c_pts[i + 1][0],
+                    (1.0 - l_vals[i]) * c_pts[i][1] + l_vals[i] * c_pts[i + 1][1],
+                )
+                for i in range(m - 1)
+            ]
+            out_s: list[tuple[Point, Point, Point]] = []
+            for i in range(m):
+                c0 = pts[0] if i == 0 else joins_in[i - 1]
+                c2 = pts[-1] if i == m - 1 else joins_in[i]
+                out_s.append((c0, c_pts[i], c2))
+            return out_s
+
+        def _solve_open_ctrl(t_cur: list[float], l_cur: list[float]) -> list[Point]:
+            if m == 1:
+                t0 = t_cur[0]
+                u0 = 1.0 - t0
+                denom = max(1e-9, 2.0 * u0 * t0)
+                return [(
+                    (pts[1][0] - u0 * u0 * pts[0][0] - t0 * t0 * pts[2][0]) / denom,
+                    (pts[1][1] - u0 * u0 * pts[0][1] - t0 * t0 * pts[2][1]) / denom,
+                )]
+            a_col = [0.0] * m
+            b_col = [0.0] * m
+            c_col = [0.0] * m
+            rx = [0.0] * m
+            ry = [0.0] * m
+            for i in range(m):
+                ti = t_cur[i]
+                ui = 1.0 - ti
+                px, py = pts[i + 1]
+                if i == 0:
+                    li = l_cur[0]
+                    b_col[0] = 2.0 * ui * ti + ti * ti * (1.0 - li)
+                    c_col[0] = ti * ti * li
+                    rx[0] = px - ui * ui * pts[0][0]
+                    ry[0] = py - ui * ui * pts[0][1]
+                elif i == m - 1:
+                    lp = l_cur[m - 2]
+                    a_col[i] = ui * ui * (1.0 - lp)
+                    b_col[i] = ui * ui * lp + 2.0 * ui * ti
+                    rx[i] = px - ti * ti * pts[-1][0]
+                    ry[i] = py - ti * ti * pts[-1][1]
+                else:
+                    lp = l_cur[i - 1]
+                    li = l_cur[i]
+                    a_col[i] = ui * ui * (1.0 - lp)
+                    b_col[i] = ui * ui * lp + 2.0 * ui * ti + ti * ti * (1.0 - li)
+                    c_col[i] = ti * ti * li
+                    rx[i] = px
+                    ry[i] = py
+            xs = _solve_tridiagonal(a_col, b_col, c_col, rx)
+            ys = _solve_tridiagonal(a_col, b_col, c_col, ry)
+            return [(xs[i], ys[i]) for i in range(m)]
+
+        for _ in range(max(4, iterations)):
+            ctrl = _solve_open_ctrl(t_vals, lam)
+            segs = _open_segs(ctrl, lam)
+            for i in range(m):
+                t_vals[i] = _quad_max_curvature_t(*segs[i], min_t=min_t)
+            if m > 1:
+                new_lam = list(lam)
+                for i in range(m - 1):
+                    c0 = segs[i][0]
+                    c1 = ctrl[i]
+                    n1 = ctrl[i + 1]
+                    n2 = segs[i + 1][2]
+                    a1 = _tri_area2(c0, c1, n1)
+                    a2 = _tri_area2(c1, n1, n2)
+                    if a1 * a2 > 1e-9:
+                        s1, s2 = math.sqrt(abs(a1)), math.sqrt(abs(a2))
+                        new_lam[i] = max(0.15, min(0.85, s1 / (s1 + s2)))
+                    else:
+                        new_lam[i] = 0.5
+                lam = new_lam
+
+        ctrl = _solve_open_ctrl(t_vals, lam)
+        quad_segs = _open_segs(ctrl, lam)
+        max_err = max(_dist(_eval_quad(*quad_segs[i], t_vals[i]), pts[i + 1]) for i in range(m))
+
+    cubic_segs = [_elevate_quad_to_cubic(*seg) for seg in quad_segs]
+    start_p = cubic_segs[0][0]
+    c_parts = [f"M {_fmt(start_p[0])} {_fmt(start_p[1])}"]
+    q_parts = [f"M {_fmt(start_p[0])} {_fmt(start_p[1])}"]
+    hull: list[Point] = [start_p]
+    for (q0, q1, q2), (_, k1, k2, p3) in zip(quad_segs, cubic_segs):
+        c_parts.append(f"C {_fmt(k1[0])} {_fmt(k1[1])} {_fmt(k2[0])} {_fmt(k2[1])} {_fmt(p3[0])} {_fmt(p3[1])}")
+        q_parts.append(f"Q {_fmt(q1[0])} {_fmt(q1[1])} {_fmt(q2[0])} {_fmt(q2[1])}")
+        # Dense hull sample for tight bounding-box & occlusion math
+        for s_t in (0.25, 0.5, 0.75, 1.0):
+            hull.append(_eval_quad(q0, q1, q2, s_t))
+    if closed:
+        c_parts.append("Z")
+        q_parts.append("Z")
+    return {
+        "d": " ".join(c_parts),
+        "quad_d": " ".join(q_parts),
+        "quadratic_segments": quad_segs,
+        "cubic_segments": cubic_segs,
+        "waypoints": pts,
+        "curvature_extrema_t": [round(t, 4) for t in t_vals],
+        "max_interpolation_error": round(max_err, 6),
+        "cubic_count": len(cubic_segs),
+        "hull": hull,
+    }

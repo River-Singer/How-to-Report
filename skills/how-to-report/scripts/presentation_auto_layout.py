@@ -63,6 +63,7 @@ _BY_CODE = {
     "inner_void_excess": "rebalance_inner_space_preserving_copy",
     "focal_hierarchy_breach": "rebalance_slot_shares_preserving_relation",
     "parallel_balance_breach": "rebalance_slot_shares_preserving_relation",
+    "bottom_void_excess": "rebalance_vertical_bands_or_move_wide_visual_full_width",
 }
 
 

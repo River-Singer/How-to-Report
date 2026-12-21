@@ -81,8 +81,9 @@ asset_ref 使用稳定 ID，实际版本和 SHA 由该工程 item 确定，不�
 
 除手写轻量概念图与双流 `svgBlip` 原画外，遇到复杂技术剖面、高精度几何造型、手绘线稿或解析数学曲线时，**不要在文档里硬套固定曲线模板，也不要把低清位图暴力描摹成碎片，更不要手敲几百个折线坐标**。引擎已提供纯 Python 标准库几何基元，制作 AI 可按需临时编写简短 Python 脚本，将数学曲线、分层矢量与原生旋转文字直接编译为 PowerPoint 原生可编辑对象（0 张位图 `<p:pic>`）：
 
-- **曲线合成与线稿基元**（`scripts/presentation_curve_fit.py`）：
-  - **纯程序化/参数化构造（首选）**：`fit_parametric_curve(fn, t0, t1)` 与 `build_tapered_ribbon_path(...)` 结合解析直线/三次贝塞尔曲线、正多边形与数学圆弧，逐部件构建无锯齿、零压缩伪影的机械/技术/示意图；
+- **曲线合成与线稿基元**（`scripts/presentation_curve_fit.py` + `scripts/presentation_ui_styles.py`）：
+  - **κ-Curves 局部最大曲率 $G^2$ 插值（稀疏关键点首选）**：`fit_kappa_curve_path(points, closed=...)` 与 `render_kappa_curve_svg(...)`（Yan et al., SIGGRAPH 2017 纯标准库实现）直接穿过每个稀疏锚点并自动把局部最大曲率落在锚点上、保持 $G^2$ 曲率连续，同时无损升阶为精确三次贝塞尔 `<a:cubicBezTo>`；专门弥补传统三次贝塞尔手调控制柄易塌陷/鼓包的短板，广泛服务于业务图示（如 `milestone_wave` `curve_mode="kappa"`）、视线引导弧、有机区域分隔与定制皮肤装饰线；
+  - **纯程序化/参数化构造（密集解析轮廓首选）**：`fit_parametric_curve(fn, t0, t1)` 与 `build_tapered_ribbon_path(...)` 结合解析直线/三次贝塞尔曲线、正多边形与数学圆弧，逐部件构建无锯齿、零压缩伪影的机械/技术/示意图；
   - **纯线稿透明开放曲线集**：`thin_binary_grid(grid)`（纯标准库 Zhang-Suen 细化）+ `decompose_skeleton_strokes(...)`（去毛刺 + 交叉口顺向续接）+ `fit_cubic_bezier_path(..., closed=False)` 输出 `fill="none"` 圆端帽（`stroke-linecap="round"`）原生 `<a:cubicBezTo>` 开放曲线集，**避免把线稿做成实心黑块加白色遮罩贴片**；
   - **亚像素标量场轮廓与孔洞树**：`extract_subpixel_isocontours(grid, level)` + `build_contour_nesting_tree(loops)` + `taubin_smooth(...)` + `detect_corners_multiscale(...)` + `fit_cubic_bezier_path(...)`，自动分离外轮廓与内孔洞并消除二值阶梯。
 - **分层堆叠、混合文本框与画布分组模式**（`scripts/presentation_layered_polygons.py` + `canvas_svg`）：

@@ -914,9 +914,24 @@ def run_doctor(
 
             for blk in blocks:
                 btype = str(blk.get("block") or "").strip()
-                # Check status_track on non-status slide
+                # Check status_track on non-status slide (collect both legacy page fields and page.blocks slide_header!)
                 if btype == "status_track":
-                    header_ctx = " ".join(str(page.get(k) or "") for k in ("title", "subtitle", "takeaway", "intent", "job"))
+                    hdr_parts = [str(page.get(k) or "") for k in ("title", "subtitle", "takeaway", "intent", "job")]
+                    for hblk in blocks:
+                        if str(hblk.get("block") or "").strip() == "slide_header":
+                            for hk in ("title", "subtitle", "takeaway", "eyebrow"):
+                                if hblk.get(hk):
+                                    hdr_parts.append(str(hblk.get(hk)))
+                    if blk.get("focus_tag"):
+                        hdr_parts.append(str(blk.get("focus_tag")))
+                    header_ctx = " ".join(p for p in hdr_parts if p).strip()
+                    display_title = (
+                        str(page.get("title") or "")
+                        or next(
+                            (str(hblk.get("title") or "") for hblk in blocks if str(hblk.get("block") or "").strip() == "slide_header" and hblk.get("title")),
+                            "",
+                        )
+                    )
                     if not _STATUS_INTENT_RE.search(header_ctx):
                         add(
                             code="DOC_STATUS_TRACK_MISUSE",
@@ -924,7 +939,7 @@ def run_doctor(
                             category="visual_semantics",
                             page_id=pid,
                             block_id="ui.status_track",
-                            actual=f"ui.status_track used on non-status slide ('{str(page.get('title') or '')[:40]}')",
+                            actual=f"ui.status_track used on non-status slide ('{display_title[:40]}')",
                             expected="ui.status_track is ONLY for progress/risk tracking (it hardcodes '已完成/推进中/风险 N 项')",
                             root_cause="ui.status_track injects hardcoded status badges that distort non-status content (e.g. culture pillars or historical timelines).",
                             fix_hint="Replace ui.status_track with ui.card_grid (for 2-4 parallel concepts/pillars) or ui.interval_timeline (for chronological timelines).",
@@ -1350,6 +1365,99 @@ def run_doctor(
                                 fix_hint="Adjust vertical proportions, diagram height, or split layout to eliminate large dead bands.",
                                 verify_cmd=default_verify,
                             )
+                    # Batch 2 Void & Narrative Hierarchy Governance:
+                    # 1. Flag excessive bottom empty void (tail >= 34%) on multi-block/split content slides.
+                    # 2. Flag narrow small-data secondary context charts that should downgrade to compact evidence_table.
+                    page_obj = next((p for p in (author.get("pages") or []) if str(p.get("id") or "") == pid), None)
+                    p_intent = str((page_obj or {}).get("intent") or "").strip().lower()
+                    p_role = str((page_obj or {}).get("page_role") or "").strip().lower()
+                    p_blocks = (page_obj or {}).get("blocks") if isinstance(page_obj, dict) else None
+                    if (isinstance(p_blocks, list) and p_intent not in {"cover", "ending", "closing", "divider"}
+                            and p_role not in {"cover", "closing", "divider"}):
+                        nodes_list = ((pg.get("layout") or {}).get("nodes") or [])
+                        by_nid = {n.get("id"): n for n in nodes_list if isinstance(n, dict) and n.get("id")}
+                        non_chrome = [
+                            b for b in p_blocks
+                            if isinstance(b, dict)
+                            and str(b.get("block") or "").removeprefix("ui.") not in {"slide_header", "source_footer"}
+                        ]
+                        footer_blk = next(
+                            (b for b in p_blocks if isinstance(b, dict)
+                             and str(b.get("block") or "").removeprefix("ui.") == "source_footer"),
+                            None,
+                        )
+                        if non_chrome and all(b.get("id") in by_nid for b in non_chrome):
+                            body_top = min(float(by_nid[b["id"]]["frame"][1]) for b in non_chrome)
+                            body_bottom = max(
+                                float(by_nid[b["id"]]["frame"][1]) + float(by_nid[b["id"]]["frame"][3])
+                                for b in non_chrome
+                            )
+                            footer_y = (
+                                float(by_nid[footer_blk["id"]]["frame"][1])
+                                if footer_blk and footer_blk.get("id") in by_nid else 692.0
+                            )
+                            avail_h = max(1.0, footer_y - body_top)
+                            tail_ratio = max(0.0, footer_y - body_bottom) / avail_h
+                            has_split = any(
+                                b.get("block") == "split" or b.get("type") == "split" for b in non_chrome
+                            )
+                            wide_in_split = []
+                            for b in non_chrome:
+                                if b.get("block") == "split" or b.get("type") == "split":
+                                    for ch in (b.get("items") or []):
+                                        ck = str((ch or {}).get("block") or "").removeprefix("ui.") if isinstance(ch, dict) else ""
+                                        if ck in {"interval_timeline", "status_track", "chevron_flow", "gantt_roadmap", "kpi_strip"}:
+                                            wide_in_split.append(f"{ch.get('id') or ck}(ui.{ck})")
+                            if tail_ratio >= 0.34 and (has_split or len(non_chrome) >= 2):
+                                hint = (
+                                    f"Wide horizontal visual(s) {', '.join(wide_in_split)} sit inside a horizontal split leaving {tail_ratio*100:.0f}% bottom void; "
+                                    "move them into a full-width top/bottom band (T or inverted-T via nested stack+split) to eliminate dead space."
+                                    if wide_in_split else
+                                    f"Slide body leaves {tail_ratio*100:.0f}% unused bottom void above footer; switch to stacked/T/inverted-T bands or rebalance narrative ratios (e.g. 65:35 or 60:40)."
+                                )
+                                add(
+                                    code="DOC_EXCESSIVE_BOTTOM_VOID",
+                                    severity="P1_WARN",
+                                    category="layout_geometry",
+                                    page_id=pid,
+                                    block_id=non_chrome[0].get("id"),
+                                    actual=f"bottom_void_tail={tail_ratio:.2f} ({tail_ratio*100:.0f}% of body height)",
+                                    expected="bottom_void_tail < 0.34 on multi-block/split slides",
+                                    root_cause="Horizontal split or unbalanced component heights left a large dead bottom band.",
+                                    fix_hint=hint,
+                                    verify_cmd=default_verify,
+                                )
+                        # Check secondary small-data context charts trapped in narrow supporting slots
+                        def _walk_ctx_charts(node_item):
+                            if not isinstance(node_item, dict):
+                                return
+                            bk = str(node_item.get("block") or "").removeprefix("ui.")
+                            if bk == "ft_chart" and node_item.get("focus_role") == "context":
+                                cid = node_item.get("id")
+                                cframe = (by_nid.get(cid) or {}).get("frame")
+                                data = node_item.get("data") if isinstance(node_item.get("data"), dict) else {}
+                                n_pts = None
+                                for k_pts in ("categories", "items", "points", "rows", "steps"):
+                                    if isinstance(data.get(k_pts), list) and data[k_pts]:
+                                        n_pts = len(data[k_pts])
+                                        break
+                                if cframe and float(cframe[2]) <= 480.0 and n_pts is not None and n_pts <= 4:
+                                    add(
+                                        code="DOC_SECONDARY_CHART_DOWNGRADE_TABLE",
+                                        severity="P1_WARN",
+                                        category="visual_selection",
+                                        page_id=pid,
+                                        block_id=str(cid or ""),
+                                        actual=f"context ft_chart in narrow {float(cframe[2]):.0f}px slot with only {n_pts} records",
+                                        expected="Small supporting datasets (<=4 records) in narrow context slots use compact ui.evidence_table",
+                                        root_cause="A small secondary dataset rendered as a narrow chart wastes plot chrome and shrinks the focal visual.",
+                                        fix_hint="Downgrade this secondary context chart to a compact ui.evidence_table preserving all exact numbers and units.",
+                                        verify_cmd=default_verify,
+                                    )
+                            for ch in (node_item.get("items") or []):
+                                _walk_ctx_charts(ch)
+                        for b in p_blocks:
+                            _walk_ctx_charts(b)
             except Exception as exc:
                 add(
                     code="DOC_PREFLIGHT_EXCEPTION",
