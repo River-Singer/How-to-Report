@@ -1407,17 +1407,31 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
 
             # Check rotation angle (support pure rotation cleanly without scale/matrix on text!)
             rot_deg = math.degrees(math.atan2(b, a))
+            rot_rad = math.radians(rot_deg)
+            shift_dx = -math.sin(rot_rad) * baseline_shift_px if abs(rot_deg) >= 1e-3 else 0.0
+            shift_dy = math.cos(rot_rad) * baseline_shift_px if abs(rot_deg) >= 1e-3 else baseline_shift_px
             first_tx, first_ty = helpers["transform_point"](m, lines[0]["x"], lines[0]["y"])
-            first_ty += baseline_shift_px
+            first_tx += shift_dx
+            first_ty += shift_dy
+
+            raw_ls = _parse_number(style.get("letter-spacing"), 0.0)
+            scaled_ls = raw_ls * scale
 
             # Measure every line and check bounding box against slot and enclosing sibling shape.
             measured_widths = []
             line_coords = []
             for line_info in lines:
                 ltx, lty = helpers["transform_point"](m, line_info["x"], line_info["y"])
-                lty += baseline_shift_px
+                ltx += shift_dx
+                lty += shift_dy
                 line_coords.append((ltx, lty))
-                w_px = helpers["measure_text"](line_info["text"], size=scaled_size, family=family, weight=weight) if line_info["text"] else 0.0
+                w_px = helpers["measure_text"](
+                    line_info["text"],
+                    size=scaled_size,
+                    family=family,
+                    weight=weight,
+                    letter_spacing=scaled_ls,
+                ) if line_info["text"] else 0.0
                 measured_widths.append(w_px)
 
             max_w = max(measured_widths, default=0.0)
@@ -1517,10 +1531,13 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
             }
             if style.get("font-style") in {"italic", "oblique"}:
                 text_attrs["font-style"] = "italic"
+            if abs(scaled_ls) > 1e-4:
+                text_attrs["letter-spacing"] = _fmt(scaled_ls)
             if eff_text_op < 0.999:
                 text_attrs["fill-opacity"] = _fmt(eff_text_op)
             if abs(rot_deg) >= 1e-3:
                 text_attrs["transform"] = f"rotate({_fmt(rot_deg)} {_fmt(first_tx)} {_fmt(first_ty)})"
+            _apply_layer_shape_name(node, text_attrs)
 
             text_out = ET.SubElement(target_group, f"{{{SVG_NS}}}text", text_attrs)
             if len(lines) == 1 and len(lines[0]["runs"]) <= 1:

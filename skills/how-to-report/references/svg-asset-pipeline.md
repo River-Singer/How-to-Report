@@ -77,19 +77,21 @@ asset_ref 使用稳定 ID，实际版本和 SHA 由该工程 item 确定，不�
 
 示例使用 `id="gate"` 的画布。组平移、缩放、翻转及受支持的叶节点直角旋转可换算到页坐标。组本身的站点、任意路径和未支持变换的接触为未知。另存后重新核对声明。静态接触无法证明线条全程避障、文字可见或手拖后仍然跟随，这些项目需分别验收。
 
-## 可编辑分层插画与程序化曲线合成（原生 `<a:cubicBezTo>` + `<p:grpSp>`）
+## 可编辑分层插画与程序化曲线合成（原生 `<a:cubicBezTo>` + `<p:grpSp>` + 旋转文本框）
 
-除手写轻量概念图与双流 `svgBlip` 原画外，遇到复杂技术剖面、高精度轮廓、变宽手绘线稿或解析数学曲线时，**不要在文档里硬套固定曲线模板，也不要手敲几百个折线坐标**。引擎已提供纯 Python 标准库几何基元，制作 AI 可按需临时编写简短 Python 脚本，将数学曲线或分层矢量直接编译为 PowerPoint 原生可编辑自由形状（0 张位图 `<p:pic>`）：
+除手写轻量概念图与双流 `svgBlip` 原画外，遇到复杂技术剖面、高精度几何造型、手绘线稿或解析数学曲线时，**不要在文档里硬套固定曲线模板，也不要把低清位图暴力描摹成碎片，更不要手敲几百个折线坐标**。引擎已提供纯 Python 标准库几何基元，制作 AI 可按需临时编写简短 Python 脚本，将数学曲线、分层矢量与原生旋转文字直接编译为 PowerPoint 原生可编辑对象（0 张位图 `<p:pic>`）：
 
-- **曲线拟合与合成基元**（`scripts/presentation_curve_fit.py`）：
-  - `extract_subpixel_isocontours(grid, level)`：连续标量场亚像素 Marching Squares 等值线提取（消除二值掩码锯齿阶梯）；
-  - `taubin_smooth(...)` + `detect_corners_multiscale(...)`：保面积非收缩光顺 + 多尺度真拐点识别；
-  - `fit_cubic_bezier_path(...)`：共线直线归并 + Philip Schneider 最小二乘三次贝塞尔拟合（直接降级为 PowerPoint 原生 `<a:lnTo>` + `<a:cubicBezTo>`）；
-  - `build_tapered_ribbon_path(...)` / `fit_parametric_curve(fn, t0, t1)`：变宽笔锋丝带与任意解析/多项式参数曲线合成。
-- **分层堆叠与选择窗格保留**（`scripts/presentation_layered_polygons.py` + `canvas_svg`）：
-  - 将对象拆为从底到顶的语义图层 `layers[]`（底层大轮廓完整托底、孔洞转为上层正多边形覆盖以避开 PowerPoint 忽略 `fill-rule="evenodd"` 的缺陷），经 `solve_z_order_dag()` 解出无环画家序并可选 `apply_seam_bleed()` 防接缝漏白；
+- **曲线合成与线稿基元**（`scripts/presentation_curve_fit.py`）：
+  - **纯程序化/参数化构造（首选）**：`fit_parametric_curve(fn, t0, t1)` 与 `build_tapered_ribbon_path(...)` 结合解析直线/三次贝塞尔曲线、正多边形与数学圆弧，逐部件构建无锯齿、零压缩伪影的机械/技术/示意图；
+  - **纯线稿透明开放曲线集**：`thin_binary_grid(grid)`（纯标准库 Zhang-Suen 细化）+ `decompose_skeleton_strokes(...)`（去毛刺 + 交叉口顺向续接）+ `fit_cubic_bezier_path(..., closed=False)` 输出 `fill="none"` 圆端帽（`stroke-linecap="round"`）原生 `<a:cubicBezTo>` 开放曲线集，**避免把线稿做成实心黑块加白色遮罩贴片**；
+  - **亚像素标量场轮廓与孔洞树**：`extract_subpixel_isocontours(grid, level)` + `build_contour_nesting_tree(loops)` + `taubin_smooth(...)` + `detect_corners_multiscale(...)` + `fit_cubic_bezier_path(...)`，自动分离外轮廓与内孔洞并消除二值阶梯。
+- **分层堆叠、混合文本框与画布分组模式**（`scripts/presentation_layered_polygons.py` + `canvas_svg`）：
+  - 将对象拆为从底到顶的语义图层 `layers[]`（底层完整部件托底、独立小部件分体建模，孔洞转为上层正多边形覆盖以避开 PowerPoint 忽略 `fill-rule="evenodd"` 的缺陷），经 `solve_z_order_dag()` 解出无环画家序并按需 `apply_seam_bleed()` 防接缝漏白；
+  - **字母数字与标号优先用原生旋转文本框**：`layers[].shapes[]` 原生支持 `kind="text"`（含 `rotate_deg`、`letter_spacing`、`text_anchor` 与 `data-pptx-shape-name`），编译为 PowerPoint 原生 `<p:sp><p:txBody>` 可直接改字；仅透视变形徽章或定制字形采用纯数学矢量几何，切勿把平视字母/数字描成杂乱多边形；
   - `compile_layered_svg(scene, mode="composite" | "progressive" | "wireframe" | "exploded")` 生成带 `<g data-htr-layer="...">` 的分层 SVG；
-  - 放入 `canvas_svg` 且显式声明 `role="illustration"`、`render_mode="native"`、`preserve_layer_groups=True`，即可解锁原生高密度插画档位（`2 MiB / 3,500 元素 / 60,000 路径命令`），在 PowerPoint 中保留嵌套命名图层组 `<p:grpSp>` 与可读选择窗格名称（普通业务页 `diagram` 继续锁死既有严格预算，不受影响）。
+  - 放入 `canvas_svg` 并显式声明 `role="illustration"`、`render_mode="native"` 即解锁原生高密度插画档位（`2 MiB / 3,500 元素 / 60,000 路径命令`，普通业务页 `diagram` 继续锁死既有严格预算）。分组模式二选一：
+    - `preserve_layer_groups=True, ungroup_root=False`：在 PowerPoint 中保留嵌套命名图层组 `<p:grpSp>` 与可读选择窗格名称；
+    - `preserve_layer_groups=False, ungroup_root=True`：拆掉外层大组框，把所有独立路径与曲线直接铺到幻灯片 `<p:spTree>` 画布（`Ctrl+A` 即全选散落对象，适合开放曲线集与 `DISSASSEMBLED` 视图）。
 
 ## 已支持的静态与高阶插画 profile
 

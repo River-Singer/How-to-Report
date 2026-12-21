@@ -196,10 +196,12 @@ def validate_layered_scene(scene: dict, *, min_area: float = 0.05) -> dict:
             if sid in seen_shapes:
                 raise ValueError(f"duplicate shape id {sid!r}")
             seen_shapes.add(sid)
-            kind = str(sh.get("kind") or ("path" if "d" in sh else "polygon")).strip().lower()
-            if kind not in {"polygon", "path"}:
+            kind_default = "text" if "text" in sh else ("path" if "d" in sh else "polygon")
+            kind = str(sh.get("kind") or kind_default).strip().lower()
+            if kind not in {"polygon", "path", "text"}:
                 raise ValueError(f"shape {sid!r}: unsupported kind {kind!r}")
-            fill = str(sh.get("fill") or "none").strip()
+            default_fill = "#111827" if kind == "text" else "none"
+            fill = str(sh.get("fill") or default_fill).strip()
             if fill != "none" and not HEX_RE.match(fill):
                 raise ValueError(f"shape {sid!r}: fill must be #RRGGBB or 'none' (got {fill!r})")
             stroke = str(sh.get("stroke") or "none").strip()
@@ -236,6 +238,32 @@ def validate_layered_scene(scene: dict, *, min_area: float = 0.05) -> dict:
                     continue  # drop degenerate invisible zero-area slivers
                 rec["points"] = pts
                 rec["area"] = area
+            elif kind == "text":
+                txt = str(sh.get("text") or "")
+                if not txt.strip():
+                    raise ValueError(f"shape {sid!r}: text requires non-empty text")
+                tx = float(sh.get("x", 0.0))
+                ty = float(sh.get("y", 0.0))
+                fsize = float(sh.get("font_size", 14.0))
+                rot = float(sh.get("rotate_deg", 0.0))
+                lspace = float(sh.get("letter_spacing", 0.0))
+                if not all(math.isfinite(v) for v in (tx, ty, fsize, rot, lspace)) or fsize <= 0.0:
+                    raise ValueError(f"shape {sid!r}: text requires finite x/y/rotate_deg/letter_spacing and font_size > 0")
+                anchor = str(sh.get("text_anchor") or "middle").strip().lower()
+                if anchor not in {"start", "middle", "end"}:
+                    raise ValueError(f"shape {sid!r}: unsupported text_anchor {anchor!r}")
+                rec["text"] = txt
+                rec["x"] = tx
+                rec["y"] = ty
+                rec["font_size"] = fsize
+                rec["font_family"] = str(sh.get("font_family") or "Arial").strip()
+                rec["font_weight"] = str(sh.get("font_weight") or "bold").strip()
+                rec["font_style"] = str(sh.get("font_style") or "normal").strip()
+                rec["rotate_deg"] = rot
+                rec["text_anchor"] = anchor
+                rec["dominant_baseline"] = str(sh.get("dominant_baseline") or "").strip()
+                rec["letter_spacing"] = lspace
+                rec["area"] = 0.0  # unconstrained ties naturally render text above polygons in the same layer
             else:
                 d_str = str(sh.get("d") or "").strip()
                 if not d_str:
@@ -445,6 +473,33 @@ def compile_layered_svg(
             stroke = sh["stroke"]
             sw = sh["stroke_width"]
             op = sh["opacity"]
+            if sh["kind"] == "text":
+                t_parts = [
+                    f'id="{sid}"',
+                    f'data-pptx-shape-name="{sname}"',
+                    f'x="{_fmt(sh["x"])}"',
+                    f'y="{_fmt(sh["y"])}"',
+                    f'font-family="{_xml_escape(sh["font_family"])}"',
+                    f'font-size="{_fmt(sh["font_size"])}"',
+                    f'font-weight="{_xml_escape(sh["font_weight"])}"',
+                    f'fill="{wireframe_stroke if mode == "wireframe" else fill}"',
+                    f'text-anchor="{_xml_escape(sh["text_anchor"])}"',
+                ]
+                if sh.get("font_style") in {"italic", "oblique"}:
+                    t_parts.append('font-style="italic"')
+                if sh.get("dominant_baseline"):
+                    t_parts.append(f'dominant-baseline="{_xml_escape(sh["dominant_baseline"])}"')
+                if abs(sh.get("letter_spacing", 0.0)) > 1e-4:
+                    t_parts.append(f'letter-spacing="{_fmt(sh["letter_spacing"])}"')
+                if op < 0.999 and mode != "wireframe":
+                    t_parts.append(f'fill-opacity="{_fmt(op)}"')
+                if abs(sh.get("rotate_deg", 0.0)) >= 1e-3:
+                    t_parts.append(
+                        f'transform="rotate({_fmt(sh["rotate_deg"])} {_fmt(sh["x"])} {_fmt(sh["y"])})"'
+                    )
+                t_body = _xml_escape(sh["text"])
+                lines.append(f'    <text {" ".join(t_parts)}>{t_body}</text>')
+                continue
             if mode == "wireframe":
                 stroke = wireframe_stroke
                 sw = max(sw, 0.85)

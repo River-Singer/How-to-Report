@@ -11,7 +11,12 @@ Provides zero-dependency geometry algorithms for PowerPoint native DrawingML
 4. Exact collinear straight-line collapsing + Philip Schneider (1990) least-squares
    Cubic Bezier fitting with Newton-Raphson reparameterization and G1-continuous
    recursive splitting (`fit_cubic_bezier_path`).
-5. Variable-width calligraphic tapered ribbons (`build_tapered_ribbon_path`) and
+5. Exact closed-contour containment hierarchy (`build_contour_nesting_tree`) for
+   PowerPoint hole-to-overlay decomposition without SVG `evenodd`.
+6. Pure-Python Zhang-Suen morphological thinning (`thin_binary_grid`) + skeleton
+   graph open-curve decomposition (`decompose_skeleton_strokes`) for transparent
+   `<a:noFill/>` line-art curve collections.
+7. Variable-width calligraphic tapered ribbons (`build_tapered_ribbon_path`) and
    analytical parametric curve sampling (`fit_parametric_curve`).
 """
 from __future__ import annotations
@@ -1136,3 +1141,150 @@ def decompose_skeleton_strokes(
         if len(pts) >= max(4, min_stroke_pts):
             result.append(([(float(x), float(y)) for x, y in pts], True))
     return result
+
+
+# ---------------------------------------------------------------------------
+# Pure-Python Closed-Contour Nesting Tree & Zhang-Suen Morphological Thinning
+# ---------------------------------------------------------------------------
+
+def _poly_area_abs(pts: Sequence[Point]) -> float:
+    n = len(pts)
+    if n < 3:
+        return 0.0
+    total = 0.0
+    for i in range(n):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % n]
+        total += x1 * y2 - x2 * y1
+    return abs(0.5 * total)
+
+
+def _poly_bbox(pts: Sequence[Point]) -> tuple[float, float, float, float]:
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _pt_in_poly(px: float, py: float, poly: Sequence[Point]) -> bool:
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        if (y1 > py) != (y2 > py):
+            x_int = x1 + (py - y1) * (x2 - x1) / (y2 - y1)
+            if px <= x_int + 1e-9:
+                inside = not inside
+    return inside
+
+
+def build_contour_nesting_tree(
+    loops: Sequence[Sequence[Point]],
+) -> dict:
+    """Compute exact containment hierarchy (`parents`, `depths`, `areas`, `bboxes`) for closed loops.
+
+    Pairs directly with `extract_subpixel_isocontours()`: even `depth` (0, 2, ...) are outer
+    foreground solids and odd `depth` (1, 3, ...) are interior holes converted to upper positive
+    overlays so PowerPoint renders cutouts accurately without SVG `fill-rule="evenodd"`.
+    """
+    n = len(loops)
+    areas = [_poly_area_abs(pts) for pts in loops]
+    bboxes = [_poly_bbox(pts) if pts else (0.0, 0.0, 0.0, 0.0) for pts in loops]
+    order = sorted(range(n), key=lambda i: -areas[i])
+    parents = [-1] * n
+    depths = [0] * n
+
+    for pos, ci in enumerate(order):
+        if len(loops[ci]) < 3:
+            continue
+        bi = bboxes[ci]
+        px, py = loops[ci][0]
+        for ppos in range(pos - 1, -1, -1):
+            pi = order[ppos]
+            if areas[pi] <= areas[ci] * 1.005:
+                continue
+            bp = bboxes[pi]
+            if bi[0] < bp[0] - 0.5 or bi[1] < bp[1] - 0.5 or bi[2] > bp[2] + 0.5 or bi[3] > bp[3] + 0.5:
+                continue
+            if _pt_in_poly(px, py, loops[pi]):
+                parents[ci] = pi
+                depths[ci] = depths[pi] + 1
+                break
+
+    return {
+        "parents": parents,
+        "depths": depths,
+        "areas": areas,
+        "bboxes": bboxes,
+        "order": sorted(range(n), key=lambda i: (depths[i], -areas[i])),
+    }
+
+
+def thin_binary_grid(
+    grid: Sequence[Sequence[int | float | bool]],
+    *,
+    max_iters: int = 40,
+) -> list[tuple[int, int]]:
+    """Pure-Python Zhang-Suen morphological thinning returning 1px skeleton pixels `(x, y)`.
+
+    Output feeds directly into `decompose_skeleton_strokes()` for zero-dependency
+    open-curve line-art extraction without requiring OpenCV or NumPy.
+    """
+    h = len(grid)
+    if h == 0:
+        return []
+    w = len(grid[0])
+    if w == 0:
+        return []
+
+    # Active foreground pixel set (1-based inside padded bounds to avoid border checks)
+    active: set[tuple[int, int]] = set()
+    for y in range(h):
+        row = grid[y]
+        for x in range(w):
+            if row[x]:
+                active.add((x, y))
+    if not active:
+        return []
+
+    for _ in range(max_iters):
+        changed = False
+        for step in (1, 2):
+            to_remove: list[tuple[int, int]] = []
+            for x, y in active:
+                p2 = 1 if (x, y - 1) in active else 0
+                p3 = 1 if (x + 1, y - 1) in active else 0
+                p4 = 1 if (x + 1, y) in active else 0
+                p5 = 1 if (x + 1, y + 1) in active else 0
+                p6 = 1 if (x, y + 1) in active else 0
+                p7 = 1 if (x - 1, y + 1) in active else 0
+                p8 = 1 if (x - 1, y) in active else 0
+                p9 = 1 if (x - 1, y - 1) in active else 0
+                b_cnt = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9
+                if b_cnt < 2 or b_cnt > 6:
+                    continue
+                if step == 1:
+                    if (p2 & p4 & p6) or (p4 & p6 & p8):
+                        continue
+                else:
+                    if (p2 & p4 & p8) or (p2 & p6 & p8):
+                        continue
+                a_cnt = (
+                    (p2 == 0 and p3 == 1)
+                    + (p3 == 0 and p4 == 1)
+                    + (p4 == 0 and p5 == 1)
+                    + (p5 == 0 and p6 == 1)
+                    + (p6 == 0 and p7 == 1)
+                    + (p7 == 0 and p8 == 1)
+                    + (p8 == 0 and p9 == 1)
+                    + (p9 == 0 and p2 == 1)
+                )
+                if a_cnt == 1:
+                    to_remove.append((x, y))
+            if to_remove:
+                active.difference_update(to_remove)
+                changed = True
+        if not changed:
+            break
+
+    return sorted(active, key=lambda pt: (pt[1], pt[0]))

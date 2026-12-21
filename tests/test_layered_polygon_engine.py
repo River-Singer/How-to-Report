@@ -380,6 +380,115 @@ class LayeredPolygonEngineTests(unittest.TestCase):
                 self.assertEqual(len(slide.findall(f".//{{{NS_P}}}spPr/{{{NS_A}}}noFill")), 2)
                 self.assertEqual(len(slide.findall(f".//{{{NS_A}}}cubicBezTo")), 2)
 
+    def test_nesting_tree_thin_grid_and_native_rotated_text_in_pptx(self):
+        # 1. Contour nesting tree: outer square (depth 0) -> hole (depth 1) -> inner island (depth 2)
+        outer = [(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0)]
+        hole = [(20.0, 20.0), (80.0, 20.0), (80.0, 80.0), (20.0, 80.0)]
+        island = [(40.0, 40.0), (60.0, 40.0), (60.0, 60.0), (40.0, 60.0)]
+        tree = pcf.build_contour_nesting_tree([island, outer, hole])
+        self.assertEqual(tree["depths"], [2, 0, 1])
+        self.assertEqual(tree["parents"], [2, -1, 1])
+
+        # 2. Pure-stdlib Zhang-Suen thinning on a 3px-thick plus sign -> 2 clean crossing strokes
+        grid = [[0] * 35 for _ in range(35)]
+        for x in range(3, 32):
+            for dy in (-1, 0, 1):
+                grid[17 + dy][x] = 1
+        for y in range(3, 32):
+            for dx in (-1, 0, 1):
+                grid[y][17 + dx] = 1
+        skel = pcf.thin_binary_grid(grid)
+        self.assertGreater(len(skel), 40)
+        strokes = pcf.decompose_skeleton_strokes(skel, spur_max_len=3, max_join_angle_deg=35.0, min_stroke_pts=5)
+        self.assertEqual(len(strokes), 2)
+
+        # 3. Hybrid layered scene with kind="text" (rotated + letter-spacing + Selection Pane name)
+        scene = {
+            "viewBox": [0, 0, 640, 360],
+            "layers": [
+                {
+                    "id": "L00_hull",
+                    "name": "L00_hull",
+                    "z_index": 0,
+                    "shapes": [
+                        {"id": "bg", "name": "L00_bg", "points": [[0, 0], [640, 0], [640, 360], [0, 360]], "fill": "#E7E8EA"},
+                    ],
+                },
+                {
+                    "id": "L01_markings",
+                    "name": "L01_markings",
+                    "z_index": 1,
+                    "shapes": [
+                        {
+                            "id": "txt_navy",
+                            "name": "L01_text_NAVY",
+                            "kind": "text",
+                            "x": 280.0,
+                            "y": 190.0,
+                            "text": "NAVY",
+                            "font_size": 28.0,
+                            "font_family": "Arial",
+                            "font_weight": "bold",
+                            "fill": "#1C2128",
+                            "rotate_deg": -12.5,
+                            "text_anchor": "middle",
+                            "letter_spacing": 4.0,
+                        },
+                    ],
+                },
+            ],
+        }
+        solved, rep = lp.solve_z_order_dag(scene)
+        self.assertEqual(rep["total_shapes"], 2)
+        svg = lp.compile_layered_svg(solved, mode="composite")
+        self.assertIn('transform="rotate(-12.5 280 190)"', svg)
+        self.assertIn('letter-spacing="4"', svg)
+
+        with tempfile.TemporaryDirectory(prefix="hybrid-rot-text-") as td:
+            td_path = Path(td)
+            author = {
+                "schema_version": "0.1", "project_id": "hybrid-rot-text", "revision": 1,
+                "sources": [], "facts": {}, "brief": {"audience": "engine-test", "palette_id": "classic"},
+                "pages": [{
+                    "id": "p1", "kind": "layout", "layout_version": "0.1",
+                    "layout": {
+                        "id": "root", "type": "column", "padding": 0,
+                        "children": [{
+                            "id": "art", "type": "leaf", "grow": 1,
+                            "element": {
+                                "type": "canvas_svg", "role": "illustration", "render_mode": "native",
+                                "preserve_layer_groups": True, "svg": svg, "alt": "hybrid rotated text test",
+                            },
+                        }],
+                    },
+                }],
+            }
+            ap = td_path / "author.json"
+            ap.write_text(json.dumps(author), encoding="utf-8")
+            pptx = td_path / "out.pptx"
+            res = subprocess.run(
+                [sys.executable, "-B", "-X", "utf8", str(SCRIPTS / "report_engine.py"),
+                 "build", "--geometry-policy", "computed", "--input", str(ap),
+                 "--output", str(td_path / "built"), "--pptx", str(pptx)],
+                capture_output=True, text=True, encoding="utf-8",
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            with ZipFile(pptx) as zf:
+                slide = ET.fromstring(zf.read("ppt/slides/slide1.xml"))
+                self.assertEqual(len(slide.findall(f".//{{{NS_P}}}pic")), 0)
+                text_sps = [
+                    sp for sp in slide.findall(f".//{{{NS_P}}}sp")
+                    if "".join(t.text or "" for t in sp.findall(f".//{{{NS_A}}}t")) == "NAVY"
+                ]
+                self.assertEqual(len(text_sps), 1)
+                cnv = text_sps[0].find(f"./{{{NS_P}}}nvSpPr/{{{NS_P}}}cNvPr")
+                self.assertEqual(cnv.attrib.get("name"), "L01_text_NAVY")
+                xfrm = text_sps[0].find(f"./{{{NS_P}}}spPr/{{{NS_A}}}xfrm")
+                self.assertEqual(int(xfrm.attrib.get("rot", "0")), -750000)
+                rpr = text_sps[0].find(f".//{{{NS_A}}}rPr")
+                self.assertIn("spc", rpr.attrib)
+                self.assertGreater(int(rpr.attrib["spc"]), 0)
+
 
 if __name__ == "__main__":
     unittest.main()
