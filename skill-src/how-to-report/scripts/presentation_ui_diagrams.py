@@ -1140,36 +1140,12 @@ def _interval_timeline_vertical(spec, events, ts, colors, W, where):
     return svg.markup(bottom_pad=8)
 
 
-def interval_timeline_svg(spec, colors, where="interval_timeline"):
-    events = _items(spec, "events", 2, 8, where)
-    W = _width(spec)
-    spacing = str(spec.get("spacing") or "auto").strip().lower()
-    if spacing not in {"auto", "proportional", "equal"}:
-        raise TemplateInputError(f"{where}: spacing must be auto / proportional / equal")
-    kinds = {("date" in e, "offset" in e) for e in events}
-    if spacing == "equal" or kinds == {(False, False)}:
-        # Evenly spaced historical/milestone timeline (handles skewed multi-year dates or label-only milestones)
-        ts = [float(i) for i in range(len(events))]
-    elif kinds == {(True, False)}:
-        try:
-            ts = [date.fromisoformat(str(e["date"])).toordinal() for e in events]
-        except ValueError as exc:
-            raise TemplateInputError(f"{where}: event date must be YYYY-MM-DD") from exc
-    elif kinds == {(False, True)}:
-        if not all(isinstance(e["offset"], (int, float)) for e in events):
-            raise TemplateInputError(f"{where}: event offset must be a number of days")
-        ts = [float(e["offset"]) for e in events]
-    else:
-        raise TemplateInputError(f"{where}: every event needs either date (YYYY-MM-DD), offset (days), or spacing='equal' with labels")
-    if any(b < a for a, b in zip(ts, ts[1:])) or ts[-1] == ts[0]:
-        raise TemplateInputError(f"{where}: events must be in time order and span a nonzero interval")
-    orient = spec.get("orientation", "auto")
-    if orient not in {"auto", "horizontal", "vertical"}:
-        raise TemplateInputError(f"{where}: orientation must be auto / horizontal / vertical")
-    if orient == "vertical" or (orient == "auto" and W <= 560):
-        return _interval_timeline_vertical(spec, events, ts, colors, W, where)
+def _interval_timeline_horizontal(spec, events, ts, colors, W, where, *, strict_bounds=False):
     x0, x1 = 60.0, W - 90.0
+    if x1 <= x0:
+        raise TemplateInputError(f"{where}: horizontal timeline width {W:.1f}px is too narrow")
     xs = [x0 + (t - ts[0]) / (ts[-1] - ts[0]) * (x1 - x0) for t in ts]
+    right_lim = W - 6.0 if strict_bounds else W - 4.0
     blocks = []
     for i, e in enumerate(events):
         if not e.get("label"):
@@ -1178,10 +1154,12 @@ def interval_timeline_svg(spec, colors, where="interval_timeline"):
         lines += [("action", l) for l in wrap(e.get("action", ""), 16, 300, 2, f"{where}.events[{i}].action")]
         lines += [("owner", l) for l in wrap(e.get("owner", ""), 15, 300, 1, f"{where}.events[{i}].owner")]
         width = max(text_width(t, 18 if k == "label" else 16, k == "label") for k, t in lines)
-        if xs[i] - 12 + width <= W - 4:
+        if xs[i] - 12 + width <= right_lim:
             left, anchor = xs[i] - 12, "start"
         else:
             left, anchor = xs[i] + 12 - width, "end"
+        if strict_bounds and (left < 4.0 or left + width > right_lim):
+            raise TemplateInputError(f"{where}: events[{i}] label exceeds horizontal slot bounds")
         blocks.append({"lines": lines, "left": left, "right": left + width, "anchor": anchor})
     last = {"above": -1e9, "below": -1e9}
     for i, b in enumerate(blocks):
@@ -1222,6 +1200,49 @@ def interval_timeline_svg(spec, colors, where="interval_timeline"):
     return svg.markup()
 
 
+def interval_timeline_svg(spec, colors, where="interval_timeline"):
+    events = _items(spec, "events", 2, 8, where)
+    W = _width(spec)
+    spacing = str(spec.get("spacing") or "auto").strip().lower()
+    if spacing not in {"auto", "proportional", "equal"}:
+        raise TemplateInputError(f"{where}: spacing must be auto / proportional / equal")
+    kinds = {("date" in e, "offset" in e) for e in events}
+    if spacing == "equal" or kinds == {(False, False)}:
+        # Evenly spaced historical/milestone timeline (handles skewed multi-year dates or label-only milestones)
+        ts = [float(i) for i in range(len(events))]
+    elif kinds == {(True, False)}:
+        try:
+            ts = [date.fromisoformat(str(e["date"])).toordinal() for e in events]
+        except ValueError as exc:
+            raise TemplateInputError(f"{where}: event date must be YYYY-MM-DD") from exc
+    elif kinds == {(False, True)}:
+        if not all(isinstance(e["offset"], (int, float)) for e in events):
+            raise TemplateInputError(f"{where}: event offset must be a number of days")
+        ts = [float(e["offset"]) for e in events]
+    else:
+        raise TemplateInputError(f"{where}: every event needs either date (YYYY-MM-DD), offset (days), or spacing='equal' with labels")
+    if any(b < a for a, b in zip(ts, ts[1:])) or ts[-1] == ts[0]:
+        raise TemplateInputError(f"{where}: events must be in time order and span a nonzero interval")
+    orient = spec.get("orientation", "auto")
+    if orient not in {"auto", "horizontal", "vertical"}:
+        raise TemplateInputError(f"{where}: orientation must be auto / horizontal / vertical")
+    if orient == "vertical":
+        return _interval_timeline_vertical(spec, events, ts, colors, W, where)
+    if orient == "auto" and W <= 560:
+        max_h = spec.get("_max_height")
+        # Try proportional horizontal layout when the timeline itself keeps a clean horizontal
+        # aspect ratio (W >= 1.8 * mh) and fits within bounds and _max_height without shrinking.
+        try:
+            markup, mw, mh = _interval_timeline_horizontal(spec, events, ts, colors, W, where, strict_bounds=True)
+            fits_h = (not isinstance(max_h, (int, float))) or (mh <= float(max_h) + 0.5)
+            if fits_h and W >= mh * 1.8:
+                return markup, mw, mh
+        except TemplateInputError:
+            pass
+        return _interval_timeline_vertical(spec, events, ts, colors, W, where)
+    return _interval_timeline_horizontal(spec, events, ts, colors, W, where)
+
+
 # ---------------------------------------------------------------------------
 # composition_bar
 # ---------------------------------------------------------------------------
@@ -1231,7 +1252,9 @@ def _composition_bar_vertical(spec, parts, values, total, unit, colors, W, where
     top_y = 0.0
     if spec.get("show_total", True):
         tot_txt = f"{spec.get('total_label', '合计')} {_fmt(total if not total.is_integer() else int(total))}{unit}"
-        svg.text(0, 16, tot_txt, 17, colors["dark"], bold=True, tag="tot")
+        # Keep start-anchored title inside slot left edge after native PowerPoint side-bearing shift.
+        tot_x = 2.0 if 2.0 + text_width(tot_txt, 17, True) <= W - 2.0 else 0.0
+        svg.text(tot_x, 16, tot_txt, 17, colors["dark"], bold=True, tag="tot")
         svg.line(0, 30, W, 30, colors["rule"], sw=1.0, tag="trule")
         top_y = 40.0
 
@@ -1396,8 +1419,9 @@ def composition_bar_svg(spec, colors, where="composition_bar"):
     svg = _Svg(W, spec.get("_prefix", "cp"), font=colors.get("font"))
     bar_y, bar_h = 54.0, 64.0
     if spec.get("show_total", True):
-        svg.text(0, 20, f"{spec.get('total_label', '合计')} {_fmt(total if not total.is_integer() else int(total))}{unit}",
-                 18, colors["dark"], bold=True, tag="tot")
+        tot_txt = f"{spec.get('total_label', '合计')} {_fmt(total if not total.is_integer() else int(total))}{unit}"
+        tot_x = 2.0 if 2.0 + text_width(tot_txt, 18, True) <= W - 2.0 else 0.0
+        svg.text(tot_x, 20, tot_txt, 18, colors["dark"], bold=True, tag="tot")
     ramp = iter(colors["ramp"])
     x = 0.0
     segs = []

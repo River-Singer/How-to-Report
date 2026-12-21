@@ -4963,7 +4963,6 @@ def _geography(c,key,data):
 
 def _field(c,key,data):
     xs,ys,values,levels=data["x"],data["y"],data["values"],data["levels"]
-    project=_projector(c,[(xs[0],ys[0]),(xs[-1],ys[-1])],data["coordinates"])
     if key=="map-heatmap":
         bin_colors = [c.ramp(i, 0, len(levels)) for i in range(len(levels)+1)]
         if c.palette:
@@ -4971,6 +4970,15 @@ def _field(c,key,data):
             high = max(max(v for row in values for v in row), levels[-1])
             representatives = [(low+levels[0])/2]+[(a+b)/2 for a,b in zip(levels,levels[1:])]+[(levels[-1]+high)/2]
             bin_colors = [c.ramp(v, low, high) for v in representatives]
+        # Every cell colour describes a threshold interval, including tails.
+        # Use the same bin-index colour scale in the legend as in the plot.
+        labels=[f"≤{levels[0]:g}"]+[f"({a:g}, {b:g}]" for a,b in zip(levels,levels[1:])]+[f">{levels[-1]:g}"]
+        legend_items = list(zip(labels, bin_colors))
+    else:
+        legend_items = [(f"{value:g}", c.ramp(value,levels[0],levels[-1])) for value in levels]
+    legend_plan = _plan_swatch_legend(c, legend_items, key)
+    project=_projector(c,[(xs[0],ys[0]),(xs[-1],ys[-1])],data["coordinates"])
+    if key=="map-heatmap":
         # Sample-centred cells; midpoint boundaries preserve irregular spatial spacing.
         xb=[xs[0]]+[(a+b)/2 for a,b in zip(xs,xs[1:])]+[xs[-1]]
         yb=[ys[0]]+[(a+b)/2 for a,b in zip(ys,ys[1:])]+[ys[-1]]
@@ -4993,17 +5001,122 @@ def _field(c,key,data):
                     elif len(hits)==4:
                         use_offset=(sum(vs)/4>level)==(vs[0]>level);ordered=hits[1:]+hits[:1] if use_offset else hits
                         for a,b in (ordered[:2],ordered[2:]):c.line(*a[1],*b[1],color,2)
-    if key=="map-heatmap":
-        # Every cell colour describes a threshold interval, including tails.
-        # Use the same bin-index colour scale in the legend as in the plot.
-        labels=[f"≤{levels[0]:g}"]+[f"({a:g}, {b:g}]" for a,b in zip(levels,levels[1:])]+[f">{levels[-1]:g}"]
-        for i,label in enumerate(labels):
-            x=c.left+i*c.width/len(labels)
-            c.rect(x,c.y+c.h-c.size,c.size*.7,c.size*.7,bin_colors[i])
-            c.text(label,x+c.size,c.y+c.h-.4*c.size)
-    else:
-        for i,value in enumerate(levels):
-            x=c.left+i*c.width/len(levels);c.rect(x,c.y+c.h-c.size,c.size*.7,c.size*.7,c.ramp(value,levels[0],levels[-1]));c.text(f"{value:g}",x+c.size,c.y+c.h-.4*c.size)
+    _draw_swatch_legend(c, legend_plan)
+
+
+def _plan_swatch_legend(c, items, owner):
+    """Plan swatch legend rows and reserve plot height before projection.
+
+    Accounts for swatch width, positive swatch-to-label clearance, measured font
+    width, and native PowerPoint right-side text-box bearing. Preserves equal
+    single-row slots on wide charts, packs or wraps into aligned rows when the
+    slot is narrower but tall enough, and raises a locatable TemplateInputError
+    when available width or remaining plot height is insufficient.
+    """
+    if not items:
+        return None
+    n = len(items)
+    swatch = c.size * .7
+    pad = c.size * .3
+    bearing = max(c.size * .25, 2.0 * 96.0 / 72.0)
+    min_gap = c.size * .35
+    preferred_gap = c.size * .8
+    row_step = c.size * 1.55
+    min_plot_height = max(c.size * 4.0, 48.0)
+
+    eff_widths = [swatch + pad + c.text_width(label) + bearing for label, _ in items]
+    max_entry = max(eff_widths)
+    if c.width <= 0 or max_entry > c.width + 1e-9:
+        raise TemplateInputError(
+            f"{owner} legend entry needs {max_entry:.1f}px width but only {max(0.0, c.width):.1f}px is "
+            f"available for {n} entries; enlarge the chart, use fewer threshold levels or shorter labels")
+
+    def place_rows():
+        # Tier 1: equal-width single row (identical to legacy wide layout)
+        slot = c.width / n
+        if all(w + min_gap <= slot + 1e-9 for w in eff_widths):
+            return [[(c.left + i * slot, items[i]) for i in range(n)]]
+        # Tier 2: packed single row by measured width
+        need_one = sum(eff_widths) + min_gap * (n - 1)
+        if need_one <= c.width + 1e-9:
+            gap = preferred_gap if n == 1 else min(preferred_gap, (c.width - sum(eff_widths)) / (n - 1))
+            row, x = [], c.left
+            for idx, w in enumerate(eff_widths):
+                row.append((x, items[idx]))
+                x += w + gap
+            return [row]
+        # Tier 3: minimal-row wrapped layout (aligned columns preferred, else greedy rows)
+        for num_rows in range(2, n + 1):
+            cols = math.ceil(n / num_rows)
+            chunks = [list(range(r * cols, min(n, (r + 1) * cols))) for r in range(num_rows)]
+            chunks = [ch for ch in chunks if ch]
+            col_slot = c.width / cols
+            if all(eff_widths[idx] + min_gap <= col_slot + 1e-9 for idx in range(n)):
+                return [[(c.left + ci * col_slot, items[idx]) for ci, idx in enumerate(ch)] for ch in chunks]
+            col_widths = [max(eff_widths[ch[ci]] for ch in chunks if ci < len(ch)) for ci in range(cols)]
+            if sum(col_widths) + min_gap * max(0, cols - 1) <= c.width + 1e-9:
+                gap = preferred_gap if cols == 1 else min(preferred_gap, (c.width - sum(col_widths)) / (cols - 1))
+                col_starts, x = [], c.left
+                for cw in col_widths:
+                    col_starts.append(x)
+                    x += cw + gap
+                return [[(col_starts[ci], items[idx]) for ci, idx in enumerate(ch)] for ch in chunks]
+            # Greedy sequential wrap if unequal entry lengths pack into <= num_rows rows
+            greedy, cur, cur_w = [], [], 0.0
+            for idx, w in enumerate(eff_widths):
+                added = w if not cur else min_gap + w
+                if cur and cur_w + added > c.width + 1e-9:
+                    greedy.append(cur)
+                    cur, cur_w = [idx], w
+                else:
+                    cur.append(idx)
+                    cur_w += added
+            if cur:
+                greedy.append(cur)
+            if len(greedy) <= num_rows:
+                placed = []
+                for ch in greedy:
+                    spare = c.width - sum(eff_widths[idx] for idx in ch)
+                    gap = preferred_gap if len(ch) == 1 else min(preferred_gap, spare / (len(ch) - 1))
+                    row, x = [], c.left
+                    for idx in ch:
+                        row.append((x, items[idx]))
+                        x += eff_widths[idx] + gap
+                    placed.append(row)
+                return placed
+        return [[(c.left, item)] for item in items]
+
+    rows = place_rows()
+    extra_h = (len(rows) - 1) * row_step
+    new_bottom = c.bottom - extra_h
+    new_height = new_bottom - c.top
+    if new_height < min_plot_height - 1e-9:
+        need_h = min_plot_height + extra_h
+        raise TemplateInputError(
+            f"{owner} legend needs {len(rows)} rows ({extra_h:.1f}px extra height) across {c.width:.1f}px width "
+            f"for {n} entries, leaving {new_height:.1f}px plot height below {min_plot_height:.1f}px minimum "
+            f"(available plot height {c.height:.1f}px, need {need_h:.1f}px); enlarge the chart or use fewer levels")
+    if extra_h > 0:
+        c.bottom = new_bottom
+        c.height = new_height
+    return {"rows": rows, "swatch": swatch, "pad": pad, "row_step": row_step}
+
+
+def _draw_swatch_legend(c, plan):
+    if not plan:
+        return
+    rows = plan["rows"]
+    swatch, pad, row_step = plan["swatch"], plan["pad"], plan["row_step"]
+    num_rows = len(rows)
+    base_swatch_y = c.y + c.h - c.size
+    base_text_y = c.y + c.h - .4 * c.size
+    for r, row in enumerate(rows):
+        dy = (num_rows - 1 - r) * row_step
+        sy = base_swatch_y - dy
+        ty = base_text_y - dy
+        for x, (label, colour) in row:
+            c.rect(x, sy, swatch, swatch, colour)
+            c.text(label, x + swatch + pad, ty)
 
 
 def _clip_halfplane(poly, site, other):
