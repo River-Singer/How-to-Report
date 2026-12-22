@@ -760,7 +760,7 @@
     "scripts/presentation_auto_layout.py": "eadd4c0e05d4cdaea8f0c7ef12eda28e95fb9cd4dad76f0ff493d4cf53e48fc7",
     "scripts/presentation_canvas_svg.py": "33f7a2870aaa377aa4b336cadf1908e32181b305a1c595c292e529f5fad082f6",
     "scripts/presentation_capacity.py": "cc6b8eb81f67d666231cac9766e1c819264a923bc8a94dc76ec4953a0ffa10a3",
-    "scripts/presentation_chart_assets.py": "af9b38e04939832e196fe8177c3d837794910b2a19b96964dda99cf22fa6fdee",
+    "scripts/presentation_chart_assets.py": "da8fccb2929aed5a882f4f400b27e11b947898deefb3d840c0fe35fc4e674fb9",
     "scripts/presentation_chart_chrome.py": "d4a45fcc16603d8aa5f9f9f5e77b41dc79c59450a3bd2048ce24a285ceaad119",
     "scripts/presentation_chart_context.py": "0873662e97e52d535c6049a5fc568727910e0413316d0076f7aad2628b14831a",
     "scripts/presentation_chart_expansion.py": "9a957d775c64dabc6e0430a4e8d198e8969434520bde41302fb9386ec36e233e",

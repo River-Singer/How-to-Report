@@ -4681,12 +4681,18 @@ def _combo(c, data, options=None):
         if options.get("show_line_values"):
             lbl_s = f"{_bridge_number(Decimal(str(rate)))}%" if is_pct_line else _bridge_number(Decimal(str(rate)))
             bar_top = min(zero, project(bar_val))
-            # Avoid overlapping the bar value label when bar top sits near the line marker
-            ly_pt = y - point_radius - c.size * .42
-            if options.get("show_values") and abs(ly_pt - (bar_top - c.size * .35)) < c.size * 1.15:
-                ly_pt = y + point_radius + c.size * 1.05
+            bar_bot = max(zero, project(bar_val))
+            # Prefer above the marker; flip cleanly below when near plot top ceiling or colliding with bar value label.
+            ly_pt = y - point_radius - c.size * .48
+            near_top = (ly_pt - c.size * .85) < c.top
+            hits_bar_val = bool(options.get("show_values")) and abs(ly_pt - (bar_top - c.size * .35)) < c.size * 1.15
+            if near_top or hits_bar_val:
+                ly_pt = y + point_radius + c.size * 1.18
             ly_pt = max(c.top + c.size * .85, min(c.bottom - c.size * .25, ly_pt))
-            c.text(lbl_s, x, ly_pt, "middle", color=line_col)
+            # Switch label color to crisp white when the text sits strictly inside a filled dark bar.
+            inside_bar = (bar_bot - bar_top) > c.size * 1.4 and (bar_top + c.size * .85) <= ly_pt <= (bar_bot - c.size * .15)
+            lbl_col = "#FFFFFF" if inside_bar else line_col
+            c.text(lbl_s, x, ly_pt, "middle", color=lbl_col)
     # Legend colours correspond to the two marks rather than the default slots.
     if not explicit_axes:
         positions = [c.left, c.left + c.width / 2]
