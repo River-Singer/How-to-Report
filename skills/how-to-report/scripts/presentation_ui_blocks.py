@@ -349,12 +349,33 @@ def _kpi_micro_visual_leaf(node_id, item, accent_color, tokens):
 def _b_callout_banner(bid, spec, tokens):
     children = []
     if spec.get("label"):
+        lbl_style = {"color": spec.get("accent_color", "secondary"), "weight": 700}
+        if "label_size" in spec:
+            lbl_style["font_size"] = spec["label_size"]
         children.append(_text_leaf(
             f"{bid}--label", spec["label"], role="bodyStrong",
-            style={"color": spec.get("accent_color", "secondary")},
+            style=lbl_style,
         ))
+    body_payload = spec.get("runs") if "runs" in spec else spec.get("text")
+    if body_payload is None:
+        raise TemplateInputError(f"{bid} (callout_banner): requires 'text' or 'runs'")
+    body_style = {}
+    for sk in ("paragraph_gap", "line_height", "font_size", "align"):
+        if sk in spec:
+            body_style[sk] = spec[sk]
+    if "body_color" in spec:
+        body_style["color"] = spec["body_color"]
+    # Auto-add clean 6pt (8px) paragraph gap when logical multi-paragraph text ('\n') is used without explicit gap
+    if "paragraph_gap" not in body_style:
+        has_nl = (
+            (isinstance(body_payload, str) and "\n" in body_payload)
+            or (isinstance(body_payload, list) and any(isinstance(r, dict) and "\n" in str(r.get("text") or "") for r in body_payload))
+        )
+        if has_nl:
+            body_style["paragraph_gap"] = 8
     children.append(_text_leaf(
-        f"{bid}--body", spec["text"], role=spec.get("role", "body"),
+        f"{bid}--body", body_payload, role=spec.get("role", "body"),
+        style=body_style or None,
         highlight=spec.get("highlight"),
         highlight_color=spec.get("accent_color", "secondary"),
     ))
@@ -1429,7 +1450,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "group": "skeleton", "label": "行动 / 底线高亮框（支持语义图标）",
         "purpose": "突出全页核心结论、审批建议或风控红线，支持可选原生矢量图标锚点",
         "relations": ["takeaway", "callout", "skeleton"],
-        "required": ["text"], "optional": ["label", "icon", "highlight", "accent_color", "fill", "accent_kind"],
+        "required": [], "optional": ["text", "runs", "label", "icon", "highlight", "accent_color", "fill", "accent_kind", "paragraph_gap", "line_height", "font_size", "align"],
         "compiler": _b_callout_banner,
         "example": {"id": "ban", "block": "callout_banner", "icon": "gavel", "label": "建议拍板口径", "text": "先按存量刚性基盘审批明年主预算，在线充值待老平台复用与开户核实后再决定是否单列变更。", "highlight": "先按存量刚性基盘审批"},
     },

@@ -493,12 +493,13 @@ def _text_region(item, facts, tokens, measurements=None):
     from presentation_typography import measure_text_block, resolve_text_style
     role = item.get("role", "body")
     known = {*tokens["font"]["sizes"], *tokens["font"].get("textStyles", {})}
-    style = resolve_text_style(tokens, role if role in known else "body", item.get("style"))
+    resolved_role = role if role in known else "body"
+    style = resolve_text_style(tokens, resolved_role, item.get("style"))
     runs = item.get("runs", [{"text": item.get("text", "")}])
     text = "".join(resolve_text(run["text"], facts) for run in runs)
     if not text.strip():
         return None
-    style["weight"] = max(resolve_text_style(tokens, role if role in known else "body",
+    style["weight"] = max(resolve_text_style(tokens, resolved_role,
                           {"weight": run.get("weight", style["weight"])})["weight"] for run in runs)
     x, y, w, h = item["frame"]
     left, top, right, bottom = style["insets"]
@@ -517,9 +518,11 @@ def _text_region(item, facts, tokens, measurements=None):
         line_rectangles.append(_rotated_bounds(
             [x+left+offset, y+top+dy+baseline-style["font_size"]*.8, line_width, style["font_size"]*1.05],
             item.get("rotation", 0), (x+w/2, y+h/2)))
-    return {"id": item["id"], "role": role, "text": text, "line_count": len(measurement["lines"]),
+    return {"id": item["id"], "role": role, "resolved_role": resolved_role, "role_fallback": role not in known,
+            "text": text, "line_count": len(measurement["lines"]),
             "font_size_px": round(float(style["font_size"]), 2),
             "line_height": round(float(style["line_height"]), 3),
+            "paragraph_gap_px": round(float(style.get("paragraph_gap", 0)), 2),
             "rectangle": [round(v, 4) for v in rectangle],
             "line_rectangles": [[round(v, 4) for v in r] for r in line_rectangles]}
 
@@ -1129,6 +1132,27 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
         warn("cramped_line_spacing", [t["id"] for t in cramped],
              f"{len(cramped)} multi-line text block(s) use cramped line_height < 1.12 (min={min(t['line_height'] for t in cramped):.2f}).",
              "Raise multi-line line_height to at least 1.20–1.35 to prevent vertical line crowding.")
+    # 2b) Typography Guardrails (v0.45.0): catch silent role fallback (e.g. bodyStrong -> unbolded body),
+    #     legacy 18pt body drift off report-14pt, and takeaway-smaller-than-body inversion.
+    fallbacks = [t for t in texts if t.get("role_fallback")]
+    if fallbacks:
+        warn("silent_role_fallback", [t["id"] for t in fallbacks],
+             f"{len(fallbacks)} text block(s) requested undefined roles ({sorted({t['role'] for t in fallbacks})}) and fell back to plain 'body'.",
+             "Ensure brief.design_profile='report-14pt' (or tokens.font.textStyles) is loaded so bodyStrong/labelStrong keep exact size and bold weight.")
+    body_only = [t for t in texts if t.get("role") == "body" and "--takeaway" not in str(t.get("id", "")) and t.get("font_size_px")]
+    oversized_body = [t for t in body_only if float(t["font_size_px"]) > 21.5]
+    if intent not in LOW_CONTENT_EXEMPT and oversized_body:
+        warn("body_font_size_off_spec", [t["id"] for t in oversized_body],
+             f"Body text renders at {max(t['font_size_px'] for t in oversized_body)*0.75:.1f}pt ({max(t['font_size_px'] for t in oversized_body):.1f}px), exceeding report-14pt (14pt / 18.67px).",
+             "Use brief.design_profile='report-14pt' (auto-default on --for-audience/theme_pack) so body stays at crisp 14pt.")
+    takeaways = [t for t in texts if "--takeaway" in str(t.get("id", "")) and t.get("font_size_px")]
+    if takeaways and body_only:
+        min_tk = min(float(t["font_size_px"]) for t in takeaways)
+        max_bd = max(float(t["font_size_px"]) for t in body_only)
+        if min_tk < max_bd - 4.0:
+            warn("takeaway_smaller_than_body", [t["id"] for t in takeaways],
+                 f"Slide header takeaway ({min_tk*0.75:.1f}pt) is far smaller than body copy ({max_bd*0.75:.1f}pt), inverting visual hierarchy.",
+                 "Ensure report-14pt tokens are active so body stays 14pt and takeaway sits cleanly in hierarchy.")
     # 3) RACI Accountability Uniqueness check (Phase 0 v0.37.2): each activity row must have exactly one A (including A/R)
     raci_issues: list[dict] = []
     raci_ids: list[str] = []

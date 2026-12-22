@@ -1661,6 +1661,7 @@ def execute(args):
             geometry_policy=args.geometry_policy,
             collect_all_errors=collect_all,
             cache_dir=getattr(args, "cache_dir", None),
+            for_audience=(args.tokens is None),
         )
         if isinstance(result, dict):
             try:

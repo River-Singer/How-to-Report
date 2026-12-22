@@ -1127,6 +1127,7 @@ class _Canvas:
             self.colors = self.palette["categorical"]
         self.positive = self.palette["roles"]["positive"] if self.palette else self.colors[2]
         self.negative = self.palette["roles"]["negative"] if self.palette else self.colors[4]
+        self.risk_color = self.negative
         _focus_cand = None
         if self.palette and isinstance(self.palette.get("roles"), dict):
             _focus_cand = self.palette["roles"].get("secondary") or self.palette["roles"].get("accent")
@@ -1208,7 +1209,7 @@ class _Canvas:
         if not self.highlight_categories:
             return default_color
         if cat_name in self.highlight_categories:
-            return self.negative if self.highlight_tone == "risk" else (self.colors[1] if len(self.colors) > 1 else self.colors[0])
+            return self.risk_color if self.highlight_tone == "risk" else (self.colors[1] if len(self.colors) > 1 else self.colors[0])
         return "#C8D0D8"
 
     def ramp(self, value, low, high):
@@ -4027,7 +4028,7 @@ def _render_sankey(c, data, options):
             if c.highlight_categories:
                 is_hi = (nid in c.highlight_categories) or (nd["label"] in c.highlight_categories)
                 if is_hi:
-                    col_hex = c.negative if c.highlight_tone == "risk" else primary_accent
+                    col_hex = c.risk_color if c.highlight_tone == "risk" else primary_accent
                 elif tone not in {"negative", "warning"}:
                     col_hex = "#B8C2CC"
             node_colors[nid] = col_hex
@@ -4204,7 +4205,7 @@ def _render_sankey(c, data, options):
                 or node_map[src]["label"] in c.highlight_categories or node_map[tgt]["label"] in c.highlight_categories
             )
             if hi_hit:
-                rcolor = c.negative if c.highlight_tone == "risk" else primary_accent
+                rcolor = c.risk_color if c.highlight_tone == "risk" else primary_accent
                 opacity = min(0.60, max(base_ribbon_opacity + 0.14, 0.48))
             else:
                 rcolor = "#CBD5E1"
@@ -4692,10 +4693,33 @@ def _combo(c, data, options=None):
             if near_top or hits_bar_val:
                 ly_pt = y + point_radius + c.size * 1.18
             ly_pt = max(c.top + c.size * .85, min(c.bottom - c.size * .25, ly_pt))
-            # Switch label color to crisp white only when the text sits strictly inside a dark filled bar.
-            inside_bar = (bar_bot - bar_top) > c.size * 1.4 and (bar_top + c.size * .85) <= ly_pt <= (bar_bot - c.size * .15)
-            lbl_col = "#FFFFFF" if (inside_bar and str(bfill).upper() != "#C8D0D8") else line_col
-            c.text(lbl_s, x, ly_pt, "middle", color=lbl_col)
+            # Switch label color to crisp white only when the text fits both vertically AND horizontally inside a dark bar.
+            # If vertically inside a narrow dark bar (label wider than bar), draw a crisp white halo pill + dark ink to prevent edge clipping.
+            bar_w = step * .6
+            lbl_w = c.text_width(lbl_s)
+            inside_bar_v = (bar_bot - bar_top) > c.size * 1.4 and (bar_top + c.size * .85) <= ly_pt <= (bar_bot - c.size * .15)
+            is_dark_bar = str(bfill).upper() != "#C8D0D8"
+            if inside_bar_v and is_dark_bar:
+                if lbl_w <= bar_w - 4:
+                    c.text(lbl_s, x, ly_pt, "middle", color="#FFFFFF")
+                else:
+                    pad_x = 3.0
+                    pill_h = c.size * 1.12
+                    pill_x = max(c.x + 1.0, min(c.x + c.w - lbl_w - pad_x * 2 - 1.0, x - lbl_w / 2 - pad_x))
+                    pill_y = ly_pt - c.size * .88
+                    c.add("rect", {
+                        "x": f"{pill_x:.2f}",
+                        "y": f"{pill_y:.2f}",
+                        "width": f"{lbl_w + pad_x * 2:.2f}",
+                        "height": f"{pill_h:.2f}",
+                        "rx": "3",
+                        "fill": "#FFFFFF",
+                        "stroke": "#E2E8F0",
+                        "stroke-width": "0.75",
+                    })
+                    c.text(lbl_s, x, ly_pt, "middle", color=line_col)
+            else:
+                c.text(lbl_s, x, ly_pt, "middle", color=line_col)
     # Legend colours correspond to the two marks rather than the default slots.
     if not explicit_axes:
         positions = [c.left, c.left + c.width / 2]

@@ -218,12 +218,16 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
     source_snapshot = SourceSnapshot(data, source_root or (source.parent if source else None), None if direct_pagination else source)
     from presentation_wireframes import validate_source_refs, observe_wireframe_page
     validate_source_refs(data, snapshot=source_snapshot)
-    from presentation_library import resolve_profile_tokens
+    from presentation_library import profile_path, resolve_profile_tokens
+    use_report_14pt = bool(for_audience or data.get("brief", {}).get("theme_pack") is not None)
     tokens = resolve_profile_tokens(data, tokens)
+    if tokens is None and use_report_14pt:
+        tokens = profile_path("report-14pt")
     profile_snapshot = None
-    if data.get("brief", {}).get("design_profile") is not None:
+    declared_profile = data.get("brief", {}).get("design_profile")
+    if isinstance(declared_profile, dict):
         profile_snapshot = Path(tokens).read_bytes()
-        if hashlib.sha256(profile_snapshot).hexdigest() != data["brief"]["design_profile"]["sha256"]:
+        if hashlib.sha256(profile_snapshot).hexdigest() != declared_profile["sha256"]:
             raise TemplateInputError("profile bytes changed after verification")
     output = external_target(output)
     if output.exists():

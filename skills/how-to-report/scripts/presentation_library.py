@@ -78,10 +78,21 @@ def author_atoms(identifier=None):
 
 
 def resolve_profile_tokens(document, tokens=None):
-    """Pin declared built-in profiles across compose, CLI builds and Python builds."""
+    """Pin declared built-in profiles across compose, CLI builds and Python builds.
+
+    Supports both full verified identity dicts (`{id, sha256, hash_method}`) and
+    ergonomic string shorthand (`"report-14pt"`).
+    """
     declared = document.get("brief", {}).get("design_profile")
     if declared is None:
         return tokens
+    if isinstance(declared, str) and declared.strip():
+        pid = declared.strip().removeprefix("profile.")
+        actual = profile_identity(pid)
+        path = profile_path(pid)
+        if tokens is not None and hashlib.sha256(Path(tokens).read_bytes()).hexdigest() != actual["sha256"]:
+            raise ValueError("explicit tokens conflict with brief.design_profile; patch the profile declaration first")
+        return path if tokens is None else tokens
     if not isinstance(declared, dict) or set(declared) != {"id", "sha256", "hash_method"}:
         raise ValueError("brief.design_profile requires id/sha256/hash_method")
     actual = profile_identity(declared["id"])

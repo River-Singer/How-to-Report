@@ -263,6 +263,151 @@ class V045SystemicOverhaulTests(unittest.TestCase):
             self.assertTrue(ver_ok["source_trust_verified"])
             self.assertTrue(ver_ok["status_stages"]["delivery_approved"])
 
+    def test_06_chart_risk_tone_and_column_line_narrow_bar_halo(self):
+        doc = {
+            "schema_version": "0.1", "project_id": "v045-chart-fixes", "revision": 1,
+            "brief": {"audience": "管理层", "palette_id": "classic"},
+            "sources": [], "facts": {},
+            "pages": [
+                {
+                    "id": "p_risk", "kind": "layout", "intent": "analysis",
+                    "blocks": [
+                        {"id": "h1", "block": "slide_header", "title": "风险柱色义校验"},
+                        {
+                            "id": "ch_risk", "block": "ft_chart", "asset": "chart.bar", "aspect_ratio": 2.2,
+                            "data": {"categories": ["9月试用", "合同月池"], "series": [{"name": "万点", "values": [449.4, 166.7]}]},
+                            "options": {"show_values": True, "legend_position": "none", "favorable_direction": "lower",
+                                        "highlight_categories": ["9月试用"], "highlight_tone": "risk"},
+                        },
+                    ],
+                },
+                {
+                    "id": "p_combo", "kind": "layout", "intent": "analysis",
+                    "blocks": [
+                        {"id": "h2", "block": "slide_header", "title": "窄柱折线标签防裁切校验"},
+                        {
+                            "id": "sp_combo", "block": "split", "left_ratio": 0.55,
+                            "items": [
+                                {
+                                    "id": "ch_combo", "block": "ft_chart", "asset": "chart.column-line", "aspect_ratio": 2.45,
+                                    "data": {
+                                        "categories": ["≤227", "228–500", "501–1k", "1k–3k", "3k–5k", ">5k"],
+                                        "series": [
+                                            {"name": "人数", "values": [4094, 754, 652, 677, 38, 6]},
+                                            {"name": "累计", "values": [65.8, 77.9, 88.4, 99.3, 99.9, 100.0]},
+                                        ],
+                                        "series_units": ["人", "%"],
+                                    },
+                                    "options": {"show_values": True, "show_line_values": True, "highlight_categories": ["≤227", "228–500", "501–1k"]},
+                                },
+                                {
+                                    "id": "note_combo", "block": "callout_banner", "label": "说明", "text": "占位辅栏。",
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            built = Path(tmp) / "built"
+            build_project(doc, built, geometry_policy="computed", for_audience=True)
+            risk_svg = (built / "svg_output/01_p_risk.svg").read_text(encoding="utf-8")
+            # Highlight tone "risk" MUST stay danger red (#CB333B) even when favorable_direction="lower"
+            self.assertIn('fill="#CB333B"', risk_svg)
+            self.assertNotIn('fill="#0077C8"', risk_svg)
+            combo_svg = (built / "svg_output/02_p_combo.svg").read_text(encoding="utf-8")
+            # Narrow dark bar "65.8%" must NOT render unbacked white ink spilling outside the bar; uses white pill + dark ink
+            root = ET.fromstring(combo_svg)
+            lbl_658 = [el for el in root.iter() if el.tag.endswith("text") and (el.text or "").strip() == "65.8%"]
+            self.assertEqual(len(lbl_658), 1)
+            self.assertNotEqual((lbl_658[0].get("fill") or "").upper(), "#FFFFFF")
+            self.assertIn('stroke="#E2E8F0"', combo_svg)
+
+    def test_07_report_14pt_auto_default_rich_text_and_paragraphs(self):
+        # Without explicit brief.design_profile, for_audience=True MUST auto-default to report-14pt
+        # (14pt body, 14pt bold bodyStrong, 11.2pt bold labelStrong, >=14pt bold takeaway, rich-text runs, and paragraph_gap)
+        doc = {
+            "schema_version": "0.1", "project_id": "v045-typo", "revision": 1,
+            "brief": {"audience": "管理层", "palette_id": "classic"},
+            "sources": [], "facts": {},
+            "pages": [{
+                "id": "p1", "kind": "layout", "intent": "summary",
+                "blocks": [
+                    {
+                        "id": "h1", "block": "slide_header", "kicker": "01 基线",
+                        "title": "年度合同均摊仅 227 点",
+                        "takeaway": "9 月免费试用月耗已达合同月池 2.7 倍",
+                        "takeaway_highlight": "合同月池 2.7 倍",
+                        "takeaway_highlight_color": "danger",
+                    },
+                    {
+                        "id": "k1", "block": "kpi_strip",
+                        "items": [{"label": "人均月配", "value": "227", "unit": "点", "delta": "11.2元/月", "highlight": True}],
+                    },
+                    {
+                        "id": "c1", "block": "callout_banner", "label": "管控两难",
+                        "runs": [
+                            {"text": "第一段：按 9 月速率 "},
+                            {"text": "不足 5 个月耗尽", "weight": 700, "color": "danger"},
+                            {"text": "。\n第二段：一刀切卡在 227 点会阻断正常办公。"},
+                        ],
+                        "accent_color": "danger",
+                    },
+                ],
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            built = Path(tmp) / "built"
+            pptx = Path(tmp) / "typo.pptx"
+            build_project(doc, built, geometry_policy="computed", for_audience=True)
+            ppt_runtime.check_project(built)
+            ppt_runtime.export_project(built, pptx, built / "tokens.json")
+            svg_text = (built / "svg_output/01_p1.svg").read_text(encoding="utf-8")
+            # Auto-bound report-14pt -> body=18.6667px (14pt), auto paragraph_gap=8 on multi-paragraph callout
+            self.assertIn('data-paragraph-space-before="8"', svg_text)
+            diag = json.loads((built / "content-diagnostics.json").read_text(encoding="utf-8"))
+            page_diag = diag["pages"][0]
+            warn_codes = {w["code"] for w in page_diag.get("warnings", [])}
+            self.assertNotIn("silent_role_fallback", warn_codes)
+            self.assertNotIn("body_font_size_off_spec", warn_codes)
+            self.assertNotIn("takeaway_smaller_than_body", warn_codes)
+            # Verify actual PPTX XML font sizes & bold weights (matched by text content across slide shapes)
+            import zipfile
+            ns = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main", "p": "http://schemas.openxmlformats.org/presentationml/2006/main"}
+            with zipfile.ZipFile(pptx) as zf:
+                s1 = ET.fromstring(zf.read("ppt/slides/slide1.xml"))
+            shapes_runs = []
+            for sp in s1.findall(".//p:sp", ns):
+                runs = []
+                for r in sp.findall(".//a:r", ns):
+                    t = (r.find("a:t", ns).text if r.find("a:t", ns) is not None else "") or ""
+                    rpr = r.find("a:rPr", ns)
+                    sz = int(rpr.get("sz")) / 100.0 if (rpr is not None and rpr.get("sz")) else None
+                    b = rpr.get("b") if rpr is not None else None
+                    runs.append((t, sz, b))
+                if runs:
+                    full_txt = "".join(x[0] for x in runs)
+                    shapes_runs.append((full_txt, runs))
+            def find_runs(sub):
+                for ft, rs in shapes_runs:
+                    if sub in ft:
+                        return rs
+                raise AssertionError(f"text {sub!r} not found in PPTX shapes: {[x[0] for x in shapes_runs]}")
+            # Body = 14.0pt + rich-text bold run preserved; bodyStrong label = 14.0pt BOLD; kpi labelStrong = 11.2pt BOLD
+            body_rs = find_runs("不足 5 个月耗尽")
+            self.assertAlmostEqual(body_rs[0][1], 14.0, places=1)
+            self.assertTrue(any("不足 5 个月耗尽" in t and b == "1" for t, _, b in body_rs))
+            lbl_rs = find_runs("管控两难")
+            self.assertAlmostEqual(lbl_rs[0][1], 14.0, places=1)
+            self.assertEqual(lbl_rs[0][2], "1")
+            kpi_lbl_rs = find_runs("人均月配")
+            self.assertAlmostEqual(kpi_lbl_rs[0][1], 11.2, places=1)
+            self.assertEqual(kpi_lbl_rs[0][2], "1")
+            # Verify shorthand string brief.design_profile = "report-14pt" works directly
+            from presentation_library import resolve_profile_tokens, profile_path
+            self.assertEqual(resolve_profile_tokens({"brief": {"design_profile": "report-14pt"}}), profile_path("report-14pt"))
+
 
 if __name__ == "__main__":
     unittest.main()

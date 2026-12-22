@@ -136,7 +136,7 @@ def _write_cached_page(cache_root, key, result):
 def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
                        page_ids=None, asset_root=None, geometry_policy="computed",
                        page_observer=None, source_root=None,
-                       collect_all_errors=False, cache_dir=None):
+                       collect_all_errors=False, cache_dir=None, for_audience=False):
     started = perf_counter()
     from presentation_document import (
         resolve_document_fact_bindings,
@@ -146,7 +146,7 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
         validate_document_header,
         validate_expanded_page,
     )
-    from presentation_library import resolve_profile_tokens, SYSTEM
+    from presentation_library import profile_path, resolve_profile_tokens, SYSTEM
     from presentation_layout import lower_layout_page
     from presentation_composition import expand_page
     from presentation_svg import SceneRenderer
@@ -174,11 +174,15 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
     if unknown:
         raise TemplateInputError(f"unknown page IDs: {sorted(unknown)}")
     read_finished = perf_counter()
+    use_report_14pt = bool(for_audience or data.get("brief", {}).get("theme_pack") is not None)
     resolved_tokens = resolve_profile_tokens(data, tokens)
+    if resolved_tokens is None and use_report_14pt:
+        resolved_tokens = profile_path("report-14pt")
     profile_snapshot = None
-    if data.get("brief", {}).get("design_profile") is not None:
+    declared_profile = data.get("brief", {}).get("design_profile")
+    if isinstance(declared_profile, dict):
         profile_snapshot = Path(resolved_tokens).read_bytes()
-        if hashlib.sha256(profile_snapshot).hexdigest() != data["brief"]["design_profile"]["sha256"]:
+        if hashlib.sha256(profile_snapshot).hexdigest() != declared_profile["sha256"]:
             raise TemplateInputError("profile bytes changed after verification")
     root, catalog, values = load_template(template_root, resolved_tokens)
     if profile_snapshot is not None:
