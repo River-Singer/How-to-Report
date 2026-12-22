@@ -4664,9 +4664,12 @@ def _combo(c, data, options=None):
     coords = []
     zero = project(0)
     bar_col = c.colors[0] if single_axis else c.colors[1]
+    bar_fills = []
     for i,(label,value,rate) in enumerate(zip(data["categories"],bars["values"],line["values"])):
         x=c.left+step*(i+.5); y=project(value)
-        c.rect(x-step*.3,min(zero,y),step*.6,abs(zero-y),bar_col)
+        bfill = c.cat_color(label, bar_col)
+        bar_fills.append(bfill)
+        c.rect(x-step*.3,min(zero,y),step*.6,abs(zero-y),bfill)
         if options.get("show_values"):
             ly = (min(zero, y) - c.size * .35) if value >= 0 else (max(zero, y) + c.size * 1.05)
             c.text(_bridge_number(Decimal(str(value))), x, ly, "middle")
@@ -4676,7 +4679,7 @@ def _combo(c, data, options=None):
     c.path(coords, line_col, width=3)
     line_unit = str((data.get("series_units") or ["", ""])[1] or "").strip()
     is_pct_line = "%" in line_unit
-    for idx_pt, ((x, y), rate, bar_val) in enumerate(zip(coords, line["values"], bars["values"])):
+    for idx_pt, ((x, y), rate, bar_val, bfill) in enumerate(zip(coords, line["values"], bars["values"], bar_fills)):
         c.circle(x, y, point_radius, line_col)
         if options.get("show_line_values"):
             lbl_s = f"{_bridge_number(Decimal(str(rate)))}%" if is_pct_line else _bridge_number(Decimal(str(rate)))
@@ -4689,9 +4692,9 @@ def _combo(c, data, options=None):
             if near_top or hits_bar_val:
                 ly_pt = y + point_radius + c.size * 1.18
             ly_pt = max(c.top + c.size * .85, min(c.bottom - c.size * .25, ly_pt))
-            # Switch label color to crisp white when the text sits strictly inside a filled dark bar.
+            # Switch label color to crisp white only when the text sits strictly inside a dark filled bar.
             inside_bar = (bar_bot - bar_top) > c.size * 1.4 and (bar_top + c.size * .85) <= ly_pt <= (bar_bot - c.size * .15)
-            lbl_col = "#FFFFFF" if inside_bar else line_col
+            lbl_col = "#FFFFFF" if (inside_bar and str(bfill).upper() != "#C8D0D8") else line_col
             c.text(lbl_s, x, ly_pt, "middle", color=lbl_col)
     # Legend colours correspond to the two marks rather than the default slots.
     if not explicit_axes:

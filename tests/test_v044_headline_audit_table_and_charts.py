@@ -238,7 +238,7 @@ class V044HeadlineAuditTableAndChartTests(unittest.TestCase):
                          ],
                          "series_units": ["人", "%"],
                      },
-                     "options": {"show_values": True, "show_line_values": True}},
+                     "options": {"show_values": True, "show_line_values": True, "highlight_categories": ["≤227", "228–500", "501–1k"]}},
                 ],
             }],
         }
@@ -249,8 +249,9 @@ class V044HeadlineAuditTableAndChartTests(unittest.TestCase):
         self.assertIn("65.8%", svg)
         self.assertIn("88.4%", svg)
         self.assertIn("99.3%", svg)
-        # Dual-axis line uses crisp dark charcoal (#333F48) rather than washed-out pale grey
+        # Dual-axis line uses crisp dark charcoal (#333F48) and non-highlighted bars dim to #C8D0D8
         self.assertIn('stroke="#333F48"', svg)
+        self.assertIn('fill="#C8D0D8"', svg)
 
         # Histogram now accepts enterprise-scale 6,221 observations cleanly
         big_vals = [float(i % 4000) for i in range(6221)]
