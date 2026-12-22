@@ -2913,6 +2913,19 @@ def _reserved_height(node):
     return "joint_height_px" in node or (isinstance(meta, dict) and "joint_height_px" in meta)
 
 
+def _resolve_split_ratios(spec: dict, items: list) -> list:
+    """Resolve split column ratios, honoring `left_ratio` shorthand on 2-column splits."""
+    ratios = spec.get("ratios")
+    if ratios is not None:
+        return ratios
+    lr = spec.get("left_ratio")
+    if (len(items) == 2 and isinstance(lr, (int, float))
+            and not isinstance(lr, bool) and 0.1 <= float(lr) <= 0.9):
+        left = round(float(lr), 4)
+        return [left, round(1.0 - left, 4)]
+    return [1] * len(items)
+
+
 def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None, _joint_height=None, _scope=None):
     """Lower a single ui_block, split (horizontal), or stack (vertical) into a geometry-free layout node."""
     if not isinstance(spec, dict):
@@ -2927,7 +2940,7 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None, _joi
         items = spec.get("items")
         if not isinstance(items, list) or not 2 <= len(items) <= 4:
             raise TemplateInputError(f"{bid}: split requires 2..4 items")
-        ratios = spec.get("ratios") or [1] * len(items)
+        ratios = _resolve_split_ratios(spec, items)
         if len(ratios) != len(items):
             raise TemplateInputError(f"{bid}: split.ratios length must match items length")
         col_gap = spec.get("column_gap", spec.get("gap", 28))
@@ -3221,7 +3234,7 @@ def _collect_block_errors(node, tokens, *, slot_width=None, slot_height=None, pa
                 "diagnostic": {"code": "ui_block_invalid", "node_id": bid, "path": path, "reason": f"{bid}: split requires 2..4 items"},
             })
             return None, errors
-        ratios = node.get("ratios") or [1] * len(items)
+        ratios = _resolve_split_ratios(node, items)
         if len(ratios) != len(items):
             errors.append({
                 "stage": "ui_block_expansion", "block_id": bid, "block": "split", "path": path,

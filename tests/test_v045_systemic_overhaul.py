@@ -488,6 +488,20 @@ class V045SystemicOverhaulTests(unittest.TestCase):
             self.assertTrue(ver["valid"])
             self.assertTrue(ver["carrier_challenges_verified"])
 
+    def test_09_split_honors_left_ratio_shorthand(self):
+        import presentation_ui_blocks as pub
+        node = {
+            "id": "sp-asym",
+            "block": "split",
+            "left_ratio": 0.62,
+            "items": [
+                {"id": "c1", "block": "callout_banner", "label": "Left", "text": "主区说明"},
+                {"id": "c2", "block": "callout_banner", "label": "Right", "text": "辅区说明"},
+            ],
+        }
+        lowered = pub.lower_ui_block(node, tokens=None, slot_width=1180)
+        self.assertEqual(lowered.get("columns"), [{"fr": 0.62}, {"fr": 0.38}])
+
 
 if __name__ == "__main__":
     unittest.main()
