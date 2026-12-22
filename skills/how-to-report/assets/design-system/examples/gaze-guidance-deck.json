@@ -1,0 +1,86 @@
+{
+  "schema_version": "0.1",
+  "project_id": "gaze-guidance-reference",
+  "revision": 1,
+  "brief": {
+    "audience": "管理层",
+    "palette_id": "classic",
+    "design_profile": "report-14pt"
+  },
+  "sources": [],
+  "facts": {},
+  "pages": [
+    {
+      "id": "p0-cover",
+      "kind": "layout",
+      "intent": "cover",
+      "page_role": "cover",
+      "justify": "center",
+      "blocks": [
+        {
+          "id": "cover-tpl",
+          "block": "template_design",
+          "design": "design.cover/split",
+          "content": {
+            "eyebrow": "参考示例",
+            "hero_title": "受控视线引导与原生曲线示例",
+            "topic": "原生可编辑最小骨架",
+            "author": "项目组",
+            "date": "2026-12"
+          }
+        }
+      ]
+    },
+    {
+      "id": "p1-flow",
+      "kind": "layout",
+      "intent": "process",
+      "gaze_pattern": {
+        "mode": "kappa_flow",
+        "entry_anchor": "top_left",
+        "flow_backbone": "s_curve"
+      },
+      "deductive_hops": [
+        {
+          "hop": 1,
+          "block_id": "p1-hdr",
+          "role": "claim",
+          "label": "页面总论点点明四阶段核心瓶颈",
+          "raises_question": "各阶段转化率如何递进？"
+        },
+        {
+          "hop": 2,
+          "block_id": "p1-track",
+          "role": "proof",
+          "label": "κ-Curve 轨迹串联四阶段并高亮第二跳转化卡点",
+          "answers_hop": 1
+        }
+      ],
+      "blocks": [
+        {
+          "id": "p1-hdr",
+          "block": "slide_header",
+          "kicker": "路径拆解",
+          "title": "四阶段漏斗卡在第二跳转化，低于标杆 8 个百分点",
+          "takeaway": "线索至试驾保持 12%，但试驾至成交仅 20%，构成全链路首要瓶颈"
+        },
+        {
+          "id": "p1-track",
+          "block": "kappa_flow_track",
+          "variant": "s_curve",
+          "stages": [
+            {"title": "线索触达", "metric": "120 万", "rate": "基线", "detail": "全渠道有效线索"},
+            {"title": "到店试驾", "metric": "14.4 万", "rate": "12%", "detail": "邀约到店率稳健"},
+            {"title": "首单成交", "metric": "2.88 万", "rate": "20%", "detail": "低于标杆 28%", "tone": "risk", "highlight": true},
+            {"title": "复购推荐", "metric": "1.01 万", "rate": "35%", "detail": "会员权益驱动"}
+          ]
+        },
+        {
+          "id": "p1-foot",
+          "block": "source_footer",
+          "text": "来源：示例台账（仅供骨架结构参考）"
+        }
+      ]
+    }
+  ]
+}

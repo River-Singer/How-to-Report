@@ -21,7 +21,7 @@
 | 先判听众任务：解释数据用适配图表；名单/明细查阅核对用表格；混合任务避免重复 | [表示选择](ppt-data-display.md)、[注册图表合同](../assets/design-system/chart-assets/catalog.json) | 由AI根据用途及实际图面判断；无需查遍图库才允许明细表，不以有图对象代证解释成立 |
 | 用一致的单位、色义、尺度表达同类比较。作者按实际内容安排图面、文字和标注 | [视觉语法与篇幅预算](#页面视觉语法与篇幅预算) | 对照成图确认读者能辨认共同基准、主次及必要限定 |
 | 每次PPT定稿审核挑战能否少一页且内容和理解关系不变；结构改变重审叙事 | [全稿减页挑战](ppt-visual-review.md#全稿减页挑战)、[叙事复验](meeting-expression.md#结构改变后的叙事复验) | 先核语义再试排；全稿候选及必要试排由真实审阅/制作承担，不是自动求得全局最优页数 |
-| 新稿优先通过 `storyline.json` → `route --storyline` → `draft --storyline`（或单页 `route` + `draft --init`）走 `page.blocks` 编排 76 积木（55 弹性拓扑 / 4 原画插画编排 / 25 整页模板 / 68 FT 图表 / 24 正交皮肤 / `ui.custom_svg`），自动页脚贴底并继承本稿视觉规范；禁手写裸 `layout` 纯文本墙 | [思路→PPT 桥接](storyline-to-ppt-bridge.md) · [主次焦点与选型](diagram-logic-and-focus.md) · [积木手册](ppt-storybook.md) · [编译器](../scripts/presentation_compiler.py) | 作者声明内容和关系，由引擎计算位置。受众构建检查文字墙、强调色与封面层级，导出时再查成品字数、遮挡及已声明的连接要求。见[分阶段复核](ppt-acceptance.md#发布前后怎样复核) |
+| 新稿优先通过 `storyline.json` → `route --storyline` → `draft --storyline`（或单页 `route` + `draft --init`）走 `page.blocks` 编排 80 积木（59 弹性拓扑 / 4 原画插画编排 / 25 整页模板 / 68 FT 图表 / 24 正交皮肤 / `ui.custom_svg`），自动页脚贴底并继承本稿视觉规范；禁手写裸 `layout` 纯文本墙 | [思路→PPT 桥接](storyline-to-ppt-bridge.md) · [主次焦点与选型](diagram-logic-and-focus.md) · [积木手册](ppt-storybook.md) · [编译器](../scripts/presentation_compiler.py) | 作者声明内容和关系，由引擎计算位置。受众构建检查文字墙、强调色与封面层级，导出时再查成品字数、遮挡及已声明的连接要求。见[分阶段复核](ppt-acceptance.md#发布前后怎样复核) |
 | 拓扑优先保留 PowerPoint 手拖吸附 | [计算拓扑](ppt-layout.md#按端口曲率与净距求解) · [局部 SVG](svg-asset-pipeline.md#可编辑画布的原生连接) | 计算布局叶 `component: "topology"` 的 `tree` / `layered` 可填 `routing: {}` 求原生线路，省略则保留直线入口。仅在接受失去吸附和箭头时显式选 `precise`。移动后重查连接和避障 |
 | 只改现有 PPTX 的局部对象 | [受管原稿操作](ppt-native-ops.md) · [旧配置重建](ppt-native-roundtrip.md) | `ops` 先查能力与对象绑定。`layer.compose` 调整连续同级矩形的前后顺序及成组。`state_pair.insert` 在有明确角色的槽位内增补两框一线，`state_pair.reflow` 凭上次回执局部重排。普通换字不自动重排。旧配置目录和历史重放分开处理 |
 | 正文14 pt、最小9 pt，字体/富文本/行距/段距按全局角色 | [文字标准](ppt-text-standard.md)、[report-14pt profile](../assets/design-profiles/report-14pt.json) | profile解析是程序行为；绑定report-14pt的computed生成文字有9 pt发布闸门。源原生保真对象、图片内部文字及未绑定profile的兼容路径不获同等保证 |
@@ -142,7 +142,7 @@ HTR的定向挑战与独立审计继续按[真实委派](agent-delegation.md)执
    - **最高价值手画场景（`role="diagram"`，扁平纯色、原生可编辑）**：
      - **IT / 网络 / 安全部署架构**。常规节点关系优先交给计算拓扑。需要专用图标和 DMZ/VPC 分区时，用局部 `ui.custom_svg` 组合 `<icon name="server"/>` 与原生连接符（`<p:cxnSp>`）。图标可从 `external-app|firewall|load-balancer|api-gateway|server|container|database|cache|message-queue|cloud|shield|lock` 中择一。预设外形如 `curvedConnector3` 只描述线形，端点与整线避障分别检查。
      - **工业产线 / 硬件接线 / 物理空间改造**：旧 PLC 旁路、硬件单向光隔离、车间/仓库/门店平面动线对比（现状 vs 改造后）；
-     - **非标复合结构**：55 种标准拓扑装不下、硬套会扭曲原意时。
+     - **非标复合结构**：59 种标准拓扑装不下、硬套会扭曲原意时。
    - **克制使用概念剖面 / 微插画（`role="illustration"` / 4 类编排积木）**：仅当抽象产品机制、软硬协同原理或核心支柱靠框线仍难建立画面感时启用；全稿原画/插画页建议控制在 **≤ 25–30%**，严禁为填空白或堆美感硬塞无关装饰插画。
    - **极克制封面氛围底图（`ui.hero_backdrop`）**：仅用于无锁定企业母版的封面或关键章节定调页（0–1 页）。
 2. **双轨渲染分工（`diagram` vs `illustration`）**：

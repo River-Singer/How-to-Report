@@ -124,6 +124,7 @@ class ReportStandardTests(unittest.TestCase):
             "service_blueprint", "vsm_flow", "kanban_board", "option_cards", "pros_cons_balance",
             "organic_split_focus", "milestone_wave", "issue_tree", "bpmn_gateway_flow",
             "causal_loop", "executive_dashboard", "governance_escalation", "data_lineage_flow",
+            "kappa_flow_track", "radial_focus_map", "convergent_funnel_arc", "spatial_zone_canvas",
         }
         self.assertEqual(DIAGRAM_BLOCKS, expected_diagrams)
         for name in DIAGRAM_BLOCKS:

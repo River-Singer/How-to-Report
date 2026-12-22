@@ -1682,6 +1682,23 @@ def execute(args):
                 budget["main_page_count"] = sum(p.get("section") != "backup" for p in budget["pages"])
                 budget["backup_page_count"] = len(budget["pages"]) - budget["main_page_count"]
             result["copy_budget"] = budget
+            err_summary = []
+            for pg in result.get("pages") or []:
+                if isinstance(pg, dict) and pg.get("valid") is False:
+                    diag = pg.get("diagnostic") or {}
+                    err_summary.append({
+                        "page_id": pg.get("page_id"),
+                        "code": diag.get("code"),
+                        "stage": diag.get("stage"),
+                        "node_id": diag.get("node_id"),
+                        "reason": diag.get("reason") or diag.get("error"),
+                        **{k: diag[k] for k in ("overflow_px", "effective_pt", "minimum_pt", "text_excerpt") if k in diag},
+                    })
+            result = {
+                "valid": result.get("valid"),
+                "errors_summary": err_summary,
+                **{k: v for k, v in result.items() if k != "valid"},
+            }
         return result
     if args.command == "refresh":
         from presentation_data_links import refresh_document_links

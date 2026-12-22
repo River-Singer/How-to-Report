@@ -63,7 +63,7 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 1. **文字说明与解释（结构化短句 / `ui.kpi_strip` + `ui.callout_banner` / 图旁解释栏）= 背景交代、策略设计原理、前提边界与名词人话翻译**：
    - 凡需要向领导解释“背景基线与矛盾是什么”“为什么把门槛定在这个值（如 1,000 点让多数人无感）”“超限后如何由联络员/流程兜底”“为什么能通过削减某许可释放预算”，**必须用完整、平实的中文短句直接写清楚**，不可因迷信图形而把关键逻辑剪光，也不可把背景大数强塞进带“依据列”的核算表；
    - 引擎已放行结构化 `ui.kpi_strip` + 精炼说明组合页，不再误判为文本墙（仍严禁无层级的 400 字散文堆砌）。
-2. **图示模板（`ui.*` 55 弹性拓扑）= 思路、逻辑、机制、路径与权责**（流程、交接、IF→THEN 分流 `ui.triage_flow`、分层架构、状态跃迁、路径分岔、P0→P1 分级决策 `ui.decision_ask`）。**必过去框表测**：拆掉框和箭头改成表、图或清晰短句若反而更直观，说明选错拓扑，严禁拿 `step_sequence` / `as_is_to_be` / `card_grid` / `pyramid_tiers` 硬装纯数字摊算或费用加减桥。**去 HTML/SaaS 卡片碎片化**：PPT 不是可点击网页，排布重留白、字号字重落差与克制细线，拒绝层层嵌套圆角框与满屏药丸胶囊。
+2. **图示模板（`ui.*` 59 弹性拓扑）= 思路、逻辑、机制、路径与权责**（流程、交接、IF→THEN 分流 `ui.triage_flow`、分层架构、状态跃迁、路径分岔、P0→P1 分级决策 `ui.decision_ask`、κ-Curve/多边形受控视线引导 `ui.kappa_flow_track` / `ui.radial_focus_map` / `ui.convergent_funnel_arc` / `ui.spatial_zone_canvas`）。**必过去框表测**：拆掉框和箭头改成表、图或清晰短句若反而更直观，说明选错拓扑，严禁拿 `step_sequence` / `as_is_to_be` / `card_grid` / `pyramid_tiers` 硬装纯数字摊算或费用加减桥。**去 HTML/SaaS 卡片碎片化**：PPT 不是可点击网页，排布重留白、字号字重落差与克制细线，拒绝层层嵌套圆角框与满屏药丸胶囊。
 3. **数据图表（68 种 `ui.ft_chart` + `ui.budget_bridge` / `ui.composition_bar` / `ui.small_multiples`）= 量化规律、增减归因、分布形态、流量去向与趋势分析**：
    - 有源→去向流转的用量/资金/物料分配优先 `chart.sankey`（桑基流量图），不用浅层饼图；
    - 费用/人数/利润增减推演用**多步拆解** `ui.budget_bridge` / `chart.waterfall`（显式拆出减项、增项与涨价对冲，每根柱子标签必须写人话业务动作而非生造黑话，**禁止把所有动因黑箱揉成“起→净变→终”3 柱伪桥**）；
@@ -80,6 +80,11 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 - **原样照搬 vs 转译**：制度规则、限额分级、跨角色流程必转图示（平行横评用 `ui.dimension_compare`，互斥条件分流用 `ui.triage_flow`）；原件审批表单/法条用 `ui.form_template` 原样照搬。
 - **全稿路线与详略分流**：先按已确认的汇报类型定完整叙事路线（如“背景基线与矛盾 → 策略做法与设计逻辑 → 实测成效”，前瞻预案或明细口径标 `section: "backup"` 下沉末尾）。**仅在审批拍板型汇报中要求主片闭合决策收口**；策略说明或预案研讨稿不得硬凑决策页。**全稿减页挑战**：定稿前必问“能否少一页且汇报内容不变”，仅 1 页 Backup 且已有 `BACKUP` 眉标时不另插无增量的隔页。
 - **单页主次、留白与色阶**：默认左上对齐（`justify="start"`）；双块页用 `split` / `stack` 按 `60–70% : 30–40%` 非对称拉开（如 `65:35`、倒 T 型底部拉通时间线），以 `focus_role: "focal"` / `"context"` 分主次，严禁 `50:50` 平分，严禁在单页塞 ≥3 个独立拓扑；辅区 ≤4–5 项小数据主动降级为紧凑表格让出主视觉面积。**黑灰白**为主色，点缀 ≤15%（蓝=焦点/建议，红=风险，仅 1–2 处核心节点标重点色）；Classic 中 `secondary` 为强调蓝（`#0077C8`），灰字用 `muted`。图表区允许 `ui.custom_svg`（含 82 枚 `<icon name="..."/>`）补齐专项图，禁整页装饰 SVG。
+- **阅读习惯与受控视线干预（Cognitive-Gaze IR · Phase D）**：内容页支持声明 `gaze_pattern`（`mode`: `natural_gravity | kappa_flow | radial_focus | convergent_arc | spatial_metaphor`、`entry_anchor`: `top_left | center | left_edge | top_band`、`flow_backbone`: `z_scan | t_breakdown | s_curve | arc_sweep | radial_spokes | convergent_funnel | spatial_zones`；`radial_focus` 配 `center+radial_spokes`，`convergent_arc` 配 `left_edge+convergent_funnel`）与 `deductive_hops`（每跳含 `hop`, `block_id`, `role`=`claim|anchor|premise|mechanism|proof|outcome|boundary`, `label`, `raises_question`/`answers_hop`）。在不破坏信息摄取顺序的前提下，需突破死板矩形格子、提升高管视觉美感时，直接调用四类原生可编辑受控视线干预积木（全部输出 PowerPoint 原生 `<p:grpSp>` + `<a:cubicBezTo>`，0 位图回退）：
+  - **`ui.kappa_flow_track`**：`variant="s_curve"|"arc_sweep"`，沿 G1/G2 κ-Curve 曲线交替排布 3–6 阶段卡片与切线箭头，单点高亮卡点；
+  - **`ui.radial_focus_map`**：高视觉重心中心圆核锁定 Hop 1 + κ-Curve 放射弧展开 3–6 大引擎分支（`center` + `branches`）；
+  - **`ui.convergent_funnel_arc`**：左侧 2–5 分散痛点/输入经单调光滑 S 曲线汇聚中枢平台支柱，再平滑输出 1–3 项大数量化结果（`inputs` + `hub` + `outcomes`）；
+  - **`ui.spatial_zone_canvas`**：`metaphor="house"|"campus_zones"`，非矩形切角原生分层多边形空间隐喻（`crown` + `zones` + `foundation`）。
 - **中英文汇报风格与版面自适应（严禁 1:1 机械翻译复刻）**：基于 Stage 3 语篇实证（中文偏多核并列 `+13.22pp`，英文偏单核 Action Title + 细化 `+6.44pp`）与拉丁词横向膨胀 `1.35×–1.65×` 特性，英文版必须按英文高管阅读习惯做结构重构而非照搬中文窄分栏：① 右侧多条并列说明在英文中优先合并为**1 个开放式统一叙述栏**（单卡左轨 + 粗体引语 `runs` + `paragraph_gap` 分段），取代 2–3 个并列窄框卡片，避免英文被迫砍成电报缩略语；② 双图页为长英文标签留足横宽（如将顶栏结论移至右栏底部与辅图竖排，释放左主图全高与右辅图实宽），严禁把英文桑基图等压进过窄槽位导致标签内压成坨；③ 设 `brief.language: "en-US"` 时引擎自动切换正文与图表默认字体为 `Arial` 并写入 OOXML `en-US`。
 
 ---
@@ -115,12 +120,38 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 5. **独立审计门禁**：逐页看图后跑 `dump-text`、`audit-scaffold --context isolated_clean`，派干净上下文 `report-audit` 填 `audit-results.json` 并过 `audit` 校验。
 
 ```text
+python -B "<HTR>/scripts/report_engine.py" ui-blocks <block_name>
 python -B "<HTR>/scripts/report_engine.py" route --intent "本页核心论证意图" --used "已用积木"
-python -B "<HTR>/scripts/report_engine.py" draft --storyline storyline.json --output author.json
 python -B "<HTR>/scripts/report_engine.py" measure --input author.json
 python -B "<HTR>/scripts/report_engine.py" build --for-audience --geometry-policy computed --input author.json --output built --pptx report.pptx --render-pngs
 python -B "<HTR>/scripts/report_engine.py" doctor --work-dir . --pptx report.pptx --sources sources/ --profile
 ```
+
+**最小可构建 `author.json` 骨架（直写 `page.blocks`，完整样例见 `assets/design-system/examples/gaze-guidance-deck.json`）**：
+```json
+{
+  "schema_version": "0.1", "project_id": "demo", "revision": 1,
+  "brief": {"audience": "管理层", "palette_id": "classic", "design_profile": "report-14pt"},
+  "sources": [], "facts": {},
+  "pages": [
+    {"id": "p0-cover", "kind": "layout", "intent": "cover", "page_role": "cover", "justify": "center",
+     "blocks": [{"id": "c1", "block": "template_design", "design": "design.cover/split",
+                 "content": {"eyebrow": "主题", "hero_title": "主标题", "topic": "副主题", "author": "部门", "date": "2026-12"}}]},
+    {"id": "p1-main", "kind": "layout", "intent": "analysis",
+     "gaze_pattern": {"mode": "kappa_flow", "entry_anchor": "top_left", "flow_backbone": "s_curve"},
+     "deductive_hops": [
+       {"hop": 1, "block_id": "p1-hdr", "role": "claim", "label": "核心判断", "raises_question": "依据？"},
+       {"hop": 2, "block_id": "p1-vis", "role": "proof", "label": "主视觉证据", "answers_hop": 1}
+     ],
+     "blocks": [
+       {"id": "p1-hdr", "block": "slide_header", "kicker": "章节", "title": "完整业务判断主标题", "takeaway": "关键依据与口径副标题"},
+       {"id": "p1-vis", "block": "<积木名，字段用 ui-blocks <name> 查>", "...": "..."},
+       {"id": "p1-foot", "block": "source_footer", "text": "来源：原始台账名称与口径"}
+     ]}
+  ]
+}
+```
+> 提示：已明确积木名时，只需查 `ui-blocks <block_name>` 拿字段契约，直接写 `author.json` → `build` → `doctor`，避免在无关子命令或源码文件中反复空转。
 
 **高频工程防坑契约**：
 - `ft_chart` 调整高度请设 **`aspect_ratio`**（避免硬写 `height` 导致外框 padding 触发 `container cannot contain its children`）；
@@ -132,7 +163,7 @@ python -B "<HTR>/scripts/report_engine.py" doctor --work-dir . --pptx report.ppt
 
 ## 6. 资产全景、母版皮肤与按需专题索引
 
-- **SSOT 资产**：**76 积木**含 **55 弹性拓扑**（含 `as_is_to_be` 5 变式、`decision_ask`、`triage_flow`、`form_template`、`card_grid`、`raci_matrix` 等，支持 κ-Curve）、4 原画插画编排、**25 模板**、**68 图表**、**24 皮肤**与 `ui.custom_svg`。
+- **SSOT 资产**：**80 积木**含 **59 弹性拓扑**（含 `as_is_to_be` 5 变式、`decision_ask`、`triage_flow`、`form_template`、`card_grid`、`raci_matrix` 与 4 个 M1 κ-Curve/多边形视线引导积木 `kappa_flow_track` / `radial_focus_map` / `convergent_funnel_arc` / `spatial_zone_canvas`）、4 原画插画编排、**25 模板**、**68 图表**、**24 皮肤**与 `ui.custom_svg`。
 - **积木与拓扑图谱**：[01 骨架](assets/design-system/contact-sheets/01-skeleton-blocks.png) · [02 预算](assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [03 项目](assets/design-system/contact-sheets/03-activity-project-blocks.png) · [04 架构](assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [05 论证](assets/design-system/contact-sheets/05-argument-diagram-blocks.png) · [06 拓扑](assets/design-system/contact-sheets/06-topology-architecture-blocks.png) · [07 路线](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)。
 - **图表与语义图标图谱**：[FT1 比较](assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) · [FT2 时序分布](assets/design-system/contact-sheets/09-ft-charts-time-dist.png) · [FT3 占比流向](assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png) · [11 语义图标](assets/design-system/contact-sheets/11-semantic-icons-gallery.png)。
 - **企业母版与场景皮肤**：有企业 PPTX 母版时查 `templates` 并绑定 `brief.theme_pack`（`Locked` 优先级）；**无锁定母版时必先搜索对应行业/场景主流样例风格并合成当次 `brief.custom_skin`**（离线时明示并选用 `discover --styles` 行业起手式）。

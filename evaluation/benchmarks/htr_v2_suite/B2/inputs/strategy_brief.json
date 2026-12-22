@@ -1,0 +1,36 @@
+{
+  "trust_tier": "L1",
+  "company": "星云智行（Nebula Mobility）",
+  "report_title": "星云智行 2027 全渠道增长战略与用户跃迁路径",
+  "report_type": "strategy_narrative",
+  "audience": "星云智行经营管理委员会",
+  "p1_radial_engines": {
+    "center_hub": {"title": "全域智能获客中枢", "metric": "年度线索目标 120 万"},
+    "engines": [
+      {"name": "内容私域矩阵", "share": "42%", "metric": "50.4 万线索", "note": "2027 核心攻坚主引擎", "highlight": true},
+      {"name": "直营体验店", "share": "26%", "metric": "31.2 万线索", "note": "一二线核心商圈覆盖 85 城"},
+      {"name": "老客推荐裂变", "share": "19%", "metric": "22.8 万线索", "note": "低成本高信任转化源"},
+      {"name": "生态联名获客", "share": "13%", "metric": "15.6 万线索", "note": "金融与充换电生态联合导流"}
+    ]
+  },
+  "p2_user_journey_kappa": {
+    "stages": [
+      {"step": "01", "title": "线索触达", "metric": "120.0 万", "detail": "全渠道统一入池去重"},
+      {"step": "02", "title": "到店试驾", "metric": "14.4 万", "rate": "触达→试驾 12%", "detail": "24 小时内智能邀约排班"},
+      {"step": "03", "title": "首单成交", "metric": "2.88 万", "rate": "试驾→成交 20%（卡点）", "detail": "较行业头部 28% 低 8pp，首要攻坚环节", "highlight": true, "tone": "risk"},
+      {"step": "04", "title": "复购与裂变", "metric": "1.01 万", "rate": "首单→复购裂变 35%", "detail": "会员权益与推荐激励反哺入池"}
+    ]
+  },
+  "p3_convergent_solution": {
+    "pain_points": [
+      {"title": "多渠道线索割裂", "detail": "4 套线索库口径不统一，重复撞单率 17%"},
+      {"title": "试驾跟进滞后", "detail": "平均首次回访 52 小时，错失黄金 24 小时决策窗"},
+      {"title": "权益体系割裂", "detail": "试驾、购车与售后积分未打通，老客推荐意愿低"}
+    ],
+    "core_platform": {"title": "一体化客户运营平台", "detail": "统一 ID 归因 + 24h SLA 自动跟进 + 全域通兑积分"},
+    "outcomes": [
+      {"title": "试驾转化率提升", "metric": "20% → 26%", "detail": "+6pp，年增首单约 8,600 台", "highlight": true},
+      {"title": "单客获客成本下降", "metric": "−18%", "detail": "通过撞单压降与老客裂变降本"}
+    ]
+  }
+}

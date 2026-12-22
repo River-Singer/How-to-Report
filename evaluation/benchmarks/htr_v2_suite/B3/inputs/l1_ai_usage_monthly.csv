@@ -1,0 +1,5 @@
+period,phase,total_points_wan,active_users,mean_pts,median_pts,pct_le_234,pct_le_1000,pct_le_3000,pct_gt_3000
+2026-08,free_pilot,365,5120,713,210,54.2,78.5,97.1,2.9
+2026-09,free_pilot,410,5480,748,235,51.8,76.2,96.4,3.6
+2026-10,paid_dynamic_tier,195,5710,341,89,67.4,89.2,99.4,0.6
+2026-11,paid_dynamic_tier,218,5820,340,88,66.8,88.9,99.3,0.7

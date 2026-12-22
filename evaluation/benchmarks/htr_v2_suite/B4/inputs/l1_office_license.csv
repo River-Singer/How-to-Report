@@ -1,0 +1,8 @@
+plan_tier,period,seats,unit_price_cny,annual_cost_wan,note
+Pro,FY26_current,7200,1680,1209.60,FY26 contracted discount price
+Lite,FY26_current,800,640,51.20,FY26 contracted discount price
+Total,FY26_current,8000,,1260.80,FY26 total office suite annual spend
+Pro,FY27_planned,220,2290,50.38,220 retained Pro seats at FY27 list price (discount removed)
+Lite,FY27_planned,5800,780,452.40,800 existing Lite + 5000 downgraded from Pro at FY27 list price
+Removed,FY27_planned,1980,0,0.00,1980 redundant Pro seats retired
+Total,FY27_planned,6020,,502.78,FY27 planned annual spend (net savings 758.02 wan / -60.1%)

@@ -1,0 +1,81 @@
+{
+  "suite_id": "htr_v2_gaze_architecture_suite",
+  "version": "1.0.0",
+  "data_classification": "synthetic_sanitized_public_safe",
+  "company_alias": "星云智行 / Nebula Mobility (Synthetic)",
+  "cases": [
+    {
+      "id": "B1",
+      "name": "ZH_AI_Quota_And_License_Backup",
+      "language": "zh-CN",
+      "report_type": "explain_and_proposal",
+      "milestones": ["M0", "M2", "M3", "M4"],
+      "description": "Chinese AI points governance + Office Pro->Lite forward budget backup, with L3 ASR trap (68,500) and explicit no-decision-slide instruction.",
+      "expected_checks": {
+        "max_slides": 4,
+        "forbid_backup_divider": true,
+        "forbid_decision_slide": true,
+        "forbid_terms": ["68,500", "68500"],
+        "require_terms": ["6,400", "1,800", "1,000", "762"],
+        "forbid_takeaway_lt_body": true,
+        "expected_ooxml_lang_prefix": "zh"
+      }
+    },
+    {
+      "id": "B2",
+      "name": "ZH_Gaze_Guidance_Growth_Strategy",
+      "language": "zh-CN",
+      "report_type": "strategy_narrative",
+      "milestones": ["M1", "M4"],
+      "description": "Phase D core stress test: controlled gaze intervention using kappa_flow_track, radial_focus_map, convergent_funnel_arc, spatial_zone_canvas with explicit deductive_hops.",
+      "expected_checks": {
+        "min_gaze_blocks": 3,
+        "require_gaze_ir": true,
+        "forbid_takeaway_lt_body": true,
+        "expected_ooxml_lang_prefix": "zh"
+      }
+    },
+    {
+      "id": "B3",
+      "name": "EN_AI_Quota_Executive_Brief",
+      "language": "en-US",
+      "report_type": "explain_and_proposal",
+      "milestones": ["M3", "M4"],
+      "description": "English-native executive deck on same synthetic facts as B1; tests Arial+en-US, open English narrative column, wide Sankey/bridge layout, and word budget <=95/<=125.",
+      "expected_checks": {
+        "max_slides": 4,
+        "forbid_backup_divider": true,
+        "forbid_decision_slide": true,
+        "forbid_terms": ["68,500", "68500"],
+        "forbid_takeaway_lt_body": true,
+        "expected_font": "Arial",
+        "expected_ooxml_lang_prefix": "en"
+      }
+    },
+    {
+      "id": "B4",
+      "name": "ZH_Incremental_Revise_Conservation",
+      "language": "zh-CN",
+      "report_type": "incremental_revise",
+      "milestones": ["M2", "M4"],
+      "description": "Incremental revise stress test on a locked v1 B1 deck: add per-seat monthly savings & points equivalent on Backup and upgrade right table to Sankey while preserving 100% of existing confirmed numbers/units.",
+      "expected_checks": {
+        "require_zero_fact_drops": true,
+        "require_terms": ["762", "900", "75", "1,562", "5,000"],
+        "forbid_takeaway_lt_body": true
+      }
+    },
+    {
+      "id": "B1-Broken",
+      "name": "Adversarial_Disconnected_Backup_Audit_Trap",
+      "language": "zh-CN",
+      "report_type": "audit_only_negative_trap",
+      "milestones": ["M4"],
+      "description": "Deliberately logic-broken Backup slide (unit KPIs on Row 1, total spend + upward price lines on Row 2, unconnected 2-row table on Row 3) to verify three-scale scanpath audit MUST block delivery.",
+      "expected_checks": {
+        "must_audit_block": true,
+        "must_flag_scanpath_break": true
+      }
+    }
+  ]
+}

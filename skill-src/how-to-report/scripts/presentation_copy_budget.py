@@ -66,7 +66,8 @@ SKIP_KEYS = frozenset({
 })
 PAGE_SKIP_KEYS = frozenset({"id", "kind", "intent", "job", "notes", "padding", "gap", "justify",
                             "design_brief", "background", "page_role", "section", "verbatim_artifact",
-                            "comparison_group_id", "series_consistency", "requires_2d_role_lookup"})
+                            "comparison_group_id", "series_consistency", "requires_2d_role_lookup",
+                            "gaze_pattern", "deductive_hops"})
 FOOTER_BLOCKS = frozenset({"source_footer"})
 
 VISUAL_TOPOLOGY_BLOCKS = frozenset({
@@ -85,8 +86,9 @@ VISUAL_TOPOLOGY_BLOCKS = frozenset({
     "service_blueprint", "vsm_flow", "kanban_board", "option_cards", "pros_cons_balance",
     "organic_split_focus", "milestone_wave", "issue_tree", "bpmn_gateway_flow",
     "causal_loop", "executive_dashboard", "governance_escalation", "data_lineage_flow",
-    # v0.37.3 editorial SVG illustration composition blocks + v0.41 native card_grid
+    # v0.37.3 editorial SVG illustration composition blocks + v0.41 native card_grid + v0.50 Phase D gaze primitives
     "editorial_split", "annotated_illustration", "hero_backdrop", "spot_card_grid", "card_grid",
+    "kappa_flow_track", "radial_focus_map", "convergent_funnel_arc", "spatial_zone_canvas",
 })
 VERBATIM_ARTIFACT_BLOCKS = frozenset({"form_template"})
 NON_CONTENT_INTENTS = frozenset({"cover", "toc", "chapter", "section", "ending", "closing", "divider", "demo"})

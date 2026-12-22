@@ -237,11 +237,14 @@ def _b_slide_header(bid, spec, tokens):
         children.append(_col(f"{bid}--top", top_children, gap=spec.get("gap", 6), padding=[0, 0, logo_clear, 0]))
     else:
         children.extend(top_children)
+    body_px = float((tokens or {}).get("font", {}).get("sizes", {}).get("body") or 18.6667)
+    default_takeaway_px = round(max(body_px, 18.67), 2)
+    default_subtitle_px = round(max(body_px * 0.86, 16.0), 2)
     if spec.get("takeaway"):
         tk_color = spec.get("takeaway_color", "#FFFFFF" if on_dark else "primary")
         tk_leaf = _text_leaf(
             f"{bid}--takeaway", spec["takeaway"], role="body",
-            style={"color": tk_color, "weight": 600, "font_size": spec.get("takeaway_size", 16)},
+            style={"color": tk_color, "weight": 600, "font_size": spec.get("takeaway_size", default_takeaway_px)},
             highlight=spec.get("takeaway_highlight"),
             highlight_color=spec.get("takeaway_highlight_color", default_hi),
         )
@@ -255,7 +258,7 @@ def _b_slide_header(bid, spec, tokens):
     if spec.get("subtitle"):
         sub_color = spec.get("subtitle_color", "#E6ECF5" if on_dark else "muted")
         children.append(_text_leaf(f"{bid}--subtitle", spec["subtitle"], role="body",
-                                   style={"color": sub_color, "font_size": spec.get("subtitle_size", 14)}))
+                                   style={"color": sub_color, "font_size": spec.get("subtitle_size", default_subtitle_px)}))
     if spec.get("rule", True):
         default_rule = "#FFFFFF" if on_dark else "primary"
         children.append(_rule_leaf(f"{bid}--rule", height=spec.get("rule_height", 2), fill=spec.get("rule_color", default_rule)))
@@ -984,9 +987,10 @@ def _diagram_block(kind):
         from presentation_ui_vsc_blocks import VSC_TOPOLOGY_GENERATORS
         from presentation_ui_v037_blocks import V037_ARCHETYPE_GENERATORS
         from presentation_ui_v037_batch import V037_BATCH_GENERATORS
+        from presentation_ui_gaze import GAZE_TOPOLOGY_GENERATORS
         gen = (GENERATORS.get(kind) or TOPOLOGY_GENERATORS.get(kind)
                or EXT_TOPOLOGY_GENERATORS.get(kind) or VSC_TOPOLOGY_GENERATORS.get(kind)
-               or V037_ARCHETYPE_GENERATORS.get(kind))
+               or V037_ARCHETYPE_GENERATORS.get(kind) or GAZE_TOPOLOGY_GENERATORS.get(kind))
         if gen is None:
             raise TemplateInputError(f"{bid}: unknown diagram generator {kind!r}")
         gen_spec = dict(spec)
@@ -2038,6 +2042,38 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "compiler": _b_card_grid,
         "example": {"id": "cg", "block": "card_grid", "items": [{"badge": "01", "icon": "flag", "title": "先锋攻坚", "detail": "聚焦核心痛点立项揭榜，明确责任人与节点交付", "highlight": True}, {"badge": "02", "icon": "users", "title": "跨部协同", "detail": "打通研发、制造与职能部门横向联动边界"}, {"badge": "03", "icon": "shield", "title": "合规底线", "detail": "坚守数据安全、质量红线与审计留痕口径"}, {"badge": "04", "icon": "target", "title": "务实见效", "detail": "以可核查业务指标检验成果，不搞空泛口号"}]},
     },
+    "kappa_flow_track": {
+        "group": "diagram", "label": "κ-Curve 曲线导流路径（3–6 阶段 S 形/弧形非矩形视线牵引 · 原生可编辑）",
+        "purpose": "用 G1/G2 光滑 κ-Curve 曲线替代僵硬方框步序，沿曲线交替排布阶段指标与说明卡并高亮核心卡点，通过完形连续性自然引导听众视线推进",
+        "relations": ["gaze-flow", "kappa-curve", "user-journey", "stage-evolution", "bottleneck"],
+        "required": ["stages"], "optional": ["variant", "title", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("kappa_flow_track"),
+        "example": {"id": "kf", "block": "kappa_flow_track", "variant": "s_curve", "stages": [{"step": "01", "title": "线索触达", "metric": "120 万", "detail": "全渠道统一入池"}, {"step": "02", "title": "到店试驾", "metric": "14.4 万", "rate": "12%", "detail": "24h 智能排班"}, {"step": "03", "title": "首单成交", "metric": "2.88 万", "rate": "20% 卡点", "detail": "低于标杆 8pp", "highlight": True, "tone": "risk"}, {"step": "04", "title": "复购裂变", "metric": "1.01 万", "rate": "35%", "detail": "会员权益反哺"}]},
+    },
+    "radial_focus_map": {
+        "group": "topology", "label": "中心锚定辐射导流图（中心核心核 + κ-Curve 放射弧 + 3–6 引擎卡）",
+        "purpose": "以高视觉重心圆形中心核锁定第一落眼点（Hop 1），通过平滑 κ-Curve 放射弧将视线由中心引导至 3–6 个战略引擎或生态分支并单点高亮主攻引擎",
+        "relations": ["gaze-radial", "center-margin", "growth-engines", "ecosystem-hub"],
+        "required": ["center", "branches"], "optional": ["heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("radial_focus_map"),
+        "example": {"id": "rf", "block": "radial_focus_map", "center": {"title": "全域获客中枢", "metric": "目标 120 万线索"}, "branches": [{"name": "内容私域矩阵", "share": "42%", "metric": "50.4 万", "note": "核心攻坚主引擎", "highlight": True}, {"name": "直营体验店", "share": "26%", "metric": "31.2 万", "note": "覆盖 85 城商圈"}, {"name": "老客推荐裂变", "share": "19%", "metric": "22.8 万", "note": "低成本高信任"}, {"name": "生态联名获客", "share": "13%", "metric": "15.6 万", "note": "充换电联合导流"}]},
+    },
+    "convergent_funnel_arc": {
+        "group": "diagram", "label": "多源汇聚 κ-Curve 破题图（2–5 上游痛点 → 曲线汇聚核心平台 → 1–3 量化结果）",
+        "purpose": "将左侧分散痛点或输入经平滑 κ-Curve 汇聚至中枢方案支柱，再向右平滑发散输出 1–3 项量化业务成果，天然编码“多因汇聚→统一破题→量化收益”视线流",
+        "relations": ["gaze-convergent", "pain-to-solution", "synthesis-flow", "cause-effect"],
+        "required": ["inputs", "hub", "outcomes"], "optional": ["heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("convergent_funnel_arc"),
+        "example": {"id": "cf", "block": "convergent_funnel_arc", "inputs": [{"title": "线索割裂", "detail": "4 套库口径不一"}, {"title": "跟进滞后", "detail": "首访超 52 小时"}, {"title": "权益割裂", "detail": "老客推荐率低"}], "hub": {"title": "一体化客户运营平台", "detail": "统一 ID + 24h SLA + 通兑积分"}, "outcomes": [{"title": "试驾转化率", "metric": "20% → 26%", "detail": "年增 8,600 台", "highlight": True}, {"title": "单客获客成本", "metric": "−18%", "detail": "压降撞单损耗"}]},
+    },
+    "spatial_zone_canvas": {
+        "group": "topology", "label": "非矩形空间隐喻分区图（分层原生多边形 · 战略屋/园区蓝图）",
+        "purpose": "以非矩形切角多边形与建筑空间隐喻（house 战略屋顶+切角柱+地基 / campus_zones 园区蓝图）替代普通矩形网格，零缝隙原生分层可编辑",
+        "relations": ["gaze-spatial", "spatial-metaphor", "architectural-zones", "house-blueprint"],
+        "required": ["zones"], "optional": ["metaphor", "crown", "foundation", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("spatial_zone_canvas"),
+        "example": {"id": "sz", "block": "spatial_zone_canvas", "metaphor": "house", "crown": {"title": "2027 全渠道增长愿景", "subtitle": "转化提效与获客降本并重"}, "zones": [{"title": "线索聚合区", "metric": "120 万", "detail": "全渠道去重归因", "highlight": True}, {"title": "试驾转化区", "metric": "26%", "detail": "24h 节点跟进"}, {"title": "会员裂变区", "metric": "35%", "detail": "通兑积分反哺"}], "foundation": {"title": "统一数据与合规基础", "detail": "主数据治理 · 隐私合规 · 实时看板"}},
+    },
 }
 
 DIAGRAM_BLOCKS = frozenset({
@@ -2053,6 +2089,7 @@ DIAGRAM_BLOCKS = frozenset({
     "service_blueprint", "vsm_flow", "kanban_board", "option_cards", "pros_cons_balance",
     "organic_split_focus", "milestone_wave", "issue_tree", "bpmn_gateway_flow",
     "causal_loop", "executive_dashboard", "governance_escalation", "data_lineage_flow",
+    "kappa_flow_track", "radial_focus_map", "convergent_funnel_arc", "spatial_zone_canvas",
 })
 
 # Explicit elastic capacity & variant knobs exposed directly in `discover` so AI never truncates dimensions.
@@ -2124,6 +2161,10 @@ ELASTIC_VARIANTS = {
     "evidence_table": "原生可编辑 PowerPoint 表格，支持 8 种正交 table_style（default / full_grid_white 黑色四周描边+白底 / bottom_rule_white 黑色底部描边+白底 / booktabs_academic 三线表 / header_solid_grid / header_tinted_zebra / borderless_clean / highlight_col）",
     "budget_bridge": "2..30 步瀑布桥（含 stacked segments 堆叠构成 + brackets 括弧 + comparisons 净差额）+ layout_mode='side'|'stack'",
     "hub_spoke": "1 中心核 + 2..6 辐射能力卡（自适应列数）+ 语义 icon",
+    "kappa_flow_track": "3..6 阶段沿真实 G1/G2 κ-Curve（variant='s_curve'|'arc_sweep'）交替排布 + 精确切线终箭 + 单点焦点/风险高亮，曲线与文字零压盖",
+    "radial_focus_map": "1 高视觉重心中心锚核 + κ-Curve 光滑放射弧 + 3..6 左右引擎分支卡（份额徽章 + 主攻高亮），精准锁定中心→外环阅读流",
+    "convergent_funnel_arc": "2..5 上游分散输入经 κ-Curve 汇聚至中枢核心平台支柱，再平滑发散输出 1..3 项大数结果卡，天然闭合多因→破题→收益视线路径",
+    "spatial_zone_canvas": "2..6 非矩形切角原生多边形分区（metaphor='house'|'campus_zones'）+ 可选屋顶 crown 与地基 foundation，seam-bleed 零缝隙分层",
 }
 
 # Structured logic-relationship semantics and Whole-vs-Part focus guidance for all 45 curated blocks.
@@ -2660,6 +2701,34 @@ BLOCK_SEMANTICS = {
         "pair_with": ["ui.slide_header", "ui.callout_banner", "ui.source_footer"],
         "focus_cue": "仅高亮 1 张核心聚焦卡（highlight=true 或 tone='focus'），其余保持白底中性边框与 14pt 清晰正文",
     },
+    "kappa_flow_track": {
+        "logic_relation": "基于完形连续性的 κ-Curve S 形/弧形视线导流路径（阶段跃迁 + 卡点聚焦）",
+        "when_to_use": ["3–6 阶段用户跃迁、转化漏斗演进、战略推进路径，需要打破呆板矩形框并凸显唯一瓶颈或拐点阶段"],
+        "when_not_to_use": ["需严格按日历日期比例排期用 ui.gantt_roadmap 或 ui.interval_timeline；纯费用加减核算用 ui.budget_bridge"],
+        "pair_with": ["ui.slide_header", "ui.source_footer", "gaze_pattern(mode='kappa_flow')"],
+        "focus_cue": "光滑 κ-Curve 承载阅读势能，仅 1 处核心卡点或主攻阶段亮强调蓝/风险红，卡片与曲线零压盖",
+    },
+    "radial_focus_map": {
+        "logic_relation": "中心高视觉重心锚定 + κ-Curve 放射弧展开 3–6 个核心引擎/生态分支",
+        "when_to_use": ["战略中枢带动四大增长引擎、平台辐射生态、核心主张支撑多维支柱等“中心→外环”发散结构"],
+        "when_not_to_use": ["存在严格先后时间顺序用 ui.kappa_flow_track；纯 IT 技术分层调用用 ui.architecture_frame"],
+        "pair_with": ["ui.slide_header", "ui.source_footer", "gaze_pattern(mode='radial_focus', entry_anchor='center')"],
+        "focus_cue": "深色圆核锁死第一落眼点（Hop 1），仅主攻引擎亮强调色与高权重放射弧",
+    },
+    "convergent_funnel_arc": {
+        "logic_relation": "多源分散痛点/输入 → κ-Curve 汇聚中枢平台 → 1–3 项量化核心产出",
+        "when_to_use": ["将 2–5 个分散业务痛点或输入经统一平台/机制破题并收敛为 1–3 个清晰量化成果的因果汇聚页"],
+        "when_not_to_use": ["纯数字加减费用桥用 ui.budget_bridge；静态并行横评用 ui.dimension_compare"],
+        "pair_with": ["ui.slide_header", "ui.source_footer", "gaze_pattern(mode='convergent_arc', entry_anchor='left_edge')"],
+        "focus_cue": "左淡灰输入、中深色中枢、右高亮量化成果，三段视觉重心清晰递进",
+    },
+    "spatial_zone_canvas": {
+        "logic_relation": "非矩形分层原生多边形空间隐喻（战略屋切角柱 / 园区蓝图分区）",
+        "when_to_use": ["战略屋架构、园区/平台空间分区隐喻、需要超越普通矩形格子且保持 100% 原生可编辑的顶层结构图"],
+        "when_not_to_use": ["定量数据对比用 ui.ft_chart；精确逐格核算用 ui.evidence_table"],
+        "pair_with": ["ui.slide_header", "ui.source_footer", "gaze_pattern(mode='spatial_metaphor')"],
+        "focus_cue": "仅高亮 1 个主攻空间分区，其余保持冷静建筑灰白层级与零缝隙分层多边形",
+    },
 }
 
 
@@ -2679,6 +2748,10 @@ _BLOCK_HIGHLIGHT_KEYS: dict[str, str] = {
     "kpi_strip": "items[].highlight (bool) / items[].tone ('risk'|'positive'|'warning'|'accent'|'neutral')",
     "card_grid": "items[].highlight (bool) or items[].tone ('focus'|'risk')",
     "spot_card_grid": "cards[].tone ('focus'|'risk')",
+    "kappa_flow_track": "stages[].highlight (bool) or stages[].tone ('focus'|'risk')",
+    "radial_focus_map": "branches[].highlight (bool) or branches[].tone ('focus'|'risk')",
+    "convergent_funnel_arc": "outcomes[].highlight (bool) or outcomes[].tone ('focus'|'risk')",
+    "spatial_zone_canvas": "zones[].highlight (bool) or zones[].tone ('focus'|'risk')",
 }
 
 _BLOCK_HARDCODED_COPY: dict[str, str] = {
@@ -2820,13 +2893,13 @@ def _estimate_block_height(node, slot_width=None):
         return 80.0
     b = str(node.get("block", "")).removeprefix("ui.")
     if b == "slide_header":
-        h = 62.0
+        h = 64.0
         if node.get("kicker"):
-            h += 22.0
+            h += 24.0
         if node.get("takeaway"):
-            h += 42.0
+            h += 50.0
         if node.get("subtitle"):
-            h += 26.0
+            h += 28.0
         return h
     if b == "source_footer":
         return 28.0

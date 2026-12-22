@@ -1,0 +1,34 @@
+{
+  "trust_tier": "L1",
+  "source_name": "星云智行 2026-2027 年度 AI 协作平台采购合同台账",
+  "effective_date": "2026-10-01",
+  "pilot_period": "2026-08-01 至 2026-09-30（厂商赠送免费试用积分）",
+  "annual_points": 18000000,
+  "annual_cost_cny": 864000,
+  "unit_cost_cny_per_point": 0.048,
+  "covered_core_employees": 6400,
+  "monthly_pool_points": 1500000,
+  "monthly_pool_cost_cny": 72000,
+  "per_employee_monthly_avg_points": 234.375,
+  "per_employee_monthly_avg_cny": 11.25,
+  "dynamic_tier_policy": {
+    "start_date": "2026-10-01",
+    "unlimited_basic_apps": ["智能会议纪要", "语音转写", "文档摘要"],
+    "metered_high_consumption_apps": ["大模型深度问答", "多维表 AI 字段", "自动化 Agent 流"],
+    "default_monthly_cap_points": 1000,
+    "escalation_tiers_points": [3000, 5000],
+    "escalation_channel": "各一级部门（R1）指定 AI 联络员审核并在工单系统提额"
+  },
+  "office_license_bridge_wan": {
+    "fy26_total": 1260.80,
+    "downgrade_5000_pro_to_lite": -450.00,
+    "retire_1980_redundant_pro": -332.64,
+    "discount_removal_price_hike_retained": 24.62,
+    "fy27_total": 502.78,
+    "net_savings": 758.02,
+    "net_savings_pct": -60.12,
+    "per_seat_pro_to_lite_annual_save_cny": 900,
+    "per_seat_pro_to_lite_monthly_save_cny": 75.0,
+    "per_seat_monthly_points_equiv": 1562.5
+  }
+}

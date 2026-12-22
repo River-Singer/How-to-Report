@@ -39,7 +39,7 @@ class V044HeadlineAuditTableAndChartTests(unittest.TestCase):
         headings = [ln for ln in htr_md.splitlines() if ln.startswith("## ")]
         self.assertGreaterEqual(len(headings), 6)
         self.assertLess(max(len(ln) for ln in htr_md.splitlines()), 700)
-        for token in ("第一性原则", "标题的概括能力", "标题优先权", "favorable_direction", "A→B", "Coverage^-", "76 积木", "55 弹性拓扑", "25 模板", "24 皮肤"):
+        for token in ("第一性原则", "标题的概括能力", "标题优先权", "favorable_direction", "A→B", "Coverage^-", "80 积木", "59 弹性拓扑", "25 模板", "24 皮肤"):
             self.assertIn(token, htr_md)
         self.assertIn("headline_reviews", ra_md)
         self.assertIn("A→B", ra_md)

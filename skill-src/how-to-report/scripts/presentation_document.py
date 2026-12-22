@@ -610,6 +610,12 @@ def validate_expanded_page(page, *, facts, base_identifiers=None, document=None)
     if isinstance(page, dict):
         from presentation_content_diagnostics import validate_page_intent
         validate_page_intent(page)
+        if "gaze_pattern" in page or "deductive_hops" in page:
+            from presentation_gaze_ir import validate_page_gaze_ir
+            lang = (document.get("brief") or {}).get("language") if isinstance(document, dict) else None
+            gres = validate_page_gaze_ir(page, language=lang)
+            if not gres["valid"]:
+                raise ValueError("; ".join(gres["errors"]))
     if isinstance(page, dict) and page.get("kind") == "layout":
         from presentation_layout import validate_layout_page
         validate_layout_page(page)
@@ -676,6 +682,12 @@ def validate_document(document, *, _preexpanded_doc=None):
         if isinstance(page, dict):
             from presentation_content_diagnostics import validate_page_intent
             validate_page_intent(page)
+            if "gaze_pattern" in page or "deductive_hops" in page:
+                from presentation_gaze_ir import validate_page_gaze_ir
+                lang = (document.get("brief") or {}).get("language") if isinstance(document, dict) else None
+                gres = validate_page_gaze_ir(page, language=lang)
+                if not gres["valid"]:
+                    raise ValueError("; ".join(gres["errors"]))
         if isinstance(page, dict) and page.get("kind") == "layout":
             from presentation_layout import validate_layout_page
             validate_layout_page(page)

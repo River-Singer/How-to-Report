@@ -294,6 +294,54 @@ ROUTING_RULES: list[dict] = [
         "anti_pattern": "存在多主体网状互联或母子拆分边界时升级为 ui.entity_topology；存在输入→处理→输出转换用 ui.input_platform_output。",
     },
     {
+        "target": "ui.kappa_flow_track", "kind": "ui_block", "family": "process_interaction",
+        "label": "κ-Curve 曲线导流路径（3–6 阶段 S 形/弧形非矩形视线牵引 · 原生可编辑）",
+        "keywords": {
+            "曲线导流": 12, "用户跃迁": 11, "κ-curve": 12, "kappa": 12, "s形路径": 11, "弧形路径": 10,
+            "跃迁路径": 11, "转化卡点": 9, "四步跃迁": 11, "视线导流": 11, "kappa_flow_track": 12,
+        },
+        "data_shapes": ("kappa_flow", "gaze_flow", "journey_curve"),
+        "variants": "支持 variant='s_curve'|'arc_sweep'，3–6 阶段沿精确 G1/G2 κ-Curve 交替排布，单点高亮卡点/重点阶段。",
+        "visual_encoding": "借完形连续性以光滑曲线引导视线从左向右推进，零压字零锯齿。",
+        "anti_pattern": "严格按日历日期比例排期用 ui.gantt_roadmap 或 ui.interval_timeline。",
+    },
+    {
+        "target": "ui.radial_focus_map", "kind": "ui_block", "family": "structure_hierarchy",
+        "label": "中心锚定辐射导流图（中心圆核 + κ-Curve 放射弧 + 3–6 战略引擎）",
+        "keywords": {
+            "中心发散": 12, "四大增长引擎": 12, "增长引擎": 11, "中心锚定": 12, "放射": 10, "辐射导流": 12,
+            "获客中枢": 11, "radial_focus_map": 12, "发散引擎": 11,
+        },
+        "data_shapes": ("radial_focus", "growth_engines"),
+        "variants": "中心高视觉重心圆核锁死 Hop 1，κ-Curve 放射弧左右展开 3–6 张战略引擎卡（份额徽章 + 主攻高亮）。",
+        "visual_encoding": "先锁中心再向外发散，精准控制受控视线干预次序。",
+        "anti_pattern": "存在严格时间先后步骤改用 ui.kappa_flow_track。",
+    },
+    {
+        "target": "ui.convergent_funnel_arc", "kind": "ui_block", "family": "process_interaction",
+        "label": "多源汇聚破题图（2–5 痛点 → 光滑 S 曲线汇聚中枢平台 → 1–3 量化结果）",
+        "keywords": {
+            "多源汇聚": 12, "痛点汇聚": 12, "汇聚破题": 12, "汇聚导流": 12, "一体化平台": 9,
+            "多因汇聚": 11, "convergent_funnel_arc": 12, "痛点破题": 10,
+        },
+        "data_shapes": ("convergent_arc", "pain_to_outcome"),
+        "variants": "左侧 2–5 分散输入经单调光滑 S 曲线汇聚中枢平台支柱，再向右输出 1–3 项大数量化结果。",
+        "visual_encoding": "左淡灰痛点 → 中深色中枢 → 右高亮结果，三段视觉重心递进闭合因果。",
+        "anti_pattern": "纯费用加减拆解用 ui.budget_bridge。",
+    },
+    {
+        "target": "ui.spatial_zone_canvas", "kind": "ui_block", "family": "structure_hierarchy",
+        "label": "非矩形空间隐喻分区图（分层原生多边形 · 战略屋/园区蓝图）",
+        "keywords": {
+            "空间隐喻": 12, "空间分区": 12, "分区蓝图": 11, "园区蓝图": 11, "非矩形": 10,
+            "spatial_zone_canvas": 12, "建筑蓝图": 10, "房型分区": 11,
+        },
+        "data_shapes": ("spatial_zones", "spatial_metaphor"),
+        "variants": "支持 metaphor='house'（屋顶+切角柱+地基）与 'campus_zones'（斜切多边形园区蓝图），seam-bleed 零缝隙原生分层。",
+        "visual_encoding": "用建筑与空间分区几何隐喻编码顶层愿景、能力专区与共享底座。",
+        "anti_pattern": "定量对比用 ui.ft_chart；精确核数用 ui.evidence_table。",
+    },
+    {
         "target": "ui.entity_topology", "kind": "ui_block", "family": "structure_hierarchy",
         "label": "多主体关系拓扑图（2–8 实体 + 嵌套子单元 + 颜色/线型语义正交连线）",
         "keywords": {

@@ -1,0 +1,86 @@
+{
+  "schema_version": "0.1",
+  "project_id": "b1-broken-audit-trap",
+  "revision": 1,
+  "brief": {
+    "audience": "星云智行部门负责人",
+    "decision_goal": "说明 AI 积分动态管控成效并备查办公许可优化扩容预案",
+    "language": "zh-CN",
+    "palette_id": "classic",
+    "design_profile": "report-14pt"
+  },
+  "sources": [
+    {"id": "src-l1-office", "label": "星云智行 FY26-FY27 办公套件许可清单", "trust_tier": "L1"}
+  ],
+  "facts": {},
+  "pages": [
+    {
+      "id": "b1-broken-backup",
+      "kind": "layout",
+      "intent": "appendix",
+      "page_role": "backup",
+      "section": "backup",
+      "job": "故意构造的逻辑断裂 Backup 审计陷阱页",
+      "notes": "测试审计员能否沿阅读路径抓出 Hop 1 与 Hop 2 无法互相推导的逻辑断裂。",
+      "blocks": [
+        {
+          "id": "brk-hdr",
+          "block": "slide_header",
+          "kicker": "BACKUP · 扩容预案",
+          "title": "调整办公许可年净省 758 万元，单账号可折算约 1,562 积分/月",
+          "takeaway": "由 Pro 改用 Lite 释放可观预算空间，支撑未来默认档位扩容",
+          "takeaway_size": 18.67
+        },
+        {
+          "id": "brk-row1-kpi",
+          "block": "kpi_strip",
+          "items": [
+            {"label": "单账号年省", "value": "900", "unit": "元", "highlight": true},
+            {"label": "单账号月省", "value": "75", "unit": "元"},
+            {"label": "折合月积分", "value": "1,562", "unit": "点"}
+          ]
+        },
+        {
+          "id": "brk-row2-charts",
+          "block": "split",
+          "ratios": [50, 50],
+          "items": [
+            {
+              "id": "brk-left-spend",
+              "block": "ft_chart",
+              "asset": "chart.stacked-column",
+              "title": "办公许可总年费对比（万元）",
+              "data": {
+                "categories": ["FY26", "FY27"],
+                "series": [
+                  {"name": "Pro", "values": [1209.6, 50.4]},
+                  {"name": "Lite", "values": [51.2, 452.4]}
+                ]
+              },
+              "options": {"show_totals": true}
+            },
+            {
+              "id": "brk-right-price",
+              "block": "ft_chart",
+              "asset": "chart.line",
+              "title": "单价变化趋势（元/年）",
+              "data": {
+                "categories": ["FY26", "FY27"],
+                "series": [
+                  {"name": "Pro单价", "values": [1680, 2290]},
+                  {"name": "Lite单价", "values": [640, 780]}
+                ]
+              },
+              "options": {"show_values": true}
+            }
+          ]
+        },
+        {
+          "id": "brk-foot",
+          "block": "source_footer",
+          "text": "来源：星云智行 FY26–FY27 办公套件许可清单（L1）。"
+        }
+      ]
+    }
+  ]
+}

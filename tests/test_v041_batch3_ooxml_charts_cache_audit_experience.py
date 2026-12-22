@@ -431,7 +431,7 @@ class Batch3OoxmlChartsCacheAuditExperienceTests(unittest.TestCase):
         # 1) Whole store passes integrity & anti-blind-copy validation
         val = validate_experience_store()
         self.assertTrue(val["valid"], val["errors"])
-        self.assertEqual(val["seed_count"], 169)
+        self.assertEqual(val["seed_count"], 173)
         self.assertGreaterEqual(val["reviewed_count"], 24)
         self.assertGreaterEqual(val["case_count"], 1)
 

@@ -1,0 +1,141 @@
+{
+  "schema_version": "0.1",
+  "project_id": "nebula-ai-pts-v1",
+  "revision": 1,
+  "brief": {
+    "audience": "星云智行部门负责人",
+    "decision_goal": "说明 AI 积分动态管控成效并备查办公许可优化扩容预案",
+    "report_type": "explain_and_proposal",
+    "language": "zh-CN",
+    "palette_id": "classic",
+    "design_profile": "report-14pt"
+  },
+  "sources": [
+    {"id": "src-l1-contract", "label": "星云智行年度 AI 协作平台采购合同台账", "trust_tier": "L1"},
+    {"id": "src-l1-office", "label": "星云智行 FY26-FY27 办公套件许可清单", "trust_tier": "L1"}
+  ],
+  "facts": {},
+  "pages": [
+    {
+      "id": "cover",
+      "kind": "layout",
+      "intent": "cover",
+      "page_role": "cover",
+      "section": "main",
+      "justify": "center",
+      "job": "交代星云智行 AI 积分汇报主题",
+      "notes": "本次汇报聚焦星云智行 AI 积分使用现状、动态分层管控成效及未来扩容预案。",
+      "blocks": [
+        {
+          "id": "cover-tpl",
+          "block": "template_design",
+          "design": "design.cover/split",
+          "content": {
+            "eyebrow": "星云智行 · 效能与预算专题",
+            "hero_title": "AI 积分使用现状与动态管控汇报",
+            "topic": "合同基线 · 分层策略成效 · 许可优化备查预案",
+            "department": "效能推进办",
+            "date": "2026-12"
+          }
+        }
+      ]
+    },
+    {
+      "id": "p1-background",
+      "kind": "layout",
+      "intent": "analysis",
+      "section": "main",
+      "job": "交代合同基线与核心矛盾",
+      "notes": "年度采购 1,800 万积分、86.4 万元、覆盖 6,400 名核心员工，人均每月 234 积分。",
+      "blocks": [
+        {
+          "id": "p1-hdr",
+          "block": "slide_header",
+          "kicker": "背景与合同基线",
+          "title": "年度合同均摊仅 234 积分/人/月，放开会耗尽、一刀切会阻断办公",
+          "takeaway": "年采 1,800 万积分（86.4 万元，0.048 元/积分）覆盖 6,400 名核心员工，9 月试点单月耗 410 万",
+          "takeaway_size": 18.67
+        },
+        {
+          "id": "p1-kpi",
+          "block": "kpi_strip",
+          "items": [
+            {"label": "年度合同积分池", "value": "1,800", "unit": "万点", "note": "月均可用 150 万点"},
+            {"label": "年度合同费用", "value": "86.4", "unit": "万元", "note": "单价 0.048 元/点"},
+            {"label": "核心覆盖员工", "value": "6,400", "unit": "人", "note": "研发与职能核心账号"},
+            {"label": "人均月均配额", "value": "234", "unit": "点/月", "note": "折合 11.25 元/人/月", "highlight": true}
+          ]
+        },
+        {
+          "id": "p1-prose",
+          "block": "callout_banner",
+          "label": "核心矛盾：为什么必须实行动态分层管控",
+          "text": "8–9 月免费试点期间未设上限，9 月单月消耗达 410 万积分（年化远超 1,800 万合同包），若放任自然消耗将在续约前提前耗尽。\n若直接按人均 234 积分一刀切限额，约三分之一活跃员工日常使用即会触发“积分不足”报错，严重影响正常办公效率。"
+        },
+        {
+          "id": "p1-foot",
+          "block": "source_footer",
+          "text": "来源：星云智行 2026-2027 年度 AI 协作平台采购合同台账及 8–9 月试点用量导出表（L1）。"
+        }
+      ]
+    },
+    {
+      "id": "b1-backup",
+      "kind": "layout",
+      "intent": "appendix",
+      "page_role": "backup",
+      "section": "backup",
+      "job": "办公许可优化降本测算预案",
+      "notes": "通过将 5,000 席 Pro 降级为 Lite 并削减 1,980 个冗余席位，年净节省 758.0 万元（−60.1%）。",
+      "blocks": [
+        {
+          "id": "b1-hdr",
+          "block": "slide_header",
+          "kicker": "BACKUP · 前瞻扩容预案",
+          "title": "优化办公套件许可预计年净省 758.0 万元，可为未来提档腾挪预算",
+          "takeaway": "年总费由 1,260.8 万降至 502.8 万（−60.1%），按 0.048 元/积分口径为后续扩容预留空间",
+          "takeaway_size": 18.67
+        },
+        {
+          "id": "b1-split",
+          "block": "split",
+          "ratios": [55, 45],
+          "items": [
+            {
+              "id": "b1-wf",
+              "block": "budget_bridge",
+              "title": "办公套件年费变化拆解（万元）",
+              "options": {"favorable_direction": "lower"},
+              "steps": [
+                {"label": "FY26现行", "kind": "start", "value": 1260.8},
+                {"label": "5000席Pro改Lite", "kind": "delta", "value": -450.0},
+                {"label": "削减1980冗余席", "kind": "delta", "value": -332.6},
+                {"label": "留存席取消折扣", "kind": "delta", "value": 24.6},
+                {"label": "FY27方案", "kind": "total", "value": 502.8}
+              ]
+            },
+            {
+              "id": "b1-tbl",
+              "block": "evidence_table",
+              "title": "办公许可前后席位与单价明细",
+              "headers": ["版本", "期次", "席位", "单价(元/年)", "年费(万元)"],
+              "rows": [
+                ["Pro", "FY26", "7,200", "1,680", "1,209.6"],
+                ["Pro", "FY27", "220", "2,290", "50.4"],
+                ["Lite", "FY26", "800", "640", "51.2"],
+                ["Lite", "FY27", "5,800", "780", "452.4"],
+                ["合计", "FY26", "8,000", "—", "1,260.8"],
+                ["合计", "FY27", "6,020", "—", "502.8"]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "b1-foot",
+          "block": "source_footer",
+          "text": "来源：星云智行 FY26–FY27 办公套件许可清单（L1）；换算口径 0.048 元/积分。"
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "schema": "htr.visual-asset-registry.v1",
-  "version": "0.37.0",
+  "version": "0.50.0",
   "status": "active_runtime_registry",
   "extensibility_policy": "Dynamic introspection fallback synthesizes neutral contracts for any newly added runtime UI_BLOCKS or CHARTS not yet registered here.",
   "tier_meaning": {
@@ -9,7 +9,7 @@
     "3": "explicit task justification and readability review required; not blanket ban"
   },
   "counts": {
-    "ui_block": 76,
+    "ui_block": 80,
     "page_template": 25,
     "ft_chart": 68
   },
@@ -4222,6 +4222,118 @@
         0.8,
         0.9,
         0.08
+      ]
+    },
+    {
+      "id": "ui.kappa_flow_track",
+      "asset_type": "ui_block",
+      "relations": [
+        "sequence",
+        "stage_evolution",
+        "gaze_guide",
+        "focal_spotlight"
+      ],
+      "task": "guide_stage_journey",
+      "tier": 1,
+      "when": "用平滑 G1/G2 κ-Curve 有机轨迹串起 3–6 个演进/交付/管控阶段，并以高对比度焦点卡锁定当前瓶颈或突破点，取代生硬的矩形方框链",
+      "avoid": "严格多角色泳道职责切分用 swimlane_flow；纯时间比例刻度用 interval_timeline；纯数值摊算用 evidence_table 或 ft_chart",
+      "alternatives": [
+        "step_sequence",
+        "milestone_arc",
+        "status_track"
+      ],
+      "change": "v0.50 M1 Phase D 新增 κ-Curve 有机视觉轨迹与受控视线引导积木",
+      "family": "gaze_visual",
+      "capability_phi": [
+        0.93,
+        0.94,
+        0.72,
+        0.88,
+        0.06
+      ]
+    },
+    {
+      "id": "ui.radial_focus_map",
+      "asset_type": "ui_block",
+      "relations": [
+        "hub_spoke",
+        "strategic_pillars",
+        "gaze_guide",
+        "focal_center"
+      ],
+      "task": "anchor_central_thesis",
+      "tier": 1,
+      "when": "单核心命题/中枢平台向外辐射 3–6 个战略引擎、能力支柱或协同触点，需先以中心高质量视觉锚点截获视线再向外展开阅读",
+      "avoid": "存在严格先后顺序用 kappa_flow_track 或 step_sequence；无中心主轴的平权并列概念用 card_grid",
+      "alternatives": [
+        "hub_spoke",
+        "card_grid",
+        "spot_card_grid"
+      ],
+      "change": "v0.50 M1 Phase D 新增中心焦点-放射 κ-Curve 视线引导积木",
+      "family": "gaze_visual",
+      "capability_phi": [
+        0.92,
+        0.93,
+        0.7,
+        0.86,
+        0.07
+      ]
+    },
+    {
+      "id": "ui.convergent_funnel_arc",
+      "asset_type": "ui_block",
+      "relations": [
+        "convergence",
+        "cause_mechanism_outcome",
+        "gaze_guide",
+        "multi_to_one"
+      ],
+      "task": "synthesize_inputs_to_outcomes",
+      "tier": 1,
+      "when": "多路痛点/外部驱动/输入源经统一治理中枢或关键机制收束，再转化为清晰业务结果或价值产出，用单调三次 S 弧线引导左→中→右因果视线",
+      "avoid": "纯数量守恒的流量分配用 chart.sankey；单链线性步骤用 step_sequence；无收束中枢的简单前后对照用 as_is_to_be",
+      "alternatives": [
+        "as_is_to_be",
+        "funnel_flow",
+        "fork_paths"
+      ],
+      "change": "v0.50 M1 Phase D 新增多源收束—中枢—产出单调三次 S 曲线视线引导积木",
+      "family": "gaze_visual",
+      "capability_phi": [
+        0.93,
+        0.92,
+        0.74,
+        0.87,
+        0.06
+      ]
+    },
+    {
+      "id": "ui.spatial_zone_canvas",
+      "asset_type": "ui_block",
+      "relations": [
+        "spatial_partition",
+        "architecture_zones",
+        "gaze_guide",
+        "layered_polygons"
+      ],
+      "task": "partition_spatial_architecture",
+      "tier": 1,
+      "when": "用非矩形原生多边形空间分区（战略屋 house / 园区与架构分区 campus_zones）直观呈现顶层目标、核心域与底座支撑的层次关系",
+      "avoid": "纯数据摊算或明细核对用 evidence_table；严格线性流程用 kappa_flow_track 或 step_sequence",
+      "alternatives": [
+        "layered_architecture",
+        "zone_map",
+        "card_grid"
+      ],
+      "change": "v0.50 M1 Phase D 新增非矩形原生多边形分层空间分区积木（含 seam bleed 防白缝）",
+      "family": "gaze_visual",
+      "capability_phi": [
+        0.91,
+        0.91,
+        0.76,
+        0.85,
+        0.07
       ]
     }
   ]

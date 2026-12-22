@@ -1,13 +1,13 @@
 {
   "schema_version": "htr.asset-rationale-index.v0.1",
-  "registry_version": "0.37.0",
+  "registry_version": "0.50.0",
   "source_registry": "skill-src/how-to-report/assets/design-system/visual-asset-registry.json",
   "source_chart_catalog": "skill-src/how-to-report/assets/design-system/chart-assets/catalog.json",
-  "asset_count": 169,
+  "asset_count": 173,
   "counts_by_type": {
     "ft_chart": 68,
     "page_template": 25,
-    "ui_block": 76
+    "ui_block": 80
   },
   "cards": [
     {
@@ -1139,6 +1139,19 @@
       "rationale_maturity": "seed_only"
     },
     {
+      "asset_id": "ui.convergent_funnel_arc",
+      "asset_type": "ui_block",
+      "family": "gaze_visual",
+      "relations": [
+        "convergence",
+        "cause_mechanism_outcome",
+        "gaze_guide",
+        "multi_to_one"
+      ],
+      "task": "synthesize_inputs_to_outcomes",
+      "rationale_maturity": "seed_only"
+    },
+    {
       "asset_id": "ui.custom_svg",
       "asset_type": "ui_block",
       "family": "bespoke_spatial",
@@ -1421,6 +1434,19 @@
       "rationale_maturity": "seed_only"
     },
     {
+      "asset_id": "ui.kappa_flow_track",
+      "asset_type": "ui_block",
+      "family": "gaze_visual",
+      "relations": [
+        "sequence",
+        "stage_evolution",
+        "gaze_guide",
+        "focal_spotlight"
+      ],
+      "task": "guide_stage_journey",
+      "rationale_maturity": "seed_only"
+    },
+    {
       "asset_id": "ui.kpi_strip",
       "asset_type": "ui_block",
       "family": "kpi_metric",
@@ -1595,6 +1621,19 @@
       "rationale_maturity": "seed_only"
     },
     {
+      "asset_id": "ui.radial_focus_map",
+      "asset_type": "ui_block",
+      "family": "gaze_visual",
+      "relations": [
+        "hub_spoke",
+        "strategic_pillars",
+        "gaze_guide",
+        "focal_center"
+      ],
+      "task": "anchor_central_thesis",
+      "rationale_maturity": "seed_only"
+    },
+    {
       "asset_id": "ui.relationship_matrix",
       "asset_type": "ui_block",
       "family": "comparison_matrix",
@@ -1682,6 +1721,19 @@
         "provenance"
       ],
       "task": "verify_source",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.spatial_zone_canvas",
+      "asset_type": "ui_block",
+      "family": "gaze_visual",
+      "relations": [
+        "spatial_partition",
+        "architecture_zones",
+        "gaze_guide",
+        "layered_polygons"
+      ],
+      "task": "partition_spatial_architecture",
       "rationale_maturity": "seed_only"
     },
     {

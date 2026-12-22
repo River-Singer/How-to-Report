@@ -29992,6 +29992,44 @@
   },
   {
     "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.convergent_funnel_arc",
+    "asset_type": "ui_block",
+    "registry_version": "0.50.0",
+    "label": null,
+    "family": "gaze_visual",
+    "task": "synthesize_inputs_to_outcomes",
+    "relations": [
+      "convergence",
+      "cause_mechanism_outcome",
+      "gaze_guide",
+      "multi_to_one"
+    ],
+    "tier": 1,
+    "registry_when": "多路痛点/外部驱动/输入源经统一治理中枢或关键机制收束，再转化为清晰业务结果或价值产出，用单调三次 S 弧线引导左→中→右因果视线",
+    "registry_avoid": "纯数量守恒的流量分配用 chart.sankey；单链线性步骤用 step_sequence；无收束中枢的简单前后对照用 as_is_to_be",
+    "alternatives": [
+      "as_is_to_be",
+      "funnel_flow",
+      "fork_paths"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.convergent_funnel_arc",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
     "asset_id": "ui.custom_svg",
     "asset_type": "ui_block",
     "registry_version": "0.37.0",
@@ -30873,6 +30911,44 @@
   },
   {
     "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.kappa_flow_track",
+    "asset_type": "ui_block",
+    "registry_version": "0.50.0",
+    "label": null,
+    "family": "gaze_visual",
+    "task": "guide_stage_journey",
+    "relations": [
+      "sequence",
+      "stage_evolution",
+      "gaze_guide",
+      "focal_spotlight"
+    ],
+    "tier": 1,
+    "registry_when": "用平滑 G1/G2 κ-Curve 有机轨迹串起 3–6 个演进/交付/管控阶段，并以高对比度焦点卡锁定当前瓶颈或突破点，取代生硬的矩形方框链",
+    "registry_avoid": "严格多角色泳道职责切分用 swimlane_flow；纯时间比例刻度用 interval_timeline；纯数值摊算用 evidence_table 或 ft_chart",
+    "alternatives": [
+      "step_sequence",
+      "milestone_arc",
+      "status_track"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.kappa_flow_track",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
     "asset_id": "ui.kpi_strip",
     "asset_type": "ui_block",
     "registry_version": "0.37.0",
@@ -31413,6 +31489,44 @@
   },
   {
     "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.radial_focus_map",
+    "asset_type": "ui_block",
+    "registry_version": "0.50.0",
+    "label": null,
+    "family": "gaze_visual",
+    "task": "anchor_central_thesis",
+    "relations": [
+      "hub_spoke",
+      "strategic_pillars",
+      "gaze_guide",
+      "focal_center"
+    ],
+    "tier": 1,
+    "registry_when": "单核心命题/中枢平台向外辐射 3–6 个战略引擎、能力支柱或协同触点，需先以中心高质量视觉锚点截获视线再向外展开阅读",
+    "registry_avoid": "存在严格先后顺序用 kappa_flow_track 或 step_sequence；无中心主轴的平权并列概念用 card_grid",
+    "alternatives": [
+      "hub_spoke",
+      "card_grid",
+      "spot_card_grid"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.radial_focus_map",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
     "asset_id": "ui.relationship_matrix",
     "asset_type": "ui_block",
     "registry_version": "0.37.0",
@@ -31690,6 +31804,44 @@
     "misleading_inference": [],
     "rationale_maturity": "seed_only",
     "runtime_contract_ref": "visual-asset-registry.json#ui.source_footer",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.spatial_zone_canvas",
+    "asset_type": "ui_block",
+    "registry_version": "0.50.0",
+    "label": null,
+    "family": "gaze_visual",
+    "task": "partition_spatial_architecture",
+    "relations": [
+      "spatial_partition",
+      "architecture_zones",
+      "gaze_guide",
+      "layered_polygons"
+    ],
+    "tier": 1,
+    "registry_when": "用非矩形原生多边形空间分区（战略屋 house / 园区与架构分区 campus_zones）直观呈现顶层目标、核心域与底座支撑的层次关系",
+    "registry_avoid": "纯数据摊算或明细核对用 evidence_table；严格线性流程用 kappa_flow_track 或 step_sequence",
+    "alternatives": [
+      "layered_architecture",
+      "zone_map",
+      "card_grid"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.spatial_zone_canvas",
     "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
   },
   {

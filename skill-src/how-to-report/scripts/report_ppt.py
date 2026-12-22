@@ -79,16 +79,174 @@ def load_template(root=DEFAULT_TEMPLATE, tokens=None):
     return root, catalog, values
 
 
+def _resolve_json_pointer(root, ref):
+    if not isinstance(ref, str) or not ref.startswith("#"):
+        return {}
+    node = root
+    for part in ref.lstrip("#").split("/"):
+        if not part:
+            continue
+        key = part.replace("~1", "/").replace("~0", "~")
+        if isinstance(node, dict) and key in node:
+            node = node[key]
+        else:
+            return {}
+    return node if isinstance(node, dict) else {}
+
+
+def _js_type_matches(value, expected):
+    if expected == "null":
+        return value is None
+    if expected == "boolean":
+        return isinstance(value, bool)
+    if expected == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if expected == "string":
+        return isinstance(value, str)
+    if expected == "array":
+        return isinstance(value, list)
+    if expected == "object":
+        return isinstance(value, dict)
+    return True
+
+
+def _validate_schema_stdlib(value, schema, root_schema=None, path=""):
+    """Pure-stdlib JSON Schema Draft 2020-12 subset validator (zero external deps)."""
+    if not isinstance(schema, dict):
+        return []
+    root = root_schema if isinstance(root_schema, dict) else schema
+    if "$ref" in schema:
+        resolved = _resolve_json_pointer(root, schema["$ref"])
+        merged = {**resolved, **{k: v for k, v in schema.items() if k != "$ref"}}
+        return _validate_schema_stdlib(value, merged, root, path)
+
+    errs = []
+    if "const" in schema and value != schema["const"]:
+        errs.append((path, f"{schema['const']!r} was expected"))
+        return errs
+    if "enum" in schema and value not in schema["enum"]:
+        errs.append((path, f"{value!r} is not one of {schema['enum']!r}"))
+        return errs
+    if "type" in schema:
+        expected = schema["type"]
+        allowed = expected if isinstance(expected, list) else [expected]
+        if not any(_js_type_matches(value, t) for t in allowed):
+            errs.append((path, f"{value!r} is not of type {expected!r}"))
+            return errs
+
+    if isinstance(value, str):
+        if "minLength" in schema and len(value) < int(schema["minLength"]):
+            errs.append((path, f"{value!r} is too short"))
+        if "maxLength" in schema and len(value) > int(schema["maxLength"]):
+            errs.append((path, f"{value!r} is too long"))
+        if "pattern" in schema and not re.search(schema["pattern"], value):
+            errs.append((path, f"{value!r} does not match {schema['pattern']!r}"))
+
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if "minimum" in schema and value < schema["minimum"]:
+            errs.append((path, f"{value!r} is less than the minimum of {schema['minimum']!r}"))
+        if "maximum" in schema and value > schema["maximum"]:
+            errs.append((path, f"{value!r} is greater than the maximum of {schema['maximum']!r}"))
+        if "exclusiveMinimum" in schema and value <= schema["exclusiveMinimum"]:
+            errs.append((path, f"{value!r} is less than or equal to the minimum of {schema['exclusiveMinimum']!r}"))
+        if "exclusiveMaximum" in schema and value >= schema["exclusiveMaximum"]:
+            errs.append((path, f"{value!r} is greater than or equal to the maximum of {schema['exclusiveMaximum']!r}"))
+
+    if isinstance(value, list):
+        if "minItems" in schema and len(value) < int(schema["minItems"]):
+            errs.append((path, f"list length {len(value)} is less than minItems {schema['minItems']}"))
+        if "maxItems" in schema and len(value) > int(schema["maxItems"]):
+            errs.append((path, f"list length {len(value)} is greater than maxItems {schema['maxItems']}"))
+        if schema.get("uniqueItems"):
+            seen = []
+            for item in value:
+                key = json.dumps(item, sort_keys=True, ensure_ascii=False)
+                if key in seen:
+                    errs.append((path, "array items must be unique"))
+                    break
+                seen.append(key)
+        prefix_items = schema.get("prefixItems")
+        if isinstance(prefix_items, list):
+            for idx, sub in enumerate(prefix_items):
+                if idx < len(value):
+                    p = f"{path}.{idx}" if path else str(idx)
+                    errs.extend(_validate_schema_stdlib(value[idx], sub, root, p))
+        item_schema = schema.get("items")
+        if isinstance(item_schema, dict):
+            start_i = len(prefix_items) if isinstance(prefix_items, list) else 0
+            for idx in range(start_i, len(value)):
+                p = f"{path}.{idx}" if path else str(idx)
+                errs.extend(_validate_schema_stdlib(value[idx], item_schema, root, p))
+        elif item_schema is False and isinstance(prefix_items, list) and len(value) > len(prefix_items):
+            errs.append((path, f"additional items not allowed beyond {len(prefix_items)}"))
+
+    if isinstance(value, dict):
+        if "minProperties" in schema and len(value) < int(schema["minProperties"]):
+            errs.append((path, f"object has fewer than {schema['minProperties']} properties"))
+        if "maxProperties" in schema and len(value) > int(schema["maxProperties"]):
+            errs.append((path, f"object has more than {schema['maxProperties']} properties"))
+        for req in schema.get("required") or ():
+            if req not in value:
+                errs.append((path, f"{req!r} is a required property"))
+        props = schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+        pat_props = schema.get("patternProperties") if isinstance(schema.get("patternProperties"), dict) else {}
+        addl = schema.get("additionalProperties", True)
+        for k, v in value.items():
+            p = f"{path}.{k}" if path else str(k)
+            matched = False
+            if k in props:
+                matched = True
+                errs.extend(_validate_schema_stdlib(v, props[k], root, p))
+            for pat, sub in pat_props.items():
+                if re.search(pat, k):
+                    matched = True
+                    errs.extend(_validate_schema_stdlib(v, sub, root, p))
+            if not matched:
+                if addl is False:
+                    errs.append((path, f"Additional properties are not allowed ({k!r} was unexpected)"))
+                elif isinstance(addl, dict):
+                    errs.extend(_validate_schema_stdlib(v, addl, root, p))
+
+    if "allOf" in schema and isinstance(schema["allOf"], list):
+        for sub in schema["allOf"]:
+            errs.extend(_validate_schema_stdlib(value, sub, root, path))
+    if "anyOf" in schema and isinstance(schema["anyOf"], list):
+        if not any(not _validate_schema_stdlib(value, sub, root, path) for sub in schema["anyOf"]):
+            errs.append((path, f"{value!r} is not valid under any of the given schemas"))
+    if "oneOf" in schema and isinstance(schema["oneOf"], list):
+        matches = sum(1 for sub in schema["oneOf"] if not _validate_schema_stdlib(value, sub, root, path))
+        if matches != 1:
+            errs.append((path, f"{value!r} must match exactly one schema in oneOf (matched {matches})"))
+    if "not" in schema and isinstance(schema["not"], dict):
+        if not _validate_schema_stdlib(value, schema["not"], root, path):
+            errs.append((path, f"{value!r} should not match 'not' schema"))
+    if "if" in schema and isinstance(schema["if"], dict):
+        if not _validate_schema_stdlib(value, schema["if"], root, path):
+            if isinstance(schema.get("then"), dict):
+                errs.extend(_validate_schema_stdlib(value, schema["then"], root, path))
+        elif isinstance(schema.get("else"), dict):
+            errs.extend(_validate_schema_stdlib(value, schema["else"], root, path))
+    return errs
+
+
 def validate_schema(value, schema, label="input"):
     try:
         from jsonschema import Draft202012Validator
-    except ImportError as exc:
-        raise TemplateInputError("Install jsonschema from the PPT runtime requirements") from exc
-    errors = sorted(Draft202012Validator(schema).iter_errors(value), key=lambda error: str(list(error.absolute_path)))
-    if errors:
-        error = errors[0]
-        path = ".".join(str(part) for part in error.absolute_path)
-        raise TemplateInputError(f"{label}{'.' if path else ''}{path}: {error.message}")
+    except ImportError:
+        Draft202012Validator = None
+    if Draft202012Validator is not None:
+        errors = sorted(Draft202012Validator(schema).iter_errors(value), key=lambda error: str(list(error.absolute_path)))
+        if errors:
+            error = errors[0]
+            path = ".".join(str(part) for part in error.absolute_path)
+            raise TemplateInputError(f"{label}{'.' if path else ''}{path}: {error.message}")
+    else:
+        std_errors = sorted(_validate_schema_stdlib(value, schema, root_schema=schema), key=lambda item: item[0])
+        if std_errors:
+            path, message = std_errors[0]
+            raise TemplateInputError(f"{label}{'.' if path else ''}{path}: {message}")
     _check_semantic_values(value, schema, label)
 
 
