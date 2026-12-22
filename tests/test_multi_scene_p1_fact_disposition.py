@@ -229,7 +229,22 @@ def _make_clean_audit_results(checklist: dict, *, declare_gate: str | None = Non
                     for i, pid in enumerate(checklist.get("visual_carrier_challenge_pages", []))
                 ],
             }
-            if oid == "A5_visual_craft" else {"status": "pass", "findings": []}
+            if oid == "A5_visual_craft" else (
+                {
+                    "status": "pass", "findings": [],
+                    "headline_reviews": [
+                        {
+                            "page_id": pid,
+                            "summarization_assessment": f"{pid} 标题精准概括该场景听众核心判断",
+                            "declarative_assessment": f"{pid} 主副标题陈述完整流畅，无电报式截断",
+                            "verdict": "pass",
+                            "suggested_rewrite": None,
+                        }
+                        for pid in checklist.get("headline_review_pages", [])
+                    ],
+                }
+                if oid == "A3_narrative_voice" else {"status": "pass", "findings": []}
+            )
         )
         for oid, _ in ac.CORE_OBJECTIVES
     }

@@ -224,8 +224,9 @@ class V031SwimlaneOrthogonalityTests(unittest.TestCase):
             self.assertIn(field, meta["optional_fields"])
         self.assertIn("正交", meta["logic_relation"])
 
-        # All 3 packaged skills synced + SKILL.md budget intact
-        self.assertLessEqual(len((HTR_PKG / "SKILL.md").read_bytes()), 6144)
+        # All 3 packaged skills synced + structured SKILL.md intact
+        htr_pkg_txt = (HTR_PKG / "SKILL.md").read_text(encoding="utf-8")
+        self.assertGreaterEqual(len([ln for ln in htr_pkg_txt.splitlines() if ln.startswith("## ")]), 5)
         for ref in (
             HTR_PKG / "references" / "report-standard.md",
             AUDIT_PKG / "references" / "report-standard.md",

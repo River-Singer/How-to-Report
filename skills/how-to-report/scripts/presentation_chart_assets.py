@@ -420,15 +420,12 @@ def _validate(identifier, data, options):
     for key in ("title", "note", "x_label", "y_label", "center_label"):
         if key in options:
             _label(options[key], key)
-    if bridge:
-        _bridge_columns(data)
-        return copy.deepcopy(data), copy.deepcopy(options)
     for key in ("bins", "symbol_unit", "bandwidth"):
         if key in options and _num(options[key], key) <= 0:
             raise TemplateInputError(f"{key} must be positive")
     if "bins" in options and (type(options["bins"]) is not int or options["bins"] > 30):
         raise TemplateInputError("bins must be an integer from 1 to 30")
-    for bkey in ("show_values", "show_totals", "show_gridlines", "show_percentages", "show_link_values", "sort_nodes", "single_axis"):
+    for bkey in ("show_values", "show_line_values", "show_totals", "show_gridlines", "show_percentages", "show_link_values", "sort_nodes", "single_axis"):
         if bkey in options and type(options[bkey]) is not bool:
             raise TemplateInputError(f"{bkey} must be boolean")
     if "color_mode" in options and options["color_mode"] not in {"source", "target", "semantic", "monochrome"}:
@@ -457,6 +454,9 @@ def _validate(identifier, data, options):
         raise TemplateInputError("favorable_direction must be higher, lower, target_band or unknown")
     if "chart_style" in options and options["chart_style"] not in {"consulting_minimal", "finance_audit", "exec_highlight", "corporate_theme"}:
         raise TemplateInputError("chart_style must be consulting_minimal, finance_audit, exec_highlight or corporate_theme")
+    if bridge:
+        _bridge_columns(data)
+        return copy.deepcopy(data), copy.deepcopy(options)
     if "axis_min" in options:
         _num(options["axis_min"], "axis_min")
     if "axis_max" in options:
@@ -502,7 +502,8 @@ def _validate(identifier, data, options):
             value_key = "points" if family == "xy" else "values"
             _object(row, {"name", value_key}, "series row", {"name", value_key})
             _label(row["name"], "series name")
-            values = _list(row[value_key], value_key, upper=200)
+            sample_cap = 25000 if identifier == "histogram" else 200
+            values = _list(row[value_key], value_key, upper=sample_cap)
             if family == "category" and len(values) != len(cats):
                 raise TemplateInputError("series length must equal category count")
             for value in values:
@@ -645,7 +646,7 @@ def _option_fields(identifier):
     if identifier == "histogram":
         fields.update({"bin_edges", "x_scale", "density_overlay", "tick_count", "tick_format"})
     if identifier == "column-line":
-        fields.add("single_axis")
+        fields.update({"single_axis", "show_line_values"})
     if identifier == "violin-plot": fields.add("bandwidth")
     if identifier in {"isotype", "grouped-symbol", "arc", "gridplot"}: fields.add("symbol_unit")
     if identifier == "sankey":
@@ -1056,6 +1057,7 @@ def describe_chart_asset(identifier):
         "tick_format": {"type": "string", "enum": ["auto", "integer", "comma", "compact", "percent", "decimal1", "decimal2"]},
         "density_overlay": {"type": "object", "properties": {"kind": {"type": "string", "enum": ["kde", "lognormal", "normal"]}, "bandwidth": {"type": "number"}, "stroke": {"type": "string"}, "label": {"type": "string"}}, "required": ["kind"]},
         "single_axis": {"type": "boolean"},
+        "show_line_values": {"type": "boolean"},
     }
     example = _example(key)
     grid_block = {"id": "chart-" + key, "aspect_ratio": 2,
@@ -1324,7 +1326,7 @@ class _Canvas:
             raise TemplateInputError("chart ticks leave insufficient plot area; enlarge the container")
 
     def spaced_ticks(self, scale, horizontal):
-        """Keep the outer labels and only thin intermediate numeric ticks, never observations."""
+        """Keep uniform spacing when thinning dense numeric ticks; avoid uneven jumps like 0/500/1250."""
         if len(scale) < 2:
             return scale
         length = self.width if horizontal else self.height
@@ -1337,6 +1339,18 @@ class _Canvas:
         limit = interval(scale[-1])[0]
         if right + gap > limit:
             raise TemplateInputError("outer numeric ticks overlap; enlarge the chart container")
+        # Prefer uniform stride thinning whenever input scale has uniform numeric intervals
+        if len(scale) >= 3:
+            diffs = [scale[i + 1][0] - scale[i][0] for i in range(len(scale) - 1)]
+            is_uniform = max(diffs) - min(diffs) <= 1e-4 * max(1.0, max(diffs))
+            if is_uniform:
+                for stride in range(1, len(scale)):
+                    cand = scale[::stride]
+                    if len(cand) < 2:
+                        break
+                    ivs = [interval(t) for t in cand]
+                    if all(ivs[i][1] + gap <= ivs[i + 1][0] for i in range(len(ivs) - 1)):
+                        return cand
         selected = [scale[0]]
         for tick in scale[1:-1]:
             a, b = interval(tick)
@@ -4658,9 +4672,21 @@ def _combo(c, data, options=None):
             c.text(_bridge_number(Decimal(str(value))), x, ly, "middle")
         coords.append((x, project(rate, llo, lhi)))
         c.text(label,x,c.bottom+c.size*c.tick_offset,"middle")
-    line_col = c.focus if single_axis else c.colors[2]
+    line_col = c.focus if single_axis else c.colors[0]
     c.path(coords, line_col, width=3)
-    for x,y in coords:c.circle(x,y,point_radius,line_col)
+    line_unit = str((data.get("series_units") or ["", ""])[1] or "").strip()
+    is_pct_line = "%" in line_unit
+    for idx_pt, ((x, y), rate, bar_val) in enumerate(zip(coords, line["values"], bars["values"])):
+        c.circle(x, y, point_radius, line_col)
+        if options.get("show_line_values"):
+            lbl_s = f"{_bridge_number(Decimal(str(rate)))}%" if is_pct_line else _bridge_number(Decimal(str(rate)))
+            bar_top = min(zero, project(bar_val))
+            # Avoid overlapping the bar value label when bar top sits near the line marker
+            ly_pt = y - point_radius - c.size * .42
+            if options.get("show_values") and abs(ly_pt - (bar_top - c.size * .35)) < c.size * 1.15:
+                ly_pt = y + point_radius + c.size * 1.05
+            ly_pt = max(c.top + c.size * .85, min(c.bottom - c.size * .25, ly_pt))
+            c.text(lbl_s, x, ly_pt, "middle", color=line_col)
     # Legend colours correspond to the two marks rather than the default slots.
     if not explicit_axes:
         positions = [c.left, c.left + c.width / 2]

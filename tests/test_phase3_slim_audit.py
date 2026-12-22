@@ -43,6 +43,17 @@ def make_valid_results(checklist: dict, checklist_path: Path, pptx_path: Path, *
         "A4_argument_facts": {"status": "pass", "summary": "数字口径与边界条件与原资料一致", "findings": []},
         "A5_visual_craft": {"status": "pass", "summary": "已逐页核看渲染PNG，黑灰白主色克制无溢出", "findings": []},
     }
+    if checklist.get("headline_review_pages"):
+        objectives["A3_narrative_voice"]["headline_reviews"] = [
+            {
+                "page_id": pid,
+                "summarization_assessment": f"{pid} 标题准确提炼了本页面向决策听众的核心判断",
+                "declarative_assessment": f"{pid} 主副标题陈述自然完整，无电报缩略或看板标签腔",
+                "verdict": "pass",
+                "suggested_rewrite": None,
+            }
+            for pid in checklist["headline_review_pages"]
+        ]
     if checklist.get("visual_carrier_challenge_pages"):
         objectives["A5_visual_craft"]["carrier_challenges"] = [
             {
@@ -96,11 +107,13 @@ class Phase3SlimAuditTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def test_skill_md_is_slim_under_6kb_and_has_required_links(self):
+    def test_skill_md_is_structured_and_has_required_links(self):
         skill_path = OWN / "SKILL.md"
-        raw = skill_path.read_bytes()
-        self.assertLessEqual(len(raw), 6144, f"SKILL.md is {len(raw)} bytes, exceeding 6144-byte (6 KB) limit")
-        text = raw.decode("utf-8")
+        text = skill_path.read_text(encoding="utf-8")
+        # User directive (2026-12-22): no artificial 6 KB byte cap on SKILL.md; enforce structured hierarchy & scannability.
+        headings = [ln for ln in text.splitlines() if ln.startswith("## ")]
+        self.assertGreaterEqual(len(headings), 5, "SKILL.md must organize core rules into >=5 structured sections")
+        self.assertLess(max(len(ln) for ln in text.splitlines()), 700, "SKILL.md must avoid dense mega-paragraphs")
         for verb in ("discover", "draft", "measure", "build", "audit"):
             self.assertIn(verb, text)
         for link in (

@@ -25,7 +25,7 @@ RESULTS_SCHEMA = "how-to-report.audit-results.v1"
 CORE_OBJECTIVES = (
     ("A1_goal", "汇报目标与详略：正文主片是否直击本场核心决策/沟通问题、未偷换窄题，且非主线说明文/背景定义/细项明细已下沉至末尾 Backup 备查组"),
     ("A2_audience", "听众适配：是否以在场汇报人视角面向约定听众，匹配其权责、背景与阅读/口播方式"),
-    ("A3_narrative_voice", "叙事与文体：书面议论体（论点-论据-论证-下一步）、隐性第一人称无“我/您”、无对话腔与口头俗语、无套话与政论腔、单页文字精简"),
+    ("A3_narrative_voice", "叙事、标题与文体：以汇报人立场面向听众作书面议论体陈述（论点-论据-论证-下一步），页眉标题须具备概括能力（提炼业务判断、不复读 KPI）与陈述能力（自然完整句、禁看板标签与电报式缩略残句）；隐性第一人称无“我/您”、无对话腔与口头俗语、无套话，压缩字数遵循标题优先权"),
     ("A4_argument_facts", "论证与事实口径：主张有依据、数字/分母/单位/归属/未知边界 100% 忠实于原资料，建议页须覆盖关键反证/风险义务（Coverage^-）且不得静默抹除利益相关方异议与数据口径局限"),
     ("A5_visual_craft", "视觉与版式实查：真看每页渲染 PNG，核去文本墙与主图示直观表达、载体保真表单与视觉转译边界得当、卡内无大面积单侧死空（intra_card_horizontal_void）、胶囊/徽标底边与下方正文净距充足（无 pill_text_vertical_crowding 贴边）、全域二维泳道与对比矩阵正交分类纯度（禁复合假维度行/管道符拼格/以横评矩阵硬装条件分流）、决策/资源请示页采用重要性分级视觉结构（禁平权表格）、黑灰白主色+点缀色克制（禁正文误用强调蓝）、页脚贴底无半屏悬空、主次焦点明确（双拓扑不均分、非重点退居灰阶）、无遮挡/溢出/截断"),
 )
@@ -40,6 +40,77 @@ VALID_SEVERITIES = frozenset({"P0", "P1", "P2"})
 VALID_GATE_STATES = frozenset({"pass", "conditional", "blocked"})
 CARRIER_MODALITIES = frozenset({"diagram", "table", "chart", "custom_svg", "icon_micro", "illustration"})
 VALID_CARRIER_VERDICTS = frozenset({"keep", "switch"})
+VALID_HEADLINE_VERDICTS = frozenset({"pass", "rewrite"})
+_ARROW_CELL_RE = re.compile(r"\d[^\n]{0,18}(?:→|->)\s*[^\n]{0,18}\d")
+_NUM_CELL_RE = re.compile(r"^[+\-−≈~]?\s*\d[\d,\.]*(?:\s*(?:%|万|亿|千|元|点|人|席|个|天|月|年|k|K|M|B))?(?:\s*(?:→|->)\s*[+\-−≈~]?\s*\d[\d,\.]*(?:\s*(?:%|万|亿|千|元|点|人|席|个|天|月|年|k|K|M|B))?)?$")
+_PURE_ZH_TEXT_RE = re.compile(r"^[\u4e00-\u9fff]{2,10}$")
+
+
+def _extract_page_header(a_page: dict) -> dict:
+    """Extract slide_header kicker/title/takeaway/subtitle for A3 headline auditing."""
+    if not isinstance(a_page, dict):
+        return {}
+    stack = list(a_page.get("blocks") or [])
+    while stack:
+        blk = stack.pop(0)
+        if not isinstance(blk, dict):
+            continue
+        bname = str(blk.get("block") or "").strip().removeprefix("ui.")
+        if bname == "slide_header":
+            out = {}
+            for k in ("kicker", "title", "takeaway", "subtitle"):
+                v = blk.get(k)
+                if isinstance(v, str) and v.strip():
+                    out[k] = v.strip()
+            return out
+        for child_k in ("items", "children"):
+            if isinstance(blk.get(child_k), list):
+                stack.extend(blk[child_k])
+    out = {}
+    for k in ("kicker", "title", "takeaway", "subtitle"):
+        v = a_page.get(k)
+        if isinstance(v, str) and v.strip():
+            out[k] = v.strip()
+    return out
+
+
+def _detect_table_anti_patterns_for_seed(a_page: dict) -> list[str]:
+    """Detect arrow-crammed multi-period cells or policy-text-in-numeric-column inside evidence_table."""
+    issues: list[str] = []
+    if not isinstance(a_page, dict):
+        return issues
+    stack = list(a_page.get("blocks") or [])
+    while stack:
+        blk = stack.pop(0)
+        if not isinstance(blk, dict):
+            continue
+        bname = str(blk.get("block") or "").strip().removeprefix("ui.")
+        if bname == "evidence_table":
+            rows = blk.get("rows") or []
+            cols = blk.get("columns") or []
+            if isinstance(rows, list) and len(rows) >= 2 and isinstance(cols, list):
+                arrow_cols: set[int] = set()
+                arrow_cells = 0
+                for r in rows:
+                    if not isinstance(r, list):
+                        continue
+                    for ci, cell in enumerate(r):
+                        s = str(cell or "").strip()
+                        if _ARROW_CELL_RE.search(s):
+                            arrow_cells += 1
+                            arrow_cols.add(ci)
+                if len(arrow_cols) >= 2 and arrow_cells >= 4:
+                    issues.append(f"arrow_crammed_table({arrow_cells} cells across {len(arrow_cols)} cols)")
+                for ci in range(1, len(cols)):
+                    col_vals = [str(r[ci] or "").strip() for r in rows if isinstance(r, list) and ci < len(r)]
+                    num_n = sum(1 for v in col_vals if _NUM_CELL_RE.match(v))
+                    txt_hits = [v for v in col_vals if _PURE_ZH_TEXT_RE.match(v)]
+                    if num_n >= 2 and txt_hits:
+                        issues.append(f"numeric_col_text_mix(col={cols[ci]!r}, text={txt_hits[0]!r})")
+        for child_k in ("items", "children"):
+            if isinstance(blk.get(child_k), list):
+                stack.extend(blk[child_k])
+    return issues
 _CHROME_BLOCKS = frozenset({"ui.slide_header", "ui.source_footer", "ui.split", "ui.stack", "ui.auto_layout", "ui.callout_banner"})
 _TABLE_CARRIER_BLOCKS = frozenset({"ui.evidence_table", "ui.form_template", "ui.decision_matrix", "ui.stage_table_with_rules"})
 _CHART_CARRIER_BLOCKS = frozenset({"ui.ft_chart", "ui.budget_bridge", "ui.composition_bar", "ui.small_multiples"})
@@ -99,6 +170,12 @@ def _build_carrier_challenge_seed(p_rec: dict, a_page: dict, d_rec: dict) -> dic
             "prompt": "去框表测：图示仅承接思路与逻辑；若本页含大量数字/费用摊算/加减桥（如 A→-B→C），换用 ui.budget_bridge（瀑布图）或 ui.kpi_strip + ui.evidence_table 是否更直观？",
         })
     if bset & _TABLE_CARRIER_BLOCKS:
+        tbl_anti = _detect_table_anti_patterns_for_seed(a_page)
+        if tbl_anti:
+            hints.append({
+                "modality": "table", "candidate": "structured before/after/delta columns or decomposed multi-step chart",
+                "prompt": f"多维动态变化箭拼表反模式警报（{'; '.join(tbl_anti)}）：核查该表是否把多周期×多变量剧烈变化强压进 A→B 箭拼格（抹平变化幅度、迫使听众心算）或在数值列混填政策文字；应拆清本年/明年/变动幅度列或与多步分解图联动呈现。",
+            })
         hints.append({
             "modality": "chart", "candidate": "ui.ft_chart / ui.budget_bridge",
             "prompt": "表格反问：读者是逐格核对精确论据，还是在看趋势/分布/增减桥/流向？若是后者，是否应升级或配对专业图表，并核查顶部 ui.kpi_strip（带 sparkline）能否提升扫读效率？",
@@ -799,6 +876,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
 
         is_carrier_challenge_page = (not is_structural_chrome) and (raw_intent not in {"toc", "demo"})
         carrier_seed = _build_carrier_challenge_seed(p_rec, a_page, d_rec) if is_carrier_challenge_page else None
+        page_header_meta = _extract_page_header(a_page) if is_carrier_challenge_page else {}
         if is_carrier_challenge_page:
             carrier_challenge_pages.append(pid)
 
@@ -832,6 +910,8 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
             page_entry["current_carriers"] = carrier_seed["current_carriers"]
             page_entry["current_modality"] = carrier_seed["current_modality"]
             page_entry["counterfactual_rival_hints"] = carrier_seed["counterfactual_rival_hints"]
+        if page_header_meta:
+            page_entry["observed_header"] = page_header_meta
         copy_entry = _copy_entry(review_pages, pid)
         if copy_entry:
             page_entry["copy_review"] = copy_entry
@@ -884,6 +964,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         "objectives": objectives,
         "a8_triggered_pages": a8_pages,
         "visual_carrier_challenge_pages": carrier_challenge_pages,
+        "headline_review_pages": list(carrier_challenge_pages),
         "writing_standard": "references/report-standard.md",
         "empirical_quality_checks": _compute_empirical_quality_checks(author),
         "writing_argument_fact_checks": _compute_writing_argument_fact_checks(author),
@@ -1367,6 +1448,69 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
             )
         carrier_challenges_verified = True
 
+    # 4c. Presenter-Stance Headline Summarization & Declarative Clarity Gate inside A3_narrative_voice
+    headline_pages = list(checklist.get("headline_review_pages") or [])
+    headline_rewrite_pages: list[dict] = []
+    headline_reviews_verified = False
+    if headline_pages:
+        a3_obj = objectives.get("A3_narrative_voice") or {}
+        h_list = a3_obj.get("headline_reviews")
+        if not isinstance(h_list, list):
+            raise AuditValidationError(
+                f"A3_narrative_voice.headline_reviews must be a list covering all content pages {headline_pages} "
+                "(auditing headline summarization power, declarative clarity, and presenter-to-audience stance)"
+            )
+        a3_findings = [f for f in (a3_obj.get("findings") or []) if isinstance(f, dict)]
+        seen_hp: set[str] = set()
+        h_sig_counts: dict[tuple[str, str], int] = {}
+        for entry in h_list:
+            if not isinstance(entry, dict) or not isinstance(entry.get("page_id"), str) or not entry["page_id"].strip():
+                raise AuditValidationError("A3_narrative_voice.headline_reviews entries must be objects with non-empty page_id")
+            hpid = entry["page_id"].strip()
+            if hpid in seen_hp:
+                raise AuditValidationError(f"A3_narrative_voice.headline_reviews duplicate page_id: {hpid!r}")
+            seen_hp.add(hpid)
+            for req_str in ("summarization_assessment", "declarative_assessment"):
+                val = entry.get(req_str)
+                if not isinstance(val, str) or len(val.strip()) < 6 or "TODO" in val.upper():
+                    raise AuditValidationError(
+                        f"A3_narrative_voice.headline_reviews[{hpid}].{req_str} must be a substantive non-TODO assessment (>=6 chars)"
+                    )
+            h_verdict = str(entry.get("verdict") or "").strip().lower()
+            if h_verdict not in VALID_HEADLINE_VERDICTS:
+                raise AuditValidationError(
+                    f"A3_narrative_voice.headline_reviews[{hpid}].verdict must be 'pass' or 'rewrite', got {h_verdict!r}"
+                )
+            if h_verdict == "rewrite":
+                rew = str(entry.get("suggested_rewrite") or "").strip()
+                if len(rew) < 6 or "TODO" in rew.upper():
+                    raise AuditValidationError(
+                        f"A3_narrative_voice.headline_reviews[{hpid}] verdict='rewrite' requires substantive suggested_rewrite"
+                    )
+                has_a3_p1 = any(
+                    str(f.get("page_id") or "") == hpid
+                    and f.get("severity") in {"P0", "P1"}
+                    and f.get("resolved") is not True
+                    for f in a3_findings
+                )
+                if not has_a3_p1:
+                    raise AuditValidationError(
+                        f"A3_narrative_voice.headline_reviews[{hpid}] verdict='rewrite' requires a matching unresolved "
+                        "P0/P1 finding in A3_narrative_voice.findings so poor/telegraphic headlines cannot rubber-stamp A3='pass'"
+                    )
+                headline_rewrite_pages.append({"page_id": hpid, "suggested_rewrite": rew})
+            hsig = (entry["summarization_assessment"].strip(), entry["declarative_assessment"].strip())
+            h_sig_counts[hsig] = h_sig_counts.get(hsig, 0) + 1
+        missing_hp = [pid for pid in headline_pages if pid not in seen_hp]
+        if missing_hp:
+            raise AuditValidationError(f"A3_narrative_voice.headline_reviews missing content pages: {missing_hp}")
+        if len(h_list) >= 4 and h_sig_counts and max(h_sig_counts.values()) >= max(4, int(len(h_list) * 0.75 + 0.999)):
+            raise AuditValidationError(
+                "A3_narrative_voice.headline_reviews contains copy-pasted boilerplate across >=75% of content pages; "
+                "evaluate each slide's actual title summarization and declarative clarity"
+            )
+        headline_reviews_verified = True
+
     triggered_a8 = list(checklist.get("a8_triggered_pages", []))
     if triggered_a8:
         a8 = objectives.get(A8_ID)
@@ -1669,6 +1813,8 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
         "a8_triggered_pages": triggered_a8,
         "carrier_challenges_verified": carrier_challenges_verified,
         "carrier_switch_pages": carrier_switch_pages,
+        "headline_reviews_verified": headline_reviews_verified,
+        "headline_rewrite_pages": headline_rewrite_pages,
         "unresolved_p0": unresolved_p0,
         "unresolved_p1": unresolved_p1,
         "unresolved_p2": unresolved_p2,
@@ -1772,6 +1918,7 @@ def build_audit_scaffold(
     all_pages = [p["page_id"] for p in checklist["pages"]]
     triggered_a8 = list(checklist.get("a8_triggered_pages") or [])
     challenge_pages = list(checklist.get("visual_carrier_challenge_pages") or [])
+    headline_pages = list(checklist.get("headline_review_pages") or challenge_pages)
     cl_by_pid = {p["page_id"]: p for p in checklist.get("pages", []) if isinstance(p, dict)}
 
     objectives_obj: dict = {}
@@ -1781,6 +1928,19 @@ def build_audit_scaffold(
             "findings": [],
             "note": f"TODO: 独立审阅并替换为真实核查结论（关注点：{desc[:48]}…）",
         }
+        if oid == "A3_narrative_voice" and headline_pages:
+            hr_items = []
+            for hpid in headline_pages:
+                p_meta = cl_by_pid.get(hpid, {})
+                hr_items.append({
+                    "page_id": hpid,
+                    "observed_header": dict(p_meta.get("observed_header") or {}),
+                    "summarization_assessment": "TODO: 评估概括能力——是否提炼了本页对听众最有价值的业务判断/“所以呢”，而非目录名或机械复读下方 KPI",
+                    "declarative_assessment": "TODO: 评估陈述能力与听众可读性——是否像汇报人面向听众写出的自然完整书面陈述，无看板标签腔或电报式缩略残句",
+                    "verdict": "TODO_REVIEW",
+                    "suggested_rewrite": None,
+                })
+            obj_entry["headline_reviews"] = hr_items
         if oid == "A5_visual_craft" and challenge_pages:
             cc_items = []
             for cpid in challenge_pages:

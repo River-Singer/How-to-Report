@@ -376,7 +376,8 @@ class FocusHierarchyAndSemanticsTests(unittest.TestCase):
     def test_focus_manual_linked_packaged_and_bd_stays_clean(self):
         target = "references/diagram-logic-and-focus.md"
         self.assertTrue((SHARED / target).is_file())
-        self.assertLessEqual(len((OWN / "SKILL.md").read_bytes()), 6144)
+        htr_txt = (OWN / "SKILL.md").read_text(encoding="utf-8")
+        self.assertGreaterEqual(len([ln for ln in htr_txt.splitlines() if ln.startswith("## ")]), 5)
 
         cases = [
             (OWN / "SKILL.md", "how-to-report", "SKILL.md"),

@@ -1,55 +1,119 @@
 ---
 name: how-to-report
-description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项目评审或管理层决策演示时使用。先澄清主要矛盾交付《汇报方案.md》，再按授权生成可在 PowerPoint 直接编辑的 PPTX；建议同装 report-audit 启用独立审计。
+description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项目评审或管理层决策演示时使用。以汇报人立场面向听众澄清主要矛盾、交付《汇报方案.md》，并按授权生成可在 PowerPoint 直接编辑的 PPTX；建议同装 report-audit 启用独立审计。
 ---
 
 # How to Report
 
-> **依赖**：完整独立审计（Hard 4）需同装 `report-audit`；单装本包须明示未做独立审计，禁自判通过。
+> **依赖声明**：完整独立审计（Hard 4）需同时安装 `report-audit`。单装本包时须明确说明独立审计未执行，严禁作者自判通过。
+> **阅读结构说明**：本文件为首屏工作宪法（不压缩核心原则、不靠缩写让 AI 猜）；积木 JSON 字段契约、68 种图表 API 细节与 169 篇领域知识留存 `references/` 与 `knowledge/`，遇对应难点时按底部索引精准读取。
 
-## 1. 汇报材料通用规范（先读，不可回退）
+---
 
-一切交付材料遵守[汇报材料通用规范](references/report-standard.md)十条，冲突时以它为准：
-- **书面议论体与边界**：论点—论据—论证（前提与边界）—下一步安排；**反方拆驳仅作推演与备注，不印正式 PPT**；概括主标题+判断副标题；隐性第一人称无“我/您”与套话；高管版把“期望/P90”转写“平均/前 10%”；细项标 `section:"backup"` 下沉；拍板用 `decision_ask`。见[书面议论体](references/audience-copy.md)。
-- **一页一论点、三载体分工与字数**：**图示呈思路逻辑（过去框表测，禁拓扑装纯数字摊算）、图表呈量化分析（流向桑基、增减瀑布）、表格（含指标卡+摊算表）呈精确论据**；**主片 ≤200 字，Backup ≤260 字**；可落地单据用 `ui.form_template`（`verbatim_exempt`）。仅辅导讲怎么汇报。
+## 1. 第一性原则与汇报人站位（一切工作的最高准绳）
 
-默认交《汇报方案.md》。业务未明按内嵌 [BD 工作过程](knowledge/business-discovery/workflow.md) + [认知质量合同](knowledge/business-discovery/contracts/cognitive-quality-contract.md) 与[13 科透镜](knowledge/business-discovery/disciplines/README.md) 锚定目标；**无关项忽视，可自查/挂 `open_fork` 直出，仅真阻塞项问用户（附兜底）**；局改用 `revise`。
+汇报材料不是“凑够格式红线的合规文件”，也不是“塞进 200 字框的数据库摘要”。其唯一本质是：**汇报人站在自身职责立场上，在有限时间内，把听众为了作出判断或行动所必须看懂的因果、变化、取舍与边界，无损且直觉地传递到听众大脑。**
 
-## 2. 硬底线（Hard）与四级规则
+- **目的支配手段（反古德哈特异化）**：字数限制、隐性第一人称、积木模板、色阶规则全都是**降低听众认知负荷的手段**。任何手段一旦反过来损伤听众理解（例如为省 7 个字砍残标题、为省列宽把多维剧变压成 `A→B` 箭头串、为去“我/您”把人话写成字段名），就是本末倒置，必须回退重做。
+- **隐性第一人称 = 立场在场，“我”字隐去**：一切交付材料（《汇报方案.md》、PPT 页面、演讲备注、书面小结）遵守[汇报材料通用规范](references/report-standard.md)十条与[书面议论体指南](references/audience-copy.md)。立场始终是**汇报方替听众把业务判断讲明白**，只是通篇不写“我/我们/本人”及“请您/您看/各位领导”，也不写空壳套话（赋能/闭环/抓手）；高管版把“期望/P90/分位数”转写为直觉业务表述（如“平均/前 10% 高耗用户”）。只有用户明确要求汇报辅导时，才讲“怎么汇报”。
+- **真议论文结构**：每份汇报按“论点总结—论据—论证（前提假设、代价权衡与风险边界）—下一步安排”展开。**反方质疑与拆驳属于前期推演（《汇报方案.md》）与演讲备注内功，不再作为硬性“反方质疑”栏印在正式 PPT 画面上**；假设性推演用 **As-Is vs To-Be** 显式对比并单列前提；需领导拍板/要资源的页面用 `ui.decision_ask` 分级写齐四要件（选项与建议、不决影响、责任方、截止时点），禁平权表。
 
-- **Hard 1｜事实归属保真**：数字、口径、归属、前提与 `open_fork` 原样入页。
-- **Hard 2｜`page.blocks` 原生主轨**：声明内容与关系，引擎算布局，连线原生吸附；禁裸 `layout` 文本墙（`--for-audience` 拦截 ≥50%）。**图表区允许 `ui.custom_svg` 补齐专项图，禁整页装饰 SVG**。
-- **Hard 3｜可读、正交、净距与色阶**：正文 14pt、底线 ≥9pt、无溢出、页脚贴底、胶囊底边距正文 ≥8px、二维矩阵纯维正交；黑灰白主色，点缀 ≤15%；Classic `secondary` 为强调蓝（`#0077C8`），灰字用 `muted`。
-- **Hard 4｜真看成图 + 独立审计**：交付前看 PNG；干净上下文派 `report-audit` 盲读并看图，`audit-results.json` 过哈希、P0 与视觉门禁，未做不写通过。
+---
 
-四级规则：**Hard > Locked（锁页数/口径/母版，不豁免视觉底线） > Preference > Reference**。
+## 2. 标题的概括能力、陈述能力与绝对优先权（防看板标签与电报残句）
 
-## 3. 工具优先自检（Tool-First）
+听众看一页 PPT 的前 3 秒全押在页眉（`slide_header`）。每页正文标题与副标题必须同时通过两项检验：
+1. **概括能力（Synthesis）**：提炼本页对听众最有价值的业务判断或“所以呢”，绝不沦为章节目录名，也绝不机械复读下方 KPI 卡片里已经印出的单个数字。
+2. **陈述能力（Declarative Clarity）**：写成自然、完整、像汇报人写给听众看的中文书面陈述句（主谓宾完整、因果或比较关系清楚），严禁写成去人格化的数据库字段标签或被砍残的电报缩略语。
+3. **标题优先权（压缩字数时的绝对保护序）**：中文主片可见文字 ≤200 字、`section: "backup"` 备查页 ≤260 字（英文档 95 / 125 词；仅原样可落地审批单据 `ui.form_template` 记 `verbatim_exempt` 豁免）。**超字时必须按“①删正文/卡片与图表的重复报数 → ②精简冗余表注与修饰词 → ③降级或合并次要模块 → ④把细项下沉 Backup”依次压缩；严禁为了凑 200 字红线而砍残主副标题或把正常词缩成“落默认/合预判/默认覆/人均耗”。**
 
-在包外运行 [report_engine.py](scripts/report_engine.py)，`<HTR>` 为本目录：
-1. **选型**：`discover`（`--rationale`/`--cases`/`--sheets`/`--charts`/`--icons`/`--styles`/`--templates`）与 `route`。
-2. **编译测量**：`draft --storyline`/`--init` 建 `page.blocks`（`brief.acceptance_spec` 锁范围）；`measure` 查 `copy_budget`/溢出/孤字；`build --for-audience --pptx ... --render-pngs` 导出（缺依赖时用 PowerPoint COM 或 LibreOffice 转 PNG）。
-3. **自检自修**：`doctor --work-dir . [--sources sources/] [--profile]` 按 `fix_hint` 修至 0；纯文字稿跑 `check-prose`。
-4. **独立门禁**：看图后跑 `dump-text`、`audit-scaffold` 并派干净上下文 `report-audit` 过 `audit`。
+| 标题病根 | 典型反例（严禁出现） | 汇报人面向听众的合格写法（正例） |
+|---|---|---|
+| **看板标签腔（无判断、复读指标）** | 主：`人均月配 227 点（11.2 元）`<br>副：`2,000 万点按 7,300 核心员工均摊` | 主：`年度点数池按核心员工均摊后，人均月配额仅 227 点`<br>副：`年采 2,000 万点（99 万元）覆 7,300 核心员工（占全员 9.7%），折 11.2 元/人/月，确立管控基准` |
+| **电报残句腔（砍字凑 200 字）** | 主：`三档管控生效，88.5% 落默认`<br>副：`月耗 210–239 万合预判` | 主：`三档管控已将月耗稳在预判区间，88.4% 活跃用户未超默认档`<br>副：`较 9 月 449 万腰斩至 10–11 月 211–240 万；99.3% 在 3,000 点内，具备明年提档基础` |
+| **只贴结果、不见业务含义** | 主：`E3 转 E1 省 827.6 万（−60.8%）`<br>副：`单人月增 ≈1,526 点（已扣涨价）` | 主：`O365 由 E3 转 E1 净省 827.6 万元，释放预算支撑明年提至 3,000 档`<br>副：`虽取消折扣全面涨价，总费仍降 60.8%；单账号月省 75.58 元（≈1,526 点），覆盖 99.3% 活跃上限` |
+
+- **页眉两类标准模式**：日常运营/项目汇报可用“4–10 字主题主标题 + 15–30 字完整判断副标题”；高管决策页优选“12–24 字完整观点主标题 + 基线/口径/含义副标题”。严禁把未在本页展开的假设塞进大标题，严禁在 `kicker` 泄露 `ui.xxx` 或图表资产名。
+
+---
+
+## 3. 内容决定形式：听众认识任务、三类载体与动态变化编码
+
+动笔选积木前先读[听众任务与表示选择](references/ppt-data-display.md)并跑 `report_engine.py route --intent "..." --used "..."`，复核返回的 `cross_modality_check`：
+
+### 3.1 三类载体认知分工（严禁跨界硬套）
+1. **图示模板（`ui.*` 55 弹性拓扑）= 思路、逻辑、机制、路径与权责**（流程、交接、IF→THEN 分流 `ui.triage_flow`、分层架构、状态跃迁、路径分岔、P0→P1 分级决策 `ui.decision_ask`）。**必过去框表测**：拆掉框和箭头改成表或图若反而更直观、更好核数，说明选错拓扑，严禁拿 `step_sequence` / `as_is_to_be` / `card_grid` / `pyramid_tiers` 硬装纯数字摊算或费用加减桥。
+2. **数据图表（68 种 `ui.ft_chart` + `ui.budget_bridge` / `ui.composition_bar` / `ui.small_multiples`）= 量化规律、增减归因、分布形态、流量去向与趋势分析**：
+   - 有源→去向流转的用量/资金/物料分配优先 `chart.sankey`（桑基流量图），不用浅层饼图；
+   - 费用/人数/利润增减推演用**多步拆解** `ui.budget_bridge` / `chart.waterfall`（显式拆出减项、增项与涨价对冲，**禁止把所有动因黑箱揉成“起→净变→终”3 柱伪桥**）；
+   - 重尾分布用 `chart.histogram`（支持 `bin_edges` / `density_overlay`）或带清晰右轴折线标签（`show_line_values: true`）的帕累托 `chart.column-line`；
+   - **IBCS 极性硬规（绝不反转红蓝语义）**：成本、缺陷率、耗时等“下降为优”的指标，必须显式设置 `options.favorable_direction: "lower"`，确保降本/降耗标正向色、涨价/增支标风险红；方向中性设 `"unknown"`。
+3. **原生表格（`ui.evidence_table` / `ui.form_template`）= 精确论据、逐项摊算、多维核对与可落地表单的一等载体**（`ui.kpi_strip + ui.evidence_table` 是正规分析页，不视作文本墙；可落地审批单/申请表须用 `ui.form_template` 原样保留全部字段与勾选框）。严守**表格四禁区**：
+   - 禁单元格塞大段散文；
+   - 禁平权表替代 P0/P1 分级拍板；
+   - 禁纯数表替代趋势/分布心算；
+   - **禁把多周期/多变量剧烈变化（如 席位 × 单价 × 年费 的前后大反转）硬压成多列 `A→B` 箭拼字符串表，也禁在数值列混填政策文字（如合计行单价列塞“无折扣”）**——多维动态变化必须拆出明确的 `本年 / 明年 / 变动（幅度）` 列或配合多步分解桥/对照图直觉编码，让听众 5 秒内不用心算即看清变化幅度与对冲方向。
+
+### 3.2 原样照搬 vs 视觉转译 & 视觉焦点铁律
+- **原样照搬 vs 转译**：制度规则、限额分级、跨角色流程必转图示（平行横评用 `ui.dimension_compare`，互斥条件分流用 `ui.triage_flow`）；原件审批表单/法条用 `ui.form_template` 原样照搬。
+- **全稿路线与详略分流**：先定“听众先知基线→再看证据与机制→最后收口决定”的完整叙事路线。**主片必须闭合本场 `decision_goal` 的判断与下一步收口**，不能把核心建议全扔进 Backup；背景定义与原始明细标 `section: "backup"` 下沉末尾。**全稿减页挑战**：定稿前必问“能否少一页且汇报内容不变”，仅 1 页 Backup 且已有 `BACKUP` 眉标时不另插无增量的隔页。
+- **单页主次、留白与色阶**：默认左上对齐（`justify="start"`）；双块页用 `split` / `stack` 按 `60–70% : 30–40%` 非对称拉开（如 `65:35`、倒 T 型底部拉通时间线），以 `focus_role: "focal"` / `"context"` 分主次，严禁 `50:50` 平分，严禁在单页塞 ≥3 个独立拓扑；辅区 ≤4–5 项小数据主动降级为紧凑表格让出主视觉面积。**黑灰白**为主色，点缀 ≤15%（蓝=焦点/建议，红=风险，仅 1–2 处核心节点标重点色）；Classic 中 `secondary` 为强调蓝（`#0077C8`），灰字用 `muted`。图表区允许 `ui.custom_svg`（含 82 枚 `<icon name="..."/>`）补齐专项图，禁整页装饰 SVG。
+
+---
+
+## 4. 证据完整、反证义务与增量修订纪律（四条硬底线）
+
+- **Hard 1｜全量取数、事实归属与反证边界（`Coverage^-`）**：
+  - 拉取 Excel / CSV / 台账时**先核主键列与总有效行数**（禁仅凭首列姓名非空筛选漏掉有效 ID 行），明确区分 `0` 与未披露；
+  - 数字、口径、分母（如全员 vs 核心 vs 活跃双分母）、时点、归属、前提与 `open_fork` 原样入页；
+  - **反证与时间差义务**：凡会限制或翻转结论的重大风险（如年化消耗超合同池、节余兑现时间差、未核实前提）必须在正文或同屏边界如实呈现，严禁为了“叙事顺滑”藏进页脚或静默抹除异议。
+- **Hard 2｜`page.blocks` 原生主轨**：声明内容与关系，由引擎计算布局并生成 PowerPoint 原生可编辑形状与吸附连线；禁手写裸 `layout` 纯文本墙（`--for-audience` 拦截 ≥50%）。
+- **Hard 3｜可读、正交、净距与色阶底线**：正文 14pt、全稿底线 ≥9pt、无截断/溢出、页脚贴底（无半屏悬空）、胶囊底边距下方正文 ≥8px、**全域二维表格与泳道严守同轴同质正交**（每列只编码单一属性，严禁首行写功能名、后三行写审批方式，严禁 `｜` 拼凑复合假维度行）。
+- **Hard 4｜实机看成图 + 干净上下文独立审计**：交付前逐页打开真实渲染 PNG 目检（核标题、红蓝极性、折线标签、留白、无 `…` 截断）；再派全新干净上下文 `report-audit` 先盲读再核源并看图，过哈希、P0、`A3.headline_reviews`、`A5.carrier_challenges` 与 A8 门禁；未做独立审计绝不宣称通过。
+
+四级规则优先级：**Hard > Locked（用户锁定的页数/口径/母版，不豁免视觉底线） > Preference > Reference**。
+**增量修订保真律**：当用户在已有稿上要求“补充某信息/改某局部”走 `revise` 时，**先列出“原已确认且本轮未要求删除的核心要素清单”（KPI、单价、桥图、结论）**，再做结构扩容或重排，严禁通过静默删旧数据来腾空间。
+
+默认交《汇报方案.md》。业务未明时按内嵌 [BD 工作过程](knowledge/business-discovery/workflow.md) + [认知质量合同](knowledge/business-discovery/contracts/cognitive-quality-contract.md) 与 [13 科透镜](knowledge/business-discovery/disciplines/README.md) 锚定主要矛盾：**无关项忽视，可自查或挂 `open_fork` 的直接吸收出稿，仅会翻转判断的真阻塞项问用户（每轮 1–3 问并附兜底）**。
+
+---
+
+## 5. 工具优先工作流（Tool-First）与高频防坑契约
+
+在包外持久化工作目录运行 [report_engine.py](scripts/report_engine.py)（`<HTR>` 为本目录；清理旧轮测排缓存防污染最终收口）：
+
+1. **选型与查契约**：`discover`（`--rationale` / `--cases` / `--sheets` / `--charts` / `--icons` / `--styles` / `--templates`）与 `route --intent "..." --used "..."`。
+2. **起稿与测排**：`draft --storyline` / `--init` 建 `page.blocks`（`brief.acceptance_spec` 锁必含/禁含项）；`measure` 查 `copy_budget`（含 `header_chars` / `body_chars` 分账与 `headline_flags`）、布局溢出与孤字；`refresh` 刷外部数据表。
+3. **构建与渲染**：`build --for-audience --geometry-policy computed --input author.json --output built --pptx report.pptx --render-pngs`（缺图形依赖时用本机 PowerPoint COM 或 LibreOffice 导出真实 1920×1080 PNG）。
+4. **自检自修**：`doctor --work-dir . --pptx report.pptx [--sources sources/] [--profile]` 按 `fix_hint` 逐项清零（含标题电报体、箭拼多周期表、数值列混文本、拓扑装数字、双轴同单位等诊断）；纯文字稿跑 `check-prose`。
+5. **独立审计门禁**：逐页看图后跑 `dump-text`、`audit-scaffold --context isolated_clean`，派干净上下文 `report-audit` 填 `audit-results.json` 并过 `audit` 校验。
 
 ```text
+python -B "<HTR>/scripts/report_engine.py" route --intent "本页核心论证意图" --used "已用积木"
 python -B "<HTR>/scripts/report_engine.py" draft --storyline storyline.json --output author.json
 python -B "<HTR>/scripts/report_engine.py" measure --input author.json
 python -B "<HTR>/scripts/report_engine.py" build --for-audience --geometry-policy computed --input author.json --output built --pptx report.pptx --render-pngs
-python -B "<HTR>/scripts/report_engine.py" doctor --work-dir . --sources sources/ --profile
+python -B "<HTR>/scripts/report_engine.py" doctor --work-dir . --pptx report.pptx --sources sources/ --profile
 ```
 
-## 4. 积木、皮肤与母版
+**高频工程防坑契约**：
+- `ft_chart` 调整高度请设 **`aspect_ratio`**（避免硬写 `height` 导致外框 padding 触发 `container cannot contain its children`）；
+- `chart.waterfall` / `ui.budget_bridge` 成本下降设 `favorable_direction: "lower"`（枚举仅 `higher / lower / target_band / unknown`）；`comparison.label` 是前缀，引擎会自动拼接差额与百分比，勿在 `label` 内重复写数字；
+- `chart.column-line` 双轴帕累托图可设 `show_line_values: true` 直接标出右轴累计覆盖率节点；
+- `design.cover/split` 封面统一用 `hero_title` + `eyebrow` + `topic` 别名避免主副倒挂。
 
-- **资产**：76 积木含 55 弹性拓扑（含 `as_is_to_be` 5 变式、`decision_ask`、`card_grid`、`form_template` 等，支持 κ-Curve）、4 原画、25 模板、68 图表、24 皮肤与 `ui.custom_svg`。
-- **图谱**：[01](assets/design-system/contact-sheets/01-skeleton-blocks.png)·[02](assets/design-system/contact-sheets/02-budget-proposal-blocks.png)·[03](assets/design-system/contact-sheets/03-activity-project-blocks.png)·[04](assets/design-system/contact-sheets/04-architecture-review-blocks.png)·[05](assets/design-system/contact-sheets/05-argument-diagram-blocks.png)·[06](assets/design-system/contact-sheets/06-topology-architecture-blocks.png)·[07](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)·[FT1](assets/design-system/contact-sheets/08-ft-charts-compare-rank.png)·[2](assets/design-system/contact-sheets/09-ft-charts-time-dist.png)·[3](assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png)·[图标](assets/design-system/contact-sheets/11-semantic-icons-gallery.png)。
-- **排版与皮肤**：默认左上对齐，可直写 `split/stack`（65:35/倒T）或 `auto_layout`；企业母版查 `templates` 写 `brief.theme_pack`；**无锁定母版时必先搜场景样例风格并合成 `brief.custom_skin`**。
+---
 
-## 5. 按需专题
+## 6. 资产全景、母版皮肤与按需专题索引
 
-| 场景 | 按需直达 |
+- **SSOT 资产**：**76 积木**含 **55 弹性拓扑**（含 `as_is_to_be` 5 变式、`decision_ask`、`triage_flow`、`form_template`、`card_grid`、`raci_matrix` 等，支持 κ-Curve）、4 原画插画编排、**25 模板**、**68 图表**、**24 皮肤**与 `ui.custom_svg`。
+- **积木与拓扑图谱**：[01 骨架](assets/design-system/contact-sheets/01-skeleton-blocks.png) · [02 预算](assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [03 项目](assets/design-system/contact-sheets/03-activity-project-blocks.png) · [04 架构](assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [05 论证](assets/design-system/contact-sheets/05-argument-diagram-blocks.png) · [06 拓扑](assets/design-system/contact-sheets/06-topology-architecture-blocks.png) · [07 路线](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)。
+- **图表与语义图标图谱**：[FT1 比较](assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) · [FT2 时序分布](assets/design-system/contact-sheets/09-ft-charts-time-dist.png) · [FT3 占比流向](assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png) · [11 语义图标](assets/design-system/contact-sheets/11-semantic-icons-gallery.png)。
+- **企业母版与场景皮肤**：有企业 PPTX 母版时查 `templates` 并绑定 `brief.theme_pack`（`Locked` 优先级）；**无锁定母版时必先搜索对应行业/场景主流样例风格并合成当次 `brief.custom_skin`**（离线时明示并选用 `discover --styles` 行业起手式）。
+
+| 当前难点 | 按需直达专题 |
 |---|---|
-| 焦点、桥接与选型 | [思路→PPT 桥接](references/storyline-to-ppt-bridge.md) · [主次焦点与图示逻辑](references/diagram-logic-and-focus.md) · [积木手册](references/ppt-storybook.md) · [数据表示](references/ppt-data-display.md) |
-| 交接、方法与委派 | [PPT 交接](references/ppt-handoff.md) · [生成方法](references/reporting-method.md) · [委派契约](references/agent-delegation.md) |
-| 多图、工作区与宿主 | [多图视图](references/graph-model.md) · [工作区契约](references/workspace-contract.md) · [宿主边界](references/host-capabilities.md) |
-| 原稿操作与总索引 | [原稿操作](references/ppt-native-ops.md) · [完整索引](references/topic-index.md) |
+| 汇报通用规范与书面议论文写法 | [汇报材料通用规范](references/report-standard.md) · [书面议论体与六类文案](references/audience-copy.md) · [生成方法](references/reporting-method.md) |
+| 焦点编排、思路桥接与图/表/示选型 | [思路→PPT 桥接](references/storyline-to-ppt-bridge.md) · [主次焦点与图示逻辑](references/diagram-logic-and-focus.md) · [数据表示选择](references/ppt-data-display.md) · [积木手册](references/ppt-storybook.md) |
+| PPT 交接、排版防坑与独立委派 | [PPT 交接](references/ppt-handoff.md) · [视觉审核与减页挑战](references/ppt-visual-review.md) · [委派契约](references/agent-delegation.md) |
+| 多图视图、工作区、原稿编辑与总索引 | [多图视图](references/graph-model.md) · [工作区契约](references/workspace-contract.md) · [宿主边界](references/host-capabilities.md) · [原稿操作](references/ppt-native-ops.md) · [完整索引](references/topic-index.md) |

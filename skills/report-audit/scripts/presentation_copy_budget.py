@@ -1089,6 +1089,112 @@ def _audit_cover_hierarchy_and_spot_svg(page: dict) -> list[dict]:
     return flags
 
 
+_TELEGRAPHIC_HEADLINE_RE = re.compile(
+    r"(?:合预判|落默认(?![档项区])|默认覆(?![盖])|人均耗(?![费])|单人增|月耗\s*\d|(?<![不未已可])覆\s*\d+(?:\.\d+)?%)"
+)
+_LABEL_ONLY_METRIC_TITLE_RE = re.compile(
+    r"^(?:人均|单人|月均|年度|核心|总体)?[\u4e00-\u9fff]{2,6}\s*[≈~+\-−]?\d[\d,\.]*\s*(?:万|亿|千|元|点|人|%|席)?(?:[（(][^）)]{1,14}[）)])?$"
+)
+_ARROW_TABLE_CELL_RE = re.compile(r"\d[^\n]{0,18}(?:→|->)\s*[^\n]{0,18}\d")
+_NUMERIC_TABLE_CELL_RE = re.compile(
+    r"^[+\-−≈~]?\s*\d[\d,\.]*(?:\s*(?:%|万|亿|千|元|点|人|席|个|天|月|年|k|K|M|B))?(?:\s*(?:→|->)\s*[+\-−≈~]?\s*\d[\d,\.]*(?:\s*(?:%|万|亿|千|元|点|人|席|个|天|月|年|k|K|M|B))?)?$"
+)
+_PURE_ZH_POLICY_CELL_RE = re.compile(r"^[\u4e00-\u9fff]{2,10}$")
+
+
+def _audit_headline_quality(page: dict) -> list[dict]:
+    """Detect telegraphic shorthand or dashboard-label-only headlines on content slides."""
+    if not _is_content_page(page):
+        return []
+    header = None
+    stack = list(page.get("blocks") or [])
+    while stack:
+        blk = stack.pop(0)
+        if not isinstance(blk, dict):
+            continue
+        if str(blk.get("block") or "").strip().removeprefix("ui.") == "slide_header":
+            header = blk
+            break
+        for ck in ("items", "children"):
+            if isinstance(blk.get(ck), list):
+                stack.extend(blk[ck])
+    if not header:
+        return []
+    title = str(header.get("title") or "").strip()
+    takeaway = str(header.get("takeaway") or header.get("subtitle") or "").strip()
+    flags: list[dict] = []
+    combined = f"{title} {takeaway}".strip()
+    m_tel = _TELEGRAPHIC_HEADLINE_RE.search(combined)
+    if m_tel:
+        flags.append({
+            "category": "telegraphic_headline",
+            "term": m_tel.group(0),
+            "summary": f"页眉出现电报式缩略残句「{m_tel.group(0)}」（疑为凑 200 字砍残标题），损害听众扫读可读性",
+            "advice": "遵循标题优先权：恢复完整自然的主谓判断句（先删正文与卡片重复报数，严禁砍残页眉标题）",
+        })
+    if title and _LABEL_ONLY_METRIC_TITLE_RE.match(title) and (not takeaway or len(takeaway) < 12 or not re.search(r"[，。；]|已|降|升|超|稳|撑|占|需|因|致|仅|为", takeaway)):
+        flags.append({
+            "category": "label_only_headline",
+            "term": title,
+            "summary": f"主标题「{title}」呈看板指标标签形态且副标题缺乏完整业务判断，不像汇报人面向听众陈述结论",
+            "advice": "以汇报人立场提炼本页核心业务判断（回答“所以呢”），避免主标题沦为下方 KPI 卡片的机械复读",
+        })
+    return flags
+
+
+def _audit_table_anti_patterns(page: dict) -> list[dict]:
+    """Detect multi-column A→B arrow-crammed tables and policy-text mixed into numeric columns."""
+    if not _is_content_page(page):
+        return []
+    flags: list[dict] = []
+    stack = list(page.get("blocks") or [])
+    while stack:
+        blk = stack.pop(0)
+        if not isinstance(blk, dict):
+            continue
+        bname = str(blk.get("block") or "").strip().removeprefix("ui.")
+        if bname == "evidence_table":
+            rows = blk.get("rows") or []
+            cols = blk.get("columns") or []
+            bid = str(blk.get("id") or "evidence_table")
+            if isinstance(rows, list) and len(rows) >= 2 and isinstance(cols, list):
+                arrow_cols: set[int] = set()
+                arrow_cells = 0
+                for r in rows:
+                    if not isinstance(r, list):
+                        continue
+                    for ci, cell in enumerate(r):
+                        if _ARROW_TABLE_CELL_RE.search(str(cell or "").strip()):
+                            arrow_cells += 1
+                            arrow_cols.add(ci)
+                if len(arrow_cols) >= 2 and arrow_cells >= 4:
+                    flags.append({
+                        "category": "arrow_crammed_table",
+                        "block_id": bid,
+                        "arrow_cells": arrow_cells,
+                        "arrow_columns": len(arrow_cols),
+                        "summary": f"表格 {bid} 在 {len(arrow_cols)} 列共 {arrow_cells} 个单元格中硬塞 A→B 箭拼字符串，抹平多维变化幅度并迫使听众心算",
+                        "advice": "将多周期/多变量剧烈变化拆为明确的「本年 / 明年 / 变动（幅度）」列，或用多步分解桥/对照图直觉编码，勿把两期变化压成箭头串",
+                    })
+                for ci in range(1, len(cols)):
+                    col_vals = [str(r[ci] or "").strip() for r in rows if isinstance(r, list) and ci < len(r)]
+                    num_n = sum(1 for v in col_vals if _NUMERIC_TABLE_CELL_RE.match(v))
+                    txt_hits = [v for v in col_vals if _PURE_ZH_POLICY_CELL_RE.match(v)]
+                    if num_n >= 2 and txt_hits:
+                        flags.append({
+                            "category": "table_numeric_col_text_mix",
+                            "block_id": bid,
+                            "column": str(cols[ci]),
+                            "text_value": txt_hits[0],
+                            "summary": f"表格 {bid} 数值列「{cols[ci]}」混入非数值政策词「{txt_hits[0]}」，违反列同质正交规则",
+                            "advice": "数值列汇总行若无可加单价/比率，应填“—”并将政策说明移入副标题或表注，保持每列数据类型纯粹",
+                        })
+        for ck in ("items", "children"):
+            if isinstance(blk.get(ck), list):
+                stack.extend(blk[ck])
+    return flags
+
+
 def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str] | None = None) -> dict:
     acc = {"text": [], "svg": [], "footer": []}
     for key, value in page.items():
@@ -1112,7 +1218,9 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
     rules = classify_copy(total, visible_words, lang_profile, is_verbatim, section=page_section)
     # Per-block visible character breakdown so `measure` pinpoints exactly which block spends the copy budget
     by_block: dict[str, int] = {}
+    header_chars = 0
     def _collect_block_chars(node_list):
+        nonlocal header_chars
         for blk in node_list or []:
             if not isinstance(blk, dict):
                 continue
@@ -1127,8 +1235,11 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
             cnt = sum(_count(t) for t in b_acc["text"]) + sum(_count(t) for t in b_acc["svg"])
             bid = str(blk.get("id") or bkind or "block")
             by_block[bid] = by_block.get(bid, 0) + cnt
+            if bkind == "slide_header":
+                header_chars += cnt
     if isinstance(page.get("blocks"), list):
         _collect_block_chars(page["blocks"])
+    body_non_header_chars = max(0, total - header_chars)
     text_wall_hit = visible_words >= 45 if lang_profile == "en" else total >= 90
     text_wall_unit = f"{visible_words} words" if lang_profile == "en" else f"{total} 字"
     icon_cnt, micro_cnt, table_blocks = _count_visual_anchors(page)
@@ -1171,7 +1282,9 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
             "advice": "正文保持黑色 text (#000000)，次要文字用 muted / textMuted (#505050)，强调蓝仅限 10–15% 核心重点",
         })
     v_flags.extend(_audit_matrix_orthogonality(page))
+    v_flags.extend(_audit_table_anti_patterns(page))
     v_flags.extend(_audit_cover_hierarchy_and_spot_svg(page))
+    h_flags = _audit_headline_quality(page)
     # Flag verbatim_artifact exemption on non-form tables lacking official_form/approval_sheet/legal_clause category
     if page.get("verbatim_artifact") is True and not form_only_body(page):
         v_cat = str(page.get("verbatim_category") or "").strip().lower()
@@ -1192,12 +1305,15 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
         "effective_visible_chars": total, "effective_visible_chars_source": "author_estimated_chars",
         "author_estimated_chars": total,
         "visible_chars": total, "visible_words": visible_words, "svg_chars": svg_chars, "status": rules["copy_level"],
+        "header_chars": header_chars,
+        "body_chars": body_non_header_chars,
         "char_limit": rules["char_limit"],
         "by_block_chars": by_block,
         "exceeds_user_200_limit": rules["exceeds_user_200_limit"],
         "user_hard_line_status": rules["user_hard_line_status"],
         "user_hard_line_source": "visible_words" if lang_profile == "en" else "visible_chars",
         "verbatim_artifact": is_verbatim, "verbatim_reason": exemption,
+        "headline_flags": h_flags,
         "voice_flags": _merge_voice_flags(body_voice, footer_leaks),
         "notes_voice_flags": voice_flags([notes], preserved_terms=preserved_terms, language=notes_lang) if isinstance(notes, str) else [],
         "visual_count": focus["visual_count"],
@@ -1498,6 +1614,7 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
     over = [p["page_id"] for p in pages if p["status"] == "over"]
     exceeds_user_200_pages = [p["page_id"] for p in pages if p.get("exceeds_user_200_limit")]
     flagged = [p["page_id"] for p in pages if p["voice_flags"] or p["notes_voice_flags"]]
+    headline_flagged = [p["page_id"] for p in pages if p.get("headline_flags")]
     focus_flagged = [p["page_id"] for p in pages if p.get("focus_flags")]
     visual_flagged = [p["page_id"] for p in pages if p.get("visual_flags")]
     accent_abuse = [
@@ -1517,8 +1634,10 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         if any(f["category"] in {"swimlane_sparse_diagonal", "house_pillars_generic_shell", "chart_misuse_advisory"} for f in p.get("visual_flags", []))
     ]
     advice = []
-    if over:
-        advice.append("split the page or move the argument into a diagram block / canvas_svg with short labels")
+    if over or exceeds_user_200_pages:
+        advice.append("trim duplicate body/KPI notes, simplify labels, or move detail to Backup — NEVER mutilate slide_header title/takeaway into telegraphic shorthand to meet the char limit")
+    if headline_flagged:
+        advice.append("rewrite telegraphic or label-only headlines into complete, audience-readable presenter statements summarizing the slide's key business judgment")
     if flagged:
         advice.append("rewrite flagged terms in the written argumentative register (references/report-standard.md)")
     if focus_flagged:
@@ -1565,6 +1684,7 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         "exceeds_user_200_pages": exceeds_user_200_pages,
         "rendered_svg_over_200_pages": [p["page_id"] for p in pages if p.get("rendered_svg_exceeds_200")],
         "voice_flagged_pages": flagged,
+        "headline_flagged_pages": headline_flagged,
         "hard_voice_leak_pages": hard_voice_leak_pages,
         "spot_svg_embedded_text_pages": spot_svg_embedded_text_pages,
         "focus_flagged_pages": focus_flagged,

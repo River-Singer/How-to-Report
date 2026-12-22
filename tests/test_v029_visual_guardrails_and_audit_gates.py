@@ -208,7 +208,22 @@ class VisualGuardrailsAndAuditGatesTests(unittest.TestCase):
                             for i, pid in enumerate(cl.get("visual_carrier_challenge_pages", []))
                         ],
                     }
-                    if oid == "A5_visual_craft" else {"status": "pass", "findings": []}
+                    if oid == "A5_visual_craft" else (
+                        {
+                            "status": "pass", "findings": [],
+                            "headline_reviews": [
+                                {
+                                    "page_id": pid,
+                                    "summarization_assessment": f"{pid} 回归测试占位标题概括能力核验",
+                                    "declarative_assessment": f"{pid} 回归测试占位陈述能力与听众视角核验",
+                                    "verdict": "pass",
+                                    "suggested_rewrite": None,
+                                }
+                                for pid in cl.get("headline_review_pages", [])
+                            ],
+                        }
+                        if oid == "A3_narrative_voice" else {"status": "pass", "findings": []}
+                    )
                 )
                 for oid, _ in audit_mod.CORE_OBJECTIVES
             },
@@ -343,7 +358,22 @@ class VisualGuardrailsAndAuditGatesTests(unittest.TestCase):
                                 for i, pid in enumerate(cl.get("visual_carrier_challenge_pages", []))
                             ],
                         }
-                        if oid == "A5_visual_craft" else {"status": "pass", "findings": []}
+                        if oid == "A5_visual_craft" else (
+                        {
+                            "status": "pass", "findings": [],
+                            "headline_reviews": [
+                                {
+                                    "page_id": pid,
+                                    "summarization_assessment": f"{pid} 回归测试占位标题概括能力核验",
+                                    "declarative_assessment": f"{pid} 回归测试占位陈述能力与听众视角核验",
+                                    "verdict": "pass",
+                                    "suggested_rewrite": None,
+                                }
+                                for pid in cl.get("headline_review_pages", [])
+                            ],
+                        }
+                        if oid == "A3_narrative_voice" else {"status": "pass", "findings": []}
+                    )
                     )
                     for oid, _ in audit_mod.CORE_OBJECTIVES
                 },
@@ -391,9 +421,8 @@ class VisualGuardrailsAndAuditGatesTests(unittest.TestCase):
         self.assertIn("page.blocks", caps["new_author"]["preferred_page_format"])
         self.assertEqual(caps["new_author"]["start"], "draft --init --output author.json")
 
-        skill_bytes = (HTR / "SKILL.md").read_bytes()
-        self.assertLessEqual(len(skill_bytes), 6144)
-        skill_text = skill_bytes.decode("utf-8")
+        skill_text = (HTR / "SKILL.md").read_text(encoding="utf-8")
+        self.assertGreaterEqual(len([ln for ln in skill_text.splitlines() if ln.startswith("## ")]), 5)
         self.assertIn("page.blocks", skill_text)
         self.assertIn("#0077C8", skill_text)
         self.assertIn("--for-audience", skill_text)

@@ -1089,6 +1089,54 @@ def run_doctor(
                     fix_hint="Shorten pill labels or increase vertical spacing / reduce rows.",
                     verify_cmd=default_verify,
                 )
+            for p_hl in copy_report.get("headline_flagged_pages") or []:
+                h_list = next(
+                    (p.get("headline_flags") or [] for p in (copy_report.get("pages") or []) if p.get("page_id") == p_hl),
+                    [],
+                )
+                for hf in h_list:
+                    add(
+                        code="DOC_HEADLINE_TELEGRAPHIC_OR_LABEL",
+                        severity="P1_WARN",
+                        category="narrative_headline",
+                        page_id=str(p_hl),
+                        block_id="slide_header",
+                        actual=f"{hf.get('category')}: {hf.get('term')}",
+                        expected="Complete, audience-readable presenter headline summarizing the slide's business judgment (headline priority over body notes)",
+                        root_cause=hf.get("summary", "Slide headline is telegraphic or dashboard-label-only."),
+                        fix_hint=hf.get("advice", "Restore complete declarative Chinese statement in slide_header and trim duplicate body text instead."),
+                        verify_cmd=default_verify,
+                    )
+            for p_cb in copy_report.get("pages") or []:
+                pid_cb = str(p_cb.get("page_id") or "")
+                for vf in p_cb.get("visual_flags") or []:
+                    vcat = vf.get("category")
+                    if vcat == "arrow_crammed_table":
+                        add(
+                            code="DOC_ARROW_CRAMMED_TABLE",
+                            severity="P1_WARN",
+                            category="visual_selection",
+                            page_id=pid_cb,
+                            block_id=vf.get("block_id"),
+                            actual=vf.get("summary", "multi-column A→B arrow-crammed table"),
+                            expected="Separate Current / Next / Change(%) columns or decomposed multi-step chart + structured table",
+                            root_cause="Multi-period numeric dimensions crammed into arrow-spliced text cells hide change magnitudes and force mental arithmetic.",
+                            fix_hint=vf.get("advice", "Split Current / Next / Change columns or pair with a decomposed chart."),
+                            verify_cmd=default_verify,
+                        )
+                    elif vcat == "table_numeric_col_text_mix":
+                        add(
+                            code="DOC_TABLE_NUMERIC_COL_TEXT_MIX",
+                            severity="P1_WARN",
+                            category="visual_semantics",
+                            page_id=pid_cb,
+                            block_id=vf.get("block_id"),
+                            actual=f"column {vf.get('column')!r} mixes numeric rows with text {vf.get('text_value')!r}",
+                            expected="Homogeneous numeric column (use '—' for non-additive summary cells and move policy notes to subtitle/footer)",
+                            root_cause="Policy text placed inside a numeric column breaks column homogeneity.",
+                            fix_hint=vf.get("advice", "Use '—' in summary row and move policy text to subtitle/footer."),
+                            verify_cmd=default_verify,
+                        )
             for p_orth in copy_report.get("orthogonality_flagged_pages") or []:
                 add(
                     code="DOC_MATRIX_ORTHOGONALITY",

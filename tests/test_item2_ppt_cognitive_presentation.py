@@ -172,8 +172,9 @@ class TestItem2PPTCognitivePresentation(unittest.TestCase):
         for mod in ("presentation_vrc.py", "presentation_modality.py", "presentation_segmentation.py", "presentation_doctor.py"):
             self.assertTrue((PROJECT_ROOT / "skills" / "how-to-report" / "scripts" / mod).is_file())
 
-        # Verify SKILL.md stayed within strict <= 6,144 B cap
-        self.assertLessEqual((PROJECT_ROOT / "skills" / "how-to-report" / "SKILL.md").stat().st_size, 6144)
+        # Verify packaged SKILL.md is cleanly structured (no artificial 6 KB compression cap per 2026-12-22 directive)
+        htr_pkg_txt = (PROJECT_ROOT / "skills" / "how-to-report" / "SKILL.md").read_text(encoding="utf-8")
+        self.assertGreaterEqual(len([ln for ln in htr_pkg_txt.splitlines() if ln.startswith("## ")]), 5)
 
 
 if __name__ == "__main__":

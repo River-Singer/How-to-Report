@@ -788,7 +788,22 @@ def _make_clean_audit_results(checklist: dict) -> dict:
                     for i, pid in enumerate(checklist.get("visual_carrier_challenge_pages", []))
                 ],
             }
-            if oid == "A5_visual_craft" else {"status": "pass", "findings": []}
+            if oid == "A5_visual_craft" else (
+                {
+                    "status": "pass", "findings": [],
+                    "headline_reviews": [
+                        {
+                            "page_id": pid,
+                            "summarization_assessment": f"{pid} 标题紧扣本场景决策任务概括关键判断",
+                            "declarative_assessment": f"{pid} 陈述清晰自然，无看板标签腔或残缺缩写",
+                            "verdict": "pass",
+                            "suggested_rewrite": None,
+                        }
+                        for pid in checklist.get("headline_review_pages", [])
+                    ],
+                }
+                if oid == "A3_narrative_voice" else {"status": "pass", "findings": []}
+            )
         )
         for oid, _ in ac.CORE_OBJECTIVES
     }

@@ -88,7 +88,9 @@ class V043PolicyReadabilityAndAuditProjectionTests(unittest.TestCase):
         htr_md = (ROOT / "skill-src/how-to-report/SKILL.md").read_text(encoding="utf-8")
         ra_md = (ROOT / "skill-src/report-audit/SKILL.md").read_text(encoding="utf-8")
         bd_md = (ROOT / "tools/package-entries/business-discovery.md").read_text(encoding="utf-8")
-        self.assertLessEqual(len(htr_md.encode("utf-8")), 6144)
+        self.assertGreaterEqual(len([ln for ln in htr_md.splitlines() if ln.startswith("## ")]), 5)
+        self.assertLess(max(len(ln) for ln in htr_md.splitlines()), 700)
+        self.assertIn("标题的概括能力", htr_md)
         self.assertIn("做 PPT", htr_md.split("---")[1])
         self.assertIn("report-audit", htr_md.split("---")[1])
         self.assertIn("审 PPT", ra_md.split("---")[1])
@@ -592,6 +594,22 @@ class V043BatchP1PolishTests(unittest.TestCase):
             for oid in ("A1_goal", "A2_audience", "A3_narrative_voice", "A4_argument_facts", "A5_visual_craft"):
                 sc["objectives"][oid]["status"] = "pass"
                 sc["objectives"][oid]["note"] = "核验通过"
+            sc["objectives"]["A3_narrative_voice"]["headline_reviews"] = [
+                {
+                    "page_id": "p_pie",
+                    "summarization_assessment": "主副标题交代了AI用量分布主题与三部门构成结论",
+                    "declarative_assessment": "表述完整自然，面向管理层清晰可读",
+                    "verdict": "pass",
+                    "suggested_rewrite": None,
+                },
+                {
+                    "page_id": "p_pyr",
+                    "summarization_assessment": "主副标题概括了三档配额覆盖结构与分级边界",
+                    "declarative_assessment": "书面陈述完整，无电报式截断缩写",
+                    "verdict": "pass",
+                    "suggested_rewrite": None,
+                },
+            ]
             sc["objectives"]["A8_cognitive_translation"]["status"] = "pass"
             sc["objectives"]["A8_cognitive_translation"]["note"] = "无关键失真"
             for pc in sc["objectives"]["A8_cognitive_translation"]["page_checks"]:

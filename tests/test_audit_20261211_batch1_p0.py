@@ -70,7 +70,22 @@ def _make_clean_audit_pair(tmp: Path, declared_gate: str | None) -> tuple[Path, 
                         for i, pid in enumerate(cl.get("visual_carrier_challenge_pages", []))
                     ],
                 }
-                if gid == "A5_visual_craft" else {"status": "pass", "findings": []}
+                if gid == "A5_visual_craft" else (
+                    {
+                        "status": "pass", "findings": [],
+                        "headline_reviews": [
+                            {
+                                "page_id": pid,
+                                "summarization_assessment": f"{pid} 标题概括了本页核心结论与动作含义",
+                                "declarative_assessment": f"{pid} 陈述自然完整，符合汇报人面向听众视角",
+                                "verdict": "pass",
+                                "suggested_rewrite": None,
+                            }
+                            for pid in cl.get("headline_review_pages", [])
+                        ],
+                    }
+                    if gid == "A3_narrative_voice" else {"status": "pass", "findings": []}
+                )
             )
             for gid, _ in ac.CORE_OBJECTIVES
         },

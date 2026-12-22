@@ -506,6 +506,17 @@ class AudienceBuildTests(unittest.TestCase):
             p.pop("copy_review", None)
         ids = [p["page_id"] for p in checklist["pages"]]
         checks = {k: {"status": "pass", "findings": []} for k, _ in audit.CORE_OBJECTIVES}
+        if checklist.get("headline_review_pages"):
+            checks["A3_narrative_voice"]["headline_reviews"] = [
+                {
+                    "page_id": pid,
+                    "summarization_assessment": f"{pid} 负向门禁夹具标题概括能力核验",
+                    "declarative_assessment": f"{pid} 负向门禁夹具陈述能力与听众可读性核验",
+                    "verdict": "pass",
+                    "suggested_rewrite": None,
+                }
+                for pid in checklist["headline_review_pages"]
+            ]
         if checklist.get("visual_carrier_challenge_pages"):
             checks["A5_visual_craft"]["carrier_challenges"] = [
                 {
