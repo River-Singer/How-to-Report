@@ -1,7 +1,7 @@
 {
   "files": {
     "LICENSE": "1c2a08e792b1d7a47c02ac0318a0d8a4221522a161c3249255c26c3267b7c6bc",
-    "SKILL.md": "b0c3d66221937773100018972047db2f9ef382d6b60724d17130061965b29cc8",
+    "SKILL.md": "c620b8b0f9122d3ff71e65d8aebb1d3f07bf003c789ffbef7a8f384ffdda24e7",
     "THIRD_PARTY_NOTICES.md": "f2431e0b6cfaab857b426c344fbac0bd77b34d8a9d435f969d67077758fd5907",
     "assets/audit-run/audit.md": "47c7a46b6cc45ac8f3d4ff5d37cb948cfd80791090ff5f2e260e06c92e895206",
     "assets/audit-run/run.json": "e9c794a10c2e1b885a1c40626b39df5639ad6ebd38f4c5eb215851cdddf4fbe1",
@@ -277,7 +277,7 @@
     "references/semantic-structuring.md": "2277c38d27aacabce182844e1c50003ebabd2e8f6e44e6916a7ec8b719009b92",
     "references/stakeholder-roles.md": "3efd61803965731327b474cac02f7c81e09bb5670b35cebc380885643f1a1d58",
     "references/workspace-contract.md": "764d0b3227c28db420edaa4d1cb6e34137731741bb32ee68f22f63fd0614cb21",
-    "scripts/audit_checklist.py": "3d183e46d1663cff77bb0694cfb57cf928198c8de1f2fdc66c7683077f268911",
+    "scripts/audit_checklist.py": "466eacbd79110677df631f0ce644ce11eee7a0e88dac7adeb8839899a8760cb9",
     "scripts/audit_handoff.py": "601af6bee40707ea358b8724b022c708eae672e2ed7f918239ea0760c93446ff",
     "scripts/audit_run.py": "f9ee80383370caf996f554687ebfe761966fe4d9ab81e3cb0cc367912dff3b36",
     "scripts/discovery_context.py": "d6d24a568f368ed4bf5033634663d012cf82633aea899186eb86e19e18241bf8",
@@ -286,7 +286,7 @@
     "scripts/evidence_fidelity.py": "21f8d5ce896cb3817d6827f2506f3130a33fc55d592a86fb45b33ed54751d0ff",
     "scripts/fact_disposition.py": "9b790cdb803309974e1158b0a9c8ff55afb92813f8ec2b303afb640ff6d604fc",
     "scripts/pptx_connections.py": "0579fbc712058ba17d84685b7ba03b0a838663acfc8d4e684be637db7c2221a6",
-    "scripts/pptx_copy_rules.py": "1f2b0b47098f5e1ac2da7befde14298fd5bb611ac519b8c344b2968c355efac4",
+    "scripts/pptx_copy_rules.py": "de94c75c44725ac67597112ef774fb25ad3a46664a3f29bc5fd3a6baa927eb6b",
     "scripts/pptx_facts.py": "e05b163913044c5075a672f645bdd6c9ee2efc1309d9472186aae49ec4a4f8a8",
     "scripts/pptx_visibility.py": "d167a3776d6e77138913bc11cd6e68e6674fabaa46778abe568c551c5cf04621",
     "scripts/presentation_audience_svg.py": "47b1c40a5cbef5a4e66969eda8b5ec778a081034e8c09a91b7688bfef19fdd52",

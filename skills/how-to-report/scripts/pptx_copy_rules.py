@@ -17,8 +17,8 @@ _WORD_TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*|[\u4e00-\u9ff
 # and pure numeric/short-header table cells are counted in `data_chrome_chars`, separate from `narrative_chars`.
 _UNIT_SUFFIX = r"(?:\s*(?:%|‰|pp|pts?|k|K|M|B|万|亿|千|元|点|人|席|个|天|日|月|年|倍|次|项|条|单|台|辆|户))?(?:/(?:人|月|年|天|日|次|点|席|户|单))*"
 _PURE_DATA_VALUE_RE = re.compile(
-    rf"^[<>≤≥≈~+\-−±]?\s*\d[\d,\.]*{_UNIT_SUFFIX}"
-    rf"(?:\s*[-–—~至/]\s*[<>≤≥≈~+\-−±]?\s*\d[\d,\.]*{_UNIT_SUFFIX})?$",
+    rf"^[\(（]?[<>≤≥≈~+\-−±]?\s*\d[\d,\.]*{_UNIT_SUFFIX}"
+    rf"(?:\s*[-–—~至/]\s*[<>≤≥≈~+\-−±]?\s*\d[\d,\.]*{_UNIT_SUFFIX})?[\)）]?$",
     re.IGNORECASE,
 )
 _SHORT_AXIS_UNIT_OR_LEGEND_RE = re.compile(

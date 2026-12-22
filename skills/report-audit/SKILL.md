@@ -66,7 +66,9 @@ description: 当用户需要审 PPT、独立审查汇报材料/汇报方案、�
 ### 步骤 2.5：跨七维反事实载体挑战（含「文字说明与解释」一等载体，破除锚定偏误）
 面对已渲染的正文页，审计员**严禁只看“有没有画坏”就放行，也严禁只挑战左图而默认放过右表**，必须对每页正文的**全部核心块（含文字说明、图表、图示与表格）**在 `objectives.A5_visual_craft.carrier_challenges` 中完成跨七类表达维度的反事实对决（由 `scaffold` 预置骨架、`verify` 硬门禁校验防敷衍）：
 1. **先判本页认知任务与数据动态结构**：明确标出属于「文字说明与解释（`prose`）」「思路逻辑（`diagram`）」「量化分析（`chart`）」「精确论据（`table`）」还是复合任务，并核对数据是否存在多变量/多周期剧烈变化或未经解释的专有名词黑话；
-2. **强制跨七维挑最强对手并覆盖同页主辅全部载体**：从**文字说明与解释（`prose`）、图示模板（`diagram`）、原生表格（`table`）、专业图表（`chart`）、手画矢量（`custom_svg`）、语义图标与微图形（`icon_micro`）、原画插图（`illustration`）**七维中，结合 `audit-checklist.json` 自动挂出的 `counterfactual_rival_hints` 与自带 `assets/design-system/experience/` 反例库，至少点名 1 个**与当前载体不同**的真实最强竞争方案做对比；**若页面包含 `evidence_table`，必须单独追问“这页真是需要现场逐格核数的论据，还是用 `prose`（KPI+精炼文字说明）更直白？是否存在多列 `A→B` 箭拼压缩或数值列混文字？”**；
+2. **强制跨七维挑最强对手并覆盖同页主辅全部载体（防稻草人硬门禁）**：
+   - 从**文字说明与解释（`prose`）、图示模板（`diagram`）、原生表格（`table`）、专业图表（`chart`）、手画矢量（`custom_svg`）、语义图标与微图形（`icon_micro`）、原画插图（`illustration`）**七维中，结合 `audit-checklist.json` 自动挂出的 `counterfactual_rival_hints` 与自带 `assets/design-system/experience/` 反例库，至少点名 1 个**与当前载体不同**的真实最强竞争方案做对比；
+   - **含表必战图表（防稻草人）**：凡页面包含 `ui.evidence_table`（即使同页另一侧已有瀑布图等图表，或位于 Backup 页），`competing_alternatives` 必须强制包含至少一条 `modality: "chart"` 专门挑战该表格——重点核查表格是否隐含「两期前后切换 / 结构占比 / 席位或资金守恒流转」（若是，必须拿 `chart.sankey` / `chart.stacked-column` / `chart.grouped-bar` 正面对决，严禁只拿纯文字或定性框图当稻草人绕开表转图挑战，也严禁因“是 Backup 页”就默认表格不可替换，否则 `verify` 直接拒收）；同时追问背景页是否用 `prose`（KPI+精炼文字说明）更直白、是否存在 `A→B` 箭拼压缩或数值列混文字；
 3. **微元素与编码精度核查（`enrichment_check`）**：同步核查是否缺低噪点扫读锚点（语义 `<icon/>`、折线关键节点标签、参考基线、IBCS 降本正向色义、等距坐标刻度），或存在无信息增量的装饰 SVG/插图；
 4. **明确判 `keep` 或 `switch`（防为改而改，也防走过场）**：仅当对手在直觉性、专业度或版面效率上带来**实质增益**时判 `switch`（须填 `recommended_carrier` 并同步计入 `A5_visual_craft.findings` 至少一条 `P1`，迫使作者换图或重构表格重跑）；若当前选型确实胜出，判 `keep` 并写清对手不成立的客观原因（严禁多页复制粘贴同套话，`verify` 会直接拒收）。
 

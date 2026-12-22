@@ -408,6 +408,86 @@ class V045SystemicOverhaulTests(unittest.TestCase):
             from presentation_library import resolve_profile_tokens, profile_path
             self.assertEqual(resolve_profile_tokens({"brief": {"design_profile": "report-14pt"}}), profile_path("report-14pt"))
 
+    def test_08_audit_blocks_strawman_table_challenge_without_chart_rival(self):
+        # Even when a Backup page pairs waterfall + evidence_table, audit verify MUST reject
+        # carrier_challenges that dodge the table with only prose/diagram strawmen (no modality='chart' rival).
+        doc = {
+            "schema_version": "0.1", "project_id": "v045-anti-strawman", "revision": 1,
+            "brief": {"audience": "IT负责人", "palette_id": "classic"},
+            "sources": [], "facts": {},
+            "pages": [{
+                "id": "b1", "kind": "layout", "section": "backup", "intent": "appendix",
+                "blocks": [
+                    {"id": "h1", "block": "slide_header", "title": "削减 E3 许可可年净省 827.6 万元", "takeaway": "净降 60.8%"},
+                    {"id": "t1", "block": "evidence_table", "columns": ["版本", "期次", "席位"], "rows": [["E3", "本年", "7700"], ["E3", "明年", "250"]]},
+                ],
+            }],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            built = Path(tmp) / "built"
+            (built / "inputs").mkdir(parents=True)
+            (built / "inputs/presentation.project.json").write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+            (built / "engine-receipt.json").write_text(json.dumps({
+                "project_id": "v045-anti-strawman", "revision": 1, "input_sha256": "d" * 64,
+                "pages": [{"id": "b1", "svg": "svg_output/01_b1.svg",
+                           "ui_blocks": {"ui.slide_header": 1, "ui.evidence_table": 1, "ui.ft_chart": 1},
+                           "chart_assets": {"chart.waterfall": 1}, "components": {}}],
+            }), encoding="utf-8")
+            (built / "content-diagnostics.json").write_text(json.dumps({"pages": [{"page_id": "b1", "canvas_svgs": []}]}), encoding="utf-8")
+            (built / "object-map.json").write_text(json.dumps({"pages": [{"page_id": "b1", "objects": []}]}), encoding="utf-8")
+            (built / "svg_output").mkdir(parents=True, exist_ok=True)
+            (built / "svg_output/01_b1.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720"><text>827.6</text></svg>', encoding="utf-8")
+            cl = ac.build_audit_checklist(built)
+            cl_p = built / "validation/audit-checklist.json"
+            cl_p.parent.mkdir(parents=True, exist_ok=True)
+            cl_p.write_text(json.dumps(cl, ensure_ascii=False, indent=2), encoding="utf-8")
+            sc = ac.build_audit_scaffold(cl_p, build_dir=built, include_blind_storyline=True)
+            sc["auditor"]["blind_first_read"] = True
+            sc["auditor"]["method"] = "独立真盲读"
+            sc["auditor"]["viewed_png_pages"] = ["b1"]
+            for oid in ("A1_goal", "A2_audience", "A3_narrative_voice", "A4_argument_facts", "A5_visual_craft"):
+                sc["objectives"][oid]["status"] = "pass"
+                sc["objectives"][oid]["note"] = "审阅通过"
+            sc["objectives"]["A3_narrative_voice"]["headline_reviews"] = [{
+                "page_id": "b1", "summarization_assessment": "准确概括了净省结果与触发条件",
+                "declarative_assessment": "完整自然中文陈述句", "verdict": "pass", "suggested_rewrite": None,
+            }]
+            sc["blind_first_read_reconstruction"] = {
+                "without_proposal_doc": True,
+                "reconstructed_storyline": "本页交代削减微软 E3 许可释放预算的前瞻预案。",
+                "inferred_report_goal": "策略说明加前瞻预算备查预案，不要求现场拍板。",
+                "jargon_or_logic_friction": [],
+            }
+            sc["source_trust_checks"] = {
+                "sources_graded": [{"source": "O365.xlsx", "tier": "L1", "note": "权威真源"}],
+                "l3_unverified_derivation_found": False,
+            }
+            sc["objectives"]["A8_cognitive_translation"] = {
+                "status": "pass", "findings": [], "note": "保真",
+                "page_checks": [{"page_id": "b1", "preserved": ["7700->250"], "simplified": [], "omitted": [], "critical_distortion": False}],
+            }
+            sc["gate_status"] = "pass"
+            sc["notes"] = "防稻草人单测"
+            # 1) Only prose + diagram strawmen (NO chart rival for evidence_table) MUST be rejected!
+            sc["objectives"]["A5_visual_craft"]["carrier_challenges"] = [{
+                "page_id": "b1", "cognitive_role": "核数表+瀑布图",
+                "competing_alternatives": [
+                    {"modality": "prose", "candidate": "纯文字摘要", "comparison": "纯文字丢失明细"},
+                    {"modality": "diagram", "candidate": "ui.as_is_to_be", "comparison": "定性框图不能量化"},
+                ],
+                "enrichment_check": "版面干净无遮挡", "verdict": "keep", "rationale": "保留当前核数明细表",
+            }]
+            with self.assertRaisesRegex(ac.AuditValidationError, "modality='chart'"):
+                ac.verify_audit_results(cl_p, sc, build_dir=built)
+            # 2) Adding genuine chart.sankey rival satisfies the gate!
+            sc["objectives"]["A5_visual_craft"]["carrier_challenges"][0]["competing_alternatives"].append({
+                "modality": "chart", "candidate": "chart.sankey（席位流转桑基图）",
+                "comparison": "席位守恒流转用桑基图更直观，但需核查单价落位方式",
+            })
+            ver = ac.verify_audit_results(cl_p, sc, build_dir=built)
+            self.assertTrue(ver["valid"])
+            self.assertTrue(ver["carrier_challenges_verified"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -177,8 +177,8 @@ def _build_carrier_challenge_seed(p_rec: dict, a_page: dict, d_rec: dict) -> dic
                 "prompt": f"多维动态变化箭拼表反模式警报（{'; '.join(tbl_anti)}）：核查该表是否把多周期×多变量剧烈变化强压进 A→B 箭拼格（抹平变化幅度、迫使听众心算）或在数值列混填政策文字；应拆清本年/明年/变动幅度列或与多步分解图联动呈现。",
             })
         hints.append({
-            "modality": "chart", "candidate": "ui.ft_chart / ui.budget_bridge",
-            "prompt": "表格反问：读者是逐格核对精确论据，还是在看趋势/分布/增减桥/流向？若是后者，是否应升级或配对专业图表，并核查顶部 ui.kpi_strip（带 sparkline）能否提升扫读效率？",
+            "modality": "chart", "candidate": "chart.sankey / chart.stacked-column / chart.grouped-bar / ui.budget_bridge",
+            "prompt": "【防稻草人强制对决】本页含表格（即使同页已有另一张图表或属 Backup 页），必须在 competing_alternatives 中至少提交一条 modality='chart' 对手专门挑战该表格：若表格编码两期前后对比、结构占比或席位/资金守恒流转，改用 chart.sankey（流转桑基图）或 chart.stacked-column / chart.grouped-bar 是否更直观？严禁用纯文字或定性框图充当稻草人绕开表转图挑战！",
         })
     if "ui.custom_svg" in bset:
         hints.append({
@@ -1457,6 +1457,21 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
                         f"A5_visual_craft.carrier_challenges[{cpid}].competing_alternatives[{aidx}].comparison requires substantive analysis"
                     )
                 alt_cands_sig.append(f"{mod}:{cand_low}")
+            # Anti-strawman Per-Table Chart Gate (v0.45.0): if a page contains ui.evidence_table (even paired with
+            # another chart on the same slide, or on a Backup slide), competing_alternatives MUST include >=1
+            # modality=='chart' alternative directly challenging whether the table should be replaced by a chart
+            # (e.g., chart.sankey / chart.stacked-column / chart.grouped-bar), preventing prose/diagram strawmen.
+            if "ui.evidence_table" in cur_carriers:
+                has_chart_rival = any(
+                    str(a.get("modality") or "").strip().lower() == "chart"
+                    for a in alts
+                )
+                if not has_chart_rival:
+                    raise AuditValidationError(
+                        f"A5_visual_craft.carrier_challenges[{cpid}] contains ui.evidence_table but competing_alternatives "
+                        "has no modality='chart' rival (do not dodge table-vs-chart challenge with prose/diagram strawmen; "
+                        "directly test whether chart.sankey / chart.stacked-column / chart.grouped-bar is more intuitive)"
+                    )
             verdict = str(entry.get("verdict") or "").strip().lower()
             if verdict not in VALID_CARRIER_VERDICTS:
                 raise AuditValidationError(
