@@ -738,7 +738,7 @@
     "runtime/ppt-engine/scripts/text_measure.py": "5d389e0b482a94a233dd3aa927b929f80c668d3299faa806fb9c7b24fd749ca4",
     "runtime/ppt-engine/scripts/visualization_catalog.py": "89881379ea3dae329ddff4c27a9cd1d0408abc3bcdea8772d58733c4d6da9ba8",
     "scripts/audience_readback.py": "fb7dfaa070ea7a94f0d19e0270407eb255b7e9233eaeaa09e29cc8f6fa11f601",
-    "scripts/audit_checklist.py": "466eacbd79110677df631f0ce644ce11eee7a0e88dac7adeb8839899a8760cb9",
+    "scripts/audit_checklist.py": "83391d7252e01353acf08f4fc960c8d1506cccb975757272a44ab1a409d98f9f",
     "scripts/audit_handoff.py": "601af6bee40707ea358b8724b022c708eae672e2ed7f918239ea0760c93446ff",
     "scripts/bd_htr_handoff.py": "0d1e9fb5e59f0b1e1f0d2b8b360733fbc5e39735f11123f51910681e9bcbfdd7",
     "scripts/discovery_context.py": "d6d24a568f368ed4bf5033634663d012cf82633aea899186eb86e19e18241bf8",

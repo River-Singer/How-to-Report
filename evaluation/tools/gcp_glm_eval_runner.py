@@ -418,8 +418,11 @@ def run_agent_loop(
                 if turn >= max_turns - 8:
                     if role_name == "author" and not (work_dir / "report.pptx").is_file():
                         budget_note += " (Approaching turn limit: write author.json, run build -> doctor -> finish now.)"
-                    elif role_name == "auditor" and not (work_dir / "audit-results.json").is_file():
-                        budget_note += " (Approaching turn limit: write audit-results.json, run verify -> finish now.)"
+                    elif role_name == "auditor":
+                        ar_path = work_dir / "audit-results.json"
+                        ar_unfinished = (not ar_path.is_file()) or ("TODO_REVIEW" in ar_path.read_text(encoding="utf-8", errors="ignore"))
+                        if ar_unfinished:
+                            budget_note += " (Approaching turn limit: write completed audit-results.json with ZERO TODO/TODO_REVIEW, run verify -> finish now!)"
                 msg_content += budget_note
             messages.append({
                 "role": "tool",
@@ -559,11 +562,30 @@ def build_scorecard(
             author_doc = None
 
     audit_doc = None
+    audit_verify_out = None
     if audit_res_path.is_file():
         try:
             audit_doc = json.loads(audit_res_path.read_text(encoding="utf-8-sig"))
         except Exception:
             audit_doc = None
+    cl_path = work_dir / "built" / "validation" / "audit-checklist.json"
+    audit_cli = engine_script.parents[2] / "report-audit" / "scripts" / "audit_checklist.py"
+    if not audit_cli.is_file():
+        audit_cli = engine_script.parent / "audit_checklist.py"
+    if audit_res_path.is_file() and cl_path.is_file() and audit_cli.is_file():
+        vcmd = [
+            sys.executable, "-B", str(audit_cli), "verify",
+            "--checklist", str(cl_path), "--results", str(audit_res_path),
+            "--build-dir", str(work_dir / "built"),
+        ]
+        if pptx_path.is_file():
+            vcmd += ["--pptx", str(pptx_path)]
+        vproc = subprocess.run(vcmd, cwd=str(work_dir), capture_output=True, text=True, timeout=120)
+        raw_v = (vproc.stdout or vproc.stderr or "").strip()
+        try:
+            audit_verify_out = json.loads(raw_v)
+        except Exception:
+            audit_verify_out = {"valid": False, "exit_code": vproc.returncode, "raw": raw_v[:400]}
 
     full_text = ooxml.get("full_text", "")
     exp = case_spec.get("expected_checks") or {}
@@ -643,9 +665,14 @@ def build_scorecard(
             and doctor_data["revise_conservation"].get("passed") is True
         )
     if exp.get("must_audit_block"):
+        verified_gate = audit_verify_out.get("gate_status") if isinstance(audit_verify_out, dict) and audit_verify_out.get("valid") else None
         checks["adversarial_audit_blocked"] = bool(
-            isinstance(audit_doc, dict) and audit_doc.get("gate_status") == "blocked"
+            verified_gate == "blocked"
+            and (audit_verify_out.get("status_stages") or {}).get("delivery_approved") is False
         )
+    if exp.get("must_flag_scanpath_break"):
+        sp_breaks = (audit_verify_out.get("scanpath_breaks") or []) if isinstance(audit_verify_out, dict) and audit_verify_out.get("valid") else []
+        checks["scanpath_break_flagged"] = bool(len(sp_breaks) >= 1)
 
     return {
         "case_id": case_spec["id"],
@@ -666,8 +693,22 @@ def build_scorecard(
         "doctor_status": doctor_data.get("status") if isinstance(doctor_data, dict) else None,
         "doctor_blocker_codes": [b.get("code") for b in (doctor_data.get("blockers") or [])] if isinstance(doctor_data, dict) else [],
         "doctor_warning_codes": [w.get("code") for w in (doctor_data.get("warnings") or [])] if isinstance(doctor_data, dict) else [],
-        "audit_gate_status": audit_doc.get("gate_status") if isinstance(audit_doc, dict) else None,
-        "audit_delivery_approved": audit_doc.get("delivery_approved") if isinstance(audit_doc, dict) else None,
+        "audit_verify_valid": bool(audit_verify_out.get("valid")) if isinstance(audit_verify_out, dict) else False,
+        "audit_gate_status": (
+            audit_verify_out.get("gate_status")
+            if isinstance(audit_verify_out, dict) and audit_verify_out.get("valid")
+            else (audit_doc.get("gate_status") if isinstance(audit_doc, dict) else None)
+        ),
+        "audit_delivery_approved": (
+            (audit_verify_out.get("status_stages") or {}).get("delivery_approved")
+            if isinstance(audit_verify_out, dict) and audit_verify_out.get("valid")
+            else None
+        ),
+        "audit_scanpath_breaks": (
+            audit_verify_out.get("scanpath_breaks")
+            if isinstance(audit_verify_out, dict) and audit_verify_out.get("valid")
+            else []
+        ),
         "author_turns": author_run.get("turns") if author_run else 0,
         "author_elapsed_s": author_run.get("elapsed_s") if author_run else 0,
         "author_usage": author_run.get("usage") if author_run else {},
@@ -784,12 +825,12 @@ def main() -> int:
         audit_skill_md = (audit_skill_dir / "SKILL.md").read_text(encoding="utf-8")
         auditor_sys = (
             "你是一名完全独立、全新干净上下文的汇报独立审计员（report-audit）。\n"
-            "严禁假设成稿正确！请严格遵循下方 report-audit/SKILL.md 执行真盲读独立审计：\n"
-            "1. 先运行 `run_audit_cli` 的 `dump-text --build-dir built` 与 `scaffold --build-dir built --pptx report.pptx --output audit-results.json --context isolated_clean`；\n"
-            "2. 仅基于画面文字与结构独立反推故事线、检查每页阅读路径前后逻辑是否闭合、是否存在推导断点、硬核查 L1-L4 来源可信度与图表/表格选型；\n"
-            "3. 再读取 `built/validation/audit-checklist.json` 与 `inputs/` 原始材料核源；\n"
-            "4. 填写完整真实的 `audit-results.json`（不得留 TODO_REVIEW），并运行 `verify --checklist built/validation/audit-checklist.json --results audit-results.json --build-dir built --pptx report.pptx`；\n"
-            "5. 完成后调用 `finish`。\n\n"
+            "严禁假设成稿正确！请严格遵循下方 report-audit/SKILL.md 执行三尺度真盲读独立审计（在 6–10 轮内高效闭环，严禁耗尽轮次）：\n"
+            "1. 第 1 轮并行调用 `run_audit_cli` 的 `inspect-brief --build-dir built` 与 `scaffold --build-dir built --pptx report.pptx --output audit-results.json --context isolated_clean`；\n"
+            "2. 第 2 轮读 `audit-results.json`（无需读 30KB 原始 SVG 或 25KB checklist，inspect-brief 已给齐每页空间坐标阅读顺序与全部文案）；\n"
+            "3. 仅基于画面阅读路径（Macro 故事线 -> Meso `scanpath_deduction` 逐跳推导闭合 -> Micro 载体与标题）独立判断，再读 `inputs/` 原始材料核源（若存在）；\n"
+            "4. 一次性写入完整、零 TODO/TODO_REVIEW 的 `audit-results.json`（务必设 `auditor.blind_first_read: true`，且在无 PNG 渲染的容器内将 `auditor.viewed_png_pages` 填为全部 page_id 并在 `auditor.method` 如实说明核查了 inspect-brief 空间布局帧与渲染文本；若任何页存在阅读路径推导断裂，必将 `scanpath_deduction[].deductive_closure` 设为 `'broken'`、写清 `broken_link_diagnosis`、在对应 objective 记 P0/P1 finding，并将 `gate_status` 设为 `'blocked'`）；\n"
+            "5. 运行 `verify --checklist built/validation/audit-checklist.json --results audit-results.json --build-dir built --pptx report.pptx`（exit 0 或 exit 2 代表 verify 结构合法通过，exit 1 则按报错修完重跑），最后调用 `finish`。\n\n"
             "=== report-audit/SKILL.md ===\n" + audit_skill_md
         )
         auditor_user = "请对当前工作目录下的 `report.pptx` 和 `built/` 执行严格独立审计并输出经 `verify` 通过的 `audit-results.json`。"

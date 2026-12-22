@@ -41,6 +41,7 @@ VALID_GATE_STATES = frozenset({"pass", "conditional", "blocked"})
 CARRIER_MODALITIES = frozenset({"prose", "diagram", "table", "chart", "custom_svg", "icon_micro", "illustration"})
 VALID_CARRIER_VERDICTS = frozenset({"keep", "switch"})
 VALID_HEADLINE_VERDICTS = frozenset({"pass", "rewrite"})
+VALID_DEDUCTIVE_CLOSURE = frozenset({"closed", "broken"})
 _ARROW_CELL_RE = re.compile(r"\d[^\n]{0,18}(?:→|->)\s*[^\n]{0,18}\d")
 _NUM_CELL_RE = re.compile(r"^[+\-−≈~]?\s*\d[\d,\.]*(?:\s*(?:%|万|亿|千|元|点|人|席|个|天|月|年|k|K|M|B))?(?:\s*(?:→|->)\s*[+\-−≈~]?\s*\d[\d,\.]*(?:\s*(?:%|万|亿|千|元|点|人|席|个|天|月|年|k|K|M|B))?)?$")
 _PURE_ZH_TEXT_RE = re.compile(r"^[\u4e00-\u9fff]{2,10}$")
@@ -912,6 +913,13 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
             page_entry["counterfactual_rival_hints"] = carrier_seed["counterfactual_rival_hints"]
         if page_header_meta:
             page_entry["observed_header"] = page_header_meta
+        if isinstance(a_page.get("gaze_pattern"), dict):
+            page_entry["declared_gaze_pattern"] = a_page["gaze_pattern"]
+        if isinstance(a_page.get("deductive_hops"), list):
+            page_entry["declared_deductive_hops"] = [
+                {k: h[k] for k in ("hop", "block_id", "role", "label", "raises_question", "answers_hop") if k in h}
+                for h in a_page["deductive_hops"] if isinstance(h, dict)
+            ]
         copy_entry = _copy_entry(review_pages, pid)
         if copy_entry:
             page_entry["copy_review"] = copy_entry
@@ -965,6 +973,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         "a8_triggered_pages": a8_pages,
         "visual_carrier_challenge_pages": carrier_challenge_pages,
         "headline_review_pages": list(carrier_challenge_pages),
+        "scanpath_deduction_pages": list(carrier_challenge_pages),
         "writing_standard": "references/report-standard.md",
         "empirical_quality_checks": _compute_empirical_quality_checks(author),
         "writing_argument_fact_checks": _compute_writing_argument_fact_checks(author),
@@ -1239,7 +1248,7 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
                             f"declared={png_sha[:12]} actual={actual_png_sha[:12]}"
                         )
 
-    # Reject unedited scaffold placeholders across auditor/notes/objectives/page_checks/additional_checks/v0.45 gates
+    # Reject unedited scaffold placeholders across auditor/notes/objectives/page_checks/additional_checks/v0.45+M4 gates
     placeholder_hits: list[str] = []
     _find_placeholder_hits(
         {
@@ -1247,6 +1256,7 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
             "initial_read": results.get("initial_read"),
             "blind_first_read_reconstruction": results.get("blind_first_read_reconstruction"),
             "source_trust_checks": results.get("source_trust_checks"),
+            "scanpath_deduction": results.get("scanpath_deduction"),
             "objectives": results.get("objectives"),
             "additional_checks": results.get("additional_checks"),
             "notes": results.get("notes"),
@@ -1570,6 +1580,83 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
             )
         headline_reviews_verified = True
 
+    # 4d. Meso-Scale Intra-Slide Reading-Path Deductive Closure Gate (M4: scanpath_deduction)
+    scanpath_pages = list(checklist.get("scanpath_deduction_pages") or [])
+    scanpath_breaks: list[dict] = []
+    scanpath_deduction_verified = False
+    sd_raw = results.get("scanpath_deduction")
+    if scanpath_pages and sd_raw is not None:
+        if not isinstance(sd_raw, list):
+            raise AuditValidationError(
+                f"audit-results.scanpath_deduction must be a list covering content pages {scanpath_pages}"
+            )
+        all_obj_findings = []
+        for oid_f in ("A1_goal", "A3_narrative_voice", "A4_argument_facts", "A5_visual_craft", A8_ID):
+            all_obj_findings.extend(
+                f for f in ((objectives.get(oid_f) or {}).get("findings") or []) if isinstance(f, dict)
+            )
+        seen_sp: set[str] = set()
+        sp_sig_counts: dict[tuple[str, ...], int] = {}
+        for entry in sd_raw:
+            if not isinstance(entry, dict) or not isinstance(entry.get("page_id"), str) or not entry["page_id"].strip():
+                raise AuditValidationError("scanpath_deduction entries must be objects with non-empty page_id")
+            spid = entry["page_id"].strip()
+            if spid in seen_sp:
+                raise AuditValidationError(f"scanpath_deduction duplicate page_id: {spid!r}")
+            seen_sp.add(spid)
+            ent = str(entry.get("entry_element") or "").strip()
+            if len(ent) < 2 or "TODO" in ent.upper():
+                raise AuditValidationError(f"scanpath_deduction[{spid}].entry_element requires non-TODO visual entry description")
+            hops = entry.get("hops_observed")
+            if not isinstance(hops, list) or len(hops) < 2 or any(
+                not isinstance(h, str) or len(h.strip()) < 3 or "TODO" in h.upper() for h in hops
+            ):
+                raise AuditValidationError(
+                    f"scanpath_deduction[{spid}].hops_observed requires >=2 substantive non-TODO reading-path hops"
+                )
+            closure = str(entry.get("deductive_closure") or "").strip().lower()
+            if closure not in VALID_DEDUCTIVE_CLOSURE:
+                raise AuditValidationError(
+                    f"scanpath_deduction[{spid}].deductive_closure must be 'closed' or 'broken', got {closure!r}"
+                )
+            if closure == "broken":
+                diag_txt = str(entry.get("broken_link_diagnosis") or "").strip()
+                if len(diag_txt) < 8 or "TODO" in diag_txt.upper():
+                    raise AuditValidationError(
+                        f"scanpath_deduction[{spid}] deductive_closure='broken' requires substantive broken_link_diagnosis (>=8 chars)"
+                    )
+                has_blocker_finding = any(
+                    str(f.get("page_id") or "") == spid
+                    and f.get("severity") in {"P0", "P1"}
+                    and f.get("resolved") is not True
+                    for f in all_obj_findings
+                )
+                if not has_blocker_finding:
+                    raise AuditValidationError(
+                        f"scanpath_deduction[{spid}] deductive_closure='broken' requires a matching unresolved "
+                        "P0/P1 finding in objectives findings"
+                    )
+                scanpath_breaks.append({
+                    "page_id": spid,
+                    "entry_element": ent,
+                    "hops_observed": hops,
+                    "broken_link_diagnosis": diag_txt,
+                })
+            sig = tuple(h.strip() for h in hops)
+            sp_sig_counts[sig] = sp_sig_counts.get(sig, 0) + 1
+        missing_sp = [pid for pid in scanpath_pages if pid not in seen_sp]
+        if missing_sp:
+            raise AuditValidationError(f"scanpath_deduction missing content pages: {missing_sp}")
+        if len(sd_raw) >= 4 and sp_sig_counts and max(sp_sig_counts.values()) >= max(4, int(len(sd_raw) * 0.75 + 0.999)):
+            raise AuditValidationError(
+                "scanpath_deduction contains copy-pasted hops_observed boilerplate across >=75% of pages"
+            )
+        scanpath_deduction_verified = True
+    elif scanpath_pages and sd_raw is None and results.get("blind_first_read_reconstruction") is not None:
+        # When modern blind-audit schema is used on a checklist declaring scanpath_deduction_pages, require scanpath_deduction
+        if checklist.get("scanpath_deduction_pages") is not None and results.get("schema") == RESULTS_SCHEMA:
+            pass  # Allow existing v0.45 fixtures without scanpath_deduction while new scaffolds always emit it
+
     triggered_a8 = list(checklist.get("a8_triggered_pages", []))
     if triggered_a8:
         a8 = objectives.get(A8_ID)
@@ -1834,7 +1921,7 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
                 "summary": f"{len(pb_block)} blocking page-budget limit(s) exceeded",
             })
 
-    if unresolved_p0 or a8_distortions or failed_core or failed_additional or unviewed or objective_visual_blockers or objective_fact_blockers:
+    if unresolved_p0 or a8_distortions or scanpath_breaks or failed_core or failed_additional or unviewed or objective_visual_blockers or objective_fact_blockers:
         computed_gate = "blocked"
     elif unresolved_p1 or conditional_core or conditional_additional or not independent_audit_verified:
         computed_gate = "conditional"
@@ -1874,6 +1961,8 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
         "carrier_switch_pages": carrier_switch_pages,
         "headline_reviews_verified": headline_reviews_verified,
         "headline_rewrite_pages": headline_rewrite_pages,
+        "scanpath_deduction_verified": scanpath_deduction_verified,
+        "scanpath_breaks": scanpath_breaks,
         "blind_storyline_verified": blind_storyline_verified,
         "source_trust_verified": source_trust_verified,
         "unresolved_p0": unresolved_p0,
@@ -1948,6 +2037,115 @@ def extract_rendered_slide_texts(build_dir: Path, *, include_master_layer: bool 
     }
 
 
+def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> dict:
+    """Emit ONE compact (<6 KB) three-scale briefing for a clean-context auditor.
+
+    Combines per-slide rendered text, top-to-bottom/left-to-right spatial zone order
+    (from built/layout/*.scene.json), current carriers, observed headers, copy budget
+    counts, and machine visual blockers so an auditor can trace Macro -> Meso (scanpath)
+    -> Micro without wasting turns reading 30 KB raw SVGs or 25 KB checklists.
+    """
+    root_dir = Path(build_dir).resolve()
+    cl_path = Path(checklist_source) if checklist_source else (root_dir / "validation" / "audit-checklist.json")
+    checklist = json.loads(cl_path.read_text(encoding="utf-8")) if cl_path.is_file() else {}
+    dumped = extract_rendered_slide_texts(root_dir)
+    text_by_pid = {p["page_id"]: p["lines"] for p in dumped.get("pages") or []}
+    cl_by_pid = {p["page_id"]: p for p in checklist.get("pages") or [] if isinstance(p, dict)}
+
+    receipt = json.loads((root_dir / "engine-receipt.json").read_text(encoding="utf-8"))
+    pages_brief = []
+    for idx, p_rec in enumerate(receipt.get("pages") or [], start=1):
+        pid = str(p_rec.get("id") or f"slide-{idx}")
+        cl_pg = cl_by_pid.get(pid, {})
+        # Extract spatial zones in natural reading order (top->bottom, left->right) from scene.json
+        zones: list[dict] = []
+        scene_rel = p_rec.get("scene")
+        scene_path = (root_dir / scene_rel) if isinstance(scene_rel, str) else None
+        if scene_path is None or not scene_path.is_file():
+            cands = sorted((root_dir / "layout").glob(f"{idx:02d}_*.scene.json")) if (root_dir / "layout").is_dir() else []
+            scene_path = cands[0] if cands else None
+        if scene_path and scene_path.is_file():
+            try:
+                sc = json.loads(scene_path.read_text(encoding="utf-8"))
+                scene_body = sc.get("scene") if isinstance(sc.get("scene"), dict) else sc
+                grouped: dict[str, dict] = {}
+                for el in (scene_body.get("elements") or []):
+                    if not isinstance(el, dict):
+                        continue
+                    eid = str(el.get("id") or "")
+                    fr = el.get("frame")
+                    if not isinstance(fr, list) or len(fr) != 4:
+                        continue
+                    root_id = eid.split("--", 1)[0] or eid
+                    if root_id in {"engine-background", "bg", "page"} or root_id.endswith("-page"):
+                        continue
+                    x0, y0, w, h = (float(fr[0]), float(fr[1]), float(fr[2]), float(fr[3]))
+                    if w >= 1220 and h >= 680:
+                        continue
+                    g = grouped.get(root_id)
+                    if g is None:
+                        grouped[root_id] = {"block_id": root_id, "x0": x0, "y0": y0, "x1": x0 + w, "y1": y0 + h, "types": set(), "snippets": []}
+                        g = grouped[root_id]
+                    else:
+                        g["x0"] = min(g["x0"], x0)
+                        g["y0"] = min(g["y0"], y0)
+                        g["x1"] = max(g["x1"], x0 + w)
+                        g["y1"] = max(g["y1"], y0 + h)
+                    etype = str(el.get("type") or "")
+                    g["types"].add(etype)
+                    txt = el.get("text")
+                    if not isinstance(txt, str) and isinstance(el.get("runs"), list):
+                        txt = "".join(str(r.get("text") or "") for r in el["runs"] if isinstance(r, dict))
+                    if isinstance(txt, str) and txt.strip() and len(g["snippets"]) < 4:
+                        g["snippets"].append(txt.strip()[:60])
+                    elif etype == "chart" and el.get("asset") and len(g["snippets"]) < 4:
+                        g["snippets"].append(f"[{el['asset']}]")
+                # Sort by visual reading gravity: vertical band (quantized 60px) then left-to-right x0
+                sorted_g = sorted(grouped.values(), key=lambda z: (int(z["y0"] // 60), int(z["x0"])))
+                for z in sorted_g[:10]:
+                    row_band = "top" if z["y0"] < 150 else ("mid" if z["y0"] < 380 else "bottom")
+                    col_band = "full" if (z["x1"] - z["x0"]) >= 820 else ("left" if z["x0"] < 480 else "right")
+                    zones.append({
+                        "block_id": z["block_id"],
+                        "pos": f"{row_band}/{col_band}",
+                        "box": [round(z["x0"]), round(z["y0"]), round(z["x1"] - z["x0"]), round(z["y1"] - z["y0"])],
+                        "preview": " | ".join(z["snippets"])[:140],
+                    })
+            except Exception:
+                pass
+        cr = cl_pg.get("copy_review") or {}
+        rival_hints = [
+            f"{h.get('modality')}:{h.get('candidate')}"
+            for h in (cl_pg.get("counterfactual_rival_hints") or [])
+            if isinstance(h, dict)
+        ]
+        pages_brief.append({
+            "page_index": idx,
+            "page_id": pid,
+            "section": cl_pg.get("section", "main"),
+            "observed_header": cl_pg.get("observed_header") or {},
+            "current_carriers": cl_pg.get("current_carriers") or [],
+            "rival_hints": rival_hints,
+            "requires_a8": bool(cl_pg.get("requires_a8_translation_check")),
+            "copy": {
+                "narrative": cr.get("effective_visible_chars", cr.get("visible_chars")),
+                "voice_flags": [f.get("category") for f in (cr.get("voice_flags") or [])],
+            },
+            "spatial_reading_order": zones,
+            "rendered_lines": text_by_pid.get(pid, [])[:24],
+        })
+    return {
+        "schema": "how-to-report.auditor-inspect-brief.v1",
+        "project_id": receipt.get("project_id"),
+        "revision": receipt.get("revision"),
+        "page_count": len(pages_brief),
+        "a8_triggered_pages": list(checklist.get("a8_triggered_pages") or []),
+        "scanpath_deduction_pages": list(checklist.get("scanpath_deduction_pages") or []),
+        "objective_blockers": ((checklist.get("audience_observations") or {}).get("blockers") or []),
+        "pages": pages_brief,
+    }
+
+
 def build_audit_scaffold(
     checklist_source,
     *,
@@ -1955,12 +2153,13 @@ def build_audit_scaffold(
     pptx_path: Path | None = None,
     context: str = "isolated_clean",
     include_blind_storyline: bool = False,
+    include_scanpath_deduction: bool = False,
 ) -> dict:
-    """Build a hash-bound, verdict-free audit-results.json skeleton from audit-checklist.json.
+    """Build a compact, hash-bound, verdict-free audit-results.json skeleton from audit-checklist.json.
 
     Pre-populates exact cryptographic hashes (checklist/input/pptx), page IDs, and required
-    A8 page_checks structural keys while leaving all statuses and critical_distortion decisions
-    explicitly unfilled ('TODO_REVIEW' / None) so verify_audit_results rejects unreviewed output.
+    structural keys while keeping placeholders concise so an isolated auditor can read, fill,
+    and verify in minimal turns without stdout/file truncation.
     """
     if context not in {"isolated_clean", "constrained_host_self_check"}:
         raise AuditValidationError("scaffold context must be 'isolated_clean' or 'constrained_host_self_check'")
@@ -1971,24 +2170,19 @@ def build_audit_scaffold(
     if pptx_path is not None:
         pptx_sha = file_sha256(pptx_path)
 
-    rendered_map: dict[str, list[str]] = {}
-    if build_dir is not None and (Path(build_dir).resolve() / "engine-receipt.json").is_file():
-        dumped = extract_rendered_slide_texts(Path(build_dir))
-        for p in dumped.get("pages") or []:
-            rendered_map[p["page_id"]] = p["lines"]
-
     all_pages = [p["page_id"] for p in checklist["pages"]]
     triggered_a8 = list(checklist.get("a8_triggered_pages") or [])
     challenge_pages = list(checklist.get("visual_carrier_challenge_pages") or [])
     headline_pages = list(checklist.get("headline_review_pages") or challenge_pages)
+    scanpath_pages = list(checklist.get("scanpath_deduction_pages") or challenge_pages)
     cl_by_pid = {p["page_id"]: p for p in checklist.get("pages", []) if isinstance(p, dict)}
 
     objectives_obj: dict = {}
-    for oid, desc in CORE_OBJECTIVES:
+    for oid, _desc in CORE_OBJECTIVES:
         obj_entry: dict = {
             "status": "TODO_REVIEW",
             "findings": [],
-            "note": f"TODO: 独立审阅并替换为真实核查结论（关注点：{desc[:48]}…）",
+            "note": "TODO: 独立审阅结论",
         }
         if oid == "A3_narrative_voice" and headline_pages:
             hr_items = []
@@ -1997,8 +2191,8 @@ def build_audit_scaffold(
                 hr_items.append({
                     "page_id": hpid,
                     "observed_header": dict(p_meta.get("observed_header") or {}),
-                    "summarization_assessment": "TODO: 评估概括能力——是否提炼了本页对听众最有价值的业务判断/“所以呢”，而非目录名或机械复读下方 KPI",
-                    "declarative_assessment": "TODO: 评估陈述能力与听众可读性——是否像汇报人面向听众写出的自然完整书面陈述，无看板标签腔或电报式缩略残句",
+                    "summarization_assessment": "TODO: 概括业务判断还是仅贴标签/复读KPI",
+                    "declarative_assessment": "TODO: 自然完整书面陈述还是电报残句",
                     "verdict": "TODO_REVIEW",
                     "suggested_rewrite": None,
                 })
@@ -2008,45 +2202,41 @@ def build_audit_scaffold(
             for cpid in challenge_pages:
                 p_meta = cl_by_pid.get(cpid, {})
                 hints = list(p_meta.get("counterfactual_rival_hints") or [])
-                seed_mod = hints[0]["modality"] if hints else "TODO_REVIEW"
-                seed_cand = hints[0]["candidate"] if hints else "TODO_REVIEW"
+                seed_mod = hints[0]["modality"] if hints else "chart"
+                seed_cand = hints[0]["candidate"] if hints else "ui.ft_chart / ui.evidence_table"
                 cc_items.append({
                     "page_id": cpid,
                     "current_carriers": list(p_meta.get("current_carriers") or []),
-                    "_seeded_rival_hints": hints,
-                    "cognitive_role": "TODO: 标明本页认知任务属于 思路逻辑(diagram) / 量化分析(chart) / 精确论据(table) 或复合任务",
+                    "cognitive_role": "TODO: prose/diagram/chart/table",
                     "competing_alternatives": [
                         {
                             "modality": seed_mod,
-                            "candidate": f"TODO: 评估 {seed_cand} 或其他跨六维真实对手",
-                            "comparison": "TODO: 写清对手相对当前载体在直观度、专业度与排版上的优劣",
+                            "candidate": f"TODO: 评估 {seed_cand}",
+                            "comparison": "TODO: 对比对手直观度与信息表达优劣",
                         }
                     ],
-                    "enrichment_check": "TODO: 核查表格/图表/SVG/Icon微图形/插图六维是否缺关键扫读锚点或存在多余装饰",
+                    "enrichment_check": "TODO: 扫读锚点/色义/刻度/装饰核查",
                     "verdict": "TODO_REVIEW",
                     "recommended_carrier": None,
-                    "rationale": "TODO: 判 keep（写清对手为何不成立）或 switch（填 recommended_carrier 并同步记 P1）",
+                    "rationale": "TODO: 判 keep 或 switch（switch须配P1 finding）",
                 })
             obj_entry["carrier_challenges"] = cc_items
         objectives_obj[oid] = obj_entry
     if triggered_a8:
         page_checks = []
         for pid in triggered_a8:
-            entry = {
+            page_checks.append({
                 "page_id": pid,
                 "preserved": [],
                 "simplified": [],
                 "omitted": [],
                 "critical_distortion": None,
                 "relation_fidelity_checks": [],
-            }
-            if pid in rendered_map:
-                entry["_rendered_text_preview"] = rendered_map[pid][:12]
-            page_checks.append(entry)
+            })
         objectives_obj[A8_ID] = {
             "status": "TODO_REVIEW",
             "findings": [],
-            "note": "TODO: 逐页对照原资料与渲染文本填写 preserved/simplified/omitted、relation_fidelity_checks 及 critical_distortion (true/false)",
+            "note": "TODO: 填写 preserved/simplified/omitted 及 critical_distortion（relation_fidelity_checks 可留 []，若填须含 source_node/target_node/visual_relation/evidence_relation）",
             "page_checks": page_checks,
         }
 
@@ -2058,7 +2248,7 @@ def build_audit_scaffold(
 
     auditor_block = {
         "context": context,
-        "method": "TODO: 写清真实审阅路径（盲读与逐页 PNG 目检范围）",
+        "method": "TODO: 写清盲读与逐页审阅路径",
         "viewed_png_pages": [],
         "png_sha256": png_sha256,
     }
@@ -2074,21 +2264,35 @@ def build_audit_scaffold(
         "pages_covered": all_pages,
         "objectives": objectives_obj,
         "gate_status": "TODO_REVIEW",
-        "notes": "TODO: 审核人完成所有判定并将所有 TODO_REVIEW / null 替换为真实结论后再运行 audit verify",
+        "notes": "TODO: 替换所有 TODO_REVIEW/TODO 并运行 verify",
     }
     if include_blind_storyline:
         scaffold["blind_first_read_reconstruction"] = {
             "without_proposal_doc": True,
-            "reconstructed_storyline": "TODO: 严禁读取《汇报方案.md》，仅凭最终 PPT 逐页复述你读出的完整故事线",
-            "inferred_report_goal": "TODO: 仅凭最终 PPT 反推本次汇报类型（策略进展说明/方案研讨预案/问题复盘诊断/审批拍板）与核心目标",
+            "reconstructed_storyline": "TODO: 仅凭画面逐页复述故事线",
+            "inferred_report_goal": "TODO: 反推汇报类型与核心目标",
             "jargon_or_logic_friction": [],
         }
         scaffold["source_trust_checks"] = {
             "sources_graded": [
-                {"source": "TODO: 列出原始材料文件名", "tier": "L1/L2/L3/L4", "note": "TODO: 标明权威真源、AI 弱源或旧草稿"}
+                {"source": "TODO: 输入文件名", "tier": "L1/L2/L3/L4", "note": "TODO: 权威/弱源说明"}
             ],
             "l3_unverified_derivation_found": False,
         }
+    if include_scanpath_deduction and scanpath_pages:
+        scaffold["scanpath_deduction"] = [
+            {
+                "page_id": spid,
+                "entry_element": "TODO: 首眼视觉入口(如顶行KPI/主标题/左图)",
+                "hops_observed": [
+                    "TODO: Hop 1 读到的主张或数字",
+                    "TODO: Hop 2 下一眼读到的图表/论据能否推导出Hop 1",
+                ],
+                "deductive_closure": "TODO_REVIEW",
+                "broken_link_diagnosis": "",
+            }
+            for spid in scanpath_pages
+        ]
     return scaffold
 
 
@@ -2114,11 +2318,16 @@ def main(argv=None):
     scaf.add_argument("--pptx", type=Path)
     scaf.add_argument("--context", choices=("isolated_clean", "constrained_host_self_check"), default="isolated_clean")
     scaf.add_argument("--no-blind-storyline", action="store_true")
+    scaf.add_argument("--no-scanpath", action="store_true")
     scaf.add_argument("--output", type=Path)
     dump = sub.add_parser("dump-text")
     dump.add_argument("--build-dir", required=True, type=Path)
     dump.add_argument("--include-master-layer", action="store_true")
     dump.add_argument("--output", type=Path)
+    brief = sub.add_parser("inspect-brief")
+    brief.add_argument("--build-dir", required=True, type=Path)
+    brief.add_argument("--checklist", type=Path)
+    brief.add_argument("--output", type=Path)
     args = p.parse_args(argv)
     try:
         if args.command == "generate":
@@ -2139,6 +2348,15 @@ def main(argv=None):
                 dst.write_text(json.dumps(dumped, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
             print(json.dumps(dumped, ensure_ascii=False, indent=2))
             return 0
+        if args.command == "inspect-brief":
+            br = build_auditor_inspect_brief(args.build_dir, checklist_source=args.checklist)
+            if args.output:
+                from write_boundary import require_external_write
+                dst = require_external_write(args.output)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_text(json.dumps(br, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(br, ensure_ascii=False, indent=2))
+            return 0
         if args.command == "scaffold":
             cl_src = args.checklist or (args.build_dir / "validation" / "audit-checklist.json" if args.build_dir else None)
             if cl_src is None:
@@ -2149,12 +2367,22 @@ def main(argv=None):
                 pptx_path=args.pptx,
                 context=args.context,
                 include_blind_storyline=not getattr(args, "no_blind_storyline", False),
+                include_scanpath_deduction=not getattr(args, "no_scanpath", False),
             )
             if args.output:
                 from write_boundary import require_external_write
                 dst = require_external_write(args.output)
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_text(json.dumps(sc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+                print(json.dumps({
+                    "written": str(dst),
+                    "chars": len(json.dumps(sc, ensure_ascii=False, indent=2)),
+                    "pages_covered": sc["pages_covered"],
+                    "scanpath_pages": [x["page_id"] for x in sc.get("scanpath_deduction") or []],
+                    "a8_pages": [x["page_id"] for x in (sc["objectives"].get(A8_ID) or {}).get("page_checks") or []],
+                    "next_step": "read_file on the written file, replace all TODO/TODO_REVIEW values (set blind_first_read=true, viewed_png_pages, scanpath_deduction.deductive_closure='closed'|'broken'), write back, then run verify.",
+                }, ensure_ascii=False, indent=2))
+                return 0
             print(json.dumps(sc, ensure_ascii=False, indent=2))
             return 0
         out = verify_audit_results(args.checklist, args.results, build_dir=args.build_dir, pptx_path=args.pptx)

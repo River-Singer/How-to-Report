@@ -48,8 +48,8 @@
             {
               "id": "brk-left-spend",
               "block": "ft_chart",
-              "asset": "chart.stacked-column",
-              "title": "办公许可总年费对比（万元）",
+              "asset": "chart.stacked-column-bar",
+              "heading": "办公许可总年费对比（万元）",
               "data": {
                 "categories": ["FY26", "FY27"],
                 "series": [
@@ -63,7 +63,7 @@
               "id": "brk-right-price",
               "block": "ft_chart",
               "asset": "chart.line",
-              "title": "单价变化趋势（元/年）",
+              "heading": "单价变化趋势（元/年）",
               "data": {
                 "categories": ["FY26", "FY27"],
                 "series": [
