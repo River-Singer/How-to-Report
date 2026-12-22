@@ -1172,10 +1172,74 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
     if not isinstance(spec.get("merge_approvers", True), bool):
         raise TemplateInputError(f"{where}: merge_approvers must be true or false")
     n = len(tracks)
-    W = max(720, min(1180, int(spec.get("canvas_width") or 1180)))
+    req_w = int(spec.get("canvas_width") or 1180)
     trig_hdr = str(spec.get("trigger_header") or "触发情形").strip()
     act_hdr = str(spec.get("action_header") or "处置方案与边界").strip()
     app_hdr = str(spec.get("approver_header") or "审批收口").strip()
+
+    # Responsive 1:1 stacked-card triage mode for narrow split rails (<680px) so text stays >=12.5px without downscaling!
+    if req_w < 680:
+        from presentation_triage import field_text
+        W = max(360, req_w)
+        hdr_h = 30.0
+        top_gap = 10.0
+        row_gap = 10.0
+        row_h = 84.0 if n <= 3 else (74.0 if n == 4 else 66.0)
+        max_h = spec.get("_max_height")
+        H = int(round(hdr_h + top_gap + n * row_h + (n - 1) * row_gap + 4.0))
+        if isinstance(max_h, (int, float)) and H > float(max_h) + 2.0:
+            avail_rows = float(max_h) - hdr_h - top_gap - row_gap * (n - 1) - 4.0
+            row_h = max(62.0, min(row_h, avail_rows / n))
+            H = int(round(hdr_h + top_gap + n * row_h + (n - 1) * row_gap + 4.0))
+        out = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" font-family="{_esc(p["font"])}">']
+        hdr_lbl = f"{trig_hdr} → {act_hdr} · {app_hdr}"
+        out.append(f'<rect x="0" y="0" width="{W:.1f}" height="{hdr_h:.1f}" rx="5" fill="{p["dark"]}"/>')
+        out.append(f'<text id="triage-compact-hdr-0" x="12.0" y="{hdr_h / 2.0 + 4.5:.1f}" font-size="13.5" font-weight="700" fill="{p["white"]}">{_triage_label(hdr_lbl, W - 24.0, 13.5, True, where + ".header")}</text>')
+        for idx, tr in enumerate(tracks):
+            if not isinstance(tr, dict):
+                raise TemplateInputError(f"{where}.tracks[{idx}]: must be an object")
+            path = f"{where}.tracks[{idx}]"
+            trigger = field_text(tr, "trigger")
+            action = field_text(tr, "action")
+            approver = field_text(tr, "approver")
+            if not trigger or not action or not approver:
+                raise TemplateInputError(f"{where}.tracks[{idx}]: trigger, action, and approver are required")
+            boundary = field_text(tr, "boundary")
+            code = field_text(tr, "code")
+            tone = str(tr.get("tone") or "neutral").lower()
+            tcol, tsoft, tmid = _tone_triplet(tone, p)
+            ry = hdr_h + top_gap + idx * (row_h + row_gap)
+            card_bg = tsoft if tone in {"focus", "risk"} else p["white"]
+            card_stroke = tmid if tone in {"focus", "risk"} else p["border"]
+            out.append(f'<rect x="0" y="{ry:.1f}" width="{W:.1f}" height="{row_h:.1f}" rx="6" fill="{card_bg}" stroke="{card_stroke}" stroke-width="{"1.4" if tone in {"focus", "risk"} else "1.0"}"/>')
+            out.append(f'<rect x="0" y="{ry:.1f}" width="4.5" height="{row_h:.1f}" rx="2" fill="{tcol}"/>')
+            # Row 1 inside card: [Code] Trigger   [Approver pill]
+            tx = 14.0
+            y1 = ry + row_h * 0.36
+            if code:
+                bsz = 22.0
+                b_fill = tcol if tone in {"focus", "risk"} else p["surface"]
+                b_ink = p["white"] if tone in {"focus", "risk"} else p["dark"]
+                out.append(f'<rect x="{tx:.1f}" y="{y1 - 15.0:.1f}" width="{bsz:.1f}" height="{bsz:.1f}" rx="4" fill="{b_fill}" stroke="{tcol if tone in {"focus", "risk"} else p["border"]}" stroke-width="1"/>')
+                out.append(f'<text id="triage-row-{idx}-code-0" x="{tx + bsz / 2.0:.1f}" y="{y1 + 0.5:.1f}" font-size="13" font-weight="700" fill="{b_ink}" text-anchor="middle">{_triage_label(code, bsz - 4.0, 13.0, True, path + ".code")}</text>')
+                tx += bsz + 8.0
+            app_pill_w = min(W * 0.40, max(78.0, len(approver) * 13.5 + 20.0))
+            pill_x = W - app_pill_w - 10.0
+            pill_h = 22.0
+            pill_bg = p["surface"] if tone != "risk" else "#FEE2E2"
+            pill_ink = tcol if tone == "risk" else p["dark"]
+            out.append(f'<rect x="{pill_x:.1f}" y="{y1 - 15.0:.1f}" width="{app_pill_w:.1f}" height="{pill_h:.1f}" rx="4" fill="{pill_bg}" stroke="{card_stroke}" stroke-width="0.9"/>')
+            out.append(f'<text id="triage-row-{idx}-approver-0" x="{pill_x + app_pill_w / 2.0:.1f}" y="{y1 + 0.5:.1f}" font-size="12.5" font-weight="700" fill="{pill_ink}" text-anchor="middle">{_triage_label(approver, app_pill_w - 10.0, 12.5, True, path + ".approver")}</text>')
+            trig_avail = max(90.0, pill_x - tx - 8.0)
+            out.append(f'<text id="triage-row-{idx}-trigger-0" x="{tx:.1f}" y="{y1 + 0.5:.1f}" font-size="14" font-weight="700" fill="{tcol if tone in {"focus", "risk"} else p["ink"]}">{_triage_label(trigger, trig_avail, 14.0, True, path + ".trigger")}</text>')
+            # Row 2 inside card: -> Action · Boundary
+            y2 = ry + row_h * 0.77
+            act_line = f"→ {action}" + (f" · {boundary}" if boundary else "")
+            out.append(f'<text id="triage-row-{idx}-action-0" x="14.0" y="{y2:.1f}" font-size="13" font-weight="600" fill="{p["ink"]}">{_triage_label(act_line, W - 26.0, 13.0, False, path + ".action")}</text>')
+        out.append("</svg>")
+        return "\n".join(out), W, H
+
+    W = max(720, min(1180, req_w))
 
     gap_a = 42.0
     usable = W - 2.0 * gap_a

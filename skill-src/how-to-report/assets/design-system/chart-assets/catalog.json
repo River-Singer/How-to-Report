@@ -494,6 +494,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -1132,6 +1138,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -1650,6 +1662,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -2297,6 +2315,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -2758,6 +2782,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -3403,6 +3433,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -3491,6 +3527,9 @@
           "show_gridlines": {
             "type": "boolean"
           },
+          "show_line_values": {
+            "type": "boolean"
+          },
           "show_totals": {
             "type": "boolean",
             "default": false
@@ -3498,6 +3537,9 @@
           "show_values": {
             "type": "boolean",
             "default": false
+          },
+          "single_axis": {
+            "type": "boolean"
           },
           "title": {
             "type": "string",
@@ -3881,6 +3923,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -4349,6 +4397,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -4615,6 +4669,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -5254,6 +5314,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -5892,6 +5958,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -6400,6 +6472,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -6805,6 +6883,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -7459,6 +7543,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -8103,6 +8193,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -8612,6 +8708,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -9024,6 +9126,20 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
+          "bin_edges": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 31
+          },
           "bins": {
             "type": "integer",
             "minimum": 1,
@@ -9047,6 +9163,31 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 4
+          },
+          "density_overlay": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "kde",
+                  "lognormal",
+                  "normal"
+                ]
+              },
+              "bandwidth": {
+                "type": "number"
+              },
+              "stroke": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ]
           },
           "favorable_direction": {
             "type": "string",
@@ -9125,15 +9266,51 @@
             "type": "boolean",
             "default": false
           },
+          "tick_count": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 12
+          },
+          "tick_format": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "integer",
+              "comma",
+              "compact",
+              "percent",
+              "decimal1",
+              "decimal2"
+            ]
+          },
           "title": {
             "type": "string",
             "minLength": 1,
             "maxLength": 60
           },
+          "x_axis_max": {
+            "type": "number"
+          },
+          "x_axis_min": {
+            "type": "number"
+          },
           "x_label": {
             "type": "string",
             "minLength": 1,
             "maxLength": 60
+          },
+          "x_scale": {
+            "type": "string",
+            "enum": [
+              "linear",
+              "log"
+            ]
+          },
+          "y_axis_max": {
+            "type": "number"
+          },
+          "y_axis_min": {
+            "type": "number"
           },
           "y_label": {
             "type": "string",
@@ -9456,6 +9633,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -9865,6 +10048,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -10280,6 +10469,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -10696,6 +10891,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "bandwidth": {
             "type": "number",
             "exclusiveMinimum": 0
@@ -11221,6 +11422,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -11633,6 +11840,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -12048,6 +12261,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "bins": {
             "type": "integer",
             "minimum": 1,
@@ -12468,6 +12687,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -13119,6 +13344,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -13760,6 +13991,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -14399,6 +14636,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -14817,6 +15060,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -15238,6 +15487,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -15503,6 +15758,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -15770,6 +16031,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -16024,6 +16291,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -16277,6 +16550,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -16916,6 +17195,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -17424,6 +17709,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -18070,6 +18361,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -18708,6 +19005,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -19355,6 +19658,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -19875,6 +20184,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -20391,6 +20706,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -20898,6 +21219,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -21411,6 +21738,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -22049,6 +22382,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -22463,6 +22802,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -22976,6 +23321,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -23618,6 +23969,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -24136,6 +24493,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -24644,6 +25007,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -24892,6 +25261,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -25157,6 +25532,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -25682,6 +26063,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -26194,6 +26581,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -26453,6 +26846,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -27105,10 +27504,62 @@
               "corporate_theme"
             ]
           },
+          "decimals": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          },
+          "favorable_direction": {
+            "type": "string",
+            "enum": [
+              "higher",
+              "lower",
+              "target_band",
+              "unknown"
+            ]
+          },
+          "legend_position": {
+            "type": "string",
+            "enum": [
+              "bottom",
+              "top",
+              "right",
+              "direct",
+              "none"
+            ]
+          },
           "note": {
             "type": "string",
             "minLength": 1,
             "maxLength": 60
+          },
+          "number_format": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "comma",
+              "percent",
+              "pp",
+              "currency",
+              "signed"
+            ]
+          },
+          "scenario": {
+            "type": "string",
+            "enum": [
+              "actual",
+              "plan",
+              "forecast",
+              "prior_actual"
+            ]
+          },
+          "show_totals": {
+            "type": "boolean",
+            "default": false
+          },
+          "show_values": {
+            "type": "boolean",
+            "default": false
           },
           "title": {
             "type": "string",
@@ -27325,6 +27776,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -27678,6 +28135,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -28062,6 +28525,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -28421,6 +28890,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -28722,6 +29197,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -29074,6 +29555,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -29440,6 +29927,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -29809,6 +30302,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -30031,6 +30530,27 @@
                   "minLength": 1,
                   "maxLength": 60,
                   "pattern": "\\S"
+                },
+                "stage": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10
+                },
+                "tone": {
+                  "enum": [
+                    "neutral",
+                    "primary",
+                    "positive",
+                    "negative",
+                    "warning",
+                    "muted"
+                  ]
+                },
+                "group": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "pattern": "\\S"
                 }
               },
               "required": [
@@ -30062,6 +30582,22 @@
                 "value": {
                   "type": "number",
                   "exclusiveMinimum": 0
+                },
+                "tone": {
+                  "enum": [
+                    "neutral",
+                    "primary",
+                    "positive",
+                    "negative",
+                    "warning",
+                    "muted"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "pattern": "\\S"
                 }
               },
               "required": [
@@ -30073,6 +30609,17 @@
             },
             "minItems": 1,
             "maxItems": 80
+          },
+          "stage_labels": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "pattern": "\\S"
+            },
+            "minItems": 1,
+            "maxItems": 12
           },
           "period": {
             "type": "string",
@@ -30117,6 +30664,19 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
+          "balance_mode": {
+            "type": "string",
+            "enum": [
+              "strict",
+              "auto_residual"
+            ]
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -30129,6 +30689,15 @@
               "finance_audit",
               "exec_highlight",
               "corporate_theme"
+            ]
+          },
+          "color_mode": {
+            "type": "string",
+            "enum": [
+              "source",
+              "target",
+              "semantic",
+              "monochrome"
             ]
           },
           "decimals": {
@@ -30193,6 +30762,16 @@
               "signed"
             ]
           },
+          "residual_label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "ribbon_opacity": {
+            "type": "number",
+            "minimum": 0.15,
+            "maximum": 0.85
+          },
           "scenario": {
             "type": "string",
             "enum": [
@@ -30205,6 +30784,14 @@
           "show_gridlines": {
             "type": "boolean"
           },
+          "show_link_values": {
+            "type": "boolean",
+            "default": true
+          },
+          "show_percentages": {
+            "type": "boolean",
+            "default": false
+          },
           "show_totals": {
             "type": "boolean",
             "default": false
@@ -30212,6 +30799,10 @@
           "show_values": {
             "type": "boolean",
             "default": false
+          },
+          "sort_nodes": {
+            "type": "boolean",
+            "default": true
           },
           "title": {
             "type": "string",
@@ -30280,7 +30871,7 @@
         "PPT output is editable shapes; change the data and rebuild to recalculate. It is not an Excel-linked native chart.",
         "Grid blocks require an explicit aspect_ratio, not intrinsic chart sizing. The example ratio is a starting constraint; capacity still depends on chart, labels and data. Rebuild and inspect the actual output after changes.",
         "Examples are synthetic. This contract does not establish business comparability or causality.",
-        "Acyclic balanced flow network. Node levels use longest predecessor rank; port offsets and ribbon thickness are computed from conserved quantities."
+        "Acyclic flow network with multi-pass barycenter crossing minimization, port-sorted translucent cubic Bezier ribbons, semantic/source coloring, stage column headers, collision-free labels, strict flow conservation by default, and optional opt-in residual sink/source nodes (balance_mode='auto_residual')."
       ],
       "geometry_policy": "computed",
       "typography_profile": "report-14pt"
@@ -30419,6 +31010,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -30721,6 +31318,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -31253,6 +31856,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,
@@ -31509,6 +32118,12 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "axis_max": {
+            "type": "number"
+          },
+          "axis_min": {
+            "type": "number"
+          },
           "center_label": {
             "type": "string",
             "minLength": 1,

@@ -92,7 +92,7 @@ SEMANTIC_ICONS: dict[str, dict] = {
     "shield": {"source_key": "ppt-icons-p12-shape-7", "category": "governance", "label_cn": "风控/兜底", "tags": ("风控", "安全", "合规", "兜底", "防护", "白名单", "护栏", "security", "risk-control", "shield")},
     "lock": {"source_key": "ppt-icons-p07-shape-16", "category": "governance", "label_cn": "锁定/冻结", "tags": ("锁定", "冻结", "封版", "权限", "加密", "封控", "lock", "freeze", "protect")},
     "key": {"source_key": "ppt-icons-p12-shape-34", "category": "governance", "label_cn": "准入/授权", "tags": ("准入", "授权", "密钥", "关键", "解锁", "闸门", "key", "access", "gate")},
-    "gavel": {"source_key": "ppt-icons-p05-shape-117", "category": "governance", "label_cn": "决策/拍板", "tags": ("决策", "拍板", "审批", "裁决", "法务", "评审", "decision", "approve", "legal")},
+    "gavel": {"source_key": "ppt-icons-p05-shape-117", "category": "governance", "label_cn": "决策/拍板", "tags": ("决策", "拍板", "审批", "裁决", "法务", "评审", "decision", "approve", "legal", "scale", "balance", "tradeoff")},
     "check": {"source_key": "ppt-icons-p02-shape-68", "category": "governance", "label_cn": "完成/达标", "tags": ("完成", "达标", "通过", "已落地", "确认", "check", "done", "pass")},
     "check-circle": {"source_key": "ppt-icons-p02-shape-69", "category": "governance", "label_cn": "验收/受控", "tags": ("验收", "受控", "过关", "放行", "正常", "verified", "ok", "approved")},
     "warning": {"source_key": "ppt-icons-p12-shape-51", "category": "governance", "label_cn": "风险/瓶颈", "tags": ("风险", "瓶颈", "告警", "异常", "滞后", "卡点", "warning", "risk", "alert", "alert-triangle", "caution")},

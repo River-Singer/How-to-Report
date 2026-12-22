@@ -1166,6 +1166,8 @@ def _storyline_intent(storyline, theme_pack, bound_brief=None, *, template_root=
     backup_author_pages: list[dict] = []
     ending_pages: list[dict] = []
 
+    is_en_deck = str(brief.get("language") or "").strip().lower().startswith("en")
+
     def _build_content_page(raw_page: dict, routed: dict, *, is_backup: bool) -> dict:
         pid = raw_page["id"]
         slug = _slug(pid, "slide")
@@ -1178,7 +1180,7 @@ def _storyline_intent(storyline, theme_pack, bound_brief=None, *, template_root=
         raw_kicker = str(raw_page.get("kicker") or "").strip()
         if is_backup:
             if not raw_kicker:
-                hdr["kicker"] = "BACKUP · 备查材料"
+                hdr["kicker"] = "BACKUP · Appendix" if is_en_deck else "BACKUP · 备查材料"
             elif not raw_kicker.upper().startswith("BACKUP"):
                 hdr["kicker"] = f"BACKUP · {raw_kicker}"
             else:
@@ -1191,10 +1193,16 @@ def _storyline_intent(storyline, theme_pack, bound_brief=None, *, template_root=
             hdr["takeaway_highlight"] = str(raw_page["claim_highlight"])
 
         src_text = str(raw_page.get("source") or "").strip()
-        if src_text and not src_text.startswith(("来源", "注")):
-            src_text = f"来源：{src_text}"
-        elif not src_text:
-            src_text = "来源：请替换为真实材料出处与统计口径。"
+        if is_en_deck:
+            if src_text and not src_text.lower().startswith(("source", "note", "来源", "注")):
+                src_text = f"Source: {src_text}"
+            elif not src_text:
+                src_text = "Source: Replace with verified source citation and scope."
+        else:
+            if src_text and not src_text.startswith(("来源", "注")):
+                src_text = f"来源：{src_text}"
+            elif not src_text:
+                src_text = "来源：请替换为真实材料出处与统计口径。"
 
         footer = {
             "id": f"{slug}-foot",
@@ -1214,6 +1222,9 @@ def _storyline_intent(storyline, theme_pack, bound_brief=None, *, template_root=
         }
         if is_backup:
             out_page["page_role"] = "backup"
+        for gaze_key in ("gaze_pattern", "deductive_hops"):
+            if raw_page.get(gaze_key) is not None:
+                out_page[gaze_key] = copy.deepcopy(raw_page[gaze_key])
         if "blocks" in raw_page:
             for key in ("layout_version", "source_ref", "content_ref", "relation_ref", "metadata"):
                 if key in raw_page:

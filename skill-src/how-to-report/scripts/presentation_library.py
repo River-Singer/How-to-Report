@@ -87,7 +87,31 @@ def apply_language_typography(values, brief):
     lang_clean = lang.strip()
     out = copy.deepcopy(values)
     out["language"] = lang_clean
-    if lang_clean.lower().startswith(("en", "de")):
+    is_latin = lang_clean.lower().startswith(("en", "de"))
+    out["language_layout"] = (
+        {
+            "strategy": "en_focal_open_rail",
+            "split_gap": 32,
+            "card_gap": 22,
+            "page_gap": 18,
+            "max_cards_per_row": 3,
+            "prose_line_height": 1.38,
+            "open_rail_default": True,
+            "default_font": "Arial",
+        }
+        if is_latin
+        else {
+            "strategy": "zh_holistic_multinuclear",
+            "split_gap": 24,
+            "card_gap": 18,
+            "page_gap": 16,
+            "max_cards_per_row": 4,
+            "prose_line_height": 1.32,
+            "open_rail_default": False,
+            "default_font": "Microsoft YaHei",
+        }
+    )
+    if is_latin:
         font = out.get("font")
         if isinstance(font, dict):
             fams = font.get("families")

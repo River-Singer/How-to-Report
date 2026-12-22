@@ -132,21 +132,54 @@ def _resolve_hex(color_token, tokens):
     return "#333F48"
 
 
-def _text_leaf(node_id, text_or_runs, *, role="body", style=None, highlight=None, highlight_color="secondary", **extra):
-    el = {"type": "text", "role": role}
+def normalize_rich_text(text_or_runs, *, highlight=None, highlights=None, highlight_color="secondary"):
+    """Unified RichText normalizer: accepts string, runs list (supporting bold->weight), highlight, or highlights list."""
     if isinstance(text_or_runs, list) and text_or_runs and isinstance(text_or_runs[0], dict) and "text" in text_or_runs[0]:
-        el["runs"] = copy.deepcopy(text_or_runs)
-    elif highlight and isinstance(text_or_runs, str) and highlight in text_or_runs:
-        before, sep, after = text_or_runs.partition(highlight)
-        runs = []
-        if before:
-            runs.append({"text": before})
-        runs.append({"text": sep, "color": highlight_color, "weight": 700})
-        if after:
-            runs.append({"text": after})
-        el["runs"] = runs
-    else:
-        el["text"] = copy.deepcopy(text_or_runs)
+        out_runs = []
+        for r in text_or_runs:
+            nr = copy.deepcopy(r)
+            if nr.pop("bold", False) and "weight" not in nr:
+                nr["weight"] = 700
+            out_runs.append(nr)
+        return ("runs", out_runs)
+    if isinstance(text_or_runs, str):
+        spans: list[tuple[str, str, int]] = []
+        if isinstance(highlights, list) and highlights:
+            for item in highlights:
+                if isinstance(item, str) and item:
+                    spans.append((item, highlight_color, 700))
+                elif isinstance(item, dict) and item.get("text"):
+                    spans.append((str(item["text"]), str(item.get("color") or highlight_color), int(item.get("weight") or 700)))
+        elif isinstance(highlight, str) and highlight:
+            spans.append((highlight, highlight_color, 700))
+        if spans:
+            segments: list[dict] = [{"text": text_or_runs}]
+            for phrase, col, wt in spans:
+                next_segs: list[dict] = []
+                matched = False
+                for seg in segments:
+                    if matched or "color" in seg or "weight" in seg or phrase not in seg["text"]:
+                        next_segs.append(seg)
+                        continue
+                    before, sep, after = seg["text"].partition(phrase)
+                    if before:
+                        next_segs.append({"text": before})
+                    next_segs.append({"text": sep, "color": col, "weight": wt})
+                    if after:
+                        next_segs.append({"text": after})
+                    matched = True
+                segments = next_segs
+            if len(segments) > 1 or any("color" in s or "weight" in s for s in segments):
+                return ("runs", segments)
+    return ("text", copy.deepcopy(text_or_runs))
+
+
+def _text_leaf(node_id, text_or_runs, *, role="body", style=None, highlight=None, highlights=None, highlight_color="secondary", **extra):
+    el = {"type": "text", "role": role}
+    kind_rt, payload_rt = normalize_rich_text(
+        text_or_runs, highlight=highlight, highlights=highlights, highlight_color=highlight_color
+    )
+    el[kind_rt] = payload_rt
     if style:
         el["style"] = copy.deepcopy(style)
     return {"id": node_id, "type": "leaf", "element": el, **extra}
@@ -376,10 +409,15 @@ def _b_callout_banner(bid, spec, tokens):
         )
         if has_nl:
             body_style["paragraph_gap"] = 8
+    if "line_height" not in body_style and isinstance(tokens, dict):
+        lang_lo = tokens.get("language_layout")
+        if isinstance(lang_lo, dict) and lang_lo.get("prose_line_height"):
+            body_style["line_height"] = lang_lo["prose_line_height"]
     children.append(_text_leaf(
         f"{bid}--body", body_payload, role=spec.get("role", "body"),
         style=body_style or None,
         highlight=spec.get("highlight"),
+        highlights=spec.get("highlights"),
         highlight_color=spec.get("accent_color", "secondary"),
     ))
     if spec.get("card_style") or spec.get("style_variant"):
@@ -507,10 +545,48 @@ def _b_kpi_strip(bid, spec, tokens):
         val_color = val_candidate if contrast_ratio(val_hex, card_bg_hex) >= 4.2 else "primary"
         val = item["value"]
         unit = item.get("unit", "")
+        val_size = spec.get("value_size", 30 if len(items) == 6 else 32)
         if isinstance(val, dict) and "ref" in val:
             display = [val, unit] if unit else val
+            val_leaf = _text_leaf(
+                f"{bid}--k{idx+1}-val", display, role=spec.get("value_role", "metricCompact"),
+                style={"color": val_color, "weight": 700, "font_size": val_size},
+            )
+        elif isinstance(unit, str) and unit.strip() and unit.strip() not in {"%", "‰", "°"} and (len(unit.strip()) >= 3 or unit.strip()[0].isascii()):
+            import ppt_runtime
+            ppt_runtime._engine_modules()
+            from text_measure import measure_text
+            u_clean = unit.strip()
+            u_size = max(14, int(round(val_size * 0.48)))
+            u_color = "muted" if contrast_ratio(_resolve_hex("muted", tokens), card_bg_hex) >= 4.0 else val_color
+            val_str = str(val)
+            ff = ((tokens.get("font") or {}).get("families") or {}).get("heading", "Arial") if isinstance(tokens, dict) else "Arial"
+            num_w = round(measure_text(val_str, size=float(val_size), family=ff, weight="700") + 10.0, 1)
+            val_num_leaf = {
+                **_text_leaf(
+                    f"{bid}--k{idx+1}-val", val_str, role=spec.get("value_role", "metricCompact"),
+                    style={"color": val_color, "weight": 700, "font_size": val_size},
+                ),
+                "basis": num_w,
+                "shrink": 0,
+            }
+            unit_leaf = _text_leaf(
+                f"{bid}--k{idx+1}-unit", u_clean, role="labelStrong",
+                style={"color": u_color, "weight": 600, "font_size": u_size},
+            )
+            val_leaf = {
+                "id": f"{bid}--k{idx+1}-valrow",
+                "type": "row",
+                "gap": 4,
+                "align": "end",
+                "children": [val_num_leaf, {**unit_leaf, "grow": 1, "basis": 0}],
+            }
         else:
             display = f"{val}{unit}"
+            val_leaf = _text_leaf(
+                f"{bid}--k{idx+1}-val", display, role=spec.get("value_role", "metricCompact"),
+                style={"color": val_color, "weight": 700, "font_size": val_size},
+            )
         lbl_leaf = _text_leaf(f"{bid}--k{idx+1}-label", item["label"], role="labelStrong", style={"color": "muted"})
         if item.get("icon"):
             ic_leaf = _icon_leaf(f"{bid}--k{idx+1}-ic", item["icon"], tokens, size=18.0,
@@ -521,8 +597,7 @@ def _b_kpi_strip(bid, spec, tokens):
             hdr_node = lbl_leaf
         parts = [
             hdr_node,
-            _text_leaf(f"{bid}--k{idx+1}-val", display, role=spec.get("value_role", "metricCompact"),
-                       style={"color": val_color, "weight": 700, "font_size": spec.get("value_size", 30 if len(items) == 6 else 32)}),
+            val_leaf,
         ]
         micro = _kpi_micro_visual_leaf(f"{bid}--k{idx+1}-vis", item, rule_color, tokens)
         if micro is not None:
@@ -536,8 +611,14 @@ def _b_kpi_strip(bid, spec, tokens):
                 delta_color = "primary"
             parts.append(_text_leaf(f"{bid}--k{idx+1}-delta", item["delta"], role="labelStrong",
                                     style={"color": delta_color}))
-        if item.get("note"):
-            parts.append(_text_leaf(f"{bid}--k{idx+1}-note", item["note"], role="caption", style={"color": "muted"}))
+        if item.get("note") or item.get("note_runs"):
+            note_payload = item.get("note_runs") if "note_runs" in item else item.get("note")
+            parts.append(_text_leaf(
+                f"{bid}--k{idx+1}-note", note_payload, role="caption",
+                style={"color": "muted"},
+                highlight=item.get("note_highlight"),
+                highlight_color=rule_color,
+            ))
         if spec.get("card_style") or spec.get("style_variant") or (isinstance(tokens, dict) and tokens.get("_custom_skin")):
             from presentation_ui_styles import resolve_layout_card_surface
             card_surface = resolve_layout_card_surface(
@@ -1121,12 +1202,13 @@ def _b_ft_chart(bid, spec, tokens):
     slot_w = spec.get("_slot_width")
     slot_h = spec.get("_slot_height")
     default_ratio = 2.55 if (not isinstance(slot_w, (int, float)) or slot_w >= 860) else 1.75
-    if ("aspect_ratio" not in spec and "height" not in spec
+    eff_ratio = float(spec.get("aspect_ratio", default_ratio))
+    if ("height" not in spec
             and isinstance(slot_w, (int, float)) and isinstance(slot_h, (int, float))):
         avail_h = max(FT_CHART_FLOOR_PX, float(slot_h) - (34.0 if spec.get("heading") else 0.0))
         fit_ratio = float(slot_w) / avail_h
-        if fit_ratio > default_ratio:
-            default_ratio = round(fit_ratio, 3)
+        if fit_ratio > eff_ratio:
+            eff_ratio = round(fit_ratio, 3)
     if ("aspect_ratio" not in spec and "height" not in spec and isinstance(slot_w, (int, float))
             and isinstance(tokens, dict) and "font" in tokens):
         # The slot estimate may differ from final grid width. A failed
@@ -1137,11 +1219,11 @@ def _b_ft_chart(bid, spec, tokens):
         except TemplateInputError:
             plan = None
         if plan:
-            default_ratio = min(default_ratio, float(slot_w) / plan["minimum_px"])
+            eff_ratio = min(eff_ratio, float(slot_w) / plan["minimum_px"])
     leaf = {
         "id": f"{bid}--chart",
         "type": "leaf",
-        "aspect_ratio": float(spec.get("aspect_ratio", default_ratio)),
+        "aspect_ratio": eff_ratio,
         "element": element,
     }
     if isinstance(spec.get("height"), (int, float)):
@@ -1293,13 +1375,15 @@ def _b_card_grid(bid, spec, tokens):
     if not isinstance(raw_items, list) or not 2 <= len(raw_items) <= 6:
         raise TemplateInputError(f"{bid} (card_grid): requires 'items' (or 'cards') list with 2..6 entries")
     n = len(raw_items)
+    lang_lo = tokens.get("language_layout") if isinstance(tokens, dict) and isinstance(tokens.get("language_layout"), dict) else {}
+    max_row_cards = int(lang_lo.get("max_cards_per_row") or 4)
     cols_raw = spec.get("columns")
     if cols_raw is not None:
         cols = int(cols_raw)
         if not 1 <= cols <= 4:
             raise TemplateInputError(f"{bid} (card_grid): columns must be 1..4")
     else:
-        cols = n if n <= 4 else (3 if n in {5, 6} else 2)
+        cols = min(n, max_row_cards) if n <= 4 else (3 if n in {5, 6} else 2)
 
     accent_hex = _resolve_hex("secondary", tokens)
     risk_hex = _resolve_hex("danger", tokens)
@@ -1368,13 +1452,16 @@ def _b_card_grid(bid, spec, tokens):
             style={"color": bar_col if (is_focus or is_risk) else "primary", "weight": 700, "font_size": 16, "line_height": 1.25},
         ))
 
-        body_txt = str(item.get("detail") or item.get("body") or "").strip()
-        if body_txt:
+        body_payload = item.get("runs") if "runs" in item else str(item.get("detail") or item.get("body") or "").strip()
+        if body_payload:
             inner.append(_text_leaf(
                 f"{bid}--c{idx}-body",
-                body_txt,
+                body_payload,
                 role="body",
-                style={"color": "text", "font_size": 14, "line_height": 1.38},
+                style={"color": "text", "font_size": 14, "line_height": float(lang_lo.get("prose_line_height") or 1.38)},
+                highlight=item.get("highlight_phrase"),
+                highlights=item.get("highlights"),
+                highlight_color="secondary",
             ))
         pts = item.get("points")
         if isinstance(pts, list) and pts:
@@ -1409,7 +1496,8 @@ def _b_card_grid(bid, spec, tokens):
             },
         ))
 
-    grid_node = _grid(f"{bid}--grid", card_nodes, [1] * cols, column_gap=18, row_gap=16)
+    cg_gap = int(spec.get("column_gap") or lang_lo.get("card_gap") or 18)
+    grid_node = _grid(f"{bid}--grid", card_nodes, [1] * cols, column_gap=cg_gap, row_gap=16)
     if spec.get("heading"):
         return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), grid_node], gap=12)
     grid_node["id"] = bid
@@ -2902,11 +2990,36 @@ def _estimate_block_height(node, slot_width=None):
         return 80.0
     b = str(node.get("block", "")).removeprefix("ui.")
     if b == "slide_header":
-        h = 64.0
+        eff_w = float(slot_width) if isinstance(slot_width, (int, float)) else 1180.0
+        title_txt = str(node.get("title") or "")
+        title_sz = float(node.get("font_size") or 30.0)
+        title_lines = 1
+        if title_txt:
+            try:
+                import ppt_runtime
+                ppt_runtime._engine_modules()
+                from text_measure import wrap_text
+                wrapped_t, _, _ = wrap_text(title_txt, max_width=max(420.0, eff_w - 8.0), size=title_sz, family="Arial", weight="700")
+                title_lines = max(1, len(wrapped_t))
+            except Exception:
+                title_lines = 2 if len(title_txt) > 58 else 1
+        h = 26.0 + title_lines * (title_sz * 1.28)
         if node.get("kicker"):
             h += 24.0
         if node.get("takeaway"):
-            h += 50.0
+            tw_txt = str(node.get("takeaway") or "")
+            tw_sz = float(node.get("takeaway_size") or 18.67)
+            tw_lines = 1
+            if tw_txt:
+                try:
+                    import ppt_runtime
+                    ppt_runtime._engine_modules()
+                    from text_measure import wrap_text
+                    wrapped_tw, _, _ = wrap_text(tw_txt, max_width=max(420.0, eff_w - 28.0), size=tw_sz, family="Arial", weight="600")
+                    tw_lines = max(1, len(wrapped_tw))
+                except Exception:
+                    tw_lines = 2 if len(tw_txt) > 76 else 1
+            h += 20.0 + tw_lines * (tw_sz * 1.38)
         if node.get("subtitle"):
             h += 28.0
         return h
@@ -3024,7 +3137,7 @@ _UNIVERSAL_BLOCK_KEYS = frozenset({
     "takeaway_size", "subtitle_size", "kicker_size", "rule_height", "takeaway_rail",
     "takeaway_highlight", "takeaway_highlight_color", "takeaway_rail_color",
     "kicker_color", "title_color", "takeaway_color", "subtitle_color", "rule_color",
-    "options", "font_size", "aspect_ratio", "paragraph_gap", "line_height", "runs",
+    "options", "font_size", "aspect_ratio", "paragraph_gap", "line_height", "runs", "highlights",
     "_slot_width", "_slot_height", "_asset_root", "_joint_height", "_joint_scope",
     "_standalone_focal", "_prefix", "_max_height",
 })
@@ -3090,7 +3203,8 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None, _joi
         ratios = _resolve_split_ratios(spec, items)
         if len(ratios) != len(items):
             raise TemplateInputError(f"{bid}: split.ratios length must match items length")
-        col_gap = spec.get("column_gap", spec.get("gap", 28))
+        lang_lo_sp = tokens.get("language_layout") if isinstance(tokens, dict) and isinstance(tokens.get("language_layout"), dict) else {}
+        col_gap = spec.get("column_gap", spec.get("gap", int(lang_lo_sp.get("split_gap") or 28)))
         avail_w = float(slot_width) if slot_width else 1180.0
         total_ratio = float(sum(ratios))
         usable_w = max(320.0, avail_w - col_gap * (len(items) - 1))
@@ -3316,7 +3430,8 @@ def expand_ui_blocks_in_page(page, tokens=None, *, asset_root=None):
             if isinstance(sp, list) and len(sp) == 4:
                 default_pad = list(sp)
         padding = result.pop("padding", default_pad)
-        gap = result.pop("gap", 16)
+        _ll_gap = int((page_tokens.get("language_layout") or {}).get("page_gap") or 16) if isinstance(page_tokens, dict) else 16
+        gap = result.pop("gap", _ll_gap)
         justify = result.pop("justify", None)
         pad_l = padding[0] if isinstance(padding, list) and len(padding) >= 1 else (padding if isinstance(padding, (int, float)) else 50)
         pad_t = padding[1] if isinstance(padding, list) and len(padding) >= 2 else pad_l
@@ -3409,7 +3524,8 @@ def _collect_block_errors(node, tokens, *, slot_width=None, slot_height=None, pa
                 "diagnostic": {"code": "ui_block_invalid", "node_id": bid, "path": path, "reason": f"{bid}: split.ratios length must match items length"},
             })
             return None, errors
-        col_gap = node.get("column_gap", node.get("gap", 28))
+        _ll_sgap = int((tokens.get("language_layout") or {}).get("split_gap") or 28) if isinstance(tokens, dict) else 28
+        col_gap = node.get("column_gap", node.get("gap", _ll_sgap))
         avail_w = float(_content_width(node, slot_width) or 1180.0)
         total_ratio = float(sum(ratios))
         usable_w = max(320.0, avail_w - col_gap * (len(items) - 1))
@@ -3545,7 +3661,8 @@ def expand_ui_blocks_in_page_collect(page, tokens=None, *, asset_root=None):
         if isinstance(sp, list) and len(sp) == 4:
             default_pad = list(sp)
     padding = result.get("padding", default_pad)
-    gap = result.get("gap", 16)
+    _ll_gap = int((page_tokens.get("language_layout") or {}).get("page_gap") or 16) if isinstance(page_tokens, dict) else 16
+    gap = result.get("gap", _ll_gap)
     pad_l = padding[0] if isinstance(padding, list) and len(padding) >= 1 else (padding if isinstance(padding, (int, float)) else 50)
     pad_t = padding[1] if isinstance(padding, list) and len(padding) >= 2 else pad_l
     pad_r = padding[2] if isinstance(padding, list) and len(padding) >= 3 else pad_l

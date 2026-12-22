@@ -1909,13 +1909,45 @@ def execute(args):
                     }
                     if diag.get("code") == "layout_overflow" and isinstance(diag.get("overflow_px"), (int, float)):
                         ov = float(diag["overflow_px"])
+                        raw_causes = [str(c) for c in (diag.get("causes") or []) if isinstance(c, str)]
+                        block_roots = []
+                        for cid in raw_causes:
+                            root_id = cid.split("--", 1)[0]
+                            if root_id and root_id not in block_roots and not any(k in root_id.lower() for k in ("hdr", "header", "foot")):
+                                block_roots.append(root_id)
+                        if block_roots:
+                            entry["bottleneck_blocks"] = block_roots[:6]
+                        blk_note = f" Participating body blocks: {block_roots[:5]}." if block_roots else ""
                         entry["recovery_hint"] = (
-                            f"Vertical overflow of {ov:.1f}px. Raise ft_chart/budget_bridge aspect_ratio "
-                            "(e.g. from 1.8 to >=2.4), shorten multiline copy, or split stacked blocks across columns/slides."
+                            f"Vertical overflow of {ov:.1f}px.{blk_note} Reduce tallest stacked block height "
+                            "(e.g. shorten multi-row card_grid/table, raise ft_chart/budget_bridge aspect_ratio >=2.4, or split across slides)."
                         )
                     err_summary.append(entry)
+            flagged_copy_pids: set[str] = set()
+            for pg in result.get("pages") or []:
+                if not isinstance(pg, dict):
+                    continue
+                obs_b = (pg.get("audience_observations") or {}).get("blockers") or []
+                for blk in obs_b:
+                    if isinstance(blk, dict) and blk.get("category") == "copy_over_200":
+                        pid = pg.get("page_id")
+                        flagged_copy_pids.add(str(pid))
+                        narr = blk.get("rendered_svg_narrative_chars", blk.get("rendered_svg_chars"))
+                        lim = blk.get("limit", 200)
+                        err_summary.append({
+                            "page_id": pid,
+                            "code": "copy_over_limit",
+                            "stage": "rendered_svg",
+                            "narrative_chars": narr,
+                            "data_chrome_chars": blk.get("rendered_svg_data_chrome_chars", 0),
+                            "limit": lim,
+                            "recovery_hint": (
+                                f"Rendered slide exceeds audience narrative gate ({narr} > {lim} chars); "
+                                "trim redundant body/callout/subtitle prose before build --for-audience."
+                            ),
+                        })
             for cpg in (budget.get("pages") or []):
-                if isinstance(cpg, dict) and cpg.get("exceeds_user_200_limit"):
+                if isinstance(cpg, dict) and cpg.get("exceeds_user_200_limit") and str(cpg.get("page_id")) not in flagged_copy_pids:
                     err_summary.append({
                         "page_id": cpg.get("page_id"),
                         "code": "copy_over_limit",

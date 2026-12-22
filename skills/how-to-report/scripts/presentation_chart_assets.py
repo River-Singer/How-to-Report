@@ -463,6 +463,13 @@ def _validate(identifier, data, options):
         _num(options["axis_max"], "axis_max")
     if "axis_min" in options and "axis_max" in options and float(options["axis_min"]) >= float(options["axis_max"]):
         raise TemplateInputError("axis_min must be less than axis_max")
+    for ax_k in ("x_axis_min", "x_axis_max", "y_axis_min", "y_axis_max"):
+        if ax_k in options:
+            _num(options[ax_k], ax_k)
+    if "x_axis_min" in options and "x_axis_max" in options and float(options["x_axis_min"]) >= float(options["x_axis_max"]):
+        raise TemplateInputError("x_axis_min must be less than x_axis_max")
+    if "y_axis_min" in options and "y_axis_max" in options and float(options["y_axis_min"]) >= float(options["y_axis_max"]):
+        raise TemplateInputError("y_axis_min must be less than y_axis_max")
     if "bin_edges" in options:
         edges = _list(options["bin_edges"], "bin_edges", 3, 31)
         vals_e = [_num(e, "bin_edges") for e in edges]
@@ -644,7 +651,8 @@ def _option_fields(identifier):
     }
     if identifier in {"histogram", "frequency-polygons"}: fields.add("bins")
     if identifier == "histogram":
-        fields.update({"bin_edges", "x_scale", "density_overlay", "tick_count", "tick_format"})
+        fields.update({"bin_edges", "x_scale", "density_overlay", "tick_count", "tick_format",
+                       "x_axis_min", "x_axis_max", "y_axis_min", "y_axis_max"})
     if identifier == "column-line":
         fields.update({"single_axis", "show_line_values"})
     if identifier == "violin-plot": fields.add("bandwidth")
@@ -1051,6 +1059,10 @@ def describe_chart_asset(identifier):
         "ribbon_opacity": {"type": "number", "minimum": 0.15, "maximum": 0.85},
         "axis_min": {"type": "number"},
         "axis_max": {"type": "number"},
+        "x_axis_min": {"type": "number"},
+        "x_axis_max": {"type": "number"},
+        "y_axis_min": {"type": "number"},
+        "y_axis_max": {"type": "number"},
         "bin_edges": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 31},
         "x_scale": {"type": "string", "enum": ["linear", "log"]},
         "tick_count": {"type": "integer", "minimum": 2, "maximum": 12},
@@ -1684,10 +1696,11 @@ def _draw_bridge(c, data):
     positions = {key: c.left + (i + .5) * pitch for i, key in enumerate(columns)}
     style = dict(size=c.size, family=c.style["font_family"], weight=str(c.style["weight"]))
     labels = {}
+    max_label_lines_allowed = 3 if (len(columns) <= 6 and pitch >= c.size * 6.0) else 2
     for column in columns.values():
         lines, _, oversized = wrap_text(column.label, max_width=pitch * .92, **style)
         amount = _bridge_number(column.amount, signed=column.kind == "delta")
-        if oversized or len(lines) > 3 or measure_text(amount, **style) > pitch * .92:
+        if oversized or len(lines) > max_label_lines_allowed or measure_text(amount, **style) > pitch * .92:
             raise TemplateInputError(f"waterfall label {column.label!r} exceeds its column; widen the chart or shorten the label")
         labels[column.id] = (lines, amount)
     max_label_lines = max((len(ls) for ls, _ in labels.values()), default=1)
@@ -3148,90 +3161,36 @@ def _smooth_cubic_svg_path(pts):
 
 
 def _histogram_density_curve(c, all_values, counts, edges, x_of, maximum, options):
-    """Draw smooth density overlay ('kde' | 'lognormal' | 'normal') scaled to plotted bar tops."""
+    """Draw smooth density overlay ('kde' | 'lognormal' | 'normal') via Layer-1 PCHIP C^1 Jacobian."""
     ov = options.get("density_overlay")
     if not isinstance(ov, dict) or not all_values:
         return
+    from presentation_chart_transforms import compute_histogram_density_curve
     kind = ov["kind"]
     stroke = ov.get("stroke") or c.focus
-    n = len(all_values)
-    n_bins = len(edges) - 1
-    non_uniform = any(abs((edges[i + 1] - edges[i]) - (edges[1] - edges[0])) > 1e-6 * max(1.0, edges[-1] - edges[0]) for i in range(n_bins))
     max_bar = max(max(row["values"]) for row in counts) or 1
-    samples_f = [float(v) for v in all_values]
-
-    def _u_of(v):
-        if v <= edges[0]:
-            return 0.0
-        if v >= edges[-1]:
-            return float(n_bins)
-        for k in range(n_bins):
-            if edges[k] <= v <= edges[k + 1]:
-                return k + (v - edges[k]) / max(1e-12, edges[k + 1] - edges[k])
-        return float(n_bins)
-
-    def _v_of_u(u):
-        idx = min(n_bins - 1, max(0, int(math.floor(u))))
-        frac = u - idx
-        return edges[idx] + frac * (edges[idx + 1] - edges[idx])
-
-    grid_n = 36
-    raw_pts = []
-    if kind == "kde":
-        if non_uniform:
-            us = [_u_of(v) for v in samples_f]
-            sd = statistics.stdev(us) if len(set(us)) > 1 else 0.5
-            bw = float(ov["bandwidth"]) if "bandwidth" in ov else max(0.35, sd * 1.06 * (n ** -0.2))
-            for i in range(grid_n + 1):
-                u = (i / grid_n) * n_bins
-                dens = sum(math.exp(-0.5 * ((u - ui) / bw) ** 2) for ui in us)
-                raw_pts.append((c.left + (u / n_bins) * c.width, dens))
-        else:
-            sd = statistics.stdev(samples_f) if len(set(samples_f)) > 1 else max(1e-6, (edges[-1] - edges[0]) * 0.1)
-            bw = float(ov["bandwidth"]) if "bandwidth" in ov else max(sd * 1.06 * (n ** -0.2), (edges[-1] - edges[0]) * 0.02)
-            for i in range(grid_n + 1):
-                v = edges[0] + (i / grid_n) * (edges[-1] - edges[0])
-                dens = sum(math.exp(-0.5 * ((v - xi) / bw) ** 2) for xi in samples_f)
-                raw_pts.append((x_of(v), dens))
-    elif kind == "normal":
-        mu = sum(samples_f) / n
-        sd = statistics.stdev(samples_f) if len(set(samples_f)) > 1 else max(1e-6, (edges[-1] - edges[0]) * 0.1)
-        for i in range(grid_n + 1):
-            u = (i / grid_n) * n_bins
-            v = _v_of_u(u) if non_uniform else (edges[0] + (i / grid_n) * (edges[-1] - edges[0]))
-            bw_loc = (edges[min(n_bins - 1, int(min(n_bins - 1, math.floor(u)))) + 1] - edges[min(n_bins - 1, int(min(n_bins - 1, math.floor(u))))]) if non_uniform else 1.0
-            dens = math.exp(-0.5 * ((v - mu) / sd) ** 2) * (bw_loc if non_uniform else 1.0)
-            raw_pts.append((c.left + (u / n_bins) * c.width if non_uniform else x_of(v), dens))
-    else:  # lognormal
-        pos = [v for v in samples_f if v > 0]
-        if len(pos) < 2:
-            raise TemplateInputError("density_overlay kind='lognormal' requires at least 2 positive observations")
-        lns = [math.log(v) for v in pos]
-        mu_l = sum(lns) / len(lns)
-        sd_l = statistics.stdev(lns) if len(set(lns)) > 1 else 0.5
-        for i in range(grid_n + 1):
-            u = (i / grid_n) * n_bins
-            v = _v_of_u(u) if non_uniform else (edges[0] + (i / grid_n) * (edges[-1] - edges[0]))
-            if v <= 1e-9:
-                dens = 0.0
-            else:
-                idx_b = min(n_bins - 1, max(0, int(math.floor(u))))
-                bw_loc = (edges[idx_b + 1] - edges[idx_b]) if non_uniform else 1.0
-                dens = (math.exp(-0.5 * ((math.log(v) - mu_l) / sd_l) ** 2) / (v * sd_l * math.sqrt(2.0 * math.pi))) * bw_loc
-            raw_pts.append((c.left + (u / n_bins) * c.width if non_uniform else x_of(v), dens))
-
-    peak = max((d for _, d in raw_pts), default=0.0)
-    if peak <= 0.0:
+    bw_opt = float(ov["bandwidth"]) if "bandwidth" in ov else None
+    try:
+        res = compute_histogram_density_curve(all_values, edges, kind=kind, bandwidth=bw_opt, grid_n=48)
+    except ValueError as exc:
+        raise TemplateInputError(str(exc)) from exc
+    norm_pts = res.get("points") or []
+    if not norm_pts:
         return
     # Scale smoothly to match plotted peak bar height (max_bar / maximum * c.height)
     peak_y_h = (max_bar / maximum) * c.height
-    curve_pts = [(x, max(c.top, min(c.bottom, c.bottom - (d / peak) * peak_y_h))) for x, d in raw_pts]
+    curve_pts = [
+        (c.left + u_n * c.width, max(c.top, min(c.bottom, c.bottom - d_n * peak_y_h)))
+        for u_n, d_n in norm_pts
+    ]
     d_path = _smooth_cubic_svg_path(curve_pts)
     if d_path:
         c.add("path", {
             "d": d_path, "fill": "none", "stroke": stroke, "stroke-width": 2.6,
             "stroke-linecap": "round", "stroke-linejoin": "round",
-            "data-htr-chart-part": "density-overlay", "data-htr-density-kind": kind,
+            "data-htr-chart-part": "density-overlay",
+            "data-htr-density-kind": kind,
+            "data-htr-density-jacobian": res.get("jacobian_mode", "linear"),
         })
 
 
@@ -3246,9 +3205,13 @@ def _samples(c,key,data,options):
         if custom_edges is not None:
             lo, hi = custom_edges[0], custom_edges[-1]
         else:
-            if "axis_min" in options:
+            if "x_axis_min" in options:
+                lo = min(lo, float(options["x_axis_min"]))
+            elif "axis_min" in options:
                 lo = min(lo, float(options["axis_min"]))
-            if "axis_max" in options:
+            if "x_axis_max" in options:
+                hi = max(hi, float(options["x_axis_max"]))
+            elif "axis_max" in options:
                 hi = max(hi, float(options["axis_max"]))
             if x_scale == "log":
                 pos_vals = [float(v) for v in all_values if float(v) > 0]
@@ -3335,8 +3298,16 @@ def _samples(c,key,data,options):
                         index = int((Decimal(str(v)) - start) * n_bins / span)
                         row[max(0, min(n_bins - 1, index))] += 1
                     counts.append({"name": s["name"], "values": row})
-        maximum = max(max(s["values"]) for s in counts) or 1
-        y_scale = c.axis_ticks(0, maximum, integer=True)
+        raw_max = max(max(s["values"]) for s in counts) or 1
+        if "y_axis_max" in options or "y_axis_min" in options:
+            from presentation_chart_frames import build_cartesian_frame
+            cframe = build_cartesian_frame(lo, hi, 0.0, float(raw_max), options, integer_y=True)
+            maximum = max(float(raw_max), cframe.y_max)
+            y_scale = [(t / maximum, f"{int(round(t))}") for t in cframe.y_ticks if 0.0 <= t <= maximum + 1e-9]
+            c.node.set("data-htr-frame", "cartesian")
+        else:
+            maximum = raw_max
+            y_scale = c.axis_ticks(0, maximum, integer=True)
         if options.get("show_values") or data.get("reference_lines"):
             c.top += c.size * 1.45
         c.reserve_ticks(x_labels=[s for _, s in scale], y_labels=[s for _, s in y_scale], legend=len(legend_names) > 1)
@@ -4036,78 +4007,50 @@ def _render_sankey(c, data, options):
                     col_hex = "#B8C2CC"
             node_colors[nid] = col_hex
 
-    # Format node labels: preserve single-line 'A (50)' when compact & no unit/pct;
-    # upgrade automatically to clean 2-line stacked labels (Name / Value) when unit/pct is set
-    # OR when single-line outer labels (common in English/Latin copy) would crowd outer margins.
-    def _build_node_label_lines(two_line: bool) -> dict:
-        out = {}
-        for nd in nodes:
-            nid = nd["id"]
-            val = node_values[nid]
-            if show_values:
-                val_txt = _sankey_fmt_val(c, val, unit=unit)
-                if two_line:
-                    if show_pct:
-                        pct = (val / total_flow) * 100.0
-                        pct_txt = f"{pct:.0f}%" if pct >= 9.95 else f"{pct:.1f}%"
-                        sub_txt = f"{val_txt} · {pct_txt}"
-                    else:
-                        sub_txt = val_txt
-                    out[nid] = [nd["label"], sub_txt]
-                else:
-                    out[nid] = [f"{nd['label']} ({val_txt})"]
-            else:
-                out[nid] = [nd["label"]]
-        return out
+    # Layer-2 dedicated FlowFrame: decoupled from Cartesian XY margins, with smart 2-line Latin
+    # wrapping and duplicate-number suppression so outer labels never crush center ribbons.
+    from presentation_chart_frames import compute_flow_frame
+    fframe = compute_flow_frame(
+        box_x=float(c.x),
+        box_y=float(c.y),
+        box_w=float(c.w),
+        box_h=float(c.h),
+        title_present=bool(c.title),
+        has_stage_labels=bool(stage_labels),
+        base_font_size=float(c.size),
+        font_family=c.style["font_family"],
+        font_weight=str(c.style["weight"]),
+        nodes=nodes,
+        node_values=node_values,
+        levels=levels,
+        n_cols=n_cols,
+        total_flow=total_flow,
+        show_values=bool(show_values),
+        show_pct=show_pct,
+        unit=unit,
+        fmt_value_fn=lambda v, u: _sankey_fmt_val(c, v, unit=u),
+    )
+    c.node.set("data-htr-frame", "flow")
+    font_size = fframe.font_size
+    style_kw = {"size": font_size, "family": c.style["font_family"], "weight": str(c.style["weight"])}
+    bold_kw = {"size": font_size, "family": c.style["font_family"], "weight": "700"}
+    node_label_lines = fframe.node_label_lines
 
-    def _measure_node_lines(lines_map, nid):
-        lines = lines_map[nid]
+    def _node_label_width(nid):
+        lines = node_label_lines[nid]
         if len(lines) == 1:
             return measure_text(lines[0], **bold_kw)
         return max(measure_text(lines[0], **bold_kw), measure_text(lines[1], **style_kw))
 
-    use_two_line = bool(show_values and (unit or show_pct))
-    node_label_lines = _build_node_label_lines(use_two_line)
-    max_outer_frac = 0.29 if n_cols == 2 else 0.24
-    if show_values and not use_two_line:
-        s_left = max((_measure_node_lines(node_label_lines, nid) for nid in levels.get(0, [])), default=0.0)
-        s_right = max((_measure_node_lines(node_label_lines, nid) for nid in levels.get(n_cols - 1, [])), default=0.0)
-        if (s_left + 14.0) > c.w * 0.22 or (s_right + 14.0) > c.w * 0.22:
-            use_two_line = True
-            node_label_lines = _build_node_label_lines(True)
-
-    def _node_label_width(nid):
-        return _measure_node_lines(node_label_lines, nid)
-
-    plot_top = float(c.top)
-    plot_bottom = float(c.bottom)
-    if stage_labels:
-        header_h = font_size * 2.1
-        plot_top = c.top + header_h
-    plot_h = plot_bottom - plot_top
-
+    plot_top = fframe.plot_top
+    plot_bottom = fframe.plot_bottom
+    plot_h = fframe.plot_height
     node_w = 16.0
-    left_label_ws = [_node_label_width(nid) for nid in levels.get(0, [])]
-    right_label_ws = [_node_label_width(nid) for nid in levels.get(n_cols - 1, [])]
-    max_left_w = max(left_label_ws, default=0.0)
-    max_right_w = max(right_label_ws, default=0.0)
-
-    outer_left = (max_left_w + 14.0) <= c.w * max_outer_frac
-    outer_right = (max_right_w + 14.0) <= c.w * max_outer_frac
-    edge_pad = 12.0
-    cand_left = (c.x + max_left_w + 12.0) if outer_left else (c.x + edge_pad)
-    cand_right = (c.x + c.w - max_right_w - 12.0) if outer_right else (c.x + c.w - edge_pad)
-    min_span = max(120.0, (n_cols - 1) * 90.0)
-    if (cand_right - cand_left) < min_span:
-        outer_left = False
-        outer_right = False
-        plot_left = c.x + edge_pad
-        plot_right = c.x + c.w - edge_pad
-    else:
-        plot_left = cand_left
-        plot_right = cand_right
-
-    plot_w = max(40.0, plot_right - plot_left)
+    outer_left = fframe.outer_left
+    outer_right = fframe.outer_right
+    plot_left = fframe.plot_left
+    plot_right = fframe.plot_right
+    plot_w = fframe.plot_width
 
     max_col_count = max(len(v) for v in levels.values())
     node_gap = 20.0 if max_col_count <= 5 else (14.0 if max_col_count <= 8 else 10.0)

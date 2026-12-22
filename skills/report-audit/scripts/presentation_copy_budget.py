@@ -37,7 +37,7 @@ _VALID_VERBATIM_CATEGORIES = frozenset({"official_form", "approval_sheet", "lega
 
 SKIP_KEYS = frozenset({
     "id", "block", "type", "kind", "intent", "job", "notes", "svg_path", "svg", "alt",
-    "accent", "accent_color", "highlight", "highlight_color", "fallback", "layout_version",
+    "accent", "accent_color", "highlight", "highlights", "highlight_color", "highlight_phrase", "note_highlight", "fallback", "layout_version",
     "source_ref", "content_ref", "relation_ref", "ref", "role", "sizing", "align", "justify",
     "align_self", "justify_self", "surface", "fill", "stroke", "connector_style", "paint_order",
     "metadata", "icon", "variant", "style", "tone", "preset", "chart_asset", "asset", "asset_id",

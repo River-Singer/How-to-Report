@@ -109,7 +109,17 @@ python -B "<HTR>/scripts/report_engine.py" doctor --work-dir . --pptx report.ppt
   ]
 }
 ```
-> 高频防坑与高效制作纪律：先用 1–2 轮读完输入数据并选定每页所需的 **3–5 个积木**，只查这几个积木的 `ui-blocks <name>` 后**立刻写 `author.json` → `measure` → `build` → `doctor`**，严禁穷举浏览几十个无关积木或旧版 `recipe_version` 样例。`split` / `stack` 容器直写 `{"id":"s1","block":"split","ratios":[60,40],"items":[左块, {"id":"st1","block":"stack","items":[上块,下块]}]}`；备查页在 page 对象加 `"section":"backup","page_role":"backup"`（1 页备查不加分隔页）；`ft_chart` 用 `aspect_ratio` 调高（勿硬写 `height`，同栏勿纵向叠两张高图）；`budget_bridge` / `chart.waterfall` 降本设 `favorable_direction: "lower"`；若声明 `facts`，正文须用 `{{fact:<id>}}` 引用并设 `brief.fact_binding_policy:"strict"`（否则保持 `"facts": {}`）。
+> **核心积木最小字段速查（直接写入 `author.json`，严禁翻读 `scripts/*.py` 源码浪费轮次）**：
+> - `slide_header`: `{id, block:"slide_header", kicker, title, takeaway, takeaway_highlight?, takeaway_highlight_color?}`
+> - `kpi_strip`: `{id, block:"kpi_strip", items:[{label, value, unit?, note?, icon?, highlight?, tone?}]}`（`note_runs` / `note_highlight` 支持局部高亮）
+> - `callout_banner`: `{id, block:"callout_banner", label?, icon?, text, highlight? | highlights?:[...], tone?}`
+> - `card_grid`: `{id, block:"card_grid", columns?, items:[{badge?, icon?, title, detail, highlight?, highlights?}]}`（`en-US` 自动限 3 列）
+> - `ft_chart`: `{id, block:"ft_chart", asset:"chart.<id>", heading?, aspect_ratio?:2.0, data:{...}, options:{...}}`（仅对具体图查 1 次 `chart-assets chart.<id>`）
+> - `budget_bridge`: `{id, block:"budget_bridge", heading, unit, favorable_direction:"lower"|"higher", steps:[{id,label,kind:"start"|"delta"|"total",value?}], comparison:{from,to}, takeaways?:[{label,text}]}`
+> - `evidence_table`: `{id, block:"evidence_table", heading?, columns:[...], rows:[[...]], highlight_rows?:[idx], notes?:[{label,text}]}`
+> - `split` / `stack`: `{id, block:"split", ratios:[60,40], items:[左块, 右块]}` · `source_footer`: `{id, block:"source_footer", text, right_text?}`
+>
+> **3 步高效闭环纪律**：第 1–2 轮读完输入材料即锁定结构并直接写 `author.json`（只对冷门积木查 1 次 `ui-blocks <name>`），随后立刻跑 `measure` → 修尽报错 → `build --for-audience --geometry-policy computed` → `doctor`。备查页加 `"section":"backup","page_role":"backup"`（1 页备查不加分隔页）；`brief.language:"en-US"` 自动切 `Arial` + 英文开放栅格，无需查代码验证；若声明 `facts` 则正文用 `{{fact:<id>}}` 并设 `brief.fact_binding_policy:"strict"`，否则保持 `"facts": {}`。
 
 ---
 

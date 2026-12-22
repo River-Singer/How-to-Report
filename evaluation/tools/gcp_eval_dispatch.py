@@ -94,7 +94,7 @@ def main() -> int:
     ap.add_argument("--machine-type", default="n1-standard-4")
     ap.add_argument("--wait", action="store_true", help="Poll until Vertex AI CustomJob completes, then download & COM-render")
     ap.add_argument("--poll-interval", type=int, default=20)
-    ap.add_argument("--timeout-s", type=int, default=1800)
+    ap.add_argument("--timeout-s", type=int, default=2700)
     args = ap.parse_args()
 
     scratch = Path(args.scratch_dir).resolve()
