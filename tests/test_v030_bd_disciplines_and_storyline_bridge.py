@@ -100,6 +100,7 @@ class V030BDDisciplinesAndStorylineBridgeTests(unittest.TestCase):
         weak = {
             "storyline_version": "0.1",
             "project_id": "weak-storyline",
+            "deck_kind": "decision",
             "pages": [
                 {"id": "p1", "role": "summary", "title": "项目情况介绍"},
                 {"id": "p2", "role": "argument", "title": "推进安排", "claim": "推进安排"},

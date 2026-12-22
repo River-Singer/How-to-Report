@@ -44,8 +44,8 @@ def is_data_chrome_token(text: str, *, in_table: bool = False) -> bool:
     if _PURE_DATA_VALUE_RE.match(compact) or _SHORT_AXIS_UNIT_OR_LEGEND_RE.match(compact):
         return True
     if in_table:
-        # Short pure table headers or atomic label cells (<=8 non-ws chars, no sentence punctuation)
-        if len(compact) <= 8 and not _SENTENCE_PUNCT_RE.search(compact):
+        # Short pure table headers or atomic chart/table label cells (<=10 non-ws chars, no sentence punctuation)
+        if len(compact) <= 10 and not _SENTENCE_PUNCT_RE.search(compact):
             return True
     return False
 

@@ -187,6 +187,7 @@ def _walk(node, base: Path | None, acc: dict, *, in_table: bool = False) -> None
             return
         bname = str(node.get("block") or "").strip().removeprefix("ui.")
         next_table = in_table or (bname in TABLE_ONLY_BLOCKS) or (node.get("type") == "table")
+        is_chart_blk = (bname in {"ft_chart", "budget_bridge", "composition_bar", "small_multiples"}) or (node.get("type") == "chart")
         # Unified SVG visible-text extraction across BOTH low-level `type='canvas_svg'` AND author blocks
         # (`block='ui.custom_svg'`, `editorial_split`, `annotated_illustration`, `hero_backdrop`, `spot_card_grid`)
         if node.get("type") == "canvas_svg":
@@ -201,11 +202,12 @@ def _walk(node, base: Path | None, acc: dict, *, in_table: bool = False) -> None
         for key, value in node.items():
             if key in SKIP_KEYS:
                 continue
+            child_data = next_table or (is_chart_blk and key in {"data", "steps", "nodes", "links", "categories", "series", "unit", "period", "stage_labels", "segments"})
             if isinstance(value, str):
                 acc["text"].append(value)
-                acc.setdefault("tagged", []).append((value, next_table))
+                acc.setdefault("tagged", []).append((value, child_data))
             else:
-                _walk(value, base, acc, in_table=next_table)
+                _walk(value, base, acc, in_table=child_data)
     elif isinstance(node, list):
         for item in node:
             if isinstance(item, str):
@@ -1101,7 +1103,7 @@ def _audit_cover_hierarchy_and_spot_svg(page: dict) -> list[dict]:
 
 
 _TELEGRAPHIC_HEADLINE_RE = re.compile(
-    r"(?:合预判|落默认(?![档项区])|默认覆(?![盖])|人均耗(?![费])|单人增|月耗\s*\d|(?<![不未已可])覆\s*\d+(?:\.\d+)?%)"
+    r"(?:合预判|落默认(?![档项区])|默认覆(?![盖])|人均耗(?![费])|单人增|(?<![单每])月耗\s*\d|(?<![不未已可])覆\s*\d+(?:\.\d+)?%)"
 )
 _LABEL_ONLY_METRIC_TITLE_RE = re.compile(
     r"^(?:人均|单人|月均|年度|核心|总体)?[\u4e00-\u9fff]{2,6}\s*[≈~+\-−]?\d[\d,\.]*\s*(?:万|亿|千|元|点|人|%|席)?(?:[（(][^）)]{1,14}[）)])?$"

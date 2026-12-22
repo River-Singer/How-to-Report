@@ -33,7 +33,7 @@
           "content": {
             "eyebrow": "星云智行 · 效能与预算专题",
             "hero_title": "AI 积分使用现状与动态管控汇报",
-            "topic": "合同基线 · 分层策略成效 · 许可优化备查预案",
+            "topic": "合同基线 · 分层成效 · 许可预案",
             "department": "效能推进办",
             "date": "2026-12"
           }
@@ -51,26 +51,25 @@
         {
           "id": "p1-hdr",
           "block": "slide_header",
-          "kicker": "背景与合同基线",
+          "kicker": "合同基线",
           "title": "年度合同均摊仅 234 积分/人/月，放开会耗尽、一刀切会阻断办公",
-          "takeaway": "年采 1,800 万积分（86.4 万元，0.048 元/积分）覆盖 6,400 名核心员工，9 月试点单月耗 410 万",
-          "takeaway_size": 18.67
+          "takeaway": "年采 1,800 万积分（86.4 万元，0.048 元/积分）覆盖 6,400 名核心员工"
         },
         {
           "id": "p1-kpi",
           "block": "kpi_strip",
           "items": [
-            {"label": "年度合同积分池", "value": "1,800", "unit": "万点", "note": "月均可用 150 万点"},
-            {"label": "年度合同费用", "value": "86.4", "unit": "万元", "note": "单价 0.048 元/点"},
-            {"label": "核心覆盖员工", "value": "6,400", "unit": "人", "note": "研发与职能核心账号"},
-            {"label": "人均月均配额", "value": "234", "unit": "点/月", "note": "折合 11.25 元/人/月", "highlight": true}
+            {"label": "年度合同池", "value": "1,800", "unit": "万点", "note": "月均 150 万点"},
+            {"label": "年度合同费", "value": "86.4", "unit": "万元", "note": "0.048 元/点"},
+            {"label": "核心员工", "value": "6,400", "unit": "人", "note": "研发与职能"},
+            {"label": "人均月配额", "value": "234", "unit": "点/月", "note": "折 11.25 元/月", "highlight": true}
           ]
         },
         {
           "id": "p1-prose",
           "block": "callout_banner",
-          "label": "核心矛盾：为什么必须实行动态分层管控",
-          "text": "8–9 月免费试点期间未设上限，9 月单月消耗达 410 万积分（年化远超 1,800 万合同包），若放任自然消耗将在续约前提前耗尽。\n若直接按人均 234 积分一刀切限额，约三分之一活跃员工日常使用即会触发“积分不足”报错，严重影响正常办公效率。"
+          "label": "核心矛盾",
+          "text": "9 月免费试点单月消耗 410 万积分，放任自然消耗将在续约前耗尽；若按 234 积分一刀切限额，约三分之一活跃员工日常办公即会触发报错。"
         },
         {
           "id": "p1-foot",
@@ -107,18 +106,18 @@
               "title": "办公套件年费变化拆解（万元）",
               "options": {"favorable_direction": "lower"},
               "steps": [
-                {"label": "FY26现行", "kind": "start", "value": 1260.8},
-                {"label": "5000席Pro改Lite", "kind": "delta", "value": -450.0},
-                {"label": "削减1980冗余席", "kind": "delta", "value": -332.6},
-                {"label": "留存席取消折扣", "kind": "delta", "value": 24.6},
-                {"label": "FY27方案", "kind": "total", "value": 502.8}
+                {"id": "s0", "label": "FY26现行", "kind": "start", "value": 1260.8},
+                {"id": "s1", "label": "5000席Pro改Lite", "kind": "delta", "value": -450.0},
+                {"id": "s2", "label": "削减1980冗余席", "kind": "delta", "value": -332.6},
+                {"id": "s3", "label": "留存席取消折扣", "kind": "delta", "value": 24.6},
+                {"id": "s4", "label": "FY27方案", "kind": "total"}
               ]
             },
             {
               "id": "b1-tbl",
               "block": "evidence_table",
               "title": "办公许可前后席位与单价明细",
-              "headers": ["版本", "期次", "席位", "单价(元/年)", "年费(万元)"],
+              "columns": ["版本", "期次", "席位", "单价(元/年)", "年费(万元)"],
               "rows": [
                 ["Pro", "FY26", "7,200", "1,680", "1,209.6"],
                 ["Pro", "FY27", "220", "2,290", "50.4"],

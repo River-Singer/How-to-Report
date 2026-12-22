@@ -101,7 +101,7 @@
     "scripts/discovery_logic.py": "5df43008f70526279aaafaebf08aa92935dda79c1866c7063362e350a684098a",
     "scripts/discovery_review.py": "7ee7e1fd63e944f1df4de551f087bde4adb47f8208527bb5165e7c02c40636c1",
     "scripts/discovery_state.py": "02991683c94957e2cfc9f5fc810aa9a994a9692dd321d4ccc2b5cef7e41386b0",
-    "scripts/evidence_fidelity.py": "21f8d5ce896cb3817d6827f2506f3130a33fc55d592a86fb45b33ed54751d0ff",
+    "scripts/evidence_fidelity.py": "b110bdac0705a523f9ee5fea32e11ca197d0f809d3dfc315c61344328115dce5",
     "scripts/facet_router.py": "1e536d1553a0e524b25992ce238e1d64252c7de72dbc1a23547f6710b4ffcdae",
     "scripts/fact_disposition.py": "9b790cdb803309974e1158b0a9c8ff55afb92813f8ec2b303afb640ff6d604fc",
     "scripts/knowledge_pack.py": "b1ed1f545fcb2165c67dfcd293311eb94f949be4af7d3c56076843928ed277f8",

@@ -1687,9 +1687,12 @@ def _draw_bridge(c, data):
     for column in columns.values():
         lines, _, oversized = wrap_text(column.label, max_width=pitch * .92, **style)
         amount = _bridge_number(column.amount, signed=column.kind == "delta")
-        if oversized or len(lines) > 2 or measure_text(amount, **style) > pitch * .92:
+        if oversized or len(lines) > 3 or measure_text(amount, **style) > pitch * .92:
             raise TemplateInputError(f"waterfall label {column.label!r} exceeds its column; widen the chart or shorten the label")
         labels[column.id] = (lines, amount)
+    max_label_lines = max((len(ls) for ls, _ in labels.values()), default=1)
+    if max_label_lines >= 3:
+        c.bottom -= c.size * 1.25
 
     # Detect stacked segments (ordered by first appearance) and reserve a bottom legend strip if present.
     seg_order, seg_labels = [], {}

@@ -131,6 +131,7 @@ class StorylinePairTests(unittest.TestCase):
 
     def test_content_pages_coexist_with_original_skeletons_and_backup_divider(self):
         sketch = storyline_template()
+        sketch["backup_divider"] = True
         before, _ = compile_storyline_to_author(sketch)
         page = story()["pages"][0]
         page.update(section="backup", kicker="范围")

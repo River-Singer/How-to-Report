@@ -267,8 +267,9 @@ class TestV032BackupTieredDecisionAndEnterpriseTemplates(unittest.TestCase):
         self.assertEqual(audit_before["main_page_count"], 3)
         self.assertEqual(audit_before["backup_page_count"], 0)
 
-        # 2. Moving it to section='backup' clears the warning and groups it behind auto backup-divider
+        # 2. Moving it to section='backup' clears the warning; 1-page backup omits redundant divider unless backup_divider=True
         storyline["pages"][1]["section"] = "backup"
+        storyline["backup_divider"] = True
         storyline["pages"].append({"id": "p5-closing", "role": "ending", "brand_closing": True, "title": "项目组", "date": "2026-12-08"})
         audit_after = audit_storyline(storyline)
         codes_after = {w["code"] for w in audit_after["warnings"]}

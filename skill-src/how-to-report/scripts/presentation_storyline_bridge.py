@@ -366,12 +366,12 @@ def audit_storyline(storyline: dict, *, template_root=DEFAULT_TEMPLATE) -> dict:
         return {"valid": False, "errors": errors, "warnings": warnings}
 
     pages = storyline["pages"]
-    deck_kind = str(storyline.get("deck_kind") or "decision").strip().lower()
-    if not str(storyline.get("decision_goal") or "").strip():
+    deck_kind = str(storyline.get("deck_kind") or "explain").strip().lower()
+    if deck_kind == "decision" and not str(storyline.get("decision_goal") or "").strip():
         warnings.append({
             "code": "missing_decision_goal",
             "page_id": "_deck",
-            "message": "storyline 缺少 decision_goal（本场希望听众形成什么判断或拍什么板），易导致全稿沦为工作流水账。",
+            "message": "decision 类汇报缺少 decision_goal（本场希望听众拍什么板），易导致全稿沦为工作流水账。",
         })
     if not str(storyline.get("audience") or "").strip():
         warnings.append({
@@ -396,13 +396,13 @@ def audit_storyline(storyline: dict, *, template_root=DEFAULT_TEMPLATE) -> dict:
         logic = str(page.get("logic_relation") or "").strip()
         vhint = str(page.get("visual_hint") or "").strip()
 
-        if section == "main" and role not in {"decision", "debate", "summary"}:
+        if deck_kind == "decision" and section == "main" and role not in {"decision", "debate", "summary"}:
             expository_blob = f"{title} {page.get('kicker') or ''} {logic}"
             if any(sig in expository_blob for sig in EXPOSITORY_SIGNALS):
                 warnings.append({
                     "code": "expository_page_in_main_consider_backup",
                     "page_id": pid,
-                    "message": "该页偏概念解释/主体定义/背景说明文，非主汇报拍板必经页；建议标 section='backup' 下沉至末尾 Backup 备查组，保持主片高信息密度。",
+                    "message": "该页偏概念解释/主体定义/背景说明文，非决策汇报必经页；建议标 section='backup' 下沉至末尾 Backup 备查组，保持主片高信息密度。",
                 })
 
         if not claim:
@@ -1275,27 +1275,32 @@ def _storyline_intent(storyline, theme_pack, bound_brief=None, *, template_root=
 
     author_pages: list[dict] = [*cover_pages, *main_pages]
     if backup_author_pages:
-        backup_divider = {
-            "id": "backup-divider",
-            "kind": "layout",
-            "intent": "section",
-            "page_role": "divider",
-            "section": "backup",
-            "justify": "center",
-            "job": "主片结束，转入 Backup 备查材料区（供问答核查与口径追溯）",
-            "notes": "以下为备查材料，主汇报无需逐页展开，仅在问答或深挖口径细节时按需翻阅。",
-            "blocks": [{
-                "id": "backup-divider-tpl",
-                "block": "template_design",
-                "design": "design.chapter/band",
-                "content": {
-                    "chapter_number": "BACKUP",
-                    "title": str(storyline.get("backup_title") or "备查材料 · 详略分流"),
-                    "description": str(storyline.get("backup_subtitle") or "概念边界、背景铺垫与细项核查材料下沉至此，供问答与追溯使用"),
-                },
-            }],
-        }
-        author_pages.append(backup_divider)
+        want_divider = (
+            storyline.get("backup_divider") is True
+            or (len(backup_author_pages) >= 2 and storyline.get("backup_divider") is not False)
+        )
+        if want_divider:
+            backup_divider = {
+                "id": "backup-divider",
+                "kind": "layout",
+                "intent": "section",
+                "page_role": "divider",
+                "section": "backup",
+                "justify": "center",
+                "job": "主片结束，转入 Backup 备查材料区（供问答核查与口径追溯）",
+                "notes": "以下为备查材料，主汇报无需逐页展开，仅在问答或深挖口径细节时按需翻阅。",
+                "blocks": [{
+                    "id": "backup-divider-tpl",
+                    "block": "template_design",
+                    "design": "design.chapter/band",
+                    "content": {
+                        "chapter_number": "BACKUP",
+                        "title": str(storyline.get("backup_title") or "备查材料 · 详略分流"),
+                        "description": str(storyline.get("backup_subtitle") or "概念边界、背景铺垫与细项核查材料下沉至此，供问答与追溯使用"),
+                    },
+                }],
+            }
+            author_pages.append(backup_divider)
         author_pages.extend(backup_author_pages)
     author_pages.extend(ending_pages)
 

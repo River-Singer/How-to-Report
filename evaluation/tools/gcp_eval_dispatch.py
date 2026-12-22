@@ -64,14 +64,21 @@ def build_sanitized_bundle(bundle_path: Path) -> Path:
     return bundle_path
 
 
-def run_gcloud(args: list[str]) -> str:
+def run_gcloud(args: list[str], retries: int = 3) -> str:
     gcloud_bin = DEFAULT_GCLOUD if Path(DEFAULT_GCLOUD).is_file() else "gcloud"
     env = dict(os.environ)
     env["CLOUDSDK_METRICS_REQUEST_ATTRIBUTION"] = "agent-skills/1.0 (skill:gcloud; plugin:google-cloud-developer)"
-    res = subprocess.run([gcloud_bin, *args], capture_output=True, text=True, env=env, timeout=300)
-    if res.returncode != 0:
-        raise RuntimeError(f"gcloud failed (rc={res.returncode}):\nSTDOUT: {res.stdout}\nSTDERR: {res.stderr}")
-    return res.stdout
+    last_err = None
+    for attempt in range(retries):
+        res = subprocess.run([gcloud_bin, *args], capture_output=True, text=True, env=env, timeout=300)
+        if res.returncode == 0:
+            return res.stdout
+        last_err = RuntimeError(f"gcloud failed (rc={res.returncode}):\nSTDOUT: {res.stdout}\nSTDERR: {res.stderr}")
+        if attempt + 1 < retries and any(k in (res.stderr or "") for k in ("SSLError", "SSLEOFError", "ConnectionReset", "timed out", "UNAVAILABLE")):
+            time.sleep(2 ** (attempt + 1))
+            continue
+        raise last_err
+    raise last_err or RuntimeError("gcloud failed")
 
 
 def main() -> int:

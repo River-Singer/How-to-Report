@@ -21,7 +21,7 @@ import secrets
 from xml.etree import ElementTree as ET
 
 from presentation_copy_budget import RECOMMENDED_MAX, _detect_language_profile, verbatim_reason
-from pptx_copy_rules import BACKUP_RECOMMENDED_MAX, is_backup_page
+from pptx_copy_rules import BACKUP_RECOMMENDED_MAX, is_backup_page, split_narrative_and_chrome
 from presentation_document import evaluate_facts, resolve_document_fact_bindings
 from presentation_preflight import _engine_scripts_sha256, _page_external_file_hashes, preflight_document
 from presentation_ui_blocks import DIAGRAM_BLOCKS, UI_BLOCKS
@@ -877,7 +877,7 @@ def _copy_floor(page, group):
     # Non-discretionary labels only. Extra generated headings, counters, dates
     # and punctuation may increase the real count. Never interpret a low floor
     # as independent proof of compliance or as permission to cut material.
-    by_block, labels = {}, []
+    by_block, labels, chrome_total = {}, [], 0
     for block in page["blocks"]:
         if _kind(block) == "slide_header":
             parts = [_plain(block[k]) for k in ("kicker", "title", "subtitle", "takeaway")
@@ -887,8 +887,12 @@ def _copy_floor(page, group):
     for item in group["items"]:
         try:
             parts = [text for _, text in _required(item)]
+            # Option A SSOT: separate numeric/axis/table-cell data chrome from narrative copy floor
+            in_data = _kind(item) in {"evidence_table", "decision_matrix", "risk_mitigation_rows", "stage_table_with_rules", "ft_chart", "budget_bridge"}
+            part_res = split_narrative_and_chrome([(t, in_data) for t in parts])
             labels.extend(parts)
-            by_block[item["id"]] = sum(map(len, parts))
+            by_block[item["id"]] = part_res["narrative_chars"]
+            chrome_total += part_res["data_chrome_chars"]
         except _ERRORS:
             # Let the canonical expander report invalid dates/rows/labels in
             # the appropriate trial, not abort a sibling page's diagnostics.
@@ -897,7 +901,7 @@ def _copy_floor(page, group):
     lang = _detect_language_profile(labels)
     exemption = verbatim_reason(page)
     char_limit = BACKUP_RECOMMENDED_MAX if is_backup_page(page) else RECOMMENDED_MAX
-    return dict(required_label_chars=total, by_block=by_block, limit=char_limit,
+    return dict(required_label_chars=total, data_chrome_chars=chrome_total, by_block=by_block, limit=char_limit,
                 language_profile=lang, verbatim_reason=exemption, rendered=False,
                 minimum_excess=0 if exemption or lang == "en" else max(0, total - char_limit))
 

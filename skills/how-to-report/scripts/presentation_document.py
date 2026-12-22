@@ -532,11 +532,22 @@ def validate_document_header(document):
     for identifier in facts:
         register(identifier, "facts ID")
     source_ids = set()
+    valid_trust_tiers = {"L1", "L2", "L3", "L4"}
     for source in document.get("sources", []):
         if not isinstance(source, dict):
             raise ValueError("sources: expected source objects")
         register(source.get("id"), "source ID")
         source_ids.add(source["id"])
+        if "trust_tier" in source and source["trust_tier"] is not None:
+            tier = str(source["trust_tier"]).strip().upper()
+            if tier not in valid_trust_tiers:
+                raise ValueError(
+                    f"sources.{source['id']}.trust_tier: unsupported {source['trust_tier']!r}; choose from ['L1', 'L2', 'L3', 'L4']"
+                )
+        if "verified_by_user" in source and not isinstance(source["verified_by_user"], bool):
+            raise ValueError(f"sources.{source['id']}.verified_by_user: expected boolean")
+        if "source_kind" in source and source["source_kind"] is not None and not isinstance(source["source_kind"], str):
+            raise ValueError(f"sources.{source['id']}.source_kind: expected string")
         if source.get("binding") is not None:
             from presentation_sources import validate_binding
             validate_binding(source)

@@ -1745,8 +1745,23 @@ def route_visual(
 
     scored.sort(key=lambda x: (-x[0], -x[1], -x[7], x[2]["target"], x[2].get("template_id") or x[2].get("ft_asset") or ""))
 
+    # Honest abstention when zero keywords or data_shapes matched (never fake a score=0 winner)
+    abstained = scored[0][1] <= 0
+    if abstained:
+        confidence = "low"
+        abstain_reason = (
+            "No visual keyword or data_shape signal matched this intent; "
+            "choose carrier directly by first principles (prose / diagram / chart / table) instead of trusting a score=0 fallback."
+        )
+    elif scored[0][1] >= 9.0:
+        confidence = "high"
+        abstain_reason = None
+    else:
+        confidence = "medium"
+        abstain_reason = None
+
     # If zero keywords matched, rotate clean low-precondition fallback pool (excluding custom_svg & onion_layers)
-    if scored[0][1] <= 0:
+    if abstained:
         fallback_pool = [
             "ui.card_grid", "ui.evidence_table", "ui.step_sequence",
             "ui.kpi_strip", "ui.bridge_gap",
@@ -1942,6 +1957,9 @@ def route_visual(
     return {
         "intent": intent,
         "data_shape": shape or "auto",
+        "abstain": abstained,
+        "confidence": confidence,
+        "abstain_reason": abstain_reason,
         "routable_assets": {
             "elastic_topologies": n_ui_rules,
             "ft_charts": n_ft_rules,
@@ -1980,3 +1998,40 @@ def route_visual(
             "comparison_group_id": eff_group,
         },
     }
+
+
+def compact_route_payload(routed: dict) -> dict:
+    """Return a high-signal ~3 KB CLI view of route_visual() without 13 KB VSC telemetry bloat."""
+    prim = routed.get("primary_recommendation") or {}
+    prim_compact = {
+        k: prim[k]
+        for k in ("target", "ft_asset", "template_id", "label", "score", "matched_signals",
+                  "elastic_variants", "anti_pattern", "recommended_skin", "starter_skeleton")
+        if k in prim and prim[k] is not None
+    }
+    alts = [
+        {k: a[k] for k in ("target", "ft_asset", "template_id", "label", "score") if k in a and a[k] is not None}
+        for a in (routed.get("alternatives") or [])[:3]
+    ]
+    out = {
+        "intent": routed.get("intent"),
+        "abstain": bool(routed.get("abstain")),
+        "confidence": routed.get("confidence", "medium"),
+        "primary_recommendation": prim_compact,
+        "alternatives": alts,
+        "cross_modality_check": routed.get("cross_modality_check"),
+        "dimension_analysis": routed.get("dimension_analysis"),
+        "skin_recommendation": routed.get("skin_recommendation"),
+        "deck_skin_lock_next": routed.get("deck_skin_lock_next"),
+        "suggested_icons": (routed.get("suggested_icons") or [])[:4],
+    }
+    if routed.get("abstain_reason"):
+        out["abstain_reason"] = routed["abstain_reason"]
+    if routed.get("deck_diversity_advice"):
+        out["deck_diversity_advice"] = routed["deck_diversity_advice"]
+    if routed.get("composition_suggestion"):
+        out["composition_suggestion"] = routed["composition_suggestion"]
+    sc = routed.get("semantic_compiler") or {}
+    if sc.get("blocked_candidates"):
+        out["blocked_count"] = len(sc["blocked_candidates"])
+    return out

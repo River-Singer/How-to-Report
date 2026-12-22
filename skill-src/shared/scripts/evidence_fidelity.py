@@ -56,7 +56,7 @@ _COMMON_STOP = frozenset({
 
 # Chinese financial / management evidence mutation detectors
 _ZH_YEAR_RE = re.compile(r"(19\d{2}|20\d{2})\s*年?")
-_ZH_PAGE_CITE_RE = re.compile(r"(?:\[\s*p\.?\s*(\d+)\s*\]|第\s*(\d+)\s*页|p\.?\s*(\d+))", re.I)
+_ZH_PAGE_CITE_RE = re.compile(r"(?:\[\s*p\.?\s*(\d+)\s*\]|第\s*(\d+)\s*页|\bp\.\s*(\d+)\b)", re.I)
 _ZH_GROUP_SCOPE_RE = re.compile(r"(?:全集团|集团整体|集团合并|全公司|合并口径|公司整体|整体营业收入|集团营业收入|集团净利润|公司全年)")
 _ZH_SEGMENT_SCOPE_RE = re.compile(r"(?:分部|子公司|事业部|板块|区域|华东|华北|华南|海外|单业务|某业务|产线|工厂)")
 _ZH_UNDISCLOSED_SRC_RE = re.compile(r"(?:未披露|未单独披露|未公布|暂未披露|未列示|未提供|无法在年报中找到|年报中未找到|无相关披露|未取得)")

@@ -581,8 +581,13 @@ def _b_budget_bridge(bid, spec, tokens):
     if spec.get("brackets"):
         chart_data["brackets"] = copy.deepcopy(spec["brackets"])
     chart_el = {"type": "chart", "asset": "chart.waterfall", "data": chart_data}
-    if spec.get("chart_options"):
-        chart_el["options"] = copy.deepcopy(spec["chart_options"])
+    raw_opts = spec.get("chart_options") if isinstance(spec.get("chart_options"), dict) else (spec.get("options") if isinstance(spec.get("options"), dict) else {})
+    chart_opts = copy.deepcopy(raw_opts)
+    for opt_k in ("favorable_direction", "chart_style", "scenario", "decimals", "number_format", "show_values", "show_totals"):
+        if opt_k in spec and opt_k not in chart_opts:
+            chart_opts[opt_k] = copy.deepcopy(spec[opt_k])
+    if chart_opts:
+        chart_el["options"] = chart_opts
     mode = spec.get("layout_mode", "side")
     takeaways = spec.get("takeaways", [])
     note_nodes = []
@@ -597,12 +602,13 @@ def _b_budget_bridge(bid, spec, tokens):
             note_nodes.append(_text_leaf(f"{bid}--t{idx+1}", runs, role="body"))
         else:
             note_nodes.append(_text_leaf(f"{bid}--t{idx+1}", str(item), role="body"))
+    heading_txt = spec.get("heading") or spec.get("title")
     default_ar = 1.85 if (mode == "side" and note_nodes) else 2.45
     slot_w = spec.get("_slot_width")
     slot_h = spec.get("_slot_height")
     if "aspect_ratio" not in spec and isinstance(slot_w, (int, float)) and isinstance(slot_h, (int, float)):
         eff_w = float(slot_w) * (1.7 / 2.7 if (mode == "side" and note_nodes) else 1.0)
-        avail_h = max(160.0, float(slot_h) - (36.0 if spec.get("heading") else 0.0))
+        avail_h = max(160.0, float(slot_h) - (36.0 if heading_txt else 0.0))
         default_ar = max(default_ar, round(eff_w / avail_h, 3))
     chart_leaf = {"id": f"{bid}--chart", "type": "leaf",
                   "aspect_ratio": spec.get("aspect_ratio", default_ar),
@@ -614,8 +620,8 @@ def _b_budget_bridge(bid, spec, tokens):
                 if mode == "side" else _col(f"{bid}--body", [chart_leaf, notes_col], gap=16))
     else:
         body = chart_leaf
-    if spec.get("heading"):
-        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), body], gap=12)
+    if heading_txt:
+        return _col(bid, [_text_leaf(f"{bid}--heading", heading_txt, role="heading"), body], gap=12)
     body["id"] = bid
     return body
 
@@ -1486,7 +1492,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "group": "budget", "label": "预算 / 成本瀑布桥 + 要点栏",
         "purpose": "用瀑布图拆解存量基盘到目标预算的增减构成，侧栏同步写清口径",
         "relations": ["deviation", "part-to-whole", "budget", "waterfall"],
-        "required": ["steps"], "optional": ["heading", "unit", "period", "comparison", "comparisons", "brackets", "takeaways", "takeaways_heading", "layout_mode", "aspect_ratio"],
+        "required": ["steps"], "optional": ["heading", "title", "unit", "period", "comparison", "comparisons", "brackets", "takeaways", "takeaways_heading", "layout_mode", "aspect_ratio", "chart_options", "options", "favorable_direction", "chart_style", "scenario", "decimals", "number_format", "ratios"],
         "compiler": _b_budget_bridge,
         "example": {"id": "bridge", "block": "budget_bridge", "heading": "明年 IT 运维预算构成拆解（万元）", "unit": "万元", "steps": [{"id": "base", "label": "上年基盘", "kind": "start", "value": 300}, {"id": "expired", "label": "过保转维", "kind": "delta", "value": 35}, {"id": "opt", "label": "合并降本", "kind": "delta", "value": -15}, {"id": "target", "label": "存量合计", "kind": "total"}], "comparison": {"from": "base", "to": "target"}, "takeaways_heading": "审核要点", "takeaways": [{"label": "刚性增量", "text": "3 套系统今年 Q4 过保转维，对应 +35 万元"}, {"label": "充值剥离", "text": "新子公司充值不混入基盘，待复用核查后单议"}]},
     },
@@ -2881,6 +2887,9 @@ def _apply_focus_role(bid, spec, node, tokens):
             bid, children, gap=8, padding=list(_FOCUS_PADDING[role]),
             surface={"fill": "accentSurface", "stroke": "border", "stroke_width": 1},
         )
+    # Suppress duplicate top accent bar when a single standalone visual sits directly beneath slide_header's rule
+    if spec.get("_standalone_focal") and not (isinstance(tag, str) and tag.strip()):
+        return _col(bid, children, gap=8, padding=[0, 4, 0, 4])
     return _col(
         bid, children, gap=8, padding=list(_FOCUS_PADDING[role]),
         surface={"fill": "surface", "accent": {"kind": "rule", "color": "secondary", "thickness": 3, "gap": 8}},
@@ -2916,6 +2925,11 @@ def _estimate_block_height(node, slot_width=None):
         has_micro = any(isinstance(it, dict) and (it.get("sparkline") or it.get("progress") is not None) for it in items)
         rows = 2 if len(items) == 6 else 1
         return rows * (148.0 if has_micro else 122.0) + (34.0 if node.get("heading") else 0.0)
+    if b == "evidence_table":
+        rows_n = len(node.get("rows") or [])
+        row_h = 34.0 if node.get("compact") else 42.0
+        extra_h = (34.0 if (node.get("heading") or node.get("title")) else 0.0) + (26.0 if node.get("focus_role") else 0.0)
+        return 46.0 + rows_n * row_h + extra_h
     return None
 
 
@@ -2999,6 +3013,66 @@ def _resolve_split_ratios(spec: dict, items: list) -> list:
     return [1] * len(items)
 
 
+_UNIVERSAL_BLOCK_KEYS = frozenset({
+    "id", "block", "type", "focus_role", "focus_tag", "justify", "align_self", "justify_self",
+    "width", "height", "min_width", "max_width", "min_height", "max_height",
+    "basis", "grow", "shrink", "column_span", "margin", "padding", "gap",
+    "metadata", "source_ref", "content_ref", "relation_ref", "fact_ref",
+    "alt", "title", "subtitle", "heading", "note", "caption", "tone", "highlight",
+    "style", "style_variant", "table_style", "card_style", "flow_style", "chart_style",
+    "canvas_width", "orientation", "variant", "direction", "auto_icons",
+    "takeaway_size", "subtitle_size", "kicker_size", "rule_height", "takeaway_rail",
+    "takeaway_highlight", "takeaway_highlight_color", "takeaway_rail_color",
+    "kicker_color", "title_color", "takeaway_color", "subtitle_color", "rule_color",
+    "options", "font_size", "aspect_ratio", "paragraph_gap", "line_height", "runs",
+    "_slot_width", "_slot_height", "_asset_root", "_joint_height", "_joint_scope",
+    "_standalone_focal", "_prefix", "_max_height",
+})
+
+_KNOWN_TYPO_SUGGESTIONS = {
+    "col_ratios": "ratios",
+    "column_ratios": "ratios",
+    "chart_type": "asset",
+    "focus": "focus_role",
+    "skin": "table_style / card_style / flow_style / chart_style",
+    "sub_title": "subtitle or takeaway",
+    "rows_data": "rows",
+    "cols": "columns",
+    "items_list": "items",
+    "stages_list": "stages",
+}
+
+
+def validate_block_unknown_keys(spec: dict) -> list[dict]:
+    """Return unrecognized/misspelled top-level keys on a curated UI block spec."""
+    if not isinstance(spec, dict):
+        return []
+    bname = str(spec.get("block") or "").strip().removeprefix("ui.")
+    if bname in {"", "split", "stack", "auto_layout"} or bname not in UI_BLOCKS:
+        return []
+    entry = UI_BLOCKS[bname]
+    allowed = (
+        set(_UNIVERSAL_BLOCK_KEYS)
+        | set(entry.get("required") or ())
+        | set(entry.get("optional") or ())
+    )
+    example = entry.get("example")
+    if isinstance(example, dict):
+        allowed |= set(example.keys())
+    unknown = []
+    for k in spec:
+        if k.startswith("_") or k in allowed:
+            continue
+        suggestion = _KNOWN_TYPO_SUGGESTIONS.get(k)
+        unknown.append({
+            "block_id": spec.get("id"),
+            "block": f"ui.{bname}",
+            "key": k,
+            "suggestion": suggestion,
+        })
+    return unknown
+
+
 def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None, _joint_height=None, _scope=None):
     """Lower a single ui_block, split (horizontal), or stack (vertical) into a geometry-free layout node."""
     if not isinstance(spec, dict):
@@ -3073,6 +3147,13 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None, _joi
     for req in entry["required"]:
         if req not in spec:
             raise TemplateInputError(f"{bid} ({clean}): missing required field {req!r}")
+    for typo_k, fix_k in _KNOWN_TYPO_SUGGESTIONS.items():
+        if typo_k in spec and typo_k not in set(entry.get("required") or ()) and typo_k not in set(entry.get("optional") or ()):
+            ex = entry.get("example")
+            if not (isinstance(ex, dict) and typo_k in ex):
+                raise TemplateInputError(
+                    f"{bid} ({clean}): unsupported key {typo_k!r} (silently ignored keys are forbidden; did you mean {fix_k!r}?)"
+                )
     compile_spec = dict(spec)
     if _joint_height is not None:
         if type(_joint_height) is not int or _joint_height <= 0:
@@ -3260,10 +3341,22 @@ def expand_ui_blocks_in_page(page, tokens=None, *, asset_root=None):
             max(180.0, (page_inner_h - fixed_h - float(gap) * max(0, len(blocks) - 1) - 12.0) / max(1, flex_cnt))
             if ((has_extra_sibling or tight_vertical) and flex_cnt >= 1) else None
         )
+        non_chrome_visuals = [
+            b for b in blocks
+            if isinstance(b, dict)
+            and str(b.get("block", "")).removeprefix("ui.") not in {"slide_header", "source_footer", "callout_banner", "badge_row"}
+        ]
+        is_single_standalone = (
+            len(non_chrome_visuals) == 1
+            and str(non_chrome_visuals[0].get("block", "")).removeprefix("ui.") not in {"split", "stack"}
+        )
         children = [
-            lower_ui_node(b, tokens=page_tokens, slot_width=page_inner_w,
-                          slot_height=(per_flex_h if h is None else None),
-                          _scope=_joint_scope(page, index, tokens, asset_root))
+            lower_ui_node(
+                ({**b, "_standalone_focal": True} if (is_single_standalone and isinstance(b, dict) and b is non_chrome_visuals[0] and b.get("focus_role") == "focal") else b),
+                tokens=page_tokens, slot_width=page_inner_w,
+                slot_height=(per_flex_h if h is None else None),
+                _scope=_joint_scope(page, index, tokens, asset_root),
+            )
             for index, (b, h) in enumerate(zip(blocks, est_heights))
         ]
         result["kind"] = "layout"

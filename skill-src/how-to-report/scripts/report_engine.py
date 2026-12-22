@@ -8,6 +8,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import uuid
 
@@ -230,6 +232,7 @@ def parser():
     charts.add_argument("--executable", choices=("true", "false"))
     charts.add_argument("--offset", type=int, default=0)
     charts.add_argument("--limit", type=int, default=50)
+    charts.add_argument("--full", action="store_true", help="Return full verbose data_schema/options_schema/provenance")
     chart_build = commands.add_parser("chart-build", help="Compile registered chart data through computed layout")
     chart_build.add_argument("--request", required=True, type=Path)
     chart_build.add_argument("--output", required=True, type=Path)
@@ -401,6 +404,7 @@ def parser():
     ui_blocks.add_argument("identifier", nargs="?")
     ui_blocks.add_argument("--group", choices=("skeleton", "budget", "activity", "architecture", "diagram", "topology", "roadmap"))
     ui_blocks.add_argument("--sheets", action="store_true")
+    ui_blocks.add_argument("--full", action="store_true", help="Include full verbose example schemas for all blocks in list mode")
     theme_extract = commands.add_parser("theme-extract", help="Extract a portable Corporate Master Theme Pack from a company PPTX template")
     theme_extract.add_argument("--pptx", required=True, type=Path)
     theme_extract.add_argument("--output", required=True, type=Path)
@@ -430,6 +434,7 @@ def parser():
     discover.add_argument("--slot-width", type=float, default=None, help="Optional slot width in px to attach pre-authoring capacity_at_slot")
     discover.add_argument("--slot-height", type=float, default=None, help="Optional slot height in px to attach pre-authoring capacity_at_slot")
     discover.add_argument("--split", default="", help="Optional split ratio preset (e.g. '3:2' or '1:1') for pre-authoring capacity_at_slot")
+    discover.add_argument("--full", action="store_true", help="Return full verbose catalog fields instead of compact high-signal summaries")
     cap_cmd = commands.add_parser("capacity", help="[Primary] Pre-authoring slot width, item count, and ZH/EN char budget introspection for UI blocks & split/stack plans")
     cap_cmd.add_argument("identifier", nargs="?", help="UI block ID (e.g. ui.gantt_roadmap or gantt_roadmap)")
     cap_cmd.add_argument("--blocks", default="", help="Comma-separated 1..4 block IDs to preview together in a slide plan (e.g. ui.gantt_roadmap,ui.callout_banner)")
@@ -461,6 +466,7 @@ def parser():
     route.add_argument("--deck-skin-lock", default="", help="Deck-level skin lock JSON or skin name to enforce cross-slide skin coherence")
     route.add_argument("--delivery-mode", choices=("live_oral", "async_read", "hybrid"), default="hybrid", help="Presentation delivery modality for Item 2 Modality Allocation")
     route.add_argument("--emit-gate-signals", type=Path, default=None, help="Optional output path to emit htr.gate-signals.v1 JSON for BD handoff triage")
+    route.add_argument("--full", action="store_true", help="Return full verbose VSC telemetry payload instead of compact ~3 KB summary")
     route.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     draft = commands.add_parser("draft", help="[Primary] Scaffold a page.blocks author draft, compile storyline.json -> author.json, bind a BD Run, or extract a corporate Theme Pack")
     draft.add_argument("--init", action="store_true", help="Scaffold a visual starter page.blocks author.json")
@@ -525,6 +531,7 @@ def parser():
                         help="Check saved native connectors against third-party text frames with a nonnegative gap in layout pixels")
     doctor.add_argument("--build-dir", type=Path, help="Explicit build output directory")
     doctor.add_argument("--sources", nargs="*", type=Path, default=[], help="Optional source files/dirs for deterministic year/scope/numeric grounding")
+    doctor.add_argument("--prev-author", type=Path, default=None, help="Previous confirmed author.json for incremental revise fact-conservation diff")
     doctor.add_argument("--no-preflight", action="store_true", help="Skip live layout preflight (faster OOXML-only or static inspection)")
     doctor.add_argument("--profile", action="store_true", help="Include detailed stage timing & performance bottleneck hints")
     doctor.add_argument("--output", type=Path, help="Optional path to write JSON diagnostic report")
@@ -563,12 +570,76 @@ def _inline_svg_relative_images(svg_text: str, svg_dir: Path) -> str:
     return _re.sub(r'((?:xlink:)?href)=(["\'])([^"\']+)\2', _sub, svg_text)
 
 
-def _render_slide_pngs(project: Path):
-    """Best-effort SVG->PNG rendering (Playwright preferred, automatic cairosvg fallback) into validation/previews/."""
-    svgs = sorted((project / "svg_output").glob("*.svg"))
+def _render_slide_pngs(project: Path, pptx_path: Path | None = None):
+    """3-Tier Pluggable Host Render Adapter into validation/previews/.
+
+    Priority:
+      1. Windows PowerPoint COM (fidelity='host_exact') when pptx_path exists on Windows.
+      2. LibreOffice headless PDF + pdftoppm (fidelity='host_approx') when pptx_path exists.
+      3. Playwright / cairosvg SVG preview fallback (explicitly tagged fidelity='svg_preview_only').
+    """
     preview_dir = project / "validation" / "previews"
     preview_dir.mkdir(parents=True, exist_ok=True)
-    rendered = []
+    rendered: list[str] = []
+
+    # Tier 1: Native Windows PowerPoint COM (exact host rendering)
+    if pptx_path is not None and Path(pptx_path).is_file() and sys.platform == "win32":
+        try:
+            abs_pptx = str(Path(pptx_path).resolve()).replace("'", "''")
+            abs_out = str(preview_dir.resolve()).replace("'", "''")
+            ps = (
+                "$ErrorActionPreference='Stop'; "
+                "$ppt = New-Object -ComObject PowerPoint.Application; "
+                f"$pres = $ppt.Presentations.Open('{abs_pptx}', -1, 0, 0); "
+                "try { $i=0; foreach($s in $pres.Slides){ $i++; "
+                f"$s.Export('{abs_out}\\slide-' + $i.ToString('00') + '.png', 'PNG', 1920, 1080) }} "
+                "finally { $pres.Close(); $ppt.Quit() }"
+            )
+            proc = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=120)
+            com_files = sorted(str(p) for p in preview_dir.glob("slide-*.png"))
+            if proc.returncode == 0 and com_files:
+                return {
+                    "status": "ok",
+                    "renderer": "powerpoint_com",
+                    "fidelity": "host_exact",
+                    "dir": str(preview_dir),
+                    "files": com_files,
+                }
+        except Exception:
+            pass
+
+    # Tier 2: LibreOffice headless + pdftoppm (cross-platform office layout approximation)
+    if pptx_path is not None and Path(pptx_path).is_file():
+        soffice = shutil.which("soffice") or shutil.which("libreoffice")
+        pdftoppm = shutil.which("pdftoppm")
+        if soffice and pdftoppm:
+            try:
+                lo_dir = preview_dir / "_lo_tmp"
+                lo_dir.mkdir(parents=True, exist_ok=True)
+                subprocess.run(
+                    [soffice, "--headless", "--convert-to", "pdf", "--outdir", str(lo_dir), str(Path(pptx_path).resolve())],
+                    capture_output=True, text=True, check=True, timeout=120,
+                )
+                pdfs = sorted(lo_dir.glob("*.pdf"))
+                if pdfs:
+                    subprocess.run(
+                        [pdftoppm, "-png", "-r", "150", str(pdfs[0]), str(preview_dir / "slide")],
+                        capture_output=True, text=True, check=True, timeout=120,
+                    )
+                    lo_files = sorted(str(p) for p in preview_dir.glob("slide-*.png"))
+                    if lo_files:
+                        return {
+                            "status": "ok",
+                            "renderer": "libreoffice_pdftoppm",
+                            "fidelity": "host_approx",
+                            "dir": str(preview_dir),
+                            "files": lo_files,
+                        }
+            except Exception:
+                pass
+
+    # Tier 3: SVG preview fallback (explicitly marked svg_preview_only — NOT host PPTX proof)
+    svgs = sorted((project / "svg_output").glob("*.svg"))
     pw_err = None
     try:
         from playwright.sync_api import sync_playwright
@@ -585,7 +656,14 @@ def _render_slide_pngs(project: Path):
                     rendered.append(str(dst))
             finally:
                 browser.close()
-        return {"status": "ok", "renderer": "playwright", "dir": str(preview_dir), "files": rendered}
+        return {
+            "status": "ok",
+            "renderer": "playwright",
+            "fidelity": "svg_preview_only",
+            "advisory": "SVG preview only; verify with PowerPoint COM or LibreOffice before final executive sign-off.",
+            "dir": str(preview_dir),
+            "files": rendered,
+        }
     except Exception as exc:
         pw_err = str(exc)
         rendered = []
@@ -601,11 +679,20 @@ def _render_slide_pngs(project: Path):
                 output_height=720,
             )
             rendered.append(str(dst))
-        return {"status": "ok", "renderer": "cairosvg", "fallback_reason": pw_err, "dir": str(preview_dir), "files": rendered}
+        return {
+            "status": "ok",
+            "renderer": "cairosvg",
+            "fidelity": "svg_preview_only",
+            "advisory": "SVG preview only; verify with PowerPoint COM or LibreOffice before final executive sign-off.",
+            "fallback_reason": pw_err,
+            "dir": str(preview_dir),
+            "files": rendered,
+        }
     except Exception as cairo_exc:
         return {
             "status": "unavailable",
-            "reason": f"playwright failed ({pw_err}); cairosvg fallback failed ({cairo_exc})",
+            "fidelity": "none",
+            "reason": f"host COM/LibreOffice unavailable; playwright failed ({pw_err}); cairosvg fallback failed ({cairo_exc})",
             "dir": str(preview_dir),
             "files": [],
         }
@@ -628,6 +715,8 @@ def build_author(source, args, *, asset_root=None):
     for_audience = getattr(args, "for_audience", False)
     import presentation_compiler as compiler
     import ppt_runtime
+    import shutil as _shutil
+    existed_before = args.output.exists()
     receipt = compiler.build_project(source, args.output, template_root=args.template,
                                      tokens=args.tokens, asset_root=asset_root,
                                      geometry_policy=args.geometry_policy, for_audience=for_audience,
@@ -646,9 +735,14 @@ def build_author(source, args, *, asset_root=None):
     if "asset_usage" in receipt:
         result["asset_usage"] = receipt["asset_usage"]
     if args.pptx:
-        check = ppt_runtime.check_project(args.output)
-        inspection = ppt_runtime.export_project(args.output, args.pptx, args.output / "tokens.json",
-                                                for_audience=for_audience)
+        try:
+            check = ppt_runtime.check_project(args.output)
+            inspection = ppt_runtime.export_project(args.output, args.pptx, args.output / "tokens.json",
+                                                    for_audience=for_audience)
+        except Exception:
+            if not existed_before and project.is_dir():
+                _shutil.rmtree(project, ignore_errors=True)
+            raise
         facts = inspection["audience_observations"]
         result["audience_gate"] = {"stage": facts["stage"], "enforced": for_audience,
                                    "author_binding": facts["author_binding"], "blockers": facts["blockers"]}
@@ -661,7 +755,7 @@ def build_author(source, args, *, asset_root=None):
                                             "--build-dir", str(project), "--pptx", str(args.pptx.resolve())]
     preview_dir = None
     if getattr(args, "render_pngs", False):
-        preview_info = _render_slide_pngs(project)
+        preview_info = _render_slide_pngs(project, pptx_path=args.pptx.resolve() if args.pptx else None)
         result["previews"] = preview_info
         if preview_info["status"] == "ok":
             preview_dir = Path(preview_info["dir"])
@@ -1094,7 +1188,31 @@ def execute(args):
     if args.command == "chart-assets":
         from presentation_chart_assets import chart_assets, describe_chart_asset
         if args.identifier:
-            return describe_chart_asset(args.identifier)
+            desc = describe_chart_asset(args.identifier)
+            if getattr(args, "full", False):
+                return desc
+            ex = desc.get("example") or {}
+            opt_props = (desc.get("options_schema") or {}).get("properties") or {}
+            return {
+                "id": desc.get("id"),
+                "label": desc.get("label"),
+                "label_cn": desc.get("label_cn"),
+                "categories": desc.get("categories"),
+                "executable": desc.get("executable"),
+                "use_cases": desc.get("use_cases"),
+                "avoid": desc.get("avoid"),
+                "thinkcell_features": desc.get("thinkcell_features"),
+                "options_keys": sorted(opt_props.keys()),
+                "usage_in_page_blocks": {
+                    "id": "main-chart",
+                    "block": "ft_chart",
+                    "asset": desc.get("id"),
+                    "data": ex.get("data", {}),
+                    "options": ex.get("options", {}),
+                },
+                "limitations": desc.get("limitations"),
+                "full_hint": "Pass `--full` for complete JSON schemas and provenance.",
+            }
         if args.offset < 0 or not 1 <= args.limit <= 100:
             raise ValueError("chart-assets offset must be nonnegative and limit 1..100")
         if len(args.query) > 256:
@@ -1105,8 +1223,17 @@ def execute(args):
                    (wanted is None or r["executable"] == wanted) and
                    (args.category is None or args.category in r["categories"]) and
                    all(t in json.dumps(r, ensure_ascii=False).casefold() for t in terms)]
-        return {"total": len(records), "offset": args.offset, "limit": args.limit,
-                "items": records[args.offset:args.offset + args.limit]}
+        sliced = records[args.offset:args.offset + args.limit]
+        if getattr(args, "full", False):
+            return {"total": len(records), "offset": args.offset, "limit": args.limit, "items": sliced}
+        return {
+            "total": len(records), "offset": args.offset, "limit": args.limit,
+            "tip": "Run `chart-assets chart.<id>` for exact fields & example, or `--full` for full schemas.",
+            "items": [
+                {"id": r["id"], "label": r.get("label_cn") or r["label"], "categories": r["categories"], "family": r["family"]}
+                for r in sliced
+            ],
+        }
     if args.command == "chart-build":
         from presentation_chart_assets import chart_story
         request = read_json(args.request)
@@ -1265,6 +1392,12 @@ def execute(args):
         if args.family not in catalog["families"] and not args.variant:
             from presentation_ui_blocks import UI_BLOCKS, ui_block_catalog
             key_norm = str(args.family or "").strip().removeprefix("ui.")
+            if key_norm in {"split", "stack"}:
+                fake = argparse.Namespace(command="ui-blocks", identifier=key_norm, sheets=False, group=None, full=False)
+                return execute(fake)
+            if str(args.family or "").strip().startswith(("chart.", "ft_chart:")):
+                fake = argparse.Namespace(command="ui-blocks", identifier=str(args.family).strip(), sheets=False, group=None, full=False)
+                return execute(fake)
             if key_norm in UI_BLOCKS:
                 return {
                     "resolved_as": "ui_block",
@@ -1296,13 +1429,86 @@ def execute(args):
     if args.command == "ui-blocks":
         from presentation_ui_blocks import ui_block_catalog, CONTACT_SHEETS, VERSION as UI_VERSION
         if args.identifier:
-            return ui_block_catalog(args.identifier)
+            ident = str(args.identifier).strip()
+            if ident in {"split", "ui.split"}:
+                return {
+                    "id": "ui.split", "block_id": "split", "kind": "layout-container",
+                    "label": "水平非对称分栏容器（2–4 列，支持内嵌 stack 纵向叠加）",
+                    "required_fields": ["id", "block", "items"],
+                    "optional_fields": ["ratios", "gap", "column_gap", "focus_role"],
+                    "example": {
+                        "id": "main-split", "block": "split", "ratios": [60, 40],
+                        "items": [
+                            {"id": "left-focal", "block": "ft_chart", "focus_role": "focal", "asset": "chart.waterfall", "data": {}, "options": {}},
+                            {"id": "right-stack", "block": "stack", "focus_role": "context", "items": [
+                                {"id": "r-top", "block": "callout_banner", "label": "结论", "text": "..."},
+                                {"id": "r-bot", "block": "evidence_table", "columns": ["项", "值"], "rows": [["A", "10"]]},
+                            ]},
+                        ],
+                    },
+                }
+            if ident in {"stack", "ui.stack"}:
+                return {
+                    "id": "ui.stack", "block_id": "stack", "kind": "layout-container",
+                    "label": "纵向叠加容器（2–4 块，可置于页内或 split 子栏中）",
+                    "required_fields": ["id", "block", "items"],
+                    "optional_fields": ["gap", "focus_role"],
+                    "example": {
+                        "id": "right-stack", "block": "stack", "gap": 12,
+                        "items": [
+                            {"id": "top-blk", "block": "kpi_strip", "items": [{"label": "指标", "value": "100"}]},
+                            {"id": "bot-blk", "block": "callout_banner", "label": "说明", "text": "..."},
+                        ],
+                    },
+                }
+            if ident.startswith("chart.") or ident.startswith("ft_chart:"):
+                from presentation_chart_assets import describe_chart_asset
+                cid = ident.removeprefix("ft_chart:")
+                cdesc = describe_chart_asset(cid)
+                ex = cdesc.get("example") or {}
+                return {
+                    "id": cdesc.get("id", cid), "resolved_as": "ui.ft_chart",
+                    "label": cdesc.get("label_cn") or cdesc.get("label"),
+                    "usage_in_page_blocks": {
+                        "id": "main-chart", "block": "ft_chart", "asset": cdesc.get("id", cid),
+                        "data": ex.get("data", {}), "options": ex.get("options", {}),
+                    },
+                    "options_hint": cdesc.get("thinkcell_features", []),
+                }
+            from presentation_ui_blocks import UI_BLOCKS
+            if ident.removeprefix("ui.") not in UI_BLOCKS:
+                from presentation_chart_assets import chart_assets, describe_chart_asset
+                chart_ids = {r["id"] for r in chart_assets()}
+                cand_chart = f"chart.{ident}"
+                if cand_chart in chart_ids:
+                    cdesc = describe_chart_asset(cand_chart)
+                    ex = cdesc.get("example") or {}
+                    return {
+                        "id": cdesc.get("id", cand_chart), "resolved_as": "ui.ft_chart",
+                        "label": cdesc.get("label_cn") or cdesc.get("label"),
+                        "usage_in_page_blocks": {
+                            "id": "main-chart", "block": "ft_chart", "asset": cdesc.get("id", cand_chart),
+                            "data": ex.get("data", {}), "options": ex.get("options", {}),
+                        },
+                        "options_hint": cdesc.get("thinkcell_features", []),
+                    }
+            return ui_block_catalog(ident)
         if args.sheets:
             return {"version": UI_VERSION, "contact_sheets": CONTACT_SHEETS}
         blocks = ui_block_catalog()
         if args.group:
             blocks = [b for b in blocks if b["group"] == args.group]
-        return {"version": UI_VERSION, "count": len(blocks), "contact_sheets": CONTACT_SHEETS, "blocks": blocks}
+        if getattr(args, "full", False):
+            return {"version": UI_VERSION, "count": len(blocks), "contact_sheets": CONTACT_SHEETS, "blocks": blocks}
+        return {
+            "version": UI_VERSION,
+            "count": len(blocks),
+            "tip": "Run `ui-blocks <block_id>` for exact fields & example, or pass `--full` for all verbose schemas.",
+            "blocks": [
+                {"id": b["id"], "group": b["group"], "label": b["label"], "required": b["required_fields"]}
+                for b in blocks
+            ],
+        }
     if args.command == "theme-extract":
         from presentation_theme_pack import extract_theme_pack
         aliases = [a.strip() for a in str(getattr(args, "aliases", "") or "").split(",") if a.strip()]
@@ -1463,6 +1669,17 @@ def execute(args):
             lib_hits = library(args.template, query=args.query, limit=10)
         else:
             lib_hits = None
+        if getattr(args, "full", False) or args.query or getattr(args, "logic", ""):
+            ui_list = [{
+                "id": b["id"], "group": b["group"], "tier": b.get("tier", 2), "label": b["label"],
+                "logic_relation": b["logic_relation"], "elastic_variants": b.get("elastic_variants"),
+                "when_to_use": b.get("when_to_use", []), "when_not_to_use": b.get("when_not_to_use", []),
+                "focus_cue": b.get("focus_cue"), "highlight_key": b.get("highlight_key"),
+                "hardcoded_copy": b.get("hardcoded_copy"), "max_items": b.get("max_items"),
+                "required": b["required_fields"], "optional": b.get("optional_fields", []),
+            } for b in blocks]
+        else:
+            ui_list = [f"{b['id']} ({b['group']}): {b['label']}" for b in blocks]
         out = {
             "version": UI_VERSION,
             **presentation_ops.asset_counts(args.template),
@@ -1471,14 +1688,7 @@ def execute(args):
             "contact_sheets": CONTACT_SHEETS,
             "ft_chart_sheets": FT_CHART_SHEETS,
             "icon_contact_sheet": ICON_CONTACT_SHEET,
-            "ui_blocks": [{
-                "id": b["id"], "group": b["group"], "tier": b.get("tier", 2), "label": b["label"],
-                "logic_relation": b["logic_relation"], "elastic_variants": b.get("elastic_variants"),
-                "when_to_use": b.get("when_to_use", []), "when_not_to_use": b.get("when_not_to_use", []),
-                "focus_cue": b.get("focus_cue"), "highlight_key": b.get("highlight_key"),
-                "hardcoded_copy": b.get("hardcoded_copy"), "max_items": b.get("max_items"),
-                "required": b["required_fields"], "optional": b.get("optional_fields", []),
-            } for b in blocks],
+            "ui_blocks": ui_list,
         }
         if lib_hits is not None:
             out["library_matches"] = lib_hits.get("items", [])
@@ -1542,6 +1752,9 @@ def execute(args):
             signals = bd_htr_handoff.build_htr_signal_packet(routed, audience_context=eff_aud)
             sig_dest = _write_gate_signals(emit_signals_path, signals)
             routed["gate_signals_output"] = str(sig_dest)
+        if not getattr(args, "full", False) and emit_signals_path is None:
+            from presentation_visual_router import compact_route_payload
+            return compact_route_payload(routed)
         return routed
     if args.command == "draft":
         if args.auto_layout:
@@ -1686,13 +1899,34 @@ def execute(args):
             for pg in result.get("pages") or []:
                 if isinstance(pg, dict) and pg.get("valid") is False:
                     diag = pg.get("diagnostic") or {}
-                    err_summary.append({
+                    entry = {
                         "page_id": pg.get("page_id"),
                         "code": diag.get("code"),
                         "stage": diag.get("stage"),
                         "node_id": diag.get("node_id"),
                         "reason": diag.get("reason") or diag.get("error"),
                         **{k: diag[k] for k in ("overflow_px", "effective_pt", "minimum_pt", "text_excerpt") if k in diag},
+                    }
+                    if diag.get("code") == "layout_overflow" and isinstance(diag.get("overflow_px"), (int, float)):
+                        ov = float(diag["overflow_px"])
+                        entry["recovery_hint"] = (
+                            f"Vertical overflow of {ov:.1f}px. Raise ft_chart/budget_bridge aspect_ratio "
+                            "(e.g. from 1.8 to >=2.4), shorten multiline copy, or split stacked blocks across columns/slides."
+                        )
+                    err_summary.append(entry)
+            for cpg in (budget.get("pages") or []):
+                if isinstance(cpg, dict) and cpg.get("exceeds_user_200_limit"):
+                    err_summary.append({
+                        "page_id": cpg.get("page_id"),
+                        "code": "copy_over_limit",
+                        "stage": "copy_budget",
+                        "narrative_chars": cpg.get("effective_narrative_chars", cpg.get("narrative_chars")),
+                        "data_chrome_chars": cpg.get("data_chrome_chars", 0),
+                        "limit": cpg.get("char_limit", 200),
+                        "recovery_hint": (
+                            f"Page exceeds narrative budget ({cpg.get('effective_narrative_chars', cpg.get('narrative_chars'))} > "
+                            f"{cpg.get('char_limit', 200)} chars); trim redundant body/callout prose before build --for-audience."
+                        ),
                     })
             result = {
                 "valid": result.get("valid"),
@@ -1764,6 +1998,7 @@ def execute(args):
             pptx_path=args.pptx,
             build_dir=args.build_dir,
             source_paths=args.sources or None,
+            prev_author_path=getattr(args, "prev_author", None),
             for_audience=True,
             run_preflight=not bool(args.no_preflight),
             include_profile=bool(args.profile),

@@ -309,6 +309,7 @@ class Paragraph:
     box: Box | None = None
     footer: bool = False
     table: bool = False
+    in_chart: bool = False
 
 
 def _frame_issues(node, identity):
@@ -373,7 +374,7 @@ def drawing_layers(slide: ET.Element, scheme: set[str], *, footer_ids=(),
                 uri = data.get("uri", "") if data is not None else ""
                 unsupported.add("native_chart_labels" if uri.endswith("/chart") else "embedded_graphic")
 
-    def visit(container, world, parents, hidden_by, root=False):
+    def visit(container, world, parents, hidden_by, root=False, in_chart=False):
         if len(parents) > 64:
             unsupported.add("nesting_limit")
             return
@@ -395,6 +396,8 @@ def drawing_layers(slide: ET.Element, scheme: set[str], *, footer_ids=(),
             if strict_frames and not hidden_by:
                 unsupported.update(_frame_issues(node, identity))
             key = str(identity.get("id", "")) if identity is not None else ""
+            node_name = str(identity.get("name", "")) if identity is not None else ""
+            node_in_chart = in_chart or ("--chart" in node_name.lower())
             cause = hidden_by
             if identity is not None and identity.get("hidden") in _TRUE:
                 cause += (key,)
@@ -405,7 +408,7 @@ def drawing_layers(slide: ET.Element, scheme: set[str], *, footer_ids=(),
             if cause:
                 hidden.append({"native_id": key, "parents": list(parents), "hidden_by": list(cause)})
             if node.tag == P + "grpSp":
-                visit(node, world if known else None, parents + (key,), cause)
+                visit(node, world if known else None, parents + (key,), cause, in_chart=node_in_chart)
                 continue
             if cause:
                 continue
@@ -434,7 +437,7 @@ def drawing_layers(slide: ET.Element, scheme: set[str], *, footer_ids=(),
                 ph = node.find(f"{P}nvSpPr/{P}nvPr/{P}ph")
                 name = identity.get("name", "") if identity is not None else ""
                 declared = (ph is not None and ph.get("type") == "ftr") or (known and name in footer_ids and names[name] == 1)
-                paragraphs.extend(Paragraph(para, key, box, declared) for para in body.findall(A + "p"))
+                paragraphs.extend(Paragraph(para, key, box, declared, in_chart=node_in_chart) for para in body.findall(A + "p"))
             if not strict_frames:
                 issue = _text_issue(body, xfrm) if text and box is not None else ""
                 layers.append(Layer(key, parents, box, mask, text, issue))

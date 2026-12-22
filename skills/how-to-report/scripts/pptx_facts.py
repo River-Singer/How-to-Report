@@ -197,7 +197,8 @@ def _copy(paragraphs: list[Paragraph], exemption: str | None, height: int | None
         if reason:
             excluded.append({"native_id": entry.native_id, "reason": reason, "chars": count(value)})
             continue
-        tagged_chunks.append((value, bool(entry.table)))
+        in_data_chrome = bool(entry.table) or bool(entry.in_chart)
+        tagged_chunks.append((value, in_data_chrome))
         ellipsis += value.count("…") + value.count("...")
         small += sum(count(t) for t, sz in runs if 0 < sz <= 1050)
     part = split_narrative_and_chrome(tagged_chunks)

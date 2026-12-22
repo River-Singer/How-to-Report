@@ -65,7 +65,15 @@ def _collect(root: ET.Element, *, check_frames: bool, page=None):
             k in node.attrib for k in ("transform", "filter", "style", "class", "clip-path", "mask"))
             and all(node.get(k, "1") in {"1", "1.0"} for k in ("opacity", "fill-opacity")))
         nid = str(node.get("id") or "")
-        next_table = in_table or ("table" in nid.lower()) or (node.get("data-htr-table") == "1") or (node.get("data-htr-skin-family") == "table")
+        next_table = (
+            in_table
+            or ("table" in nid.lower())
+            or ("--chart" in nid.lower())
+            or (node.get("data-htr-table") == "1")
+            or (node.get("data-htr-skin-family") == "table")
+            or bool(node.get("data-sankey-node"))
+            or bool(node.get("data-htr-chart-part"))
+        )
         if tag == "text":
             line = "".join(node.itertext()).strip()
             try:

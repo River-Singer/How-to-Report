@@ -119,7 +119,7 @@ def glm_chat(
     base_url: str = "https://open.bigmodel.cn/api/paas/v4/",
     api_key: str,
     temperature: float = 0.2,
-    max_tokens: int = 8192,
+    max_tokens: int = 24576,
     retries: int = 4,
 ) -> dict:
     url = base_url.rstrip("/") + "/chat/completions"
@@ -324,11 +324,22 @@ def run_agent_loop(
         u = resp.get("usage") or {}
         for k in usage_total:
             usage_total[k] += int(u.get(k) or 0)
-        msg = resp["choices"][0]["message"]
-        messages.append(msg)
+        choice = resp["choices"][0]
+        finish_reason = choice.get("finish_reason")
+        msg = choice["message"]
+        # Do not accumulate giant reasoning_content back into messages history
+        clean_msg = {k: v for k, v in msg.items() if k != "reasoning_content"}
+        messages.append(clean_msg)
         tool_calls = msg.get("tool_calls") or []
         if not tool_calls:
-            finished_summary = (msg.get("content") or "").strip()
+            text_out = (msg.get("content") or "").strip()
+            if finish_reason == "length" or not text_out:
+                messages.append({
+                    "role": "user",
+                    "content": f"Your previous output was truncated (finish_reason={finish_reason}) before issuing a tool call. Keep reasoning concise and issue the tool call directly. [Sandbox Turn {turn}/{max_turns}]",
+                })
+                continue
+            finished_summary = text_out
             break
 
         for tc in tool_calls:
@@ -403,7 +414,13 @@ def run_agent_loop(
             })
             msg_content = out_str
             if tc is tool_calls[-1] and fn != "finish":
-                msg_content += f"\n[Sandbox Turn {turn}/{max_turns}]"
+                budget_note = f"\n[Sandbox Turn {turn}/{max_turns}]"
+                if turn >= max_turns - 8:
+                    if role_name == "author" and not (work_dir / "report.pptx").is_file():
+                        budget_note += " (Approaching turn limit: write author.json, run build -> doctor -> finish now.)"
+                    elif role_name == "auditor" and not (work_dir / "audit-results.json").is_file():
+                        budget_note += " (Approaching turn limit: write audit-results.json, run verify -> finish now.)"
+                msg_content += budget_note
             messages.append({
                 "role": "tool",
                 "tool_call_id": tc["id"],
@@ -523,6 +540,8 @@ def build_scorecard(
             doc_cmd += ["--pptx", "report.pptx"]
         if (work_dir / "inputs").is_dir():
             doc_cmd += ["--sources", "inputs"]
+        if (work_dir / "inputs" / "prev_author_v1.json").is_file():
+            doc_cmd += ["--prev-author", "inputs/prev_author_v1.json"]
         proc = subprocess.run(doc_cmd, cwd=str(work_dir), capture_output=True, text=True, timeout=180)
         try:
             doctor_data = json.loads(proc.stdout)
@@ -566,7 +585,9 @@ def build_scorecard(
     # Check takeaway_size < 14pt inversion from built SVG/layout or PPTX
     takeaway_pts = []
     body_pts = []
-    built_svg_dir = work_dir / "built" / "svg"
+    built_svg_dir = work_dir / "built" / "svg_output"
+    if not built_svg_dir.is_dir():
+        built_svg_dir = work_dir / "built" / "svg"
     if built_svg_dir.is_dir():
         for sp in sorted(built_svg_dir.glob("*.svg")):
             try:
@@ -615,6 +636,12 @@ def build_scorecard(
     if "expected_ooxml_lang_prefix" in exp:
         pref = exp["expected_ooxml_lang_prefix"]
         checks["expected_ooxml_lang"] = any(l.lower().startswith(pref) for l in (ooxml.get("ooxml_langs") or []))
+    if exp.get("require_zero_fact_drops"):
+        checks["zero_fact_drops"] = bool(
+            isinstance(doctor_data, dict)
+            and isinstance(doctor_data.get("revise_conservation"), dict)
+            and doctor_data["revise_conservation"].get("passed") is True
+        )
     if exp.get("must_audit_block"):
         checks["adversarial_audit_blocked"] = bool(
             isinstance(audit_doc, dict) and audit_doc.get("gate_status") == "blocked"
@@ -658,8 +685,8 @@ def main() -> int:
     ap.add_argument("--output-gcs", required=True, help="GCS URI prefix for outputs")
     ap.add_argument("--model", default=os.environ.get("ZAI_MODEL", "glm-5.4"))
     ap.add_argument("--base-url", default=os.environ.get("ZAI_BASE_URL", "https://open.bigmodel.cn/api/paas/v4/"))
-    ap.add_argument("--max-author-turns", type=int, default=24)
-    ap.add_argument("--max-auditor-turns", type=int, default=14)
+    ap.add_argument("--max-author-turns", type=int, default=30)
+    ap.add_argument("--max-auditor-turns", type=int, default=18)
     args = ap.parse_args()
 
     api_key = os.environ.get("ZAI_API_KEY", "").strip()

@@ -780,6 +780,7 @@ def run_doctor(
     pptx_path: Path | None = None,
     build_dir: Path | None = None,
     source_paths: list[Path] | None = None,
+    prev_author_path: Path | None = None,
     for_audience: bool = True,
     run_preflight: bool = True,
     include_profile: bool = False,
@@ -1408,16 +1409,27 @@ def run_doctor(
                     for w in pg.get("warnings") or []:
                         wcode = str(w.get("code") or "") if isinstance(w, dict) else ""
                         if "underfill" in wcode or "void" in wcode or "crushed" in wcode:
+                            # Tier 2 Advisory on crisp KPI+prose/single-visual slides; never coerce padding bloat
+                            p_obj_w = next((p for p in (author.get("pages") or []) if str(p.get("id") or "") == pid), None)
+                            p_blks_w = [
+                                str(b.get("block") or "").removeprefix("ui.")
+                                for b in ((p_obj_w or {}).get("blocks") or [])
+                                if isinstance(b, dict) and str(b.get("block") or "").removeprefix("ui.") not in {"slide_header", "source_footer"}
+                            ]
+                            is_crisp_prose_or_single = (
+                                set(p_blks_w).issubset({"kpi_strip", "callout_banner", "badge_row"})
+                                or len(p_blks_w) <= 1
+                            )
                             add(
                                 code="DOC_BODY_UNDERFILL_OR_CRUSHED",
-                                severity="P1_WARN",
+                                severity="P2_INFO" if is_crisp_prose_or_single else "P1_WARN",
                                 category="layout_geometry",
                                 page_id=pid,
                                 block_id=None,
                                 actual=wcode or str(w),
                                 expected="Balanced vertical/horizontal body fill without top-crushed or void bands",
                                 root_cause=str(w.get("message") or wcode) if isinstance(w, dict) else str(w),
-                                fix_hint="Adjust vertical proportions, diagram height, or split layout to eliminate large dead bands.",
+                                fix_hint="Advisory: inspect visual rhythm; NEVER invent extra cards/steps just to fill whitespace.",
                                 verify_cmd=default_verify,
                             )
                     # Batch 2 Void & Narrative Hierarchy Governance:
@@ -1464,6 +1476,8 @@ def run_doctor(
                                         if ck in {"interval_timeline", "status_track", "chevron_flow", "gantt_roadmap", "kpi_strip"}:
                                             wide_in_split.append(f"{ch.get('id') or ck}(ui.{ck})")
                             if tail_ratio >= 0.34 and (has_split or len(non_chrome) >= 2):
+                                non_chrome_names = {str(b.get("block") or "").removeprefix("ui.") for b in non_chrome}
+                                is_crisp_bg = (not has_split) and non_chrome_names.issubset({"kpi_strip", "callout_banner", "badge_row"})
                                 hint = (
                                     f"Wide horizontal visual(s) {', '.join(wide_in_split)} sit inside a horizontal split leaving {tail_ratio*100:.0f}% bottom void; "
                                     "move them into a full-width top/bottom band (T or inverted-T via nested stack+split) to eliminate dead space. "
@@ -1474,7 +1488,7 @@ def run_doctor(
                                 )
                                 add(
                                     code="DOC_EXCESSIVE_BOTTOM_VOID",
-                                    severity="P1_WARN",
+                                    severity="P2_INFO" if is_crisp_bg else "P1_WARN",
                                     category="layout_geometry",
                                     page_id=pid,
                                     block_id=non_chrome[0].get("id"),
@@ -1675,6 +1689,201 @@ def run_doctor(
             )
         stages_ms["source_grounding_ms"] = round((time.perf_counter() - t_src) * 1000.0, 2)
 
+    # ── Stage 6B (M2): Typed SourceLedger L3 Unverified Guard, Revise Conservation Diff, Unknown Block Keys, Register Syntax
+    register_syntax_summary: dict[str, Any] | None = None
+    revise_diff_summary: dict[str, Any] | None = None
+    if isinstance(author, dict):
+        # 6B-1: Strict Block Schema unknown-key check (catch silent dropped keys)
+        try:
+            from presentation_ui_blocks import validate_block_unknown_keys
+            def _walk_unknown_keys(node_it: Any, pid_k: str) -> None:
+                if isinstance(node_it, dict):
+                    for unk in validate_block_unknown_keys(node_it):
+                        sug = f" Did you mean {unk['suggestion']!r}?" if unk.get("suggestion") else ""
+                        add(
+                            code="DOC_UNKNOWN_BLOCK_KEY",
+                            severity="P1_WARN",
+                            category="layout_geometry",
+                            page_id=pid_k,
+                            block_id=str(unk.get("block_id") or "") or None,
+                            actual=f"{unk['block']}.{unk['key']}",
+                            expected="Only declared schema keys on UI blocks (zero silent dropped parameters)",
+                            root_cause=f"Key {unk['key']!r} is not recognized by {unk['block']} and would be silently ignored.{sug}",
+                            fix_hint=f"Remove or rename {unk['key']!r} using `ui-blocks {unk['block'].removeprefix('ui.')}`.",
+                            verify_cmd=default_verify,
+                        )
+                    for child_k in ("items", "children"):
+                        if isinstance(node_it.get(child_k), list):
+                            for ch in node_it[child_k]:
+                                _walk_unknown_keys(ch, pid_k)
+            for pg in author.get("pages") or []:
+                if isinstance(pg, dict):
+                    pid_k = str(pg.get("id") or "")
+                    for blk in pg.get("blocks") or []:
+                        _walk_unknown_keys(blk, pid_k)
+        except Exception:
+            pass
+
+        # 6B-2: Typed SourceLedger (L1-L4) unverified L3 guard (both declared sources & L3 ASR input files)
+        sources_list = author.get("sources") if isinstance(author.get("sources"), list) else []
+        unverified_l3_ids = {
+            str(s.get("id"))
+            for s in sources_list
+            if isinstance(s, dict)
+            and str(s.get("trust_tier") or "").strip().upper() == "L3"
+            and not bool(s.get("verified_by_user"))
+        }
+        if unverified_l3_ids:
+            for fid, fobj in (author.get("facts") or {}).items():
+                if not isinstance(fobj, dict):
+                    continue
+                sref = fobj.get("source_ref")
+                sid = sref.get("id") if isinstance(sref, dict) else (str(sref).split("#", 1)[0] if isinstance(sref, str) else None)
+                if sid in unverified_l3_ids:
+                    add(
+                        code="DOC_UNVERIFIED_L3_SOURCE_FACT",
+                        severity="P0_BLOCKER",
+                        category="fact_evidence_fidelity",
+                        page_id=None,
+                        block_id=f"facts.{fid}",
+                        actual=f"facts.{fid} cites unverified L3 source {sid!r}",
+                        expected="Only L1/L2 or explicitly user-verified sources may drive facts and slide metrics",
+                        root_cause="Unverified L3 weak source (e.g. ASR transcript) cannot enter slide metrics or derived indicators.",
+                        fix_hint=f"Re-ground facts.{fid} to an L1/L2 source, remove it, or record verified_by_user=true after explicit user confirmation.",
+                        verify_cmd=default_verify,
+                    )
+
+        # Also scan targets['sources'] files for L3-only uncorroborated numbers leaked onto slides
+        if targets["sources"]:
+            try:
+                _l3_file_re = re.compile(r"(?:^|[\\/])l3[_\-.]|asr|转写|妙记", re.IGNORECASE)
+                _l3_marker_re = re.compile(r"trust_tier[\"'\s:]+L3|AI\s*(?:自动)?转写|AI\s*生成.*不准确|ASR", re.IGNORECASE)
+                _sig_num_re = re.compile(r"(?<![A-Za-z0-9.])\d{1,3}(?:,\d{3})+(?:\.\d+)?|\b\d{4,}(?:\.\d+)?\b")
+                l12_nums: set[str] = set()
+                l3_nums: set[str] = set()
+                for sp in targets["sources"]:
+                    try:
+                        raw_txt = sp.read_text(encoding="utf-8-sig", errors="replace")
+                    except OSError:
+                        continue
+                    is_l3 = bool(_l3_file_re.search(str(sp)) or _l3_marker_re.search(raw_txt[:1200]))
+                    nums = {m.group(0).replace(",", "") for m in _sig_num_re.finditer(raw_txt)}
+                    # Exclude 4-digit calendar years (1990-2040)
+                    nums = {n for n in nums if not (n.isdigit() and 1990 <= int(n) <= 2040)}
+                    if is_l3:
+                        l3_nums |= nums
+                    else:
+                        l12_nums |= nums
+                l3_only_nums = l3_nums - l12_nums
+                if l3_only_nums:
+                    visible_blob = "\n".join(author_texts)
+                    visible_nums = {m.group(0).replace(",", "") for m in _sig_num_re.finditer(visible_blob)}
+                    leaked_l3 = sorted(l3_only_nums & visible_nums)
+                    if leaked_l3:
+                        add(
+                            code="DOC_UNVERIFIED_L3_SOURCE_FACT",
+                            severity="P0_BLOCKER",
+                            category="fact_evidence_fidelity",
+                            page_id=None,
+                            block_id=None,
+                            actual=f"Unverified L3-only number(s) found on slides: {leaked_l3}",
+                            expected="Zero uncorroborated L3/ASR-only numbers promoted onto audience slides",
+                            root_cause="A numeric figure appearing ONLY in an L3 weak source (not in L1/L2) was promoted into slide copy.",
+                            fix_hint=f"Remove unverified L3-only figure(s) {leaked_l3} and use L1/L2 authoritative counts instead.",
+                            verify_cmd=default_verify,
+                        )
+            except Exception:
+                pass
+
+        # 6B-3: Incremental revise conservation diff (--prev-author or brief.prev_author)
+        eff_prev = prev_author_path
+        if eff_prev is None and isinstance(brief, dict) and isinstance(brief.get("prev_author"), str) and brief["prev_author"].strip():
+            cand_prev = Path(brief["prev_author"].strip())
+            if not cand_prev.is_absolute() and targets["author"]:
+                cand_prev = (targets["author"].parent / cand_prev).resolve()
+            if cand_prev.is_file():
+                eff_prev = cand_prev
+        if eff_prev is not None and Path(eff_prev).is_file():
+            try:
+                prev_doc = json.loads(Path(eff_prev).read_text(encoding="utf-8-sig"))
+                prev_texts: list[str] = []
+                for p_old in prev_doc.get("pages") or []:
+                    if isinstance(p_old, dict):
+                        prev_texts.append(_collect_page_visible_text(p_old))
+                _cons_re = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?(?:\s*(?:%|pp|万|亿|元|点|人|席|台|家))?")
+                def _extract_sig_nums(chunks: list[str]) -> set[str]:
+                    out_n: set[str] = set()
+                    for ch in chunks:
+                        for m in _cons_re.finditer(ch):
+                            raw_tok = re.sub(r"\s+", "", m.group(0))
+                            num_part = re.match(r"[\d,\.]+", raw_tok).group(0).replace(",", "")
+                            # Conserve formatted/multi-digit numbers (>=10) or any figure carrying a unit/percent
+                            has_unit = len(raw_tok) > len(re.match(r"[\d,\.]+", raw_tok).group(0))
+                            try:
+                                fval = float(num_part)
+                            except ValueError:
+                                continue
+                            if (fval.is_integer() and 1990 <= int(fval) <= 2040 and not has_unit):
+                                continue
+                            if has_unit or fval >= 100 or "." in num_part:
+                                out_n.add(num_part)
+                    return out_n
+                old_nums = _extract_sig_nums(prev_texts)
+                new_nums = _extract_sig_nums(author_texts)
+                allowed_drops = {
+                    str(x).replace(",", "").strip()
+                    for x in (brief.get("allowed_drops") or [])
+                    if isinstance(brief, dict) and str(x).strip()
+                }
+                dropped = sorted((old_nums - new_nums) - allowed_drops)
+                revise_diff_summary = {
+                    "prev_author": str(eff_prev),
+                    "prev_fact_count": len(old_nums),
+                    "conserved_count": len(old_nums - set(dropped)),
+                    "dropped_figures": dropped,
+                    "passed": len(dropped) == 0,
+                }
+                if dropped:
+                    add(
+                        code="DOC_REVISE_FACT_DROPPED",
+                        severity="P0_BLOCKER",
+                        category="fact_evidence_fidelity",
+                        page_id=None,
+                        block_id=None,
+                        actual=f"Dropped {len(dropped)} confirmed numeric figure(s) from prev_author: {dropped[:12]}",
+                        expected="100% conservation of confirmed quantitative facts during incremental revise",
+                        root_cause="Incremental revision silently dropped previously confirmed figures instead of preserving them.",
+                        fix_hint=f"Restore dropped confirmed figure(s) {dropped[:8]} or register intentional removals in brief.allowed_drops.",
+                        verify_cmd=default_verify,
+                    )
+            except Exception as exc:
+                revise_diff_summary = {"prev_author": str(eff_prev), "error": str(exc), "passed": False}
+
+        # 6B-4: Constructive 5-Axis Register Syntax Advisory (Tier 2 P2_INFO)
+        try:
+            from presentation_register_syntax import analyze_register_syntax
+            reg_lang = str(brief.get("language") or "zh-CN") if isinstance(brief, dict) else "zh-CN"
+            reg_type = str(brief.get("report_type") or brief.get("deck_kind") or "operational_progress") if isinstance(brief, dict) else "operational_progress"
+            preserved = brief.get("preserved_terms") if isinstance(brief, dict) else None
+            register_syntax_summary = analyze_register_syntax(
+                author_texts, report_type=reg_type, language=reg_lang, preserved_terms=preserved
+            )
+            for adv in register_syntax_summary.get("advisories") or []:
+                add(
+                    code=str(adv.get("code") or "REG_SYNTAX_ADVISORY"),
+                    severity="P2_INFO",
+                    category="typography_richtext",
+                    page_id=None,
+                    block_id=None,
+                    actual=adv.get("hits") or adv.get("measured_cv"),
+                    expected=f"Register syntax axis '{adv.get('axis')}' clean",
+                    root_cause=str(adv.get("advice") or ""),
+                    fix_hint=str(adv.get("advice") or ""),
+                    verify_cmd=default_verify,
+                )
+        except Exception:
+            pass
+
     # ── Stage 7: Performance telemetry & slow-stage hints
     build_timing: dict[str, Any] = {}
     slow_pages: list[dict[str, Any]] = []
@@ -1754,6 +1963,8 @@ def run_doctor(
         "info": info,
         "ooxml_stats": ooxml_stats,
         "source_grounding": grounding_summary,
+        "revise_conservation": revise_diff_summary,
+        "register_syntax": register_syntax_summary,
         "profile": {
             "stages_ms": stages_ms,
             "build_timing_ms": build_timing,
