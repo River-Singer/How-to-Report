@@ -647,7 +647,8 @@ def verify_ssot_consistency(project: Path) -> None:
     # Check agent-facing contract docs and governance registry for exact SSOT counts and zero stale regressions.
     doc_checks = (
         (project / "skill-src" / "how-to-report" / "SKILL.md", [f"{live_blocks} 积木", f"{live_diagrams} 弹性拓扑", f"{live_tpls} 模板", f"{live_skins} 皮肤"]),
-        (project / "README.md", [f"{live_blocks} 个活跃积木", f"{live_tpls} 套整页骨架模板", f"{live_skins} 套正交视觉皮肤", "LICENSE"]),
+        (project / "README.md", [f"{live_blocks} UI blocks", f"{live_tpls} page templates", f"{live_skins} visual skins", f"{live_charts} FT charts", "LICENSE"]),
+        (project / "README_ZH.md", [f"{live_blocks} 个活跃积木", f"{live_tpls} 套整页骨架模板", f"{live_skins} 套正交视觉皮肤", "LICENSE"]),
         (project / "skill-src" / "how-to-report" / "references" / "ppt-handoff.md", [f"{live_blocks} 积木", f"{live_diagrams} 弹性拓扑", f"{live_tpls} 整页模板"]),
         (project / "skill-src" / "how-to-report" / "references" / "ppt-storybook.md", [f"{live_blocks} 个活跃中层积木", f"{live_diagrams} 种弹性拓扑", f"{live_tpls} 套整页骨架模板"]),
     )

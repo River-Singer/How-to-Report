@@ -2,253 +2,333 @@
 
 # How-to-Report
 
-**让 AI 先理清汇报逻辑，再交付能在 PowerPoint 里直接改的高管级 PPT**
+**AI Presentation & Executive Report Skill for Claude Code, Codex, Cursor & Antigravity**
 
-[快速上手](#快速上手) · [ppt-engine 引擎](#ppt-engine-原画级原生矢量引擎) · [能画什么](#能画什么) · [核心差异](#核心差异) · [包含的三个 Skill](#包含的三个-skill) · [授权协议](#授权协议)
+*Think first. Build 100% native editable PowerPoint (DrawingML). Audit in a clean context.*
+
+<p>
+  <strong>English</strong> · <a href="README_ZH.md">简体中文</a>
+</p>
+
+<p>
+  <a href="https://github.com/River-Singer/How-to-Report/actions/workflows/ci.yml"><img src="https://github.com/River-Singer/How-to-Report/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <img src="https://img.shields.io/badge/PowerPoint-100%25%20Native%20DrawingML-0F4C81" alt="100% Native DrawingML" />
+  <img src="https://img.shields.io/badge/Bitmaps-%3Cp%3Apic%3E%20%3D%3D%200-15803D" alt="Zero Bitmaps" />
+  <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB" alt="Python 3.10+" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Non--Commercial%20v1.0-6B7280" alt="License" /></a>
+</p>
+
+[Why HTR](#why-existing-ai-ppt-tools-fall-short) · [10s Proof](#verify-it-locally-in-10-seconds) · [Executive Slides](#real-executive-slides-en--zh) · [Clean-Context Audit](#clean-context-three-scale-audit) · [Native Vector Engine](#ppt-engine-native-drawingml-vector-compiler) · [Comparison](#how-how-to-report-compares) · [Quick Start](#quick-start-with-your-ai-agent) · [License](#license)
+
+<br />
+
+<img src="docs/images/showcase/native-editable-demo.gif" alt="Ctrl+A in Microsoft PowerPoint 16.0 revealing 100% native editable DrawingML vectors, rotated textboxes, and 1,027 open cubic Bezier curves" width="920" />
+
+<sub>Real captures from <b>Microsoft PowerPoint 16.0</b> — zero pasted images (<code>&lt;p:pic&gt; == 0</code>), every curve, layer, chart bar, and rotated text label is natively selectable and editable (<code>SaveCopyAs</code> roundtrip <code>MAE = 0.00000</code>).</sub>
 
 </div>
 
 ---
 
-## 它解决什么问题？
+## Why Existing AI PPT Tools Fall Short
 
-用普通 AI 做汇报 PPT，常见三个痛点：**满屏文字墙像说明文**、**三四个模板轮换强行砍内容**、**导出图片或错位框无法二次编辑**。
+If you have ever tried generating a real boardroom deck with an AI slide tool, you already know the three failure modes:
 
-**How-to-Report（HTR）** 是一套可直接接入 AI 编程/办公助手（Claude Code、Codex、Antigravity、Cursor 等）的 Skill 套件，把做汇报拆成三件扎实的事：
+1. **Pretty pictures you cannot edit** — Complex visuals are flattened into static PNGs or mangled SVG imports; the moment your manager asks to tweak one label or color, you have to rebuild the slide from scratch.
+2. **Templates dictating your thinking** — Three recycled bullet layouts force real trade-offs, architectures, and cost breakdowns to be truncated or turned into walls of text.
+3. **Confident hallucinations with zero verification** — The same LLM that invents a chart also grades its own deck and declares it "ready to present."
 
-1. **先想清楚，再动笔**：先从零散材料里找出核心矛盾、正反权衡和待拍板事项，写出一份书面议论体《汇报方案.md》；缺的数据如实标明，不编数、不写空话。
-2. **内容决定图型，而不是内容迁就模板**：内置 **80 个活跃积木**（含 **59 种弹性拓扑** + **4 类原画/插画编排积木**）、**68 种 FT 量化图表**、**25 套整页骨架模板**、**24 套正交视觉皮肤** 与 **82 枚语义图标**（含数据库、防火墙、负载均衡、API 网关、外部应用、容器、消息队列、缓存等 IT 架构专用图标）；需要时可直接套用公司自己的 `.pptx` 母版，也可以绑定本地 Excel / CSV 一键更新数据。
-3. **100% 原生可编辑 + 独立验收**：引擎自动测字排布，防止重叠、溢出与中文孤字换行，导出为 PowerPoint 原生形状与表格；交付前由独立上下文盲读成图复核，避免 AI 自卖自夸。
+**How-to-Report (HTR)** is a composable Agent Skill suite backed by a pure-Python computed-layout and OOXML DrawingML compiler (**`ppt-engine`**). Instead of prompting an LLM to dump text onto generic slides, it separates reporting into three verifiable stages:
+
+- **1. Logic Before Slides**: Synthesize raw docs, notes, and spreadsheets into a structured, fact-checked written plan (`report-plan.md`) with a typed Source Trust Ledger (`L1–L4`) — exposing missing data and core trade-offs before rendering a single slide.
+- **2. Content Drives Visual Form**: Match argument structure to **80 UI blocks** (**59 elastic topologies** + **4 native κ-Curve / layered-polygon gaze blocks**), **68 FT charts**, **25 page templates**, **24 visual skins**, and **82 semantic vector icons** — with computed text measurement, automatic bilingual (`en-US` / `zh-CN`) adaptation, local corporate `.pptx` Theme Pack extraction, and live Excel/CSV data refresh.
+- **3. 100% Native DrawingML + Blind Independent Audit**: Export pure native PowerPoint shapes, tables, and charts (`<p:pic> == 0`), then hand the finished deck to a **clean-context auditor** that verifies reading-order deductive closure (`scanpath_deduction`) and signs a SHA-256 hash-bound verdict that blocks unverified delivery.
 
 ---
 
-## 快速上手
+## Verify It Locally in 10 Seconds
 
-### 第一步：克隆仓库并安装运行依赖
+Don't take screenshots on faith. Run one command to compile a **48 KB, 3-slide, 9-layer procedural vector `.pptx`** with zero external assets and zero bitmaps:
+
+```bash
+git clone https://github.com/River-Singer/How-to-Report.git
+pip install -r How-to-Report/skills/how-to-report/runtime/ppt-engine/requirements.txt
+python How-to-Report/examples/ppt-engine-native-vector/build_procedural_aerospace.py \
+  --out-dir ./demo-out --work-dir ./demo-work
+```
+
+Open `./demo-out/HTR_Procedural_Aerospace_Vector.pptx` in PowerPoint or Keynote:
+- Press **`Ctrl+A`** on Slide 2 — all **118 mechanical shapes** light up with individual selection handles (`334` `<a:custGeom>` vectors, `<p:pic> == 0`).
+- Double-click **`HTR-V1`**, **`STAGE-1`**, or **`ORBITAL`** — they are native rotated PowerPoint textboxes (`Bahnschrift`), not outlines.
+- Check Slide 3 — all **8 semantic layers** explode cleanly with zero jagged cutouts.
+
+---
+
+## Real Executive Slides (EN & ZH)
+
+All four slides below were generated end-to-end by an AI agent from raw synthetic briefs and tables using HTR **v0.50.0**, then rendered through Microsoft PowerPoint 16.0. Every chart bar, $G^2$ κ-Curve connector, KPI card, and text box is natively editable:
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/showcase/exec-en-waterfall.png" alt="English executive waterfall contingency slide generated by HTR v0.50.0" />
+      <br /><sub><b>English Executive Mode (<code>Arial</code> · <code>en-US</code>)</b><br />5-step IBCS Waterfall bridge + structured funding rail + explicit <code>Backup</code> non-decision boundary</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/images/showcase/exec-zh-gaze-flow.png" alt="Chinese Cognitive-Gaze κ-Curve flow track highlighting bottleneck stage" />
+      <br /><sub><b>Cognitive-Gaze Flow (<code>ui.kappa_flow_track</code>)</b><br />Native <i>G</i>² κ-Curve spline guiding visual flow directly to the red bottleneck callout (Stage 03)</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/images/showcase/exec-zh-gaze-funnel.png" alt="Chinese Cognitive-Gaze convergent funnel arc mapping pain points to outcomes" />
+      <br /><sub><b>Convergent Strategy Map (<code>ui.convergent_funnel_arc</code>)</b><br />Three fragmented pain points converge via smooth native arcs into one platform hub and two quantified outcomes</sub>
+    </td>
+    <td width="50%">
+      <img src="docs/images/showcase/exec-zh-waterfall.png" alt="Chinese executive IBCS waterfall bridge slide generated by HTR v0.50.0" />
+      <br /><sub><b>Chinese Editorial Mode (<code>Microsoft YaHei</code> · <code>zh-CN</code>)</b><br />Plain-language Waterfall labels, 14pt body/takeaway SSOT, and clean per-seat bridge math</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Clean-Context Three-Scale Audit
+
+Most AI workflows suffer from **self-certification bias**: the author model sees its own intent, fills in missing logical leaps mentally, and stamps "PASS." HTR replaces honor-system review with a cryptographically bound, zero-trust audit loop:
+
+```mermaid
+flowchart LR
+    A["Author Agent<br/>(how-to-report)"] -->|1. Build native PPTX + locked checklist| B["audit-checklist.json<br/>SHA-256 bound<br/>(author cannot mark pass)"]
+    B -->|2. Blind handoff<br/>no author draft plan| C["Clean-Context Auditor<br/>(report-audit)"]
+    C -->|"3. inspect-brief → scaffold → fill<br/>Macro · Meso (scanpath_deduction) · Micro"| D["audit-results.json<br/>SHA-256 bound to<br/>checklist + author + PPTX"]
+    D --> E{"audit_checklist.py<br/>verify"}
+    E -->|"Hash mismatch / skipped check /<br/>broken scanpath deduction"| F["HARD BLOCK<br/>Fix & rebuild"]
+    E -->|"All checks verified"| G["Approved for Delivery"]
+```
+
+- **Macro Scale (Narrative & Audience)**: Can a blind reader infer the exact reporting goal, audience decision boundary, and storyline from the slides alone?
+- **Meso Scale (`scanpath_deduction` Hard Gate)**: Following natural reading order (top-left → top-right → lower evidence), can the reader **logically deduce** the headline KPIs and claims from the charts/tables below? If a slide claims a per-seat saving in Row 1 while Row 2 shows unrelated total counts with missing denominators, the auditor marks `deductive_closure: "broken"` and `verify` **hard-blocks delivery** even if every chart renders cleanly.
+- **Micro Scale (Fact, Carrier & Layout Fidelity)**: Enforces source fidelity against `L1–L4` ledgers, prevents wrong visual carriers (e.g., cramming arithmetic tables into topology cards), and checks overflow, overlap, and minimum font thresholds.
+
+---
+
+## How How-to-Report Compares
+
+| Dimension | Web-First AI Slide Tools<br><sub>(Gamma, Tome, Canva AI)</sub> | Markdown / Script Slides<br><sub>(Marp, Slidev, raw `python-pptx`)</sub> | **How-to-Report (HTR)**<br><sub>(Agent Skill + Native DrawingML Engine)</sub> |
+|---|---|---|---|
+| **Starting Point** | Prompt directly to slides | Manual layout & copywriting | **Logic-first memo + Source Trust Ledger (`L1–L4`)** |
+| **PowerPoint Editability** | Exported `.pptx` often flattens diagrams or breaks text boxes | HTML-first (no native PPTX) or brittle hand-coded coordinates | **100% Native DrawingML (`<p:pic> == 0`, roundtrip `MAE = 0.00000`)** |
+| **Visual Expressiveness** | Fixed web cards & basic charts | Developer/code-centric layouts | **80 UI blocks · 68 FT charts · 25 templates · 24 skins · κ-Curve engine** |
+| **Enterprise Branding & Data** | Web themes; manual copy-paste updates | Custom CSS / ad-hoc scripts | **Extract local corporate `.pptx` Theme Pack + live `.xlsx`/`.csv` refresh** |
+| **Quality Assurance** | None (model self-approves) | Manual human review | **Deterministic `measure`/`doctor` + SHA-256 Clean-Context Blind Audit** |
+| **Best Fit** | Fast visual drafts in browser | Technical talks & live coding | **High-stakes executive, consulting, and architecture decks editable in PowerPoint** |
+
+---
+
+## `ppt-engine`: Native DrawingML Vector Compiler
+
+To prove that `ppt-engine` does not hit a ceiling on complex graphics, we stress-tested its pure-Python DrawingML pipeline (`<a:cubicBezTo>` + `<a:lnTo>` + `<a:gradFill>` + `<p:grpSp>` + native rotated `<p:txBody>`) on two extreme benchmarks — **0 bitmaps (`<p:pic> == 0`)**, verified on **Microsoft PowerPoint 16.0** with **`MAE = 0.00000` / `Max Diff = 0`** across SaveCopyAs roundtrips:
+
+- **Pure-Python Curve & Skeleton Pipeline (`presentation_curve_fit.py`)**: Sub-pixel Marching Squares contours, nested hole trees (no unsupported `evenodd`), Zhang-Suen thinning + directional junction tracing into open strokes, Taubin smoothing, Philip Schneider least-squares cubic Bézier fitting, and **κ-Curves (Yan et al., SIGGRAPH 2017 — exact $G^2$ curvature extrema elevated losslessly to `<a:cubicBezTo>`)**. Powers both elastic diagrams (`ui.kappa_flow_track`, `milestone_wave`) and custom domain skins (`brief.custom_skin`).
+- **Semantic Layer DAG & Rotated Native Text (`presentation_layered_polygons.py`)**: Solves topological occlusion order automatically, applies acute-angle-clamped seam bleed (`apply_seam_bleed`) to eliminate anti-aliasing hairlines, and outputs native rotated textboxes (`kind="text"`) in either nested layer groups (`preserve_layer_groups`) or directly editable canvas objects (`ungroup_root`).
+
+### Stress Test 1: 3-Tier Illustration Benchmark (Line Art → Flat Cel → Perspective/Shadow/Native Gradients)
+
+Non-commercial technical benchmark featuring fan-art recreations of *Remilia & Flandre Scarlet* (Touhou Project). Every slide compiles to **0 bitmaps (`<p:pic> == 0`)** and passes Microsoft PowerPoint 16.0 SaveCopyAs roundtrip with **`MAE = 0.00000`**. Reproducible script: [`build_scarlet_3tier.py`](examples/ppt-engine-native-vector/build_scarlet_3tier.py).
+
+| Tier | Downloadable Native PPTX | Size | DrawingML Metrics (Slide 1) | Engineering Findings & Honest Boundary |
+|---|---|---|---|---|
+| **Tier 1 · Pure Line Art** | [`Scarlet_Sisters_01_LineArt_OpenCurves.pptx`](examples/ppt-engine-native-vector/Scarlet_Sisters_01_LineArt_OpenCurves.pptx) | 289 KB | `1,027` open `<a:noFill/>` curves · `1,579` `<a:cubicBezTo>` · `<p:pic> == 0` | Crisp hair/lace/wing detail; 100% true transparency (zero white cover masks); every stroke drags & recolors independently |
+| **Tier 2 · Flat Cel Illustration** | [`Scarlet_Sisters_02_FlatCel_Vector.pptx`](examples/ppt-engine-native-vector/Scarlet_Sisters_02_FlatCel_Vector.pptx) | 815 KB | `796` seam-bled fill shapes + `739` transparent open strokes · `5,952` `<a:cubicBezTo>` | Classic cel separation (flat fills + open ink overlay), zero seam gaps, `PSNR = 18.97 dB` |
+| **Tier 3 · Complex Key Visual** | [`Scarlet_Sisters_03_KeyVisual_NativeGradFill.pptx`](examples/ppt-engine-native-vector/Scarlet_Sisters_03_KeyVisual_NativeGradFill.pptx) | 1.98 MB | `2,111` native shapes · **`185` native `<a:gradFill>` linear gradients** + **`10` radial halos** · `14,360` `<a:cubicBezTo>` | Residual coarse-to-fine vector pyramid (`PSNR = 20.30 dB`); strong perspective & lighting. **Honest boundary**: within a ~2,100-shape slide budget, ~8px wide-shot eyes and soft volumetric fog look painterly rather than photorealistic |
+
+<table>
+  <tr>
+    <td width="33.3%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t1-slide-01.png" alt="Tier 1 Line Art: 1,027 transparent open cubic Bezier curves" />
+      <br /><sub><b>Tier 1 · Pure Line Art</b><br /><code>1,027</code> open <code>&lt;a:cubicBezTo&gt;</code> curves directly on canvas</sub>
+    </td>
+    <td width="33.3%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t2-slide-01.png" alt="Tier 2 Flat Cel: 796 fill shapes plus 739 open ink strokes" />
+      <br /><sub><b>Tier 2 · Flat Cel Illustration</b><br /><code>796</code> seam-bled fills + <code>739</code> open ink strokes, 0 bitmaps</sub>
+    </td>
+    <td width="33.3%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t3-slide-01.png" alt="Tier 3 Key Visual: 185 native linear gradients and 10 radial halos" />
+      <br /><sub><b>Tier 3 · Perspective &amp; Gradients</b><br /><code>185</code> native <code>&lt;a:gradFill&gt;</code> + <code>10</code> radial halos, <code>14,360</code> Bézier segments</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="33.3%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t1-slide-02.png" alt="Tier 1 transparency verification on warm paper backdrop" />
+      <br /><sub><b>True Transparency Proof</b><br />Placed on warm parchment — zero white mask patches</sub>
+    </td>
+    <td width="33.3%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t2-slide-03.png" alt="Tier 2 exploded cel layers: color fills vs open ink lines" />
+      <br /><sub><b>Cel Layer Breakdown</b><br />Left: <code>796</code> solid fills · Right: <code>739</code> transparent ink strokes</sub>
+    </td>
+    <td width="33.3%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t3-slide-03.png" alt="Tier 3 coarse-to-fine native gradient pyramid breakdown" />
+      <br /><sub><b>Gradient Pyramid Breakdown</b><br />Left: <code>L01</code> 421 base gradients · Right: <code>+L02</code> 1,141 mid-tone lighting</sub>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><b>Expand: PowerPoint 16.0 <code>Ctrl+A</code> Selection Proof &amp; Procedural Aerospace Breakdown (48 KB)</b></summary>
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t1-ppt-ui-selectall.png" alt="PowerPoint 16.0 Ctrl+A on 1,027 open curves" />
+      <br /><sub><b>Tier 1 · PowerPoint <code>Ctrl+A</code></b>: all 1,027 open curves light up</sub>
+    </td>
+    <td width="50%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t2-ppt-ui-selectall.png" alt="PowerPoint 16.0 Ctrl+A on 1,535 flat cel shapes" />
+      <br /><sub><b>Tier 2 · PowerPoint <code>Ctrl+A</code></b>: 1,535 fills and ink strokes directly editable</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="examples/ppt-engine-native-vector/previews/scarlet-t3-ppt-ui-selectall.png" alt="PowerPoint 16.0 Ctrl+A on 2,111 native gradient shapes" />
+      <br /><sub><b>Tier 3 · PowerPoint <code>Ctrl+A</code></b>: 2,111 native gradients, curves &amp; halos</sub>
+    </td>
+    <td width="50%">
+      <img src="examples/ppt-engine-native-vector/previews/aerospace-ppt-ui-selectall.png" alt="PowerPoint 16.0 Ctrl+A on 48 KB procedural aerospace deck" />
+      <br /><sub><b>Procedural Aerospace (48 KB) · PowerPoint <code>Ctrl+A</code></b>: 118 mechanical parts + native rotated <code>Bahnschrift</code> textboxes (<a href="examples/ppt-engine-native-vector/HTR_Procedural_Aerospace_Vector.pptx">download .pptx</a>)</sub>
+    </td>
+  </tr>
+</table>
+
+</details>
+
+> Full reproduction steps: [`examples/ppt-engine-native-vector/README.md`](examples/ppt-engine-native-vector/README.md) · [`svg-asset-pipeline.md`](skills/how-to-report/references/svg-asset-pipeline.md)
+
+---
+
+## Visual Component Atlas (173 Registered Assets + 82 Semantic Icons)
+
+Every diagram, connector, chart, and icon below exports to native editable PowerPoint geometry:
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="skills/how-to-report/assets/design-system/contact-sheets/05-argument-diagram-blocks.png" alt="Process, swimlane, BPMN gateway, and causal attribution diagrams" />
+      <br /><sub><b>Flows, Swimlanes, BPMN Gateways &amp; Causal Maps</b> (auto-routed connectors across multi-track layouts)</sub>
+    </td>
+    <td width="50%">
+      <img src="skills/how-to-report/assets/design-system/contact-sheets/07-roadmap-value-blocks.png" alt="Comparison matrices, RACI grids, AS-IS/TO-BE comparisons, and tiered decision cards" />
+      <br /><sub><b>Comparison Matrices, RACI, AS-IS/TO-BE &amp; Tiered Decision Cards</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="skills/how-to-report/assets/design-system/contact-sheets/08-ft-charts-compare-rank.png" alt="68 Financial Times quantitative charts including waterfalls, marimekko, sankey, and scatter regressions" />
+      <br /><sub><b>68 FT Quantitative Charts</b> (Waterfall bridges, Sankey flows, Marimekko, PCHIP curves &amp; variance callouts)</sub>
+    </td>
+    <td width="50%">
+      <img src="skills/how-to-report/assets/design-system/contact-sheets/11-semantic-icons-gallery.png" alt="82 semantic vector icons including IT and network architecture symbols" />
+      <br /><sub><b>82 Semantic Vector Icons</b> (including IT/cloud architecture symbols; bilingual lookup &amp; free recoloring)</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Quick Start with Your AI Agent
+
+### 1. Clone & Install
 
 ```bash
 git clone https://github.com/River-Singer/How-to-Report.git
 pip install -r How-to-Report/skills/how-to-report/runtime/ppt-engine/requirements.txt
 ```
 
-### 第二步：把任务交给你的 AI 助手
+### 2. Hand the Skill to Claude Code, Codex, Cursor, or Antigravity
 
-直接复制下面这段话发给支持本地文件的 AI 助手（替换方括号里的内容即可）：
+Paste this prompt into any AI coding agent with local file access:
 
 ```text
-请先读取 [仓库路径]/skills/how-to-report/SKILL.md，再根据 [材料路径] 制作一份汇报 PPT：
-- 汇报对象：[给谁看，例如：管理层 / 评审会 / 客户]
-- 汇报目的：[希望对方看完做出什么决定或理解什么结论]
-- 公司模板：[可选，本地公司 .pptx 母版路径]
-- 输出目录：[仓库外的任意可写目录]
+First read [repo-path]/skills/how-to-report/SKILL.md, then build an executive presentation from [source-materials-path]:
+- Audience: [e.g., VP / Architecture Review Board / Steering Committee]
+- Objective: [e.g., Align on Q3 budget trade-off or approve migration option B]
+- Language: [English / Chinese]
+- Corporate template: [Optional: path to your local company .pptx master]
+- Output directory: [Any writable directory outside the repo]
 
-请先给出《汇报方案.md》确认逻辑与页数，再生成原生可编辑 PPTX 并完成成图检查与独立审计。
+Start by writing the logic-first report plan (with source trust tags) for confirmation, then build a 100% native editable PPTX and run the clean-context independent audit ([repo-path]/skills/report-audit/SKILL.md).
 ```
 
-> **提示**：你不需要记忆任何命令。AI 读取 `SKILL.md` 后会自动完成思路梳理、选图排版、测字检查、导出 `.pptx` 与渲染预览图。
-
----
-
-## ppt-engine 原画级原生矢量引擎
-
-市面上大多数 AI PPT 工具把复杂图形压成不可编辑的位图，或只拼几个基础矩形。HTR 内置的 **`ppt-engine`** 打通了从数学参数曲线 / AI 线稿到 **PowerPoint 纯原生 DrawingML（`<a:cubicBezTo>` + `<a:lnTo>` + `<p:grpSp>` + 旋转 `<p:txBody>`）** 的完整编译管线——**0 张位图（`<p:pic> == 0`），PowerPoint 另存重开逐像素零漂移（`MAE = 0.00000` / `Max Diff = 0`）**：
-
-- **纯 Python 标准库曲线与骨架管线（`presentation_curve_fit.py`）**：内置亚像素 Marching Squares 等值线、孔洞嵌套树（无需 PowerPoint 不支持的 `evenodd`）、Zhang-Suen 骨架细化 + 交叉口顺向续接开放曲线分解、Taubin 非收缩光顺、多尺度角点、Philip Schneider 最小二乘三次贝塞尔拟合与 **κ-Curves（Yan et al., SIGGRAPH 2017，$G^2$ 曲率极值精确插值并无损升阶为原生 `<a:cubicBezTo>`）**；该能力同步赋能弹性图示（如 `milestone_wave` `curve_mode="kappa"`）与无锁定企业母版时的**场景化自定义皮肤（`brief.custom_skin` + 必做场景样式调研，如财经研报 0.5pt 细表线与高辨识图表）**，AI 亦可按需编写简短 Python 脚本动态合成任意解析曲线与透明开放线稿。
-- **语义分层 DAG 与混合旋转文本框（`presentation_layered_polygons.py` + `canvas_svg`）**：自动求解层内包含与显式遮挡拓扑序、锐角限幅接缝防漏白（`apply_seam_bleed`）；支持 `kind="text"` 原生旋转文本框（透传精确角度 `rot`、`letter-spacing` 字距与选择窗格名称），以及 `preserve_layer_groups`（保留嵌套命名图层组）与 `ungroup_root`（拆除外组框直接铺上幻灯片画布）双输出模式。
-
-### 实证一：红魔姐妹三档递进强度压测（线稿 → 平涂赛璐璐 → 透视/投影/原生渐变复杂原画）
-
-以东方 Project 角色 **蕾米莉亚·斯卡雷特 & 芙兰朵露·斯卡雷特** 同人二次创作（仅作非商业技术验证）构建三级梯度压测，全部经 `ppt-engine` 编译为 **0 张位图（`<p:pic> == 0`）** 的纯原生 PowerPoint DrawingML 形状，实机 Microsoft PowerPoint 16.0 另存重开全 9 页 **`MAE = 0.00000` / `Max Diff = 0`** · **通用复现脚本**：[`build_scarlet_3tier.py`](examples/ppt-engine-native-vector/build_scarlet_3tier.py)
-
-| 压测档位 | 原生 PPTX 原件 | 体积 | 核心 DrawingML 指标（第 1 页） | 实机视觉与工程边界结论 |
-|---|---|---|---|---|
-| **强度一 · 纯线稿** | [`Scarlet_Sisters_01_LineArt_OpenCurves.pptx`](examples/ppt-engine-native-vector/Scarlet_Sisters_01_LineArt_OpenCurves.pptx) | 289 KB | `1,027` 条 `<a:noFill/>` 开放曲线 · `1,579` 条 `<a:cubicBezTo>` · `<p:pic> == 0` | 蕾丝褶皱、发丝、羽翼与晶石几乎无损还原；100% 真透明，零白色遮罩贴片，支持单根拖动与分区改色 |
-| **强度二 · 平涂插画**（无透视/无渐变） | [`Scarlet_Sisters_02_FlatCel_Vector.pptx`](examples/ppt-engine-native-vector/Scarlet_Sisters_02_FlatCel_Vector.pptx) | 815 KB | `796` 块接缝外扩实色填色 + `739` 条透明描边线稿 · `5,952` 条 `<a:cubicBezTo>` · `<p:pic> == 0` | 严格按赛璐璐「色块底涂 + 开放线稿叠层」分层建模，无接缝漏白，眼部高光与七彩晶翼锐利，与参考图 `PSNR = 18.97 dB` |
-| **强度三 · 复杂原画**（透视/投影/渐变） | [`Scarlet_Sisters_03_KeyVisual_NativeGradFill.pptx`](examples/ppt-engine-native-vector/Scarlet_Sisters_03_KeyVisual_NativeGradFill.pptx) | 1.98 MB | `2,111` 个原生形状 · **`185` 个原生线性 `<a:gradFill>`** + **`10` 个零硬边径向光晕** · `14,360` 条 `<a:cubicBezTo>` · `<p:pic> == 0` | 残差驱动由粗到细矢量绘画金字塔：`PSNR = 20.30 dB`（`MAE = 13.35`）；哥特拱廊透视、棋盘格反光、血月光晕与神枪火焰表现突出；**真实能力边界**：在单页 ~2,100 形状预算下，广角人物约 `8 px` 级眼部微细节与柔和体积雾呈厚涂矢量海报质感，特写级人脸精修需分区域单独建模 |
-
-<table>
-  <tr>
-    <td width="33.3%">
-      <img src="examples/ppt-engine-native-vector/previews/scarlet-t1-slide-01.png" alt="强度一·纯线稿：1027条透明开放三次贝塞尔曲线直接上画布" />
-      <br /><sub><b>强度一 · 纯线稿（第 1 页）</b><br /><code>1,027</code> 条透明开放 <code>&lt;a:cubicBezTo&gt;</code> 曲线，<code>ungroup_root=True</code> 逐根可改色</sub>
-    </td>
-    <td width="33.3%">
-      <img src="examples/ppt-engine-native-vector/previews/scarlet-t2-slide-01.png" alt="强度二·平涂赛璐璐插画：796色块与739透明线稿分层叠加" />
-      <br /><sub><b>强度二 · 平涂赛璐璐插画（第 1 页）</b><br /><code>796</code> 块防漏白贝塞尔填色 + <code>739</code> 条透明开放描边，0 位图</sub>
-    </td>
-    <td width="33.3%">
-      <img src="examples/ppt-engine-native-vector/previews/scarlet-t3-slide-01.png" alt="强度三·复杂原画：透视、投影与185个PowerPoint原生线性渐变及10个径向光晕" />
-      <br /><sub><b>强度三 · 透视/投影/渐变原画（第 1 页）</b><br /><code>185</code> 个原生 <code>&lt;a:gradFill&gt;</code> + <code>10</code> 个零硬边径向光晕，<code>14,360</code> 贝塞尔段</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="33.3%">
-      <img src="examples/ppt-engine-native-vector/previews/scarlet-t1-slide-02.png" alt="强度一第2页：暖色底板验证100%真透明零白色遮罩" />
-      <br /><sub><b>强度一 · 真透明实证（第 2 页）</b><br />置于暖色宣纸卡上，0 白色遮罩贴片</sub>
-    </td>
-    <td width="33.3%">
-      <img src="examples/ppt-engine-native-vector/previews/scarlet-t2-slide-03.png" alt="强度二第3页：赛璐璐色块层与透明线稿层分层拆解" />
-      <br /><sub><b>强度二 · 赛璐璐分层拆解（第 3 页）</b><br />左：<code>796</code> 纯色块底涂 · 右：<code>739</code> 透明开放线稿</sub>
-    </td>
-    <td width="33.3%">
-      <img src="examples/ppt-engine-native-vector/previews/scarlet-t3-slide-03.png" alt="强度三第3页：由粗到细原生渐变金字塔分层拆解" />
-      <br /><sub><b>强度三 · 原生渐变金字塔拆解（第 3 页）</b><br />左：<code>L01</code> 421 块渐变底涂 · 右：<code>+L02</code> 1,141 块中景光影</sub>
-    </td>
-  </tr>
-</table>
+> You do not need to memorize any CLI flags. Once your agent loads `SKILL.md`, it orchestrates discovery, layout measurement, native `.pptx` compilation, PNG rendering, and clean-context audit verification automatically.
 
 <details>
-<summary><b>展开查看：Microsoft PowerPoint 16.0 三档全选（Ctrl+A）实机编辑态截图与强度一分色页</b></summary>
-
-<table>
-  <tr>
-    <td width="50%">
-      <img src="examples/ppt-engine-native-vector/previews/scarlet-t1-ppt-ui-selectall.png" alt="PowerPoint 16.0 实机全选强度一 1031 条开放曲线" />
-      <br /><sub><b>强度一 · PowerPoint 16.0 实机 <code>Ctrl+A</code></b>：1,027 条开放曲线逐根点亮控制柄</sub>
-    </td>
-    <td width="50%">
-      <img src="examples/ppt-engine-native-vector/previews/scarlet-t1-slide-03.png" alt="强度一第3页：按角色与羽翼部件独立改色" />
-      <br /><sub><b>强度一 · 按角色与部件分色（第 3 页）</b>：逐根独立可改色</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="examples/ppt-engine-native-vector/previews/scarlet-t2-ppt-ui-selectall.png" alt="PowerPoint 16.0 实机全选强度二 1535 个赛璐璐矢量形状" />
-      <br /><sub><b>强度二 · PowerPoint 16.0 实机 <code>Ctrl+A</code></b>：1,535 个色块与描边线直接铺上画布</sub>
-    </td>
-    <td width="50%">
-      <img src="examples/ppt-engine-native-vector/previews/scarlet-t3-ppt-ui-selectall.png" alt="PowerPoint 16.0 实机全选强度三 2111 个原生渐变与光晕形状" />
-      <br /><sub><b>强度三 · PowerPoint 16.0 实机 <code>Ctrl+A</code></b>：2,111 个原生渐变/曲线/光晕形状全部原生可选可改</sub>
-    </td>
-  </tr>
-</table>
-
-</details>
-
-### 实证二：纯程序化参数几何 + 原生旋转文本框（48 KB · 零位图描摹）
-
-> **可下载 PPT 原件**：[`HTR_Procedural_Aerospace_Vector.pptx`](examples/ppt-engine-native-vector/HTR_Procedural_Aerospace_Vector.pptx)（48 KB · 3 页 · 9 语义图层 · 118 原生对象 · 含 3 个原生旋转文本框 · `<p:pic> == 0`） · **零依赖复现脚本**：[`build_procedural_aerospace.py`](examples/ppt-engine-native-vector/build_procedural_aerospace.py)
-
-<table>
-  <tr>
-    <td width="50%">
-      <img src="examples/ppt-engine-native-vector/previews/aerospace-slide-01.png" alt="HTR-V1 纯程序化参数几何成品页" />
-      <br /><sub><b>第 1 页：9 层语义堆叠成品（48 KB）</b><br />5 支抛物面喷管、钛合金格栅舵、折叠着陆腿、尾焰马赫环与 3 个旋转文本框（<code>HTR-V1</code> / <code>STAGE-1</code> / <code>ORBITAL</code>）</sub>
-    </td>
-    <td width="50%">
-      <img src="examples/ppt-engine-native-vector/previews/aerospace-slide-03.png" alt="HTR-V1 8 层分体爆炸装配图" />
-      <br /><sub><b>第 3 页：8 层分体爆炸装配图</b><br />所有机械部件独立完整建模，拆分后无锯齿拼图碎块，文字随级间段同步跟随</sub>
-    </td>
-  </tr>
-  <tr>
-    <td colspan="2">
-      <img src="examples/ppt-engine-native-vector/previews/aerospace-ppt-ui-selectall.png" alt="PowerPoint 16.0 实机全选 HTR-V1 118 个机械零件与旋转文本框" />
-      <br /><sub><b>Microsoft PowerPoint 16.0 实机实证</b>：第 2 页按 <code>Ctrl+A</code> 全选全部 118 个零件与旋转文本框，顶部工具栏直接激活 <code>Bahnschrift</code> 原生字体与「绘图工具 / 形状格式」（双击文字即可改字）</sub>
-    </td>
-  </tr>
-</table>
-
-> 更多原理与本地复现说明见 [`examples/ppt-engine-native-vector/README.md`](examples/ppt-engine-native-vector/README.md) 与 [`svg-asset-pipeline.md`](skills/how-to-report/references/svg-asset-pipeline.md)。
-
----
-
-## 能画什么
-
-仓库随附 11 张视觉图谱与统一资产注册表（169 类注册视觉资产），所有图形、连线、图标与数据图表导出到 PowerPoint 后均支持直接选中和修改（AI 手画高阶 SVG 原画走 OOXML 双流无损 `<asvg:svgBlip>` + 高分兼容图）：
-
-<table>
-  <tr>
-    <td width="50%">
-      <img src="skills/how-to-report/assets/design-system/contact-sheets/05-argument-diagram-blocks.png" alt="流程、时序、泳道与归因图谱" />
-      <br /><sub><b>流程、时序、泳道、BPMN 网关与因果归因</b>（支持跨部门多轨与自动避障连线）</sub>
-    </td>
-    <td width="50%">
-      <img src="skills/how-to-report/assets/design-system/contact-sheets/07-roadmap-value-blocks.png" alt="矩阵、对比、辩论与决策图谱" />
-      <br /><sub><b>对比矩阵、RACI 分工、现状/目标辩论与分级拍板卡</b></sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <img src="skills/how-to-report/assets/design-system/contact-sheets/08-ft-charts-compare-rank.png" alt="68 种量化图表图谱" />
-      <br /><sub><b>全量 68 种 FT 量化图表</b>（含瀑布桥、马赛克、桑基流、散点回归与差异标注）</sub>
-    </td>
-    <td width="50%">
-      <img src="skills/how-to-report/assets/design-system/contact-sheets/11-semantic-icons-gallery.png" alt="82 枚语义矢量图标图谱" />
-      <br /><sub><b>82 枚原生矢量图标</b>（含 IT/网络部署架构专用图标，支持中英文名称直接调用，导出后可自由换色）</sub>
-    </td>
-  </tr>
-</table>
-
-<details>
-<summary><b>展开查看：离线浏览全部组件与进阶 CLI 命令（可选）</b></summary>
+<summary><b>Expand: Offline Storybook Browser &amp; Direct CLI Reference (Optional)</b></summary>
 
 ```bash
-# 导出离线交互式组件浏览器（打开目录内 index.html 即可预览全部积木与图表）
+# Export an offline interactive Storybook browser for all 80 UI blocks & 68 FT charts
 python -B skills/how-to-report/scripts/report_engine.py storybook-export --output /abs/work/storybook
 
-# 按汇报意图推荐最贴切的图型与皮肤
-python -B skills/how-to-report/scripts/report_engine.py route --intent "对比三套方案的成本与风险并给拍板建议"
+# Route a reporting intent to candidate topologies, charts, and skins
+python -B skills/how-to-report/scripts/report_engine.py route --intent "Compare three migration options on cost, risk, and timeline"
 
-# 按需检索积木 / 图表 / 模板 / 皮肤 / 图标
-python -B skills/how-to-report/scripts/report_engine.py discover --styles
+# Discover templates, skins, charts, and UI blocks
 python -B skills/how-to-report/scripts/report_engine.py discover --templates
+python -B skills/how-to-report/scripts/report_engine.py discover --styles
 
-# 抽取公司 PPTX 母版为可复用企业主题包
-python -B skills/how-to-report/scripts/report_engine.py draft --extract-theme /abs/corp.pptx --output /abs/work/theme-pack
+# Extract a reusable Theme Pack from your own company .pptx master
+python -B skills/how-to-report/scripts/report_engine.py draft --extract-theme /abs/corp-master.pptx --output /abs/work/theme-pack
 
-# 预检排版溢出与文案规范，然后编译原生 PPTX 并渲染 PNG
+# Preflight measure -> compile native PPTX -> deterministic doctor check
 python -B skills/how-to-report/scripts/report_engine.py measure --input /abs/work/author.json
 python -B skills/how-to-report/scripts/report_engine.py build --for-audience --geometry-policy computed \
   --input /abs/work/author.json --output /abs/work/built --pptx /abs/work/report.pptx --render-pngs
+python -B skills/how-to-report/scripts/report_engine.py doctor --input /abs/work/author.json --pptx /abs/work/report.pptx
+
+# Refresh numbers and charts from linked local Excel (.xlsx) or CSV ranges
+python -B skills/how-to-report/scripts/report_engine.py refresh --input /abs/work/author.json --output /abs/work/author.refreshed.json
+
+# Clean-context audit verification gate
+python -B skills/report-audit/scripts/audit_checklist.py inspect-brief --build-dir /abs/work/built
+python -B skills/report-audit/scripts/audit_checklist.py verify --checklist /abs/work/audit-checklist.json --results /abs/work/audit-results.json
 ```
 
 </details>
 
 ---
 
-## 核心差异
+## Three Composable Skills
 
-| 维度 | 普通 AI PPT 工具 | How-to-Report |
+Built from a single source of truth (`skill-src/`) into three self-contained skill bundles. **Install `how-to-report` and `report-audit` together** to enable the clean-context blind audit gate (installing `how-to-report` alone must disclose that independent audit was skipped):
+
+| Skill Bundle | When to Use | Entry Point |
 |---|---|---|
-| **内容质量** | 罗列事实、堆砌套话，缺核心判断 | 先厘清主要矛盾与取舍，形成论证清晰、可直接拍板的书面方案 |
-| **版式与图型** | 固定模板来回换，内容超格就删减 | 按表达逻辑匹配 80 积木、25 整页模板与 68 图表，复杂流程直接画全 |
-| **可编辑性** | 整页图片或硬编码坐标，改字即乱 | 引擎自动测字排布，导出 100% 原生 PowerPoint 形状、表格与矢量图 |
-| **质量把关** | 生成即结束，缺少复核 | 机器预检溢出/字号/语态 + 独立上下文盲读成图审计 |
+| **How-to-Report** | End-to-end flow from messy materials → logic-first report plan → 100% native editable PPTX | [skills/how-to-report/SKILL.md](skills/how-to-report/SKILL.md) |
+| **Business Discovery** | Clarify ambiguous business problems, verify facts, and map decision forks without building slides yet | [business-discovery/SKILL.md](business-discovery/SKILL.md) |
+| **Report Audit** | Clean-context three-scale blind review (`Macro → Meso scanpath_deduction → Micro`) for any deck | [skills/report-audit/SKILL.md](skills/report-audit/SKILL.md) |
 
----
-
-## 包含的三个 Skill
-
-仓库采用单一源码（`skill-src/`）构建为三个自包含的开箱 Skill 包，可单装，也可整套配合使用（**建议将 `how-to-report` 与 `report-audit` 同时安装**，以启用完整干净上下文独立审计闭环；若仅单装 `how-to-report`，须在交付说明中标明未执行独立审计）：
-
-| Skill 包 | 适用场景 | 入口 |
-|---|---|---|
-| **How-to-Report** | 从零散材料到《汇报方案.md》和原生可编辑 PPTX 的完整流程 | [skills/how-to-report/SKILL.md](skills/how-to-report/SKILL.md) |
-| **Business Discovery** | 只需理清业务问题、核对事实与决策分岔，暂不做 PPT | [business-discovery/SKILL.md](business-discovery/SKILL.md) |
-| **Report Audit** | 对任意已有汇报稿或 PPTX 做独立盲读审查与成图验收 | [skills/report-audit/SKILL.md](skills/report-audit/SKILL.md) |
-
-延伸规范与手册：[汇报材料通用规范](skills/how-to-report/references/report-standard.md) · [图示选型与主次焦点](skills/how-to-report/references/diagram-logic-and-focus.md) · [组件库与 Storybook](skills/how-to-report/references/ppt-storybook.md) · [架构基线](docs/architecture-baseline.md)
+Core design docs: [Architecture Baseline](docs/architecture-baseline.md) · [Component Storybook](skills/how-to-report/references/ppt-storybook.md) · [Reporting Standard](skills/how-to-report/references/report-standard.md) · [Diagram Logic & Focus](skills/how-to-report/references/diagram-logic-and-focus.md)
 
 <details>
-<summary><b>开发者构建与校验说明</b></summary>
+<summary><b>Contributor Build &amp; SSOT Verification Commands</b></summary>
 
-所有源码维护在 `skill-src/` 下，请勿直接手改 `skills/` 与 `business-discovery/`；修改后运行：
+Edit sources strictly under `skill-src/` (never hand-edit packaged `skills/` or `business-discovery/`), then rebuild and verify:
 
 ```bash
 python -X utf8 tools/package_skills.py build
 python -X utf8 tools/package_skills.py check
 python -X utf8 tools/package_skills.py export-bd
 python -X utf8 tools/package_skills.py check-bd
+python -X utf8 evaluation/tools/eval_infra.py check-private-boundary
 ```
 
 </details>
 
 ---
 
-## 授权协议
+## License
 
-本项目采用 **How-to-Report Non-Commercial Source-Available License v1.0**（非商业源码可用协议），完整条款见 [LICENSE](LICENSE)：
+This project is licensed under the **How-to-Report Non-Commercial Source-Available License v1.0** — see [LICENSE](LICENSE) for full terms:
 
-- **非商业免费使用**：个人学习、学术研究、非商业评估可免费下载、运行与修改本项目，须保留版权声明、本协议及 [第三方组件声明](skills/how-to-report/THIRD_PARTY_NOTICES.md)。
-- **商业用途须获书面授权**：任何商业用途（包括但不限于营利性企业内部生产使用、商业咨询与对外交付、集成至商业软件 / SaaS / API / AI Agent 平台、付费培训或二次商业分发）均须事先获得著作权人书面授权。
-- **商务沟通与商业授权联系**：[allenxujianyang@outlook.com](mailto:allenxujianyang@outlook.com)
+- **Free for Non-Commercial Use**: Personal study, academic research, and non-commercial evaluation are free to download, run, and modify while retaining copyright notices, `LICENSE`, and [THIRD_PARTY_NOTICES.md](skills/how-to-report/THIRD_PARTY_NOTICES.md).
+- **Commercial Use Requires Written Authorization**: Production use inside for-profit organizations, commercial consulting/client delivery, integration into commercial software/SaaS/APIs/Agent platforms, paid training, or commercial redistribution requires prior written permission.
+- **Commercial Licensing & Inquiries**: [allenxujianyang@outlook.com](mailto:allenxujianyang@outlook.com)
