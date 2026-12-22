@@ -7,7 +7,8 @@ from xml.etree import ElementTree as ET
 
 from pptx_copy_rules import (
     EN_LIMIT_WORDS, RECOMMENDED_MAX, classify_copy, count, count_words,
-    detect_language_profile, is_backup_page, source_exclusion, source_footer_ids, verbatim_reason,
+    detect_language_profile, is_backup_page, source_exclusion, source_footer_ids,
+    split_narrative_and_chrome, verbatim_reason,
 )
 from pptx_visibility import Layer, coverage
 
@@ -44,7 +45,7 @@ def _layer(node, tag, idx):
 
 
 def _collect(root: ET.Element, *, check_frames: bool, page=None):
-    chunks: list[str] = []
+    chunks: list[tuple[str, bool]] = []
     footers = source_footer_ids(page or {})
     try:
         height = _number(root.get("viewBox", "").split()[3])
@@ -52,7 +53,7 @@ def _collect(root: ET.Element, *, check_frames: bool, page=None):
         height = None
     layers: list[Layer] = []
 
-    def visit(node, supported):
+    def visit(node, supported, in_table=False):
         tag = node.tag.rsplit("}", 1)[-1]
         if (tag in {"defs", "metadata", "clipPath", "mask", "symbol"}
                 or node.get("data-pptx-layer") in {"master", "layout"}
@@ -63,6 +64,8 @@ def _collect(root: ET.Element, *, check_frames: bool, page=None):
         supported = (supported and not any(
             k in node.attrib for k in ("transform", "filter", "style", "class", "clip-path", "mask"))
             and all(node.get(k, "1") in {"1", "1.0"} for k in ("opacity", "fill-opacity")))
+        nid = str(node.get("id") or "")
+        next_table = in_table or ("table" in nid.lower()) or (node.get("data-htr-table") == "1") or (node.get("data-htr-skin-family") == "table")
         if tag == "text":
             line = "".join(node.itertext()).strip()
             try:
@@ -70,49 +73,57 @@ def _collect(root: ET.Element, *, check_frames: bool, page=None):
             except ValueError:
                 top = None
             if not source_exclusion(line, footer=node.get("id") in footers, top=top, bottom=top, height=height):
-                chunks.append(line)
+                chunks.append((line, next_table))
         if check_frames and supported and tag in {"text", "rect"}:
             layer = _layer(node, tag, len(layers))
             if layer is not None:
                 layers.append(layer)
         if tag != "text":
             for child in node:
-                visit(child, supported)
+                visit(child, supported, next_table)
 
-    visit(root, True)
+    visit(root, True, False)
     return chunks, layers
 
 
 def count_rendered_svg_chars(root: ET.Element) -> int:
     """Count rendered text runs without claiming pixel visibility."""
     chunks, _ = _collect(root, check_frames=False)
-    return sum(map(count, chunks))
+    return sum(count(t) for t, _ in chunks)
 
 
 def svg_observations(root: ET.Element, page: dict) -> dict:
-    chunks, layers = _collect(root, check_frames=True, page=page)
-    chars = sum(map(count, chunks))
-    words = sum(map(count_words, chunks))
-    language = detect_language_profile(chunks)
+    tagged_chunks, layers = _collect(root, check_frames=True, page=page)
+    part = split_narrative_and_chrome(tagged_chunks)
+    chars = part["total_chars"]
+    words = part["total_words"]
+    narr_chars = part["narrative_chars"]
+    narr_words = part["narrative_words"]
+    chrome_chars = part["data_chrome_chars"]
+    language = detect_language_profile(part["all_chunks"])
     exemption = verbatim_reason(page)
     page_section = "backup" if is_backup_page(page) else "main"
-    measured = classify_copy(chars, words, language, bool(exemption), section=page_section)
+    measured = classify_copy(narr_chars, narr_words, language, bool(exemption), section=page_section)
     frames = coverage(layers)
     predicted = [{"target": row["target"]["native_id"],
                   "masks": [ref["native_id"] for ref in row["masks"]]} for row in frames["occlusions"]]
     advisories, blockers = [], []
     if language == "en" and measured["copy_level"] == "over":
         advisories.append({"page_id": page["id"], "category": "copy_over_words",
-                           "words": words, "limit": EN_LIMIT_WORDS})
+                           "words": narr_words, "limit": EN_LIMIT_WORDS})
     if measured["exceeds_user_200_limit"]:
         lim = int(measured.get("char_limit") or RECOMMENDED_MAX)
+        chrome_note = f"（另含图表刻度/表格纯数字 {chrome_chars} 字已分账）" if chrome_chars > 0 else ""
         blockers.append({"category": "copy_over_200", "page_id": page["id"],
-                         "rendered_svg_chars": chars, "limit": lim,
-                         "summary": f"试排正文 {chars} 字，超过 {lim} 字，请去重、转图或拆页。"})
+                         "rendered_svg_chars": chars, "rendered_svg_narrative_chars": narr_chars,
+                         "rendered_svg_data_chrome_chars": chrome_chars, "limit": lim,
+                         "summary": f"试排叙事正文 {narr_chars} 字{chrome_note}，超过 {lim} 字，请去重、精简或拆页。"})
     for row in predicted:
         blockers.append({"category": "text_frame_occluded", "page_id": page["id"], **row,
                          "summary": f"试排标签 {row['target']} 疑似被后绘矩形覆盖。先检查层序，再复核导出文件。"})
     return {"stage": "rendered_svg", "rendered_svg_chars": chars, "rendered_svg_words": words,
+            "rendered_svg_narrative_chars": narr_chars, "rendered_svg_narrative_words": narr_words,
+            "rendered_svg_data_chrome_chars": chrome_chars,
             "language_profile": language, "verbatim_reason": exemption, **measured,
             "occlusions": predicted, "blockers": blockers, "advisories": advisories,
             "inspection_budget_exhausted": any(

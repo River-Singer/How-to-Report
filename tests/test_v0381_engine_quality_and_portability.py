@@ -407,6 +407,21 @@ class V0381EngineQualityAndPortabilityTests(unittest.TestCase):
                 verify_audit_results(built / "validation" / "audit-checklist.json", scaf_path, build_dir=built, pptx_path=pptx)
 
             # Once ALL placeholders are genuinely replaced, verify passes cleanly
+            scaf["objectives"]["A3_narrative_voice"]["headline_reviews"] = [{
+                "page_id": "p1",
+                "summarization_assessment": "主副标题准确概括四项节点中三项受控、一项滞后的核心结论",
+                "declarative_assessment": "完整自然中文陈述句，面向听众清晰直白",
+                "verdict": "pass",
+                "suggested_rewrite": None,
+            }]
+            scaf["objectives"]["A5_visual_craft"]["carrier_challenges"] = [{
+                "page_id": "p1",
+                "cognitive_role": "阶段进展状态跟踪(diagram)",
+                "competing_alternatives": [{"modality": "table", "candidate": "ui.evidence_table", "comparison": "表格弱化了状态跃迁与红点卡点直觉"}],
+                "enrichment_check": "节点状态图标清晰无多余装饰",
+                "verdict": "keep",
+                "rationale": "status_track 直观呈现四项进度与唯一风险节点",
+            }]
             scaf["objectives"]["A8_cognitive_translation"]["note"] = "verified single status_track page"
             scaf["notes"] = "independent review complete"
             scaf_path.write_text(json.dumps(scaf, ensure_ascii=False, indent=2), encoding="utf-8")

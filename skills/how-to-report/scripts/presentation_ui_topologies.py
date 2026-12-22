@@ -4063,37 +4063,35 @@ def as_is_to_be_svg(spec, colors, where="as_is_to_be"):
         title, metric, label, delta, _, badge, _, _ = data
         _, _, points, metric_h, stacked = plan
         tag = "l" if lhs else "r"
+        # v0.45.0 Executive Editorial Flat Style (eliminates fragmented HTML nested bullet sub-cards & heavy header blocks)
         bg, ink = (colors["surface"], colors["dark"]) if lhs else (colors["white"], colors["accent"])
-        stroke = colors["rule"] if lhs else colors["accent"]
-        svg.rect(x, 0, width, card_h, bg, stroke=stroke, sw=1.2 if lhs else 1.6, rx=6, tag=tag+"b")
-        svg.rect(x, 0, width, 44, ink, rx=6, tag=tag+"h")
-        svg.rect(x, 36, width, 8, ink, rx=0, tag=tag+"hs")
-        svg.text(x + 16, 22, title, body, _ink(ink), bold=True, tag=tag+"ht")
+        stroke = colors["rule"] if lhs else _tint(colors["accent"], 0.45)
+        svg.rect(x, 0, width, card_h, bg, stroke=stroke, sw=0.9 if lhs else 1.2, rx=2, tag=tag+"b")
+        svg.rect(x, 0, width, 3.5, ink, rx=0, tag=tag+"h")
+        svg.line(x + 14, 42, x + width - 14, 42, colors["rule"], sw=0.8, tag=tag+"hs")
+        svg.text(x + 16, 23, title, body, colors["ink"] if lhs else ink, bold=True, tag=tag+"ht")
         if not lhs:
-            svg.rect(x + width - tag_w - 10, 10, tag_w, 24, colors["white"], rx=4, tag="rtg")
-            svg.text(x + width - tag_w / 2 - 10, 22, tag_txt, 14, ink, bold=True, anchor="middle", tag="rtgt")
-        y = 56
+            svg.text(x + width - 16, 23, f"[{tag_txt}]", 13.5, ink, bold=True, anchor="end", tag="rtgt")
+        y = 54
         if metric:
-            svg.rect(x + 12, y, width - 24, metric_h, colors["white"] if lhs else _tint(ink, .92),
-                     stroke=stroke, sw=1, rx=4, tag=tag+"m")
-            svg.text(x + 24, y + 22, metric, 24, colors["ink"] if lhs else ink, bold=True, tag=tag+"mv")
+            svg.text(x + 18, y + 20, metric, 24, colors["ink"] if lhs else ink, bold=True, tag=tag+"mv")
             if delta:
-                cy = y + (58 if stacked else 22)
-                cx = x + width - 24 - badge / 2
-                svg.rect(cx - badge / 2, cy - 11, badge, 22, ink, rx=4, tag="pill")
-                svg.text(cx, cy + .5, delta, 14, _ink(ink), bold=True, anchor="middle", tag="pillt")
+                cy = y + (54 if stacked else 20)
+                dx = (x + 18) if stacked else (x + width - 16)
+                anc = "start" if stacked else "end"
+                svg.text(dx, cy + .5, delta, 14, ink, bold=True, anchor=anc, tag="pillt")
             if label:
-                # Keep at least 12px below either the inline or stacked badge.
-                svg.text(x + 24, y + (88 if stacked else 52), label, 14,
+                svg.text(x + 18, y + (82 if stacked else 48), label, 13.5,
                          colors["muted"] if lhs else colors["dark"], tag=tag+"ml")
+            svg.line(x + 16, y + metric_h + 2, x + width - 16, y + metric_h + 2, colors["rule"], sw=0.7, tag=tag+"m")
             y += metric_h + 12
-        for point in points:
-            bh = len(point) * pitch + 12
-            svg.rect(x + 12, y, width - 24, bh, colors["white"] if lhs else colors["surface"],
-                     stroke=colors["rule"], sw=1, rx=4, tag=tag+"p")
-            svg.rect(x + 12, y, 4, bh, colors["risk"] if lhs else ink, rx=0, tag=tag+"pb")
+        for idx_p, point in enumerate(points):
+            bh = len(point) * pitch + 10
+            svg.circle(x + 20, y + 6 + pitch * 0.5, 2.8, colors["risk"] if lhs else ink, tag=tag+"pb")
             for j, line in enumerate(point):
-                svg.text(x + 26, y + 6 + pitch * (j + .5), line, body, colors["dark"], tag=tag+"pt")
+                svg.text(x + 30, y + 6 + pitch * (j + .5), line, body, colors["dark"], tag=tag+"pt")
+            if idx_p < len(points) - 1:
+                svg.line(x + 18, y + bh + 3, x + width - 18, y + bh + 3, _tint(colors["rule"], 0.45), sw=0.6, tag=tag+"p")
             y += bh + 8
 
     draw_side(0, left_w, l_data, l_plan, True)
@@ -4381,59 +4379,50 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
     hero_body_h = max(hero_left_body_h, hero_right_body_h, 132.0 if compact else 156.0)
     hero_h = hero_hdr_h + hero_body_h
 
-    # Hero card shell styled orthogonally by card_style (7 variants + default backward-compat)
+    # Hero card shell styled orthogonally by card_style (7 variants + v0.45.0 calm executive editorial default)
     cstyle = str(spec.get("card_style") or spec.get("style_variant") or "").strip().lower()
-    hdr_own_ink = colors["ink"]
-    ddl_bg = colors["dark"]
+    hdr_own_ink = colors["dark"]
     if cstyle == "dark_header_body":
-        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["dark"], sw=1.5, rx=7, tag="hcard")
-        svg.rect(0, y, W, hero_hdr_h, colors["dark"], rx=7, tag="hhdr")
-        svg.rect(0, y + hero_hdr_h - 8, W, 8, colors["dark"], rx=0, tag="hhdrs")
+        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["dark"], sw=1.4, rx=2, tag="hcard")
+        svg.rect(0, y, W, hero_hdr_h, colors["dark"], rx=0, tag="hhdr")
         hdr_own_ink = colors["white"]
-        ddl_bg = colors["accent"]
     elif cstyle == "minimal_outline":
-        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["rule"], sw=1.0, rx=7, tag="hcard")
-        svg.line(14, y + hero_hdr_h, W - 14, y + hero_hdr_h, colors["rule"], sw=1.0, tag="hdiv")
+        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["rule"], sw=0.9, rx=2, tag="hcard")
+        svg.line(16, y + hero_hdr_h, W - 16, y + hero_hdr_h, colors["rule"], sw=0.9, tag="hdiv")
     elif cstyle == "solid_outline_white":
-        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["dark"], sw=1.6, rx=7, tag="hcard")
-        svg.line(0, y + hero_hdr_h, W, y + hero_hdr_h, colors["dark"], sw=1.0, tag="hdiv")
+        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["dark"], sw=1.5, rx=2, tag="hcard")
+        svg.line(0, y + hero_hdr_h, W, y + hero_hdr_h, colors["dark"], sw=0.9, tag="hdiv")
     elif cstyle == "bottom_rule_white":
         svg.rect(0, y, W, hero_h, colors["white"], stroke="none", sw=0, rx=0, tag="hcard")
-        svg.line(0, y + hero_h, W, y + hero_h, colors["dark"], sw=2.4, tag="hbot")
-        svg.line(0, y + hero_hdr_h, W, y + hero_hdr_h, colors["rule"], sw=1.0, tag="hdiv")
+        svg.line(0, y + hero_h, W, y + hero_h, colors["dark"], sw=2.2, tag="hbot")
+        svg.line(0, y + hero_hdr_h, W, y + hero_hdr_h, colors["rule"], sw=0.9, tag="hdiv")
     elif cstyle == "top_accent_white":
-        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["rule"], sw=1.0, rx=7, tag="hcard")
-        svg.rect(0, y, W, 5.0, colors["accent"], rx=2, tag="htop")
-        svg.line(0, y + hero_hdr_h, W, y + hero_hdr_h, colors["rule"], sw=1.0, tag="hdiv")
+        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["rule"], sw=0.9, rx=2, tag="hcard")
+        svg.rect(0, y, W, 4.0, colors["accent"], rx=0, tag="htop")
+        svg.line(0, y + hero_hdr_h, W, y + hero_hdr_h, colors["rule"], sw=0.9, tag="hdiv")
     elif cstyle == "left_accent_white":
-        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["rule"], sw=1.0, rx=7, tag="hcard")
-        svg.rect(0, y, 6.0, hero_h, colors["accent"], rx=2, tag="hbar")
-        svg.line(6, y + hero_hdr_h, W, y + hero_hdr_h, colors["rule"], sw=1.0, tag="hdiv")
+        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["rule"], sw=0.9, rx=2, tag="hcard")
+        svg.rect(0, y, 5.0, hero_h, colors["accent"], rx=0, tag="hbar")
+        svg.line(6, y + hero_hdr_h, W, y + hero_hdr_h, colors["rule"], sw=0.9, tag="hdiv")
     elif cstyle == "soft_tinted_flat":
-        svg.rect(0, y, W, hero_h, colors["surface"], stroke="none", sw=0, rx=7, tag="hcard")
-        svg.line(14, y + hero_hdr_h, W - 14, y + hero_hdr_h, colors["rule"], sw=0.9, tag="hdiv")
+        svg.rect(0, y, W, hero_h, colors["surface"], stroke="none", sw=0, rx=2, tag="hcard")
+        svg.line(16, y + hero_hdr_h, W - 16, y + hero_hdr_h, colors["rule"], sw=0.8, tag="hdiv")
     else:
-        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["accent"], sw=1.8, rx=7, tag="hcard")
-        svg.rect(0, y, W, hero_hdr_h, _tint(colors["accent"], 0.91), rx=7, tag="hhdr")
-        svg.rect(0, y + hero_hdr_h - 8, W, 8, _tint(colors["accent"], 0.91), rx=0, tag="hhdrs")
-        svg.line(0, y + hero_hdr_h, W, y + hero_hdr_h, _tint(colors["accent"], 0.72), sw=1, tag="hdiv")
-        svg.rect(0, y, 7, hero_h, colors["accent"], rx=3, tag="hbar")
+        # v0.45.0 Editorial Executive Default: clean flat top accent rule + hairline divider (NO nested SaaS rounded boxes or pills)
+        svg.rect(0, y, W, hero_h, colors["white"], stroke=colors["rule"], sw=0.8, rx=2, tag="hcard")
+        svg.rect(0, y, W, 3.5, colors["accent"], rx=0, tag="htop")
+        svg.line(16, y + hero_hdr_h, W - 16, y + hero_hdr_h, colors["rule"], sw=0.8, tag="hdiv")
 
-    # Hero Header: Left P0 Badge + Right Owner & Deadline Pill
-    hb_w = text_width(hero_badge, 13.5, True) + 22.0
-    svg.rect(18, y + (hero_hdr_h - 24) / 2, hb_w, 24, colors["accent"], rx=4, tag="hbg")
-    svg.text(18 + hb_w / 2, y + hero_hdr_h / 2, hero_badge, 13.5, _ink(colors["accent"]), bold=True, anchor="middle", tag="hbgt")
+    # Hero Header: Clean typographic priority label on left + calm owner & deadline metadata on right (NO pill chrome)
+    badge_ink = colors["white"] if cstyle == "dark_header_body" else colors["accent"]
+    svg.text(20, y + hero_hdr_h / 2, hero_badge, 14.0, badge_ink, bold=True, tag="hbgt")
 
     h_ddl = str(hero["deadline"]).strip()
     h_own = str(hero["owner"]).strip()
-    ddl_w = min(220.0, text_width(h_ddl, 13.0, True) + 22.0)
-    ddl_x = W - ddl_w - 16.0
-    svg.rect(ddl_x, y + (hero_hdr_h - 24) / 2, ddl_w, 24, ddl_bg, rx=4, tag="hddlb")
-    svg.text(ddl_x + ddl_w / 2, y + hero_hdr_h / 2, h_ddl, 13.0, colors["white"], bold=True, anchor="middle", tag="hddl")
-    own_label = f"拍板方：{h_own}"
-    svg.text(ddl_x - 14.0, y + hero_hdr_h / 2, own_label, 13.5, hdr_own_ink, bold=True, anchor="end", tag="hown")
+    meta_right = f"拍板方：{h_own}  |  {h_ddl}"
+    svg.text(W - 18.0, y + hero_hdr_h / 2, meta_right, 13.5, hdr_own_ink, bold=True, anchor="end", tag="hown")
 
-    # Hero Left Body: Topic -> Options -> Highlighted Recommendation Box -> Optional Resource Tag
+    # Hero Left Body: Topic -> Options -> Quiet left-bar recommendation line (NO nested rounded inner card) -> Optional Resource
     ty = y + hero_hdr_h + 22.0
     for ln in h_topic:
         svg.text(lx0, ty, ln, h_topic_fs, colors["ink"], bold=True, tag="ht")
@@ -4441,33 +4430,30 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
     if h_opts:
         ty += 2.0
         for ol in h_opts:
-            svg.circle(lx0 + 6.0, ty, 2.8, colors["muted"], tag="hod")
+            svg.circle(lx0 + 6.0, ty, 2.5, colors["muted"], tag="hod")
             for ln in ol:
-                svg.text(lx0 + 16.0, ty, ln, h_opt_fs, colors["muted"], tag="ho")
+                svg.text(lx0 + 16.0, ty, ln, h_opt_fs, colors["dark"], tag="ho")
                 ty += 18.5
             ty += 3.0
-    ty += 2.0
-    rec_y = ty - 9.0
-    svg.rect(lx0, rec_y, left_w - 30.0, rec_box_h, _tint(colors["accent"], 0.92), stroke=_tint(colors["accent"], 0.65), sw=1, rx=5, tag="hrecb")
-    svg.rect(lx0, rec_y, 4, rec_box_h, colors["accent"], rx=2, tag="hrecr")
-    rty = rec_y + rec_box_h / 2 - (len(h_rec) - 1) * 10.0
+    ty += 4.0
+    rec_y = ty - 8.0
+    svg.rect(lx0, rec_y, 3.5, rec_box_h - 4.0, colors["accent"], rx=0, tag="hrecr")
+    rty = rec_y + (rec_box_h - 4.0) / 2 - (len(h_rec) - 1) * 10.0
     for ln in h_rec:
-        svg.text(lx0 + 14.0, rty, ln, h_rec_fs, colors["accent"], bold=True, tag="hrec")
+        svg.text(lx0 + 12.0, rty, ln, h_rec_fs, colors["accent"], bold=True, tag="hrec")
         rty += 20.0
     if h_res:
-        svg.text(lx0 + 2.0, rec_y + rec_box_h + 15.0, h_res[0], 13.5, colors["dark"], bold=True, tag="hres")
+        svg.text(lx0 + 2.0, rec_y + rec_box_h + 12.0, h_res[0], 13.5, colors["dark"], bold=True, tag="hres")
 
-    # Hero Right Body: Soft-Red Consequence Alert Card (makes urgency unmistakable)
-    imp_card_y = y + hero_hdr_h + 12.0
-    imp_card_h = hero_body_h - 24.0
-    svg.rect(rx0, imp_card_y, right_w, imp_card_h, colors["risk_soft"], stroke=colors["risk"], sw=1.2, rx=6, tag="himpb")
-    svg.rect(rx0, imp_card_y, 4.5, imp_card_h, colors["risk"], rx=2, tag="himpr")
-    svg.icon("alert", rx0 + 20.0, imp_card_y + 20.0, 15.0, colors["risk"])
-    svg.text(rx0 + 34.0, imp_card_y + 20.0, "不决后果 / 阻塞影响", 13.0, colors["risk"], bold=True, tag="himph")
-    svg.line(rx0 + 14.0, imp_card_y + 34.0, rx0 + right_w - 14.0, imp_card_y + 34.0, _tint(colors["risk"], 0.65), sw=0.8, tag="himpd")
-    imp_top = imp_card_y + 36.0 + max(16.0, (imp_card_h - 42.0 - len(h_imp) * 21.0) / 2.0 + 8.0)
+    # Hero Right Body: Clean vertical hairline + calm risk column (NO nested rounded red box, NO alert triangle icon)
+    imp_card_y = y + hero_hdr_h + 14.0
+    imp_card_h = hero_body_h - 28.0
+    svg.line(rx0 - 6.0, imp_card_y, rx0 - 6.0, imp_card_y + imp_card_h, colors["rule"], sw=0.8, tag="himpd")
+    svg.rect(rx0 + 4.0, imp_card_y, 3.5, imp_card_h, colors["risk"], rx=0, tag="himpr")
+    svg.text(rx0 + 16.0, imp_card_y + 12.0, "不决后果 / 阻塞影响", 13.5, colors["risk"], bold=True, tag="himph")
+    imp_top = imp_card_y + 38.0
     for ln in h_imp:
-        svg.text(rx0 + 16.0, imp_top, ln, h_imp_fs, colors["risk"], bold=True, tag="himp")
+        svg.text(rx0 + 16.0, imp_top, ln, h_imp_fs, colors["dark"], bold=False, tag="himp")
         imp_top += 21.0
 
     y += hero_h
@@ -4519,11 +4505,9 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
                 svg.rect(cx0, y, card_w, max_sec_h, colors["surface"], stroke=colors["rule"], sw=1.1, rx=6, tag="scard")
                 svg.rect(cx0, y, card_w, 3.5, colors["dark"], rx=2, tag="stop")
 
-            # Subordinate badge (dark slate, NOT loud accent blue, preserving visual hierarchy!)
-            bw = text_width(badge, 12.5, True) + 16.0
-            svg.rect(cx0 + 14.0, y + 11.0, bw, 20.0, colors["dark"], rx=3, tag="sbg")
-            svg.text(cx0 + 14.0 + bw / 2.0, y + 21.0, badge, 12.5, colors["white"], bold=True, anchor="middle", tag="sbgt")
-            meta_avail = max(60.0, card_w - bw - 34.0)
+            # Subordinate header: crisp typographic label (no dark pill chrome)
+            svg.text(cx0 + 14.0, y + 21.0, badge, 13.0, colors["dark"], bold=True, tag="sbgt")
+            meta_avail = max(60.0, card_w - text_width(badge, 13.0, True) - 34.0)
             meta_fit = wrap(meta_txt, 12.5, meta_avail, 1, f"{where}.decisions[{k + 1}].meta")[0]
             svg.text(cx0 + card_w - 14.0, y + 21.0, meta_fit, 12.5, colors["muted"], anchor="end", tag="smeta")
 

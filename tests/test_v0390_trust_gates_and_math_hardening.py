@@ -397,6 +397,21 @@ class TestV0390TrustGatesAndMathHardening(unittest.TestCase):
             valid_res["auditor"].update(blind_first_read=True, method="独立干净子代理盲读与PNG逐页复核", viewed_png_pages=["cover", "p5-flow", "p6-gantt"])
             for oid, _ in ac.CORE_OBJECTIVES:
                 valid_res["objectives"][oid].update(status="pass", note="已核源无误")
+            for hr in valid_res["objectives"]["A3_narrative_voice"].get("headline_reviews", []):
+                hr.update(
+                    summarization_assessment=f"{hr['page_id']} 主副标题提炼了本页核心业务判断",
+                    declarative_assessment=f"{hr['page_id']} 表述完整自然，无电报式残句",
+                    verdict="pass",
+                    suggested_rewrite=None,
+                )
+            for cc in valid_res["objectives"]["A5_visual_craft"].get("carrier_challenges", []):
+                cc.update(
+                    cognitive_role="流程与排期机制呈现(diagram)",
+                    competing_alternatives=[{"modality": "table", "candidate": "ui.evidence_table", "comparison": "纯表无法直觉表达流转与时间跨度"}],
+                    enrichment_check="图面元素完整无遮挡",
+                    verdict="keep",
+                    rationale=f"{cc['page_id']} 所选图示贴合本页任务",
+                )
             valid_res["objectives"]["A8_cognitive_translation"].update(status="pass", note="已逐页核对图示与原意")
             for pchk in valid_res["objectives"]["A8_cognitive_translation"]["page_checks"]:
                 pchk.update(preserved=[f"{pchk['page_id']} 核心事实保留"], simplified=["标签精简"], omitted=[], critical_distortion=False)

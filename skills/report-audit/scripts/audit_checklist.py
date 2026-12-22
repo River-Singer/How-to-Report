@@ -23,11 +23,11 @@ from pptx_facts import PPTX_ERRORS, inspect_pptx_facts, invalid_author_binding
 CHECKLIST_SCHEMA = "how-to-report.audit-checklist.v1"
 RESULTS_SCHEMA = "how-to-report.audit-results.v1"
 CORE_OBJECTIVES = (
-    ("A1_goal", "汇报目标与详略：正文主片是否直击本场核心决策/沟通问题、未偷换窄题，且非主线说明文/背景定义/细项明细已下沉至末尾 Backup 备查组"),
-    ("A2_audience", "听众适配：是否以在场汇报人视角面向约定听众，匹配其权责、背景与阅读/口播方式"),
-    ("A3_narrative_voice", "叙事、标题与文体：以汇报人立场面向听众作书面议论体陈述（论点-论据-论证-下一步），页眉标题须具备概括能力（提炼业务判断、不复读 KPI）与陈述能力（自然完整句、禁看板标签与电报式缩略残句）；隐性第一人称无“我/您”、无对话腔与口头俗语、无套话，压缩字数遵循标题优先权"),
-    ("A4_argument_facts", "论证与事实口径：主张有依据、数字/分母/单位/归属/未知边界 100% 忠实于原资料，建议页须覆盖关键反证/风险义务（Coverage^-）且不得静默抹除利益相关方异议与数据口径局限"),
-    ("A5_visual_craft", "视觉与版式实查：真看每页渲染 PNG，核去文本墙与主图示直观表达、载体保真表单与视觉转译边界得当、卡内无大面积单侧死空（intra_card_horizontal_void）、胶囊/徽标底边与下方正文净距充足（无 pill_text_vertical_crowding 贴边）、全域二维泳道与对比矩阵正交分类纯度（禁复合假维度行/管道符拼格/以横评矩阵硬装条件分流）、决策/资源请示页采用重要性分级视觉结构（禁平权表格）、黑灰白主色+点缀色克制（禁正文误用强调蓝）、页脚贴底无半屏悬空、主次焦点明确（双拓扑不均分、非重点退居灰阶）、无遮挡/溢出/截断"),
+    ("A1_goal", "汇报目标与详略：是否匹配本次真实汇报类型（策略进展说明 / 方案研讨预案 / 问题复盘诊断 / 审批拍板），非决策汇报严禁强造伪拍板页；主片直击核心故事线，细项明细下沉末尾 Backup"),
+    ("A2_audience", "听众适配：是否以在场汇报人视角面向约定听众，匹配其权责、背景、关切与阅读/口播方式"),
+    ("A3_narrative_voice", "叙事、标题与文体：以汇报人立场面向听众作书面议论体陈述，页眉标题须具备概括能力（提炼业务判断、不复读 KPI）与陈述能力（自然完整句、禁看板标签、电报残句与生造未解释黑话）；隐性第一人称无“我/您”、无对话腔与口头俗语、无套话，遵循标题优先权与叙事/数据分账"),
+    ("A4_argument_facts", "论证、事实口径与来源可信度分级（L1>L2>L3>L4）：主张有依据、数字/分母/单位/归属/未知边界 100% 忠实于权威源；严禁将 L3 AI 转写纪要独有未核数直接上屏或二次派生，严禁盲目继承 L4 旧草稿框架；建议页须覆盖关键反证与风险边界（Coverage^-）"),
+    ("A5_visual_craft", "视觉与载体实查：真看每页渲染 PNG，按四类载体分工（文字说明呈背景机制 · 图示呈思路逻辑 · 图表呈量化分析 · 表格呈精确论据）跨七维反事实校验；不歧视 KPI+结构化文字说明页，严禁在背景页硬造依据列核算表或 HTML/SaaS 嵌套碎框卡片；核净距留白、全域二维正交、IBCS 色义与无遮挡/溢出/截断"),
 )
 A8_ID = "A8_cognitive_translation"
 A8_DESC = "认知转换保真（图表/图示/类比/简化模型）：逐页核验 preserved / simplified / omitted，存在关键失真即阻断"
@@ -38,7 +38,7 @@ FORBIDDEN_CHECKLIST_KEYS = frozenset({
 VALID_OBJECTIVE_STATUS = frozenset({"pass", "conditional", "fail", "not_applicable"})
 VALID_SEVERITIES = frozenset({"P0", "P1", "P2"})
 VALID_GATE_STATES = frozenset({"pass", "conditional", "blocked"})
-CARRIER_MODALITIES = frozenset({"diagram", "table", "chart", "custom_svg", "icon_micro", "illustration"})
+CARRIER_MODALITIES = frozenset({"prose", "diagram", "table", "chart", "custom_svg", "icon_micro", "illustration"})
 VALID_CARRIER_VERDICTS = frozenset({"keep", "switch"})
 VALID_HEADLINE_VERDICTS = frozenset({"pass", "rewrite"})
 _ARROW_CELL_RE = re.compile(r"\d[^\n]{0,18}(?:→|->)\s*[^\n]{0,18}\d")
@@ -1239,12 +1239,14 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
                             f"declared={png_sha[:12]} actual={actual_png_sha[:12]}"
                         )
 
-    # Reject unedited scaffold placeholders across auditor/notes/objectives/page_checks/additional_checks
+    # Reject unedited scaffold placeholders across auditor/notes/objectives/page_checks/additional_checks/v0.45 gates
     placeholder_hits: list[str] = []
     _find_placeholder_hits(
         {
             "auditor": results.get("auditor"),
             "initial_read": results.get("initial_read"),
+            "blind_first_read_reconstruction": results.get("blind_first_read_reconstruction"),
+            "source_trust_checks": results.get("source_trust_checks"),
             "objectives": results.get("objectives"),
             "additional_checks": results.get("additional_checks"),
             "notes": results.get("notes"),
@@ -1256,6 +1258,48 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
         raise AuditValidationError(
             f"audit-results contains unedited scaffold placeholder text: {placeholder_hits[:4]}"
         )
+
+    # 2b. v0.45 True Blind Storyline Reconstruction & Source Trust (L1-L4) Gate
+    blind_storyline_verified = False
+    blind_rec = results.get("blind_first_read_reconstruction")
+    if blind_rec is not None:
+        if not isinstance(blind_rec, dict):
+            raise AuditValidationError("audit-results.blind_first_read_reconstruction must be an object")
+        wo_prop = blind_rec.get("without_proposal_doc")
+        if type(wo_prop) is not bool:
+            raise AuditValidationError("blind_first_read_reconstruction.without_proposal_doc must be boolean")
+        if not wo_prop:
+            evidence_gaps.append("blind_first_read_contaminated_by_proposal_doc: Phase-1 blind read must inspect only PPTX/PNGs without author's 汇报方案.md")
+        for req_bf in ("reconstructed_storyline", "inferred_report_goal"):
+            val = blind_rec.get(req_bf)
+            if not isinstance(val, str) or len(val.strip()) < 10 or "TODO" in val.upper():
+                raise AuditValidationError(
+                    f"blind_first_read_reconstruction.{req_bf} requires a substantive non-TODO reconstruction (>=10 chars)"
+                )
+        if not isinstance(blind_rec.get("jargon_or_logic_friction"), list):
+            raise AuditValidationError("blind_first_read_reconstruction.jargon_or_logic_friction must be a list")
+        blind_storyline_verified = bool(wo_prop)
+
+    source_trust_verified = False
+    st_checks = results.get("source_trust_checks")
+    if st_checks is not None:
+        if not isinstance(st_checks, dict):
+            raise AuditValidationError("audit-results.source_trust_checks must be an object")
+        if type(st_checks.get("l3_unverified_derivation_found")) is not bool:
+            raise AuditValidationError("source_trust_checks.l3_unverified_derivation_found must be boolean")
+        if not isinstance(st_checks.get("sources_graded"), list) or not st_checks["sources_graded"]:
+            raise AuditValidationError("source_trust_checks.sources_graded must list >=1 graded input source (L1-L4)")
+        if st_checks["l3_unverified_derivation_found"]:
+            a4_f = ((results.get("objectives") or {}).get("A4_argument_facts") or {}).get("findings") or []
+            has_a4_blocker = any(
+                isinstance(f, dict) and f.get("severity") in {"P0", "P1"} and f.get("resolved") is not True
+                for f in a4_f
+            )
+            if not has_a4_blocker:
+                raise AuditValidationError(
+                    "source_trust_checks.l3_unverified_derivation_found=true requires a matching unresolved P0/P1 finding in A4_argument_facts.findings"
+                )
+        source_trust_verified = True
 
     # 2. Auditor independence & real PNG inspection check
     auditor = results.get("auditor")
@@ -1815,6 +1859,8 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
         "carrier_switch_pages": carrier_switch_pages,
         "headline_reviews_verified": headline_reviews_verified,
         "headline_rewrite_pages": headline_rewrite_pages,
+        "blind_storyline_verified": blind_storyline_verified,
+        "source_trust_verified": source_trust_verified,
         "unresolved_p0": unresolved_p0,
         "unresolved_p1": unresolved_p1,
         "unresolved_p2": unresolved_p2,
@@ -1893,6 +1939,7 @@ def build_audit_scaffold(
     build_dir: Path | None = None,
     pptx_path: Path | None = None,
     context: str = "isolated_clean",
+    include_blind_storyline: bool = False,
 ) -> dict:
     """Build a hash-bound, verdict-free audit-results.json skeleton from audit-checklist.json.
 
@@ -2014,6 +2061,19 @@ def build_audit_scaffold(
         "gate_status": "TODO_REVIEW",
         "notes": "TODO: 审核人完成所有判定并将所有 TODO_REVIEW / null 替换为真实结论后再运行 audit verify",
     }
+    if include_blind_storyline:
+        scaffold["blind_first_read_reconstruction"] = {
+            "without_proposal_doc": True,
+            "reconstructed_storyline": "TODO: 严禁读取《汇报方案.md》，仅凭最终 PPT 逐页复述你读出的完整故事线",
+            "inferred_report_goal": "TODO: 仅凭最终 PPT 反推本次汇报类型（策略进展说明/方案研讨预案/问题复盘诊断/审批拍板）与核心目标",
+            "jargon_or_logic_friction": [],
+        }
+        scaffold["source_trust_checks"] = {
+            "sources_graded": [
+                {"source": "TODO: 列出原始材料文件名", "tier": "L1/L2/L3/L4", "note": "TODO: 标明权威真源、AI 弱源或旧草稿"}
+            ],
+            "l3_unverified_derivation_found": False,
+        }
     return scaffold
 
 
@@ -2038,6 +2098,7 @@ def main(argv=None):
     scaf.add_argument("--build-dir", type=Path)
     scaf.add_argument("--pptx", type=Path)
     scaf.add_argument("--context", choices=("isolated_clean", "constrained_host_self_check"), default="isolated_clean")
+    scaf.add_argument("--no-blind-storyline", action="store_true")
     scaf.add_argument("--output", type=Path)
     dump = sub.add_parser("dump-text")
     dump.add_argument("--build-dir", required=True, type=Path)
@@ -2067,7 +2128,13 @@ def main(argv=None):
             cl_src = args.checklist or (args.build_dir / "validation" / "audit-checklist.json" if args.build_dir else None)
             if cl_src is None:
                 raise AuditValidationError("scaffold requires --checklist or --build-dir")
-            sc = build_audit_scaffold(cl_src, build_dir=args.build_dir, pptx_path=args.pptx, context=args.context)
+            sc = build_audit_scaffold(
+                cl_src,
+                build_dir=args.build_dir,
+                pptx_path=args.pptx,
+                context=args.context,
+                include_blind_storyline=not getattr(args, "no_blind_storyline", False),
+            )
             if args.output:
                 from write_boundary import require_external_write
                 dst = require_external_write(args.output)

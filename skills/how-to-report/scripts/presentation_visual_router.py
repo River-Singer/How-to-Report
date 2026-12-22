@@ -1830,7 +1830,7 @@ def route_visual(
                 f"存在模板单调轮换风险；本页优先切入 `{primary['target']}`" + (f" ({primary['ft_asset']})" if primary.get("ft_asset") else "")
             )
 
-    # Cross-modality counterfactual check (breaks anchoring before drafting: diagram vs chart vs table)
+    # Cross-modality counterfactual check (breaks anchoring before drafting: prose vs diagram vs chart vs table)
     def _carrier_modality(rule_dict: dict) -> str:
         t = rule_dict.get("target", "")
         if rule_dict.get("kind") == "ft_chart" or t in {"ui.budget_bridge", "ui.composition_bar", "ui.small_multiples"}:
@@ -1857,6 +1857,15 @@ def route_visual(
             }
         if len(rival_by_mod) >= 2:
             break
+    # Carrier #1: Structured Prose & Narrative Explanation is ALWAYS a first-class competitor for background/rationale/context
+    prose_cues = ("背景", "合同", "基线", "为什么", "机制", "策略", "原理", "定义", "说明", "解释", "前提", "来历", "预案", "思路")
+    if any(k in intent for k in prose_cues):
+        rival_by_mod["prose"] = {
+            "target": "ui.kpi_strip + 结构化文字说明(ui.callout_banner)",
+            "ft_asset": None,
+            "label": "文字说明与解释（核心大数锚定 + 完整自然短句讲清背景/策略/来历）",
+            "score": round(float(picks[0][0]) * 0.9, 1),
+        }
     # Special anti-anchoring prompt when shallow pie/doughnut or pyramid wins
     special_challenge = None
     prim_asset = primary.get("ft_asset") or primary.get("target")
@@ -1865,15 +1874,15 @@ def route_visual(
     elif prim_asset == "ui.pyramid_tiers":
         special_challenge = "金字塔仅适合自底向上体量递减的严格分级：请做去框表测，评估 ui.evidence_table（分档精确对照）、ui.funnel_flow（逐层流失转化）或 chart.ordered-bar（真实数值大小）是否更直观。"
     elif primary_mod == "diagram":
-        special_challenge = "去框表测：图示模板仅承接思路/逻辑/机制/路径/权责；若本页核心是纯数字摊算、费用增减或精确多列核对，请优先改用 rival_by_modality 中的 table（指标卡+摊算表）或 chart（如瀑布/柱图）。"
+        special_challenge = "去框表测：图示模板仅承接思路/逻辑/机制/路径/权责；若本页只是交代 3–4 个背景大数或策略原因，优先用「文字说明与解释（kpi_strip + 短句说明）」；若核心是纯数字摊算/费用增减，改用 table 或 chart。"
     elif primary_mod == "table":
-        special_challenge = "表格反问：若读者重点是看趋势、分布、增减桥或流向而非逐格核数，请搭配或升级为 rival_by_modality 中的 chart；多事项拍板请改用 ui.decision_ask 分级。"
+        special_challenge = "表格反问：先问领导是否真需现场逐格核数——若仅是背景大数（如合同总额/人数/均摊），直接用「文字说明与解释（kpi_strip + 2 句说明）」绝不硬塞带依据列的核算表；若看趋势/分布/增减桥则配 chart。"
     else:
-        special_challenge = "图表反问：核实是否存在更专业的图种（如流向用 chart.sankey、重尾分布用 chart.histogram+density_overlay、多组同尺用 ui.small_multiples），并判断是否需在辅区补一张精简 evidence_table 供精确核数。"
+        special_challenge = "图表反问：核实是否存在更专业的图种（如流向用 chart.sankey、重尾分布用 chart.histogram+density_overlay），并确认坐标/柱标签是否写成人话业务含义、旁侧是否补足文字说明解释策略来历。"
 
     cross_modality_check = {
         "primary_modality": primary_mod,
-        "principle": "图示呈思路逻辑 · 图表呈量化分析 · 表格呈精确论据",
+        "principle": "四类载体分工：文字说明呈背景机制 · 图示呈思路逻辑 · 图表呈量化分析 · 表格呈精确论据",
         "rival_by_modality": rival_by_mod,
         "anti_anchoring_prompt": special_challenge,
     }

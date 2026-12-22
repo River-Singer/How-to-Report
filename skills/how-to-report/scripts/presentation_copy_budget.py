@@ -27,7 +27,8 @@ if (_here.parents[1].name == "skill-src" and not (_here / "pptx_copy_rules.py").
 from pptx_copy_rules import (
     CJK_RE as _CJK_RE, SOURCE_LINE_RE as _SOURCE_LINE_RE, LIMIT, RECOMMENDED_MAX,
     EN_LIMIT_WORDS, EN_RECOMMENDED_MAX_WORDS, classify_copy, count as _count,
-    count_words as _count_words, detect_language_profile as _detect_language_profile, form_only_body, verbatim_reason,
+    count_words as _count_words, detect_language_profile as _detect_language_profile, form_only_body,
+    split_narrative_and_chrome as _split_narrative_and_chrome, verbatim_reason,
 )
 from pptx_facts import inspect_pptx_facts, invalid_author_binding
 from presentation_audience_svg import count_rendered_svg_chars as count_rendered_svg_chars
@@ -176,32 +177,40 @@ def _collect_strings(node, out: list[str]) -> None:
                 _collect_strings(item, out)
 
 
-def _walk(node, base: Path | None, acc: dict) -> None:
+def _walk(node, base: Path | None, acc: dict, *, in_table: bool = False) -> None:
     if isinstance(node, dict):
         if node.get("block") in FOOTER_BLOCKS:
             # Footer copy is excluded from visible_chars budget, but still checked for internal jargon / placeholder leaks.
             _collect_strings(node, acc.setdefault("footer", []))
             return
+        bname = str(node.get("block") or "").strip().removeprefix("ui.")
+        next_table = in_table or (bname in TABLE_ONLY_BLOCKS) or (node.get("type") == "table")
         # Unified SVG visible-text extraction across BOTH low-level `type='canvas_svg'` AND author blocks
         # (`block='ui.custom_svg'`, `editorial_split`, `annotated_illustration`, `hero_backdrop`, `spot_card_grid`)
         if node.get("type") == "canvas_svg":
-            acc["svg"].extend(_svg_texts(node, base))
+            svg_t = _svg_texts(node, base)
+            acc["svg"].extend(svg_t)
+            acc.setdefault("tagged", []).extend((t, next_table) for t in svg_t)
             return
         if "svg" in node or "svg_path" in node:
-            acc["svg"].extend(_svg_texts(node, base))
+            svg_t = _svg_texts(node, base)
+            acc["svg"].extend(svg_t)
+            acc.setdefault("tagged", []).extend((t, next_table) for t in svg_t)
         for key, value in node.items():
             if key in SKIP_KEYS:
                 continue
             if isinstance(value, str):
                 acc["text"].append(value)
+                acc.setdefault("tagged", []).append((value, next_table))
             else:
-                _walk(value, base, acc)
+                _walk(value, base, acc, in_table=next_table)
     elif isinstance(node, list):
         for item in node:
             if isinstance(item, str):
                 acc["text"].append(item)
+                acc.setdefault("tagged", []).append((item, in_table))
             else:
-                _walk(item, base, acc)
+                _walk(item, base, acc, in_table=in_table)
 
 
 def _mask_preserved(text: str, preserved_terms: list[str]) -> str:
@@ -1195,27 +1204,56 @@ def _audit_table_anti_patterns(page: dict) -> list[dict]:
     return flags
 
 
+def _has_structured_prose_explanation(page: dict) -> bool:
+    """Carrier #1 (Structured Prose & Narrative Explanation): allow clean page.blocks prose/KPI/callout pages
+    without triggering false `text_wall_no_visual` warnings, while still catching raw unstyled text walls."""
+    if not isinstance(page, dict) or not isinstance(page.get("blocks"), list):
+        return False
+    seen: set[str] = set()
+    stack = list(page.get("blocks") or [])
+    while stack:
+        blk = stack.pop()
+        if not isinstance(blk, dict):
+            continue
+        bname = str(blk.get("block") or "").strip().removeprefix("ui.")
+        if bname:
+            seen.add(bname)
+        for k in ("items", "children"):
+            if isinstance(blk.get(k), list):
+                stack.extend(blk[k])
+    if "kpi_strip" in seen:
+        return True
+    if str(page.get("carrier_role") or "").strip().lower() in {"prose", "prose_explanation", "narrative"}:
+        return bool(seen & {"callout_banner", "kpi_strip", "bullets", "body_copy", "text_card"})
+    return False
+
+
 def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str] | None = None) -> dict:
-    acc = {"text": [], "svg": [], "footer": []}
+    acc: dict[str, Any] = {"text": [], "svg": [], "footer": [], "tagged": []}
     for key, value in page.items():
         if key in PAGE_SKIP_KEYS:
             continue
         if isinstance(value, str):
             if key not in SKIP_KEYS:
                 acc["text"].append(value)
+                acc["tagged"].append((value, False))
         else:
             _walk(value, base, acc)
     visible_texts = acc["text"] + acc["svg"]
+    part = _split_narrative_and_chrome(acc["tagged"])
     lang_profile = _detect_language_profile(visible_texts)
     svg_chars = sum(_count(t) for t in acc["svg"])
     total = sum(_count(t) for t in acc["text"]) + svg_chars
     visible_words = sum(_count_words(t) for t in visible_texts)
+    narrative_chars = part["narrative_chars"]
+    narrative_words = part["narrative_words"]
+    data_chrome_chars = part["data_chrome_chars"]
     notes = page.get("notes")
     focus = page_focus_review(page)
     exemption = verbatim_reason(page)
     is_verbatim = bool(exemption)
     page_section = _page_section_label(page)
-    rules = classify_copy(total, visible_words, lang_profile, is_verbatim, section=page_section)
+    rules = classify_copy(narrative_chars, narrative_words, lang_profile, is_verbatim, section=page_section)
     # Per-block visible character breakdown so `measure` pinpoints exactly which block spends the copy budget
     by_block: dict[str, int] = {}
     header_chars = 0
@@ -1230,7 +1268,7 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
             if bkind in {"split", "stack", "auto_layout"} and isinstance(blk.get("items"), list):
                 _collect_block_chars(blk.get("items"))
                 continue
-            b_acc = {"text": [], "svg": [], "footer": []}
+            b_acc: dict[str, Any] = {"text": [], "svg": [], "footer": [], "tagged": []}
             _walk(blk, base, b_acc)
             cnt = sum(_count(t) for t in b_acc["text"]) + sum(_count(t) for t in b_acc["svg"])
             bid = str(blk.get("id") or bkind or "block")
@@ -1240,25 +1278,26 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
     if isinstance(page.get("blocks"), list):
         _collect_block_chars(page["blocks"])
     body_non_header_chars = max(0, total - header_chars)
-    text_wall_hit = visible_words >= 45 if lang_profile == "en" else total >= 90
-    text_wall_unit = f"{visible_words} words" if lang_profile == "en" else f"{total} 字"
+    text_wall_hit = narrative_words >= 45 if lang_profile == "en" else narrative_chars >= 90
+    text_wall_unit = f"{narrative_words} words" if lang_profile == "en" else f"{narrative_chars} 字"
     icon_cnt, micro_cnt, table_blocks = _count_visual_anchors(page)
     structured_table_ok, prose_stuffed_table, table_stats = _inspect_structured_table_page(page)
+    structured_prose_ok = _has_structured_prose_explanation(page) and not rules["exceeds_user_200_limit"]
     is_content = _is_content_page(page)
     primary_visual = (focus["visual_blocks"][0] if focus["visual_blocks"]
-                      else (table_blocks[0] if table_blocks else None))
+                      else (table_blocks[0] if table_blocks else ("prose_explanation" if structured_prose_ok else None)))
     v_flags: list[dict] = []
     if is_content and prose_stuffed_table and focus["visual_count"] == 0:
         v_flags.append({
             "category": "prose_stuffed_table",
             "summary": "表格单元格平均字数偏长且缺乏数值/短词结构（疑把长段散文硬塞进表格伪装结构化）",
-            "advice": "表格适合精确论据、逐项摊算与多维短词核对；若在讲逻辑机制或流程，请改用对应图示模板（ui.*），或把长句拆为精炼指标与短项",
+            "advice": "表格适合精确论据、逐项摊算与多维短词核对；若在讲背景原理或逻辑机制，请改用结构化文字说明或对应图示模板（ui.*）",
         })
-    if is_content and text_wall_hit and focus["visual_count"] == 0 and micro_cnt == 0 and not structured_table_ok:
+    if is_content and text_wall_hit and focus["visual_count"] == 0 and micro_cnt == 0 and not structured_table_ok and not structured_prose_ok:
         v_flags.append({
             "category": "text_wall_no_visual",
-            "summary": f"正文页含 {text_wall_unit} 但无任何逻辑拓扑、FT 图表、结构化数据表、自定义 SVG 或微图形（去文本墙预警）",
-            "advice": "先按三类载体分工运行 `report_engine.py route --intent \"...\"`：思路逻辑用图示、量化分析用图表、精确摊算用指标卡+结构化数据表",
+            "summary": f"正文页含 {text_wall_unit} 叙事正文但无任何指标锚点、逻辑拓扑、FT 图表、结构化数据表、自定义 SVG 或微图形（去文本墙预警）",
+            "advice": "先按四类载体分工运行 `report_engine.py route --intent \"...\"`：背景机制用 KPI+结构化文字说明、思路逻辑用图示、量化分析用图表、精确核对用原生表格",
         })
         if not _has_structured_layout_source(page):
             v_flags.append({
@@ -1303,15 +1342,19 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
         "page_id": page.get("id"), "section": page_section,
         "language_profile": lang_profile,
         "effective_visible_chars": total, "effective_visible_chars_source": "author_estimated_chars",
+        "effective_narrative_chars": narrative_chars,
         "author_estimated_chars": total,
-        "visible_chars": total, "visible_words": visible_words, "svg_chars": svg_chars, "status": rules["copy_level"],
+        "visible_chars": total, "visible_words": visible_words, "svg_chars": svg_chars,
+        "narrative_chars": narrative_chars, "narrative_words": narrative_words,
+        "data_chrome_chars": data_chrome_chars,
+        "status": rules["copy_level"],
         "header_chars": header_chars,
         "body_chars": body_non_header_chars,
         "char_limit": rules["char_limit"],
         "by_block_chars": by_block,
         "exceeds_user_200_limit": rules["exceeds_user_200_limit"],
         "user_hard_line_status": rules["user_hard_line_status"],
-        "user_hard_line_source": "visible_words" if lang_profile == "en" else "visible_chars",
+        "user_hard_line_source": "narrative_words" if lang_profile == "en" else "narrative_chars",
         "verbatim_artifact": is_verbatim, "verbatim_reason": exemption,
         "headline_flags": h_flags,
         "voice_flags": _merge_voice_flags(body_voice, footer_leaks),
@@ -1345,24 +1388,28 @@ def count_pptx_slide_texts(pptx_path: Path | str, page_ids: list[str] | None = N
 
 
 def _record_rendered_limit(page: dict, source: str) -> None:
-    """Keep source evidence while reconciling effective copy level and hard line."""
+    """Keep source evidence while reconciling effective copy level and hard line (Option A narrative split)."""
     page["effective_visible_chars"] = page[source]
     page["effective_visible_chars_source"] = source
     page.setdefault("author_status", page.get("status"))
     page.setdefault("author_user_hard_line_status", page.get("user_hard_line_status"))
     page.setdefault("author_exceeds_user_200_limit", page.get("exceeds_user_200_limit"))
+    narr_source = source.removesuffix("_chars") + "_narrative_chars"
+    narr_word_source = source.removesuffix("_chars") + "_narrative_words"
     word_source = source.removesuffix("_chars") + "_words"
     lang = page.get("language_profile") or "zh"
-    words = page.get(word_source, page.get("visible_words", 0))
-    measured = classify_copy(page[source], words, lang, bool(page.get("verbatim_artifact")), section=page.get("section"))
+    eff_chars = page.get(narr_source, page[source])
+    words = page.get(narr_word_source, page.get(word_source, page.get("visible_words", 0)))
+    page["effective_narrative_chars"] = eff_chars
+    measured = classify_copy(eff_chars, words, lang, bool(page.get("verbatim_artifact")), section=page.get("section"))
     page["status"] = measured["copy_level"]
     page["char_limit"] = measured["char_limit"]
     page["user_hard_line_status"] = measured["user_hard_line_status"]
     page["exceeds_user_200_limit"] = measured["exceeds_user_200_limit"]
     if lang == "en":
-        page["user_hard_line_source"] = word_source if word_source in page else "visible_words"
+        page["user_hard_line_source"] = narr_word_source if narr_word_source in page else (word_source if word_source in page else "visible_words")
     else:
-        page["user_hard_line_source"] = source
+        page["user_hard_line_source"] = narr_source if narr_source in page else source
 
 
 def reconcile_copy_budget_with_pptx(review: dict, pptx_path: Path | str | None,
@@ -1388,8 +1435,10 @@ def reconcile_copy_budget_with_pptx(review: dict, pptx_path: Path | str | None,
         page["author_verbatim_artifact"] = page.get("verbatim_artifact", False)
         page["verbatim_artifact"] = bool(observed["verbatim_reason"])
         for key in ("slide_part", "slide_hidden", "rendered_pptx_chars", "rendered_pptx_words",
+                    "rendered_pptx_narrative_chars", "rendered_pptx_narrative_words", "rendered_pptx_data_chrome_chars",
                     "language_profile", "verbatim_reason", "small_font_chars_le_10_5pt", "ellipsis_count"):
-            page[key] = observed[key]
+            if key in observed:
+                page[key] = observed[key]
         page["rendered_vs_author_char_delta"] = page["rendered_pptx_chars"] - page["visible_chars"]
         _record_rendered_limit(page, "rendered_pptx_chars")
     review["rendered_pptx_counted"] = True
@@ -1446,6 +1495,10 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
                         p["author_language_profile"] = p["language_profile"]
                         p["language_profile"] = observed["language_profile"]
                         p["rendered_svg_words"] = observed["rendered_svg_words"]
+                        if "rendered_svg_narrative_chars" in observed:
+                            p["rendered_svg_narrative_chars"] = observed["rendered_svg_narrative_chars"]
+                            p["rendered_svg_narrative_words"] = observed["rendered_svg_narrative_words"]
+                            p["rendered_svg_data_chrome_chars"] = observed["rendered_svg_data_chrome_chars"]
                         p["svg_occlusions"] = observed["occlusions"]
                     p["rendered_svg_chars"] = info["rendered_svg_chars"]
                     p["author_estimated_chars"] = p["visible_chars"]

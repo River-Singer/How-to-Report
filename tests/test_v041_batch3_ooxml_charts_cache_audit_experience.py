@@ -386,6 +386,23 @@ class Batch3OoxmlChartsCacheAuditExperienceTests(unittest.TestCase):
             for oid, obj in fake_pass["objectives"].items():
                 obj["status"] = "pass"
                 obj["note"] = "checked"
+                if "headline_reviews" in obj:
+                    for hr in obj["headline_reviews"]:
+                        hr.update(
+                            summarization_assessment=f"{hr['page_id']} 标题已概括本页主题判断",
+                            declarative_assessment=f"{hr['page_id']} 陈述完整清晰",
+                            verdict="pass",
+                            suggested_rewrite=None,
+                        )
+                if "carrier_challenges" in obj:
+                    for cc in obj["carrier_challenges"]:
+                        cc.update(
+                            cognitive_role="时间线演进呈现(diagram)",
+                            competing_alternatives=[{"modality": "table", "candidate": "ui.evidence_table", "comparison": "表格不如时间轴直观"}],
+                            enrichment_check="节点标注齐全",
+                            verdict="keep",
+                            rationale=f"{cc['page_id']} 载体适配",
+                        )
                 if "page_checks" in obj:
                     for pc in obj["page_checks"]:
                         pc["preserved"] = ["item"]

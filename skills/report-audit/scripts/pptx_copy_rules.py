@@ -13,6 +13,69 @@ SOURCE_LINE_RE = re.compile(r"^\s*(?:来源|数据来源|资料来源|Source|Sou
 CJK_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
 _LATIN_CHAR_RE = re.compile(r"[A-Za-z]")
 _WORD_TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*|[\u4e00-\u9fff\u3400-\u4dbf]")
+# Option A (2026-12-22): Pure chart data chrome (axis ticks, bar/line numbers, percentages, bin ranges, short units)
+# and pure numeric/short-header table cells are counted in `data_chrome_chars`, separate from `narrative_chars`.
+_UNIT_SUFFIX = r"(?:\s*(?:%|‰|pp|pts?|k|K|M|B|万|亿|千|元|点|人|席|个|天|日|月|年|倍|次|项|条|单|台|辆|户))?(?:/(?:人|月|年|天|日|次|点|席|户|单))*"
+_PURE_DATA_VALUE_RE = re.compile(
+    rf"^[<>≤≥≈~+\-−±]?\s*\d[\d,\.]*{_UNIT_SUFFIX}"
+    rf"(?:\s*[-–—~至/]\s*[<>≤≥≈~+\-−±]?\s*\d[\d,\.]*{_UNIT_SUFFIX})?$",
+    re.IGNORECASE,
+)
+_SHORT_AXIS_UNIT_OR_LEGEND_RE = re.compile(
+    r"^(?:—|-|–|N/A|NA|%|‰|人|点|万|万元|元|席|个|天|月|年|占比|累计|人数|金额|单价|合计|小计|总计|本年|明年|"
+    r"点/月|元/年|元/月|元/点|人/月|万点|亿元|RMB|USD|E1|E3|E5|P0|P1|P2|Q[1-4]|FY\d{2,4}|\d{2,4}/\d{1,2}(?:[-–—]\d{2,4}/\d{1,2})?)$",
+    re.IGNORECASE,
+)
+_SENTENCE_PUNCT_RE = re.compile(r"[，。；！？：:;,!?]")
+
+
+def is_data_chrome_token(text: str, *, in_table: bool = False) -> bool:
+    """Return True if a rendered text run is pure chart/table numeric chrome rather than narrative prose.
+
+    Preserves strict anti-text-wall enforcement: any prose sentence, >8-char descriptive table cell,
+    or text containing sentence punctuation always counts toward `narrative_chars`.
+    """
+    s = (text or "").strip()
+    if not s:
+        return False
+    compact = re.sub(r"\s+", "", s)
+    if not compact:
+        return False
+    if _PURE_DATA_VALUE_RE.match(compact) or _SHORT_AXIS_UNIT_OR_LEGEND_RE.match(compact):
+        return True
+    if in_table:
+        # Short pure table headers or atomic label cells (<=8 non-ws chars, no sentence punctuation)
+        if len(compact) <= 8 and not _SENTENCE_PUNCT_RE.search(compact):
+            return True
+    return False
+
+
+def split_narrative_and_chrome(items: list[tuple[str, bool]]) -> dict:
+    """Partition visible text segments `(text, in_table)` into narrative prose vs pure data chrome."""
+    narr_chunks: list[str] = []
+    chrome_chunks: list[str] = []
+    for txt, in_tbl in items:
+        if not isinstance(txt, str) or not txt.strip():
+            continue
+        if is_data_chrome_token(txt, in_table=in_tbl):
+            chrome_chunks.append(txt)
+        else:
+            narr_chunks.append(txt)
+    all_chunks = narr_chunks + chrome_chunks
+    total_chars = sum(count(t) for t in all_chunks)
+    total_words = sum(count_words(t) for t in all_chunks)
+    narrative_chars = sum(count(t) for t in narr_chunks)
+    narrative_words = sum(count_words(t) for t in narr_chunks)
+    data_chrome_chars = sum(count(t) for t in chrome_chunks)
+    return {
+        "total_chars": total_chars,
+        "total_words": total_words,
+        "narrative_chars": narrative_chars,
+        "narrative_words": narrative_words,
+        "data_chrome_chars": data_chrome_chars,
+        "all_chunks": all_chunks,
+        "narrative_chunks": narr_chunks,
+    }
 
 
 def count(text: str) -> int:

@@ -13,7 +13,8 @@ from zipfile import BadZipFile, ZipFile
 from pptx_connections import expected_from_objects, inspect_connections
 from pptx_copy_rules import (
     EN_LIMIT_WORDS, RECOMMENDED_MAX, classify_copy, count, count_words,
-    detect_language_profile, is_backup_page, source_exclusion, source_footer_ids, verbatim_reason,
+    detect_language_profile, is_backup_page, source_exclusion, source_footer_ids,
+    split_narrative_and_chrome, verbatim_reason,
 )
 from pptx_visibility import A, P, Paragraph, drawing_layers, opaque_theme_slots
 
@@ -168,7 +169,8 @@ def _context(binding, digest: str, order, author, zf: ZipFile) -> tuple[list[dic
 
 
 def _copy(paragraphs: list[Paragraph], exemption: str | None, height: int | None, *, section: str | None = None) -> dict:
-    chunks, small, ellipsis = [], 0, 0
+    tagged_chunks: list[tuple[str, bool]] = []
+    small, ellipsis = 0, 0
     excluded = []
     for entry in paragraphs:
         para = entry.element
@@ -195,16 +197,22 @@ def _copy(paragraphs: list[Paragraph], exemption: str | None, height: int | None
         if reason:
             excluded.append({"native_id": entry.native_id, "reason": reason, "chars": count(value)})
             continue
-        chunks.append(value)
+        tagged_chunks.append((value, bool(entry.table)))
         ellipsis += value.count("…") + value.count("...")
         small += sum(count(t) for t, sz in runs if 0 < sz <= 1050)
-    chars = sum(map(count, chunks))
-    words = sum(map(count_words, chunks))
-    language = detect_language_profile(chunks)
+    part = split_narrative_and_chrome(tagged_chunks)
+    chars = part["total_chars"]
+    words = part["total_words"]
+    narr_chars = part["narrative_chars"]
+    narr_words = part["narrative_words"]
+    chrome_chars = part["data_chrome_chars"]
+    language = detect_language_profile(part["all_chunks"])
     return {"rendered_pptx_chars": chars, "rendered_pptx_words": words,
+            "rendered_pptx_narrative_chars": narr_chars, "rendered_pptx_narrative_words": narr_words,
+            "rendered_pptx_data_chrome_chars": chrome_chars,
             "language_profile": language, "small_font_chars_le_10_5pt": small,
             "ellipsis_count": ellipsis, "verbatim_reason": exemption, "excluded_copy": excluded,
-            **classify_copy(chars, words, language, bool(exemption), section=section)}
+            **classify_copy(narr_chars, narr_words, language, bool(exemption), section=section)}
 
 
 def _blockers(page) -> list[dict]:
@@ -214,9 +222,15 @@ def _blockers(page) -> list[dict]:
     hits = []
     if page["exceeds_user_200_limit"]:
         limit = int(page.get("char_limit") or RECOMMENDED_MAX)
+        narr = int(page.get("rendered_pptx_narrative_chars", page["rendered_pptx_chars"]))
+        chrome = int(page.get("rendered_pptx_data_chrome_chars", 0))
+        chrome_note = f"（另含图表刻度/表格纯数字 {chrome} 字已分账）" if chrome > 0 else ""
         hits.append({**details, "category": "copy_over_200",
-                     "rendered_pptx_chars": page["rendered_pptx_chars"], "limit": limit,
-                     "summary": f"实际正文 {page['rendered_pptx_chars']} 字，超过 {limit} 字，请去重、转图或拆页。"})
+                     "rendered_pptx_chars": page["rendered_pptx_chars"],
+                     "rendered_pptx_narrative_chars": narr,
+                     "rendered_pptx_data_chrome_chars": chrome,
+                     "limit": limit,
+                     "summary": f"实际叙事正文 {narr} 字{chrome_note}，超过 {limit} 字，请去重、精简或拆页。"})
     for occurrence in page["occlusions"]:
         target = occurrence["target"]["native_id"]
         covers = ", ".join(m["native_id"] for m in occurrence["masks"])
