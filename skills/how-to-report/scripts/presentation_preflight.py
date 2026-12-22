@@ -206,6 +206,8 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
         if norm_skin.get("palette_overrides") and not values.get("theme_pack"):
             roles = values.setdefault("color", {}).setdefault("palette", {}).setdefault("roles", {})
             roles.update(norm_skin["palette_overrides"])
+    from presentation_library import apply_language_typography
+    values = apply_language_typography(values, data.get("brief"))
     from presentation_ui_blocks import expand_ui_blocks_in_document, expand_ui_blocks_in_page_collect
     from presentation_registration import validate_registered, stable_registrations
     authored_hash = fingerprint(data)

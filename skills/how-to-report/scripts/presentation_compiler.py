@@ -218,7 +218,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
     source_snapshot = SourceSnapshot(data, source_root or (source.parent if source else None), None if direct_pagination else source)
     from presentation_wireframes import validate_source_refs, observe_wireframe_page
     validate_source_refs(data, snapshot=source_snapshot)
-    from presentation_library import profile_path, resolve_profile_tokens
+    from presentation_library import apply_language_typography, profile_path, resolve_profile_tokens
     use_report_14pt = bool(for_audience or data.get("brief", {}).get("theme_pack") is not None)
     tokens = resolve_profile_tokens(data, tokens)
     if tokens is None and use_report_14pt:
@@ -292,6 +292,7 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         if norm_skin.get("palette_overrides") and not values.get("theme_pack"):
             roles = values.setdefault("color", {}).setdefault("palette", {}).setdefault("roles", {})
             roles.update(norm_skin["palette_overrides"])
+    values = apply_language_typography(values, data.get("brief"))
     from presentation_ui_blocks import expand_ui_blocks_in_document
     authored_data = data
     authored_hash = fingerprint(authored_data)

@@ -3930,7 +3930,7 @@ def compute_sankey_model(data, options=None):
 def _sankey_fmt_val(c, value, unit=""):
     if c.number_format and c.number_format != "auto":
         return c.fmt(value, unit=unit)
-    num = f"{float(value):,.2f}".rstrip("0").rstrip(".") if abs(value) >= 1000 and unit else f"{float(value):g}"
+    num = f"{float(value):,.2f}".rstrip("0").rstrip(".") if abs(value) >= 1000 else f"{float(value):g}"
     if not unit:
         return num
     sep = "" if unit.startswith("%") else " "
@@ -4034,32 +4034,47 @@ def _render_sankey(c, data, options):
             node_colors[nid] = col_hex
 
     # Format node labels: preserve single-line 'A (50)' when compact & no unit/pct;
-    # use clean 2-line stacked executive labels (Name / Value · Pct) when unit or percentages present!
-    use_two_line = bool(show_values and (unit or show_pct))
-    node_label_lines = {}
-    for nd in nodes:
-        nid = nd["id"]
-        val = node_values[nid]
-        if show_values:
-            val_txt = _sankey_fmt_val(c, val, unit=unit)
-            if use_two_line:
-                if show_pct:
-                    pct = (val / total_flow) * 100.0
-                    pct_txt = f"{pct:.0f}%" if pct >= 9.95 else f"{pct:.1f}%"
-                    sub_txt = f"{val_txt} · {pct_txt}"
+    # upgrade automatically to clean 2-line stacked labels (Name / Value) when unit/pct is set
+    # OR when single-line outer labels (common in English/Latin copy) would crowd outer margins.
+    def _build_node_label_lines(two_line: bool) -> dict:
+        out = {}
+        for nd in nodes:
+            nid = nd["id"]
+            val = node_values[nid]
+            if show_values:
+                val_txt = _sankey_fmt_val(c, val, unit=unit)
+                if two_line:
+                    if show_pct:
+                        pct = (val / total_flow) * 100.0
+                        pct_txt = f"{pct:.0f}%" if pct >= 9.95 else f"{pct:.1f}%"
+                        sub_txt = f"{val_txt} · {pct_txt}"
+                    else:
+                        sub_txt = val_txt
+                    out[nid] = [nd["label"], sub_txt]
                 else:
-                    sub_txt = val_txt
-                node_label_lines[nid] = [nd["label"], sub_txt]
+                    out[nid] = [f"{nd['label']} ({val_txt})"]
             else:
-                node_label_lines[nid] = [f"{nd['label']} ({val_txt})"]
-        else:
-            node_label_lines[nid] = [nd["label"]]
+                out[nid] = [nd["label"]]
+        return out
 
-    def _node_label_width(nid):
-        lines = node_label_lines[nid]
+    def _measure_node_lines(lines_map, nid):
+        lines = lines_map[nid]
         if len(lines) == 1:
             return measure_text(lines[0], **bold_kw)
         return max(measure_text(lines[0], **bold_kw), measure_text(lines[1], **style_kw))
+
+    use_two_line = bool(show_values and (unit or show_pct))
+    node_label_lines = _build_node_label_lines(use_two_line)
+    max_outer_frac = 0.29 if n_cols == 2 else 0.24
+    if show_values and not use_two_line:
+        s_left = max((_measure_node_lines(node_label_lines, nid) for nid in levels.get(0, [])), default=0.0)
+        s_right = max((_measure_node_lines(node_label_lines, nid) for nid in levels.get(n_cols - 1, [])), default=0.0)
+        if (s_left + 14.0) > c.w * 0.22 or (s_right + 14.0) > c.w * 0.22:
+            use_two_line = True
+            node_label_lines = _build_node_label_lines(True)
+
+    def _node_label_width(nid):
+        return _measure_node_lines(node_label_lines, nid)
 
     plot_top = float(c.top)
     plot_bottom = float(c.bottom)
@@ -4074,16 +4089,17 @@ def _render_sankey(c, data, options):
     max_left_w = max(left_label_ws, default=0.0)
     max_right_w = max(right_label_ws, default=0.0)
 
-    outer_left = (max_left_w + 18.0) <= c.w * 0.24
-    outer_right = (max_right_w + 18.0) <= c.w * 0.24
-    cand_left = (c.x + max_left_w + 14.0) if outer_left else float(c.left)
-    cand_right = (c.x + c.w - max_right_w - 14.0) if outer_right else float(c.right)
-    min_span = max(140.0, (n_cols - 1) * 95.0)
+    outer_left = (max_left_w + 14.0) <= c.w * max_outer_frac
+    outer_right = (max_right_w + 14.0) <= c.w * max_outer_frac
+    edge_pad = 12.0
+    cand_left = (c.x + max_left_w + 12.0) if outer_left else (c.x + edge_pad)
+    cand_right = (c.x + c.w - max_right_w - 12.0) if outer_right else (c.x + c.w - edge_pad)
+    min_span = max(120.0, (n_cols - 1) * 90.0)
     if (cand_right - cand_left) < min_span:
         outer_left = False
         outer_right = False
-        plot_left = float(c.left)
-        plot_right = float(c.right)
+        plot_left = c.x + edge_pad
+        plot_right = c.x + c.w - edge_pad
     else:
         plot_left = cand_left
         plot_right = cand_right
@@ -4351,10 +4367,19 @@ def _render_sankey(c, data, options):
             box = _draw_label_block(lines, lx, yc, anc, lbl_col, sub_color=sub_col, bold_first=True, halo=need_halo)
             last_y_bottom = max(last_y_bottom, box[3] + 2.0)
 
-    # Place collision-free link value labels (searching along Bezier t AND vertical band inside thick ribbons)
+    # Place collision-free link value labels (skip redundant 1:1 stickers on compact plots; never overlap)
     if show_values and show_link_values:
+        compact_span = plot_w < 380.0
         for idx, e, sx0, sy0, c1x, c2x, tx0, ty0, w in sorted(ribbon_records, key=lambda r: -r[8]):
             if w < font_size * 0.72 and len(links) > 6:
+                continue
+            src, tgt = e["source"], e["target"]
+            is_redundant_1to1 = (
+                compact_span
+                and not e.get("label")
+                and (len(in_links_by_tgt[tgt]) == 1 or len(out_links_by_src[src]) == 1)
+            )
+            if is_redundant_1to1:
                 continue
             val_txt = _sankey_fmt_val(c, float(e["value"]), unit=unit)
             if e.get("label"):
@@ -4381,10 +4406,12 @@ def _render_sankey(c, data, options):
                         break
                 if placed:
                     break
-            if not placed and len(links) <= 6:
+            if not placed and not compact_span and len(links) <= 6:
                 bx = (sx0 + tx0) / 2.0
                 by = (sy0 + ty0) / 2.0
-                _draw_label_block([val_txt], bx, by, "middle", "#1E293B", bold_first=False, halo=True)
+                box = (bx - tw / 2.0 - 4.0, by - font_size / 2.0 - 2.0, bx + tw / 2.0 + 4.0, by + font_size / 2.0 + 2.0)
+                if not any(_boxes_overlap(box, pb, pad=1.0) for pb in placed_boxes):
+                    _draw_label_block([val_txt], bx, by, "middle", "#1E293B", bold_first=False, halo=True)
 
     c.node.set("data-sankey-crossings-before", str(model["crossings_before"]))
     c.node.set("data-sankey-crossings-after", str(model["crossings_after"]))

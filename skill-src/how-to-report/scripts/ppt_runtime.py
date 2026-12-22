@@ -496,15 +496,15 @@ def _resolve_primary_language(root: Path, token_data: dict, svg_files: list[Path
     explicit = _normalize_bcp47(token_data.get("language"))
     if explicit:
         return explicit
-    author_path = root / "author.json"
-    if author_path.is_file():
-        try:
-            author = json.loads(author_path.read_text(encoding="utf-8"))
-            brief_lang = _normalize_bcp47((author.get("brief") or {}).get("language"))
-            if brief_lang:
-                return brief_lang
-        except (OSError, ValueError, AttributeError):
-            pass
+    for author_path in (root / "author.json", root / "inputs" / "presentation.project.json"):
+        if author_path.is_file():
+            try:
+                author = json.loads(author_path.read_text(encoding="utf-8"))
+                brief_lang = _normalize_bcp47((author.get("brief") or {}).get("language"))
+                if brief_lang:
+                    return brief_lang
+            except (OSError, ValueError, AttributeError):
+                pass
     cjk = 0
     latin = 0
     german = 0

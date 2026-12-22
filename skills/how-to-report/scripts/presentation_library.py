@@ -77,6 +77,37 @@ def author_atoms(identifier=None):
     return result
 
 
+def apply_language_typography(values, brief):
+    """Propagate brief.language into tokens and use Arial for Latin-script decks on default YaHei tokens."""
+    if not isinstance(values, dict) or not isinstance(brief, dict):
+        return values
+    lang = brief.get("language")
+    if not isinstance(lang, str) or not lang.strip():
+        return values
+    lang_clean = lang.strip()
+    out = copy.deepcopy(values)
+    out["language"] = lang_clean
+    if lang_clean.lower().startswith(("en", "de")):
+        font = out.get("font")
+        if isinstance(font, dict):
+            fams = font.get("families")
+            if isinstance(fams, dict):
+                for k in ("title", "body", "heading", "latin", "fallback"):
+                    if fams.get(k) == "Microsoft YaHei":
+                        fams[k] = "Arial"
+            for k in ("title", "body", "heading", "latin", "fallback"):
+                if font.get(k) == "Microsoft YaHei":
+                    font[k] = "Arial"
+            ts = font.get("textStyles")
+            if isinstance(ts, dict):
+                for st in ts.values():
+                    if isinstance(st, dict):
+                        for fk in ("font_family", "family"):
+                            if st.get(fk) == "Microsoft YaHei":
+                                st[fk] = "Arial"
+    return out
+
+
 def resolve_profile_tokens(document, tokens=None):
     """Pin declared built-in profiles across compose, CLI builds and Python builds.
 

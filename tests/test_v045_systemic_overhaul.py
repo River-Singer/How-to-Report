@@ -502,6 +502,59 @@ class V045SystemicOverhaulTests(unittest.TestCase):
         lowered = pub.lower_ui_block(node, tokens=None, slot_width=1180)
         self.assertEqual(lowered.get("columns"), [{"fr": 0.62}, {"fr": 0.38}])
 
+    def test_10_sankey_narrow_english_places_outside_two_line_and_skips_1to1_clutter(self):
+        import xml.etree.ElementTree as ET
+        import presentation_chart_assets as charts
+        from presentation_document import resolve_text, resolve_value
+        from presentation_layout import lower_layout_page
+        from presentation_library import apply_language_typography, profile_path
+        from presentation_svg import SceneRenderer
+        from report_ppt import DEFAULT_TEMPLATE, load_template
+
+        _, _, base_tokens = load_template(DEFAULT_TEMPLATE, profile_path("report-14pt"))
+        en_tokens = apply_language_typography(base_tokens, {"language": "en-US"})
+        self.assertEqual(en_tokens["language"], "en-US")
+        self.assertEqual(en_tokens["font"]["families"]["body"], "Arial")
+        self.assertEqual(en_tokens["font"]["families"]["title"], "Arial")
+
+        data = {
+            "stage_labels": ["FY26/27", "FY27/28"],
+            "nodes": [
+                {"id": "cur_e3", "label": "E3", "stage": 0, "tone": "neutral"},
+                {"id": "cur_e1", "label": "E1", "stage": 0, "tone": "muted"},
+                {"id": "nxt_e1", "label": "Next E1", "stage": 1, "tone": "primary"},
+                {"id": "cut", "label": "Removed", "stage": 1, "tone": "muted"},
+                {"id": "nxt_e3", "label": "Kept E3", "stage": 1, "tone": "neutral"},
+            ],
+            "links": [
+                {"source": "cur_e3", "target": "nxt_e1", "value": 5200, "tone": "primary"},
+                {"source": "cur_e3", "target": "cut", "value": 2250, "tone": "muted"},
+                {"source": "cur_e3", "target": "nxt_e3", "value": 250, "tone": "neutral"},
+                {"source": "cur_e1", "target": "nxt_e1", "value": 800, "tone": "muted"},
+            ],
+        }
+        story = charts.chart_story("sankey", data, {"title": "Seat Flow (8,500 Total)", "color_mode": "semantic"})
+        # Simulate a compact 460x300 right-column Sankey slot
+        story["pages"][0]["layout"]["padding"] = [410, 40, 410, 40]
+        story["pages"][0]["layout"]["children"][1]["height"] = 300
+        scene, _ = lower_layout_page(story["pages"][0], {}, (1280, 720), en_tokens)
+        svg, _, _ = SceneRenderer(scene, en_tokens, None, resolve_text, resolve_value, {}).render()
+        root = ET.fromstring(svg)
+        svg_ns = "{http://www.w3.org/2000/svg}"
+        texts = [t.text or "" for t in root.iter(svg_ns + "text")]
+        # Thousands comma preserved even without unit, and 2-line stacked labels placed outside
+        self.assertIn("7,700", texts)
+        self.assertIn("6,000", texts)
+        self.assertIn("5,200", texts)
+        self.assertIn("Removed", texts)
+        self.assertNotIn("Removed (2250)", texts)
+        # Redundant 1:1 link stickers (2,250 / 250 / 800) only appear ONCE (on their node), NOT duplicated on links!
+        self.assertEqual(texts.count("2,250"), 1)
+        self.assertEqual(texts.count("250"), 1)
+        self.assertEqual(texts.count("800"), 1)
+        # All Sankey texts use Arial (not Microsoft YaHei) on en-US deck
+        self.assertTrue(all(t.get("font-family") == "Arial" for t in root.iter(svg_ns + "text") if t.get("font-family")))
+
 
 if __name__ == "__main__":
     unittest.main()
