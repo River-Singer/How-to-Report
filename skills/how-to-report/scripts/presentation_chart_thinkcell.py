@@ -467,7 +467,7 @@ def validate_and_compute_reference_lines(identifier, family, data):
         if not isinstance(line, dict) or line.get("kind") not in ("target", "average", "median", "linear_trend"):
             raise TemplateInputError(f"{where}.kind: expected 'target', 'average', 'median' or 'linear_trend'")
         kind = line["kind"]
-        allowed = {"kind", "label", "series", "tone"}
+        allowed = {"kind", "label", "series", "tone", "axis", "show_value"}
         if kind == "target":
             allowed.add("value")
         elif kind == "linear_trend":
@@ -475,16 +475,40 @@ def validate_and_compute_reference_lines(identifier, family, data):
         if set(line) - allowed:
             raise TemplateInputError(f"{where}: {kind} only accepts fields {sorted(allowed)}")
         tone = line.get("tone", "focus" if kind in ("target", "linear_trend") else "muted")
-        if tone not in ("focus", "risk", "muted"):
-            raise TemplateInputError(f"{where}.tone: expected 'focus', 'risk' or 'muted'")
+        if tone not in ("focus", "accent", "risk", "muted"):
+            raise TemplateInputError(f"{where}.tone: expected 'focus', 'accent', 'risk' or 'muted'")
+        axis_dir = line.get("axis")
+        if axis_dir is not None and axis_dir not in ("x", "y"):
+            raise TemplateInputError(f"{where}.axis: expected 'x' or 'y'")
+        show_val = line.get("show_value")
+        if show_val is not None and type(show_val) is not bool:
+            raise TemplateInputError(f"{where}.show_value: boolean required")
         sref = line.get("series", 0)
         literal_target = kind == "target" and "series" not in line
-        unit = _series_unit(identifier, family, data, sref, where, literal=literal_target)
         label = line.get("label", "")
         if "label" in line and (not isinstance(label, str) or not label.strip() or len(label) > 60):
             raise TemplateInputError(f"{where}.label: nonempty text <= 60 chars required")
         label = label.strip()
         record = {"kind": kind, "tone": tone}
+        if axis_dir is not None:
+            record["axis"] = axis_dir
+        if axis_dir == "x" and family == "category":
+            if kind != "target":
+                raise TemplateInputError(f"{where}: axis='x' on category chart requires kind='target'")
+            cats = data.get("categories") or []
+            raw_v = line.get("value")
+            if isinstance(raw_v, str) and raw_v in cats:
+                x_val = Decimal(cats.index(raw_v))
+                default_lbl = raw_v
+            else:
+                x_val = _number(raw_v, f"{where}.value")
+                default_lbl = f"X={format_number(x_val, decimals=None)}"
+            if not (Decimal("-0.5") <= x_val <= Decimal(len(cats) - 1) + Decimal("0.5")):
+                raise TemplateInputError(f"{where}.value: x-axis reference out of category range [0, {len(cats) - 1}]")
+            record.update(value=_result(x_val, where), label=label or default_lbl, explicit_label=True)
+            resolved.append(record)
+            continue
+        unit = _series_unit(identifier, family, data, sref, where, literal=literal_target)
         if identifier == "column-line":
             record["series"] = sref
         if kind == "linear_trend":
@@ -505,15 +529,20 @@ def validate_and_compute_reference_lines(identifier, family, data):
         else:
             if kind == "target":
                 val = _number(line.get("value"), f"{where}.value")
-                label = label or "目标"
+                explicit_custom = bool(label) and (show_val is False or any(ch.isdigit() for ch in label))
+                label_use = label or "目标"
             else:
                 vals = _series_values(data, sref, family=family, identifier=identifier, where=where)
                 with localcontext(_ANALYTICS):
                     val = sum(vals) / len(vals) if kind == "average" else statistics.median(vals)
-                label = label or ("均值" if kind == "average" else "中位数")
+                explicit_custom = bool(label) and (show_val is False)
+                label_use = label or ("均值" if kind == "average" else "中位数")
             number = _result(val, where)
-            literal = format_number(val, decimals=None if kind == "target" else 1, unit=unit)
-            record.update(value=number, label=f"{label} {literal}")
+            if explicit_custom:
+                record.update(value=number, label=label_use, explicit_label=True)
+            else:
+                literal = format_number(val, decimals=None if kind == "target" else 1, unit=unit)
+                record.update(value=number, label=f"{label_use} {literal}")
         resolved.append(record)
     return resolved
 
@@ -529,7 +558,7 @@ def draw_formula_strip(c, formulas, reference_lines=(), *, identifier=""):
     style = {"font-size": size, "font-family": c.style["font_family"],
              "font-weight": "700", "text-anchor": "middle"}
     pad, gap = .6 * size, 8.
-    entries = list(_annotation_entries(identifier, c.data, formulas, reference_lines, size))
+    entries = list(_annotation_entries(identifier, c.data, formulas, reference_lines, size, single_axis=bool(getattr(c, "single_axis", False))))
     height, rows = _annotation_rows(entries, c.w - gap, size, style["font-family"], gap)
 
     # Lay out the title and scenario before the strip. All subsequent code,
@@ -619,7 +648,8 @@ _EDGE_WIDTH = 3.6
 
 def _rule_style(c, line, index):
     from presentation_palette import contrast_ratio
-    color = {"focus": c.colors[1], "risk": c.negative, "muted": "#5A6772"}[line["tone"]]
+    focus_col = getattr(c, "focus", None) or "#0077C8"
+    color = {"focus": focus_col, "accent": focus_col, "risk": c.negative, "muted": "#5A6772"}[line["tone"]]
     # Preserve the requested hue on white, including pale corporate accents.
     while contrast_ratio(color, "#FFFFFF") < 3:
         color = "#" + "".join(f"{int(int(color[i:i+2], 16) * .85):02X}" for i in (1, 3, 5))
@@ -640,8 +670,14 @@ def _display_key(label):
     return "".join(ch for ch in unicodedata.normalize("NFKC", label).casefold() if ch.isalnum())
 
 
-def _annotation_source(identifier, data, spec, op):
+def _annotation_source(identifier, data, spec, op, *, single_axis=False):
     """State which observations were used, independently of the author's label."""
+    if spec.get("axis") == "x":
+        return ""
+    if single_axis and identifier == "column-line":
+        return ""
+    if op == "target" and spec.get("label") and (spec.get("show_value") is False or any(ch.isdigit() for ch in str(spec["label"]))):
+        return ""
     names = [row["name"].strip() for row in data.get("series", ())]
     if op == "target" and "series" not in spec and identifier != "column-line":
         return ""
@@ -668,7 +704,7 @@ def _annotation_source(identifier, data, spec, op):
     return source + (" 原值" if raw else "")
 
 
-def _annotation_entries(identifier, data, formulas, references, size):
+def _annotation_entries(identifier, data, formulas, references, size, *, single_axis=False):
     """Retain repeated requests and distinguish equal-looking labels by meaning."""
     items = [("formula", i, 0., f["op"], data["formulas"][i], f["label"] + ":", f["formatted"])
              for i, f in enumerate(formulas)]
@@ -682,7 +718,7 @@ def _annotation_entries(identifier, data, formulas, references, size):
     keys = [_display_key(spec.get("label", _OPERATIONS[op])) for _, _, _, op, spec, _, _ in items]
     entries = []
     for key, (part, i, swatch, op, spec, body, suffix) in zip(keys, items):
-        prefix = [_annotation_source(identifier, data, spec, op)]
+        prefix = [_annotation_source(identifier, data, spec, op, single_axis=single_axis)]
         if keys.count(key) > 1:
             if key != _display_key(_OPERATIONS[op]):
                 prefix.append(_OPERATIONS[op])
@@ -768,6 +804,13 @@ def _interpolate(a, b, t):
 
 
 def _reference_segment(c, i, line, lo, hi, scale_v, horizontal, scale_x, step, grouped):
+    if line.get("axis") == "x" and not horizontal:
+        val = float(line["value"])
+        n_cats = len(c.data.get("categories") or [])
+        if step is None or n_cats == 0 or not (-0.5 <= val <= n_cats - 0.5):
+            raise TemplateInputError(f"chart reference_lines[{i}]: unsupported reference line outside the plotted axis")
+        pos = c.left + step * (val + 0.5)
+        return ((pos, c.top), (pos, c.bottom))
     if "value" in line:
         value = line["value"]
         if not Fraction(str(lo)) <= Fraction(str(value)) <= Fraction(str(hi)):

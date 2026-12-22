@@ -49,7 +49,9 @@ python -B scripts/report_engine.py measure --input author.json --cache-dir .htr-
 python -B scripts/report_engine.py build --input author.json --geometry-policy computed --for-audience --render-pngs --output built --pptx report.pptx
 ```
 
-在包外工作目录运行，脚本指向安装包。输出用新路径，素材或母版用相对路径时沿用同一 `--assets` 根目录和回执的 `measure_command`。保留原始 `intent.json`。内容或约束有变，改原稿重跑 `draft`，不手调尺寸。`--prior-report layout.json` 只供参考，跨进程仍须实测。按[汇报材料通用规范](report-standard.md)查 `copy_budget` 和 `voice_flags`，常规中文页含图示标签 ≤200 字、正文 12–14pt、标注 ≥9pt。逐页复核实机图、来源与遮挡。
+在包外工作目录运行，脚本指向安装包。输出用新路径，素材或母版用相对路径时沿用同一 `--assets` 根目录和回执的 `measure_command`。保留原始 `intent.json`。内容或约束有变，改原稿重跑 `draft`，不手调尺寸。`--prior-report layout.json` 只供参考，跨进程仍须实测。按[汇报材料通用规范](report-standard.md)查 `copy_budget` 和 `voice_flags`，常规中文主片含图示标签 ≤200 字（`section:"backup"` 备查页 ≤260 字）、正文 12–14pt、标注 ≥9pt。逐页复核实机图、来源与遮挡。
+
+> **`--render-pngs` 渲染回退链**：若本机或容器未预装 `cairosvg` / `playwright` 导致 `--render-pngs` 报错，不要跳过目检，按以下回退链渲染真实 PPTX 成图：① Windows 优先用本机 PowerPoint COM（`Presentation.Slides.Item(i).Export(..., 'PNG', 1920, 1080)`）；② Linux / 无 Office 宿主机用 `soffice --headless --convert-to pdf report.pptx` 再用 PyMuPDF (`fitz`) 或 `pdftoppm -png -r 150` 转为逐页 PNG。
 
 `layout.json` 的 `pages[].trials` 记录试排。`pages[].table_expansion.selected` 有索引（含 0）表示所列各表单元格字号从 12pt 增至 14pt。退回查主因 `code`、环节 `layer`、建议 `action` 及 `additional_blockers`。无解页先读 `diagnosis.first_step` 和 `diagnosis.controls`，对照 `copy_floor.minimum_excess`。单项全宽通过仍须实测同页。单项测量若破坏锁定或事实绑定，查 `unavailable`，保留未知。`failures` 仅统计主因，`next_actions` 已去重。`recovery_plan` 的精简和拆页建议须核实，保留单位、来源及限制条件。
 

@@ -1016,17 +1016,19 @@ def run_doctor(
 
             # Unverified completion claims without execution proof
             if intent not in _NON_CONTENT_INTENTS:
-                if _COMPLETION_CLAIM_RE.search(page_text) and not _EXECUTION_PROOF_RE.search(page_text):
+                matched_claims = sorted({m.group(0) for m in _COMPLETION_CLAIM_RE.finditer(page_text)})
+                if matched_claims and not _EXECUTION_PROOF_RE.search(page_text):
+                    matched_str = " / ".join(matched_claims[:6])
                     add(
                         code="DOC_UNVERIFIED_COMPLETION_CLAIM",
                         severity="P1_WARN",
                         category="fact_evidence_fidelity",
                         page_id=pid,
                         block_id=None,
-                        actual=f"Completion assertion without execution record marker on {pid}",
+                        actual=f"Completion assertion without execution record marker on {pid} (matched: {matched_str})",
                         expected="Distinguish calendar phase end from verified completion (cite receipt/minutes/record or mark as '计划节点')",
-                        root_cause="Calendar dates alone do not prove a deliverable is completed.",
-                        fix_hint="If execution proof exists in sources, cite it explicitly; otherwise reword '已完成/已定稿' to '计划节点/待确认完成态'.",
+                        root_cause=f"Matched phrase(s) [{matched_str}] assert completion without citing execution proof.",
+                        fix_hint=f"If execution proof exists in sources, cite it explicitly; otherwise reword [{matched_str}] to '计划节点/待确认完成态/阶段目标'.",
                         verify_cmd=default_verify,
                     )
 
@@ -1271,8 +1273,13 @@ def run_doctor(
                 asset = str(node.get("asset") or node.get("chart_asset") or "").strip().lower()
                 if asset in {"chart.column-line", "column-line"}:
                     data_obj = node.get("data") if isinstance(node.get("data"), dict) else node
+                    opts_obj = node.get("options") if isinstance(node.get("options"), dict) else {}
                     su = data_obj.get("series_units")
-                    if isinstance(su, list) and len(su) == 2 and str(su[0]).strip().lower() == str(su[1]).strip().lower():
+                    if (
+                        isinstance(su, list) and len(su) == 2
+                        and str(su[0]).strip().lower() == str(su[1]).strip().lower()
+                        and opts_obj.get("single_axis") is False
+                    ):
                         add(
                             code="DOC_DUAL_AXIS_IDENTICAL_UNITS",
                             severity="P1_WARN",
@@ -1411,9 +1418,11 @@ def run_doctor(
                             if tail_ratio >= 0.34 and (has_split or len(non_chrome) >= 2):
                                 hint = (
                                     f"Wide horizontal visual(s) {', '.join(wide_in_split)} sit inside a horizontal split leaving {tail_ratio*100:.0f}% bottom void; "
-                                    "move them into a full-width top/bottom band (T or inverted-T via nested stack+split) to eliminate dead space."
+                                    "move them into a full-width top/bottom band (T or inverted-T via nested stack+split) to eliminate dead space. "
+                                    "NEVER invent or pad extra steps/cards just to fill bottom whitespace."
                                     if wide_in_split else
-                                    f"Slide body leaves {tail_ratio*100:.0f}% unused bottom void above footer; switch to stacked/T/inverted-T bands or rebalance narrative ratios (e.g. 65:35 or 60:40)."
+                                    f"Slide body leaves {tail_ratio*100:.0f}% unused bottom void above footer; switch to stacked/T/inverted-T bands, rebalance ratios, or reconsider whether a table/chart fits better. "
+                                    "NEVER invent or pad extra steps/cards just to fill bottom whitespace."
                                 )
                                 add(
                                     code="DOC_EXCESSIVE_BOTTOM_VOID",
@@ -1458,6 +1467,72 @@ def run_doctor(
                                 _walk_ctx_charts(ch)
                         for b in p_blocks:
                             _walk_ctx_charts(b)
+
+                        # Check qualitative logic topologies stuffed with pure numeric/financial arithmetic
+                        _NUM_TOPO_BLOCKS = {
+                            "step_sequence", "as_is_to_be", "chevron_flow", "card_grid", "fork_paths", "pyramid_tiers",
+                        }
+                        _ARITH_RE = re.compile(
+                            r"(?:[+\-−±×÷=→]|->)\s*\d|\d[\d,\.]*\s*(?:万|亿|千|元|%|pp|点|席位|人天|天/月|USD|RMB|¥|\$)",
+                            re.IGNORECASE,
+                        )
+                        _LEDGER_OP_RE = re.compile(r"(?:[+\-−×÷=]\s*\d|摊算|测算表|拆算|拆账|单价|小计|合计|差额|净省|年费)")
+                        _FIN_RE = re.compile(r"(?:摊算|拆算|拆账|净省|年费|单价|差额|合计|小计|报价)")
+
+                        def _walk_num_topos(node_item):
+                            if not isinstance(node_item, dict):
+                                return
+                            bk = str(node_item.get("block") or "").strip().removeprefix("ui.")
+                            if bk in _NUM_TOPO_BLOCKS:
+                                raw_entries = []
+                                if bk in {"step_sequence", "chevron_flow"}:
+                                    raw_entries = list(node_item.get("steps") or node_item.get("stages") or [])
+                                elif bk == "card_grid":
+                                    raw_entries = list(node_item.get("cards") or [])
+                                elif bk == "pyramid_tiers":
+                                    raw_entries = list(node_item.get("tiers") or [])
+                                elif bk == "fork_paths":
+                                    raw_entries = list(node_item.get("paths") or [])
+                                elif bk == "as_is_to_be":
+                                    for side_k in ("as_is", "to_be"):
+                                        sv = node_item.get(side_k)
+                                        if isinstance(sv, dict):
+                                            raw_entries.append(sv)
+                                    raw_entries.extend(list(node_item.get("rows") or node_item.get("dimensions") or node_item.get("steps") or []))
+                                if len(raw_entries) >= 2:
+                                    entry_texts = [json.dumps(e, ensure_ascii=False) for e in raw_entries]
+                                    arith_hits = [len(_ARITH_RE.findall(t)) for t in entry_texts]
+                                    ledger_hits = sum(len(_LEDGER_OP_RE.findall(t)) for t in entry_texts)
+                                    heavy_items = sum(1 for c in arith_hits if c >= 3)
+                                    total_hits = sum(arith_hits)
+                                    full_txt = " ".join(entry_texts)
+                                    has_fin = bool(_FIN_RE.search(full_txt))
+                                    has_bridge = bool(re.search(r"(?:-\s*\d|−\s*\d|净省|差额|合计|小计)", full_txt))
+                                    if (
+                                        (bk in {"step_sequence", "chevron_flow", "card_grid"} and heavy_items >= 3 and (heavy_items / len(raw_entries)) >= 0.65 and ledger_hits >= 3)
+                                        or (has_fin and has_bridge and ledger_hits >= 4 and total_hits >= 6)
+                                    ):
+                                        rec_carrier = (
+                                            "ui.budget_bridge (waterfall) + ui.evidence_table"
+                                            if has_bridge else "ui.kpi_strip + ui.evidence_table or ui.ft_chart"
+                                        )
+                                        add(
+                                            code="DOC_NUMERIC_TOPOLOGY_MISUSE",
+                                            severity="P1_WARN",
+                                            category="visual_selection",
+                                            page_id=pid,
+                                            block_id=str(node_item.get("id") or bk),
+                                            actual=f"ui.{bk} contains {total_hits} numeric/arithmetic expressions across {heavy_items}/{len(raw_entries)} nodes",
+                                            expected="Diagrams carry logic/structure/flow; pure numeric calculations, fee bridges, and multi-column numbers use tables or charts (Anti-Diagram Test)",
+                                            root_cause="A qualitative logic topology was used to wrap numeric arithmetic or tabular figures, reducing scannability versus a native table or waterfall/bar chart.",
+                                            fix_hint=f"Apply the Anti-Diagram Test: replace ui.{bk} with {rec_carrier} so exact numbers align cleanly and deltas read at a glance.",
+                                            verify_cmd=default_verify,
+                                        )
+                            for ch in (node_item.get("items") or []):
+                                _walk_num_topos(ch)
+
+                        for b in p_blocks:
+                            _walk_num_topos(b)
             except Exception as exc:
                 add(
                     code="DOC_PREFLIGHT_EXCEPTION",

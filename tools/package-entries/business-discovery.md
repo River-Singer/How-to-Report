@@ -1,6 +1,6 @@
 ---
 name: business-discovery
-description: 独立产品经理认知空间（需求/机会/定位/Track A·B 经济边界/企业特殊性/可量化追问）与 HTR 汇报前置双栖 Skill；锚定主要矛盾、严禁 AI 代填未知事实与越界研发实现。
+description: 当用户需要梳理业务需求、做立项/方案判断、或在做 PPT 与写汇报前理清核心问题与缺口时使用。独立产品发现（需求/机会/定位/内部降本与外部变现经济边界/企业特殊性/可量化追问）与 How-to-Report 汇报前置双栖 Skill；锚定主要矛盾、严禁 AI 代填未知事实与越界研发实现。
 ---
 
 # Business Discovery

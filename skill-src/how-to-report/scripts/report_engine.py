@@ -1262,6 +1262,19 @@ def execute(args):
             from presentation_source_designs import _require_active
             _require_active(f"design.{args.family}/{args.variant}")
         root, catalog, _ = load_template(args.template)
+        if args.family not in catalog["families"] and not args.variant:
+            from presentation_ui_blocks import UI_BLOCKS, ui_block_catalog
+            key_norm = str(args.family or "").strip().removeprefix("ui.")
+            if key_norm in UI_BLOCKS:
+                return {
+                    "resolved_as": "ui_block",
+                    "hint": f"Resolved UI block 'ui.{key_norm}' directly (equivalent to `ui-blocks {key_norm}` / `discover {key_norm}`)",
+                    **ui_block_catalog(key_norm),
+                }
+            raise KeyError(
+                f"Unknown template family {args.family!r}. Available families: {sorted(catalog['families'])}. "
+                f"For UI blocks or FT charts, use `discover <id>` or `ui-blocks <id>`."
+            )
         family = catalog["families"][args.family]
         if args.variant:
             return {"family": args.family, "variant": args.variant,

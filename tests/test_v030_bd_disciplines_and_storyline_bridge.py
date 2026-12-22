@@ -117,7 +117,8 @@ class V030BDDisciplinesAndStorylineBridgeTests(unittest.TestCase):
         self.assertIn("claim_repeats_title", codes)
         self.assertIn("missing_source_grounding", codes)
         self.assertIn("missing_decision_page", codes)
-        self.assertIn("missing_counter_argument_or_debate", codes)
+        # Per 2026-12-22 user policy, counterargument/rebuttal is pre-writing reasoning only and not forced onto PPT slides
+        self.assertNotIn("missing_counter_argument_or_debate", codes)
 
     def _check_example_build(self, storyline, receipt, author, built, pptx):
         expected = [p["id"] for p in storyline["pages"] if p["role"] not in {"cover", "ending"}]

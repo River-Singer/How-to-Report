@@ -3419,6 +3419,480 @@ def venn_overlap_svg(spec, colors, where="venn_overlap"):
 # 14. as_is_to_be (As-Is 现状基线 -> 干预动作与假设前提 -> To-Be 测算目标对比论证)
 # ============================================================================
 
+def _resolve_as_is_boundary_strip(spec, where):
+    """Resolve optional neutral boundary/guardrail bottom strip (default off).
+
+    Per 2026-12-22 user policy, adversarial counterargument/rebuttal wording is
+    no longer hardcoded on audience slides. Authors may supply neutral
+    `boundary_strip` (premise + guardrail) or legacy `rebuttal` (mode='none'
+    suppresses it; default labels are neutral '关键边界：' / '兜底安排：').
+    """
+    reb = spec.get("rebuttal")
+    if reb is not None:
+        if not isinstance(reb, dict):
+            raise TemplateInputError(f"{where}.rebuttal: expected mapping")
+        if str(reb.get("mode") or "").strip().lower() == "none":
+            return None
+        if not reb.get("concern") or not reb.get("response"):
+            raise TemplateInputError(f"{where}.rebuttal: concern and response must both be present")
+        labels = reb.get("labels")
+        l1 = str(labels[0]).strip() if isinstance(labels, (list, tuple)) and len(labels) >= 1 and str(labels[0]).strip() else "关键边界："
+        l2 = str(labels[1]).strip() if isinstance(labels, (list, tuple)) and len(labels) >= 2 and str(labels[1]).strip() else "兜底安排："
+        c_txt = _with_prefix(l1, reb["concern"], ("反方质疑：", "反方质疑:", "质疑：", "质疑:", "关键边界：", "边界："))
+        r_txt = _with_prefix(l2, reb["response"], ("事实拆驳与兜底：", "事实拆驳：", "拆驳：", "拆驳:", "回应：", "回应:", "兜底安排：", "兜底："))
+        return c_txt, r_txt
+    bstrip = spec.get("boundary_strip")
+    if isinstance(bstrip, dict):
+        if str(bstrip.get("mode") or "").strip().lower() == "none":
+            return None
+        labels = bstrip.get("labels")
+        l1 = str(labels[0]).strip() if isinstance(labels, (list, tuple)) and len(labels) >= 1 and str(labels[0]).strip() else "关键边界："
+        l2 = str(labels[1]).strip() if isinstance(labels, (list, tuple)) and len(labels) >= 2 and str(labels[1]).strip() else "兜底安排："
+        left_raw = str(bstrip.get("premise") or bstrip.get("concern") or bstrip.get("title") or "").strip()
+        right_raw = str(bstrip.get("guardrail") or bstrip.get("response") or bstrip.get("text") or "").strip()
+        if not left_raw or not right_raw:
+            raise TemplateInputError(f"{where}.boundary_strip: premise/title and guardrail/text must both be present")
+        c_txt = _with_prefix(l1, left_raw, ("关键边界：", "关键边界:", "前提边界：", "前提边界:", "边界：", "边界:"))
+        r_txt = _with_prefix(l2, right_raw, ("兜底安排：", "兜底安排:", "兜底措施：", "兜底措施:", "兜底：", "兜底:"))
+        return c_txt, r_txt
+    return None
+
+
+def _draw_as_is_boundary_strip(svg, W, ry, strip_h, half_w, c_lines, r_lines, colors, body, pitch):
+    svg.rect(0, ry, W, strip_h, colors["surface"], stroke=colors["rule"], sw=1, rx=5, tag="rbg")
+    svg.rect(0, ry, 5, strip_h, colors["dark"], rx=0, tag="rbar")
+    if half_w is not None:
+        svg.line(half_w, ry + 8, half_w, ry + strip_h - 8, colors["rule"], sw=1, tag="rdiv")
+        for x, text, tag in ((18, c_lines, "rc"), (half_w + 16, r_lines, "rr")):
+            for j, line in enumerate(text):
+                y = ry + strip_h / 2 + (j - (len(text) - 1) / 2) * pitch
+                svg.text(x, y, line, body, colors["ink"] if tag == "rc" else colors["dark"], bold=tag == "rc", tag=tag)
+    else:
+        y = ry + 14.0
+        for line in c_lines:
+            svg.text(16, y, line, body, colors["ink"], bold=True, tag="rc")
+            y += pitch
+        y += 2.0
+        for line in r_lines:
+            svg.text(16, y, line, body, colors["dark"], tag="rr")
+            y += pitch
+
+
+def _as_is_compact_stack_svg(spec, colors, as_is, to_be, assump, W, where, bstrip_pair):
+    """Vertical compact stacked variant (min_w=360px) so as_is_to_be co-places cleanly with decision_ask/charts."""
+    svg = _Svg(W, spec.get("_prefix", "ab"))
+    fs = 13.5 if W < 440 else 14.5
+    pitch = 19.0 if W < 440 else 20.5
+    l_title = str(as_is.get("title") or "As-Is · 现状基线").strip()
+    r_title = str(to_be.get("title") or "To-Be · 测算目标").strip()
+    tag_txt = str(to_be.get("tag") or "测算").strip()
+    l_metric = str(as_is.get("metric") or "").strip()
+    r_metric = str(to_be.get("metric") or "").strip()
+    r_delta = str(to_be.get("delta") or "").strip()
+    act_title = str(assump.get("actions_title") or "关键动作").strip()
+    prm_title = str(assump.get("premises_title") or "前提边界").strip()
+
+    y = 0.0
+    # 1. Top As-Is Card
+    l_pts = [wrap(p, fs, W - 38.0, 2, f"{where}.as_is.points[{i}]") for i, p in enumerate(as_is["points"])]
+    l_hdr_h = 34.0
+    l_body_h = 10.0 + sum(len(pl) * pitch + 6.0 for pl in l_pts) + 6.0
+    l_h = l_hdr_h + l_body_h
+    svg.rect(0, y, W, l_h, colors["surface"], stroke=colors["rule"], sw=1.2, rx=6, tag="lb")
+    svg.rect(0, y, W, l_hdr_h, colors["dark"], rx=6, tag="lh")
+    svg.rect(0, y + l_hdr_h - 6, W, 6, colors["dark"], rx=0, tag="lhs")
+    svg.text(14, y + l_hdr_h / 2, l_title, fs + 0.5, _ink(colors["dark"]), bold=True, tag="lht")
+    if l_metric:
+        svg.text(W - 14, y + l_hdr_h / 2, l_metric, fs + 1.5, _ink(colors["dark"]), bold=True, anchor="end", tag="lmv")
+    cy = y + l_hdr_h + 15.0
+    for pl in l_pts:
+        svg.circle(16, cy, 3.0, colors["risk"], tag="lpb")
+        for ln in pl:
+            svg.text(26, cy, ln, fs, colors["dark"], tag="lpt")
+            cy += pitch
+        cy += 6.0
+    y += l_h
+
+    # 2. Middle Transition Arrow + Compact Actions / Premises Strip
+    y += 6.0
+    mid_x = W / 2.0
+    svg.line(mid_x, y, mid_x, y + 10.0, colors["accent"], sw=2.0, tag="cl")
+    _arrow_tip(svg, mid_x, y + 14.0, "down", colors["accent"], size=5.5)
+    y += 18.0
+
+    act_text = f"{act_title}：{' · '.join(str(a).strip() for a in assump['actions'])}"
+    prm_text = f"{prm_title}：{' · '.join(str(p).strip() for p in assump['premises'])}"
+    a_lines = wrap(act_text, fs - 0.5, W - 28.0, 2, f"{where}.assumptions.actions")
+    p_lines = wrap(prm_text, fs - 0.5, W - 28.0, 2, f"{where}.assumptions.premises")
+    ah = len(a_lines) * (pitch - 1.5) + 12.0
+    ph = len(p_lines) * (pitch - 1.5) + 12.0
+    svg.rect(0, y, W, ah, colors["white"], stroke=colors["dark"], sw=1.2, rx=4, tag="ab")
+    ty = y + 14.0
+    for ln in a_lines:
+        svg.text(12, ty, ln, fs - 0.5, colors["ink"], bold=True, tag="al")
+        ty += pitch - 1.5
+    y += ah + 6.0
+    svg.rect(0, y, W, ph, _tint(colors["accent"], 0.93), stroke=colors["accent"], sw=1.2, dash="5 3", rx=4, tag="pb")
+    ty = y + 14.0
+    for ln in p_lines:
+        svg.text(12, ty, ln, fs - 0.5, colors["accent"], tag="pl")
+        ty += pitch - 1.5
+    y += ph + 4.0
+    svg.line(mid_x, y, mid_x, y + 10.0, colors["accent"], sw=2.0, tag="cr")
+    _arrow_tip(svg, mid_x, y + 14.0, "down", colors["accent"], size=5.5)
+    y += 18.0
+
+    # 3. Bottom To-Be Card
+    r_pts = [wrap(p, fs, W - 38.0, 2, f"{where}.to_be.points[{i}]") for i, p in enumerate(to_be["points"])]
+    r_hdr_h = 34.0
+    r_body_h = 10.0 + sum(len(pl) * pitch + 6.0 for pl in r_pts) + 6.0
+    r_h = r_hdr_h + r_body_h
+    svg.rect(0, y, W, r_h, colors["white"], stroke=colors["accent"], sw=1.6, rx=6, tag="rb")
+    svg.rect(0, y, W, r_hdr_h, colors["accent"], rx=6, tag="rh")
+    svg.rect(0, y + r_hdr_h - 6, W, 6, colors["accent"], rx=0, tag="rhs")
+    svg.text(14, y + r_hdr_h / 2, r_title, fs + 0.5, _ink(colors["accent"]), bold=True, tag="rht")
+    right_cursor = W - 12.0
+    if r_delta:
+        dw = text_width(r_delta, 12.5, True) + 14.0
+        svg.rect(right_cursor - dw, y + 6.0, dw, 22.0, colors["white"], rx=4, tag="pill")
+        svg.text(right_cursor - dw / 2.0, y + 17.0, r_delta, 12.5, colors["accent"], bold=True, anchor="middle", tag="pillt")
+        right_cursor -= dw + 8.0
+    elif tag_txt:
+        tw = text_width(tag_txt, 12.0, True) + 12.0
+        svg.rect(right_cursor - tw, y + 6.0, tw, 22.0, colors["white"], rx=4, tag="rtg")
+        svg.text(right_cursor - tw / 2.0, y + 17.0, tag_txt, 12.0, colors["accent"], bold=True, anchor="middle", tag="rtgt")
+        right_cursor -= tw + 8.0
+    if r_metric:
+        svg.text(right_cursor, y + r_hdr_h / 2, r_metric, fs + 1.5, _ink(colors["accent"]), bold=True, anchor="end", tag="rmv")
+    cy = y + r_hdr_h + 15.0
+    for pl in r_pts:
+        svg.circle(16, cy, 3.0, colors["accent"], tag="rpb")
+        for ln in pl:
+            svg.text(26, cy, ln, fs, colors["dark"], tag="rpt")
+            cy += pitch
+        cy += 6.0
+    y += r_h
+
+    if bstrip_pair:
+        c_txt, r_txt = bstrip_pair
+        c_lines = wrap(c_txt, fs - 0.5, W - 28.0, 2, f"{where}.boundary.premise", bold=True)
+        r_lines = wrap(r_txt, fs - 0.5, W - 28.0, 2, f"{where}.boundary.guardrail")
+        strip_h = (len(c_lines) + len(r_lines)) * (pitch - 1.0) + 16.0
+        _draw_as_is_boundary_strip(svg, W, y + 10.0, strip_h, None, c_lines, r_lines, colors, fs - 0.5, pitch - 1.0)
+        y += 10.0 + strip_h
+    return svg.markup(bottom_pad=8)
+
+
+def _as_is_metric_delta_split_svg(spec, colors, as_is, to_be, assump, W, where, bstrip_pair):
+    """Executive KPI jump banner on top + 2-col As-Is/To-Be comparison + solid/dashed action/premise footer."""
+    svg = _Svg(W, spec.get("_prefix", "ab"))
+    fs, pitch = 15.0, 21.0
+    l_title = str(as_is.get("title") or "As-Is · 现状基线").strip()
+    r_title = str(to_be.get("title") or "To-Be · 测算目标").strip()
+    tag_txt = str(to_be.get("tag") or "测算").strip()
+    l_metric = str(as_is.get("metric") or "现状基线").strip()
+    r_metric = str(to_be.get("metric") or "目标状态").strip()
+    l_label = str(as_is.get("metric_label") or "").strip()
+    r_label = str(to_be.get("metric_label") or "").strip()
+    r_delta = str(to_be.get("delta") or "").strip()
+    bridge_lbl = str(assump.get("bridge_label") or "预期跃迁").strip()
+    act_title = str(assump.get("actions_title") or "关键干预动作").strip()
+    prm_title = str(assump.get("premises_title") or "前提假设与边界").strip()
+
+    # 1. Top Hero KPI Jump Banner
+    hero_h = 92.0
+    mid_w = min(210.0, max(130.0, W * 0.22))
+    side_w = (W - mid_w - 24.0) / 2.0
+    rx0 = side_w + mid_w + 24.0
+
+    # Left As-Is Hero
+    svg.rect(0, 0, side_w, hero_h, colors["surface"], stroke=colors["rule"], sw=1.2, rx=6, tag="lm")
+    svg.rect(0, 0, side_w, 4.0, colors["dark"], rx=2, tag="lbar")
+    svg.text(18, 22, l_title, 13.5, colors["muted"], bold=True, tag="lht")
+    svg.text(18, 52, l_metric, 26.0, colors["ink"], bold=True, tag="lmv")
+    if l_label:
+        svg.text(18, 76, l_label, 13.0, colors["muted"], tag="lml")
+
+    # Center Delta Chevron
+    mx = side_w + 12.0
+    _poly(svg, [(mx, 22), (mx + mid_w - 22, 22), (mx + mid_w, 46), (mx + mid_w - 22, 70), (mx, 70)], colors["accent"], tag="arw")
+    center_main = r_delta or bridge_lbl
+    svg.text(mx + (mid_w - 18) / 2.0, 46, center_main, 16.5, _ink(colors["accent"]), bold=True, anchor="middle", tag="pillt")
+    if r_delta and bridge_lbl:
+        svg.text(mx + mid_w / 2.0, 84, bridge_lbl, 12.5, colors["muted"], bold=True, anchor="middle", tag="arwt")
+
+    # Right To-Be Hero
+    svg.rect(rx0, 0, side_w, hero_h, _tint(colors["accent"], 0.93), stroke=colors["accent"], sw=1.6, rx=6, tag="rm")
+    svg.rect(rx0, 0, side_w, 4.0, colors["accent"], rx=2, tag="rbar")
+    svg.text(rx0 + 18, 22, r_title, 13.5, colors["accent"], bold=True, tag="rht")
+    tw = text_width(tag_txt, 12.5, True) + 14.0
+    svg.rect(rx0 + side_w - tw - 12, 11, tw, 21, colors["accent"], rx=4, tag="rtg")
+    svg.text(rx0 + side_w - tw / 2 - 12, 21.5, tag_txt, 12.5, _ink(colors["accent"]), bold=True, anchor="middle", tag="rtgt")
+    svg.text(rx0 + 18, 52, r_metric, 26.0, colors["accent"], bold=True, tag="rmv")
+    if r_label:
+        svg.text(rx0 + 18, 76, r_label, 13.0, colors["dark"], tag="rml")
+
+    # 2. Middle 2-Column Points Comparison
+    y = hero_h + 14.0
+    col_gap = 18.0
+    col_w = (W - col_gap) / 2.0
+    l_pts = [wrap(p, fs, col_w - 42.0, 2, f"{where}.as_is.points[{i}]") for i, p in enumerate(as_is["points"])]
+    r_pts = [wrap(p, fs, col_w - 42.0, 2, f"{where}.to_be.points[{i}]") for i, p in enumerate(to_be["points"])]
+    l_ph = 14.0 + sum(len(pl) * pitch + 14.0 for pl in l_pts) + 6.0
+    r_ph = 14.0 + sum(len(pl) * pitch + 14.0 for pl in r_pts) + 6.0
+    mid_h = max(l_ph, r_ph, 92.0)
+
+    for col_idx, (x0, pts, accent_c, bg_c, border_c, tag_p) in enumerate((
+        (0.0, l_pts, colors["risk"], colors["surface"], colors["rule"], "l"),
+        (col_w + col_gap, r_pts, colors["accent"], colors["white"], colors["accent"], "r"),
+    )):
+        svg.rect(x0, y, col_w, mid_h, bg_c, stroke=border_c, sw=1.1 if col_idx == 0 else 1.4, rx=6, tag=tag_p + "b")
+        cy = y + 14.0
+        for pl in pts:
+            bh = len(pl) * pitch + 10.0
+            svg.rect(x0 + 12, cy, col_w - 24, bh, colors["white"] if col_idx == 0 else colors["surface"], stroke=colors["rule"], sw=0.8, rx=4, tag=tag_p + "p")
+            svg.rect(x0 + 12, cy, 4, bh, accent_c, rx=0, tag=tag_p + "pb")
+            for j, ln in enumerate(pl):
+                svg.text(x0 + 26, cy + 5 + pitch * (j + 0.5), ln, fs, colors["dark"], tag=tag_p + "pt")
+            cy += bh + 8.0
+    y += mid_h + 14.0
+
+    # 3. Bottom Solid Actions | Dashed Premises Dual Band
+    act_lines = [wrap(a, fs - 1.0, col_w - 36.0, 2, f"{where}.assumptions.actions[{i}]") for i, a in enumerate(assump["actions"])]
+    prm_lines = [wrap(p, fs - 1.0, col_w - 36.0, 2, f"{where}.assumptions.premises[{i}]") for i, p in enumerate(assump["premises"])]
+    ah = 34.0 + sum(len(pl) * (pitch - 1.5) + 6.0 for pl in act_lines) + 8.0
+    ph = 34.0 + sum(len(pl) * (pitch - 1.5) + 6.0 for pl in prm_lines) + 8.0
+    band_h = max(ah, ph, 74.0)
+
+    for x0, title, lines_grp, is_act, tag_c in (
+        (0.0, act_title, act_lines, True, "a"),
+        (col_w + col_gap, prm_title, prm_lines, False, "p"),
+    ):
+        ink = colors["dark"] if is_act else colors["accent"]
+        svg.rect(x0, y, col_w, band_h, colors["white"] if is_act else _tint(ink, 0.93),
+                 stroke=ink, sw=1.3, dash=None if is_act else "6 4", rx=5, tag=tag_c + "b")
+        svg.text(x0 + 14, y + 18, title, fs - 0.5, colors["ink"] if is_act else ink, bold=True, tag=tag_c + "t")
+        ty = y + 40.0
+        for grp in lines_grp:
+            svg.circle(x0 + 18, ty, 2.8, ink, tag=tag_c + "d")
+            for ln in grp:
+                svg.text(x0 + 28, ty, ln, fs - 1.0, colors["dark"], tag=tag_c + "l")
+                ty += pitch - 1.5
+            ty += 5.0
+    y += band_h
+
+    if bstrip_pair:
+        c_txt, r_txt = bstrip_pair
+        c_lines = wrap(c_txt, fs - 1.0, W * 0.40 - 24.0, 2, f"{where}.boundary.premise", bold=True)
+        r_lines = wrap(r_txt, fs - 1.0, W * 0.60 - 30.0, 2, f"{where}.boundary.guardrail")
+        strip_h = max(len(c_lines), len(r_lines)) * (pitch - 1.0) + 18.0
+        _draw_as_is_boundary_strip(svg, W, y + 12.0, strip_h, W * 0.40, c_lines, r_lines, colors, fs - 1.0, pitch - 1.0)
+        y += 12.0 + strip_h
+    return svg.markup(bottom_pad=8)
+
+
+def _as_is_dimension_rows_svg(spec, colors, as_is, to_be, assump, W, where, bstrip_pair):
+    """Row-by-row aligned horizontal transformation matrix: As-Is(i) -> Action(i) -> To-Be(i) + Premises footer."""
+    svg = _Svg(W, spec.get("_prefix", "ab"))
+    fs, pitch = 14.5, 20.5
+    l_title = str(as_is.get("title") or "As-Is · 现状基线").strip()
+    r_title = str(to_be.get("title") or "To-Be · 测算目标").strip()
+    m_title = str(assump.get("actions_title") or assump.get("bridge_label") or "关键干预动作").strip()
+    prm_title = str(assump.get("premises_title") or "前提假设与边界").strip()
+    l_metric = str(as_is.get("metric") or "").strip()
+    r_metric = str(to_be.get("metric") or "").strip()
+    r_delta = str(to_be.get("delta") or "").strip()
+
+    y = 0.0
+    if l_metric or r_metric:
+        bar_h = 42.0
+        svg.rect(0, y, W, bar_h, colors["surface"], stroke=colors["rule"], sw=1.0, rx=5, tag="mbar")
+        svg.text(18, y + bar_h / 2, f"{l_title}：{l_metric or '—'}", 15.0, colors["ink"], bold=True, tag="lmv")
+        mid_cx = W / 2.0
+        if r_delta:
+            dw = text_width(r_delta, 14.0, True) + 22.0
+            svg.rect(mid_cx - dw / 2.0, y + 9, dw, 24, colors["accent"], rx=12, tag="pill")
+            svg.text(mid_cx, y + bar_h / 2, r_delta, 14.0, _ink(colors["accent"]), bold=True, anchor="middle", tag="pillt")
+        svg.text(W - 18, y + bar_h / 2, f"{r_title}：{r_metric or '—'}", 15.0, colors["accent"], bold=True, anchor="end", tag="rmv")
+        y += bar_h + 12.0
+
+    gap = 22.0
+    col1_w = (W - 2 * gap) * 0.35
+    col2_w = (W - 2 * gap) * 0.30
+    col3_w = W - 2 * gap - col1_w - col2_w
+    x2 = col1_w + gap
+    x3 = x2 + col2_w + gap
+
+    hdr_h = 34.0
+    svg.rect(0, y, col1_w, hdr_h, colors["dark"], rx=5, tag="lh")
+    svg.text(14, y + hdr_h / 2, l_title, 14.5, _ink(colors["dark"]), bold=True, tag="lht")
+    svg.rect(x2, y, col2_w, hdr_h, colors["surface"], stroke=colors["dark"], sw=1.1, rx=5, tag="ah")
+    svg.text(x2 + col2_w / 2, y + hdr_h / 2, m_title, 14.5, colors["ink"], bold=True, anchor="middle", tag="at")
+    svg.rect(x3, y, col3_w, hdr_h, colors["accent"], rx=5, tag="rh")
+    svg.text(x3 + 14, y + hdr_h / 2, r_title, 14.5, _ink(colors["accent"]), bold=True, tag="rht")
+    y += hdr_h + 10.0
+
+    l_pts = list(as_is["points"])
+    r_pts = list(to_be["points"])
+    acts = list(assump["actions"])
+    n_rows = max(len(l_pts), len(r_pts), len(acts))
+    for i in range(n_rows):
+        lt = l_pts[i] if i < len(l_pts) else "—"
+        at = acts[i] if i < len(acts) else (acts[-1] if acts else "—")
+        rt = r_pts[i] if i < len(r_pts) else "—"
+        ll = wrap(lt, fs, col1_w - 28.0, 2, f"{where}.as_is.points[{i}]")
+        al = wrap(at, fs - 0.5, col2_w - 24.0, 2, f"{where}.assumptions.actions[{min(i, len(acts) - 1)}]")
+        rl = wrap(rt, fs, col3_w - 28.0, 2, f"{where}.to_be.points[{i}]")
+        rh = max(len(ll), len(al), len(rl)) * pitch + 20.0
+
+        svg.rect(0, y, col1_w, rh, colors["surface"], stroke=colors["rule"], sw=1.0, rx=5, tag="lp")
+        svg.rect(0, y, 4, rh, colors["risk"], rx=0, tag="lpb")
+        for j, ln in enumerate(ll):
+            svg.text(14, y + rh / 2 + (j - (len(ll) - 1) / 2) * pitch, ln, fs, colors["dark"], tag="lpt")
+
+        my = y + rh / 2
+        svg.line(col1_w + 2, my, x2 - 6, my, colors["dark"], sw=1.6, tag="cl")
+        _arrow_tip(svg, x2 - 1, my, "right", colors["dark"], size=5.0)
+
+        svg.rect(x2, y, col2_w, rh, colors["white"], stroke=colors["dark"], sw=1.1, rx=5, tag="ab")
+        for j, ln in enumerate(al):
+            svg.text(x2 + 12, y + rh / 2 + (j - (len(al) - 1) / 2) * pitch, ln, fs - 0.5, colors["ink"], bold=(i < len(acts)), tag="al")
+
+        svg.line(x2 + col2_w + 2, my, x3 - 6, my, colors["accent"], sw=1.8, tag="cr")
+        _arrow_tip(svg, x3 - 1, my, "right", colors["accent"], size=5.0)
+
+        svg.rect(x3, y, col3_w, rh, _tint(colors["accent"], 0.94), stroke=colors["accent"], sw=1.3, rx=5, tag="rp")
+        svg.rect(x3, y, 4, rh, colors["accent"], rx=0, tag="rpb")
+        for j, ln in enumerate(rl):
+            svg.text(x3 + 14, y + rh / 2 + (j - (len(rl) - 1) / 2) * pitch, ln, fs, colors["ink"], bold=True, tag="rpt")
+        y += rh + 8.0
+
+    # Dashed premises footer
+    prm_full = f"{prm_title}：{' · '.join(str(p).strip() for p in assump['premises'])}"
+    pl_lines = wrap(prm_full, fs - 0.5, W - 28.0, 2, f"{where}.assumptions.premises")
+    ph = len(pl_lines) * (pitch - 1.0) + 16.0
+    svg.rect(0, y + 4, W, ph, _tint(colors["accent"], 0.93), stroke=colors["accent"], sw=1.2, dash="6 4", rx=5, tag="pb")
+    for j, ln in enumerate(pl_lines):
+        svg.text(14, y + 4 + ph / 2 + (j - (len(pl_lines) - 1) / 2) * (pitch - 1.0), ln, fs - 0.5, colors["accent"], bold=(j == 0), tag="pl")
+    y += 4 + ph
+
+    if bstrip_pair:
+        c_txt, r_txt = bstrip_pair
+        c_lines = wrap(c_txt, fs - 0.5, W * 0.40 - 24.0, 2, f"{where}.boundary.premise", bold=True)
+        r_lines = wrap(r_txt, fs - 0.5, W * 0.60 - 30.0, 2, f"{where}.boundary.guardrail")
+        strip_h = max(len(c_lines), len(r_lines)) * (pitch - 1.0) + 18.0
+        _draw_as_is_boundary_strip(svg, W, y + 10.0, strip_h, W * 0.40, c_lines, r_lines, colors, fs - 0.5, pitch - 1.0)
+        y += 10.0 + strip_h
+    return svg.markup(bottom_pad=8)
+
+
+def _as_is_step_bridge_svg(spec, colors, as_is, to_be, assump, W, where, bstrip_pair):
+    """Progressive numbered step ladder bridging As-Is anchor (left) to To-Be outcome (right)."""
+    svg = _Svg(W, spec.get("_prefix", "ab"))
+    fs, pitch = 14.5, 20.5
+    gap = 20.0
+    side_w = (W - 2 * gap) * 0.28
+    mid_w = W - 2 * gap - 2 * side_w
+    x_mid = side_w + gap
+    x_right = x_mid + mid_w + gap
+
+    l_title = str(as_is.get("title") or "As-Is · 现状").strip()
+    r_title = str(to_be.get("title") or "To-Be · 目标").strip()
+    l_metric = str(as_is.get("metric") or "").strip()
+    r_metric = str(to_be.get("metric") or "").strip()
+    r_delta = str(to_be.get("delta") or "").strip()
+    act_title = str(assump.get("actions_title") or "分步演进路径").strip()
+    prm_title = str(assump.get("premises_title") or "前提与边界").strip()
+
+    l_pts = [wrap(p, fs, side_w - 30.0, 2, f"{where}.as_is.points[{i}]") for i, p in enumerate(as_is["points"])]
+    r_pts = [wrap(p, fs, side_w - 30.0, 2, f"{where}.to_be.points[{i}]") for i, p in enumerate(to_be["points"])]
+    step_lines = [wrap(a, fs, mid_w - 62.0, 2, f"{where}.assumptions.actions[{i}]") for i, a in enumerate(assump["actions"])]
+    prm_full = f"{prm_title}：{' · '.join(str(p).strip() for p in assump['premises'])}"
+    prm_lines = wrap(prm_full, fs - 1.0, mid_w - 24.0, 2, f"{where}.assumptions.premises")
+
+    l_need = 46.0 + (48.0 if l_metric else 0.0) + sum(len(p) * pitch + 14.0 for p in l_pts) + 12.0
+    r_need = 46.0 + (54.0 if r_metric else 0.0) + sum(len(p) * pitch + 14.0 for p in r_pts) + 12.0
+    steps_h = 34.0 + sum(len(sl) * pitch + 24.0 for sl in step_lines) + len(prm_lines) * (pitch - 1.0) + 28.0
+    card_h = max(l_need, r_need, steps_h, 240.0)
+
+    # Left As-Is Anchor
+    svg.rect(0, 0, side_w, card_h, colors["surface"], stroke=colors["rule"], sw=1.2, rx=6, tag="lb")
+    svg.rect(0, 0, side_w, 38, colors["dark"], rx=6, tag="lh")
+    svg.rect(0, 30, side_w, 8, colors["dark"], rx=0, tag="lhs")
+    svg.text(14, 19, l_title, fs, _ink(colors["dark"]), bold=True, tag="lht")
+    cy = 50.0
+    if l_metric:
+        svg.text(14, cy + 12, l_metric, 22.0, colors["ink"], bold=True, tag="lmv")
+        cy += 42.0
+    for pl in l_pts:
+        bh = len(pl) * pitch + 8.0
+        svg.rect(10, cy, side_w - 20, bh, colors["white"], stroke=colors["rule"], sw=0.8, rx=4, tag="lp")
+        svg.rect(10, cy, 3.5, bh, colors["risk"], rx=0, tag="lpb")
+        for j, ln in enumerate(pl):
+            svg.text(20, cy + 4 + pitch * (j + 0.5), ln, fs - 0.5, colors["dark"], tag="lpt")
+        cy += bh + 8.0
+
+    # Center Progressive Steps
+    svg.text(x_mid, 16, act_title, fs, colors["ink"], bold=True, tag="at")
+    sy = 34.0
+    for idx, sl in enumerate(step_lines):
+        sh = len(sl) * pitch + 14.0
+        svg.rect(x_mid, sy, mid_w, sh, colors["white"], stroke=colors["dark"], sw=1.2, rx=5, tag="ab")
+        svg.rect(x_mid + 8, sy + (sh - 24) / 2, 28, 24, colors["accent"] if idx == len(step_lines) - 1 else colors["dark"], rx=4, tag="snum")
+        svg.text(x_mid + 22, sy + sh / 2, f"0{idx + 1}", 12.5, colors["white"], bold=True, anchor="middle", tag="snumt")
+        for j, ln in enumerate(sl):
+            svg.text(x_mid + 46, sy + sh / 2 + (j - (len(sl) - 1) / 2) * pitch, ln, fs, colors["ink"], bold=(idx == 0), tag="al")
+        sy += sh
+        if idx < len(step_lines) - 1:
+            svg.line(x_mid + mid_w / 2, sy, x_mid + mid_w / 2, sy + 8, colors["accent"], sw=1.6, tag="scon")
+            _arrow_tip(svg, x_mid + mid_w / 2, sy + 11, "down", colors["accent"], size=4.5)
+            sy += 12.0
+        else:
+            sy += 12.0
+    ph = len(prm_lines) * (pitch - 1.0) + 16.0
+    svg.rect(x_mid, card_h - ph, mid_w, ph, _tint(colors["accent"], 0.93), stroke=colors["accent"], sw=1.2, dash="6 4", rx=5, tag="pb")
+    for j, ln in enumerate(prm_lines):
+        svg.text(x_mid + 12, card_h - ph + ph / 2 + (j - (len(prm_lines) - 1) / 2) * (pitch - 1.0), ln, fs - 1.0, colors["accent"], tag="pl")
+
+    # Right To-Be Outcome
+    svg.rect(x_right, 0, side_w, card_h, colors["white"], stroke=colors["accent"], sw=1.6, rx=6, tag="rb")
+    svg.rect(x_right, 0, side_w, 38, colors["accent"], rx=6, tag="rh")
+    svg.rect(x_right, 30, side_w, 8, colors["accent"], rx=0, tag="rhs")
+    svg.text(x_right + 14, 19, r_title, fs, _ink(colors["accent"]), bold=True, tag="rht")
+    cy = 50.0
+    if r_metric:
+        svg.text(x_right + 14, cy + 12, r_metric, 22.0, colors["accent"], bold=True, tag="rmv")
+        if r_delta:
+            dw = text_width(r_delta, 12.0, True) + 12.0
+            svg.rect(x_right + side_w - dw - 10, cy + 1, dw, 20, colors["accent"], rx=4, tag="pill")
+            svg.text(x_right + side_w - dw / 2 - 10, cy + 11, r_delta, 12.0, _ink(colors["accent"]), bold=True, anchor="middle", tag="pillt")
+        cy += 44.0
+    for pl in r_pts:
+        bh = len(pl) * pitch + 8.0
+        svg.rect(x_right + 10, cy, side_w - 20, bh, colors["surface"], stroke=colors["rule"], sw=0.8, rx=4, tag="rp")
+        svg.rect(x_right + 10, cy, 3.5, bh, colors["accent"], rx=0, tag="rpb")
+        for j, ln in enumerate(pl):
+            svg.text(x_right + 20, cy + 4 + pitch * (j + 0.5), ln, fs - 0.5, colors["dark"], tag="rpt")
+        cy += bh + 8.0
+
+    # Horizontal bridging arrows
+    my = card_h / 2.0
+    svg.line(side_w + 2, my, x_mid - 7, my, colors["dark"], sw=2.0, tag="cl")
+    _arrow_tip(svg, x_mid - 1, my, "right", colors["dark"], size=5.5)
+    svg.line(x_mid + mid_w + 2, my, x_right - 7, my, colors["accent"], sw=2.0, tag="cr")
+    _arrow_tip(svg, x_right - 1, my, "right", colors["accent"], size=5.5)
+
+    y = card_h
+    if bstrip_pair:
+        c_txt, r_txt = bstrip_pair
+        c_lines = wrap(c_txt, fs - 0.5, W * 0.40 - 24.0, 2, f"{where}.boundary.premise", bold=True)
+        r_lines = wrap(r_txt, fs - 0.5, W * 0.60 - 30.0, 2, f"{where}.boundary.guardrail")
+        strip_h = max(len(c_lines), len(r_lines)) * (pitch - 1.0) + 18.0
+        _draw_as_is_boundary_strip(svg, W, y + 12.0, strip_h, W * 0.40, c_lines, r_lines, colors, fs - 0.5, pitch - 1.0)
+        y += 12.0 + strip_h
+    return svg.markup(bottom_pad=8)
+
+
 def as_is_to_be_svg(spec, colors, where="as_is_to_be"):
     as_is = spec.get("as_is")
     to_be = spec.get("to_be")
@@ -3436,7 +3910,30 @@ def as_is_to_be_svg(spec, colors, where="as_is_to_be"):
     if not isinstance(premises, list) or not 1 <= len(premises) <= 3:
         raise TemplateInputError(f"{where}: assumptions.premises requires 1..3 items")
 
-    W = _width(spec)
+    variant = str(spec.get("variant") or "bridge_3col").strip().lower()
+    valid_variants = {"bridge_3col", "compact_stack", "metric_delta_split", "dimension_rows", "step_bridge", "auto"}
+    if variant not in valid_variants:
+        raise TemplateInputError(f"{where}: variant must be one of {sorted(valid_variants)} (got {variant!r})")
+
+    W = _width(spec, min_w=360)
+    bstrip_pair = _resolve_as_is_boundary_strip(spec, where)
+
+    # Auto-adapt narrow slots (<580px) to compact_stack so as_is_to_be co-places cleanly beside decision_ask/charts
+    if variant == "compact_stack" or (variant == "auto" and W < 580) or (variant == "bridge_3col" and W < 560):
+        return _as_is_compact_stack_svg(spec, colors, as_is, to_be, assump, W, where, bstrip_pair)
+    if variant == "metric_delta_split":
+        if W < 520:
+            return _as_is_compact_stack_svg(spec, colors, as_is, to_be, assump, W, where, bstrip_pair)
+        return _as_is_metric_delta_split_svg(spec, colors, as_is, to_be, assump, W, where, bstrip_pair)
+    if variant == "dimension_rows":
+        if W < 540:
+            return _as_is_compact_stack_svg(spec, colors, as_is, to_be, assump, W, where, bstrip_pair)
+        return _as_is_dimension_rows_svg(spec, colors, as_is, to_be, assump, W, where, bstrip_pair)
+    if variant == "step_bridge":
+        if W < 620:
+            return _as_is_compact_stack_svg(spec, colors, as_is, to_be, assump, W, where, bstrip_pair)
+        return _as_is_step_bridge_svg(spec, colors, as_is, to_be, assump, W, where, bstrip_pair)
+
     svg = _Svg(W, spec.get("_prefix", "ab"))
     measure = _shape_measure()
     body, pitch = 16.5, 23
@@ -3540,13 +4037,9 @@ def as_is_to_be_svg(spec, colors, where="as_is_to_be"):
     x_mid = left_w + gap_x
     x_right = W - right_w
 
-    reb = spec.get("rebuttal")
     strip_h = 0
-    if reb:
-        if not isinstance(reb, dict) or not reb.get("concern") or not reb.get("response"):
-            raise TemplateInputError(f"{where}.rebuttal: concern and response must both be present")
-        c_txt = _with_prefix("反方质疑：", reb["concern"], ("质疑：", "质疑:"))
-        r_txt = _with_prefix("事实拆驳与兜底：", reb["response"], ("拆驳：", "拆驳:", "回应：", "回应:"))
+    if bstrip_pair:
+        c_txt, r_txt = bstrip_pair
         concerns, responses = field(c_txt, "rebuttal.concern", bold=True), field(r_txt, "rebuttal.response")
         fits = []
         for wc, c in concerns:
@@ -3556,7 +4049,7 @@ def as_is_to_be_svg(spec, colors, where="as_is_to_be"):
                     split = min(hi, max(lo, W * .42))
                     fits.append((max(len(c), len(resp)), len(c) + len(resp), abs(split - W * .42), split, c, resp))
         if not fits:
-            raise TemplateInputError(f"{where}.rebuttal: concern and response cannot fit in two lines")
+            raise TemplateInputError(f"{where}.boundary_strip: premise and guardrail cannot fit in two lines")
         height, _, _, half_w, c_lines, r_lines = min(fits)
         strip_h = height * pitch + 20
 
@@ -3739,6 +4232,97 @@ def _priority_badge_label(item: dict, idx: int) -> str:
     return f"{prio} · {cat}" if cat else prio
 
 
+def _decision_ask_compact_svg(spec, colors, decisions, supports, W, where):
+    """Narrow-column stacked variant (360..639px) so decision_ask co-places cleanly with as_is_to_be or charts."""
+    svg = _Svg(W, spec.get("_prefix", "da"))
+    cstyle = str(spec.get("card_style") or spec.get("style_variant") or "").strip().lower()
+    y = 0.0
+    for idx, d in enumerate(decisions):
+        is_hero = idx == 0
+        badge = _priority_badge_label(d, idx)
+        hdr_h = 34.0
+        fs_t = 15.5 if is_hero else 14.0
+        fs_b = 13.5 if is_hero else 13.0
+        pitch_t = 21.0 if is_hero else 19.0
+        pitch_b = 18.5
+        inner_w = W - 28.0
+
+        t_lines = wrap(d["topic"], fs_t, inner_w, 2, f"{where}.decisions[{idx}].topic", bold=True)
+        opts = [wrap(o, 12.5, inner_w - 14.0, 2, f"{where}.decisions[{idx}].options[{k}]") for k, o in enumerate((d.get("options") or [])[:2])]
+        rec_txt = _with_prefix("建议：", d["recommendation"], ("建议 ", "建议A", "建议B", "建议C", "推荐：", "推荐:"))
+        rec_lines = wrap(rec_txt, fs_b, inner_w - 18.0, 2, f"{where}.decisions[{idx}].recommendation", bold=True)
+        imp_txt = _with_prefix("不决后果：", d["impact"], ("影响：", "影响:", "不决影响："))
+        imp_lines = wrap(imp_txt, fs_b - 0.5, inner_w - 18.0, 3, f"{where}.decisions[{idx}].impact", bold=is_hero)
+        meta_txt = f"{d['owner']} · {d['deadline']}"
+
+        rec_h = len(rec_lines) * pitch_b + 12.0
+        imp_h = len(imp_lines) * (pitch_b - 0.5) + 12.0
+        opt_h = sum(len(ol) * 17.0 + 3.0 for ol in opts)
+        body_h = 12.0 + len(t_lines) * pitch_t + opt_h + 4.0 + rec_h + 8.0 + imp_h + 12.0
+        card_h = hdr_h + body_h
+
+        stroke_c = colors["accent"] if is_hero else colors["rule"]
+        bg_c = colors["white"] if is_hero else colors["surface"]
+        svg.rect(0, y, W, card_h, bg_c, stroke=stroke_c, sw=1.6 if is_hero else 1.1, rx=6, tag="hcard" if is_hero else "scard")
+        if is_hero:
+            svg.rect(0, y, W, hdr_h, _tint(colors["accent"], 0.91), rx=6, tag="hhdr")
+            svg.rect(0, y + hdr_h - 6, W, 6, _tint(colors["accent"], 0.91), rx=0, tag="hhdrs")
+            svg.rect(0, y, 5.5, card_h, colors["accent"], rx=2, tag="hbar")
+        else:
+            svg.rect(0, y, W, 3.0, colors["dark"], rx=2, tag="stop")
+
+        bw = text_width(badge, 12.5, True) + 16.0
+        b_col = colors["accent"] if is_hero else colors["dark"]
+        svg.rect(14.0, y + 6.0, bw, 22.0, b_col, rx=4, tag="hbg" if is_hero else "sbg")
+        svg.text(14.0 + bw / 2.0, y + 17.0, badge, 12.5, _ink(b_col), bold=True, anchor="middle", tag="hbgt" if is_hero else "sbgt")
+        meta_avail = max(80.0, W - bw - 34.0)
+        meta_fit = wrap(meta_txt, 12.5, meta_avail, 1, f"{where}.decisions[{idx}].meta", bold=True)[0]
+        svg.text(W - 12.0, y + 17.0, meta_fit, 12.5, colors["dark"] if is_hero else colors["muted"], bold=True, anchor="end", tag="hown" if is_hero else "smeta")
+
+        cy = y + hdr_h + 16.0
+        for ln in t_lines:
+            svg.text(14.0, cy, ln, fs_t, colors["ink"], bold=True, tag="ht" if is_hero else "st")
+            cy += pitch_t
+        for ol in opts:
+            svg.circle(18.0, cy, 2.5, colors["muted"], tag="hod")
+            for ln in ol:
+                svg.text(26.0, cy, ln, 12.5, colors["muted"], tag="ho" if is_hero else "so")
+                cy += 17.0
+            cy += 3.0
+        rec_y = cy - 6.0
+        svg.rect(14.0, rec_y, inner_w, rec_h, _tint(colors["accent"], 0.92), stroke=_tint(colors["accent"], 0.65), sw=1.0, rx=4, tag="hrecb")
+        svg.rect(14.0, rec_y, 3.5, rec_h, colors["accent"], rx=2, tag="hrecr")
+        rty = rec_y + rec_h / 2.0 - (len(rec_lines) - 1) * (pitch_b / 2.0)
+        for ln in rec_lines:
+            svg.text(24.0, rty, ln, fs_b, colors["accent"], bold=True, tag="hrec" if is_hero else "srec")
+            rty += pitch_b
+
+        imp_y = rec_y + rec_h + 8.0
+        svg.rect(14.0, imp_y, inner_w, imp_h, colors["risk_soft"], stroke=colors["risk"], sw=1.0, rx=4, tag="himpb")
+        svg.rect(14.0, imp_y, 3.5, imp_h, colors["risk"], rx=2, tag="himpr")
+        ity = imp_y + imp_h / 2.0 - (len(imp_lines) - 1) * ((pitch_b - 0.5) / 2.0)
+        for ln in imp_lines:
+            svg.text(24.0, ity, ln, fs_b - 0.5, colors["risk"], bold=is_hero, tag="himp" if is_hero else "simp")
+            ity += pitch_b - 0.5
+        y += card_h + 10.0
+
+    if supports:
+        for j, s in enumerate(supports):
+            stxt = f"需协助：{s['ask']}（{s['owner']} · {s['deadline']}）"
+            slines = wrap(stxt, 12.5, W - 26.0, 2, f"{where}.supports[{j}].ask")
+            sh = len(slines) * 17.0 + 14.0
+            svg.rect(0, y, W, sh, colors["surface"], stroke=colors["rule"], sw=1.0, rx=4, tag="supbox")
+            svg.rect(0, y, 4.0, sh, colors["muted"], rx=2, tag="supbar")
+            for k_ln, ln in enumerate(slines):
+                svg.text(12.0, y + sh / 2.0 + (k_ln - (len(slines) - 1) / 2.0) * 17.0, ln, 12.5, colors["dark"], tag="supa")
+            y += sh + 6.0
+
+    markup, w_out, h_out = svg.markup(bottom_pad=8)
+    if cstyle:
+        markup = markup.replace("<svg ", f'<svg data-htr-skin-family="card" data-htr-skin="{cstyle}" data-htr-skin-applied="1" ', 1)
+    return markup, w_out, h_out
+
+
 def decision_ask_svg(spec, colors, where="decision_ask"):
     decisions = _items(spec, "decisions", 1, 4, where)
     supports = spec.get("supports") or []
@@ -3753,10 +4337,12 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
             if not s.get(req):
                 raise TemplateInputError(f"{where}: supports[{j}].{req} is required")
 
-    W = _width(spec, min_w=680)
+    W = _width(spec, min_w=360)
     variant = str(spec.get("variant") or "tiered").strip().lower()
-    if variant not in {"tiered", "table"}:
-        raise TemplateInputError(f"{where}: variant must be 'tiered' or 'table' (got {variant!r})")
+    if variant not in {"tiered", "compact", "table"}:
+        raise TemplateInputError(f"{where}: variant must be 'tiered', 'compact', or 'table' (got {variant!r})")
+    if variant == "compact" or (variant == "tiered" and W < 640):
+        return _decision_ask_compact_svg(spec, colors, decisions, supports, W, where)
     if variant == "table":
         return _decision_ask_table_svg(spec, colors, decisions, supports, W, where)
 

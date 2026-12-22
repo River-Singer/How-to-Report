@@ -214,7 +214,23 @@ def _make_clean_audit_results(checklist: dict, *, declare_gate: str | None = Non
     pids = [p["page_id"] for p in checklist["pages"]]
     a8_pages = list(checklist.get("a8_triggered_pages") or [])
     objs = {
-        oid: {"status": "pass", "findings": []}
+        oid: (
+            {
+                "status": "pass", "findings": [],
+                "carrier_challenges": [
+                    {
+                        "page_id": pid,
+                        "cognitive_role": f"{pid} 场景化论据呈现",
+                        "competing_alternatives": [{"modality": "diagram", "candidate": f"alt_diag_{i}", "comparison": f"{pid} 对比逻辑图示与当前载体直观度"}],
+                        "enrichment_check": f"{pid} 核查微图形与冗余装饰",
+                        "verdict": "keep",
+                        "rationale": f"{pid} 当前载体契合受众认知任务",
+                    }
+                    for i, pid in enumerate(checklist.get("visual_carrier_challenge_pages", []))
+                ],
+            }
+            if oid == "A5_visual_craft" else {"status": "pass", "findings": []}
+        )
         for oid, _ in ac.CORE_OBJECTIVES
     }
     if a8_pages:

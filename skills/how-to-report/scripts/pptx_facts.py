@@ -13,7 +13,7 @@ from zipfile import BadZipFile, ZipFile
 from pptx_connections import expected_from_objects, inspect_connections
 from pptx_copy_rules import (
     EN_LIMIT_WORDS, RECOMMENDED_MAX, classify_copy, count, count_words,
-    detect_language_profile, source_exclusion, source_footer_ids, verbatim_reason,
+    detect_language_profile, is_backup_page, source_exclusion, source_footer_ids, verbatim_reason,
 )
 from pptx_visibility import A, P, Paragraph, drawing_layers, opaque_theme_slots
 
@@ -107,6 +107,8 @@ def bind_author(binding: dict, author: dict, receipt: dict, snapshot: Path) -> N
                 raise ValueError(f"Checked SVG disagrees with author page {idx}")
         row = {"page_id": page["id"], "svg": rec["svg"], "verbatim_reason": verbatim_reason(page),
                "footer_ids": sorted(source_footer_ids(page))}
+        if is_backup_page(page):
+            row["section"] = "backup"
         if row["verbatim_reason"] == "ui.form_template":
             row["form_scope"] = _FORM_SCOPE
         required = expected_from_objects(rec.get("objects", []))
@@ -155,15 +157,17 @@ def _context(binding, digest: str, order, author, zf: ZipFile) -> tuple[list[dic
                 return [], "unbound_page"
             if author is not None:
                 source = author["pages"][idx - 1]
+                expected_sec = "backup" if is_backup_page(source) else None
                 if (source["id"] != row["page_id"] or verbatim_reason(source) != row["verbatim_reason"]
-                        or sorted(source_footer_ids(source)) != row.get("footer_ids")):
+                        or sorted(source_footer_ids(source)) != row.get("footer_ids")
+                        or (row.get("section") is not None and row.get("section") != expected_sec)):
                     return [], "inconsistent_declaration"
         return rows, "bound"
     except (TypeError, IndexError, ValueError, AttributeError, KeyError):
         return [], "unverified_copy_context"
 
 
-def _copy(paragraphs: list[Paragraph], exemption: str | None, height: int | None) -> dict:
+def _copy(paragraphs: list[Paragraph], exemption: str | None, height: int | None, *, section: str | None = None) -> dict:
     chunks, small, ellipsis = [], 0, 0
     excluded = []
     for entry in paragraphs:
@@ -200,7 +204,7 @@ def _copy(paragraphs: list[Paragraph], exemption: str | None, height: int | None
     return {"rendered_pptx_chars": chars, "rendered_pptx_words": words,
             "language_profile": language, "small_font_chars_le_10_5pt": small,
             "ellipsis_count": ellipsis, "verbatim_reason": exemption, "excluded_copy": excluded,
-            **classify_copy(chars, words, language, bool(exemption))}
+            **classify_copy(chars, words, language, bool(exemption), section=section)}
 
 
 def _blockers(page) -> list[dict]:
@@ -209,9 +213,10 @@ def _blockers(page) -> list[dict]:
     details = {k: page[k] for k in ("page_index", "page_id", "slide_part")}
     hits = []
     if page["exceeds_user_200_limit"]:
+        limit = int(page.get("char_limit") or RECOMMENDED_MAX)
         hits.append({**details, "category": "copy_over_200",
-                     "rendered_pptx_chars": page["rendered_pptx_chars"], "limit": RECOMMENDED_MAX,
-                     "summary": f"实际正文 {page['rendered_pptx_chars']} 字，超过 {RECOMMENDED_MAX} 字，请去重、转图或拆页。"})
+                     "rendered_pptx_chars": page["rendered_pptx_chars"], "limit": limit,
+                     "summary": f"实际正文 {page['rendered_pptx_chars']} 字，超过 {limit} 字，请去重、转图或拆页。"})
     for occurrence in page["occlusions"]:
         target = occurrence["target"]["native_id"]
         covers = ", ".join(m["native_id"] for m in occurrence["masks"])
@@ -274,12 +279,16 @@ def inspect_pptx_facts(pptx: Path | str, *, author=None, bindings=None, expected
             # ownership. With a matching author _context rechecks the actual tree.
             # Standalone, drop only this automatic waiver, not other declarations.
             exemption = source.get("verbatim_reason")
+            page_section = source.get("section")
+            if page_section is None and author is not None and idx - 1 < len(author.get("pages") or []):
+                if is_backup_page(author["pages"][idx - 1]):
+                    page_section = "backup"
             unknown_form = (author is None and exemption == "ui.form_template"
                             and source.get("form_scope") != _FORM_SCOPE)
             page = {"page_index": idx, "page_id": pid, "native_slide_id": native_id,
                     "slide_part": part, "slide_sha256": hashlib.sha256(data).hexdigest(),
                     "slide_hidden": slide.get("show") in {"false", "0", "off"},
-                    **_copy(paragraphs, None if unknown_form else exemption, height), **visual,
+                    **_copy(paragraphs, None if unknown_form else exemption, height, section=page_section), **visual,
                     "connection_requirements": required,
                     "connections": inspect_connections(slide, expected=required)}
             if unknown_form:

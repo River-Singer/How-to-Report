@@ -200,6 +200,8 @@ def _check_content_geometry(node, where, kind, path=(), chart_data=()):
         data.add("children")
     if (kind, path) in {("spot_card_grid", ("cards",)), ("annotated_figure", ("figure",))}:
         data.add("svg")
+    if kind == "custom_svg" and path == ():
+        data.update(("svg", "svg_path"))
     _no_geometry({k: v for k, v in node.items() if k not in data}, where)
     fixed = {"min_width", "max_width", "min_height", "max_height", "basis", "shrink", "grow", "justify_self",
              "geometry", "coordinates", "geometry_policy"}.intersection(node).difference(data)
@@ -212,13 +214,18 @@ def _check_content_geometry(node, where, kind, path=(), chart_data=()):
 def _validate_declared_page(page, role, reserved):
     from presentation_auto_layout import _kind, _plans
     from presentation_chart_assets import FAMILY_FIELDS, IMPLEMENTED, _family
+    from presentation_ui_blocks import UI_BLOCKS
 
     if role in {"cover", "ending"}:
         raise ValueError("auto_layout is only available on content pages")
     blocks = page.get("blocks")
-    if (not isinstance(blocks, list) or len(blocks) != 1 or not isinstance(blocks[0], dict)
-            or _kind(blocks[0]) != "auto_layout"):
-        raise ValueError("use blocks with exactly one auto_layout group on a content page; "
+    if not isinstance(blocks, list) or len(blocks) != 1 or not isinstance(blocks[0], dict):
+        raise ValueError("use blocks with exactly one auto_layout group or one content UI block on a content page; "
+                         "use draft --auto-layout for additional page.blocks")
+    first_kind = _kind(blocks[0])
+    is_auto = first_kind == "auto_layout"
+    if not is_auto and (first_kind not in UI_BLOCKS or first_kind in {"slide_header", "source_footer"}):
+        raise ValueError("use blocks with exactly one auto_layout group or one content UI block on a content page; "
                          "use draft --auto-layout for additional page.blocks")
     conflicts = {"visual_hint", "secondary_hint", "secondary_logic", "left_focus_tag", "right_focus_tag",
                  "auto_layout", "block", "focus_role", "focus_tag", "page_role", "takeaway", "takeaway_highlight",
@@ -237,32 +244,38 @@ def _validate_declared_page(page, role, reserved):
     if page.get("layout_version", "0.1") != "0.1":
         raise ValueError("unsupported layout_version")
     _check_content_geometry({k: v for k, v in page.items() if k != "blocks"}, "page", "")
-    _plans({"pages": [page]})
     if not ID_RE.fullmatch(page["id"]):
         raise ValueError("supply a stable SVG-compatible page id")
-    for block in (blocks[0], *blocks[0]["items"]):
-        identity = block["id"]
-        if not ID_RE.fullmatch(identity) or identity in reserved:
+    if is_auto:
+        _plans({"pages": [page]})
+        check_nodes = (blocks[0], *blocks[0]["items"])
+    else:
+        check_nodes = (blocks[0],)
+    for block in check_nodes:
+        identity = block.get("id")
+        if not isinstance(identity, str) or not ID_RE.fullmatch(identity) or identity in reserved:
             raise ValueError(f"duplicate or invalid block id {identity!r}; use a unique SVG-compatible id")
         reserved.add(identity)
-    if len(blocks[0]["items"]) == 3:
+    if is_auto and len(blocks[0]["items"]) == 3:
         sub_id = f"{blocks[0]['id']}--sub"
         if sub_id in reserved:
             raise ValueError(f"reserved nested container id {sub_id!r} collides with an existing id")
         reserved.add(sub_id)
-    for i, item in enumerate(blocks[0]["items"]):
+    validate_items = blocks[0]["items"] if is_auto else [blocks[0]]
+    for i, item in enumerate(validate_items):
         kind = _kind(item)
+        where_i = f"blocks[0].items[{i}]" if is_auto else "blocks[0]"
         if not set(item).difference({"id", "block", "focus_role", "focus_tag"}):
-            raise ValueError(f"blocks[0].items[{i}]: supply the actual content of the visual")
+            raise ValueError(f"{where_i}: supply the actual content of the visual")
         fields = ()
         if kind == "ft_chart":
             if not isinstance(item.get("asset"), str) or not isinstance(item.get("data"), dict) or not item["data"]:
-                raise ValueError(f"blocks[0].items[{i}]: ft_chart requires an asset and data")
+                raise ValueError(f"{where_i}: ft_chart requires an asset and data")
             key = item["asset"].removeprefix("chart.")
             if key not in IMPLEMENTED:
-                raise ValueError(f"blocks[0].items[{i}]: expected an executable chart asset")
+                raise ValueError(f"{where_i}: expected an executable chart asset")
             fields = FAMILY_FIELDS[_family(key)]
-        _check_content_geometry(item, f"blocks[0].items[{i}]", kind, chart_data=fields)
+        _check_content_geometry(item, where_i, kind, chart_data=fields)
 
 
 def _validate_ending_actions(page, template_root):
@@ -438,12 +451,8 @@ def audit_storyline(storyline: dict, *, template_root=DEFAULT_TEMPLATE) -> dict:
             "page_id": "_deck",
             "message": "决策类汇报（deck_kind='decision'）未设置 role='decision' 页，易出现前面讲完后面不知拍什么板的断点。",
         })
-    if deck_kind in {"decision", "proposal", "review"} and len(content_pages) >= 3 and not has_counter:
-        warnings.append({
-            "code": "missing_counter_argument_or_debate",
-            "page_id": "_deck",
-            "message": "全稿未设 role='debate' 页或 counter_argument（最强反方质疑与边界），易陷入“只摆论据的说明文病”。",
-        })
+    # Per 2026-12-22 user decision: dialectical counterargument/rebuttal belongs in pre-writing
+    # reasoning & speaker notes, NOT forced onto final PPT slides as a warning.
 
     if len(main_content_pages) >= 7 and not backup_pages:
         warnings.append({
@@ -722,14 +731,16 @@ def _route_single_page(
         # No demo payload, no remapping of IDs and no skin/tag overrides. Even
         # the internal plan only needs type and role information.
         group = page["blocks"][0]
-        items = group["items"]
+        is_auto_grp = str(group.get("block") or "").removeprefix("ui.") == "auto_layout"
+        items = group["items"] if is_auto_grp else [group]
         keys = [item.get("asset") if item["block"].removeprefix("ui.") == "ft_chart"
                 else item["block"].removeprefix("ui.") for item in items]
-        entry = {"page_id": page["id"], "role": role, "selection_mode": "declared_auto_layout",
+        entry = {"page_id": page["id"], "role": role,
+                 "selection_mode": "declared_auto_layout" if is_auto_grp else "declared_single_block",
                  "visual_keys": keys, "focus_roles": [item.get("focus_role", "equal") for item in items],
-                 "visual_label": "多图示关系组合（待实测）" if group.get("relation") else "主辅证据组合（待实测）",
+                 "visual_label": ("多图示关系组合（待实测）" if group.get("relation") else "主辅证据组合（待实测）") if is_auto_grp else f"显式声明积木（{keys[0]}）",
                  "alternatives": []}
-        if group.get("relation"):
+        if is_auto_grp and group.get("relation"):
             entry["relation"] = group["relation"]
         return entry
 
@@ -1333,10 +1344,19 @@ def compile_storyline_to_author(storyline: dict, *, theme_pack=None, template_ro
                 if not isinstance(prior, dict) or not isinstance(prior.get("auto_layout", {}), dict):
                     raise ValueError("--prior-report must contain a JSON object")
                 prior = prior.get("auto_layout", prior)
-            author, report["auto_layout"] = solve_auto_layout(
-                author, template_root=template_root, tokens=tokens, asset_root=asset_root,
-                source_root=source_root, prior=prior,
+            has_al_group = any(
+                isinstance(b, dict) and str(b.get("block") or "").removeprefix("ui.") == "auto_layout"
+                for pg in author.get("pages", [])
+                for b in (pg.get("blocks") or [])
             )
+            if has_al_group:
+                author, report["auto_layout"] = solve_auto_layout(
+                    author, template_root=template_root, tokens=tokens, asset_root=asset_root,
+                    source_root=source_root, prior=prior,
+                )
+            else:
+                report["auto_layout"] = {"schema": _SCHEMA, "valid": True, "pages": [], "measured": 0,
+                                         "skipped_reason": "single_block_declared_pages"}
         except AutoLayoutError:
             raise
         except _ERRORS as exc:
@@ -1345,6 +1365,9 @@ def compile_storyline_to_author(storyline: dict, *, theme_pack=None, template_ro
             _failure(failure, str(exc), "input")
             raise AutoLayoutError(str(exc), failure) from exc
         declared = {p["page_id"] for p in report["auto_layout"]["pages"]}
+        for raw_p in storyline.get("pages", []):
+            if isinstance(raw_p, dict) and "blocks" in raw_p and raw_p.get("id"):
+                declared.add(raw_p["id"])
         report["supplied_pages"] = [p["id"] for p in author["pages"] if p["id"] in declared]
         for page in report["pages"]:
             if page["page_id"] in declared:

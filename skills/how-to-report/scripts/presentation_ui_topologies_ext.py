@@ -149,6 +149,9 @@ def pyramid_tiers_svg(spec, tokens=None, where="pyramid_tiers"):
         if not isinstance(t, dict) or not str(t.get("label") or "").strip():
             raise TemplateInputError(f"{where}.tiers[{i}]: requires label")
     inverted = str(spec.get("direction", "up")).lower() == "down"
+    order_mode = str(spec.get("order") or "top_down").strip().lower()
+    if order_mode == "bottom_up":
+        tiers = list(reversed(tiers))
     W = int(spec.get("canvas_width") or 1180)
     n = len(tiers)
     lines = _diagram_breaker()
@@ -193,7 +196,9 @@ def pyramid_tiers_svg(spec, tokens=None, where="pyramid_tiers"):
                         main = lines(detail or metric or str(t["label"]), 14, card_w - 28, 3,
                                      f"{field}.{'metric' if metric else 'detail'}", True)
                         sub = []
-                    tier_h = max(tier_h, 20 * len(label) + 12, 20 * (len(main) + len(sub)) + 14)
+                    main_h = 21.5 * len(main)
+                    sub_h = (5.0 + 18.5 * len(sub)) if sub else 0.0
+                    tier_h = max(tier_h, 20 * len(label) + 14, math.ceil(main_h + sub_h + 18))
                     count += len(label) + len(main) + len(sub)
                     plan.append((label, main, sub))
             except TemplateInputError as exc:
@@ -237,13 +242,18 @@ def pyramid_tiers_svg(spec, tokens=None, where="pyramid_tiers"):
         card_fill = _tone_fill(tone, p) if tone in {"focus", "recommend", "risk"} else p["surface"]
         out.append(f'<rect x="{card_x:.1f}" y="{y0 + 3:.1f}" width="{card_w:.1f}" height="{tier_h - 6:.1f}" rx="5" fill="{card_fill}" stroke="{line_c}" stroke-width="{"1.6" if tone else "1"}"/>')
         out.append(f'<rect x="{card_x:.1f}" y="{y0 + 3:.1f}" width="4" height="{tier_h - 6:.1f}" rx="2" fill="{fill}"/>')
-        ty = ym + 5 - 10 * (len(main) + len(sub) - 1)
+        main_h = 21.5 * len(main)
+        sub_h = (5.0 + 18.5 * len(sub)) if sub else 0.0
+        block_h = main_h + sub_h
+        ty = ym - block_h / 2.0 + 14.5
         for line in main:
             out.append(f'<text x="{card_x + 16:.1f}" y="{ty:.1f}" font-size="{15 if sub else 14}" font-weight="700" fill="{_tone_color(tone, p)}">{_esc(line)}</text>')
-            ty += 20
+            ty += 21.5
+        if sub:
+            ty += 5.0
         for line in sub:
             out.append(f'<text x="{card_x + 16:.1f}" y="{ty:.1f}" font-size="13" fill="{p["muted"]}">{_esc(line)}</text>')
-            ty += 20
+            ty += 18.5
     out.append("</svg>")
     return "\n".join(out), W, H
 

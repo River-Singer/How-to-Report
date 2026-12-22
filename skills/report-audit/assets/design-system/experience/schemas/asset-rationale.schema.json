@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://htr.local/schemas/asset-rationale.v0.1.schema.json",
+  "title": "HTR Asset Rationale v0.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "asset_id", "asset_type", "registry_version", "historical_origin", "conceptual_derivation", "problem_to_solve", "information_relations", "encoding_mechanism", "reader_effect", "required_inputs", "use_when", "avoid_when", "misleading_inference", "alternatives", "runtime_contract_ref", "rationale_maturity"],
+  "properties": {
+    "schema_version": {"const": "htr.asset-rationale.v0.1"},
+    "asset_id": {"type": "string", "minLength": 1},
+    "asset_type": {"enum": ["ui_block", "ft_chart", "page_template"]},
+    "registry_version": {"type": "string"},
+    "label": {"type": ["string", "null"]},
+    "family": {"type": ["string", "null"]},
+    "task": {"type": ["string", "null"]},
+    "historical_origin": {"type": "object", "required": ["status", "claim", "source_refs"], "properties": {"status": {"enum": ["documented", "not_documented", "not_applicable"]}, "claim": {"type": ["string", "null"]}, "source_refs": {"type": "array", "items": {"type": "string"}}}},
+    "conceptual_derivation": {"type": "string", "minLength": 1},
+    "problem_to_solve": {"type": "string", "minLength": 1},
+    "information_relations": {"type": "array", "items": {"type": "string"}},
+    "encoding_mechanism": {"type": "string", "minLength": 1},
+    "reader_effect": {"type": "string", "minLength": 1},
+    "required_inputs": {"type": "array", "items": {"type": "string"}},
+    "use_when": {"type": "array", "items": {"type": "string"}},
+    "avoid_when": {"type": "array", "items": {"type": "string"}},
+    "misleading_inference": {"type": "array", "items": {"type": "string"}},
+    "alternatives": {"type": "array", "items": {"type": "object", "required": ["asset_id", "distinction"], "properties": {"asset_id": {"type": "string"}, "distinction": {"type": "string"}}}},
+    "runtime_contract_ref": {"type": "string"},
+    "provenance_refs": {"type": "array", "items": {"type": "string"}},
+    "rationale_maturity": {"enum": ["seed_only", "source_reviewed", "human_reviewed"]},
+    "last_verified_commit": {"type": ["string", "null"]}
+  }
+}

@@ -254,11 +254,11 @@ _BLOCK_OVERRIDES = {
     "kpi_strip": {"min_comfortable_w": 420.0, "min_tight_w": 320.0, "min_comfortable_h": 110.0, "max_items_cap": 6},
     "status_track": {"min_comfortable_w": 460.0, "min_tight_w": 340.0, "min_comfortable_h": 140.0, "min_items": 3, "max_items_cap": 10},
     "callout_banner": {"min_comfortable_w": 320.0, "min_tight_w": 240.0, "min_comfortable_h": 72.0},
-    "decision_ask": {"min_comfortable_w": 340.0, "min_tight_w": 260.0, "min_comfortable_h": 150.0},
+    "decision_ask": {"min_comfortable_w": 380.0, "min_tight_w": 360.0, "min_comfortable_h": 180.0},
     "risk_mitigation_rows": {"min_comfortable_w": 380.0, "min_tight_w": 300.0, "min_comfortable_h": 180.0},
     "evidence_table": {"min_comfortable_w": 520.0, "min_tight_w": 380.0, "min_comfortable_h": 200.0},
     "composition_bar": {"min_comfortable_w": 460.0, "min_tight_w": 340.0, "min_comfortable_h": 160.0},
-    "as_is_to_be": {"min_comfortable_w": 560.0, "min_tight_w": 420.0, "min_items": 2, "recommended_items": 2, "max_items_cap": 2},
+    "as_is_to_be": {"min_comfortable_w": 520.0, "min_tight_w": 360.0, "min_items": 2, "recommended_items": 2, "max_items_cap": 2},
     "pros_cons_balance": {"min_comfortable_w": 540.0, "min_tight_w": 400.0, "min_items": 2, "recommended_items": 2, "max_items_cap": 2},
     "fork_paths": {"min_comfortable_w": 540.0, "min_tight_w": 400.0, "min_items": 2, "recommended_items": 2, "max_items_cap": 3},
 }

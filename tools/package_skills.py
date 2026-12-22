@@ -41,6 +41,13 @@ AUDIT_COPY_SOURCES = (
     "scripts/presentation_semantic_compiler.py",
     "scripts/presentation_document.py",
 )
+# Read-only visual asset rationale & anti-pattern catalog projected to report-audit
+# so the independent auditor can verify chart/block when_not_to_use without shipping ppt-engine.
+AUDIT_READONLY_EXPERIENCE_PREFIX = "assets/design-system/experience/"
+AUDIT_READONLY_OPTIONAL_FILES = (
+    "assets/design-system/visual-asset-registry.json",
+    "scripts/presentation_experience.py",
+)
 PROJECT = Path(__file__).resolve().parents[1]
 
 
@@ -247,12 +254,23 @@ def select_shared(project, skill, own, common, *, htr=None):
     files, _ = common
     if skill == "report-audit" and "scripts/audit_checklist.py" in files:
         helpers = {}
+        helper_dirs = {"scripts"}
         for name in AUDIT_COPY_SOURCES:
             if htr is None or name not in htr:
                 raise PackageError(f"{skill}: missing copy review dependency how-to-report/{name}")
             helpers[name] = htr[name]
-        files = merge_payloads(skill, common, (helpers, {"scripts"}))
+        if htr is not None:
+            for name, data in htr.items():
+                if name.startswith(AUDIT_READONLY_EXPERIENCE_PREFIX) or name in AUDIT_READONLY_OPTIONAL_FILES:
+                    helpers[name] = data
+                    for depth in range(1, len(name.split("/"))):
+                        helper_dirs.add("/".join(name.split("/")[:depth]))
+        files = merge_payloads(skill, common, (helpers, helper_dirs))
     selected = set()
+    if skill == "report-audit" and "scripts/audit_checklist.py" in files:
+        for name in files:
+            if name.startswith(AUDIT_READONLY_EXPERIENCE_PREFIX) or name in AUDIT_READONLY_OPTIONAL_FILES:
+                selected.add(name)
     queue = list(own)
     available = {**files, **own}
     for prefix in profile.get("shared_prefixes", []):

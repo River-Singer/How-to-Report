@@ -1574,6 +1574,36 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                             sub.text = run["text"]
 
     visit(root, fit_matrix, {}, 1.0, [], [])
+    # Detect trailing single-character widow lines (e.g. lone "倍"/"单"/"50%" wrapped to its own last line)
+    _emitted_texts = []
+    for _el in group.iter():
+        if _el.tag == f"{{{SVG_NS}}}text":
+            _txt = "".join(_el.itertext()).strip()
+            if not _txt:
+                continue
+            try:
+                _tx = float(_el.get("x") or "0")
+                _ty = float(_el.get("y") or "0")
+                _tfs = float(_el.get("font-size") or "12")
+            except ValueError:
+                continue
+            _emitted_texts.append((_tx, _ty, _tfs, _el.get("text-anchor") or "start", _txt, _el.get("id") or ""))
+    _emitted_texts.sort(key=lambda r: (round(r[0], 1), r[1]))
+    for _idx in range(1, len(_emitted_texts)):
+        px, py, pfs, pan, ptxt, _ = _emitted_texts[_idx - 1]
+        cx, cy, cfs, can, ctxt, cid_w = _emitted_texts[_idx]
+        if (abs(cx - px) <= 1.5 and pan == can and abs(cfs - pfs) <= 0.6
+                and (pfs * 0.9) <= (cy - py) <= (pfs * 1.9)
+                and len(ptxt) >= 5 and ptxt[-1] not in "。！？；：.,!?;:)）】"
+                and (len(ctxt) == 1 and "\u4e00" <= ctxt <= "\u9fff"
+                     or re.fullmatch(r"(?:\d{1,3}%|[倍单天元万亿项个次页])", ctxt))):
+            text_warnings.append({
+                "code": "canvas_svg_trailing_widow",
+                "svg_text_id": cid_w,
+                "prev_excerpt": ptxt[-16:],
+                "widow_text": ctxt,
+                "text_excerpt": f"{ptxt[-10:]} / {ctxt}",
+            })
     snap_diagnostics = _canvas_snaps(group, root, pending_snap_connectors, snap_scope)
     if len(group) == 0:
         raise CanvasSvgError(f"{page_id}/{item['id']}: canvas_svg produced no drawable native shapes")

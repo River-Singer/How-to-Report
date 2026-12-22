@@ -772,7 +772,26 @@ def _extract_pptx_all_xml_text(pptx_path: Path) -> str:
 def _make_clean_audit_results(checklist: dict) -> dict:
     pids = [p["page_id"] for p in checklist["pages"]]
     a8_pages = list(checklist.get("a8_triggered_pages") or [])
-    objs = {oid: {"status": "pass", "findings": []} for oid, _ in ac.CORE_OBJECTIVES}
+    objs = {
+        oid: (
+            {
+                "status": "pass", "findings": [],
+                "carrier_challenges": [
+                    {
+                        "page_id": pid,
+                        "cognitive_role": f"{pid} 同源多场景论据呈现",
+                        "competing_alternatives": [{"modality": "icon_micro", "candidate": f"alt_micro_{i}", "comparison": f"{pid} 对比微图形与当前载体扫描效率"}],
+                        "enrichment_check": f"{pid} 核查图标与图表搭配克制",
+                        "verdict": "keep",
+                        "rationale": f"{pid} 当前载体契合本场景阅读任务",
+                    }
+                    for i, pid in enumerate(checklist.get("visual_carrier_challenge_pages", []))
+                ],
+            }
+            if oid == "A5_visual_craft" else {"status": "pass", "findings": []}
+        )
+        for oid, _ in ac.CORE_OBJECTIVES
+    }
     if a8_pages:
         objs[ac.A8_ID] = {
             "status": "pass",

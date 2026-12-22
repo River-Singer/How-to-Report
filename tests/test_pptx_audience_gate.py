@@ -506,6 +506,18 @@ class AudienceBuildTests(unittest.TestCase):
             p.pop("copy_review", None)
         ids = [p["page_id"] for p in checklist["pages"]]
         checks = {k: {"status": "pass", "findings": []} for k, _ in audit.CORE_OBJECTIVES}
+        if checklist.get("visual_carrier_challenge_pages"):
+            checks["A5_visual_craft"]["carrier_challenges"] = [
+                {
+                    "page_id": pid,
+                    "cognitive_role": f"{pid} 受众正文校验",
+                    "competing_alternatives": [{"modality": "chart", "candidate": f"alt_chart_{i}", "comparison": f"{pid} 对比图表与当前文本表达差异"}],
+                    "enrichment_check": f"{pid} 核查微图形需求",
+                    "verdict": "keep",
+                    "rationale": f"{pid} 负向门禁夹具核验",
+                }
+                for i, pid in enumerate(checklist["visual_carrier_challenge_pages"])
+            ]
         checks[audit.A8_ID] = {"status": "pass", "findings": [], "page_checks": [
             {"page_id": pid, "preserved": ["测试"], "simplified": [], "omitted": [], "critical_distortion": False}
             for pid in checklist["a8_triggered_pages"]]}

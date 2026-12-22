@@ -193,7 +193,23 @@ class VisualGuardrailsAndAuditGatesTests(unittest.TestCase):
             },
             "pages_covered": [p["page_id"] for p in cl["pages"]],
             "objectives": {
-                oid: {"status": "pass", "findings": []}
+                oid: (
+                    {
+                        "status": "pass", "findings": [],
+                        "carrier_challenges": [
+                            {
+                                "page_id": pid,
+                                "cognitive_role": f"{pid} 内容结构展示",
+                                "competing_alternatives": [{"modality": "chart", "candidate": f"alt_chart_{i}", "comparison": f"{pid} 对比专业图表与当前文本表达差异"}],
+                                "enrichment_check": f"{pid} 核查微图形与图标补充需求",
+                                "verdict": "keep",
+                                "rationale": f"{pid} 回归测试占位核验",
+                            }
+                            for i, pid in enumerate(cl.get("visual_carrier_challenge_pages", []))
+                        ],
+                    }
+                    if oid == "A5_visual_craft" else {"status": "pass", "findings": []}
+                )
                 for oid, _ in audit_mod.CORE_OBJECTIVES
             },
             "additional_checks": [],
@@ -311,7 +327,26 @@ class VisualGuardrailsAndAuditGatesTests(unittest.TestCase):
             "auditor": {"context": "isolated_clean", "blind_first_read": True, "viewed_png_pages": all_pids},
             "pages_covered": all_pids,
             "objectives": {
-                **{oid: {"status": "pass", "findings": []} for oid, _ in audit_mod.CORE_OBJECTIVES},
+                **{
+                    oid: (
+                        {
+                            "status": "pass", "findings": [],
+                            "carrier_challenges": [
+                                {
+                                    "page_id": pid,
+                                    "cognitive_role": f"{pid} 核心表达任务",
+                                    "competing_alternatives": [{"modality": "table", "candidate": f"alt_tbl_{i}", "comparison": f"{pid} 对比结构化表格与当前主视觉的直觉性"}],
+                                    "enrichment_check": f"{pid} 语义图标与微图形比例克制",
+                                    "verdict": "keep",
+                                    "rationale": f"{pid} 当前视觉载体与逻辑关系匹配",
+                                }
+                                for i, pid in enumerate(cl.get("visual_carrier_challenge_pages", []))
+                            ],
+                        }
+                        if oid == "A5_visual_craft" else {"status": "pass", "findings": []}
+                    )
+                    for oid, _ in audit_mod.CORE_OBJECTIVES
+                },
                 audit_mod.A8_ID: {
                     "status": "pass", "findings": [],
                     "page_checks": [

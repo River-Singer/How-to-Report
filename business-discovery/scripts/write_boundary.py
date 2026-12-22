@@ -29,7 +29,7 @@ def require_external_write(path, known_roots=()) -> Path:
         raise ValueError("expected a local write path, not UNC or device path")
     for component in path.parts:
         if component == "..":
-            raise ValueError("write path must not contain parent traversal")
+            raise ValueError("write path must not contain parent traversal (hint: use an absolute path or clean relative path without '..')")
         if component == path.anchor:
             continue
         if ":" in component or re.fullmatch(r"(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?", component.rstrip(" .")):

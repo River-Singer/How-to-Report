@@ -235,8 +235,17 @@ def _notes(root, supplied=None):
 def _publish_candidate(candidate, output):
     """Publish a complete file without replacing another exporter's file."""
     if os.name == "nt":
-        # Windows rename fails when the destination exists.
-        os.rename(candidate, output)
+        # Windows rename fails when the destination exists; retry briefly on transient
+        # sharing locks (e.g. LibreOffice / PowerPoint releasing a handle ~1-2s after render).
+        import time as _time
+        for attempt in range(4):
+            try:
+                os.rename(candidate, output)
+                return
+            except PermissionError:
+                if Path(output).exists() or attempt == 3:
+                    raise
+                _time.sleep(0.6)
         return
     # Linking is an atomic, no-replace publication on POSIX filesystems that support hard links.
     try:

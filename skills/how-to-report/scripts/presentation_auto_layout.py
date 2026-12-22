@@ -21,6 +21,7 @@ import secrets
 from xml.etree import ElementTree as ET
 
 from presentation_copy_budget import RECOMMENDED_MAX, _detect_language_profile, verbatim_reason
+from pptx_copy_rules import BACKUP_RECOMMENDED_MAX, is_backup_page
 from presentation_document import evaluate_facts, resolve_document_fact_bindings
 from presentation_preflight import _engine_scripts_sha256, _page_external_file_hashes, preflight_document
 from presentation_ui_blocks import DIAGRAM_BLOCKS, UI_BLOCKS
@@ -44,7 +45,7 @@ _GEOMETRY = frozenset("""
     font_size_pt kicker_size title_size takeaway_size subtitle_size rule_height
     value_size headline_size art_height _max_height _joint_height _joint_scope joint_reflow joint_height_px
 """.split())
-_NOT_VISUAL = {"slide_header", "source_footer", "custom_svg", "template_design"}
+_NOT_VISUAL = {"slide_header", "source_footer", "template_design"}
 _ERRORS = (ValueError, KeyError, TypeError, OSError, AttributeError, IndexError, OverflowError)
 # No persisted trust anchor. A pasted report can influence order, never feasibility.
 _SESSION = secrets.token_bytes(32)
@@ -125,7 +126,7 @@ def _plans(document):
             kind = _kind(child)
             if kind not in UI_BLOCKS or kind in _NOT_VISUAL or "type" in child:
                 raise ValueError(f"{path}: expected a semantic UI block, got {kind!r}")
-            _no_geometry(child, path)
+            _no_geometry({k: v for k, v in child.items() if not (kind == "custom_svg" and k in {"svg", "svg_path"})}, path)
             # Do not interpret data fields (e.g. scatter points) as page coordinates.
             if kind == "process_flow" and any({"lane", "col"} & node.keys() for node in child["nodes"]):
                 raise ValueError(f"{path}: describe dependencies, omit lane and col")
@@ -895,9 +896,10 @@ def _copy_floor(page, group):
     total = sum(by_block.values())
     lang = _detect_language_profile(labels)
     exemption = verbatim_reason(page)
-    return dict(required_label_chars=total, by_block=by_block, limit=RECOMMENDED_MAX,
+    char_limit = BACKUP_RECOMMENDED_MAX if is_backup_page(page) else RECOMMENDED_MAX
+    return dict(required_label_chars=total, by_block=by_block, limit=char_limit,
                 language_profile=lang, verbatim_reason=exemption, rendered=False,
-                minimum_excess=0 if exemption or lang == "en" else max(0, total - RECOMMENDED_MAX))
+                minimum_excess=0 if exemption or lang == "en" else max(0, total - char_limit))
 
 
 def _can_fold(block):

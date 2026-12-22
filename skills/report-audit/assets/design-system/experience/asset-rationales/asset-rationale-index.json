@@ -1,0 +1,1849 @@
+{
+  "schema_version": "htr.asset-rationale-index.v0.1",
+  "registry_version": "0.37.0",
+  "source_registry": "skill-src/how-to-report/assets/design-system/visual-asset-registry.json",
+  "source_chart_catalog": "skill-src/how-to-report/assets/design-system/chart-assets/catalog.json",
+  "asset_count": 169,
+  "counts_by_type": {
+    "ft_chart": 68,
+    "page_template": 25,
+    "ui_block": 76
+  },
+  "cards": [
+    {
+      "asset_id": "chart.arc",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "part_whole"
+      ],
+      "task": "read_seats",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.area",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "time_series",
+        "magnitude"
+      ],
+      "task": "explain_total",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.bar",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "magnitude"
+      ],
+      "task": "compare_values",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.barcode-plot",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "distribution"
+      ],
+      "task": "inspect_individuals",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.beeswarm",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "distribution"
+      ],
+      "task": "inspect_individuals",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.boxplot",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "distribution"
+      ],
+      "task": "compare_distribution",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.bubble",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "association",
+        "magnitude"
+      ],
+      "task": "inspect_three_variables",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.bullet",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "target_gap"
+      ],
+      "task": "assess_target",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.bump",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "ranking",
+        "time_series"
+      ],
+      "task": "rank_change",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.calendar-heatmap",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "time_series",
+        "periodicity"
+      ],
+      "task": "locate_calendar_pattern",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.candlestick",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "range",
+        "time_series"
+      ],
+      "task": "inspect_ohlc",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.chord",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "weighted_relation"
+      ],
+      "task": "inspect_pair_flows",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.choropleth",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "geographic_rate"
+      ],
+      "task": "locate_spatial_pattern",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.circle-timeline",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "time_point",
+        "magnitude"
+      ],
+      "task": "locate_events",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.column",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "magnitude",
+        "time_series"
+      ],
+      "task": "compare_values",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.column-line",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "time_series",
+        "association"
+      ],
+      "task": "compare_magnitude_rate",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.connected-scatterplot",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "association",
+        "temporal_order"
+      ],
+      "task": "trace_trajectory",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.contour-map",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "spatial_field"
+      ],
+      "task": "inspect_field",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.cumulative-curve",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "distribution"
+      ],
+      "task": "read_threshold",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.diverging-bar",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "deviation"
+      ],
+      "task": "compare_delta",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.diverging-stacked-bar",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "deviation",
+        "composition"
+      ],
+      "task": "compare_sentiment",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.dot-density",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "spatial_distribution"
+      ],
+      "task": "inspect_spatial_density",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.dot-plot",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "range",
+        "paired_change"
+      ],
+      "task": "compare_range",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.dot-strip-plot",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "distribution",
+        "ranking"
+      ],
+      "task": "inspect_individuals",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.doughnut",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "part_whole"
+      ],
+      "task": "read_rough_share",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.equalised-cartogram",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "geographic_rate"
+      ],
+      "task": "compare_regions",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.fan-chart",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "uncertainty",
+        "time_series"
+      ],
+      "task": "read_forecast_uncertainty",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.flow-map",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "spatial_flow"
+      ],
+      "task": "trace_geographic_flow",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.frequency-polygons",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "distribution"
+      ],
+      "task": "compare_density",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.gridplot",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "part_whole"
+      ],
+      "task": "read_rough_share",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.grouped-symbol",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "magnitude",
+        "classification"
+      ],
+      "task": "read_count",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.histogram",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "distribution"
+      ],
+      "task": "inspect_distribution",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.isotype",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "magnitude"
+      ],
+      "task": "read_count",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.line",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "time_series"
+      ],
+      "task": "explain_trend",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.lollipop",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "ranking",
+        "magnitude"
+      ],
+      "task": "rank",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.map-heatmap",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "spatial_field"
+      ],
+      "task": "locate_hotspots",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.map-proportional-symbol",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "geographic_magnitude"
+      ],
+      "task": "locate_spatial_pattern",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.marimekko",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "joint_distribution",
+        "part_whole"
+      ],
+      "task": "read_joint_share",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.network",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "weighted_relation",
+        "interaction"
+      ],
+      "task": "trace_network",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.ordered-bar",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "ranking"
+      ],
+      "task": "rank",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.ordered-column",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "ranking"
+      ],
+      "task": "rank",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.ordered-proportional-symbol",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "ranking",
+        "magnitude"
+      ],
+      "task": "rank_approximate",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.paired-bar",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "comparison",
+        "paired_change"
+      ],
+      "task": "compare_values",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.paired-column",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "comparison",
+        "paired_change"
+      ],
+      "task": "compare_values",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.parallel-coordinates",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "multi_attribute"
+      ],
+      "task": "inspect_profile",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.pie",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "part_whole"
+      ],
+      "task": "read_rough_share",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.population-pyramid",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "distribution",
+        "contrast"
+      ],
+      "task": "compare_two_distributions",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.priestley-timeline",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "time_interval"
+      ],
+      "task": "compare_duration",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.proportional-stacked-bar",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "part_whole",
+        "comparison"
+      ],
+      "task": "compare_share",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.proportional-symbol",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "magnitude"
+      ],
+      "task": "compare_approximate",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.radar",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "multi_attribute"
+      ],
+      "task": "inspect_profile",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.sankey",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "weighted_flow"
+      ],
+      "task": "trace_flow",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.scaled-cartogram",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "geographic_magnitude"
+      ],
+      "task": "compare_regions",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.scatterplot",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "association"
+      ],
+      "task": "inspect_association",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.seismogram",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "time_series",
+        "magnitude"
+      ],
+      "task": "locate_pulses",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.slope",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "paired_change",
+        "ranking"
+      ],
+      "task": "compare_endpoints",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.spine",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "composition",
+        "contrast"
+      ],
+      "task": "compare_two_parts",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.stacked-column-bar",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "part_whole",
+        "magnitude"
+      ],
+      "task": "read_composition",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.streamgraph",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "composition",
+        "time_series"
+      ],
+      "task": "see_composition_pattern",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.sunburst",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "hierarchy",
+        "part_whole"
+      ],
+      "task": "read_hierarchy_share",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.surplus-deficit-filled-line",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "deviation",
+        "time_series"
+      ],
+      "task": "compare_gap_over_time",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.treemap",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "hierarchy",
+        "part_whole"
+      ],
+      "task": "locate_largest_part",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.venn",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "set_overlap"
+      ],
+      "task": "read_set_counts",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.vertical-timeline",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "time_interval"
+      ],
+      "task": "compare_duration",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.violin-plot",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "distribution"
+      ],
+      "task": "compare_density",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.voronoi",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "partition",
+        "spatial"
+      ],
+      "task": "inspect_regions",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.waterfall",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "additive_change",
+        "deviation"
+      ],
+      "task": "reconcile_change",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "chart.xy-heatmap",
+      "asset_type": "ft_chart",
+      "family": "ft_chart",
+      "relations": [
+        "cross_classification",
+        "association"
+      ],
+      "task": "locate_hotspots",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.case/before-after-metric",
+      "asset_type": "page_template",
+      "family": "structural_page",
+      "relations": [
+        "before_after",
+        "transformation_impact"
+      ],
+      "task": "prove_transformation_roi",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.chapter/band",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "navigate",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.chapter/number",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "navigate",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.comparison/pairs-2",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "compare_options",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.comparison/pairs-3",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "compare_options",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.cover/arrow",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "orient",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.cover/split",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "orient",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.ending/actions",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "execute_checklist",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.ending/thanks",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "close",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.image/gallery-3",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "compare_visual_samples",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.image/hero-right",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "inspect_evidence",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.kpi/cards-3",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "read_snapshot",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.kpi/strip-4",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "read_snapshot",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.matrix/grid-4x3",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "lookup_exact",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.parallel/columns-2",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "read_parallel",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.parallel/columns-3",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "read_parallel",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.parallel/grid-4",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "read_parallel",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.parallel/rows-3",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "read_parallel",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.split/asymmetric-1-plus-3",
+      "asset_type": "page_template",
+      "family": "structural_page",
+      "relations": [
+        "pyramid_argument",
+        "claim_evidence"
+      ],
+      "task": "support_single_claim",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.split/chart-left-insight-right",
+      "asset_type": "page_template",
+      "family": "structural_page",
+      "relations": [
+        "chart_and_insight",
+        "asymmetric_split"
+      ],
+      "task": "explain_chart_takeaways",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.summary/exec-one-pager",
+      "asset_type": "page_template",
+      "family": "structural_page",
+      "relations": [
+        "executive_summary",
+        "one_pager"
+      ],
+      "task": "summarize_and_ask",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.table/annotated-focus",
+      "asset_type": "page_template",
+      "family": "structural_page",
+      "relations": [
+        "annotated_table",
+        "lookup_with_insight"
+      ],
+      "task": "annotate_key_table_rows",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.timeline/roadmap-banded",
+      "asset_type": "page_template",
+      "family": "structural_page",
+      "relations": [
+        "quarterly_roadmap",
+        "banded_timeline"
+      ],
+      "task": "plan_multi_track_quarters",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.toc/grid6",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "navigate",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "design.toc/list4",
+      "asset_type": "page_template",
+      "family": "page_template",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "navigate",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.annotated_figure",
+      "asset_type": "ui_block",
+      "family": "structural_utility",
+      "relations": [
+        "evidence",
+        "annotation"
+      ],
+      "task": "inspect_evidence",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.annotated_illustration",
+      "asset_type": "ui_block",
+      "family": "editorial_visual",
+      "relations": [
+        "annotated-illustration",
+        "cutaway-diagram",
+        "callout-leaders"
+      ],
+      "task": "annotate_visual_mechanism",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.architecture_frame",
+      "asset_type": "ui_block",
+      "family": "structure_hierarchy",
+      "relations": [
+        "layer_dependency",
+        "containment"
+      ],
+      "task": "understand_layers",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.as_is_to_be",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "counterfactual",
+        "intervention",
+        "gap"
+      ],
+      "task": "compare_consequences",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.badge_row",
+      "asset_type": "ui_block",
+      "family": "structural_utility",
+      "relations": [
+        "parallel",
+        "metadata"
+      ],
+      "task": "orient",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.bpmn_gateway_flow",
+      "asset_type": "ui_block",
+      "family": "process_interaction",
+      "relations": [
+        "bpmn",
+        "condition",
+        "feedback_loop"
+      ],
+      "task": "trace_gateway_loop",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.bridge_gap",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "gap",
+        "intervention"
+      ],
+      "task": "explain_gap",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.budget_bridge",
+      "asset_type": "ui_block",
+      "family": "financial_value",
+      "relations": [
+        "additive_change",
+        "gap"
+      ],
+      "task": "reconcile_change",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.business_capability_map",
+      "asset_type": "ui_block",
+      "family": "structure_hierarchy",
+      "relations": [
+        "capability_map",
+        "grouping",
+        "containment"
+      ],
+      "task": "map_capabilities",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.callout_banner",
+      "asset_type": "ui_block",
+      "family": "structural_utility",
+      "relations": [
+        "emphasis",
+        "qualification"
+      ],
+      "task": "highlight_condition",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.card_grid",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "parallel-pillars",
+        "card-grid",
+        "concept-dimensions",
+        "overview"
+      ],
+      "task": "present_parallel_pillars",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.causal_loop",
+      "asset_type": "ui_block",
+      "family": "causal_decision",
+      "relations": [
+        "causal_loop",
+        "feedback_system"
+      ],
+      "task": "explain_feedback_loop",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.chevron_flow",
+      "asset_type": "ui_block",
+      "family": "process_interaction",
+      "relations": [
+        "sequence",
+        "phase"
+      ],
+      "task": "understand_stages",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.composition_bar",
+      "asset_type": "ui_block",
+      "family": "structural_utility",
+      "relations": [
+        "part_whole"
+      ],
+      "task": "read_share",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.custom_svg",
+      "asset_type": "ui_block",
+      "family": "bespoke_spatial",
+      "relations": [
+        "custom",
+        "spatial"
+      ],
+      "task": "express_uncovered_relation",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.cycle_loop",
+      "asset_type": "ui_block",
+      "family": "causal_decision",
+      "relations": [
+        "feedback",
+        "sequence"
+      ],
+      "task": "explain_feedback",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.data_lineage_flow",
+      "asset_type": "ui_block",
+      "family": "hierarchy_structure",
+      "relations": [
+        "data_lineage",
+        "layered_flow"
+      ],
+      "task": "trace_data_lineage",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.decision_ask",
+      "asset_type": "ui_block",
+      "family": "decision_action",
+      "relations": [
+        "decision",
+        "priority",
+        "action"
+      ],
+      "task": "decide",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.decision_matrix",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "multi_criteria",
+        "veto",
+        "comparison"
+      ],
+      "task": "decide",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.decision_tree",
+      "asset_type": "ui_block",
+      "family": "causal_decision",
+      "relations": [
+        "condition",
+        "sequence"
+      ],
+      "task": "evaluate_gate",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.dimension_compare",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "comparison",
+        "multi_attribute"
+      ],
+      "task": "compare_options",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.editorial_split",
+      "asset_type": "ui_block",
+      "family": "editorial_visual",
+      "relations": [
+        "editorial-illustration",
+        "concept-visual",
+        "split-narrative"
+      ],
+      "task": "illustrate_concept_with_arguments",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.entity_topology",
+      "asset_type": "ui_block",
+      "family": "structure_hierarchy",
+      "relations": [
+        "interaction",
+        "containment",
+        "dependency"
+      ],
+      "task": "trace_integration",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.evidence_table",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "lookup",
+        "record"
+      ],
+      "task": "lookup_exact",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.executive_dashboard",
+      "asset_type": "ui_block",
+      "family": "argument_governance",
+      "relations": [
+        "rag_dashboard",
+        "status_overview"
+      ],
+      "task": "track_rag_health",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.fishbone_cause",
+      "asset_type": "ui_block",
+      "family": "causal_decision",
+      "relations": [
+        "causal_hypothesis",
+        "hierarchy"
+      ],
+      "task": "diagnose_causes",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.fork_paths",
+      "asset_type": "ui_block",
+      "family": "causal_decision",
+      "relations": [
+        "counterfactual",
+        "condition",
+        "causal_hypothesis"
+      ],
+      "task": "compare_consequences",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.form_template",
+      "asset_type": "ui_block",
+      "family": "verbatim_artifact",
+      "relations": [
+        "artifact",
+        "field_structure"
+      ],
+      "task": "execute_form",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.ft_chart",
+      "asset_type": "ui_block",
+      "family": "structural_utility",
+      "relations": [
+        "numeric_encoding"
+      ],
+      "task": "explain_pattern",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.funnel_flow",
+      "asset_type": "ui_block",
+      "family": "conversion_funnel",
+      "relations": [
+        "subset_sequence",
+        "part_whole"
+      ],
+      "task": "locate_attrition",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.gantt_roadmap",
+      "asset_type": "ui_block",
+      "family": "schedule_plan",
+      "relations": [
+        "time_interval",
+        "dependency"
+      ],
+      "task": "assess_schedule",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.governance_escalation",
+      "asset_type": "ui_block",
+      "family": "argument_governance",
+      "relations": [
+        "escalation_ladder",
+        "authority_tiers"
+      ],
+      "task": "define_authority_escalation",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.hero_backdrop",
+      "asset_type": "ui_block",
+      "family": "editorial_visual",
+      "relations": [
+        "hero-backdrop",
+        "cover-artwork",
+        "chapter-vision"
+      ],
+      "task": "anchor_hero_or_vision_slide",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.house_pillars",
+      "asset_type": "ui_block",
+      "family": "structure_hierarchy",
+      "relations": [
+        "goal_realization",
+        "shared_foundation"
+      ],
+      "task": "understand_strategy",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.hub_spoke",
+      "asset_type": "ui_block",
+      "family": "structure_hierarchy",
+      "relations": [
+        "hub_service",
+        "interaction"
+      ],
+      "task": "understand_shared_hub",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.input_platform_output",
+      "asset_type": "ui_block",
+      "family": "structural_utility",
+      "relations": [
+        "transformation",
+        "flow"
+      ],
+      "task": "understand_transform",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.interval_timeline",
+      "asset_type": "ui_block",
+      "family": "schedule_plan",
+      "relations": [
+        "temporal_order",
+        "time_point"
+      ],
+      "task": "read_milestones",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.issue_tree",
+      "asset_type": "ui_block",
+      "family": "hierarchy_structure",
+      "relations": [
+        "mece",
+        "decomposition",
+        "root_cause"
+      ],
+      "task": "decompose_mece_issue",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.kanban_board",
+      "asset_type": "ui_block",
+      "family": "schedule_plan",
+      "relations": [
+        "kanban",
+        "status",
+        "wip"
+      ],
+      "task": "track_kanban_status",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.kpi_strip",
+      "asset_type": "ui_block",
+      "family": "kpi_metric",
+      "relations": [
+        "snapshot",
+        "comparison"
+      ],
+      "task": "read_snapshot",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.maturity_ladder",
+      "asset_type": "ui_block",
+      "family": "schedule_plan",
+      "relations": [
+        "maturity",
+        "progression",
+        "roadmap"
+      ],
+      "task": "show_maturity_levels",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.milestone_wave",
+      "asset_type": "ui_block",
+      "family": "schedule_plan",
+      "relations": [
+        "milestone_wave",
+        "s_curve",
+        "evolution"
+      ],
+      "task": "trace_evolution_inflection",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.mind_map",
+      "asset_type": "ui_block",
+      "family": "structure_hierarchy",
+      "relations": [
+        "association",
+        "classification"
+      ],
+      "task": "explore_topics",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.okr_cascade",
+      "asset_type": "ui_block",
+      "family": "structure_hierarchy",
+      "relations": [
+        "okr",
+        "hierarchy",
+        "kpi"
+      ],
+      "task": "cascade_objectives",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.onion_layers",
+      "asset_type": "ui_block",
+      "family": "structure_hierarchy",
+      "relations": [
+        "nested_sets",
+        "defense_depth"
+      ],
+      "task": "understand_nested_scope",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.option_cards",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "options",
+        "tiers",
+        "decision"
+      ],
+      "task": "compare_options",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.org_chart",
+      "asset_type": "ui_block",
+      "family": "structure_hierarchy",
+      "relations": [
+        "authority",
+        "delegation"
+      ],
+      "task": "locate_authority",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.organic_split_focus",
+      "asset_type": "ui_block",
+      "family": "argument_governance",
+      "relations": [
+        "focus_attention",
+        "organic_divider",
+        "problem_to_action"
+      ],
+      "task": "focus_single_action",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.porter_value_chain",
+      "asset_type": "ui_block",
+      "family": "process_interaction",
+      "relations": [
+        "sequence",
+        "support"
+      ],
+      "task": "locate_value_activity",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.process_flow",
+      "asset_type": "ui_block",
+      "family": "process_interaction",
+      "relations": [
+        "condition",
+        "sequence",
+        "feedback"
+      ],
+      "task": "trace_branch",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.pros_cons_balance",
+      "asset_type": "ui_block",
+      "family": "causal_decision",
+      "relations": [
+        "pros_cons",
+        "tradeoff",
+        "decision"
+      ],
+      "task": "weigh_pros_cons",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.pyramid_tiers",
+      "asset_type": "ui_block",
+      "family": "structure_hierarchy",
+      "relations": [
+        "ordinal",
+        "hierarchy",
+        "support"
+      ],
+      "task": "read_levels",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.quadrant_matrix",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "continuous_xy",
+        "comparison"
+      ],
+      "task": "locate_tradeoff",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.raci_matrix",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "raci",
+        "governance",
+        "responsibility"
+      ],
+      "task": "assign_raci",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.relationship_matrix",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "binary_relation",
+        "ownership"
+      ],
+      "task": "lookup_pair",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.risk_heatmap",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "risk",
+        "heatmap",
+        "governance"
+      ],
+      "task": "prioritize_risks",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.risk_mitigation_rows",
+      "asset_type": "ui_block",
+      "family": "structural_utility",
+      "relations": [
+        "risk_response",
+        "action"
+      ],
+      "task": "act_on_risk",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.sequence_diagram",
+      "asset_type": "ui_block",
+      "family": "process_interaction",
+      "relations": [
+        "message",
+        "temporal_order"
+      ],
+      "task": "trace_messages",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.service_blueprint",
+      "asset_type": "ui_block",
+      "family": "process_interaction",
+      "relations": [
+        "service_blueprint",
+        "journey",
+        "process"
+      ],
+      "task": "map_service_blueprint",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.slide_header",
+      "asset_type": "ui_block",
+      "family": "process_interaction",
+      "relations": [
+        "message"
+      ],
+      "task": "orient",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.small_multiples",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "small_multiples",
+        "comparison",
+        "deviation",
+        "temporal_order"
+      ],
+      "task": "compare_uniform_scale",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.source_footer",
+      "asset_type": "ui_block",
+      "family": "structural_utility",
+      "relations": [
+        "provenance"
+      ],
+      "task": "verify_source",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.spot_card_grid",
+      "asset_type": "ui_block",
+      "family": "editorial_visual",
+      "relations": [
+        "spot-illustrations",
+        "concept-cards",
+        "editorial-grid"
+      ],
+      "task": "illustrate_parallel_pillars",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.stage_table_with_rules",
+      "asset_type": "ui_block",
+      "family": "structural_utility",
+      "relations": [
+        "phase",
+        "acceptance",
+        "lookup"
+      ],
+      "task": "execute_checklist",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.state_transition",
+      "asset_type": "ui_block",
+      "family": "process_interaction",
+      "relations": [
+        "state_machine",
+        "transition",
+        "feedback"
+      ],
+      "task": "trace_states",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.status_track",
+      "asset_type": "ui_block",
+      "family": "structural_utility",
+      "relations": [
+        "classification",
+        "status"
+      ],
+      "task": "locate_exception",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.step_sequence",
+      "asset_type": "ui_block",
+      "family": "process_interaction",
+      "relations": [
+        "sequence",
+        "ownership"
+      ],
+      "task": "trace_steps",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.swimlane_flow",
+      "asset_type": "ui_block",
+      "family": "process_interaction",
+      "relations": [
+        "ownership",
+        "sequence",
+        "handoff"
+      ],
+      "task": "locate_responsibility",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.swot_grid",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "swot",
+        "strategy",
+        "matrix"
+      ],
+      "task": "swot_assessment",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.template_design",
+      "asset_type": "ui_block",
+      "family": "structural_utility",
+      "relations": [
+        "layout_only"
+      ],
+      "task": "compose_page",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.tree_diagram",
+      "asset_type": "ui_block",
+      "family": "structure_hierarchy",
+      "relations": [
+        "hierarchy",
+        "decomposition"
+      ],
+      "task": "decompose",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.triage_flow",
+      "asset_type": "ui_block",
+      "family": "causal_decision",
+      "relations": [
+        "condition",
+        "classification"
+      ],
+      "task": "lookup_rule",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.value_matrix",
+      "asset_type": "ui_block",
+      "family": "comparison_matrix",
+      "relations": [
+        "cross_classification",
+        "ordinal",
+        "strategic_game"
+      ],
+      "task": "classify_cell",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.venn_overlap",
+      "asset_type": "ui_block",
+      "family": "structural_utility",
+      "relations": [
+        "set_overlap"
+      ],
+      "task": "explain_overlap",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.vsm_flow",
+      "asset_type": "ui_block",
+      "family": "process_interaction",
+      "relations": [
+        "vsm",
+        "lean",
+        "bottleneck",
+        "process"
+      ],
+      "task": "analyze_value_stream",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.workstream_roadmap",
+      "asset_type": "ui_block",
+      "family": "schedule_plan",
+      "relations": [
+        "time_bucket",
+        "parallel",
+        "dependency"
+      ],
+      "task": "plan_portfolio",
+      "rationale_maturity": "seed_only"
+    }
+  ]
+}

@@ -7,7 +7,7 @@ from xml.etree import ElementTree as ET
 
 from pptx_copy_rules import (
     EN_LIMIT_WORDS, RECOMMENDED_MAX, classify_copy, count, count_words,
-    detect_language_profile, source_exclusion, source_footer_ids, verbatim_reason,
+    detect_language_profile, is_backup_page, source_exclusion, source_footer_ids, verbatim_reason,
 )
 from pptx_visibility import Layer, coverage
 
@@ -95,7 +95,8 @@ def svg_observations(root: ET.Element, page: dict) -> dict:
     words = sum(map(count_words, chunks))
     language = detect_language_profile(chunks)
     exemption = verbatim_reason(page)
-    measured = classify_copy(chars, words, language, bool(exemption))
+    page_section = "backup" if is_backup_page(page) else "main"
+    measured = classify_copy(chars, words, language, bool(exemption), section=page_section)
     frames = coverage(layers)
     predicted = [{"target": row["target"]["native_id"],
                   "masks": [ref["native_id"] for ref in row["masks"]]} for row in frames["occlusions"]]
@@ -104,9 +105,10 @@ def svg_observations(root: ET.Element, page: dict) -> dict:
         advisories.append({"page_id": page["id"], "category": "copy_over_words",
                            "words": words, "limit": EN_LIMIT_WORDS})
     if measured["exceeds_user_200_limit"]:
+        lim = int(measured.get("char_limit") or RECOMMENDED_MAX)
         blockers.append({"category": "copy_over_200", "page_id": page["id"],
-                         "rendered_svg_chars": chars, "limit": RECOMMENDED_MAX,
-                         "summary": f"试排正文 {chars} 字，超过 {RECOMMENDED_MAX} 字，请去重、转图或拆页。"})
+                         "rendered_svg_chars": chars, "limit": lim,
+                         "summary": f"试排正文 {chars} 字，超过 {lim} 字，请去重、转图或拆页。"})
     for row in predicted:
         blockers.append({"category": "text_frame_occluded", "page_id": page["id"], **row,
                          "summary": f"试排标签 {row['target']} 疑似被后绘矩形覆盖。先检查层序，再复核导出文件。"})

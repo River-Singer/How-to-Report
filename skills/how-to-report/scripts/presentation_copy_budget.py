@@ -678,6 +678,20 @@ def inspect_layout_geometry(layout_pages: list[dict], *, author_pages: dict[str,
                         "advice": "增大胶囊底边到下方正文字顶垂直净距至 ≥8px（或将状态胶囊移至列头/改为行内并排）",
                     })
                     page_has_crowding = True
+                widow_warns = [
+                    w for w in (csvg.get("text_warnings") or [])
+                    if isinstance(w, dict) and w.get("code") == "canvas_svg_trailing_widow"
+                ]
+                if widow_warns:
+                    w_sample = str(widow_warns[0].get("text_excerpt") or "")
+                    flags.append({
+                        "category": "trailing_widow_char",
+                        "node_id": nid,
+                        "count": len(widow_warns),
+                        "summary": f"容器 {nid} 内存在 {len(widow_warns)} 处窄栏末行孤字折行（示例「{w_sample}」）",
+                        "advice": "略微精简该句 1–3 字或微调栏宽，避免末行仅剩单个孤字或孤立百分比",
+                    })
+                    page_has_crowding = True
                 sf = csvg.get("slot_frame")
                 ink_w = csvg.get("ink_width_ratio")
                 side_v = csvg.get("max_side_void_ratio")
@@ -803,6 +817,70 @@ def _audit_matrix_orthogonality(page: dict) -> list[dict]:
 
     _walk_m(page.get("blocks") or page.get("layout"))
     return flags
+
+
+def _inspect_structured_table_page(page: dict) -> tuple[bool, bool, dict[str, Any]]:
+    """Classify structured data/evidence tables vs prose-stuffed tables.
+
+    Tables are first-class carriers for exact evidence, financial allocation, and multi-column
+    lookup (`kpi_strip + evidence_table` is NOT a text wall). Only tables stuffed with long prose
+    paragraphs (`mean_cell_chars > 38` and low numeric density) remain flagged.
+    """
+    has_kpi = False
+    tables_meta: list[dict[str, Any]] = []
+    num_re = re.compile(r"\d")
+
+    def _walk_t(node):
+        nonlocal has_kpi
+        if isinstance(node, dict):
+            b = str(node.get("block") or "").strip().removeprefix("ui.")
+            if b == "kpi_strip":
+                has_kpi = True
+            elif b in TABLE_ONLY_BLOCKS:
+                cols = node.get("columns") or []
+                rows = node.get("rows") or []
+                if isinstance(rows, list) and len(rows) >= 2:
+                    cell_lens: list[int] = []
+                    num_cells = 0
+                    for r in rows:
+                        cells = r if isinstance(r, list) else (r.get("cells") if isinstance(r, dict) else [])
+                        if not isinstance(cells, list):
+                            continue
+                        for c in cells:
+                            txt = str(c.get("text") if isinstance(c, dict) else c).strip()
+                            if not txt:
+                                continue
+                            cell_lens.append(len(txt))
+                            if num_re.search(txt):
+                                num_cells += 1
+                    col_n = len(cols) if isinstance(cols, list) and cols else (len(rows[0]) if isinstance(rows[0], list) else 0)
+                    if col_n >= 2 and cell_lens:
+                        mean_len = sum(cell_lens) / len(cell_lens)
+                        num_ratio = num_cells / len(cell_lens)
+                        tables_meta.append({
+                            "block": f"ui.{b}",
+                            "cols": col_n,
+                            "rows": len(rows),
+                            "mean_cell_chars": round(mean_len, 1),
+                            "numeric_cell_ratio": round(num_ratio, 3),
+                        })
+            for v in node.values():
+                if isinstance(v, (dict, list)):
+                    _walk_t(v)
+        elif isinstance(node, list):
+            for it in node:
+                _walk_t(it)
+
+    _walk_t(page.get("blocks") or page.get("layout"))
+    if not tables_meta:
+        return False, False, {}
+    # Any table with long prose paragraphs (>38 chars avg per cell and <15% numeric cells) is prose-stuffed
+    prose_stuffed = all(t["mean_cell_chars"] > 38.0 and t["numeric_cell_ratio"] < 0.15 for t in tables_meta)
+    structured_ok = any(
+        (t["mean_cell_chars"] <= 34.0) or (t["numeric_cell_ratio"] >= 0.20) or (has_kpi and t["mean_cell_chars"] <= 42.0)
+        for t in tables_meta
+    ) and not prose_stuffed
+    return structured_ok, prose_stuffed, {"has_kpi": has_kpi, "tables": tables_meta}
 
 
 def _count_visual_anchors(node) -> tuple[int, int, list[str]]:
@@ -1030,25 +1108,52 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
     focus = page_focus_review(page)
     exemption = verbatim_reason(page)
     is_verbatim = bool(exemption)
-    rules = classify_copy(total, visible_words, lang_profile, is_verbatim)
+    page_section = _page_section_label(page)
+    rules = classify_copy(total, visible_words, lang_profile, is_verbatim, section=page_section)
+    # Per-block visible character breakdown so `measure` pinpoints exactly which block spends the copy budget
+    by_block: dict[str, int] = {}
+    def _collect_block_chars(node_list):
+        for blk in node_list or []:
+            if not isinstance(blk, dict):
+                continue
+            bkind = str(blk.get("block") or "").strip().removeprefix("ui.")
+            if bkind == "source_footer":
+                continue
+            if bkind in {"split", "stack", "auto_layout"} and isinstance(blk.get("items"), list):
+                _collect_block_chars(blk.get("items"))
+                continue
+            b_acc = {"text": [], "svg": [], "footer": []}
+            _walk(blk, base, b_acc)
+            cnt = sum(_count(t) for t in b_acc["text"]) + sum(_count(t) for t in b_acc["svg"])
+            bid = str(blk.get("id") or bkind or "block")
+            by_block[bid] = by_block.get(bid, 0) + cnt
+    if isinstance(page.get("blocks"), list):
+        _collect_block_chars(page["blocks"])
     text_wall_hit = visible_words >= 45 if lang_profile == "en" else total >= 90
     text_wall_unit = f"{visible_words} words" if lang_profile == "en" else f"{total} 字"
     icon_cnt, micro_cnt, table_blocks = _count_visual_anchors(page)
+    structured_table_ok, prose_stuffed_table, table_stats = _inspect_structured_table_page(page)
     is_content = _is_content_page(page)
     primary_visual = (focus["visual_blocks"][0] if focus["visual_blocks"]
                       else (table_blocks[0] if table_blocks else None))
     v_flags: list[dict] = []
-    if is_content and text_wall_hit and focus["visual_count"] == 0 and micro_cnt == 0:
+    if is_content and prose_stuffed_table and focus["visual_count"] == 0:
+        v_flags.append({
+            "category": "prose_stuffed_table",
+            "summary": "表格单元格平均字数偏长且缺乏数值/短词结构（疑把长段散文硬塞进表格伪装结构化）",
+            "advice": "表格适合精确论据、逐项摊算与多维短词核对；若在讲逻辑机制或流程，请改用对应图示模板（ui.*），或把长句拆为精炼指标与短项",
+        })
+    if is_content and text_wall_hit and focus["visual_count"] == 0 and micro_cnt == 0 and not structured_table_ok:
         v_flags.append({
             "category": "text_wall_no_visual",
-            "summary": f"正文页含 {text_wall_unit} 但无任何逻辑拓扑、FT 图表、自定义 SVG 或微图形（去文本墙预警）",
-            "advice": "先运行 `report_engine.py route --intent \"...\"` 把抽象文字转为对应拓扑/图表/ui.custom_svg，或配语义图标与 sparkline",
+            "summary": f"正文页含 {text_wall_unit} 但无任何逻辑拓扑、FT 图表、结构化数据表、自定义 SVG 或微图形（去文本墙预警）",
+            "advice": "先按三类载体分工运行 `report_engine.py route --intent \"...\"`：思路逻辑用图示、量化分析用图表、精确摊算用指标卡+结构化数据表",
         })
         if not _has_structured_layout_source(page):
             v_flags.append({
                 "category": "raw_layout_text_only",
                 "summary": "该页直接手写裸 layout 纯文本框而未走 page.blocks 积木轨，易导致版式死板、页脚悬空与色阶失控",
-                "advice": "用 `draft --init` 起步并采用 `page.blocks`（slide_header + 主图示积木 + source_footer）",
+                "advice": "用 `draft --init` 起步并采用 `page.blocks`（slide_header + 主载体积木 + source_footer）",
             })
     elif is_content and "blocks" not in page and any(v == "component.topology" for v in focus["visual_blocks"]):
         v_flags.append({
@@ -1082,11 +1187,13 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
     footer_leaks = voice_flags(acc["footer"], categories=FOOTER_LEAK_CATEGORIES, language=lang_profile)
     notes_lang = _detect_language_profile([notes]) if isinstance(notes, str) else lang_profile
     return {
-        "page_id": page.get("id"), "section": _page_section_label(page),
+        "page_id": page.get("id"), "section": page_section,
         "language_profile": lang_profile,
         "effective_visible_chars": total, "effective_visible_chars_source": "author_estimated_chars",
         "author_estimated_chars": total,
         "visible_chars": total, "visible_words": visible_words, "svg_chars": svg_chars, "status": rules["copy_level"],
+        "char_limit": rules["char_limit"],
+        "by_block_chars": by_block,
         "exceeds_user_200_limit": rules["exceeds_user_200_limit"],
         "user_hard_line_status": rules["user_hard_line_status"],
         "user_hard_line_source": "visible_words" if lang_profile == "en" else "visible_chars",
@@ -1131,8 +1238,9 @@ def _record_rendered_limit(page: dict, source: str) -> None:
     word_source = source.removesuffix("_chars") + "_words"
     lang = page.get("language_profile") or "zh"
     words = page.get(word_source, page.get("visible_words", 0))
-    measured = classify_copy(page[source], words, lang, bool(page.get("verbatim_artifact")))
+    measured = classify_copy(page[source], words, lang, bool(page.get("verbatim_artifact")), section=page.get("section"))
     page["status"] = measured["copy_level"]
+    page["char_limit"] = measured["char_limit"]
     page["user_hard_line_status"] = measured["user_hard_line_status"]
     page["exceeds_user_200_limit"] = measured["exceeds_user_200_limit"]
     if lang == "en":

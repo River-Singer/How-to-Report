@@ -38,6 +38,97 @@ FORBIDDEN_CHECKLIST_KEYS = frozenset({
 VALID_OBJECTIVE_STATUS = frozenset({"pass", "conditional", "fail", "not_applicable"})
 VALID_SEVERITIES = frozenset({"P0", "P1", "P2"})
 VALID_GATE_STATES = frozenset({"pass", "conditional", "blocked"})
+CARRIER_MODALITIES = frozenset({"diagram", "table", "chart", "custom_svg", "icon_micro", "illustration"})
+VALID_CARRIER_VERDICTS = frozenset({"keep", "switch"})
+_CHROME_BLOCKS = frozenset({"ui.slide_header", "ui.source_footer", "ui.split", "ui.stack", "ui.auto_layout", "ui.callout_banner"})
+_TABLE_CARRIER_BLOCKS = frozenset({"ui.evidence_table", "ui.form_template", "ui.decision_matrix", "ui.stage_table_with_rules"})
+_CHART_CARRIER_BLOCKS = frozenset({"ui.ft_chart", "ui.budget_bridge", "ui.composition_bar", "ui.small_multiples"})
+_ILLUSTRATION_CARRIER_BLOCKS = frozenset({"ui.spot_card_grid", "ui.annotated_illustration", "ui.editorial_split", "ui.hero_backdrop"})
+_NUMERIC_TOPOLOGY_SUSPECTS = frozenset({"ui.step_sequence", "ui.as_is_to_be", "ui.chevron_flow", "ui.card_grid", "ui.fork_paths"})
+
+
+def _build_carrier_challenge_seed(p_rec: dict, a_page: dict, d_rec: dict) -> dict:
+    """Inspect a content slide's chosen visual carriers and seed targeted 6-modality counterfactual rival hints."""
+    raw_blocks = sorted(k for k in (p_rec.get("ui_blocks") or {}).keys() if k not in _CHROME_BLOCKS)
+    chart_assets = sorted((p_rec.get("chart_assets") or {}).keys())
+    carriers: list[str] = []
+    for b in raw_blocks:
+        if b == "ui.ft_chart" and chart_assets:
+            for ca in chart_assets:
+                carriers.append(f"ui.ft_chart:{ca}")
+        else:
+            carriers.append(b)
+    for ca in chart_assets:
+        tag = f"ui.ft_chart:{ca}"
+        if tag not in carriers and ca not in carriers:
+            carriers.append(ca)
+    if not carriers and d_rec.get("canvas_svgs"):
+        carriers.append("canvas_svg")
+
+    bset = set(raw_blocks)
+    cset = set(chart_assets)
+    if bset & _ILLUSTRATION_CARRIER_BLOCKS:
+        modality = "illustration"
+    elif "ui.custom_svg" in bset or (not bset and d_rec.get("canvas_svgs")):
+        modality = "custom_svg"
+    elif cset or (bset & _CHART_CARRIER_BLOCKS):
+        modality = "chart"
+    elif bset & _TABLE_CARRIER_BLOCKS:
+        modality = "table"
+    elif bset - {"ui.kpi_strip"}:
+        modality = "diagram"
+    elif "ui.kpi_strip" in bset:
+        modality = "icon_micro"
+    else:
+        modality = "text_only"
+
+    hints: list[dict] = []
+    if "ui.pyramid_tiers" in bset:
+        hints.append({
+            "modality": "table", "candidate": "ui.evidence_table",
+            "prompt": "金字塔去框表测：若各层重在精确配额/费用/口径对照而非自底向上严格递减体量，改用 ui.evidence_table 或 chart.ordered-bar / ui.funnel_flow 是否更直观更好排？",
+        })
+    if cset & {"chart.pie", "chart.doughnut"}:
+        hints.append({
+            "modality": "chart", "candidate": "chart.sankey",
+            "prompt": "饼图专业升级挑战：若展示 AI 用量/资金/资源从来源到去向的分流与汇集，chart.sankey（桑基流量图）是否更专业？二维占比是否换 chart.marimekko，排序比较是否换 chart.ordered-bar / ui.composition_bar？",
+        })
+    if bset & _NUMERIC_TOPOLOGY_SUSPECTS:
+        hints.append({
+            "modality": "table", "candidate": "ui.kpi_strip + ui.evidence_table",
+            "prompt": "去框表测：图示仅承接思路与逻辑；若本页含大量数字/费用摊算/加减桥（如 A→-B→C），换用 ui.budget_bridge（瀑布图）或 ui.kpi_strip + ui.evidence_table 是否更直观？",
+        })
+    if bset & _TABLE_CARRIER_BLOCKS:
+        hints.append({
+            "modality": "chart", "candidate": "ui.ft_chart / ui.budget_bridge",
+            "prompt": "表格反问：读者是逐格核对精确论据，还是在看趋势/分布/增减桥/流向？若是后者，是否应升级或配对专业图表，并核查顶部 ui.kpi_strip（带 sparkline）能否提升扫读效率？",
+        })
+    if "ui.custom_svg" in bset:
+        hints.append({
+            "modality": "diagram", "candidate": "standard ui.* / chart.*",
+            "prompt": "手画 SVG 反问：该图是否真正超出 55 种标准拓扑与 68 种 FT 图表表达边界，还是在重复造轮子？内部符号是否已用 82 枚标准 <icon/>？",
+        })
+    if bset & _ILLUSTRATION_CARRIER_BLOCKS:
+        hints.append({
+            "modality": "icon_micro", "candidate": "ui.card_grid + semantic icon",
+            "prompt": "插图克制反问：插图是否承载真实空间/场景信息增量？若仅为纯文字/数据概念，降级为 ui.card_grid + 语义 icon 或 ui.evidence_table 是否更克制专业？",
+        })
+    if not hints:
+        if modality == "chart":
+            hints.append({
+                "modality": "table", "candidate": "ui.evidence_table",
+                "prompt": "跨模态复核：是否存在更贴合数据关系的专业图表（如流向用 chart.sankey、重尾分布用 chart.histogram、多组同尺用 ui.small_multiples），或需辅区配精简表供核数？",
+            })
+        else:
+            hints.append({
+                "modality": "chart", "candidate": "ui.ft_chart / ui.evidence_table",
+                "prompt": "跨六维反事实挑战：对比表格、专业图表、其他拓扑、手画 SVG、语义 Icon/微图形与插图，验证当前载体是否确为最直观且版面最优解。",
+            })
+    return {
+        "current_carriers": carriers or ["text_only"],
+        "current_modality": modality,
+        "counterfactual_rival_hints": hints,
+    }
 VISUAL_TRANSLATION_COMPONENTS = frozenset({
     "topology", "evidence-map", "partition", "comparison", "progress-ring", "exploded-layers", "template-gantt",
 })
@@ -677,6 +768,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
     review_pages = {p.get("page_id"): p for p in (copy_review or {}).get("pages", []) if isinstance(p, dict)}
     pages_out = []
     a8_pages = []
+    carrier_challenge_pages = []
     for idx, p_rec in enumerate(receipt.get("pages", []), 1):
         pid = p_rec["id"]
         d_rec = diag_by_page.get(pid, {})
@@ -705,6 +797,11 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         if has_translation:
             a8_pages.append(pid)
 
+        is_carrier_challenge_page = (not is_structural_chrome) and (raw_intent not in {"toc", "demo"})
+        carrier_seed = _build_carrier_challenge_seed(p_rec, a_page, d_rec) if is_carrier_challenge_page else None
+        if is_carrier_challenge_page:
+            carrier_challenge_pages.append(pid)
+
         raw_sec = str(a_page.get("section") or "").strip().lower()
         page_section = "backup" if (
             raw_sec in {"backup", "appendix"}
@@ -731,6 +828,10 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
             "detected_entities": int(seg_metrics.get("entity_count") or 0),
             "detected_edges": int(seg_metrics.get("edge_count") or 0),
         }
+        if carrier_seed:
+            page_entry["current_carriers"] = carrier_seed["current_carriers"]
+            page_entry["current_modality"] = carrier_seed["current_modality"]
+            page_entry["counterfactual_rival_hints"] = carrier_seed["counterfactual_rival_hints"]
         copy_entry = _copy_entry(review_pages, pid)
         if copy_entry:
             page_entry["copy_review"] = copy_entry
@@ -782,6 +883,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         "pages": pages_out,
         "objectives": objectives,
         "a8_triggered_pages": a8_pages,
+        "visual_carrier_challenge_pages": carrier_challenge_pages,
         "writing_standard": "references/report-standard.md",
         "empirical_quality_checks": _compute_empirical_quality_checks(author),
         "writing_argument_fact_checks": _compute_writing_argument_fact_checks(author),
@@ -1160,6 +1262,111 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
         elif obj["status"] == "conditional":
             conditional_core.append(oid)
 
+    # 4b. Counterfactual 6-Modality Visual Carrier Challenge gate inside A5_visual_craft
+    challenge_pages = list(checklist.get("visual_carrier_challenge_pages") or [])
+    carrier_switch_pages: list[dict] = []
+    carrier_challenges_verified = False
+    if challenge_pages:
+        a5_obj = objectives.get("A5_visual_craft") or {}
+        c_list = a5_obj.get("carrier_challenges")
+        if not isinstance(c_list, list):
+            raise AuditValidationError(
+                f"A5_visual_craft.carrier_challenges must be a list covering all content pages {challenge_pages} "
+                "(anti-anchoring 6-modality counterfactual check: diagram/table/chart/custom_svg/icon_micro/illustration)"
+            )
+        cl_by_pid = {p["page_id"]: p for p in checklist.get("pages", []) if isinstance(p, dict)}
+        a5_findings = [f for f in (a5_obj.get("findings") or []) if isinstance(f, dict)]
+        seen_cp: set[str] = set()
+        sig_counts: dict[tuple, int] = {}
+        for entry in c_list:
+            if not isinstance(entry, dict) or not isinstance(entry.get("page_id"), str) or not entry["page_id"].strip():
+                raise AuditValidationError("A5_visual_craft.carrier_challenges entries must be objects with non-empty page_id")
+            cpid = entry["page_id"].strip()
+            if cpid in seen_cp:
+                raise AuditValidationError(f"A5_visual_craft.carrier_challenges duplicate page_id: {cpid!r}")
+            seen_cp.add(cpid)
+            for req_str in ("cognitive_role", "enrichment_check", "rationale"):
+                val = entry.get(req_str)
+                if not isinstance(val, str) or len(val.strip()) < 4 or "TODO" in val.upper():
+                    raise AuditValidationError(
+                        f"A5_visual_craft.carrier_challenges[{cpid}].{req_str} must be a substantive non-TODO string"
+                    )
+            alts = entry.get("competing_alternatives")
+            if not isinstance(alts, list) or not alts:
+                raise AuditValidationError(
+                    f"A5_visual_craft.carrier_challenges[{cpid}].competing_alternatives must list >=1 competing visual carrier"
+                )
+            cur_carriers = {
+                str(x).strip().lower()
+                for x in (cl_by_pid.get(cpid, {}).get("current_carriers") or entry.get("current_carriers") or [])
+                if str(x).strip()
+            }
+            cur_bare = {c.split(":", 1)[-1].removeprefix("ui.") for c in cur_carriers}
+            alt_cands_sig: list[str] = []
+            for aidx, alt in enumerate(alts):
+                if not isinstance(alt, dict):
+                    raise AuditValidationError(
+                        f"A5_visual_craft.carrier_challenges[{cpid}].competing_alternatives[{aidx}] must be an object"
+                    )
+                mod = str(alt.get("modality") or "").strip().lower()
+                if mod not in CARRIER_MODALITIES:
+                    raise AuditValidationError(
+                        f"A5_visual_craft.carrier_challenges[{cpid}].competing_alternatives[{aidx}].modality={mod!r} "
+                        f"must be one of {sorted(CARRIER_MODALITIES)}"
+                    )
+                cand = str(alt.get("candidate") or "").strip()
+                if not cand or "TODO" in cand.upper():
+                    raise AuditValidationError(
+                        f"A5_visual_craft.carrier_challenges[{cpid}].competing_alternatives[{aidx}].candidate required"
+                    )
+                cand_low = cand.lower()
+                cand_bare = cand_low.split(":", 1)[-1].removeprefix("ui.")
+                if cur_carriers and (cand_low in cur_carriers or (len(cur_bare) == 1 and cand_bare in cur_bare)):
+                    raise AuditValidationError(
+                        f"A5_visual_craft.carrier_challenges[{cpid}] competing candidate {cand!r} duplicates current carrier "
+                        f"{sorted(cur_carriers)}; name a genuinely different competing representation"
+                    )
+                comp = str(alt.get("comparison") or "").strip()
+                if len(comp) < 6 or "TODO" in comp.upper():
+                    raise AuditValidationError(
+                        f"A5_visual_craft.carrier_challenges[{cpid}].competing_alternatives[{aidx}].comparison requires substantive analysis"
+                    )
+                alt_cands_sig.append(f"{mod}:{cand_low}")
+            verdict = str(entry.get("verdict") or "").strip().lower()
+            if verdict not in VALID_CARRIER_VERDICTS:
+                raise AuditValidationError(
+                    f"A5_visual_craft.carrier_challenges[{cpid}].verdict must be 'keep' or 'switch', got {verdict!r}"
+                )
+            if verdict == "switch":
+                rec = str(entry.get("recommended_carrier") or "").strip()
+                if not rec or "TODO" in rec.upper():
+                    raise AuditValidationError(
+                        f"A5_visual_craft.carrier_challenges[{cpid}] verdict='switch' requires non-empty recommended_carrier"
+                    )
+                has_p1_finding = any(
+                    str(f.get("page_id") or "") == cpid
+                    and f.get("severity") in {"P0", "P1"}
+                    and f.get("resolved") is not True
+                    for f in a5_findings
+                )
+                if not has_p1_finding:
+                    raise AuditValidationError(
+                        f"A5_visual_craft.carrier_challenges[{cpid}] verdict='switch' (to {rec!r}) requires a matching unresolved "
+                        "P0/P1 finding in A5_visual_craft.findings so the deck cannot rubber-stamp pass"
+                    )
+                carrier_switch_pages.append({"page_id": cpid, "recommended_carrier": rec, "rationale": entry["rationale"]})
+            sig = (tuple(sorted(alt_cands_sig)), entry["rationale"].strip())
+            sig_counts[sig] = sig_counts.get(sig, 0) + 1
+        missing_cp = [pid for pid in challenge_pages if pid not in seen_cp]
+        if missing_cp:
+            raise AuditValidationError(f"A5_visual_craft.carrier_challenges missing content pages: {missing_cp}")
+        if len(c_list) >= 4 and sig_counts and max(sig_counts.values()) >= max(4, int(len(c_list) * 0.75 + 0.999)):
+            raise AuditValidationError(
+                "A5_visual_craft.carrier_challenges contains copy-pasted boilerplate across >=75% of content pages; "
+                "evaluate page-specific competing visual carriers"
+            )
+        carrier_challenges_verified = True
+
     triggered_a8 = list(checklist.get("a8_triggered_pages", []))
     if triggered_a8:
         a8 = objectives.get(A8_ID)
@@ -1460,6 +1667,8 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
         "pages_covered": len(covered_pages),
         "unviewed_png_pages": unviewed,
         "a8_triggered_pages": triggered_a8,
+        "carrier_challenges_verified": carrier_challenges_verified,
+        "carrier_switch_pages": carrier_switch_pages,
         "unresolved_p0": unresolved_p0,
         "unresolved_p1": unresolved_p1,
         "unresolved_p2": unresolved_p2,
@@ -1562,14 +1771,42 @@ def build_audit_scaffold(
 
     all_pages = [p["page_id"] for p in checklist["pages"]]
     triggered_a8 = list(checklist.get("a8_triggered_pages") or [])
+    challenge_pages = list(checklist.get("visual_carrier_challenge_pages") or [])
+    cl_by_pid = {p["page_id"]: p for p in checklist.get("pages", []) if isinstance(p, dict)}
 
     objectives_obj: dict = {}
     for oid, desc in CORE_OBJECTIVES:
-        objectives_obj[oid] = {
+        obj_entry: dict = {
             "status": "TODO_REVIEW",
             "findings": [],
             "note": f"TODO: 独立审阅并替换为真实核查结论（关注点：{desc[:48]}…）",
         }
+        if oid == "A5_visual_craft" and challenge_pages:
+            cc_items = []
+            for cpid in challenge_pages:
+                p_meta = cl_by_pid.get(cpid, {})
+                hints = list(p_meta.get("counterfactual_rival_hints") or [])
+                seed_mod = hints[0]["modality"] if hints else "TODO_REVIEW"
+                seed_cand = hints[0]["candidate"] if hints else "TODO_REVIEW"
+                cc_items.append({
+                    "page_id": cpid,
+                    "current_carriers": list(p_meta.get("current_carriers") or []),
+                    "_seeded_rival_hints": hints,
+                    "cognitive_role": "TODO: 标明本页认知任务属于 思路逻辑(diagram) / 量化分析(chart) / 精确论据(table) 或复合任务",
+                    "competing_alternatives": [
+                        {
+                            "modality": seed_mod,
+                            "candidate": f"TODO: 评估 {seed_cand} 或其他跨六维真实对手",
+                            "comparison": "TODO: 写清对手相对当前载体在直观度、专业度与排版上的优劣",
+                        }
+                    ],
+                    "enrichment_check": "TODO: 核查表格/图表/SVG/Icon微图形/插图六维是否缺关键扫读锚点或存在多余装饰",
+                    "verdict": "TODO_REVIEW",
+                    "recommended_carrier": None,
+                    "rationale": "TODO: 判 keep（写清对手为何不成立）或 switch（填 recommended_carrier 并同步记 P1）",
+                })
+            obj_entry["carrier_challenges"] = cc_items
+        objectives_obj[oid] = obj_entry
     if triggered_a8:
         page_checks = []
         for pid in triggered_a8:

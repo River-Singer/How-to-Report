@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import re
 
-RECOMMENDED_MAX = 200  # Retained name. This is the audience hard line.
+RECOMMENDED_MAX = 200  # Retained name. This is the audience hard line for Main slides.
+BACKUP_RECOMMENDED_MAX = 260  # User-approved (2026-12-22) relaxed limit for section='backup' reference slides.
 LIMIT = 260           # Historical severity band (dense vs over).
 EN_RECOMMENDED_MAX_WORDS = 95
+BACKUP_EN_RECOMMENDED_MAX_WORDS = 125
 EN_LIMIT_WORDS = 125
 SOURCE_LINE_RE = re.compile(r"^\s*(?:来源|数据来源|资料来源|Source|Sources)\s*[:：]", re.IGNORECASE)
 CJK_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
@@ -92,17 +94,43 @@ def source_exclusion(value: str, *, footer: bool, top=None, bottom=None, height=
     return None
 
 
-def classify_copy(chars: int, words: int, language: str, exempt: bool) -> dict:
-    """Keep density descriptive and the user limit independent of that band."""
+def is_backup_page(page: dict | None) -> bool:
+    """Return True when page is explicitly marked as a backup/appendix reference slide."""
+    if not isinstance(page, dict):
+        return False
+    sec = str(page.get("section") or "").strip().lower()
+    if sec in {"backup", "appendix"}:
+        return True
+    role = str(page.get("page_role") or "").strip().lower()
+    if role in {"backup", "divider"}:
+        return True
+    return str(page.get("intent") or "").strip().lower() == "appendix"
+
+
+def classify_copy(chars: int, words: int, language: str, exempt: bool, *, section: str | None = None) -> dict:
+    """Keep density descriptive and the user limit independent of that band.
+
+    Main slides enforce <=200 zh chars (<=95 EN words); section='backup' reference
+    slides allow <=260 zh chars (<=125 EN words) per 2026-12-22 user decision.
+    """
     english = language == "en"
+    is_backup = str(section or "").strip().lower() in {"backup", "appendix"}
     value = words if english else chars
-    low, high = (EN_RECOMMENDED_MAX_WORDS, EN_LIMIT_WORDS) if english else (RECOMMENDED_MAX, LIMIT)
+    if english:
+        low = BACKUP_EN_RECOMMENDED_MAX_WORDS if is_backup else EN_RECOMMENDED_MAX_WORDS
+        high = EN_LIMIT_WORDS
+    else:
+        low = BACKUP_RECOMMENDED_MAX if is_backup else RECOMMENDED_MAX
+        high = LIMIT
     level = "ok" if value <= low else ("dense" if value <= high else "over")
     if exempt and (value > low or (english and chars > LIMIT)):
         level = line = "verbatim_exempt"
     elif english:
         line = "en_word_budget_ok" if value <= low else "en_word_budget_exceeded"
     else:
-        line = "compliant_le_200" if value <= low else "exceeds_200_hard_line"
-    return {"copy_level": level, "user_hard_line_status": line,
-            "exceeds_user_200_limit": line == "exceeds_200_hard_line"}
+        if value <= low:
+            line = "compliant_backup_le_260" if (is_backup and value > RECOMMENDED_MAX) else "compliant_le_200"
+        else:
+            line = "exceeds_260_backup_hard_line" if is_backup else "exceeds_200_hard_line"
+    return {"copy_level": level, "user_hard_line_status": line, "char_limit": low,
+            "exceeds_user_200_limit": line in {"exceeds_200_hard_line", "exceeds_260_backup_hard_line"}}

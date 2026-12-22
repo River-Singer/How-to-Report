@@ -43,6 +43,18 @@ def make_valid_results(checklist: dict, checklist_path: Path, pptx_path: Path, *
         "A4_argument_facts": {"status": "pass", "summary": "数字口径与边界条件与原资料一致", "findings": []},
         "A5_visual_craft": {"status": "pass", "summary": "已逐页核看渲染PNG，黑灰白主色克制无溢出", "findings": []},
     }
+    if checklist.get("visual_carrier_challenge_pages"):
+        objectives["A5_visual_craft"]["carrier_challenges"] = [
+            {
+                "page_id": pid,
+                "cognitive_role": f"{pid} 核心机制与论据呈现",
+                "competing_alternatives": [{"modality": "table", "candidate": f"alt_tbl_{i}", "comparison": f"{pid} 对比明细表与当前视觉表达直觉性"}],
+                "enrichment_check": f"{pid} 核查图标与装饰克制边界",
+                "verdict": "keep",
+                "rationale": f"{pid} 当前载体更直观呈现核心关系",
+            }
+            for i, pid in enumerate(checklist["visual_carrier_challenge_pages"])
+        ]
     if a8_pages:
         objectives["A8_cognitive_translation"] = {
             "status": "pass",

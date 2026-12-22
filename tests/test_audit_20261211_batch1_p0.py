@@ -55,7 +55,23 @@ def _make_clean_audit_pair(tmp: Path, declared_gate: str | None) -> tuple[Path, 
         "auditor": {"context": "isolated_clean", "blind_first_read": True, "method": "independent subagent", "viewed_png_pages": ["p01"]},
         "png_pages_viewed": [],
         "objectives": {
-            gid: {"status": "pass", "findings": []}
+            gid: (
+                {
+                    "status": "pass", "findings": [],
+                    "carrier_challenges": [
+                        {
+                            "page_id": pid,
+                            "cognitive_role": f"{pid} 结论展示",
+                            "competing_alternatives": [{"modality": "chart", "candidate": f"alt_chart_{i}", "comparison": f"{pid} 对比图表与当前载体直观度"}],
+                            "enrichment_check": f"{pid} 检查微图形与图标需求",
+                            "verdict": "keep",
+                            "rationale": f"{pid} 当前载体满足交付要求",
+                        }
+                        for i, pid in enumerate(cl.get("visual_carrier_challenge_pages", []))
+                    ],
+                }
+                if gid == "A5_visual_craft" else {"status": "pass", "findings": []}
+            )
             for gid, _ in ac.CORE_OBJECTIVES
         },
         "additional_checks": [],

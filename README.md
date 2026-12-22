@@ -219,7 +219,7 @@ python -B skills/how-to-report/scripts/report_engine.py build --for-audience --g
 
 ## 包含的三个 Skill
 
-仓库采用单一源码构建为三个独立的开箱 Skill 包，可整套使用，也可按需单装：
+仓库采用单一源码（`skill-src/`）构建为三个自包含的开箱 Skill 包，可单装，也可整套配合使用（**建议将 `how-to-report` 与 `report-audit` 同时安装**，以启用完整干净上下文独立审计闭环；若仅单装 `how-to-report`，须在交付说明中标明未执行独立审计）：
 
 | Skill 包 | 适用场景 | 入口 |
 |---|---|---|

@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+import re
 import statistics
 from dataclasses import dataclass
 from decimal import Context, Decimal, localcontext
@@ -108,18 +109,28 @@ def _reference_kinds(identifier):
     return kinds if identifier in SAMPLES or identifier in RANGES else ()
 
 
-def _validate_reference_axes(identifier, data, lines):
+def _validate_reference_axes(identifier, data, lines, options=None):
     kinds = _reference_kinds(identifier)
+    opts = options or {}
     for i, line in enumerate(lines):
         where = f"chart reference_lines[{i}]: unsupported reference line"
         if line["kind"] not in kinds:
             raise TemplateInputError(
                 f"{where} {line['kind']} on chart.{identifier}; select a chart with a matching value axis")
-        if identifier == "column-line" and line.get("series") == "total":
+        if identifier == "column-line" and line.get("series") == "total" and opts.get("single_axis") is not True:
             raise TemplateInputError(f"{where} across two axes; select series 0 or 1")
         if identifier in SAMPLES and line["kind"] == "target":
             samples = [v for row in data["series"] for v in row["values"]]
-            if not min(samples) <= line["value"] <= max(samples):
+            lo_b, hi_b = min(samples), max(samples)
+            if identifier == "histogram":
+                if "bin_edges" in opts and isinstance(opts["bin_edges"], list) and len(opts["bin_edges"]) >= 2:
+                    lo_b = min(lo_b, float(opts["bin_edges"][0]))
+                    hi_b = max(hi_b, float(opts["bin_edges"][-1]))
+                if "axis_min" in opts:
+                    lo_b = min(lo_b, float(opts["axis_min"]))
+                if "axis_max" in opts:
+                    hi_b = max(hi_b, float(opts["axis_max"]))
+            if not lo_b <= line["value"] <= hi_b:
                 raise TemplateInputError(
                     f"{where} outside the observed sample domain; retain the sample support or choose a comparison chart")
 
@@ -417,7 +428,7 @@ def _validate(identifier, data, options):
             raise TemplateInputError(f"{key} must be positive")
     if "bins" in options and (type(options["bins"]) is not int or options["bins"] > 30):
         raise TemplateInputError("bins must be an integer from 1 to 30")
-    for bkey in ("show_values", "show_totals", "show_gridlines", "show_percentages", "show_link_values", "sort_nodes"):
+    for bkey in ("show_values", "show_totals", "show_gridlines", "show_percentages", "show_link_values", "sort_nodes", "single_axis"):
         if bkey in options and type(options[bkey]) is not bool:
             raise TemplateInputError(f"{bkey} must be boolean")
     if "color_mode" in options and options["color_mode"] not in {"source", "target", "semantic", "monochrome"}:
@@ -452,6 +463,29 @@ def _validate(identifier, data, options):
         _num(options["axis_max"], "axis_max")
     if "axis_min" in options and "axis_max" in options and float(options["axis_min"]) >= float(options["axis_max"]):
         raise TemplateInputError("axis_min must be less than axis_max")
+    if "bin_edges" in options:
+        edges = _list(options["bin_edges"], "bin_edges", 3, 31)
+        vals_e = [_num(e, "bin_edges") for e in edges]
+        if any(b <= a for a, b in zip(vals_e, vals_e[1:])):
+            raise TemplateInputError("bin_edges must be strictly increasing numbers")
+    if "x_scale" in options and options["x_scale"] not in {"linear", "log"}:
+        raise TemplateInputError("x_scale must be 'linear' or 'log'")
+    if "tick_count" in options and (type(options["tick_count"]) is not int or not 2 <= options["tick_count"] <= 12):
+        raise TemplateInputError("tick_count must be integer 2..12")
+    if "tick_format" in options and options["tick_format"] not in {"auto", "integer", "comma", "compact", "percent", "decimal1", "decimal2"}:
+        raise TemplateInputError("tick_format must be auto, integer, comma, compact, percent, decimal1 or decimal2")
+    if "density_overlay" in options:
+        ov = options["density_overlay"]
+        if not isinstance(ov, dict) or ov.get("kind") not in {"kde", "lognormal", "normal"}:
+            raise TemplateInputError("density_overlay must be object with kind in {'kde', 'lognormal', 'normal'}")
+        if "bandwidth" in ov:
+            bw = _num(ov["bandwidth"], "density_overlay.bandwidth")
+            if bw <= 0:
+                raise TemplateInputError("density_overlay.bandwidth must be positive")
+        if "stroke" in ov and (not isinstance(ov["stroke"], str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", ov["stroke"])):
+            raise TemplateInputError("density_overlay.stroke must be #RRGGBB")
+        if "label" in ov:
+            _label(ov["label"], "density_overlay.label")
     if "highlight_categories" in options:
         hcs = _list(options["highlight_categories"], "highlight_categories", 1, 10)
         for hc in hcs:
@@ -590,13 +624,17 @@ def _validate(identifier, data, options):
         if "formulas" in data:
             validate_and_compute_formulas(identifier, family, data)
         if "reference_lines" in data:
-            _validate_reference_axes(identifier, data, validate_and_compute_reference_lines(identifier, family, data))
+            _validate_reference_axes(identifier, data, validate_and_compute_reference_lines(identifier, family, data), options=options)
     return copy.deepcopy(data), copy.deepcopy(options)
 
 
 def _option_fields(identifier):
     if identifier == "waterfall":
-        return {"title", "note", "chart_style"}
+        return {
+            "title", "note", "chart_style", "legend_position",
+            "show_values", "show_totals", "number_format", "decimals",
+            "favorable_direction", "scenario",
+        }
     fields = {
         "title", "note", "legend_position", "show_values", "show_totals",
         "label_content", "number_format", "decimals", "highlight_categories",
@@ -604,6 +642,10 @@ def _option_fields(identifier):
         "scenario", "favorable_direction", "chart_style", "axis_min", "axis_max",
     }
     if identifier in {"histogram", "frequency-polygons"}: fields.add("bins")
+    if identifier == "histogram":
+        fields.update({"bin_edges", "x_scale", "density_overlay", "tick_count", "tick_format"})
+    if identifier == "column-line":
+        fields.add("single_axis")
     if identifier == "violin-plot": fields.add("bandwidth")
     if identifier in {"isotype", "grouped-symbol", "arc", "gridplot"}: fields.add("symbol_unit")
     if identifier == "sankey":
@@ -1008,6 +1050,12 @@ def describe_chart_asset(identifier):
         "ribbon_opacity": {"type": "number", "minimum": 0.15, "maximum": 0.85},
         "axis_min": {"type": "number"},
         "axis_max": {"type": "number"},
+        "bin_edges": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 31},
+        "x_scale": {"type": "string", "enum": ["linear", "log"]},
+        "tick_count": {"type": "integer", "minimum": 2, "maximum": 12},
+        "tick_format": {"type": "string", "enum": ["auto", "integer", "comma", "compact", "percent", "decimal1", "decimal2"]},
+        "density_overlay": {"type": "object", "properties": {"kind": {"type": "string", "enum": ["kde", "lognormal", "normal"]}, "bandwidth": {"type": "number"}, "stroke": {"type": "string"}, "label": {"type": "string"}}, "required": ["kind"]},
+        "single_axis": {"type": "boolean"},
     }
     example = _example(key)
     grid_block = {"id": "chart-" + key, "aspect_ratio": 2,
@@ -1077,6 +1125,11 @@ class _Canvas:
             self.colors = self.palette["categorical"]
         self.positive = self.palette["roles"]["positive"] if self.palette else self.colors[2]
         self.negative = self.palette["roles"]["negative"] if self.palette else self.colors[4]
+        _focus_cand = None
+        if self.palette and isinstance(self.palette.get("roles"), dict):
+            _focus_cand = self.palette["roles"].get("secondary") or self.palette["roles"].get("accent")
+        self.focus = _focus_cand if (isinstance(_focus_cand, str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", _focus_cand)) else "#0077C8"
+        self.single_axis = False
         self.text_color = renderer.color(self.style["color"])
         self.options = item.get("options") or {}
         self.scenario = self.options.get("scenario")
@@ -1574,7 +1627,7 @@ def _reference_extent(c, values, zero=True, *, series=None, allow_nonzero_min=Fa
     rows = c.data.get("series", ())
     aligned = series is None and "categories" in c.data and len(rows) > 1 and "series_units" not in c.data
     targets = [line["value"] for line, spec in zip(c.references, specs)
-               if "value" in line and line.get("series") == series
+               if "value" in line and line.get("axis") != "x" and line.get("series") == series
                and (line["kind"] == "target" or (aligned and spec.get("series") == "total"))]
     if aligned and any(s["kind"] == "linear_trend" and s.get("series") == "total" for s in specs):
         # Adjacent bars show components, so the selected aggregate can be
@@ -3026,10 +3079,262 @@ def _quantile(values,q):
     return values[i]+(values[min(i+1,len(values)-1)]-values[i])*(x-i)
 
 
+def _format_hist_tick(val, options):
+    tf = str(options.get("tick_format") or "auto").strip().lower()
+    nf = str(options.get("number_format") or "auto").strip().lower()
+    dec = options.get("decimals")
+    v = float(val)
+    if tf == "integer" or dec == 0:
+        return f"{round(v):,}" if (nf == "comma" or tf == "comma") else str(round(v))
+    if tf == "comma" or nf == "comma":
+        if dec is not None:
+            return f"{v:,.{dec}f}"
+        return f"{round(v):,}" if abs(v - round(v)) < 1e-6 else f"{v:,.1f}"
+    if tf == "compact":
+        if abs(v) >= 1e6:
+            return f"{v / 1e6:g}M"
+        if abs(v) >= 1e3:
+            return f"{v / 1e3:g}k"
+        return f"{v:g}"
+    if tf == "percent" or nf == "percent":
+        d = dec if dec is not None else 0
+        return f"{v * 100:.{d}f}%" if abs(v) <= 1.5 else f"{v:.{d}f}%"
+    if tf == "decimal1":
+        return f"{v:.1f}"
+    if tf == "decimal2":
+        return f"{v:.2f}"
+    if dec is not None:
+        return f"{v:.{dec}f}"
+    return _format_axis_tick(v)
+
+
+def _smooth_cubic_svg_path(pts):
+    """Convert dense polyline points into a smooth Catmull-Rom cubic Bezier SVG path (native <a:cubicBezTo>)."""
+    if len(pts) < 2:
+        return ""
+    if len(pts) == 2:
+        return f"M {pts[0][0]:.2f} {pts[0][1]:.2f} L {pts[1][0]:.2f} {pts[1][1]:.2f}"
+    cmds = [f"M {pts[0][0]:.2f} {pts[0][1]:.2f}"]
+    n = len(pts)
+    for i in range(n - 1):
+        p0 = pts[max(0, i - 1)]
+        p1 = pts[i]
+        p2 = pts[i + 1]
+        p3 = pts[min(n - 1, i + 2)]
+        c1x = p1[0] + (p2[0] - p0[0]) / 6.0
+        c1y = p1[1] + (p2[1] - p0[1]) / 6.0
+        c2x = p2[0] - (p3[0] - p1[0]) / 6.0
+        c2y = p2[1] - (p3[1] - p1[1]) / 6.0
+        cmds.append(f"C {c1x:.2f} {c1y:.2f} {c2x:.2f} {c2y:.2f} {p2[0]:.2f} {p2[1]:.2f}")
+    return " ".join(cmds)
+
+
+def _histogram_density_curve(c, all_values, counts, edges, x_of, maximum, options):
+    """Draw smooth density overlay ('kde' | 'lognormal' | 'normal') scaled to plotted bar tops."""
+    ov = options.get("density_overlay")
+    if not isinstance(ov, dict) or not all_values:
+        return
+    kind = ov["kind"]
+    stroke = ov.get("stroke") or c.focus
+    n = len(all_values)
+    n_bins = len(edges) - 1
+    non_uniform = any(abs((edges[i + 1] - edges[i]) - (edges[1] - edges[0])) > 1e-6 * max(1.0, edges[-1] - edges[0]) for i in range(n_bins))
+    max_bar = max(max(row["values"]) for row in counts) or 1
+    samples_f = [float(v) for v in all_values]
+
+    def _u_of(v):
+        if v <= edges[0]:
+            return 0.0
+        if v >= edges[-1]:
+            return float(n_bins)
+        for k in range(n_bins):
+            if edges[k] <= v <= edges[k + 1]:
+                return k + (v - edges[k]) / max(1e-12, edges[k + 1] - edges[k])
+        return float(n_bins)
+
+    def _v_of_u(u):
+        idx = min(n_bins - 1, max(0, int(math.floor(u))))
+        frac = u - idx
+        return edges[idx] + frac * (edges[idx + 1] - edges[idx])
+
+    grid_n = 36
+    raw_pts = []
+    if kind == "kde":
+        if non_uniform:
+            us = [_u_of(v) for v in samples_f]
+            sd = statistics.stdev(us) if len(set(us)) > 1 else 0.5
+            bw = float(ov["bandwidth"]) if "bandwidth" in ov else max(0.35, sd * 1.06 * (n ** -0.2))
+            for i in range(grid_n + 1):
+                u = (i / grid_n) * n_bins
+                dens = sum(math.exp(-0.5 * ((u - ui) / bw) ** 2) for ui in us)
+                raw_pts.append((c.left + (u / n_bins) * c.width, dens))
+        else:
+            sd = statistics.stdev(samples_f) if len(set(samples_f)) > 1 else max(1e-6, (edges[-1] - edges[0]) * 0.1)
+            bw = float(ov["bandwidth"]) if "bandwidth" in ov else max(sd * 1.06 * (n ** -0.2), (edges[-1] - edges[0]) * 0.02)
+            for i in range(grid_n + 1):
+                v = edges[0] + (i / grid_n) * (edges[-1] - edges[0])
+                dens = sum(math.exp(-0.5 * ((v - xi) / bw) ** 2) for xi in samples_f)
+                raw_pts.append((x_of(v), dens))
+    elif kind == "normal":
+        mu = sum(samples_f) / n
+        sd = statistics.stdev(samples_f) if len(set(samples_f)) > 1 else max(1e-6, (edges[-1] - edges[0]) * 0.1)
+        for i in range(grid_n + 1):
+            u = (i / grid_n) * n_bins
+            v = _v_of_u(u) if non_uniform else (edges[0] + (i / grid_n) * (edges[-1] - edges[0]))
+            bw_loc = (edges[min(n_bins - 1, int(min(n_bins - 1, math.floor(u)))) + 1] - edges[min(n_bins - 1, int(min(n_bins - 1, math.floor(u))))]) if non_uniform else 1.0
+            dens = math.exp(-0.5 * ((v - mu) / sd) ** 2) * (bw_loc if non_uniform else 1.0)
+            raw_pts.append((c.left + (u / n_bins) * c.width if non_uniform else x_of(v), dens))
+    else:  # lognormal
+        pos = [v for v in samples_f if v > 0]
+        if len(pos) < 2:
+            raise TemplateInputError("density_overlay kind='lognormal' requires at least 2 positive observations")
+        lns = [math.log(v) for v in pos]
+        mu_l = sum(lns) / len(lns)
+        sd_l = statistics.stdev(lns) if len(set(lns)) > 1 else 0.5
+        for i in range(grid_n + 1):
+            u = (i / grid_n) * n_bins
+            v = _v_of_u(u) if non_uniform else (edges[0] + (i / grid_n) * (edges[-1] - edges[0]))
+            if v <= 1e-9:
+                dens = 0.0
+            else:
+                idx_b = min(n_bins - 1, max(0, int(math.floor(u))))
+                bw_loc = (edges[idx_b + 1] - edges[idx_b]) if non_uniform else 1.0
+                dens = (math.exp(-0.5 * ((math.log(v) - mu_l) / sd_l) ** 2) / (v * sd_l * math.sqrt(2.0 * math.pi))) * bw_loc
+            raw_pts.append((c.left + (u / n_bins) * c.width if non_uniform else x_of(v), dens))
+
+    peak = max((d for _, d in raw_pts), default=0.0)
+    if peak <= 0.0:
+        return
+    # Scale smoothly to match plotted peak bar height (max_bar / maximum * c.height)
+    peak_y_h = (max_bar / maximum) * c.height
+    curve_pts = [(x, max(c.top, min(c.bottom, c.bottom - (d / peak) * peak_y_h))) for x, d in raw_pts]
+    d_path = _smooth_cubic_svg_path(curve_pts)
+    if d_path:
+        c.add("path", {
+            "d": d_path, "fill": "none", "stroke": stroke, "stroke-width": 2.6,
+            "stroke-linecap": "round", "stroke-linejoin": "round",
+            "data-htr-chart-part": "density-overlay", "data-htr-density-kind": kind,
+        })
+
+
 def _samples(c,key,data,options):
     series=data["series"]; all_values=[v for s in series for v in s["values"]]; lo,hi=_extent(all_values,False)
     if key in {"dot-strip-plot","barcode-plot","beeswarm"}:
         _xy(c,key,{"series":[{"name":s["name"],"points":[[v,0] for v in s["values"]]} for s in series]})
+        return
+    if key == "histogram":
+        custom_edges = [float(e) for e in options["bin_edges"]] if "bin_edges" in options else None
+        x_scale = str(options.get("x_scale") or "linear").strip().lower()
+        if custom_edges is not None:
+            lo, hi = custom_edges[0], custom_edges[-1]
+        else:
+            if "axis_min" in options:
+                lo = min(lo, float(options["axis_min"]))
+            if "axis_max" in options:
+                hi = max(hi, float(options["axis_max"]))
+            if x_scale == "log":
+                pos_vals = [float(v) for v in all_values if float(v) > 0]
+                if not pos_vals or lo <= 0:
+                    if not pos_vals:
+                        raise TemplateInputError("histogram x_scale='log' requires positive observations")
+                    lo = min(pos_vals)
+        if custom_edges is not None:
+            n_bins = len(custom_edges) - 1
+            def _piecewise_ratio(v):
+                fv = float(v)
+                if fv <= custom_edges[0]:
+                    return 0.0
+                if fv >= custom_edges[-1]:
+                    return 1.0
+                for k in range(n_bins):
+                    if custom_edges[k] <= fv <= custom_edges[k + 1]:
+                        return (k + (fv - custom_edges[k]) / max(1e-12, custom_edges[k + 1] - custom_edges[k])) / n_bins
+                return 1.0
+            ratio = _piecewise_ratio
+        elif x_scale == "log":
+            log_lo, log_hi = math.log10(float(lo)), math.log10(float(hi))
+            span_l = max(1e-12, log_hi - log_lo)
+            ratio = lambda v: max(0.0, min(1.0, (math.log10(max(float(lo), float(v))) - log_lo) / span_l))
+        else:
+            ratio = _observation_ratio(lo, hi)
+        if c.references:
+            c.reference_scale = dict(lo=lo, hi=hi, horizontal=True,
+                                     scale_v=lambda v: c.left + ratio(v) * c.width)
+        if custom_edges is not None:
+            n_bins = len(custom_edges) - 1
+            scale = [(i / n_bins, _format_hist_tick(e, options)) for i, e in enumerate(custom_edges)]
+            edges = custom_edges
+        elif x_scale == "log":
+            bins = options.get("bins", max(2, min(20, math.ceil(math.sqrt(len(all_values))))))
+            log_lo, log_hi = math.log10(float(lo)), math.log10(float(hi))
+            edges = [10 ** (log_lo + i * (log_hi - log_lo) / bins) for i in range(bins + 1)]
+            t_cnt = int(options.get("tick_count") or min(6, bins + 1))
+            scale = [(i / (t_cnt - 1), _format_hist_tick(10 ** (log_lo + i * (log_hi - log_lo) / (t_cnt - 1)), options)) for i in range(t_cnt)]
+        else:
+            bins = options.get("bins", max(2, min(20, math.ceil(math.sqrt(len(all_values))))))
+            edges = [float(lo) + i * (float(hi) - float(lo)) / bins for i in range(bins + 1)]
+            if any(k in options for k in ("tick_count", "tick_format", "decimals", "number_format", "axis_min", "axis_max")):
+                t_cnt = int(options.get("tick_count") or 5)
+                scale = [(i / (t_cnt - 1), _format_hist_tick(float(lo) + i * (float(hi) - float(lo)) / (t_cnt - 1), options)) for i in range(t_cnt)]
+            else:
+                scale = _observation_ticks(lo, hi, ratio, integer=_values_are_integers(all_values), bounded=True)
+            # Detect strong skewness (>1) on linear uniform bins for diagnostic guidance
+            if len(all_values) >= 5:
+                vals_f = [float(v) for v in all_values]
+                mu_s = sum(vals_f) / len(vals_f)
+                sd_s = statistics.stdev(vals_f) if len(set(vals_f)) > 1 else 0.0
+                if sd_s > 0:
+                    skew = sum(((v - mu_s) / sd_s) ** 3 for v in vals_f) / len(vals_f)
+                    if skew > 1.0:
+                        c.node.set("data-htr-skew-advisory", f"skew={skew:.2f}; consider bin_edges or x_scale='log'")
+        ov = options.get("density_overlay")
+        ov_label = (ov.get("label") if isinstance(ov, dict) else None)
+        legend_names = [s["name"] for s in series] + ([ov_label] if ov_label else [])
+        counts = []
+        n_bins = len(edges) - 1
+        if custom_edges is not None or x_scale == "log":
+            for s in series:
+                row = [0] * n_bins
+                for v in s["values"]:
+                    fv = float(v)
+                    placed = False
+                    for bi in range(n_bins):
+                        if (fv >= edges[bi] and fv < edges[bi + 1]) or (bi == n_bins - 1 and fv >= edges[bi]):
+                            row[bi] += 1
+                            placed = True
+                            break
+                    if not placed:
+                        row[0 if fv < edges[0] else n_bins - 1] += 1
+                counts.append({"name": s["name"], "values": row})
+        else:
+            with localcontext() as ctx:
+                ctx.prec = 40
+                start = Decimal(str(lo))
+                span = Decimal(str(hi)) - start
+                for s in series:
+                    row = [0] * n_bins
+                    for v in s["values"]:
+                        index = int((Decimal(str(v)) - start) * n_bins / span)
+                        row[max(0, min(n_bins - 1, index))] += 1
+                    counts.append({"name": s["name"], "values": row})
+        maximum = max(max(s["values"]) for s in counts) or 1
+        y_scale = c.axis_ticks(0, maximum, integer=True)
+        if options.get("show_values") or data.get("reference_lines"):
+            c.top += c.size * 1.45
+        c.reserve_ticks(x_labels=[s for _, s in scale], y_labels=[s for _, s in y_scale], legend=len(legend_names) > 1)
+        c.axes(0, maximum, integer=True, scale=y_scale)
+        band = c.width / n_bins
+        for j, row in enumerate(counts):
+            for i, cnt in enumerate(row["values"]):
+                h = cnt / maximum * c.height
+                c.add("rect", {"x": c.left + i * band, "y": c.bottom - h, "width": band, "height": h,
+                               "fill": c.colors[j % 6], "stroke": "#FFFFFF", "stroke-width": .5,
+                               "fill-opacity": 1 if len(counts) == 1 else .5})
+                if options.get("show_values") and cnt > 0:
+                    c.text(str(cnt), c.left + (i + 0.5) * band, c.bottom - h - c.size * 0.3, "middle")
+        _histogram_density_curve(c, all_values, counts, edges, lambda v: c.left + ratio(v) * c.width, maximum, options)
+        c.x_ticks(scale)
+        c.legend(legend_names)
         return
     ratio = _observation_ratio(lo, hi)
     if key in {"boxplot","violin-plot"}:
@@ -4105,7 +4410,9 @@ def render_chart_asset(renderer, item):
     extras = set(item) - {"id", "type", "asset", "data", "options", "frame", "metadata", "source_ref", "content_ref", "relation_ref", "role", "opacity"}
     if extras: raise TemplateInputError(f"chart asset does not accept raw style or geometry fields: {sorted(extras)}")
     c = _Canvas(renderer, item); family = _family(key)
-    if key == "column-line" and sum(map(c.text_width, data["series_units"])) + .2 * c.size > c.w:
+    if key == "column-line":
+        c.single_axis = _is_combo_single_axis(data, options)
+    if key == "column-line" and not c.single_axis and sum(map(c.text_width, data["series_units"])) + .2 * c.size > c.w:
         raise TemplateInputError("column-line axis units cannot fit together; enlarge the container")
     note = reserve_note(c, options["note"], renderer.helpers) if "note" in options else None
     if data.get("formulas") or data.get("reference_lines"):
@@ -4246,22 +4553,46 @@ def _combo_unit_lane(c, step, point_radius, bar_domain, line_domain):
     return left, right, baseline
 
 
+def _is_combo_single_axis(data, options=None):
+    opts = options or {}
+    if opts.get("single_axis") is True:
+        return True
+    if opts.get("single_axis") is False:
+        return False
+    units = data.get("series_units") or []
+    if len(units) == 2 and str(units[0]).strip() == str(units[1]).strip():
+        if not any(isinstance(r, dict) and r.get("series") == 1 for r in (data.get("reference_lines") or [])):
+            return True
+    return False
+
+
 def _combo(c, data, options=None):
     options = options or {}
     bars, line = data["series"]
-    lo, hi = _reference_extent(c, bars["values"], series=0)
-    llo, lhi = _reference_extent(c, line["values"], series=1)
-    # A separate, explicitly labelled scale is part of the contract, never hidden.
+    single_axis = bool(getattr(c, "single_axis", False))
+    if single_axis:
+        lo, hi = _reference_extent(c, list(bars["values"]) + list(line["values"]), series=0)
+        llo, lhi = lo, hi
+    else:
+        lo, hi = _reference_extent(c, bars["values"], series=0)
+        llo, lhi = _reference_extent(c, line["values"], series=1)
+    # A separate, explicitly labelled scale is part of the contract on dual-axis mode;
+    # single_axis shares one unified scale when both series use identical units.
     left_ticks = _axis_scale(lo, hi, integer=c._data_is_integer and (hi - lo) >= 2)
-    right_values = compute_nice_axis_ticks(llo, lhi, integer=_values_are_integers(line["values"]) and (lhi - llo) >= 2)
     left_labels = _combo_tick_labels(c, [label for _, label in left_ticks], c.left - c.x - .5 * c.size)
     left_ticks = [(pos, label) for (pos, _), label in zip(left_ticks, left_labels)]
-    c.right -= c.size * 3
-    right_labels = _combo_tick_labels(c, [_format_axis_tick(v) for v in right_values], c.x + c.w - c.right - .4 * c.size)
-    right_text = dict(zip(right_values, right_labels))
     min_left = c.x + max(map(c.text_width, left_labels)) + c.size * .5
-    max_right = c.x + c.w - max(map(c.text_width, right_labels)) - c.size * .4
-    c.left, c.right = max(c.left, min_left), min(c.right, max_right)
+    if single_axis:
+        right_values, right_text = [], {}
+        max_right = c.x + c.w - c.size * .8
+        c.left, c.right = max(c.left, min_left), min(c.right, max_right)
+    else:
+        right_values = compute_nice_axis_ticks(llo, lhi, integer=_values_are_integers(line["values"]) and (lhi - llo) >= 2)
+        c.right -= c.size * 3
+        right_labels = _combo_tick_labels(c, [_format_axis_tick(v) for v in right_values], c.x + c.w - c.right - .4 * c.size)
+        right_text = dict(zip(right_values, right_labels))
+        max_right = c.x + c.w - max(map(c.text_width, right_labels)) - c.size * .4
+        c.left, c.right = max(c.left, min_left), min(c.right, max_right)
     # Reclaim unused tick margins only if adjacent categories or the first
     # legend item would run into their neighbours at the default spacing.
     # text_width already includes glyph headroom. The two category centres
@@ -4272,7 +4603,7 @@ def _combo(c, data, options=None):
         min_step = max(min_step, advances[0] - .6 * c.size, advances[-1] - .4 * c.size)
     required = len(advances) * min_step
     legend = [bars["name"], line["name"]]
-    explicit_axes = bool(c.references or data.get("formulas"))
+    explicit_axes = bool(c.references or data.get("formulas")) and not single_axis
     if explicit_axes:
         # Bind the full names once, even when there are eight analytics.
         # This row is below both tick columns and can use the whole slot.
@@ -4299,9 +4630,12 @@ def _combo(c, data, options=None):
     point_radius = 4
     left, right, baseline = _combo_unit_lane(c, step, point_radius, (lo, hi), (llo, lhi))
     c.axes(lo, hi, scale=left_ticks)
-    c.line(c.right, c.top, c.right, c.bottom)
-    c.text(data["series_units"][0], left, baseline)
-    c.text(data["series_units"][1], right, baseline, "end")
+    if single_axis:
+        c.text(data["series_units"][0], left, baseline)
+    else:
+        c.line(c.right, c.top, c.right, c.bottom)
+        c.text(data["series_units"][0], left, baseline)
+        c.text(data["series_units"][1], right, baseline, "end")
 
     def project(value, lower=lo, upper=hi):
         scaled = c.height * (value - lower)
@@ -4309,30 +4643,33 @@ def _combo(c, data, options=None):
             return c.bottom - c.height * ((value - lower) / (upper - lower))
         return c.bottom - scaled / (upper - lower)
 
-    right_ticks = [((v - llo) / (lhi - llo), v) for v in right_values]
-    for _, tv in c.spaced_ticks(right_ticks, False):
-        c.text(right_text[tv], c.right + c.size * .4, project(tv, llo, lhi) + c.size * .3)
+    if not single_axis:
+        right_ticks = [((v - llo) / (lhi - llo), v) for v in right_values]
+        for _, tv in c.spaced_ticks(right_ticks, False):
+            c.text(right_text[tv], c.right + c.size * .4, project(tv, llo, lhi) + c.size * .3)
     coords = []
     zero = project(0)
+    bar_col = c.colors[0] if single_axis else c.colors[1]
     for i,(label,value,rate) in enumerate(zip(data["categories"],bars["values"],line["values"])):
         x=c.left+step*(i+.5); y=project(value)
-        c.rect(x-step*.3,min(zero,y),step*.6,abs(zero-y),c.colors[1])
+        c.rect(x-step*.3,min(zero,y),step*.6,abs(zero-y),bar_col)
         if options.get("show_values"):
             ly = (min(zero, y) - c.size * .35) if value >= 0 else (max(zero, y) + c.size * 1.05)
             c.text(_bridge_number(Decimal(str(value))), x, ly, "middle")
         coords.append((x, project(rate, llo, lhi)))
         c.text(label,x,c.bottom+c.size*c.tick_offset,"middle")
-    c.path(coords,c.colors[2],width=3)
-    for x,y in coords:c.circle(x,y,point_radius,c.colors[2])
+    line_col = c.focus if single_axis else c.colors[2]
+    c.path(coords, line_col, width=3)
+    for x,y in coords:c.circle(x,y,point_radius,line_col)
     # Legend colours correspond to the two marks rather than the default slots.
     if not explicit_axes:
         positions = [c.left, c.left + c.width / 2]
-    for x, name, color in zip(positions, legend, c.colors[1:3]):
+    for x, name, color in zip(positions, legend, (bar_col, line_col)):
         c.rect(x, c.y + c.h - c.size, c.size * .7, c.size * .7, color)
         c.text(name, x + c.size, c.y + c.h - .4 * c.size)
     if c.references:
         c.reference_scale = dict(lo=lo, hi=hi, scale_v=project, step=step,
-                                 secondary=(llo, lhi, lambda v: project(v, llo, lhi)))
+                                 secondary=None if single_axis else (llo, lhi, lambda v: project(v, llo, lhi)))
 
 
 def _projector(c, points, coordinates="planar"):

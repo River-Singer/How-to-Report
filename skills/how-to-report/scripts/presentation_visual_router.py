@@ -74,7 +74,7 @@ ROUTING_RULES: list[dict] = [
         "data_shapes": ("steps", "sequence_linear"),
         "variants": "弹性支持 2–10 步：2–5 步单行展开，6–10 步自动（或 variant='serpentine'）切为 S 形双行带折返箭头；每卡支持 icon、items 交付物与 owner/gate 底条。",
         "visual_encoding": "01–10 编号徽章 + 顺次箭头 + 底部责任闸门条，强化执行节奏与卡点高亮。",
-        "anti_pattern": "含条件分支回环用 ui.process_flow；跨部门交接用 ui.swimlane_flow；强调价值链增值用 ui.chevron_flow。",
+        "anti_pattern": "含条件分支回环用 ui.process_flow；跨部门交接用 ui.swimlane_flow；强调价值链增值用 ui.chevron_flow；纯数值摊算/费用加减桥（如 1700→-907→793）严禁用步序图，改用 ui.budget_bridge 或 ui.kpi_strip + ui.evidence_table。",
     },
     {
         "target": "ui.process_flow", "kind": "ui_block", "family": "process_interaction",
@@ -261,11 +261,12 @@ ROUTING_RULES: list[dict] = [
         "keywords": {
             "金字塔": 9, "分层分级": 7, "客户分层": 7, "成熟度": 7, "梯度": 6, "塔尖": 6,
             "底座向上": 6, "大中小客": 6, "pyramid": 9,
+            "配额": 6, "限额分级": 8, "阶梯配额": 8, "分层限额": 8, "分级授权": 7, "阶梯": 5, "三档": 6, "四档": 6,
         },
         "data_shapes": ("tiers", "pyramid"),
         "variants": "弹性支持 3–6 层梯形 + 右侧引线指标与动作卡片。",
         "visual_encoding": "自下而上宽度收敛直接传达“体量递减、价值密度递增”的分级结构。",
-        "anti_pattern": "表达逐层流失转化率时改用 ui.funnel_flow；表达包含渗透圈层时改用 ui.onion_layers。",
+        "anti_pattern": "表达逐层流失转化率时改用 ui.funnel_flow；表达包含渗透圈层时改用 ui.onion_layers；若各层主要是精确配额/费用对照或真实数值占比，优先评估 ui.evidence_table 或 chart.ordered-bar。",
     },
     {
         "target": "ui.onion_layers", "kind": "ui_block", "family": "structure_hierarchy",
@@ -681,16 +682,16 @@ ROUTING_RULES: list[dict] = [
     # --- 7. Argument, Governance, Status, Cycle, Composition ---
     {
         "target": "ui.as_is_to_be", "kind": "ui_block", "family": "argument_governance",
-        "label": "As-Is / To-Be 假设对比与反驳论证图",
+        "label": "As-Is / To-Be 现状与目标对比论证图（5 变式自适应）",
         "keywords": {
-            "as is": 9, "as-is": 9, "to be": 9, "to-be": 9, "假设": 8, "测算": 7, "预期": 6,
-            "如果按建议": 8, "反驳": 8, "质疑": 7, "反方": 8, "对比论证": 8, "改善前后": 7,
-            "立靶": 8, "拆驳": 8, "钢人": 8, "steelman": 8, "让步": 7, "破立结合": 8, "沉没成本": 6, "交易成本": 6,
+            "as is": 9, "as-is": 9, "to be": 9, "to-be": 9, "假设": 8, "预期": 6,
+            "如果按建议": 8, "对比论证": 8, "改善前后": 8, "现状与目标": 9, "改革前后": 8,
+            "现状对比": 7, "破立结合": 8, "沉没成本": 6, "交易成本": 6,
         },
         "data_shapes": ("before_after", "hypothesis"),
-        "variants": "左现状基线 + 中间干预动作与透明假设前提 + 右测算目标（带增量徽章）+ 底部反方质疑与拆驳兜底条。",
-        "visual_encoding": "强制把隐含假设和反方挑战摊在台面，让测算结论经得起高层追问。",
-        "anti_pattern": "实打实已发生的历史财务增量拆解改用 ui.budget_bridge。",
+        "variants": "内置 5 种变式（bridge_3col / compact_stack / metric_delta_split / dimension_rows / step_bridge + auto），支持可选中性前提边界条 boundary_strip（不在正式 PPT 硬塞反方质疑栏）。",
+        "visual_encoding": "清晰对照现状基线、干预杠杆与目标态收益，并交代关键前提边界。",
+        "anti_pattern": "纯数值费用加减拆解（如 1700→-907→793）改用 ui.budget_bridge；多行多列精确前后费用核算改用 ui.kpi_strip + ui.evidence_table。",
     },
     {
         "target": "ui.decision_ask", "kind": "ui_block", "family": "argument_governance",
@@ -745,8 +746,9 @@ ROUTING_RULES: list[dict] = [
         "target": "ui.budget_bridge", "kind": "ui_block", "family": "quant_compare",
         "label": "预算/利润瀑布桥（think-cell 堆叠瀑布 + 括号 + 净差额）",
         "keywords": {
-            "瀑布": 9, "预算": 7, "增减": 8, "期初": 7, "期末": 7, "净节省": 8, "利润桥": 9,
-            "成本桥": 9, "变动拆解": 8, "立项金额": 6, "waterfall": 9, "bridge": 6,
+            "瀑布": 9, "预算": 7, "增减": 8, "期初": 7, "期末": 7, "净节省": 10, "净省": 10, "节省": 8,
+            "利润桥": 9, "成本桥": 9, "费用桥": 10, "降本桥": 10, "变动拆解": 8, "摊算链": 11,
+            "费用摊算": 10, "差额桥": 10, "降到": 8, "降至": 8, "立项金额": 6, "waterfall": 9, "bridge": 6,
             "现金流桥": 9, "利润现金": 9, "三表": 8, "权责": 7, "应收占款": 8, "经营杠杆": 7, "毛利桥": 9, "盈亏平衡": 7,
         },
         "data_shapes": ("waterfall", "delta_bridge"),
@@ -834,8 +836,10 @@ ROUTING_RULES: list[dict] = [
         "target": "ui.ft_chart", "ft_asset": "chart.sankey", "kind": "ft_chart", "family": "quant_compare",
         "label": "FT 桑基流量守恒图（chart.sankey · 资金/流量/客群多级流向）",
         "keywords": {
-            "桑基": 10, "流向": 8, "去向": 7, "资金流": 8, "物料流": 9, "流量分发": 8, "渠道归因": 7,
-            "转化路径": 6, "守恒": 7, "成本去向": 8, "配额分配": 7, "sankey": 10,
+            "桑基": 11, "流向": 9, "去向": 9, "资金流": 9, "物料流": 9, "流量分发": 9, "渠道归因": 8,
+            "转化路径": 7, "守恒": 8, "成本去向": 9, "配额分配": 9, "sankey": 11,
+            "ai用量": 10, "用量去向": 11, "用量流向": 11, "点数流向": 11, "算力流向": 11,
+            "资源流向": 10, "token去向": 11, "额度流向": 11, "预算流向": 10, "用量分配": 9,
         },
         "data_shapes": ("flow_quant", "sankey"),
         "variants": "高管级原生矢量桑基图：多轮重心法防交叉排序 + 端口有序半透明贝塞尔丝带（零渐变）+ 阶段列头 stage_labels + 单位/占比双行标 + tone/highlight_categories 语义焦点 + 可选 balance_mode='auto_residual' 显性标出损耗/未分配残差，默认严守无环与中间守恒。",
@@ -893,16 +897,19 @@ ROUTING_RULES: list[dict] = [
     },
     {
         "target": "ui.evidence_table", "kind": "ui_block", "family": "argument_governance",
-        "label": "证据明细表（仅用于逐项精确查阅核算）",
+        "label": "原生证据/核算表（精确论据、逐项摊算与多维对照一等载体）",
         "keywords": {
-            "明细": 7, "台账": 7, "清单": 6, "单价": 7, "人天": 7, "核算表": 8, "对照表": 6,
-            "工作盘点": 8, "三类工作": 8, "任务清单": 8, "清单盘点": 8, "明细汇总": 8,
-            "逐行核对": 8, "table": 6,
+            "明细": 9, "台账": 8, "清单": 7, "单价": 9, "人天": 8, "核算表": 11, "核算": 8, "对照表": 9,
+            "对比表": 10, "前后对比表": 11, "费用对比": 10, "费用明细": 11, "摊算": 11, "测算": 9,
+            "拆算": 11, "拆账": 11, "算账": 10, "年费": 9, "节省金额": 10, "差额核算": 11, "差额": 7,
+            "席位": 8, "报价": 9, "报价单": 10, "账单": 9, "预算表": 10, "财务测算": 11, "成本测算": 11,
+            "口径核对": 10, "数据明细": 10, "按部门分摊": 10, "工作盘点": 8, "三类工作": 8, "任务清单": 8,
+            "清单盘点": 8, "明细汇总": 9, "逐行核对": 9, "table": 7, "excel": 10,
         },
-        "data_shapes": ("lookup_table",),
-        "variants": "仅在听众必须精确查阅明细数字/属性时使用，建议与主图示/瀑布图搭配而非单独铺满整页。",
-        "visual_encoding": "对齐列宽 + 轻斑马纹 + 仅高亮汇总行/异常格。",
-        "anti_pattern": "如果本页重点是趋势、占比、流程、因果或排名，严禁用纯表格替代图示或图表！",
+        "data_shapes": ("lookup_table", "accounting", "comparison_table"),
+        "variants": "精确论据、逐项摊算与多维核对的一等载体；推荐搭配顶部 ui.kpi_strip（锚定 3–4 个核心结论数）+ 原生 evidence_table（右对齐数字、高亮合计/异常行、右侧 notes 结论条），或与 ui.budget_bridge 瀑布图同页互补。",
+        "visual_encoding": "按行定位 + 按列对齐 + 数值可复算 + 轻斑马纹与焦点行高亮，扫描效率远胜强行包装的拓扑框。",
+        "anti_pattern": "严禁往单元格里塞大段散文；多事项高层拍板/资源请示请改用 ui.decision_ask 分级；纯看趋势/分布/增减桥/流向时优先配图表（如 chart.waterfall / chart.sankey / chart.histogram）。",
     },
     {
         "target": "ui.card_grid", "kind": "ui_block", "family": "comparison_matrix",
@@ -916,7 +923,7 @@ ROUTING_RULES: list[dict] = [
         "data_shapes": ("parallel_concepts", "pillars", "cards"),
         "variants": "2–6 张原生纯色卡片（2–4 列自适应），内置 82 枚语义矢量图标、badge、14pt 正文与 highlight/tone 双兼容焦点高亮，零手画 SVG。",
         "visual_encoding": "干净纯色圆角卡 + 顶栏语义色条 + 内置矢量图标，仅高亮 1 张聚焦卡，其余保持中性灰白。",
-        "anti_pattern": "存在严格先后步骤用 ui.step_sequence；进度风险跟踪用 ui.status_track；精细多维评分横评用 ui.dimension_compare。",
+        "anti_pattern": "存在严格先后步骤用 ui.step_sequence；进度风险跟踪用 ui.status_track；精细多维评分横评用 ui.dimension_compare；纯数字摊算/多列费用对照严禁用卡片堆砌，改用 ui.kpi_strip + ui.evidence_table 或 ui.budget_bridge。",
     },
 ]
 
@@ -934,7 +941,11 @@ FT_EXTRA_CHART_KEYWORDS: dict[str, dict] = {
     "chart.ordered-proportional-symbol": {"kw": {"排序气泡": 11, "比例气泡排行": 12, "排序面积圆": 10, "ordered-proportional": 12}, "shapes": ("ranking",)},
     "chart.dot-strip-plot": {"kw": {"点带": 12, "点带分布": 12, "个体排行": 9, "dot-strip": 12}, "shapes": ("ranking", "distribution")},
     "chart.bump": {"kw": {"凹凸图": 13, "凹凸": 12, "名次变化": 12, "排名变化": 12, "跨期排名": 12, "位次变化": 11, "排名演进": 11, "bump": 13}, "shapes": ("ranking", "time_series")},
-    "chart.histogram": {"kw": {"直方图": 12, "频数分布": 11, "区间频次": 10, "柱状分布": 9, "histogram": 12}, "shapes": ("distribution",)},
+    "chart.histogram": {"kw": {
+        "直方图": 12, "频数分布": 11, "区间频次": 10, "柱状分布": 9, "histogram": 12,
+        "概率分布": 12, "偏态": 11, "重尾": 11, "长尾分布": 11, "密度曲线": 11, "分箱": 10,
+        "人数分布": 10, "消耗分布": 10, "分布图": 9, "分布形态": 9, "均值上限": 9,
+    }, "shapes": ("distribution",)},
     "chart.dot-plot": {"kw": {"范围点图": 12, "区间点图": 12, "最高最低": 10, "哑铃图": 11, "区间差": 9, "dot-plot": 12}, "shapes": ("distribution", "ranges")},
     "chart.barcode-plot": {"kw": {"条码图": 12, "条码密度": 12, "一维密度": 10, "barcode": 12}, "shapes": ("distribution",)},
     "chart.violin-plot": {"kw": {"小提琴": 13, "核密度": 12, "双峰分布": 10, "概率密度": 10, "violin plot": 13, "violin chart": 13, "violin-plot": 13}, "shapes": ("distribution",)},
@@ -1623,6 +1634,22 @@ def route_visual(
 
         # Boost elastic match when explicit dimensions match this rule
         det = dim_info["detected"]
+        # Cognitive carrier detection: numeric bridge / financial arithmetic vs workflow swimlane
+        _has_workflow_cue = any(k in low for k in ("泳道", "流程", "流转", "交接", "审批", "工单", "步骤", "环节", "阶段"))
+        _has_finance_cue = any(k in low for k in ("费用", "成本", "金额", "预算", "年费", "单价", "摊算", "测算", "拆算", "拆账", "席位", "报价", "差额", "节省", "净省", "核算"))
+        _has_num_bridge = bool(re.search(r"(?:从\s*\d[\d,\.]*.*?(?:降|增|减|到|至)\s*\d[\d,\.]*)|(?:-\s*\d[\d,\.]*.*?(?:→|->))", low))
+        _num_tokens = re.findall(r"\d[\d,\.]*\s*(?:万|亿|千|元|%|点|人|席位)?", low)
+        if rule["target"] == "ui.swimlane_flow" and _has_finance_cue and not _has_workflow_cue:
+            # Suppress lone '部门'/'角色' false-positive triggering swimlane on financial comparisons
+            if set(matched_kw).issubset({"部门", "角色", "多阶段", "行列"}):
+                score = 0.0
+                matched_kw = []
+        if rule["target"] == "ui.budget_bridge" and (_has_num_bridge or (len(_num_tokens) >= 2 and any(k in low for k in ("净省", "节省", "降到", "降至", "增减", "摊算链")))):
+            score += 10.0
+            matched_kw.append("signal:numeric_bridge")
+        if rule["target"] == "ui.evidence_table" and _has_finance_cue and any(k in low for k in ("前后", "对比", "明细", "列出", "按", "各部门", "摊算", "拆算", "核算", "席位")):
+            score += 7.5
+            matched_kw.append("signal:financial_table")
         if det.get("cols") and det.get("rows") and rule["target"] == "ui.swimlane_flow":
             if any(k in low for k in ("泳道", "部门", "角色", "流转", "交接")):
                 score += 6.0
@@ -1803,6 +1830,54 @@ def route_visual(
                 f"存在模板单调轮换风险；本页优先切入 `{primary['target']}`" + (f" ({primary['ft_asset']})" if primary.get("ft_asset") else "")
             )
 
+    # Cross-modality counterfactual check (breaks anchoring before drafting: diagram vs chart vs table)
+    def _carrier_modality(rule_dict: dict) -> str:
+        t = rule_dict.get("target", "")
+        if rule_dict.get("kind") == "ft_chart" or t in {"ui.budget_bridge", "ui.composition_bar", "ui.small_multiples"}:
+            return "chart"
+        if t in {"ui.evidence_table", "ui.form_template"}:
+            return "table"
+        if t == "ui.custom_svg":
+            return "custom_svg"
+        if rule_dict.get("kind") == "template_design":
+            return "template"
+        return "diagram"
+
+    primary_mod = _carrier_modality(picks[0][2])
+    rival_by_mod: dict[str, dict] = {}
+    for entry in scored:
+        mod = _carrier_modality(entry[2])
+        if mod in {"diagram", "chart", "table"} and mod != primary_mod and mod not in rival_by_mod:
+            r_dict = entry[2]
+            rival_by_mod[mod] = {
+                "target": r_dict["target"],
+                "ft_asset": r_dict.get("ft_asset"),
+                "label": r_dict["label"],
+                "score": round(entry[0], 1),
+            }
+        if len(rival_by_mod) >= 2:
+            break
+    # Special anti-anchoring prompt when shallow pie/doughnut or pyramid wins
+    special_challenge = None
+    prim_asset = primary.get("ft_asset") or primary.get("target")
+    if prim_asset in {"chart.pie", "chart.doughnut"}:
+        special_challenge = "饼图仅适合 ≤4 项单层静态占比：若存在源→去向流转（如 AI 用量/预算/物料分配）请优先评估 chart.sankey（桑基流量图），二维占比评估 chart.marimekko，排序比较评估 chart.ordered-bar / ui.composition_bar。"
+    elif prim_asset == "ui.pyramid_tiers":
+        special_challenge = "金字塔仅适合自底向上体量递减的严格分级：请做去框表测，评估 ui.evidence_table（分档精确对照）、ui.funnel_flow（逐层流失转化）或 chart.ordered-bar（真实数值大小）是否更直观。"
+    elif primary_mod == "diagram":
+        special_challenge = "去框表测：图示模板仅承接思路/逻辑/机制/路径/权责；若本页核心是纯数字摊算、费用增减或精确多列核对，请优先改用 rival_by_modality 中的 table（指标卡+摊算表）或 chart（如瀑布/柱图）。"
+    elif primary_mod == "table":
+        special_challenge = "表格反问：若读者重点是看趋势、分布、增减桥或流向而非逐格核数，请搭配或升级为 rival_by_modality 中的 chart；多事项拍板请改用 ui.decision_ask 分级。"
+    else:
+        special_challenge = "图表反问：核实是否存在更专业的图种（如流向用 chart.sankey、重尾分布用 chart.histogram+density_overlay、多组同尺用 ui.small_multiples），并判断是否需在辅区补一张精简 evidence_table 供精确核数。"
+
+    cross_modality_check = {
+        "primary_modality": primary_mod,
+        "principle": "图示呈思路逻辑 · 图表呈量化分析 · 表格呈精确论据",
+        "rival_by_modality": rival_by_mod,
+        "anti_anchoring_prompt": special_challenge,
+    }
+
     n_tpl_rules = sum(1 for r in rules_all if r.get("template_id"))
     n_ft_rules = sum(1 for r in rules_all if r.get("ft_asset"))
     n_ui_rules = sum(1 for r in rules_all if not r.get("template_id") and not r.get("ft_asset"))
@@ -1819,14 +1894,15 @@ def route_visual(
             "style_variants": 24,
         },
         "abstract_to_visual_steps": [
-            "1. 剥壳定逻辑：识别论据关系（定量对比 / 跨部流转 / 排期依赖 / 层级架构 / 因果闸门 / 空间隐喻）",
+            "1. 先分三类载体再选型：思路/逻辑/机制/流程用图示（必过去框表测）；量化规律/增减/分布/流向用图表；精确摊算/多维核对用指标卡+原生表格",
             "2. 拒绝阉割维数：先用参数化弹性变式（如 6×5 泳道、S 形 8 步、4×4 矩阵、纵横切换），超 9pt 极限再拆页或升 ui.custom_svg",
             "3. 多图组合不溢不挤：同页最多 1 主 + 1 辅，用 65:35 非对称 split（辅栏支持 stack 纵向叠加）与 focus_role='focal'/'context'",
-            f"4. 文本四化与皮肤锁定：数字进图/进 sparkline、贴 {n_icons} 枚内置语义图标；图示随逻辑变化，皮肤按 skin_recommendation + deck_skin_lock 全稿统一",
+            f"4. 文本四化与皮肤锁定：数字进图/进表/进 sparkline、贴 {n_icons} 枚内置语义图标；图示随逻辑变化，皮肤按 skin_recommendation + deck_skin_lock 全稿统一",
         ],
         "dimension_analysis": dim_info,
         "suggested_icons": suggested_icons,
         "primary_recommendation": primary,
+        "cross_modality_check": cross_modality_check,
         "skin_recommendation": skin_rec,
         "deck_skin_lock_next": skin_rec["deck_skin_lock_next"],
         "alternatives": alternatives,
