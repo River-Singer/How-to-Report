@@ -1,0 +1,4 @@
+quote_segment,orders_6m,avg_turnaround_h,loss_rate_pct,rework_rate_pct,gross_margin_pct
+standard_auto_eligible,620,6.5,14.0,2.1,27.6
+custom_rush_lt_12h,145,9.2,16.5,16.5,18.4
+custom_full_review_gt_24h,215,46.0,38.0,4.8,25.2

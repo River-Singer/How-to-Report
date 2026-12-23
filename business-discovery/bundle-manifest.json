@@ -1,7 +1,7 @@
 {
   "files": {
     "LICENSE": "1c2a08e792b1d7a47c02ac0318a0d8a4221522a161c3249255c26c3267b7c6bc",
-    "SKILL.md": "0bc513da25508f0167a6d0f7dff30d5b76a52c7e6e825fe5ce82678ceb2529e8",
+    "SKILL.md": "54c84ce146c67b1bed0183808be9bfcbb73fda550ef5ae8b8b5c45d494d5555e",
     "knowledge/business-discovery/applications/economics-finance.md": "8a906e1dd9a279239d14aa925edfc0ef19ed7bb65ad48bd49a522ecef1a8ff4e",
     "knowledge/business-discovery/applications/enterprise-management.md": "a820f82762dab128fc6a203b4238e217e1a202902d2e0c4527a5c8c817b57b14",
     "knowledge/business-discovery/applications/it-service-management.md": "60fe69eaa97125994772682bdc028e0866a70c4c7b0ed9e9b63a535ee1a084c8",
@@ -94,6 +94,8 @@
     "references/facet-registry.json": "8d39cd15212f77a9f3e66aa6899e14cb5cdf089c8fafa1a330aa4cb3cdc84631",
     "references/priors/stage1_empirical_priors.v1.json": "4888b64c373436f9a2a741639ac930fe3b340f31a2663ac030fbd0b172de6460",
     "references/report-standard.md": "4da335369e462625fd1d9c4d21fd7c55d0e96531ad1b3b773c67b9f5522d907b",
+    "scripts/argument_graph.py": "60131aa836bbc5603a44204b01f93c7cc5c6a4ba1f7fce3d1304223fbae3766b",
+    "scripts/bd_cli.py": "21f78ff9f057ec7fcbcc762f7bb7c205394c44fbf4e2526644aa740b66f753e8",
     "scripts/bd_htr_handoff.py": "0d1e9fb5e59f0b1e1f0d2b8b360733fbc5e39735f11123f51910681e9bcbfdd7",
     "scripts/discovery_context.py": "d6d24a568f368ed4bf5033634663d012cf82633aea899186eb86e19e18241bf8",
     "scripts/discovery_feedback.py": "ca98857111035d3a5620f4869182eb8077ffe8ab6f1cc3ce794fadd49a6b8a1f",

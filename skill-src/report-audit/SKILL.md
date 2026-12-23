@@ -27,6 +27,7 @@ description: 当用户需要审 PPT、独立审查汇报材料/汇报方案、�
    - 当 `Hop 1`（如顶行结论/KPI 卡片，例：“单账号年省 900 元 / 折合 1,562 点”）抛出主张后，听众自然追问“怎么算出来的 / 凭什么成立？”；
    - 紧接着检查 `Hop 2`（次行/右侧图表与表格）**仅凭已有画面信息**能否直接推导出 `Hop 1` 结论（例如若次行只画了两期总年费柱图与两条单价上涨折线，既不展示 `1,680 - 780 = 900` 也不展示席位流向或单点折算，则 `Hop 1` 与 `Hop 2` 之间存在**无法推导的逻辑断裂**！）；
 3. **断裂必阻断**：凡任一页存在推导断裂或拼盘数字彼此无关，必须判 **`deductive_closure: "broken"`**，在 `broken_link_diagnosis` 写明断裂处，并在 `objectives` 计入未决 P0/P1 finding，**`gate_status` 必须判 `"blocked"`**（`verify` 硬门禁拒绝放行 `pass`/`conditional`）。
+4. **结合 `inspect-brief` 视觉显著性复核（`saliency_gate.py`）**：核查 `focal_dominance_ratio`、`micro_card_count`、`bottom_void_ratio` 与 `predicted_scanpath`，防重心失衡或视线倒置。
 
 ---
 

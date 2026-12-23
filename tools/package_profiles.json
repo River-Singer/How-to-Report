@@ -1,14 +1,14 @@
 {
   "how-to-report": {
     "shared_prefixes": ["knowledge/", "assets/examples/", "references/priors/"],
-    "shared_files": ["LICENSE", "references/facet-registry.json", "references/bd-pm-ontology.v1.json", "references/prose-argument-polish.md", "scripts/discovery_state.py", "scripts/discovery_context.py", "scripts/discovery_review.py", "scripts/audit_checklist.py", "scripts/evidence_fidelity.py", "scripts/prose_lint.py", "scripts/fact_disposition.py", "scripts/bd_htr_handoff.py", "scripts/facet_router.py", "scripts/knowledge_pack.py"]
+    "shared_files": ["LICENSE", "references/facet-registry.json", "references/bd-pm-ontology.v1.json", "references/prose-argument-polish.md", "scripts/discovery_state.py", "scripts/discovery_context.py", "scripts/discovery_review.py", "scripts/audit_checklist.py", "scripts/evidence_fidelity.py", "scripts/prose_lint.py", "scripts/fact_disposition.py", "scripts/bd_htr_handoff.py", "scripts/facet_router.py", "scripts/knowledge_pack.py", "scripts/argument_graph.py", "scripts/bd_cli.py", "scripts/saliency_gate.py"]
   },
   "report-audit": {
     "shared_prefixes": ["knowledge/", "assets/examples/", "references/priors/"],
-    "shared_files": ["LICENSE", "references/prose-argument-polish.md", "scripts/discovery_context.py", "scripts/audit_checklist.py", "scripts/evidence_fidelity.py", "scripts/prose_lint.py", "scripts/fact_disposition.py"]
+    "shared_files": ["LICENSE", "references/prose-argument-polish.md", "scripts/discovery_context.py", "scripts/audit_checklist.py", "scripts/evidence_fidelity.py", "scripts/prose_lint.py", "scripts/fact_disposition.py", "scripts/argument_graph.py", "scripts/saliency_gate.py"]
   },
   "business-discovery": {
     "shared_prefixes": ["knowledge/business-discovery/", "references/priors/"],
-    "shared_files": ["LICENSE", "references/facet-registry.json", "references/bd-pm-ontology.v1.json", "scripts/discovery_state.py", "scripts/discovery_context.py", "scripts/discovery_review.py", "scripts/evidence_fidelity.py", "scripts/prose_lint.py", "scripts/fact_disposition.py", "scripts/bd_htr_handoff.py", "scripts/facet_router.py", "scripts/knowledge_pack.py"]
+    "shared_files": ["LICENSE", "references/facet-registry.json", "references/bd-pm-ontology.v1.json", "scripts/discovery_state.py", "scripts/discovery_context.py", "scripts/discovery_review.py", "scripts/evidence_fidelity.py", "scripts/prose_lint.py", "scripts/fact_disposition.py", "scripts/bd_htr_handoff.py", "scripts/facet_router.py", "scripts/knowledge_pack.py", "scripts/argument_graph.py", "scripts/bd_cli.py"]
   }
 }

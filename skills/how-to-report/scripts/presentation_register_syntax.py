@@ -97,6 +97,29 @@ _EN_EVAL_PADDING_RE = re.compile(
     r"\b(?:seamlessly|holistically|robustly|significantly|comprehensively|proactively|strategically)\b",
     re.IGNORECASE,
 )
+# Axis 6: Theme-Rheme empty throat-clearing framing at clause entry
+_ZH_EMPTY_THEME_RE = re.compile(
+    r"^(?:从整体(?:情况)?来看|值得注意的是|需要指出的是|总体而言|综上所述|可以看到的是|显而易见的是|毫无疑问)[，,：:]?"
+)
+_EN_EMPTY_THEME_RE = re.compile(
+    r"^(?:it is worth noting that|in terms of overall|as can be seen(?: from)?|generally speaking|overall,? it should be noted that)\b",
+    re.IGNORECASE,
+)
+# Axis 7: Epistemic modality calibration (overconfident projections vs weasel hedges)
+_ZH_OVERCONFIDENT_RE = re.compile(r"(?:必然(?:实现|达成|带来|提升)|绝对不会|100%\s*保证|必定能够|毫无疑问将)")
+_EN_OVERCONFIDENT_RE = re.compile(r"\b(?:guaranteed to|will definitely|100% certain|undoubtedly will)\b", re.IGNORECASE)
+_ZH_CONDITIONAL_RE = re.compile(r"(?:若|如果|前提|基于|假设|在.{1,10}条件下)")
+_EN_CONDITIONAL_RE = re.compile(r"\b(?:if|assuming|provided|subject to|under the premise)\b", re.IGNORECASE)
+_ZH_WEASEL_HEDGE_RE = re.compile(r"(?:某种程度上|在一定程度上|差不多|大概(?:率)?|似乎(?:存在|有所))")
+_EN_WEASEL_HEDGE_RE = re.compile(r"\b(?:somewhat|seemingly|arguably|roughly speaking|kind of)\b", re.IGNORECASE)
+# Axis 8: Bilingual syntax symmetry (ZH nested-的 translationese vs EN hypotaxis connectors)
+_ZH_TRANSLATIONESE_DE_RE = re.compile(r"[\u4e00-\u9fff]{2,12}的[\u4e00-\u9fff]{2,12}的[\u4e00-\u9fff]{1,10}的[\u4e00-\u9fff]{1,8}")
+_EN_HYPOTAXIS_RE = re.compile(
+    r"\b(?:driven by|offset by|because|while|whereas|despite|although|due to|reducing|cutting|leaving|assuming|resulting in|which|thereby|enabling)\b",
+    re.IGNORECASE,
+)
+_CJK_WORD_RE = re.compile(r"[\u4e00-\u9fff]{2,4}")
+_EN_WORD_RE = re.compile(r"[A-Za-z]{4,}")
 _QUANT_COMPLEMENT_RE = re.compile(r"\d+(?:[.,]\d+)?\s*(?:%|pp|万|亿|千|元|点|人|席|台|家|天|小时|h|月|年|x|倍|M|K|B|\$|€|¥)")
 _SENT_SPLIT_RE = re.compile(r"[。！？!?;\n]+")
 
@@ -135,13 +158,24 @@ def analyze_register_syntax(
 
     lv_hits: list[str] = []
     pad_hits: list[str] = []
+    empty_theme_hits: list[str] = []
+    overconf_hits: list[str] = []
+    weasel_hits: list[str] = []
+    trans_hits: list[str] = []
     quant_sentences = 0
+    en_long_sents = 0
+    en_hypotaxis_hits = 0
 
     for s in sentences:
         if _QUANT_COMPLEMENT_RE.search(s):
             quant_sentences += 1
         lv_re = _EN_LIGHT_VERB_NOM_RE if is_en else _ZH_LIGHT_VERB_NOM_RE
         pad_re = _EN_EVAL_PADDING_RE if is_en else _ZH_EVAL_PADDING_RE
+        theme_re = _EN_EMPTY_THEME_RE if is_en else _ZH_EMPTY_THEME_RE
+        over_re = _EN_OVERCONFIDENT_RE if is_en else _ZH_OVERCONFIDENT_RE
+        cond_re = _EN_CONDITIONAL_RE if is_en else _ZH_CONDITIONAL_RE
+        weas_re = _EN_WEASEL_HEDGE_RE if is_en else _ZH_WEASEL_HEDGE_RE
+
         for m in lv_re.finditer(s):
             tok = m.group(0)
             if not any(ex in tok or tok in ex for ex in exempt):
@@ -150,6 +184,49 @@ def analyze_register_syntax(
             tok = m.group(0)
             if not any(ex in tok or tok in ex for ex in exempt):
                 pad_hits.append(tok)
+        tm = theme_re.search(s)
+        if tm:
+            empty_theme_hits.append(tm.group(0))
+        om = over_re.search(s)
+        if om and not cond_re.search(s):
+            overconf_hits.append(om.group(0))
+        wm = weas_re.search(s)
+        if wm:
+            weasel_hits.append(wm.group(0))
+        if not is_en:
+            dm = _ZH_TRANSLATIONESE_DE_RE.search(s)
+            if dm and not any(ex in dm.group(0) for ex in exempt):
+                trans_hits.append(dm.group(0))
+        else:
+            if len(s.split()) >= 14:
+                en_long_sents += 1
+                if _EN_HYPOTAXIS_RE.search(s):
+                    en_hypotaxis_hits += 1
+
+    # Theme-Rheme lexical topic-chain coherence across consecutive sentences
+    theme_chain_coherence: float | None = None
+    if len(sentences) >= 3:
+        def _tokens(txt: str) -> set[str]:
+            if is_en:
+                return {t.lower() for t in _EN_WORD_RE.findall(txt)}
+            out_t: set[str] = set()
+            for run in re.findall(r"[\u4e00-\u9fff]{2,}", txt):
+                for idx_c in range(len(run) - 1):
+                    out_t.add(run[idx_c:idx_c + 2])
+            return out_t
+
+        linked = 0
+        pairs = 0
+        for s_prev, s_next in zip(sentences, sentences[1:]):
+            p_toks = _tokens(s_prev)
+            head_len = max(8, int(len(s_next) * 0.45))
+            n_theme = _tokens(s_next[:head_len])
+            if p_toks and n_theme:
+                pairs += 1
+                if p_toks & n_theme:
+                    linked += 1
+        if pairs > 0:
+            theme_chain_coherence = round(linked / pairs, 3)
 
     # Syntactic burstiness: coefficient of variation (CV = std / mean) of sentence lengths
     lengths = [len(s.split()) if is_en else len(re.sub(r"\s+", "", s)) for s in sentences]
@@ -183,6 +260,41 @@ def analyze_register_syntax(
             "min_cv": profile["burstiness_min_cv"],
             "advice": "Vary sentence cadence: pair crisp 12-22 char declarative headlines with fuller premise-bounded prose instead of uniform-length clauses.",
         })
+    if empty_theme_hits:
+        advisories.append({
+            "axis": "theme_rheme_progression",
+            "code": "REG_EMPTY_THEME_FRAMING",
+            "hits": empty_theme_hits[:6],
+            "advice": "Delete zero-information throat-clearing themes (从整体来看/值得注意的是/It is worth noting) and front-load the concrete subject or metric directly in the Theme slot.",
+        })
+    if overconf_hits:
+        advisories.append({
+            "axis": "epistemic_modality_calibration",
+            "code": "REG_OVERCONFIDENT_PROJECTION",
+            "hits": overconf_hits[:6],
+            "advice": "Calibrate projection modality: replace unconditional certainty (必然实现/guaranteed to) with explicit conditional bounds (若…则预计 / assuming…).",
+        })
+    if weasel_hits:
+        advisories.append({
+            "axis": "epistemic_modality_calibration",
+            "code": "REG_WEASEL_HEDGE_ON_FACT",
+            "hits": weasel_hits[:6],
+            "advice": "Eliminate vague unanchored hedges (某种程度上/大概/somewhat/arguably) on facts; state exact verified numbers or explicit open_fork bounds.",
+        })
+    if trans_hits:
+        advisories.append({
+            "axis": "bilingual_symmetry",
+            "code": "REG_ZH_TRANSLATIONESE",
+            "hits": trans_hits[:6],
+            "advice": "Unpack nested English-style pre-nominal '的…的…的' modifier stacks into natural Chinese topic-comment parataxis.",
+        })
+    if is_en and en_long_sents >= 4 and en_hypotaxis_hits == 0:
+        advisories.append({
+            "axis": "bilingual_symmetry",
+            "code": "REG_EN_WEAK_HYPOTAXIS",
+            "hits": [f"{en_long_sents} long sentences with 0 explicit causal/contrastive connectors"],
+            "advice": "Strengthen English hypotaxis: connect claims and drivers explicitly with 'driven by / offset by / while / reducing / assuming' instead of flat clause stacks.",
+        })
 
     return {
         "register_id": profile["register_id"],
@@ -190,8 +302,13 @@ def analyze_register_syntax(
         "sentence_count": len(sentences),
         "quantified_complement_ratio": round(quant_sentences / len(sentences), 3) if sentences else 0.0,
         "burstiness_cv": burstiness_cv,
+        "theme_chain_coherence": theme_chain_coherence,
         "light_verb_nominalization_hits": lv_hits[:10],
         "evaluative_padding_hits": pad_hits[:10],
+        "empty_theme_hits": empty_theme_hits[:10],
+        "overconfident_projection_hits": overconf_hits[:10],
+        "weasel_hedge_hits": weasel_hits[:10],
+        "translationese_hits": trans_hits[:10],
         "advisories": advisories,
         "clean": not advisories,
     }

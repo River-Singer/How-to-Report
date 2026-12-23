@@ -2059,6 +2059,7 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
         cl_pg = cl_by_pid.get(pid, {})
         # Extract spatial zones in natural reading order (top->bottom, left->right) from scene.json
         zones: list[dict] = []
+        saliency_brief: dict | None = None
         scene_rel = p_rec.get("scene")
         scene_path = (root_dir / scene_rel) if isinstance(scene_rel, str) else None
         if scene_path is None or not scene_path.is_file():
@@ -2067,6 +2068,27 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
         if scene_path and scene_path.is_file():
             try:
                 sc = json.loads(scene_path.read_text(encoding="utf-8"))
+                try:
+                    import saliency_gate as _sg  # type: ignore
+                    sal = _sg.analyze_scene_saliency(
+                        sc,
+                        page_meta={"page_role": cl_pg.get("page_role") or cl_pg.get("intent") or ""},
+                    )
+                    if not sal.get("skipped"):
+                        saliency_brief = {
+                            "focal_block_id": sal.get("focal_block_id"),
+                            "focal_dominance_ratio": sal.get("focal_dominance_ratio"),
+                            "top1_to_top2_ratio": sal.get("top1_to_top2_ratio"),
+                            "micro_card_count": sal.get("micro_card_count"),
+                            "bottom_void_ratio": sal.get("bottom_void_ratio"),
+                            "predicted_scanpath": [
+                                f"{it['scan_order']}:{it['block_id']}({int(round(it['saliency_share'] * 100))}%)"
+                                for it in (sal.get("predicted_scanpath") or [])
+                            ],
+                            "advisories": [a.get("code") for a in (sal.get("advisories") or [])],
+                        }
+                except Exception:
+                    saliency_brief = None
                 scene_body = sc.get("scene") if isinstance(sc.get("scene"), dict) else sc
                 grouped: dict[str, dict] = {}
                 for el in (scene_body.get("elements") or []):
@@ -2132,6 +2154,7 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
                 "voice_flags": [f.get("category") for f in (cr.get("voice_flags") or [])],
             },
             "spatial_reading_order": zones,
+            "saliency": saliency_brief,
             "rendered_lines": text_by_pid.get(pid, [])[:24],
         })
     return {

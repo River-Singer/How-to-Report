@@ -1,7 +1,7 @@
 {
   "files": {
     "LICENSE": "1c2a08e792b1d7a47c02ac0318a0d8a4221522a161c3249255c26c3267b7c6bc",
-    "SKILL.md": "de66d5c3e0df5b5771d5b25a091e320ce4be6b4c020e56c9f2d4cb88354d728d",
+    "SKILL.md": "f65c4282eb8742c57752bfe1ee57fef6da5974e1696c8ae14624ffbd239166c6",
     "THIRD_PARTY_NOTICES.md": "f2431e0b6cfaab857b426c344fbac0bd77b34d8a9d435f969d67077758fd5907",
     "assets/audit-run/audit.md": "47c7a46b6cc45ac8f3d4ff5d37cb948cfd80791090ff5f2e260e06c92e895206",
     "assets/audit-run/run.json": "e9c794a10c2e1b885a1c40626b39df5639ad6ebd38f4c5eb215851cdddf4fbe1",
@@ -272,13 +272,14 @@
     "references/priors/stage1_empirical_priors.v1.json": "4888b64c373436f9a2a741639ac930fe3b340f31a2663ac030fbd0b172de6460",
     "references/prose-argument-polish.md": "7f9db821444aba38bb5ffc9ea4590f7387354c8db4a32f6840c609636e0932c8",
     "references/reasoning-methods.md": "f35b02f95a32cdf34570ae3c387ae2797aa0c32a40c14fe13fb70501930c99cf",
-    "references/register-syntax-profiles.md": "f20f100ca5cae1c089e8f9e90af2ac29b61564dccb23b0df23dd91ea8bcb5b03",
+    "references/register-syntax-profiles.md": "cb32cb845bf7ee501911da820ffbeb92cf651cf3e3fda9bfe3227f08295771aa",
     "references/report-experience.md": "a81776895f7692087a7098b91036913ca3159ed2f701cd55f65bcab8f37350ce",
     "references/report-standard.md": "4da335369e462625fd1d9c4d21fd7c55d0e96531ad1b3b773c67b9f5522d907b",
     "references/semantic-structuring.md": "2277c38d27aacabce182844e1c50003ebabd2e8f6e44e6916a7ec8b719009b92",
     "references/stakeholder-roles.md": "3efd61803965731327b474cac02f7c81e09bb5670b35cebc380885643f1a1d58",
     "references/workspace-contract.md": "764d0b3227c28db420edaa4d1cb6e34137731741bb32ee68f22f63fd0614cb21",
-    "scripts/audit_checklist.py": "83391d7252e01353acf08f4fc960c8d1506cccb975757272a44ab1a409d98f9f",
+    "scripts/argument_graph.py": "60131aa836bbc5603a44204b01f93c7cc5c6a4ba1f7fce3d1304223fbae3766b",
+    "scripts/audit_checklist.py": "9a3608373129c47c6bf08a9a4460096257e7c1bf1672b8f842c35eed8a794ec2",
     "scripts/audit_handoff.py": "601af6bee40707ea358b8724b022c708eae672e2ed7f918239ea0760c93446ff",
     "scripts/audit_run.py": "f9ee80383370caf996f554687ebfe761966fe4d9ab81e3cb0cc367912dff3b36",
     "scripts/discovery_context.py": "d6d24a568f368ed4bf5033634663d012cf82633aea899186eb86e19e18241bf8",
@@ -298,6 +299,7 @@
     "scripts/prose_lint.py": "fada81294e8418cf28b1a0a662e323a4be453a2de0d607611e2a646dea7209eb",
     "scripts/report_experience.py": "4a7dc4e7b869525cf0911812f66d81780e84658a7dc1f3e068562b1d92ac67a0",
     "scripts/run_store.py": "8c4611a7548a6e3a1e80ab9bb58ed99bb6ebb0b5b80286fe618bab11318bce76",
+    "scripts/saliency_gate.py": "058d8425d5c02c05c0b1cb7f6d972f63767c2beb23e71b6adbc877aa5c68c447",
     "scripts/validate_run.py": "76026ec39f894c3c2d32c1907e2223f70f9fac08ebc22dfdc6b0bba4b8b69ba5",
     "scripts/write_boundary.py": "bfaa4cd4c5e43226436823abb05e06a14f78dbc10d4f21f4cbe91fdf3288daec"
   },

@@ -1,0 +1,442 @@
+#!/usr/bin/env python3
+"""Unified, Zero-Jargon Business Discovery Front-Door CLI (`bd_cli.py` · Wave 1).
+
+Consolidates BD initialization, 4-Iron-Law deterministic validation, on-demand lens search,
+and seamless `bd-brief.json -> storyline.json + 《汇报方案.md》` compilation into ONE simple CLI.
+
+Enforces the 4 BD Iron Laws deterministically:
+  1. Quantification First: qualitative claims/pains must declare measurable criteria or an open_fork unknown.
+  2. Fact-grounded Reasoning (L1-L4): unverified L3 weak sources cannot be promoted to confirmed facts.
+  3. Contextual Delta: captures department/enterprise local rules without overriding compliance red lines.
+  4. High-Leverage Inquiry: max 3 user questions per round, every question must state its `decision_flip`
+     (what changes if A vs B), plus Mode PM non-engineering boundary & Track A/B economic hygiene.
+
+Pure Python 3.10+ stdlib.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+from typing import Any
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from argument_graph import (  # noqa: E402
+    VALID_REPORT_TYPES,
+    VALID_TRUST_TIERS,
+    render_report_plan_md,
+    validate_argument_graph,
+)
+
+BD_BRIEF_SCHEMA = "htr.bd-brief.v1"
+MAX_QUESTIONS_PER_ROUND = 3
+
+# Mode PM hard guardrail: forbid engineering implementation drift (architecture/DDL/API/dev-days)
+_PM_ENG_DRIFT_RE = re.compile(
+    r"(?:表结构|DDL|MySQL|PostgreSQL|Redis|Kafka|Kubernetes|K8s|微服务拆分|接口协议|REST\s*API|GraphQL|"
+    r"人天估算|开发人天|研发工期|RICE\s*打分|WSJF\s*打分|前端框架|React|Vue|分库分表)",
+    re.IGNORECASE,
+)
+# Track A / Track B economic hygiene advisories
+_HOURS_AS_CASH_RE = re.compile(r"(?:节省|释放|减少)[\u4e00-\u9fff\d\.\s]{0,12}(?:工时|小时).{0,16}(?:直接)?(?:等价于|等于|折合现金|净省现金)")
+_REV_AS_PROFIT_RE = re.compile(r"(?:新增|带来)[\u4e00-\u9fff\d\.\s]{0,10}(?:收入|营收).{0,12}(?:等于|即|就是)(?:净利润|边际利润)")
+_QUANT_SIGNAL_RE = re.compile(r"\d+(?:\.\d+)?\s*(?:%|‰|pp|万|亿|千|元|点|人|席|台|家|天|小时|h|月|年|次|单|倍|M|K|B)")
+_PLACEHOLDER_MARKERS = (
+    "inputs/example.csv",
+    "写清本次需要帮助受众",
+    "写清当前基线事实与约束条件",
+    "写清带口径、分母与观察期的量化事实",
+    "写清本页核心判断句",
+    "听众看完基线后最先追问什么",
+)
+
+
+def init_brief(
+    *,
+    mode: str = "report",
+    report_type: str = "explain",
+    topic: str = "专题业务诊断与汇报",
+    audience: str = "管理层",
+    project_id: str = "bd-case",
+) -> dict[str, Any]:
+    """Return a clean, editable `bd-brief.json` starter."""
+    m = "pm" if str(mode).strip().lower() == "pm" else "report"
+    rt = str(report_type).strip().lower()
+    if rt not in VALID_REPORT_TYPES:
+        rt = "decision" if m == "pm" else "explain"
+    return {
+        "schema": BD_BRIEF_SCHEMA,
+        "project_id": project_id,
+        "mode": m,
+        "report_type": rt,
+        "topic": topic,
+        "audience": audience,
+        "objective": "写清本次需要帮助受众形成的核心认知、判断或决策边界（不含研发技术实现）",
+        "economic_track": "internal_efficiency" if m == "pm" else "none",
+        "sources": [
+            {"id": "src-1", "path": "inputs/example.csv", "trust_tier": "L1", "verified_by_user": True, "note": "系统导出原始台账"},
+        ],
+        "core_contradiction": {
+            "situation": "写清当前基线事实与约束条件",
+            "complication": "写清已发生的变化、缺口或冲突",
+            "tension": "写清两难矛盾（为什么不能简单一刀切或维持现状）",
+        },
+        "known_facts": [
+            {"id": "F1", "statement": "写清带口径、分母与观察期的量化事实", "source_id": "src-1", "trust_tier": "L1"},
+        ],
+        "contextual_deltas": [],
+        "stakeholder_conflicts": [],
+        "open_forks": [],
+        "questions_for_user": [],
+        "audience_objections": [
+            {"id": "Q1", "question": "听众看完基线后最先追问什么？", "severity": "blocking", "answered_by_page_id": "p2-strategy"},
+        ],
+        "proposed_pages": [
+            {
+                "id": "p1-baseline",
+                "role": "summary",
+                "section": "main",
+                "title": "现状基线与核心矛盾",
+                "claim": "写清本页核心判断句（含关键量化对比）",
+                "evidence_summary": "列出本页依赖的已核事实编号与口径",
+                "raises_question": "面对上述矛盾，具体机制与应对策略如何设计？",
+                "visual_hint": "kpi_strip",
+                "source": "来源：src-1",
+            },
+            {
+                "id": "p2-strategy",
+                "role": "argument",
+                "section": "main",
+                "title": "应对机制与实测效果",
+                "claim": "写清机制如何化解矛盾及实测变化",
+                "evidence_summary": "列出机制原理与实测数据",
+                "answers_from_page_id": "p1-baseline",
+                "answers_objection_ids": ["Q1"],
+                "visual_hint": "chart.column",
+                "source": "来源：src-1",
+            },
+        ],
+    }
+
+
+def check_brief(brief: dict[str, Any]) -> dict[str, Any]:
+    """Deterministically enforce the 4 BD Iron Laws on a `bd-brief.json` payload."""
+    errors: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+
+    if not isinstance(brief, dict):
+        return {"valid": False, "errors": [{"code": "invalid_brief", "message": "brief must be a JSON object"}], "warnings": []}
+
+    mode = str(brief.get("mode") or "report").strip().lower()
+    if mode not in {"pm", "report"}:
+        errors.append({"code": "invalid_mode", "message": f"mode must be 'pm' or 'report', got {mode!r}"})
+
+    # Build source trust index
+    sources = brief.get("sources") or []
+    source_map: dict[str, dict[str, Any]] = {}
+    for idx, s in enumerate(sources):
+        if not isinstance(s, dict):
+            continue
+        sid = str(s.get("id") or f"src-{idx + 1}")
+        tier = str(s.get("trust_tier") or "L2").strip().upper()
+        if tier not in VALID_TRUST_TIERS:
+            errors.append({"code": "invalid_trust_tier", "source_id": sid, "message": f"source {sid} has invalid trust_tier {tier!r}"})
+        source_map[sid] = {**s, "trust_tier": tier}
+
+    # Iron Law 1 & 2: Fact-grounded L1-L4 + Quantification check
+    facts = brief.get("known_facts") or []
+    unquantified_facts: list[str] = []
+    for idx, f in enumerate(facts):
+        if not isinstance(f, dict):
+            continue
+        fid = str(f.get("id") or f"F{idx + 1}")
+        stmt = str(f.get("statement") or "").strip()
+        sid = str(f.get("source_id") or "").strip()
+        ftier = str(f.get("trust_tier") or (source_map.get(sid, {}).get("trust_tier") if sid in source_map else "")).strip().upper()
+        verified = bool(f.get("verified_by_user")) or bool(source_map.get(sid, {}).get("verified_by_user"))
+        if ftier == "L3" and not verified:
+            errors.append({
+                "code": "l3_unverified_fact_promoted",
+                "fact_id": fid,
+                "message": f"事实 {fid} 仅来自未核验 L3 弱源（{sid or 'L3'}），严禁未经用户确认写入 known_facts；请移入 questions_for_user 或 open_forks。",
+            })
+        if stmt and not _QUANT_SIGNAL_RE.search(stmt) and not f.get("qualitative_only"):
+            unquantified_facts.append(fid)
+    if unquantified_facts and len(unquantified_facts) == len(facts) and facts:
+        warnings.append({
+            "code": "quantification_missing",
+            "fact_ids": unquantified_facts,
+            "message": f"known_facts {unquantified_facts} 全部缺少量化数字/口径/基线；请按「可量化吗？」铁律补充数字或将缺参登记至 open_forks。",
+        })
+
+    # Iron Law 4: Inquiry quality & max 3 questions per round
+    questions = brief.get("questions_for_user") or []
+    if not isinstance(questions, list):
+        errors.append({"code": "invalid_questions_list", "message": "questions_for_user must be a list"})
+        questions = []
+    if len(questions) > MAX_QUESTIONS_PER_ROUND:
+        errors.append({
+            "code": "too_many_questions_per_round",
+            "count": len(questions),
+            "limit": MAX_QUESTIONS_PER_ROUND,
+            "message": f"单轮向用户提问 {len(questions)} 个，超过硬上限 {MAX_QUESTIONS_PER_ROUND} 个；请剪掉不翻转结论的细节。",
+        })
+    for idx, q in enumerate(questions):
+        if isinstance(q, str):
+            errors.append({
+                "code": "question_missing_decision_flip",
+                "index": idx,
+                "message": f"questions_for_user[{idx}] 必须为对象并写明 decision_flip（若答 A 与答 B 分别如何改变结论），禁止无翻转后果的审讯式发问。",
+            })
+            continue
+        if not isinstance(q, dict):
+            continue
+        qtext = str(q.get("question") or "").strip()
+        flip = str(q.get("decision_flip") or "").strip()
+        if not qtext:
+            errors.append({"code": "empty_question", "index": idx, "message": f"questions_for_user[{idx}] 缺少 question 文本"})
+        if not flip or len(flip) < 4:
+            errors.append({
+                "code": "question_missing_decision_flip",
+                "index": idx,
+                "message": f"问题「{qtext[:24]}」缺少 decision_flip（未说明该回答如何翻转最终判断或剪掉下游支线）。",
+            })
+
+    # Open Forks structure
+    open_forks = brief.get("open_forks") or []
+    for idx, fk in enumerate(open_forks):
+        if not isinstance(fk, dict):
+            continue
+        fid = str(fk.get("id") or f"fork-{idx + 1}")
+        if not (str(fk.get("unknown_var") or fk.get("question") or "").strip()
+                and str(fk.get("if_a") or "").strip() and str(fk.get("if_b") or "").strip()):
+            warnings.append({
+                "code": "incomplete_open_fork",
+                "fork_id": fid,
+                "message": f"open_forks[{fid}] 应写齐 unknown_var、if_a/then_a、if_b/then_b 与最小核实动作。",
+            })
+
+    # Mode PM hard guardrails: non-engineering drift + Track A/B economic hygiene
+    all_text_blob = json.dumps(brief, ensure_ascii=False)
+    placeholders = [m for m in _PLACEHOLDER_MARKERS if m in all_text_blob]
+    if placeholders:
+        errors.append({
+            "code": "unfilled_template_placeholder",
+            "hits": placeholders,
+            "message": f"bd-brief.json 仍包含未替换的初始化占位词 {placeholders}；请填入真实业务事实、来源与论点。",
+        })
+    if mode == "pm":
+        eng_hits = sorted(set(_PM_ENG_DRIFT_RE.findall(all_text_blob)))
+        if eng_hits:
+            errors.append({
+                "code": "pm_engineering_scope_drift",
+                "hits": eng_hits,
+                "message": f"Mode PM 禁止越界研发技术实现/人天估算，检测到越界词：{eng_hits}。",
+            })
+        if _HOURS_AS_CASH_RE.search(all_text_blob):
+            errors.append({
+                "code": "track_a_hours_conflated_with_cash",
+                "message": "内部降本增效（Track A）严禁把释放工时直接等同于现金节省；请说明是否触发编制/外包现金支出真实下降。",
+            })
+        if _REV_AS_PROFIT_RE.search(all_text_blob):
+            errors.append({
+                "code": "track_b_revenue_conflated_with_profit",
+                "message": "外部商业变现（Track B）严禁把新增营收直接等同于边际利润；须扣除获客、交付与边际成本。",
+            })
+
+    # Validate downstream argument graph if proposed_pages are present
+    arg_audit = None
+    if brief.get("proposed_pages"):
+        sl = brief_to_storyline(brief)
+        arg_audit = validate_argument_graph(sl)
+        for err in arg_audit.get("errors") or []:
+            errors.append(err)
+        for warn in arg_audit.get("warnings") or []:
+            warnings.append(warn)
+
+    return {
+        "schema": BD_BRIEF_SCHEMA,
+        "valid": not errors,
+        "mode": mode,
+        "report_type": str(brief.get("report_type") or "explain"),
+        "question_count": len(questions),
+        "open_fork_count": len(open_forks),
+        "contextual_delta_count": len(brief.get("contextual_deltas") or []),
+        "stakeholder_conflict_count": len(brief.get("stakeholder_conflicts") or []),
+        "argument_graph_valid": arg_audit["valid"] if arg_audit else None,
+        "errors": errors,
+        "warnings": warnings,
+    }
+
+
+def brief_to_storyline(brief: dict[str, Any]) -> dict[str, Any]:
+    """Compile a validated `bd-brief.json` into an executable HTR `storyline.json`."""
+    rt = str(brief.get("report_type") or ("decision" if brief.get("mode") == "pm" else "explain")).strip().lower()
+    if rt not in VALID_REPORT_TYPES:
+        rt = "explain"
+    pages_in = list(brief.get("proposed_pages") or [])
+    has_cover = any(isinstance(p, dict) and str(p.get("role") or "").lower() == "cover" for p in pages_in)
+    pages_out: list[dict[str, Any]] = []
+    if not has_cover:
+        pages_out.append({
+            "id": "cover",
+            "role": "cover",
+            "section": "main",
+            "kicker": "业务分析与专题汇报" if rt != "decision" else "专项决策汇报",
+            "title": str(brief.get("topic") or brief.get("project_id") or "专题汇报"),
+            "topic": str(brief.get("objective") or "")[:48],
+            "author": str(brief.get("owner") or "业务团队"),
+            "department": str(brief.get("department") or ""),
+            "date": str(brief.get("date") or "2026-12"),
+        })
+    for idx, p in enumerate(pages_in, 1):
+        if not isinstance(p, dict):
+            continue
+        p_copy = dict(p)
+        p_copy.setdefault("id", f"p{idx}")
+        p_copy.setdefault("role", "argument")
+        p_copy.setdefault("section", "backup" if p_copy["role"] == "appendix" else "main")
+        pages_out.append(p_copy)
+
+    return {
+        "storyline_version": "0.1",
+        "project_id": str(brief.get("project_id") or "bd-handoff"),
+        "title": str(brief.get("topic") or brief.get("project_id") or "专题汇报"),
+        "audience": str(brief.get("audience") or "管理层"),
+        "report_type": rt,
+        "deck_kind": "decision" if rt == "decision" else "briefing",
+        "decision_goal": str(brief.get("objective") or ""),
+        "palette_id": str(brief.get("palette_id") or "classic"),
+        "core_contradiction": brief.get("core_contradiction") or {},
+        "source_ledger": brief.get("sources") or [],
+        "contextual_deltas": brief.get("contextual_deltas") or [],
+        "stakeholder_conflicts": brief.get("stakeholder_conflicts") or [],
+        "open_forks": brief.get("open_forks") or [],
+        "audience_objections": brief.get("audience_objections") or [],
+        "pages": pages_out,
+    }
+
+
+def _run_lens_search(query: str, budget: int, *, with_bodies: bool = False) -> dict[str, Any]:
+    """Thin wrapper over knowledge_pack.py (`KnowledgeIndex`) for on-demand 1-2 lens lookup."""
+    try:
+        import knowledge_pack as kp  # type: ignore
+        idx = kp.KnowledgeIndex(scope="bd")
+        packed = idx.pack(
+            query,
+            budget_chars=max(budget, 12000),
+            max_items=2,
+            mandatory_ids=[],
+            include_bodies=with_bodies,
+            reserve_visual_slot=False,
+        )
+        return {
+            "query": query,
+            "scope": "bd",
+            "loaded_ids": packed.get("loaded_ids") or [],
+            "documents": [
+                {
+                    "id": d.get("id"),
+                    "title": d.get("title"),
+                    "path": d.get("path"),
+                    "tier": d.get("tier"),
+                    "chars": d.get("chars"),
+                    **({"text": d.get("text")} if with_bodies and d.get("text") else {}),
+                }
+                for d in (packed.get("documents") or [])
+            ],
+            "cold_theory_hints": (packed.get("escape_hatch") or {}).get("relevant_cold_theory_hints") or [],
+            "metrics": packed.get("metrics") or {},
+        }
+    except Exception as exc:
+        return {"query": query, "status": "unavailable", "note": str(exc)}
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        description="Unified Business Discovery CLI (init -> check -> to-storyline -> lens)."
+    )
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p_init = sub.add_parser("init", help="Create a starter bd-brief.json")
+    p_init.add_argument("--output", required=True)
+    p_init.add_argument("--mode", choices=["pm", "report"], default="report")
+    p_init.add_argument("--report-type", default="explain")
+    p_init.add_argument("--topic", default="专题业务诊断与汇报")
+    p_init.add_argument("--audience", default="管理层")
+    p_init.add_argument("--project-id", default="bd-case")
+
+    p_chk = sub.add_parser("check", help="Validate bd-brief.json against the 4 BD Iron Laws & Argument Graph")
+    p_chk.add_argument("--input", required=True)
+
+    p_sl = sub.add_parser("to-storyline", help="Compile bd-brief.json -> storyline.json (+ optional 《汇报方案.md》)")
+    p_sl.add_argument("--input", required=True)
+    p_sl.add_argument("--output", required=True)
+    p_sl.add_argument("--plan-md", default=None, help="Optional path to also write 《汇报方案.md》")
+
+    p_lens = sub.add_parser("lens", help="Retrieve 1-2 targeted discipline lenses on demand")
+    p_lens.add_argument("--query", required=True)
+    p_lens.add_argument("--budget", type=int, default=8000)
+    p_lens.add_argument("--with-bodies", action="store_true", help="Include full Markdown bodies of matched lenses")
+
+    args = ap.parse_args(argv)
+    if args.cmd == "init":
+        brief = init_brief(
+            mode=args.mode,
+            report_type=args.report_type,
+            topic=args.topic,
+            audience=args.audience,
+            project_id=args.project_id,
+        )
+        out = Path(args.output)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(brief, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(json.dumps({"valid": True, "output": str(out), "mode": brief["mode"]}, ensure_ascii=False))
+        return 0
+
+    if args.cmd == "check":
+        brief = json.loads(Path(args.input).read_text(encoding="utf-8-sig"))
+        res = check_brief(brief)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res["valid"] else 1
+
+    if args.cmd == "to-storyline":
+        brief = json.loads(Path(args.input).read_text(encoding="utf-8-sig"))
+        chk = check_brief(brief)
+        if not chk["valid"]:
+            print(json.dumps({"valid": False, "error": "bd-brief failed check", "check": chk}, ensure_ascii=False, indent=2))
+            return 1
+        sl = brief_to_storyline(brief)
+        out = Path(args.output)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(sl, ensure_ascii=False, indent=2), encoding="utf-8")
+        plan_written = None
+        if args.plan_md:
+            plan_path = Path(args.plan_md)
+            plan_path.parent.mkdir(parents=True, exist_ok=True)
+            plan_path.write_text(render_report_plan_md(sl), encoding="utf-8")
+            plan_written = str(plan_path)
+        print(json.dumps({
+            "valid": True,
+            "storyline": str(out),
+            "plan_md": plan_written,
+            "page_count": len(sl["pages"]),
+            "warnings": chk["warnings"],
+        }, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "lens":
+        res = _run_lens_search(args.query, args.budget, with_bodies=args.with_bodies)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

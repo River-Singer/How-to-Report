@@ -27,3 +27,15 @@
 | **`party_governance_formal`**<br>党建/政工/正式纪要 | 主题党日、组织宣贯、正式活动方案 | 可用**零主语/祈使结构**或组织主体（“聚焦……”“围绕……”）以体现集体公信力与规范性 | 保留原文件规定的正式动词与固定提法（登记入 `preserved_terms`） | 仅保留原通知/文件确定的**规范政治定语**，不自造套话 | 明确会议时间、地点、议程时长与参与范围 | 明确活动产出清单与时间节点 |
 
 > **英文高管语域（`en-US`）补充规则**：英文采用 **SVO 显性主动语态**（允许主体/团队名或必要时 `We recommend`）、**Action Title 主干前置**（结论动词在主句，条件/口径用 `while / offset by / assuming` 放从句或副标题），严格避免名词化官僚腔（如用 `cut 2,000 idle seats` 替代 `implement seat-count optimization initiatives`）。
+
+---
+
+## 三、进阶三轴深化（Wave 3：主位推进、认识情态与双语对称）
+
+在五维基础句法之上，专业汇报人与“去除了明显套话但仍有 AI 味”的文本之间，还隔着三道正交语用门槛（均已内置于 `presentation_register_syntax.py`）：
+
+| 进阶维度 | 对应语言学机制 | AI 低熵失真态 | 建设性校准规则（`REG_*`） |
+|---|---|---|---|
+| **6. 主位—述位推进（Theme–Rheme Progression）** | 句首锚点（已知信息）→ 句尾新信息，以及跨句话题链连贯 | 句首塞入零信息量清嗓子套话（`从整体情况来看 / 值得注意的是 / It is worth noting that`），白白浪费首眼焦点槽 | 删除空壳主位框架（`REG_EMPTY_THEME_FRAMING`），句首直接落业务对象、时间基线或核心数字，令上句述位自然衔接下句主位 |
+| **7. 认识情态校准（Epistemic Modality Calibration）** | 区分已核实事实（L1/L2）与前瞻假设推演（To-Be / `open_forks`）的确定性梯度 | ① 对未发生预测喊绝对口号（`必然实现 / 100% 保证 / guaranteed to`）；② 对已核实台账事实加模糊逃避词（`某种程度上 / 大概 / somewhat / arguably`） | 已核实事实用**直陈确定语气**（零模糊词，`REG_WEASEL_HEDGE_ON_FACT`）；未来测算必挂**显式条件前提**（`若…则预计 / assuming…`，禁无条件打包票，`REG_OVERCONFIDENT_PROJECTION`） |
+| **8. 双语句法对称性（Bilingual Symmetry）** | 中文话题链意合 vs 英文主从形合的结构分岔 | ① 中文套用英文多层定语从句，造出`关于…的…的…的`长定语堆叠翻译腔；② 英文照搬中文短句并列，长句缺显式逻辑连词 | 中文拆开三层嵌套 `的` 字串为流水短句（`REG_ZH_TRANSLATIONESE`）；英文长句显式补齐因果/转折形合连词（`driven by / offset by / while / assuming`，`REG_EN_WEAK_HYPOTAXIS`） |

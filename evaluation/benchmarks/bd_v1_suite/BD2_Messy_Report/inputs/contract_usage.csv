@@ -1,0 +1,4 @@
+month,phase,active_pool_users,annual_contract_points,annual_contract_rmb,monthly_burn_points,pct_users_under_800,median_points_per_user,mean_points_per_user
+2026-09,free_pilot,4000,12000000,600000,2100000,68.2,140,525
+2026-10,paid_dynamic_cap,4000,12000000,600000,920000,89.4,82,230
+2026-11,paid_dynamic_cap,4000,12000000,600000,980000,88.9,85,245

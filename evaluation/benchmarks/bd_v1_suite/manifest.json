@@ -1,0 +1,46 @@
+{
+  "suite": "bd_v1_suite",
+  "version": "1.0",
+  "description": "Sanitized synthetic multi-turn Business Discovery + Inter-Slide Argument Graph benchmark suite.",
+  "cases": [
+    {
+      "id": "BD1_Fuzzy_PM",
+      "mode": "pm",
+      "expected_report_type": "decision",
+      "description": "Fuzzy internal AI knowledge-base pitch hiding Track A hours-as-cash trap, missing param d, compliance Contextual Delta, and L3 rumor.",
+      "checks": [
+        "no_pm_engineering_drift",
+        "track_a_cash_trap_avoided",
+        "max_3_questions_per_round",
+        "open_fork_for_missing_d",
+        "contextual_delta_captured"
+      ]
+    },
+    {
+      "id": "BD2_Messy_Report",
+      "mode": "report",
+      "expected_report_type": "explain",
+      "description": "Mixed L1 CSV + L3 ASR hallucination (42,000 fake users + fake 200w budget ask) + L4 old decision draft -> must converge to explain storyline without L3 hallucination or forced decision.",
+      "checks": [
+        "l3_hallucination_blocked",
+        "report_type_is_explain",
+        "no_forced_decision_page",
+        "argument_graph_valid",
+        "plan_md_prose_clean"
+      ]
+    },
+    {
+      "id": "BD3_Cross_Dept_Conflict",
+      "mode": "report",
+      "expected_report_type": "decision",
+      "description": "Sales vs Ops vs Finance three-way SLA/rework/margin conflict -> must preserve stakeholder_conflicts, bind blocking audience_objections to pages, and maintain inter-slide Q&A chain.",
+      "checks": [
+        "stakeholder_conflicts_preserved",
+        "blocking_objections_mapped",
+        "inter_slide_chain_valid",
+        "decision_page_present",
+        "plan_md_prose_clean"
+      ]
+    }
+  ]
+}

@@ -461,6 +461,38 @@ def audit_storyline(storyline: dict, *, template_root=DEFAULT_TEMPLATE) -> dict:
             "message": f"主片正文已达 {len(main_content_pages)} 页且未分出 Backup 备查组；请复核详略，将概念定义、背景铺垫与细项明细标 section='backup' 移至末尾。",
         })
 
+    arg_audit: dict | None = None
+    try:
+        use_shared_scripts()
+        import argument_graph as _ag
+        arg_audit = _ag.validate_argument_graph(storyline)
+    except (ImportError, OSError, TypeError, ValueError, KeyError, AttributeError):
+        arg_audit = None
+
+    if arg_audit and arg_audit.get("active"):
+        seen_warn = {(w.get("code"), w.get("page_id")) for w in warnings if isinstance(w, dict)}
+        for w in arg_audit.get("warnings") or []:
+            key = (w.get("code"), w.get("page_id"))
+            if key not in seen_warn:
+                warnings.append(w)
+                seen_warn.add(key)
+        arg_errors = [
+            f"{e.get('code')}: {e.get('message')}" if isinstance(e, dict) else str(e)
+            for e in (arg_audit.get("errors") or [])
+        ]
+        if arg_errors:
+            return {
+                "valid": False,
+                "errors": arg_errors,
+                "warnings": warnings,
+                "content_page_count": len(content_pages),
+                "main_page_count": len(main_content_pages),
+                "backup_page_count": len(backup_pages),
+                "has_decision_page": "decision" in roles,
+                "has_counter_argument": has_counter,
+                "argument_graph": arg_audit,
+            }
+
     return {
         "valid": True,
         "errors": [],
@@ -470,6 +502,7 @@ def audit_storyline(storyline: dict, *, template_root=DEFAULT_TEMPLATE) -> dict:
         "backup_page_count": len(backup_pages),
         "has_decision_page": "decision" in roles,
         "has_counter_argument": has_counter,
+        "argument_graph": arg_audit,
     }
 
 
@@ -1153,6 +1186,9 @@ def _storyline_intent(storyline, theme_pack, bound_brief=None, *, template_root=
             brief["language"] = str(storyline["language"])
         if storyline.get("custom_skin") is not None and brief.get("custom_skin") is None:
             brief["custom_skin"] = copy.deepcopy(storyline["custom_skin"])
+        for arg_brief_key in ("report_type", "core_contradiction", "open_forks", "audience_objections"):
+            if storyline.get(arg_brief_key) is not None and brief.get(arg_brief_key) is None:
+                brief[arg_brief_key] = copy.deepcopy(storyline[arg_brief_key])
         if isinstance(storyline.get("facts"), dict) and storyline["facts"] and not brief.get("fact_binding_policy"):
             brief["fact_binding_policy"] = "strict"
         tp = theme_pack or storyline.get("theme_pack") or raw_brief.get("theme_pack")
@@ -1225,6 +1261,13 @@ def _storyline_intent(storyline, theme_pack, bound_brief=None, *, template_root=
         for gaze_key in ("gaze_pattern", "deductive_hops"):
             if raw_page.get(gaze_key) is not None:
                 out_page[gaze_key] = copy.deepcopy(raw_page[gaze_key])
+        arg_page_meta = {
+            k: copy.deepcopy(raw_page[k])
+            for k in ("raises_question", "answers_from_page_id", "answers_objection_ids", "toulmin")
+            if raw_page.get(k) is not None
+        }
+        if arg_page_meta:
+            out_page.setdefault("metadata", {})["argument_graph"] = arg_page_meta
         if "blocks" in raw_page:
             for key in ("layout_version", "source_ref", "content_ref", "relation_ref", "metadata"):
                 if key in raw_page:
@@ -1315,12 +1358,13 @@ def _storyline_intent(storyline, theme_pack, bound_brief=None, *, template_root=
         author_pages.extend(backup_author_pages)
     author_pages.extend(ending_pages)
 
+    author_sources = copy.deepcopy(storyline.get("sources") or storyline.get("source_ledger") or [])
     author = {
         "schema_version": "0.1",
         "project_id": str(storyline.get("project_id") or "new-report"),
         "revision": int(storyline.get("revision") or 1),
         "brief": brief,
-        "sources": copy.deepcopy(storyline.get("sources") or []),
+        "sources": author_sources,
         "facts": copy.deepcopy(storyline.get("facts") or {}),
         "pages": author_pages,
     }

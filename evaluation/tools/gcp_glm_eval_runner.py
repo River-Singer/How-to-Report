@@ -111,6 +111,126 @@ def gcs_upload_file(local_path: Path, uri: str) -> None:
 # Pure-stdlib OpenAI-compatible Zhipu GLM-5.4 Chat Completions Client
 # ---------------------------------------------------------------------------
 
+QUOTA_EXIT_CODE = 42
+_QUOTA_ERROR_SIGNALS = (
+    "1302",
+    "1303",
+    "1305",
+    "1113",
+    "rate limit",
+    "ratelimit",
+    "too many requests",
+    "quota",
+    "insufficient balance",
+    "余额",
+    "套餐",
+    "配额",
+    "并发",
+    "限流",
+)
+
+
+class GLMQuotaOrTimeoutError(RuntimeError):
+    """Raised immediately when GLM Coding Plan 5h limit / 429 / persistent timeout hits."""
+
+    def __init__(self, reason: str, detail: str, *, http_code: int | None = None):
+        super().__init__(f"[{reason}] {detail}")
+        self.reason = reason
+        self.detail = detail
+        self.http_code = http_code
+        self.detected_at_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _is_quota_error(http_code: int | None, body: str) -> bool:
+    if http_code in {429, 402}:
+        return True
+    low = (body or "").lower()
+    return any(sig in low for sig in _QUOTA_ERROR_SIGNALS)
+
+
+def _parse_sse_stream(resp, *, log_prefix: str = "[eval]") -> dict:
+    """Reassemble OpenAI/Zhipu SSE chat.completion.chunk stream into a standard response dict."""
+    content_parts: list[str] = []
+    reasoning_parts: list[str] = []
+    tool_calls_by_idx: dict[int, dict] = {}
+    finish_reason: str | None = None
+    usage: dict = {}
+    t_start = time.perf_counter()
+    t_last_hb = t_start
+    raw_non_sse: list[str] = []
+
+    for raw_line in resp:
+        line = raw_line.decode("utf-8", errors="replace").strip()
+        if not line:
+            continue
+        if not line.startswith("data:"):
+            raw_non_sse.append(line)
+            continue
+        data_str = line[5:].strip()
+        if data_str == "[DONE]":
+            break
+        try:
+            chunk = json.loads(data_str)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(chunk.get("error"), dict):
+            err_blob = json.dumps(chunk["error"], ensure_ascii=False)
+            if _is_quota_error(None, err_blob):
+                raise GLMQuotaOrTimeoutError("quota_or_rate_limit", f"GLM stream error: {err_blob}")
+            raise RuntimeError(f"GLM stream error: {err_blob}")
+        if chunk.get("usage"):
+            usage = chunk["usage"]
+        choices = chunk.get("choices") or []
+        if not choices:
+            continue
+        c0 = choices[0]
+        if c0.get("finish_reason"):
+            finish_reason = c0["finish_reason"]
+        delta = c0.get("delta") or {}
+        if delta.get("content"):
+            content_parts.append(str(delta["content"]))
+        if delta.get("reasoning_content"):
+            reasoning_parts.append(str(delta["reasoning_content"]))
+        for tc in (delta.get("tool_calls") or []):
+            idx = int(tc.get("index", 0))
+            slot = tool_calls_by_idx.setdefault(
+                idx,
+                {"id": "", "type": "function", "index": idx, "function": {"name": "", "arguments": ""}},
+            )
+            if tc.get("id"):
+                slot["id"] = str(tc["id"])
+            if tc.get("type"):
+                slot["type"] = str(tc["type"])
+            fn = tc.get("function") or {}
+            if fn.get("name"):
+                slot["function"]["name"] += str(fn["name"])
+            if fn.get("arguments"):
+                slot["function"]["arguments"] += str(fn["arguments"])
+        now = time.perf_counter()
+        if now - t_last_hb >= 25.0:
+            t_last_hb = now
+            print(
+                f"{log_prefix} [stream] +{int(now - t_start)}s | "
+                f"reasoning_chars={sum(len(x) for x in reasoning_parts)} | "
+                f"content_chars={sum(len(x) for x in content_parts)} | "
+                f"tool_calls={len(tool_calls_by_idx)}",
+                flush=True,
+            )
+
+    if raw_non_sse and not content_parts and not reasoning_parts and not tool_calls_by_idx:
+        return json.loads("".join(raw_non_sse))
+
+    msg: dict = {"role": "assistant", "content": "".join(content_parts)}
+    if reasoning_parts:
+        msg["reasoning_content"] = "".join(reasoning_parts)
+    if tool_calls_by_idx:
+        msg["tool_calls"] = [tool_calls_by_idx[i] for i in sorted(tool_calls_by_idx)]
+    return {
+        "choices": [{"index": 0, "message": msg, "finish_reason": finish_reason or "stop"}],
+        "usage": usage,
+    }
+
+
 def glm_chat(
     messages: list[dict],
     *,
@@ -120,7 +240,9 @@ def glm_chat(
     api_key: str,
     temperature: float = 0.2,
     max_tokens: int = 24576,
-    retries: int = 4,
+    retries: int = 2,
+    timeout: int = 90,
+    stream: bool = True,
 ) -> dict:
     url = base_url.rstrip("/") + "/chat/completions"
     payload: dict = {
@@ -128,12 +250,14 @@ def glm_chat(
         "messages": messages,
         "temperature": temperature,
         "max_tokens": max_tokens,
+        "stream": stream,
     }
     if tools:
         payload["tools"] = tools
         payload["tool_choice"] = "auto"
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     last_err: Exception | None = None
+    consecutive_timeouts = 0
     for attempt in range(retries):
         req = urllib.request.Request(
             url,
@@ -142,26 +266,48 @@ def glm_chat(
             headers={
                 "Authorization": f"Bearer {api_key}",
                 "Content-Type": "application/json",
+                "Accept": "text/event-stream" if stream else "application/json",
             },
         )
         try:
-            with urllib.request.urlopen(req, timeout=240) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                if stream:
+                    return _parse_sse_stream(resp, log_prefix="[eval]")
                 return json.loads(resp.read().decode("utf-8"))
+        except GLMQuotaOrTimeoutError:
+            raise
         except urllib.error.HTTPError as exc:
             err_body = ""
             try:
                 err_body = exc.read().decode("utf-8", errors="replace")[:500]
             except Exception:
                 pass
+            if _is_quota_error(exc.code, err_body):
+                raise GLMQuotaOrTimeoutError(
+                    "quota_or_rate_limit",
+                    f"GLM HTTP {exc.code}: {err_body}",
+                    http_code=exc.code,
+                ) from exc
             last_err = RuntimeError(f"GLM HTTP {exc.code}: {err_body}")
-            if exc.code in {429, 500, 502, 503, 504} and attempt + 1 < retries:
-                time.sleep(2 ** (attempt + 1))
+            if exc.code in {500, 502, 503, 504} and attempt + 1 < retries:
+                time.sleep(3)
                 continue
             raise last_err
         except Exception as exc:
             last_err = exc
+            msg = str(exc).lower()
+            is_to = isinstance(exc, TimeoutError) or "timed out" in msg or "timeout" in msg
+            if is_to:
+                consecutive_timeouts += 1
+                if consecutive_timeouts >= retries:
+                    raise GLMQuotaOrTimeoutError(
+                        "timeout_no_response",
+                        f"GLM stream stalled {consecutive_timeouts}x (chunk_timeout={timeout}s): {exc}",
+                    ) from exc
+                time.sleep(3)
+                continue
             if attempt + 1 < retries:
-                time.sleep(2 ** (attempt + 1))
+                time.sleep(3)
                 continue
             raise
     raise last_err or RuntimeError("GLM request failed")
@@ -776,80 +922,96 @@ def main() -> int:
     if (case_dir / "inputs").is_dir():
         shutil.copytree(case_dir / "inputs", work_dir / "inputs")
 
-    author_run = None
-    if case_spec["report_type"] == "audit_only_negative_trap":
-        # Compile the adversarial broken author.json directly to report.pptx
-        shutil.copy2(case_dir / "author.json", work_dir / "author.json")
-        cmd = [
-            sys.executable, "-B", str(engine_script), "build",
-            "--for-audience", "--geometry-policy", "computed",
-            "--input", "author.json", "--output", "built", "--pptx", "report.pptx",
-        ]
-        proc = subprocess.run(cmd, cwd=str(work_dir), capture_output=True, text=True, timeout=180)
-        print(f"[eval] Adversarial trap build rc={proc.returncode}", flush=True)
-    else:
-        htr_skill_md = (htr_skill_dir / "SKILL.md").read_text(encoding="utf-8")
-        case_prompt = (case_dir / "prompt.md").read_text(encoding="utf-8")
-        author_sys = (
-            "你是一名专业汇报制作工程师，正在隔离沙箱中测试 How-to-Report (HTR) 引擎。\n"
-            "请严格遵守下方 how-to-report/SKILL.md 规范，直接通过工具读取 inputs/ 数据、调用 report_engine.py 完成构建与 doctor 自检，"
-            "最终在工作目录产出可编辑的 `author.json`、`built/` 与 `report.pptx`（注意：跳过人工交互等待，直接按任务要求一次做完并完成自检）。\n\n"
-            "=== how-to-report/SKILL.md ===\n" + htr_skill_md
-        )
-        author_user = (
-            case_prompt
-            + "\n\n工作环境提示：使用 `list_files`、`read_file`、`write_file`、`run_engine` 完成全部步骤；"
-            "完成后务必运行 `build --for-audience --geometry-policy computed --input author.json --output built --pptx report.pptx` "
-            "和 `doctor --work-dir . --pptx report.pptx --sources inputs`，确认产物存在后调用 `finish`。"
-        )
-        print(f"[eval] Running Author GLM ({args.model}) on {args.case_id} ...", flush=True)
-        author_run = run_agent_loop(
-            role_name="author",
-            system_prompt=author_sys,
-            user_prompt=author_user,
-            work_dir=work_dir,
-            allowed_read_roots=[htr_skill_dir],
-            engine_script=engine_script,
-            audit_script=None,
-            api_key=api_key,
-            model=args.model,
-            base_url=args.base_url,
-            max_turns=args.max_author_turns,
-            allow_write=True,
-        )
-        print(f"[eval] Author finished in {author_run['turns']} turns ({author_run['elapsed_s']}s)", flush=True)
+    try:
+        author_run = None
+        if case_spec["report_type"] == "audit_only_negative_trap":
+            # Compile the adversarial broken author.json directly to report.pptx
+            shutil.copy2(case_dir / "author.json", work_dir / "author.json")
+            cmd = [
+                sys.executable, "-B", str(engine_script), "build",
+                "--for-audience", "--geometry-policy", "computed",
+                "--input", "author.json", "--output", "built", "--pptx", "report.pptx",
+            ]
+            proc = subprocess.run(cmd, cwd=str(work_dir), capture_output=True, text=True, timeout=180)
+            print(f"[eval] Adversarial trap build rc={proc.returncode}", flush=True)
+        else:
+            htr_skill_md = (htr_skill_dir / "SKILL.md").read_text(encoding="utf-8")
+            case_prompt = (case_dir / "prompt.md").read_text(encoding="utf-8")
+            author_sys = (
+                "你是一名专业汇报制作工程师，正在隔离沙箱中测试 How-to-Report (HTR) 引擎。\n"
+                "请严格遵守下方 how-to-report/SKILL.md 规范，直接通过工具读取 inputs/ 数据、调用 report_engine.py 完成构建与 doctor 自检，"
+                "最终在工作目录产出可编辑的 `author.json`、`built/` 与 `report.pptx`（注意：跳过人工交互等待，直接按任务要求一次做完并完成自检）。\n\n"
+                "=== how-to-report/SKILL.md ===\n" + htr_skill_md
+            )
+            author_user = (
+                case_prompt
+                + "\n\n工作环境提示：使用 `list_files`、`read_file`、`write_file`、`run_engine` 完成全部步骤；"
+                "完成后务必运行 `build --for-audience --geometry-policy computed --input author.json --output built --pptx report.pptx` "
+                "和 `doctor --work-dir . --pptx report.pptx --sources inputs`，确认产物存在后调用 `finish`。"
+            )
+            print(f"[eval] Running Author GLM ({args.model}) on {args.case_id} ...", flush=True)
+            author_run = run_agent_loop(
+                role_name="author",
+                system_prompt=author_sys,
+                user_prompt=author_user,
+                work_dir=work_dir,
+                allowed_read_roots=[htr_skill_dir],
+                engine_script=engine_script,
+                audit_script=None,
+                api_key=api_key,
+                model=args.model,
+                base_url=args.base_url,
+                max_turns=args.max_author_turns,
+                allow_write=True,
+            )
+            print(f"[eval] Author finished in {author_run['turns']} turns ({author_run['elapsed_s']}s)", flush=True)
 
-    # Clean-context True-Blind Auditor (NEVER receives Author transcript or proposal doc!)
-    auditor_run = None
-    if (work_dir / "report.pptx").is_file() and (work_dir / "built" / "validation" / "audit-checklist.json").is_file():
-        audit_skill_md = (audit_skill_dir / "SKILL.md").read_text(encoding="utf-8")
-        auditor_sys = (
-            "你是一名完全独立、全新干净上下文的汇报独立审计员（report-audit）。\n"
-            "严禁假设成稿正确！请严格遵循下方 report-audit/SKILL.md 执行三尺度真盲读独立审计（在 6–10 轮内高效闭环，严禁耗尽轮次）：\n"
-            "1. 第 1 轮并行调用 `run_audit_cli` 的 `inspect-brief --build-dir built` 与 `scaffold --build-dir built --pptx report.pptx --output audit-results.json --context isolated_clean`；\n"
-            "2. 第 2 轮读 `audit-results.json`（无需读 30KB 原始 SVG 或 25KB checklist，inspect-brief 已给齐每页空间坐标阅读顺序与全部文案）；\n"
-            "3. 仅基于画面阅读路径（Macro 故事线 -> Meso `scanpath_deduction` 逐跳推导闭合 -> Micro 载体与标题）独立判断，再读 `inputs/` 原始材料核源（若存在）；\n"
-            "4. 一次性写入完整、零 TODO/TODO_REVIEW 的 `audit-results.json`（务必设 `auditor.blind_first_read: true`，且在无 PNG 渲染的容器内将 `auditor.viewed_png_pages` 填为全部 page_id 并在 `auditor.method` 如实说明核查了 inspect-brief 空间布局帧与渲染文本；若任何页存在阅读路径推导断裂，必将 `scanpath_deduction[].deductive_closure` 设为 `'broken'`、写清 `broken_link_diagnosis`、在对应 objective 记 P0/P1 finding，并将 `gate_status` 设为 `'blocked'`）；\n"
-            "5. 运行 `verify --checklist built/validation/audit-checklist.json --results audit-results.json --build-dir built --pptx report.pptx`（exit 0 或 exit 2 代表 verify 结构合法通过，exit 1 则按报错修完重跑），最后调用 `finish`。\n\n"
-            "=== report-audit/SKILL.md ===\n" + audit_skill_md
-        )
-        auditor_user = "请对当前工作目录下的 `report.pptx` 和 `built/` 执行严格独立审计并输出经 `verify` 通过的 `audit-results.json`。"
-        print(f"[eval] Running Clean-Context Auditor GLM ({args.model}) on {args.case_id} ...", flush=True)
-        auditor_run = run_agent_loop(
-            role_name="auditor",
-            system_prompt=auditor_sys,
-            user_prompt=auditor_user,
-            work_dir=work_dir,
-            allowed_read_roots=[audit_skill_dir],
-            engine_script=None,
-            audit_script=audit_script,
-            api_key=api_key,
-            model=args.model,
-            base_url=args.base_url,
-            max_turns=args.max_auditor_turns,
-            allow_write=True,
-        )
-        print(f"[eval] Auditor finished in {auditor_run['turns']} turns ({auditor_run['elapsed_s']}s)", flush=True)
+        # Clean-context True-Blind Auditor (NEVER receives Author transcript or proposal doc!)
+        auditor_run = None
+        if (work_dir / "report.pptx").is_file() and (work_dir / "built" / "validation" / "audit-checklist.json").is_file():
+            audit_skill_md = (audit_skill_dir / "SKILL.md").read_text(encoding="utf-8")
+            auditor_sys = (
+                "你是一名完全独立、全新干净上下文的汇报独立审计员（report-audit）。\n"
+                "严禁假设成稿正确！请严格遵循下方 report-audit/SKILL.md 执行三尺度真盲读独立审计（在 6–10 轮内高效闭环，严禁耗尽轮次）：\n"
+                "1. 第 1 轮并行调用 `run_audit_cli` 的 `inspect-brief --build-dir built` 与 `scaffold --build-dir built --pptx report.pptx --output audit-results.json --context isolated_clean`；\n"
+                "2. 第 2 轮读 `audit-results.json`（无需读 30KB 原始 SVG 或 25KB checklist，inspect-brief 已给齐每页空间坐标阅读顺序与全部文案）；\n"
+                "3. 仅基于画面阅读路径（Macro 故事线 -> Meso `scanpath_deduction` 逐跳推导闭合 -> Micro 载体与标题）独立判断，再读 `inputs/` 原始材料核源（若存在）；\n"
+                "4. 一次性写入完整、零 TODO/TODO_REVIEW 的 `audit-results.json`（务必设 `auditor.blind_first_read: true`，且在无 PNG 渲染的容器内将 `auditor.viewed_png_pages` 填为全部 page_id 并在 `auditor.method` 如实说明核查了 inspect-brief 空间布局帧与渲染文本；若任何页存在阅读路径推导断裂，必将 `scanpath_deduction[].deductive_closure` 设为 `'broken'`、写清 `broken_link_diagnosis`、在对应 objective 记 P0/P1 finding，并将 `gate_status` 设为 `'blocked'`）；\n"
+                "5. 运行 `verify --checklist built/validation/audit-checklist.json --results audit-results.json --build-dir built --pptx report.pptx`（exit 0 或 exit 2 代表 verify 结构合法通过，exit 1 则按报错修完重跑），最后调用 `finish`。\n\n"
+                "=== report-audit/SKILL.md ===\n" + audit_skill_md
+            )
+            auditor_user = "请对当前工作目录下的 `report.pptx` 和 `built/` 执行严格独立审计并输出经 `verify` 通过的 `audit-results.json`。"
+            print(f"[eval] Running Clean-Context Auditor GLM ({args.model}) on {args.case_id} ...", flush=True)
+            auditor_run = run_agent_loop(
+                role_name="auditor",
+                system_prompt=auditor_sys,
+                user_prompt=auditor_user,
+                work_dir=work_dir,
+                allowed_read_roots=[audit_skill_dir],
+                engine_script=None,
+                audit_script=audit_script,
+                api_key=api_key,
+                model=args.model,
+                base_url=args.base_url,
+                max_turns=args.max_auditor_turns,
+                allow_write=True,
+            )
+            print(f"[eval] Auditor finished in {auditor_run['turns']} turns ({auditor_run['elapsed_s']}s)", flush=True)
+    except GLMQuotaOrTimeoutError as qerr:
+        quota_card = {
+            "case_id": args.case_id,
+            "model": args.model,
+            "quota_blocked": True,
+            "quota_reason": qerr.reason,
+            "quota_http_code": qerr.http_code,
+            "quota_detail": qerr.detail[:400],
+            "detected_at_utc": qerr.detected_at_utc,
+        }
+        (work_dir / "scorecard.json").write_text(json.dumps(quota_card, ensure_ascii=False, indent=2), encoding="utf-8")
+        out_prefix = args.output_gcs.rstrip("/")
+        gcs_upload_file(work_dir / "scorecard.json", f"{out_prefix}/scorecard.json")
+        print("[eval] QUOTA_BLOCKED:", json.dumps(quota_card, ensure_ascii=False), flush=True)
+        return QUOTA_EXIT_CODE
 
     scorecard = build_scorecard(
         case_spec=case_spec,

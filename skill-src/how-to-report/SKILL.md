@@ -21,6 +21,8 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
    - 必须先归类为四类之一：**① 策略/进展说明型**（背景矛盾 → 策略机制 → 实测成效）、**② 方案研讨/预案备查型**、**③ 问题复盘诊断型**、**④ 审批拍板型**；
    - **并非所有汇报都要逼领导拍板**：仅当用户明示审批/要资源或属决策会时设决策页与 `ui.decision_ask` 四要件；说明或预案稿**严禁擅自捏造伪决策页**。
    - 面对混杂素材时，先呈递 1 轮极简前置对齐简报（目标类型、拟定逐页推进链、听众画像选填、弱源疑点），获确认后再出稿（若用户已完整指定则复核直入执行）。
+3. **BD → 跨页论证图统一交接（`bd_cli.py` + `argument_graph.py`）**：
+   - 复杂或模糊议题可用 `bd_cli.py init → check → to-storyline --plan-md 汇报方案.md` 一步校验四铁律与跨页追问闭合链（`raises_question` ↔ `answers_from_page_id` 及阻断级 `audience_objections` 映射），无缝生成可执行的 `storyline.json` 与 `《汇报方案.md》`；已有 `storyline.json` 可用 `argument_graph.py validate` 校验跨页逻辑无断裂后再入稿。
 
 ---
 

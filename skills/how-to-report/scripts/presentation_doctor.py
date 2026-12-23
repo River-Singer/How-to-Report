@@ -1884,6 +1884,32 @@ def run_doctor(
         except Exception:
             pass
 
+    # 6B-5: Visual Saliency & Scanpath Geometry Gate (Wave 2 — P1_WARN / P2_INFO on compiled scenes)
+    saliency_summary: dict[str, Any] | None = None
+    if targets.get("build_dir") and Path(targets["build_dir"]).is_dir():
+        try:
+            from report_ppt import use_shared_scripts
+            use_shared_scripts()
+            import saliency_gate as _sg  # type: ignore
+            saliency_summary = _sg.analyze_build_dir_saliency(Path(targets["build_dir"]), author=author)
+            for pg_sal in saliency_summary.get("pages") or []:
+                spid = pg_sal.get("page_id")
+                for adv in pg_sal.get("advisories") or []:
+                    add(
+                        code=str(adv.get("code") or "SAL_ADVISORY"),
+                        severity=str(adv.get("severity") or "P1_WARN"),
+                        category="layout_geometry",
+                        page_id=spid,
+                        block_id=pg_sal.get("focal_block_id"),
+                        actual=adv.get("actual"),
+                        expected=adv.get("expected"),
+                        root_cause=str(adv.get("message") or ""),
+                        fix_hint=str(adv.get("message") or ""),
+                        verify_cmd=default_verify,
+                    )
+        except Exception:
+            saliency_summary = None
+
     # ── Stage 7: Performance telemetry & slow-stage hints
     build_timing: dict[str, Any] = {}
     slow_pages: list[dict[str, Any]] = []
@@ -1965,6 +1991,7 @@ def run_doctor(
         "source_grounding": grounding_summary,
         "revise_conservation": revise_diff_summary,
         "register_syntax": register_syntax_summary,
+        "saliency_scanpath": saliency_summary,
         "profile": {
             "stages_ms": stages_ms,
             "build_timing_ms": build_timing,

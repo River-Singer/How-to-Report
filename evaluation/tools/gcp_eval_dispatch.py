@@ -21,8 +21,11 @@ import time
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SKILLS_DIR = PROJECT_ROOT / "skills"
+BD_EXPORT_DIR = PROJECT_ROOT / "business-discovery"
 BENCH_DIR = PROJECT_ROOT / "evaluation" / "benchmarks" / "htr_v2_suite"
+BD_BENCH_DIR = PROJECT_ROOT / "evaluation" / "benchmarks" / "bd_v1_suite"
 RUNNER_PY = Path(__file__).resolve().parent / "gcp_glm_eval_runner.py"
+BD_RUNNER_PY = Path(__file__).resolve().parent / "gcp_glm_bd_bench.py"
 COM_RENDERER = Path(__file__).resolve().parent / "render_pptx_com.py"
 
 DEFAULT_GCP_PROJECT = "how-to-report-ml-2026"
@@ -43,24 +46,37 @@ def load_env_file(env_path: Path) -> dict[str, str]:
     return cfg
 
 
-def build_sanitized_bundle(bundle_path: Path) -> Path:
+def build_sanitized_bundle(bundle_path: Path, *, suite: str = "htr") -> Path:
     bundle_path.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(bundle_path, "w:gz") as tf:
-        for skill_name in ("how-to-report", "report-audit"):
-            sdir = SKILLS_DIR / skill_name
-            if not sdir.is_dir():
-                raise FileNotFoundError(f"Packaged skill not found: {sdir}. Run package_skills.py build first.")
-            for p in sorted(sdir.rglob("*")):
-                if "__pycache__" in p.parts or p.suffix in {".pyc", ".pyo"}:
+        if suite == "bd":
+            if not BD_EXPORT_DIR.is_dir():
+                raise FileNotFoundError(f"Packaged business-discovery not found: {BD_EXPORT_DIR}. Run package_skills.py export-bd first.")
+            for p in sorted(BD_EXPORT_DIR.rglob("*")):
+                if "__pycache__" in p.parts or p.suffix in {".pyc", ".pyo"} or "enterprise-templates" in p.parts:
                     continue
-                if "enterprise-templates" in p.parts:
-                    continue  # Strictly exclude corporate templates from public GCP bucket
                 if p.is_file():
-                    tf.add(p, arcname=f"skills/{skill_name}/{p.relative_to(sdir).as_posix()}")
-        for p in sorted(BENCH_DIR.rglob("*")):
-            if p.is_file():
-                tf.add(p, arcname=f"benchmarks/htr_v2_suite/{p.relative_to(BENCH_DIR).as_posix()}")
-        tf.add(RUNNER_PY, arcname="gcp_glm_eval_runner.py")
+                    tf.add(p, arcname=f"skills/business-discovery/{p.relative_to(BD_EXPORT_DIR).as_posix()}")
+            for p in sorted(BD_BENCH_DIR.rglob("*")):
+                if p.is_file():
+                    tf.add(p, arcname=f"benchmarks/bd_v1_suite/{p.relative_to(BD_BENCH_DIR).as_posix()}")
+            tf.add(BD_RUNNER_PY, arcname="gcp_glm_bd_bench.py")
+        else:
+            for skill_name in ("how-to-report", "report-audit"):
+                sdir = SKILLS_DIR / skill_name
+                if not sdir.is_dir():
+                    raise FileNotFoundError(f"Packaged skill not found: {sdir}. Run package_skills.py build first.")
+                for p in sorted(sdir.rglob("*")):
+                    if "__pycache__" in p.parts or p.suffix in {".pyc", ".pyo"}:
+                        continue
+                    if "enterprise-templates" in p.parts:
+                        continue  # Strictly exclude corporate templates from public GCP bucket
+                    if p.is_file():
+                        tf.add(p, arcname=f"skills/{skill_name}/{p.relative_to(sdir).as_posix()}")
+            for p in sorted(BENCH_DIR.rglob("*")):
+                if p.is_file():
+                    tf.add(p, arcname=f"benchmarks/htr_v2_suite/{p.relative_to(BENCH_DIR).as_posix()}")
+            tf.add(RUNNER_PY, arcname="gcp_glm_eval_runner.py")
     return bundle_path
 
 
@@ -82,9 +98,10 @@ def run_gcloud(args: list[str], retries: int = 3) -> str:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Submit and collect GCP Vertex AI GLM-5.4 HTR eval job.")
-    ap.add_argument("--milestone", required=True, help="Milestone tag e.g. m0-baseline, m1-gaze")
-    ap.add_argument("--case-id", required=True, help="Case ID e.g. B1, B2, B3, B4, B1-Broken")
+    ap = argparse.ArgumentParser(description="Submit and collect GCP Vertex AI GLM-5.4 HTR/BD eval job.")
+    ap.add_argument("--suite", choices=["htr", "bd"], default="htr", help="Eval suite: htr (slide/audit) or bd (multi-turn BD-Bench)")
+    ap.add_argument("--milestone", required=True, help="Milestone tag e.g. m0-baseline, wave1-bd")
+    ap.add_argument("--case-id", required=True, help="Case ID e.g. B1, B2, BD1_Fuzzy_PM")
     ap.add_argument("--env-file", required=True, help="Path to untracked local zhipu.env outside repo")
     ap.add_argument("--scratch-dir", required=True, help="Local scratch directory outside repo for job specs & downloads")
     ap.add_argument("--project", default=DEFAULT_GCP_PROJECT)
@@ -109,31 +126,33 @@ def main() -> int:
     run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
     run_tag = f"{args.milestone}-{args.case_id.lower()}-{run_id}"
     bundle_local = scratch / f"bundle-{run_tag}.tar.gz"
-    build_sanitized_bundle(bundle_local)
+    build_sanitized_bundle(bundle_local, suite=args.suite)
 
+    runner_local = BD_RUNNER_PY if args.suite == "bd" else RUNNER_PY
+    runner_name = runner_local.name
     bucket = args.bucket.rstrip("/")
     bundle_gcs = f"{bucket}/eval-harness/{run_tag}/htr-eval-bundle.tar.gz"
-    runner_gcs = f"{bucket}/eval-harness/{run_tag}/gcp_glm_eval_runner.py"
+    runner_gcs = f"{bucket}/eval-harness/{run_tag}/{runner_name}"
     output_gcs = f"{bucket}/eval-runs/{args.milestone}/{args.case_id}/{run_id}"
 
     print(f"[dispatch] Uploading sanitized bundle ({bundle_local.stat().st_size // 1024} KB) to {bundle_gcs} ...", flush=True)
     run_gcloud(["storage", "cp", str(bundle_local), bundle_gcs, f"--project={args.project}", "--quiet"])
-    run_gcloud(["storage", "cp", str(RUNNER_PY), runner_gcs, f"--project={args.project}", "--quiet"])
+    run_gcloud(["storage", "cp", str(runner_local), runner_gcs, f"--project={args.project}", "--quiet"])
 
     # Build ephemeral Vertex AI CustomJob YAML config in scratch (NEVER inside repo)
     bucket_name = bucket.removeprefix("gs://")
-    runner_fuse = f"/gcs/{bucket_name}/eval-harness/{run_tag}/gcp_glm_eval_runner.py"
+    runner_fuse = f"/gcs/{bucket_name}/eval-harness/{run_tag}/{runner_name}"
     # Boot command copies runner from /gcs/ (or downloads via metadata token fallback) then executes it
     boot_py = "\n".join([
         "import json, pathlib, shutil, subprocess, sys, urllib.parse, urllib.request",
         f"p = pathlib.Path('{runner_fuse}')",
-        "dst = pathlib.Path('/tmp/gcp_glm_eval_runner.py')",
+        f"dst = pathlib.Path('/tmp/{runner_name}')",
         "if p.is_file():",
         "    shutil.copy2(p, dst)",
         "else:",
         "    req_tok = urllib.request.Request('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token', headers={'Metadata-Flavor': 'Google'})",
         "    tok = json.loads(urllib.request.urlopen(req_tok, timeout=15).read().decode('utf-8'))['access_token']",
-        f"    url = 'https://storage.googleapis.com/storage/v1/b/{bucket_name}/o/' + urllib.parse.quote('eval-harness/{run_tag}/gcp_glm_eval_runner.py', safe='') + '?alt=media'",
+        f"    url = 'https://storage.googleapis.com/storage/v1/b/{bucket_name}/o/' + urllib.parse.quote('eval-harness/{run_tag}/{runner_name}', safe='') + '?alt=media'",
         "    dst.write_bytes(urllib.request.urlopen(urllib.request.Request(url, headers={'Authorization': 'Bearer ' + tok}), timeout=60).read())",
         f"rc = subprocess.call([sys.executable, '-u', str(dst), '--bundle-gcs', '{bundle_gcs}', '--case-id', '{args.case_id}', '--output-gcs', '{output_gcs}', '--model', '{model}', '--base-url', '{base_url}'])",
         "sys.exit(rc)",
@@ -216,6 +235,13 @@ def main() -> int:
                 f"--project={args.project}", "--quiet",
             ])
             meta["local_dir"] = str(out_local)
+            sc_path = out_local / "scorecard.json"
+            if sc_path.is_file():
+                sc_data = json.loads(sc_path.read_text(encoding="utf-8"))
+                meta["scorecard"] = sc_data
+                if sc_data.get("quota_blocked"):
+                    meta["quota_blocked"] = True
+                    print(f"[dispatch] WARNING: GLM 5h Coding Plan QUOTA/TIMEOUT BLOCKED: {sc_data.get('quota_reason')} | {sc_data.get('quota_detail')}", flush=True)
             pptx_local = out_local / "report.pptx"
             if pptx_local.is_file() and COM_RENDERER.is_file():
                 png_dir = out_local / "com_pngs"
