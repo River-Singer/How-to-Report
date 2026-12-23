@@ -1104,49 +1104,19 @@ def _draws_own_surface(kind, gen, spec, skin):
 
 
 def _prism_morphological_variant(kind, spec, tokens):
-    """Resolve Prism Glacier Direction B morphological variant when active or explicitly requested."""
-    raw_var = str(spec.get("variant") or "").strip().lower()
-    explicit_map = {
-        ("house_pillars", "prism_glacial_peak"): "prism_glacial_peak",
-        ("step_sequence", "prism_refracted_beam"): "prism_refracted_beam",
-        ("chevron_flow", "prism_refracted_beam"): "prism_refracted_beam",
-        ("fork_paths", "prism_optical_dispersion"): "prism_optical_dispersion",
-        ("onion_layers", "prism_hex_crystal"): "prism_hex_crystal",
-        ("value_matrix", "prism_diamond_matrix"): "prism_diamond_matrix",
-    }
-    if (kind, raw_var) in explicit_map:
-        return explicit_map[(kind, raw_var)]
-    if raw_var:
-        return None
-    if spec.get("_joint_height") is not None:
-        return None
-    cskin = tokens.get("_custom_skin") if isinstance(tokens, dict) else None
-    geom = cskin.get("geometry") if isinstance(cskin, dict) and isinstance(cskin.get("geometry"), dict) else {}
-    if geom.get("morphology") != "prism_blue_ice":
-        return None
-    slot_w = float(spec.get("canvas_width") or spec.get("_slot_width") or 1180.0)
-    if kind == "house_pillars":
-        pillars = spec.get("pillars") if isinstance(spec.get("pillars"), list) else []
-        if not spec.get("side_rail") and 2 <= len(pillars) <= 4 and slot_w >= 840.0:
-            return "prism_glacial_peak"
-    elif kind in {"step_sequence", "chevron_flow"}:
-        seq = spec.get("steps") if kind == "step_sequence" else spec.get("stages")
-        if isinstance(seq, list) and 3 <= len(seq) <= 5 and slot_w >= 840.0:
-            return "prism_refracted_beam"
-    elif kind == "fork_paths":
-        paths = spec.get("paths") if isinstance(spec.get("paths"), list) else []
-        if len(paths) == 2 and slot_w >= 860.0:
-            return "prism_optical_dispersion"
-    elif kind == "onion_layers":
-        layers = spec.get("layers") if isinstance(spec.get("layers"), list) else []
-        if 3 <= len(layers) <= 4 and slot_w >= 860.0:
-            return "prism_hex_crystal"
-    elif kind == "value_matrix":
-        rows = spec.get("rows") if isinstance(spec.get("rows"), list) else []
-        cols = spec.get("cols") if isinstance(spec.get("cols"), list) else []
-        if len(rows) == 2 and len(cols) == 2 and slot_w >= 860.0:
-            return "prism_diamond_matrix"
+    """[DORMANT] Prism Glacier morphological dispatch disabled per user request (do not expose to AI)."""
     return None
+    # Preserved dispatch table for future re-enablement:
+    # raw_var = str(spec.get("variant") or "").strip().lower()
+    # explicit_map = {
+    #     ("house_pillars", "prism_glacial_peak"): "prism_glacial_peak",
+    #     ("step_sequence", "prism_refracted_beam"): "prism_refracted_beam",
+    #     ("chevron_flow", "prism_refracted_beam"): "prism_refracted_beam",
+    #     ("fork_paths", "prism_optical_dispersion"): "prism_optical_dispersion",
+    #     ("onion_layers", "prism_hex_crystal"): "prism_hex_crystal",
+    #     ("value_matrix", "prism_diamond_matrix"): "prism_diamond_matrix",
+    # }
+    # ... (presentation_ui_prism.py preserved intact for future opt-in)
 
 
 def _diagram_block(kind):
@@ -1474,39 +1444,8 @@ def _b_card_grid(bid, spec, tokens):
     raw_items = spec.get("items") if isinstance(spec.get("items"), list) else spec.get("cards")
     if not isinstance(raw_items, list) or not 2 <= len(raw_items) <= 6:
         raise TemplateInputError(f"{bid} (card_grid): requires 'items' (or 'cards') list with 2..6 entries")
-    raw_var = str(spec.get("variant") or "").strip().lower()
-    cskin = tokens.get("_custom_skin") if isinstance(tokens, dict) else None
-    geom = cskin.get("geometry") if isinstance(cskin, dict) and isinstance(cskin.get("geometry"), dict) else {}
-    slot_w = float(spec.get("_slot_width") or 1180.0)
-    if len(raw_items) == 4 and slot_w >= 880.0 and (
-        raw_var == "prism_radial_shards"
-        or (not raw_var and "columns" not in spec and geom.get("morphology") == "prism_blue_ice")
-    ):
-        from presentation_ui_prism import prism_card_grid_svg
-        pspec = dict(spec)
-        pspec["_prefix"] = bid.replace(".", "-").replace(":", "-")
-        markup, width, height = prism_card_grid_svg(pspec, _diagram_colors_for(tokens), where=f"{bid} (card_grid)")
-        ratio = round(width / height, 4)
-        leaf = {
-            "id": bid,
-            "type": "leaf",
-            "aspect_ratio": ratio,
-            "element": {
-                "type": "canvas_svg",
-                "svg": markup,
-                "fallback": "reject",
-                "min_text_pt": 9.0,
-                "strict_shape_bounds": True,
-                "alt": spec.get("alt") or spec.get("heading") or "prism_radial_shards",
-            },
-        }
-        slot_h = spec.get("_slot_height")
-        if isinstance(slot_h, (int, float)) and (slot_w / ratio) > float(slot_h) + 2.0:
-            fit_w = round(min(slot_w, float(slot_h) * ratio), 1)
-            if fit_w >= 240.0 and (fit_w / max(float(width), 1.0)) >= 0.88:
-                leaf["width"] = fit_w
-                leaf["align_self"] = "center"
-        return leaf
+    # [DORMANT] Prism Glacier 4-shard radial card_grid morphology disabled per user request.
+    # (presentation_ui_prism.prism_card_grid_svg preserved intact for future opt-in.)
     n = len(raw_items)
     lang_lo = tokens.get("language_layout") if isinstance(tokens, dict) and isinstance(tokens.get("language_layout"), dict) else {}
     max_row_cards = int(lang_lo.get("max_cards_per_row") or 4)

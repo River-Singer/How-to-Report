@@ -138,14 +138,13 @@ HTR的定向挑战与独立审计继续按[真实委派](agent-delegation.md)执
 **核心原则：画 SVG 的唯一目的是把纯文字干涩难懂的具象对象、空间关系或系统机制变直观，绝不为画而画。** 立项动笔前必做「删图检验」——*“如果删掉这幅 SVG，听众理解核心论点的速度会不会明显变慢？”* 若答案是否，则不画。
 
 1. **何时画插画与交互式提案闸门（按场景分级，路由返回 `illustration_proposal`）**：
-   - **营销 / 推广 / 宣传 / 活动 / 发布场景（`proactive_recommend`）**：鼓励主动使用 `ui.editorial_split`、`ui.hero_backdrop`（`backdrop_preset="prism_glacier"` 140 面原生低多边形封面）、`ui.radial_focus_map(variant="orbital_burst")` 营销棱镜放射图与 `ui.spot_card_grid`，强化传播辨识度与记忆点。
+   - **营销 / 推广 / 宣传 / 活动 / 发布场景（`proactive_recommend`）**：鼓励主动使用 `ui.editorial_split`、`ui.hero_backdrop`、`ui.radial_focus_map(variant="orbital_burst")` 放射聚焦图与 `ui.spot_card_grid`，强化传播辨识度与记忆点。
    - **高管汇报 / 评审 / 决策场景（`propose_to_user_before_inserting` · 严禁静默硬插）**：若某页信息密度高、听众认知负荷重，希望通过插画做视觉缓冲或适度展现高级视觉水准时，**严禁 AI 静默直接画完塞进页面**；必须先向用户主动提案——例如：*“我发现这个页面的信息量比较密集，需要加一些插画来为听众的信息摄取的过程增加些缓冲，我设计了几个样式，你看看，如果可以的话我们就放进去”*——并列出 2–3 套具象样式方案（如极简几何缓冲分栏 `ui.editorial_split`、无字剖面引线图 `ui.annotated_illustration`、或零位图棱镜建筑/放射隐喻），待用户拍板后再生成；高管汇报全稿原画/插画页仍建议控制在 **≤ 25–30%**。
    - **优先不手画（常规数据/流程页）**：常规流程/泳道/时序/BPMN/甘特/RACI/对比矩阵/68 种量化图表，直接调内置参数化弹性积木并挂 `<icon/>` / `icon` 字段，零手画成本；财务明细表与原样审批单属插画禁区（`forbidden`）。
    - **最高价值手画场景（`role="diagram"`，扁平纯色、原生可编辑）**：
      - **IT / 网络 / 安全部署架构**。常规节点关系优先交给计算拓扑。需要专用图标和 DMZ/VPC 分区时，用局部 `ui.custom_svg` 组合 `<icon name="server"/>` 与原生连接符（`<p:cxnSp>`）。图标可从 `external-app|firewall|load-balancer|api-gateway|server|container|database|cache|message-queue|cloud|shield|lock` 中择一。预设外形如 `curvedConnector3` 只描述线形，端点与整线避障分别检查。
      - **工业产线 / 硬件接线 / 物理空间改造**：旧 PLC 旁路、硬件单向光隔离、车间/仓库/门店平面动线对比（现状 vs 改造后）；
      - **非标复合结构**：59 种标准拓扑装不下、硬套会扭曲原意时。
-   - **「棱镜冰川（`prism_glacier`）」形态重构与深海蓝冰慢速光谱规范**：无锁定企业母版时，启用 `brief.custom_skin: "prism_glacier"` 自动触发两层联动——① 封面/章节页经 `ui.hero_backdrop` 生成 140 面放射收敛 DDG 原生 `<a:gradFill>` 低多边形底图 + 54% 透感深蓝玻璃；② 正文表格与图表守住极清透纯白底与 `0.6pt` 冰蓝细表线，6 大核心图示自动切换为**「深海锚点 × 6 阶蓝冰慢速光谱」形态重构**（4 项 `card_grid` → 冰原放射四棱片；3–5 项 `step_sequence`/`chevron_flow` → 冰川折光带；2–4 柱 `house_pillars` → 冰山棱冠战略屋；双路 `fork_paths` → 非对称斜切晶棱；3–4 层 `onion_layers` → 正六棱晶层；2×2 `value_matrix` → 45° 旋正菱晶矩阵），以极地深海（`#0B1F42`）在 ~15–20% 唯一焦片上锁死信息重点，经 **6 阶慢速冷光谱（`#0B1F42→#143E78→#2268AD→#3E97D3→#7AC5EC→#DCF3FC`）**消除单面断崖并自然汇入日光冰原，并遵守**几何张力律（禁平底正立等腰三角与 0° 方格平铺；允许 `◇/⬡/⯃` 偏心晶核 + 外围非对称斜切棱片，高光棱线严格避字）**；`prism_obsidian` / `prism_emerald` 保持纯色切角架构不变，企业 `Theme Pack` 锁定状态下自动屏蔽形态覆写。
 2. **双轨渲染分工（`diagram` vs `illustration`）**：
    - **结构图/物理拓扑轨（`role="diagram"`，默认）**：面向 IT 部署图、设备拓扑、示意链路，经 `presentation_canvas_svg.py` 转为 PowerPoint 原生可编辑形状组（`<p:grpSp>`），支持 `<icon name="..."/>` 矢量宏与原生连接符。确需双端吸附时在 `<line>` 上声明 `data-htr-require-snap="both"`，按[画布约定](svg-asset-pipeline.md#可编辑画布的原生连接)绑定两端节点和站点。装饰线或单端引线可省略此要求。
    - **原画/插画轨（`role="illustration" | "editorial_backdrop" | "spot_accent"`）**：面向概念剖面图、氛围底图与微插画（单图上限 512 KiB / 1500 元素 / 12000 路径命令，严格拦截脚本与外链），经 OOXML 双流 `<asvg:svgBlip>` 无损矢量 + `2048px` 透明 PNG 兼容回退嵌入，任意缩放零锯齿且可在 PowerPoint 中右键「转换为形状」；支持 `fit="cover" | "contain"`、9 锚点 `align`、`clip_rx` 圆角裁切与 `aspect_ratio="auto"`。

@@ -148,6 +148,12 @@ CUSTOM_SKIN_STARTERS: dict[str, dict[str, Any]] = {
             "show_values": True,
         },
     },
+}
+
+# [DORMANT] Prism Glacier family temporarily shelved per user request so AI will not
+# discover or invoke it via `discover --styles` or `brief.custom_skin`. Preserved here
+# (and in `presentation_ui_prism.py`) for future re-enablement when ready.
+_DORMANT_PRISM_SKINS: dict[str, dict[str, Any]] = {
     "prism_glacier": {
         "name": "prism_glacier",
         "label": "棱镜冰川 · Prism Glacier",

@@ -15,182 +15,38 @@ if str(SCRIPTS) not in sys.path:
 
 
 class PrismGlacierSkinTests(unittest.TestCase):
-    def test_prism_starters_normalized_and_classic_palette_lock_intact(self):
+    def test_prism_starters_dormant_and_classic_palette_lock_intact(self):
         from presentation_palette import palette_catalog
-        from presentation_ui_styles import CUSTOM_SKIN_STARTERS, normalize_custom_skin
+        from presentation_ui_styles import CUSTOM_SKIN_STARTERS, _DORMANT_PRISM_SKINS, normalize_custom_skin
 
         # Hard invariant locked by test_phase2_dual_track.py
         self.assertEqual([p["id"] for p in palette_catalog()], ["classic"])
 
+        # Prism Glacier family is intentionally shelved/dormant so AI does not discover or invoke it
         for key in ("prism_glacier", "prism_obsidian", "prism_emerald"):
+            self.assertNotIn(key, CUSTOM_SKIN_STARTERS)
+            self.assertIn(key, _DORMANT_PRISM_SKINS)
+            with self.assertRaises(ValueError):
+                normalize_custom_skin(key)
+
+        # Standard industry skins remain intact and valid
+        for key in ("finance_research", "executive_minimal", "industrial_engineering", "client_keynote"):
             self.assertIn(key, CUSTOM_SKIN_STARTERS)
             norm = normalize_custom_skin(key)
             self.assertEqual(norm["name"], key)
-            self.assertIn("backdrop", norm)
-            self.assertEqual(norm["backdrop"]["kind"], "ddg_lowpoly")
-            self.assertEqual(norm["backdrop"]["facets"], 140)
-            self.assertEqual(len(norm["backdrop"]["quad_palette"]), 4)
-            self.assertEqual(norm["geometry"]["style_archetype"], "faceted_architectural")
-            self.assertEqual(norm["palette_overrides"]["surface"], "#FFFFFF")
-            self.assertEqual(norm["table"]["base_variant"], "booktabs_academic")
-            self.assertEqual(norm["flow"]["curve_mode"], "kappa")
 
-        # Locked corporate Theme Pack must suppress palette_overrides, cover backdrop, AND blue-ice morphology
-        locked = normalize_custom_skin("prism_glacier", has_locked_theme_pack=True)
+        # Locked corporate Theme Pack behavior remains intact
+        locked = normalize_custom_skin("finance_research", has_locked_theme_pack=True)
         self.assertNotIn("palette_overrides", locked)
         self.assertNotIn("backdrop", locked)
-        self.assertNotIn("morphology", locked.get("geometry") or {})
         self.assertTrue(locked["theme_pack_locked"])
         self.assertIn("table", locked)
 
-        glacier = normalize_custom_skin("prism_glacier")
-        self.assertEqual(glacier["geometry"].get("morphology"), "prism_blue_ice")
-        self.assertEqual(len(glacier["geometry"].get("facet_stops") or []), 6)
-
-    def test_prism_glacier_auto_morphological_dispatch_all_6_blocks_end_to_end(self):
-        import ppt_runtime
-        from presentation_compiler import build_project
-
-        author = {
-            "schema_version": "0.1",
-            "project_id": "prism-glacier-morphology-e2e",
-            "revision": 1,
-            "brief": {
-                "audience": "管理层",
-                "palette_id": "classic",
-                "design_profile": "report-14pt",
-                "custom_skin": "prism_glacier",
-            },
-            "sources": [],
-            "facts": {},
-            "pages": [
-                {
-                    "id": "p1-cards",
-                    "kind": "layout",
-                    "intent": "analysis",
-                    "blocks": [
-                        {"id": "h1", "block": "slide_header", "title": "四大文化协同落地", "takeaway": "以中心冰原核芯驱动四维放射棱片"},
-                        {
-                            "id": "cg1", "block": "card_grid", "core_title": "破晓核心", "core_subtitle": "四大文化底座",
-                            "items": [
-                                {"badge": "核心突破", "title": "问题文化", "detail": "直面漏洞与断点，先查制度背后的真根因。", "highlight": True},
-                                {"badge": "外部标尺", "title": "对标文化", "detail": "横向对标主流车企与互联网防护实践。"},
-                                {"badge": "跨部破题", "title": "奋斗文化", "detail": "打通 AI、安全与业务边界形成闭环。"},
-                                {"badge": "价值验证", "title": "战功文化", "detail": "以可验证业务成果作为唯一验收标尺。"},
-                            ],
-                        },
-                    ],
-                },
-                {
-                    "id": "p2-steps",
-                    "kind": "layout",
-                    "intent": "analysis",
-                    "blocks": [
-                        {"id": "h2", "block": "slide_header", "title": "四阶段算力跃迁路线", "takeaway": "折光带逐季抬升强化拐点势能"},
-                        {
-                            "id": "st1", "block": "step_sequence",
-                            "steps": [
-                                {"badge": "Q1 · 筑基", "title": "底盘冻结", "metric": "100% 入池", "items": ["冻结编码与限额口径"]},
-                                {"badge": "Q2 · 协同", "title": "动态流转", "metric": "审批 -60%", "items": ["R1 联络员直通审批"]},
-                                {"badge": "Q3 · 拐点", "title": "算力跃迁", "metric": "降本 38%", "tone": "focus", "items": ["腾挪 827 万支持 3k 档"]},
-                                {"badge": "Q4 · 稳态", "title": "价值闭环", "metric": "ROI 2.4x", "items": ["形成可复用经营模板"]},
-                            ],
-                        },
-                    ],
-                },
-                {
-                    "id": "p3-house",
-                    "kind": "layout",
-                    "intent": "architecture",
-                    "blocks": [
-                        {"id": "h3", "block": "slide_header", "title": "2027 全渠道智能经营战略屋", "takeaway": "双峰冰山棱冠统领三根外展晶体扶壁"},
-                        {
-                            "id": "hp1", "block": "house_pillars",
-                            "roof": {"title": "2027 全渠道智能经营北极星", "subtitle": "增长提速 · 交付提效 · 口径统一"},
-                            "pillars": [
-                                {"title": "产研协同提速", "items": ["需求与测试前移", "核心模块复用 75%"]},
-                                {"title": "私域获客转化", "highlight": True, "items": ["矩阵承接 42% 线索", "高意向 24h 跟进"]},
-                                {"title": "算力指标治理", "items": ["冻结单一事实源", "AI 点数三档配额"]},
-                            ],
-                            "foundation": {"title": "共享技术底座", "items": ["零信任安全", "云原生算力", "全链路审计"]},
-                        },
-                    ],
-                },
-                {
-                    "id": "p4-fork",
-                    "kind": "layout",
-                    "intent": "analysis",
-                    "blocks": [
-                        {"id": "h4", "block": "slide_header", "title": "动态三档管控避免合同池提前耗尽", "takeaway": "斜切晶棱折射两条截然不同的业务路径"},
-                        {
-                            "id": "fp1", "block": "fork_paths",
-                            "source": {"label": "年包 2,000 万点 · 覆盖 7,300 人", "detail": "均摊 227 点但自然消耗高达 616 点"},
-                            "cause": {"title": "关键分水岭", "detail": "是否启用动态限额"},
-                            "paths": [
-                                {"label": "推荐路径 · 动态三档", "outcome": "月耗腰斩至 211–240 万点", "detail": "88.4% 活跃用户无感，R1 联络员承接提额", "tone": "recommend"},
-                                {"label": "不作为后果 · 放任消耗", "outcome": "按 449 万/月提前耗尽", "detail": "一刀切 227 点则频繁中断高频办公体验", "tone": "risk"},
-                            ],
-                        },
-                    ],
-                },
-                {
-                    "id": "p5-onion",
-                    "kind": "layout",
-                    "intent": "architecture",
-                    "blocks": [
-                        {"id": "h5", "block": "slide_header", "title": "三层正六棱晶架构贯穿引擎与交付", "takeaway": "外环 60° 晶格稳住秩序，偏心核芯锁定事实底盘"},
-                        {
-                            "id": "on1", "block": "onion_layers",
-                            "layers": [
-                                {"label": "外层 · 场景触达", "title": "多语言高管汇报与盲读验收", "detail": "中英文自适应叙事与独立审计员验收"},
-                                {"label": "中层 · 能力编排", "title": "视觉路由与形态皮肤派发", "detail": "按认知任务自动匹配图/表/图示形态"},
-                                {"label": "核心层", "metric": "事实引擎", "title": "单一事实源与原生渲染内核", "detail": "锁定口径计算与 100% DrawingML 编译", "tone": "focus"},
-                            ],
-                        },
-                    ],
-                },
-                {
-                    "id": "p6-matrix",
-                    "kind": "layout",
-                    "intent": "analysis",
-                    "blocks": [
-                        {"id": "h6", "block": "slide_header", "title": "以 45° 旋正菱晶锁定四象限优先级", "takeaway": "聚焦高价值高确定性 P0 动作立即止血"},
-                        {
-                            "id": "vm1", "block": "value_matrix",
-                            "rows": ["高业务价值", "长期孵化价值"],
-                            "cols": ["高组织改造阻力", "高落地确定性"],
-                            "core_title": "优先级",
-                            "core_subtitle": "决策晶核",
-                            "cells": [
-                                {"row": 0, "col": 0, "badge": "P1 · 专项攻坚", "title": "E3 降级腾挪 827 万", "items": ["跨部门联合评审锁定续约"]},
-                                {"row": 0, "col": 1, "badge": "P0 · 立即推进", "title": "动态三档管控落地", "tone": "focus", "items": ["30 天内止血超池风险"]},
-                                {"row": 1, "col": 0, "badge": "暂缓观察", "title": "自建私有大模型集群", "items": ["资本开支大待用量稳定评估"]},
-                                {"row": 1, "col": 1, "badge": "P2 · 速赢", "title": "全员 AI 安全通识培训", "items": ["零额外采购成本快速铺开"]},
-                            ],
-                        },
-                    ],
-                },
-            ],
-        }
-        with tempfile.TemporaryDirectory() as td:
-            out_dir = Path(td) / "built"
-            pptx_path = Path(td) / "morph6.pptx"
-            build_project(author, out_dir, geometry_policy="computed", for_audience=False)
-            chk = ppt_runtime.check_project(out_dir, out_dir / "tokens.json")
-            self.assertEqual(chk.get("status"), "pass", f"check_project failed: {chk}")
-            exp = ppt_runtime.export_project(out_dir, pptx_path, out_dir / "tokens.json")
-            self.assertEqual(exp.get("status"), "pass", f"export_project failed: {exp}")
-            with zipfile.ZipFile(pptx_path, "r") as zf:
-                for idx in range(1, 7):
-                    xml = zf.read(f"ppt/slides/slide{idx}.xml").decode("utf-8")
-                    self.assertGreaterEqual(xml.count("<a:gradFill"), 8, f"slide {idx} missing native gradFill morphology")
-                    self.assertNotIn("svgBlip", xml, f"slide {idx} must be 100% native DrawingML without svgBlip")
-
-    def test_classic_skin_does_not_activate_prism_morphology(self):
+    def test_prism_morphology_dormant_for_ai_blocks(self):
         from presentation_ui_blocks import expand_ui_blocks_in_page
 
         page = {
-            "id": "p-classic",
+            "id": "p-no-prism",
             "kind": "layout",
             "intent": "analysis",
             "blocks": [
@@ -209,19 +65,18 @@ class PrismGlacierSkinTests(unittest.TestCase):
         serialized = json.dumps(expanded, ensure_ascii=False)
         self.assertNotIn("prism_radial_shards", serialized)
 
-    def test_hero_backdrop_auto_synthesizes_native_140_facet_ddg_pptx(self):
+    def test_hero_backdrop_explicit_ddg_lowpoly_still_compiles(self):
         import ppt_runtime
         from presentation_compiler import build_project
 
         author = {
             "schema_version": "0.1",
-            "project_id": "prism-glacier-smoke",
+            "project_id": "ddg-lowpoly-explicit-smoke",
             "revision": 1,
             "brief": {
                 "audience": "管理层",
                 "palette_id": "classic",
                 "design_profile": "report-14pt",
-                "custom_skin": "prism_glacier",
             },
             "sources": [],
             "facts": {},
@@ -235,9 +90,10 @@ class PrismGlacierSkinTests(unittest.TestCase):
                         {
                             "id": "hero",
                             "block": "hero_backdrop",
-                            "eyebrow": "HTR DESIGN SYSTEM · 棱镜冰川",
+                            "ddg_lowpoly": True,
+                            "eyebrow": "HTR DESIGN SYSTEM",
                             "headline": "2027 数字化与智能经营战略蓝图",
-                            "subtitle": "140 面 DDG 原生低多边形渐变封面与极简纯白正文规范验证",
+                            "subtitle": "显式 DDG 低多边形底层引擎能力保留测试",
                             "metrics": [
                                 {"value": "140 面", "label": "原生可编辑三角面"},
                                 {"value": "0 贴图", "label": "100% DrawingML"},
@@ -252,7 +108,7 @@ class PrismGlacierSkinTests(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as td:
             out_dir = Path(td) / "built"
-            pptx_path = Path(td) / "prism_glacier.pptx"
+            pptx_path = Path(td) / "ddg_explicit.pptx"
             build_project(author, out_dir, geometry_policy="computed", for_audience=True)
             chk = ppt_runtime.check_project(out_dir, out_dir / "tokens.json")
             self.assertEqual(chk.get("status"), "pass", f"check_project failed: {chk}")
@@ -261,7 +117,6 @@ class PrismGlacierSkinTests(unittest.TestCase):
             self.assertTrue(pptx_path.exists())
             with zipfile.ZipFile(pptx_path, "r") as zf:
                 slide_xml = zf.read("ppt/slides/slide1.xml").decode("utf-8")
-                # Native DrawingML gradFill facets emitted directly (not raster/svgBlip fallback!)
                 grad_count = slide_xml.count("<a:gradFill")
                 self.assertGreaterEqual(grad_count, 80, f"expected >=80 native <a:gradFill> facets, got {grad_count}")
                 self.assertNotIn("svgBlip", slide_xml)
@@ -379,7 +234,7 @@ class IllustrationProposalGateTests(unittest.TestCase):
         for blk in ("ui.hero_backdrop", "ui.editorial_split", "ui.annotated_illustration", "ui.spot_card_grid"):
             self.assertIn(blk, targets)
 
-        routed_cover = route_visual("棱镜冰川低多边形封面底图，发布会开场视觉海报")
+        routed_cover = route_visual("低多边形封面底图，发布会开场视觉海报")
         self.assertEqual(routed_cover["primary_recommendation"]["target"], "ui.hero_backdrop")
         self.assertEqual(routed_cover["illustration_proposal"]["mode"], "proactive_recommend")
 

@@ -163,7 +163,7 @@ ROUTING_RULES: list[dict] = [
             "三大抓手": 6, "体系框架": 3, "治理体系": 2.5, "战略规划": 3.5, "house": 8,
         },
         "data_shapes": ("strategy_house", "pillars"),
-        "variants": "弹性支持 2–6 根支柱、可选横梁 beam、右侧跨层治理栏 side_rail 及支柱语义图标；支持 variant='prism_architectural'（切角建筑屋顶+去嵌套框开放横线柱，prism_glacier 下自动启用）。",
+        "variants": "弹性支持 2–6 根支柱、可选横梁 beam、右侧跨层治理栏 side_rail 及支柱语义图标；支持 variant='prism_architectural'（切角建筑屋顶+去嵌套框开放横线柱）。",
         "visual_encoding": "屋顶定北极星、支柱立核心战场（仅亮 1 根主攻柱）、地基锁共享底座。",
         "anti_pattern": "纯技术分层调用用 ui.architecture_frame；纯部门汇报线用 ui.org_chart。",
     },
@@ -804,18 +804,18 @@ ROUTING_RULES: list[dict] = [
         "visual_encoding": "正负阶梯直观拆解从起点到终点的每一笔真实增减贡献。",
         "anti_pattern": "只有静态单期构成无增减变动时改用 ui.composition_bar。",
     },
-    # --- 7b. Editorial Illustration & Prism Backdrop Blocks (4 Dual-Track Blocks) ---
+    # --- 7b. Editorial Illustration Backdrop Blocks (4 Dual-Track Blocks) ---
     {
         "target": "ui.hero_backdrop", "kind": "ui_block", "family": "editorial_illustration",
-        "label": "大气原画/140面棱镜冰川底图 + WCAG 高对比遮罩封面/章节页",
+        "label": "大气原画/概念底图 + WCAG 高对比遮罩封面/章节页",
         "keywords": {
-            "封面底图": 12, "章节底图": 12, "棱镜冰川": 13, "prism_glacier": 13, "低多边形封面": 12,
+            "封面底图": 12, "章节底图": 12, "低多边形封面": 12,
             "视觉海报": 11, "品牌封面": 11, "发布封面": 11, "活动开场": 10, "hero_backdrop": 13,
             "定调封面": 10, "愿景封面": 10, "几何封面": 11,
         },
-        "data_shapes": ("cover_backdrop", "editorial_hero", "prism_backdrop"),
-        "variants": "支持 backdrop_preset='prism_glacier'|'prism_obsidian'|'prism_emerald' 自动合成 140 面 DDG 原生可编辑 <a:gradFill> 低多边形底图（零贴图、零缝隙），或自定义 SVG + 自动 WCAG AA >=4.5 遮罩。",
-        "visual_encoding": "以满幅低噪几何/原画定调封面与章节氛围，半透明高对比遮罩锁定主标题可读性。",
+        "data_shapes": ("cover_backdrop", "editorial_hero"),
+        "variants": "支持满幅概念原画/SVG 底图 + 自动 WCAG AA >=4.5 半透明遮罩（scrim_side='left'|'right'|'bottom'），无锁定母版时可作封面或章节定调页。",
+        "visual_encoding": "以满幅低噪原画定调封面与章节氛围，半透明高对比遮罩锁定主标题可读性。",
         "anti_pattern": "已启用锁定企业母版（Theme Pack）时严禁用 hero_backdrop 覆盖母版封面壳；正文数据页禁用满屏底图。",
     },
     {
@@ -1667,20 +1667,20 @@ def evaluate_illustration_proposal(
             "recommended_blocks": [
                 "ui.editorial_split",
                 "ui.radial_focus_map (variant='orbital_burst')",
-                "ui.hero_backdrop (backdrop_preset='prism_glacier')",
+                "ui.hero_backdrop",
                 "ui.spot_card_grid",
             ],
             "style_candidates": [
                 {
-                    "id": "prism_glacier_hero",
-                    "name": "棱镜冰川 · 140 面原生低多边形封面/章节视觉",
+                    "id": "editorial_hero_cover",
+                    "name": "大气原画底图 + 高对比遮罩封面/章节视觉",
                     "block": "ui.hero_backdrop",
-                    "params": {"backdrop_preset": "prism_glacier", "scrim_side": "left"},
-                    "best_for": "发布会、品牌开场、战略定调封面与章节过门页（100% 原生可编辑渐变面）",
+                    "params": {"scrim_side": "left"},
+                    "best_for": "发布会、品牌开场、战略定调封面与章节过门页",
                 },
                 {
                     "id": "orbital_burst_radial",
-                    "name": "棱镜轨道放射图（营销增长/生态卖点聚焦）",
+                    "name": "轨道放射聚焦图（营销增长/生态卖点聚焦）",
                     "block": "ui.radial_focus_map",
                     "params": {"variant": "orbital_burst"},
                     "best_for": "核心卖点辐射、增长引擎、产品矩阵与活动核心议题呈现",
@@ -1699,11 +1699,11 @@ def evaluate_illustration_proposal(
     if is_executive and (is_dense or prim in {"ui.editorial_split", "ui.annotated_illustration", "ui.spot_card_grid", "ui.hero_backdrop"}):
         candidates = [
             {
-                "id": "prism_glacier_buffer_split",
-                "name": "样式 A · 棱镜冰川极简几何概念缓冲（ui.editorial_split）",
+                "id": "minimal_concept_buffer_split",
+                "name": "样式 A · 极简概念插画缓冲分栏（ui.editorial_split）",
                 "block": "ui.editorial_split",
                 "params": {"side": "right", "ratio": "58:42", "fit": "contain"},
-                "preview_desc": "左侧保留 14pt 结构化核心论点，右侧以极低噪冰蓝几何概念插画留出视觉呼吸窗，不加花哨渐变、不抢数据主次。",
+                "preview_desc": "左侧保留 14pt 结构化核心论点，右侧以克制单色系概念插画留出视觉呼吸窗，不加花哨渐变、不抢数据主次。",
             },
             {
                 "id": "annotated_mechanism_cutaway",
@@ -1713,11 +1713,11 @@ def evaluate_illustration_proposal(
                 "preview_desc": "将密集文字拆解为中央干净剖面示意图 + 两侧自动对齐原生 PowerPoint 批注卡，帮助领导一眼抓清模块与因果关系。",
             },
             {
-                "id": "prism_native_architecture",
-                "name": "样式 C · 纯原生棱镜建筑/放射隐喻（零外部插画）",
+                "id": "native_architectural_metaphor",
+                "name": "样式 C · 纯原生建筑/放射隐喻（零外部插画）",
                 "block": "ui.house_pillars" if any(k in low_intent for k in ("支柱", "体系", "战略", "房型", "框架")) else "ui.radial_focus_map",
                 "params": {"variant": "prism_architectural"} if any(k in low_intent for k in ("支柱", "体系", "战略", "房型", "框架")) else {"variant": "orbital_burst"},
-                "preview_desc": "用切角建筑屋顶/开放横线柱或八边棱镜 κ-Curve 放射弧呈现高质感“秀肌肉”效果，100% 原生形状可改、最克制稳妥。",
+                "preview_desc": "用切角建筑屋顶/开放横线柱或 κ-Curve 放射弧呈现高质感视觉表达，100% 原生形状可改、最克制稳妥。",
             },
         ]
         return {
