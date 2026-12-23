@@ -43,18 +43,20 @@ def _palette(colors):
     c = colors if isinstance(colors, dict) else {}
     ink = c.get("dark", "#333F48")
     accent = c.get("accent", "#0077C8")
+    accent_light = c.get("accent_light") or accent
     risk = c.get("risk", "#CB333B")
     return {
         "ink": ink,
         "accent": accent,
+        "accent_light": accent_light,
         "risk": risk,
         "muted": c.get("muted", "#5A6772"),
-        "border": c.get("border", "#CBD3DA"),
+        "border": c.get("border") or c.get("line") or c.get("rule") or "#CBD3DA",
         "surface": c.get("surface", "#F4F6F8"),
         "white": c.get("white", "#FFFFFF"),
         "accent_soft": c.get("accent_soft", _tint(accent, 0.90)),
         "risk_soft": c.get("risk_soft", _tint(risk, 0.92)),
-        "font": FONT,
+        "font": c.get("font") or FONT,
     }
 
 
@@ -377,8 +379,20 @@ def onion_layers_svg(spec, tokens=None, where="onion_layers"):
     base_y = top_y + column_h / 2 + max_r + 4.0
     card_x = ox + diag_w + leader_w
 
-    ring_fills = ["#F3F5F7", "#E3E9EE", "#CED8E1", p["accent"]]
-    ring_strokes = ["#B8C4CE", "#9BAAB7", "#7D91A2", p["accent"]]
+    ring_fills = [
+        _tint(p["accent"], 0.95),
+        _tint(p["accent"], 0.87),
+        _tint(p["accent"], 0.77),
+        _tint(p["accent"], 0.66),
+        p["accent"],
+    ]
+    ring_strokes = [
+        _tint(p["accent"], 0.58),
+        _tint(p["accent"], 0.44),
+        _tint(p["accent"], 0.28),
+        _tint(p["accent"], 0.16),
+        p["accent"],
+    ]
     out = [_svg_header(W, H, p["font"])]
     if heading:
         _diagram_breaker()(heading, 16, W - ox - 8, 1, f"{where}.inner_heading", True)
@@ -401,7 +415,9 @@ def onion_layers_svg(spec, tokens=None, where="onion_layers"):
             stroke = _tone_color(tone, p) if tone in {"focus", "risk"} else ring_strokes[min(i, len(ring_strokes) - 2)]
             txt_c = _tone_color(tone, p) if tone in {"focus", "risk"} else p["ink"]
 
-        out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{fill}" stroke="{stroke}" stroke-width="{"2" if is_core or tone else "1.4"}"/>')
+        if is_core:
+            out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r + 5.0:.1f}" fill="none" stroke="{stroke}" stroke-width="1.4" stroke-dasharray="4,3" stroke-opacity="0.45"/>')
+        out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{fill}" stroke="{stroke}" stroke-width="{"2.2" if is_core or tone else "1.3"}"/>')
 
         # Label in upper crescent (or center for core)
         if is_core:
@@ -409,50 +425,55 @@ def onion_layers_svg(spec, tokens=None, where="onion_layers"):
             ly = cy - 4.0 if has_metric else cy + 5.0
             out.append(f'<text x="{cx:.1f}" y="{ly:.1f}" text-anchor="middle" font-size="15" font-weight="700" fill="{txt_c}">{_esc(layer["label"])}</text>')
             if has_metric:
-                out.append(f'<text x="{cx:.1f}" y="{cy + 18:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="#E6F2FA">{_esc(layer["metric"])}</text>')
+                out.append(f'<text x="{cx:.1f}" y="{cy + 18:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="#CBE9FF">{_esc(layer["metric"])}</text>')
         else:
             band_top = cy - r
             band_bot = base_y - 2 * radii[i + 1]
             ly = (band_top + band_bot) / 2.0 + 5.0
             out.append(f'<text x="{cx:.1f}" y="{ly:.1f}" text-anchor="middle" font-size="13" font-weight="700" fill="{txt_c}">{_esc(layer["label"])}</text>')
 
-        # Leader line from right side of circle band to corresponding right card
+        # Smooth monotonic cubic S-curve leader from ring band to right open-rail card
         cy_card = top_y + 4.0 + i * (card_h + 12.0)
         card_mid = cy_card + card_h / 2.0
         # Anchor point on right edge of ring i
         if is_core:
-            ax, ay = cx + r * 0.85, cy
+            ax, ay = cx + r * 0.88, cy
         else:
             band_mid_y = (band_top + band_bot) / 2.0
             dy_c = band_mid_y - cy
-            dx_c = math.sqrt(max(16.0, r * r - dy_c * dy_c)) * 0.88
+            dx_c = math.sqrt(max(16.0, r * r - dy_c * dy_c)) * 0.90
             ax, ay = cx + dx_c, band_mid_y
-        bend_x = ox + diag_w + 18.0
         if min(ay, card_mid) < previous_bend + 3:
             raise TemplateInputError(f"{where}.layers[{i}]: insufficient vertical space between leaders")
         previous_bend = max(ay, card_mid)
         lc = stroke
-        out.append(f'<line x1="{ax:.1f}" y1="{ay:.1f}" x2="{bend_x:.1f}" y2="{ay:.1f}" stroke="{lc}" stroke-width="1.4"/>')
-        out.append(f'<line x1="{bend_x:.1f}" y1="{ay:.1f}" x2="{bend_x:.1f}" y2="{card_mid:.1f}" stroke="{lc}" stroke-width="1.4"/>')
-        out.append(f'<line x1="{bend_x:.1f}" y1="{card_mid:.1f}" x2="{card_x - 6:.1f}" y2="{card_mid:.1f}" stroke="{lc}" stroke-width="1.4"/>')
-        out.append(f'<circle cx="{ax:.1f}" cy="{ay:.1f}" r="3.2" fill="{lc}"/>')
+        tx_end = card_x - 5.0
+        dx_s = max(16.0, tx_end - ax)
+        c1x = ax + dx_s * 0.52
+        c2x = tx_end - dx_s * 0.48
+        d_curve = f"M {ax:.1f} {ay:.1f} C {c1x:.1f} {ay:.1f} {c2x:.1f} {card_mid:.1f} {tx_end:.1f} {card_mid:.1f}"
+        out.append(f'<path d="{d_curve}" fill="none" stroke="{lc}" stroke-width="{"2.2" if is_core else "1.5"}" stroke-linecap="round"/>')
+        out.append(f'<circle cx="{ax:.1f}" cy="{ay:.1f}" r="{"4.0" if is_core else "3.2"}" fill="{lc}"/>')
+        out.append(f'<circle cx="{tx_end:.1f}" cy="{card_mid:.1f}" r="2.6" fill="{lc}"/>')
 
-        # Right structured card
-        c_fill = _tone_fill(tone, p) if (is_core or tone in {"focus", "risk"}) else p["surface"]
+        # Right open-rail card (crisp white outer rings, tinted focal core)
+        c_fill = _tone_fill(tone, p) if (is_core or tone in {"focus", "risk"}) else p["white"]
         c_stroke = stroke if (is_core or tone in {"focus", "risk"}) else p["border"]
-        out.append(f'<rect x="{card_x:.1f}" y="{cy_card:.1f}" width="{card_w:.1f}" height="{card_h:.1f}" rx="5" fill="{c_fill}" stroke="{c_stroke}" stroke-width="{"1.8" if is_core else "1"}"/>')
-        out.append(f'<rect x="{card_x:.1f}" y="{cy_card:.1f}" width="4" height="{card_h:.1f}" rx="2" fill="{stroke}"/>')
+        out.append(f'<rect x="{card_x:.1f}" y="{cy_card:.1f}" width="{card_w:.1f}" height="{card_h:.1f}" rx="5" fill="{c_fill}" stroke="{c_stroke}" stroke-width="{"1.8" if is_core else "1.0"}"/>')
+        out.append(f'<rect x="{card_x:.1f}" y="{cy_card:.1f}" width="3.5" height="{card_h:.1f}" rx="1.5" fill="{stroke}"/>')
         main, details = rows[i]
-        ty = (cy_card + 25 if len(main) == 1 and len(details) <= 1 else
-              card_mid + 5 - 10.5 * (len(main) + len(details) - 1))
+        if len(main) == 1 and len(details) == 1:
+            ty = card_mid - 7.5
+        elif len(main) == 1 and len(details) == 0:
+            ty = card_mid + 5.0
+        else:
+            ty = card_mid + 5.0 - 10.5 * (len(main) + len(details) - 1)
         for line in main:
             out.append(f'<text x="{card_x + 16:.1f}" y="{ty:.1f}" font-size="15" font-weight="700" fill="{stroke if is_core or tone else p["ink"]}">{_esc(line)}</text>')
-            ty += 21
-        if len(main) == 1 and len(details) == 1:
-            ty = cy_card + 48
+            ty += 22.0
         for line in details:
             out.append(f'<text x="{card_x + 16:.1f}" y="{ty:.1f}" font-size="13" fill="{p["muted"]}">{_esc(line)}</text>')
-            ty += 21
+            ty += 21.0
 
     out.append("</svg>")
     return "\n".join(out), W, H

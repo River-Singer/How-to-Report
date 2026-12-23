@@ -148,6 +148,203 @@ CUSTOM_SKIN_STARTERS: dict[str, dict[str, Any]] = {
             "show_values": True,
         },
     },
+    "prism_glacier": {
+        "name": "prism_glacier",
+        "label": "棱镜冰川 · Prism Glacier",
+        "domain": "科技战略 / 数字化转型 / 产品发布 / 咨询级高管汇报",
+        "description": "HTR 标志性几何形态皮肤（方向 B · 透光蓝冰核慢速色谱）：封面/章节页采用 140 面 DDG 原生放射收敛低多边形底图配 54% 透感深蓝玻璃；正文表/图保持白底 0.6pt 冰蓝细表线与 κ-Curve 导流，6 大核心图示自动激活「棱镜冰川形态重构」（放射四棱片 / 冰川折光带 / 冰山棱冠战略屋 / 非对称斜切晶棱 / 正六棱晶层 / 45° 旋正菱晶矩阵），遵循全局慢速蓝冰光谱（#245796→#357BB8→#55AAD9→#8DD3EE→#DCF3FC）与几何张力律。",
+        "palette_overrides": {
+            "primary": "#0C1834",
+            "secondary": "#125EA8",
+            "accent": "#3898D6",
+            "positive": "#0D9488",
+            "danger": "#DC2626",
+            "muted": "#627D98",
+            "surface": "#FFFFFF",
+            "accentSurface": "#F2F7FC",
+            "border": "#C9D8E6",
+        },
+        "backdrop": {
+            "kind": "ddg_lowpoly",
+            "facets": 140,
+            "quad_palette": ["#0C1834", "#123E76", "#3898D6", "#F0F8FF"],
+            "hero_ink": "#FFFFFF",
+            "hero_sub_ink": "#E2F1FD",
+            "hero_accent": "#7DD3FC",
+            "scrim_fill": "#0B1E3D",
+            "scrim_opacity": 0.54,
+            "scrim_blend": "multiply_translucent",
+            "default_scrim_tone": "dark",
+            "ridge_highlight": True,
+            "ridge_color": "#D8EEFF",
+            "ridge_opacity": 0.24,
+            "scope": "cover_and_divider",
+        },
+        "geometry": {
+            "chamfer_px": 12,
+            "corner_radius_px": 6,
+            "accent_rail_px": 3.0,
+            "style_archetype": "faceted_architectural",
+            "morphology": "prism_blue_ice",
+            "facet_stops": ["#245796", "#357BB8", "#55AAD9", "#8DD3EE", "#DCF3FC"],
+            "ridge_color": "#EDF8FF",
+        },
+        "table": {
+            "base_variant": "booktabs_academic",
+            "header_rule_color": "#0C1834",
+            "rule_color": "#C9D8E6",
+            "outer_rule_width": 1.4,
+            "inner_rule_width": 0.6,
+            "header_fill": "#FFFFFF",
+            "header_ink": "#0B172A",
+            "body_fill": "#FFFFFF",
+            "body_ink": "#0B172A",
+            "zebra_fill": "#F5F9FD",
+            "vertical_rules": False,
+        },
+        "card": {
+            "base_variant": "left_accent_white",
+            "fill": "#FFFFFF",
+            "border_color": "#C9D8E6",
+            "border_width": 0.75,
+            "accent_color": "#125EA8",
+            "accent_thickness": 3.0,
+        },
+        "flow": {
+            "base_variant": "minimal_numbered",
+            "curve_mode": "kappa",
+        },
+        "chart": {
+            "base_variant": "consulting_minimal",
+            "accent_color": "#125EA8",
+            "show_gridlines": False,
+            "show_values": True,
+        },
+    },
+    "prism_obsidian": {
+        "name": "prism_obsidian",
+        "label": "棱镜曜石 · Prism Obsidian",
+        "domain": "投融资路演 / 财经峰会 / 高端品牌发布",
+        "description": "棱镜几何骨架衍生黑金皮肤：封面采用 140 面曜石炭黑→琥珀金低多边形渐变，正文保持白底深墨与细金线克制点缀。",
+        "palette_overrides": {
+            "primary": "#141821",
+            "secondary": "#B47B2B",
+            "accent": "#D49B38",
+            "positive": "#0F766E",
+            "danger": "#C83232",
+            "muted": "#5E6878",
+            "surface": "#FFFFFF",
+            "accentSurface": "#FAF8F4",
+            "border": "#DDD6C8",
+        },
+        "backdrop": {
+            "kind": "ddg_lowpoly",
+            "facets": 140,
+            "quad_palette": ["#0F131A", "#252B37", "#7A5B2B", "#F6EFE2"],
+            "hero_ink": "#FFFFFF",
+            "hero_sub_ink": "#F3DFC1",
+            "hero_accent": "#E5B454",
+            "scope": "cover_and_divider",
+        },
+        "geometry": {
+            "chamfer_px": 12,
+            "corner_radius_px": 5,
+            "accent_rail_px": 3.0,
+            "style_archetype": "faceted_architectural",
+        },
+        "table": {
+            "base_variant": "booktabs_academic",
+            "header_rule_color": "#141821",
+            "rule_color": "#DDD6C8",
+            "outer_rule_width": 1.4,
+            "inner_rule_width": 0.6,
+            "header_fill": "#FFFFFF",
+            "header_ink": "#141821",
+            "body_fill": "#FFFFFF",
+            "zebra_fill": "#FAF8F4",
+            "vertical_rules": False,
+        },
+        "card": {
+            "base_variant": "bottom_rule_white",
+            "fill": "#FFFFFF",
+            "border_color": "#DDD6C8",
+            "border_width": 0.75,
+            "accent_color": "#B47B2B",
+            "accent_thickness": 2.5,
+        },
+        "flow": {
+            "base_variant": "minimal_numbered",
+            "curve_mode": "kappa",
+        },
+        "chart": {
+            "base_variant": "consulting_minimal",
+            "accent_color": "#B47B2B",
+            "show_gridlines": False,
+            "show_values": True,
+        },
+    },
+    "prism_emerald": {
+        "name": "prism_emerald",
+        "label": "棱镜苍翠 · Prism Emerald",
+        "domain": "新能源 / 双碳 ESG / 绿色制造与供应链战略",
+        "description": "棱镜几何骨架衍生苍翠皮肤：封面采用 140 面深松绿→翡翠青→雾白低多边形渐变，正文保持清透白底与低噪青灰细线。",
+        "palette_overrides": {
+            "primary": "#0C2924",
+            "secondary": "#0F766E",
+            "accent": "#14B8A6",
+            "positive": "#059669",
+            "danger": "#DC2626",
+            "muted": "#52706B",
+            "surface": "#FFFFFF",
+            "accentSurface": "#F0FAF8",
+            "border": "#C5DFDA",
+        },
+        "backdrop": {
+            "kind": "ddg_lowpoly",
+            "facets": 140,
+            "quad_palette": ["#0A2420", "#115E59", "#2DD4BF", "#F0FDFA"],
+            "hero_ink": "#FFFFFF",
+            "hero_sub_ink": "#CCFBF1",
+            "hero_accent": "#2DD4BF",
+            "scope": "cover_and_divider",
+        },
+        "geometry": {
+            "chamfer_px": 12,
+            "corner_radius_px": 6,
+            "accent_rail_px": 3.0,
+            "style_archetype": "faceted_architectural",
+        },
+        "table": {
+            "base_variant": "booktabs_academic",
+            "header_rule_color": "#0C2924",
+            "rule_color": "#C5DFDA",
+            "outer_rule_width": 1.4,
+            "inner_rule_width": 0.6,
+            "header_fill": "#FFFFFF",
+            "header_ink": "#0C2924",
+            "body_fill": "#FFFFFF",
+            "zebra_fill": "#F2FAF8",
+            "vertical_rules": False,
+        },
+        "card": {
+            "base_variant": "left_accent_white",
+            "fill": "#FFFFFF",
+            "border_color": "#C5DFDA",
+            "border_width": 0.75,
+            "accent_color": "#0F766E",
+            "accent_thickness": 3.0,
+        },
+        "flow": {
+            "base_variant": "minimal_numbered",
+            "curve_mode": "kappa",
+        },
+        "chart": {
+            "base_variant": "consulting_minimal",
+            "accent_color": "#0F766E",
+            "show_gridlines": False,
+            "show_values": True,
+        },
+    },
 }
 
 
@@ -196,7 +393,10 @@ def normalize_custom_skin(raw: Any, *, has_locked_theme_pack: bool = False) -> d
             base = CUSTOM_SKIN_STARTERS[preset.strip().lower()]
             spec = {
                 **base,
-                **{k: v for k, v in raw.items() if k not in {"table", "card", "flow", "chart"}},
+                **{k: v for k, v in raw.items() if k not in {"table", "card", "flow", "chart", "backdrop", "geometry", "palette_overrides"}},
+                "palette_overrides": {**(base.get("palette_overrides") or {}), **(raw.get("palette_overrides") or {})} if isinstance(raw.get("palette_overrides"), dict) else dict(base.get("palette_overrides") or {}),
+                "backdrop": {**(base.get("backdrop") or {}), **(raw.get("backdrop") or {})} if isinstance(raw.get("backdrop"), dict) else dict(base.get("backdrop") or {}),
+                "geometry": {**(base.get("geometry") or {}), **(raw.get("geometry") or {})} if isinstance(raw.get("geometry"), dict) else dict(base.get("geometry") or {}),
                 "table": {**(base.get("table") or {}), **(raw.get("table") or {})} if isinstance(raw.get("table"), dict) else dict(base.get("table") or {}),
                 "card": {**(base.get("card") or {}), **(raw.get("card") or {})} if isinstance(raw.get("card"), dict) else dict(base.get("card") or {}),
                 "flow": {**(base.get("flow") or {}), **(raw.get("flow") or {})} if isinstance(raw.get("flow"), dict) else dict(base.get("flow") or {}),
@@ -218,13 +418,67 @@ def normalize_custom_skin(raw: Any, *, has_locked_theme_pack: bool = False) -> d
     pal_in = spec.get("palette_overrides")
     if isinstance(pal_in, dict) and not has_locked_theme_pack:
         pal_out: dict[str, str] = {}
-        for rk in ("primary", "secondary", "accent", "danger", "positive", "muted"):
+        for rk in ("primary", "secondary", "accent", "danger", "positive", "muted", "surface", "accentSurface", "border"):
             if rk in pal_in and pal_in[rk] is not None:
                 hx = _safe_hex(pal_in[rk], f"brief.custom_skin.palette_overrides.{rk}")
                 if hx:
                     pal_out[rk] = hx
         if pal_out:
             out["palette_overrides"] = pal_out
+
+    # Optional DDG low-poly geometric cover/divider backdrop tokens (suppressed under locked enterprise Theme Pack)
+    bg_in = spec.get("backdrop")
+    if isinstance(bg_in, dict) and not has_locked_theme_pack:
+        kind = str(bg_in.get("kind") or "ddg_lowpoly").strip().lower()
+        if kind == "ddg_lowpoly":
+            quad_raw = bg_in.get("quad_palette") or ["#0C1834", "#123E76", "#3898D6", "#F0F8FF"]
+            if not isinstance(quad_raw, (list, tuple)) or len(quad_raw) < 4:
+                raise ValueError("brief.custom_skin.backdrop.quad_palette requires 4 #RRGGBB hex colors")
+            quad_norm = [_safe_hex(c, f"brief.custom_skin.backdrop.quad_palette[{i}]") for i, c in enumerate(quad_raw[:4])]
+            facets_raw = bg_in.get("facets", 140)
+            facets_n = max(40, min(260, int(facets_raw)))
+            out["backdrop"] = {
+                "kind": "ddg_lowpoly",
+                "facets": facets_n,
+                "quad_palette": quad_norm,
+                "hero_ink": _safe_hex(bg_in.get("hero_ink") or "#FFFFFF", "brief.custom_skin.backdrop.hero_ink") or "#FFFFFF",
+                "hero_sub_ink": _safe_hex(bg_in.get("hero_sub_ink") or "#E6F4FD", "brief.custom_skin.backdrop.hero_sub_ink") or "#E6F4FD",
+                "hero_accent": _safe_hex(bg_in.get("hero_accent") or "#9ED8FF", "brief.custom_skin.backdrop.hero_accent") or "#9ED8FF",
+                "scrim_fill": _safe_hex(bg_in.get("scrim_fill") or "#102A48", "brief.custom_skin.backdrop.scrim_fill") or "#102A48",
+                "scrim_opacity": round(max(0.35, min(0.95, float(bg_in.get("scrim_opacity", 0.56)))), 2),
+                "scrim_blend": str(bg_in.get("scrim_blend") or "multiply_translucent").strip().lower(),
+                "default_scrim_tone": str(bg_in.get("default_scrim_tone") or "dark").strip().lower(),
+                "ridge_highlight": bool(bg_in.get("ridge_highlight", True)),
+                "ridge_color": _safe_hex(bg_in.get("ridge_color") or "#E6F4FD", "brief.custom_skin.backdrop.ridge_color") or "#E6F4FD",
+                "ridge_opacity": round(max(0.0, min(0.85, float(bg_in.get("ridge_opacity", 0.38)))), 2),
+                "scope": str(bg_in.get("scope") or "cover_and_divider").strip().lower(),
+            }
+
+    # Optional architectural geometry tokens (chamfer / radius / rail thickness)
+    geo_in = spec.get("geometry")
+    if isinstance(geo_in, dict):
+        geo_out: dict[str, Any] = {}
+        if geo_in.get("chamfer_px") is not None:
+            geo_out["chamfer_px"] = round(max(0.0, min(24.0, float(geo_in["chamfer_px"]))), 1)
+        if geo_in.get("corner_radius_px") is not None:
+            geo_out["corner_radius_px"] = round(max(0.0, min(16.0, float(geo_in["corner_radius_px"]))), 1)
+        if geo_in.get("accent_rail_px") is not None:
+            geo_out["accent_rail_px"] = _clamp_width(geo_in["accent_rail_px"], "brief.custom_skin.geometry.accent_rail_px", 1.0, 6.0)
+        if geo_in.get("style_archetype"):
+            geo_out["style_archetype"] = str(geo_in["style_archetype"]).strip().lower()
+        if geo_in.get("morphology") and not has_locked_theme_pack:
+            geo_out["morphology"] = str(geo_in["morphology"]).strip().lower()
+        if geo_in.get("ridge_color"):
+            rc = _safe_hex(geo_in["ridge_color"], "brief.custom_skin.geometry.ridge_color")
+            if rc:
+                geo_out["ridge_color"] = rc
+        if isinstance(geo_in.get("facet_stops"), (list, tuple)) and len(geo_in["facet_stops"]) >= 3:
+            geo_out["facet_stops"] = [
+                _safe_hex(c, f"brief.custom_skin.geometry.facet_stops[{i}]")
+                for i, c in enumerate(geo_in["facet_stops"][:6])
+            ]
+        if geo_out:
+            out["geometry"] = geo_out
 
     # Table skin tokens
     tbl_in = spec.get("table")

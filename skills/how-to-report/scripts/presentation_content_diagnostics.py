@@ -264,24 +264,32 @@ def composite_hex_over_bg(fg_hex: str, alpha: float, bg_hex: str) -> str:
     return f"#{r:02X}{g:02X}{bl:02X}"
 
 
-def worst_case_scrim_contrast(text_hex: str, scrim_hex: str, scrim_opacity: float) -> float:
-    """Worst-case WCAG contrast for text over a semi-opaque scrim above arbitrary artwork.
+def worst_case_scrim_contrast(
+    text_hex: str,
+    scrim_hex: str,
+    scrim_opacity: float,
+    *,
+    bg_range: tuple[str, str] = ("#000000", "#FFFFFF"),
+) -> float:
+    """Worst-case WCAG contrast for text over a semi-opaque scrim above artwork in `bg_range`.
 
-    Since alpha-compositing over any opaque RGB background spans the continuous
-    relative-luminance interval [L(over_black), L(over_white)], if the foreground
-    text luminance lies inside that interval, some valid artwork color matches
-    the text luminance exactly, giving true worst-case contrast 1.0.
+    Defaults to arbitrary opaque artwork (`#000000`..`#FFFFFF`). When exact underlying artwork
+    bounds are known (e.g. engine-synthesized DDG glacier backdrop facets under the scrim),
+    callers may pass `bg_range=(darkest_bg_hex, lightest_bg_hex)` so translucent multiply-feel
+    glass scrims can remain richly see-through while still mathematically certifying WCAG AA/AAA.
     """
     t = _normalize_hex(text_hex)
     s = _normalize_hex(scrim_hex)
-    over_black = composite_hex_over_bg(s, scrim_opacity, "#000000")
-    over_white = composite_hex_over_bg(s, scrim_opacity, "#FFFFFF")
+    bg_dark = _normalize_hex(bg_range[0])
+    bg_light = _normalize_hex(bg_range[1])
+    over_dark = composite_hex_over_bg(s, scrim_opacity, bg_dark)
+    over_light = composite_hex_over_bg(s, scrim_opacity, bg_light)
     lt = _relative_luminance(t)
-    l_lo = _relative_luminance(over_black)
-    l_hi = _relative_luminance(over_white)
+    l_lo = _relative_luminance(over_dark)
+    l_hi = _relative_luminance(over_light)
     if min(l_lo, l_hi) - 1e-12 <= lt <= max(l_lo, l_hi) + 1e-12:
         return 1.0
-    return min(wcag_contrast_ratio(t, over_black), wcag_contrast_ratio(t, over_white))
+    return min(wcag_contrast_ratio(t, over_dark), wcag_contrast_ratio(t, over_light))
 
 
 def ensure_safe_scrim_opacity(
@@ -290,17 +298,18 @@ def ensure_safe_scrim_opacity(
     requested_opacity: float = 0.88,
     *,
     min_contrast: float = 4.5,
+    bg_range: tuple[str, str] = ("#000000", "#FFFFFF"),
 ) -> float:
-    """Lift scrim_opacity when needed so worst-case contrast over arbitrary art meets WCAG AA."""
+    """Lift scrim_opacity when needed so worst-case contrast over `bg_range` meets `min_contrast`."""
     op = max(0.0, min(1.0, float(requested_opacity)))
-    if worst_case_scrim_contrast(text_hex, scrim_hex, op) >= min_contrast:
+    if worst_case_scrim_contrast(text_hex, scrim_hex, op, bg_range=bg_range) >= min_contrast:
         return round(op, 3)
     lo, hi = op, 1.0
-    if worst_case_scrim_contrast(text_hex, scrim_hex, hi) < min_contrast:
+    if worst_case_scrim_contrast(text_hex, scrim_hex, hi, bg_range=bg_range) < min_contrast:
         return 1.0
     for _ in range(16):
         mid = 0.5 * (lo + hi)
-        if worst_case_scrim_contrast(text_hex, scrim_hex, mid) >= min_contrast:
+        if worst_case_scrim_contrast(text_hex, scrim_hex, mid, bg_range=bg_range) >= min_contrast:
             hi = mid
         else:
             lo = mid

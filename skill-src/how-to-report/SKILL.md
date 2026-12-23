@@ -62,8 +62,11 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 4. **原生表格（`ui.evidence_table` / `ui.form_template`）** = 精确论据、逐项摊算、多维核对与原样审批单。守表格禁区：禁背景大数硬塞依据列、禁格内散文墙、禁平权表代拍板、**禁多周期剧变强压进多列 `A→B` 箭拼格或在数值列混填政策文字**。
 5. **阅读重力、受控视线干预（Cognitive-Gaze IR）与原生曲线积木**：
    - 每页可声明 `gaze_pattern`（`mode`: `natural_gravity|kappa_flow|radial_focus|convergent_arc|spatial_metaphor`，`entry_anchor`: `top_left|center|left_edge|top_band`，`flow_backbone`: `z_scan|t_breakdown|s_curve|arc_sweep|radial_spokes|convergent_funnel|spatial_zones`）与 `deductive_hops`（`hop, block_id, role[claim|anchor|premise|mechanism|proof|outcome|boundary], label, raises_question, answers_hop`），确保上一跳抛出的问题被下一跳实证闭合；
-   - 需打破死板矩形格子、提升高管视觉表现力时，优先调用 4 类原生可编辑 κ-Curve / 分层多边形积木（0 位图回退）：`ui.kappa_flow_track`（S/弧形阶段导流）、`ui.radial_focus_map`（中心圆核+放射引擎，配 `center+radial_spokes`）、`ui.convergent_funnel_arc`（多源痛点→平台→结果，配 `left_edge+convergent_funnel`）、`ui.spatial_zone_canvas`（`house|campus_zones` 多边形空间隐喻）。
-6. **主次留白、色阶与中英文自适应**：默认左上对齐（`justify="start"`），双块按 `60–70% : 30–40%` 非对称分栏；黑灰白为主色 + ≤15% 语义点缀（蓝 `#0077C8`=焦点、红=风险）；仅 1 页 Backup 且已有 `BACKUP` 眉标时不另插多余隔页。**英文版（`brief.language: "en-US"`）不做 1:1 机械翻译**：右栏多条说明合并为单一开放叙述栏，为拉丁长标签留足横宽，自动切 `Arial` + `en-US`。
+   - 需打破死板矩形格子、提升高管视觉表现力时，优先调用原生可编辑 κ-Curve / 棱镜建筑积木（0 位图回退）：`ui.kappa_flow_track`（S/弧形阶段导流）、`ui.radial_focus_map`（支持 `orbital_burst` 营销棱镜放射与 `asymmetric_spotlight` 焦点放大；`ui.hub_spoke` 设 `variant="orbital_burst"` 可直切）、`ui.house_pillars`（`variant="prism_architectural"` 建筑切角屋顶+去嵌套框开放横线柱）、`ui.onion_layers`（平滑 S 曲线引线）、`ui.convergent_funnel_arc` 与 `ui.spatial_zone_canvas`。
+6. **插画介入分级与先提案后插入闸门（`illustration_proposal`）**：
+   - **营销 / 推广 / 宣传 / 活动 / 发布场景**：可主动选用概念插画（`ui.editorial_split` / `ui.annotated_illustration` / `ui.spot_card_grid`）、140 面棱镜封面（`ui.hero_backdrop`）与 `orbital_burst` 放射模板；
+   - **高管汇报 / 评审 / 决策场景（严禁 AI 静默硬插插画）**：当某页信息密集、需要为听众摄取信息增加视觉缓冲或适度展现高级视觉表现力时，**必须先停下来向用户提案**（如：“我发现这个页面的信息量比较密集，需要加一些插画来为听众的信息摄取的过程增加些缓冲，我设计了几个样式，你看看，如果可以的话我们就放进去”），给出 2–3 套具象样式方案，获用户确认后再落页；财务核对表、原样审批单与锁定企业母版外壳严禁加插画。
+7. **主次留白、皮肤体系与中英文自适应**：默认左上对齐（`justify="start"`），双块按 `60–70% : 30–40%` 非对称分栏；黑灰白为主色 + ≤15% 语义点缀；无企业母版时可设 `brief.custom_skin: "prism_glacier"`（**棱镜冰川**，含 `prism_obsidian` / `prism_emerald` 变体：封面/章节用 140 面 DDG 原生渐变低多边形底图，正文严守极简白底 + 0.6pt 冰蓝细线与切角建筑美学）。**英文版（`brief.language: "en-US"`）不做 1:1 机械翻译**：右栏多条说明合并为单一开放叙述栏，为拉丁长标签留足横宽，自动切 `Arial` + `en-US`。
 
 ---
 
@@ -131,7 +134,7 @@ python -B "<HTR>/scripts/report_engine.py" doctor --work-dir . --pptx report.ppt
 - **SSOT 资产**：**80 积木**含 **59 弹性拓扑**（含 `as_is_to_be` 5 变式、`decision_ask`、`triage_flow`、`form_template`、`card_grid`、`raci_matrix` 与 4 个 M1 κ-Curve/多边形视线引导积木）、4 原画插画编排、**25 模板**、**68 图表**、**24 皮肤**与 `ui.custom_svg`。
 - **积木图谱**：[01 骨架](assets/design-system/contact-sheets/01-skeleton-blocks.png) · [02 预算](assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [03 项目](assets/design-system/contact-sheets/03-activity-project-blocks.png) · [04 架构](assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [05 论证](assets/design-system/contact-sheets/05-argument-diagram-blocks.png) · [06 拓扑](assets/design-system/contact-sheets/06-topology-architecture-blocks.png) · [07 路线](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)。
 - **图表图标**：[FT1 比较](assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) · [FT2 分布](assets/design-system/contact-sheets/09-ft-charts-time-dist.png) · [FT3 流向](assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png) · [11 图标](assets/design-system/contact-sheets/11-semantic-icons-gallery.png)。
-- **母版与皮肤**：企业母版查 `templates` 绑定 `brief.theme_pack`（`Locked`）；无母版时调研对应行业风格合成 `brief.custom_skin` 或选 `discover --styles`。
+- **母版与皮肤**：企业母版查 `templates` 绑定 `brief.theme_pack`（`Locked`）；无母版时首选 `brief.custom_skin: "prism_glacier"`（棱镜冰川 · 含 `prism_obsidian`/`prism_emerald`）或按行业风格合成皮肤 / 查 `discover --styles`。
 
 | 当前难点 | 按需直达专题 |
 |---|---|

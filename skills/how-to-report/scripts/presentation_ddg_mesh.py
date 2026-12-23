@@ -1874,18 +1874,42 @@ def export_mesh_to_pptx(
     return out
 
 
-def export_mesh_to_svg(mesh: DDGMeshResult, output_svg: str | Path) -> Path:
-    """Export the DDG facet mesh to a clean standalone SVG with matching `<linearGradient>` fills."""
-    out = Path(output_svg)
-    out.parent.mkdir(parents=True, exist_ok=True)
+def mesh_to_svg_markup(
+    mesh: DDGMeshResult,
+    *,
+    id_prefix: str = "ddg",
+    width_px: float | None = None,
+    height_px: float | None = None,
+    ridge_highlight: bool = False,
+    ridge_color: str = "#E6F4FD",
+    ridge_opacity: float = 0.34,
+) -> str:
+    """Serialize a DDG facet mesh directly to clean in-memory SVG markup with `<linearGradient>` fills.
+
+    When `ridge_highlight=True`, overlays crisp translucent specular prism ridge lines along unique mesh
+    edges so multi-faceted crystal geometry catches light cleanly inside native PowerPoint DrawingML.
+    """
+    vw = float(width_px or mesh.width)
+    vh = float(height_px or mesh.height)
+    sx = vw / max(1e-6, mesh.width)
+    sy = vh / max(1e-6, mesh.height)
     defs: list[str] = []
     polys: list[str] = []
+    unique_edges: set[tuple[int, int]] = set()
     for idx, f in enumerate(mesh.facets):
         a, b, c = f["vertices"]
+        if ridge_highlight:
+            unique_edges.add((a, b) if a < b else (b, a))
+            unique_edges.add((b, c) if b < c else (c, b))
+            unique_edges.add((c, a) if c < a else (a, c))
         p0, p1, p2 = mesh.vertices[a], mesh.vertices[b], mesh.vertices[c]
-        pts_str = f"{p0[0]:.2f},{p0[1]:.2f} {p1[0]:.2f},{p1[1]:.2f} {p2[0]:.2f},{p2[1]:.2f}"
+        pts_str = (
+            f"{p0[0] * sx:.2f},{p0[1] * sy:.2f} "
+            f"{p1[0] * sx:.2f},{p1[1] * sy:.2f} "
+            f"{p2[0] * sx:.2f},{p2[1] * sy:.2f}"
+        )
         if f["is_gradient"]:
-            gid = f"fg{idx}"
+            gid = f"{id_prefix}g{idx}"
             ang = math.radians(f["grad_angle_deg"])
             x1 = 0.5 - 0.5 * math.cos(ang)
             y1 = 0.5 - 0.5 * math.sin(ang)
@@ -1895,20 +1919,156 @@ def export_mesh_to_svg(mesh: DDGMeshResult, output_svg: str | Path) -> Path:
                 f'<stop offset="{pos / 1000.0:.2f}%" stop-color="#{hx}"/>'
                 for pos, hx in f["grad_stops"]
             )
-            defs.append(f'<linearGradient id="{gid}" x1="{x1:.3f}" y1="{y1:.3f}" x2="{x2:.3f}" y2="{y2:.3f}">{stops}</linearGradient>')
+            defs.append(
+                f'<linearGradient id="{gid}" x1="{x1:.3f}" y1="{y1:.3f}" x2="{x2:.3f}" y2="{y2:.3f}">{stops}</linearGradient>'
+            )
             fill = f"url(#{gid})"
+            stroke = f'#{f["mean_hex"]}'
         else:
             fill = f'#{f["mean_hex"]}'
-        polys.append(f'<polygon points="{pts_str}" fill="{fill}" stroke="#{f["mean_hex"]}" stroke-width="0.45" stroke-linejoin="round"/>')
-    svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {mesh.width:.2f} {mesh.height:.2f}" '
-        f'width="{int(round(mesh.width))}" height="{int(round(mesh.height))}">'
+            stroke = f'#{f["mean_hex"]}'
+        polys.append(
+            f'<polygon points="{pts_str}" fill="{fill}" stroke="{stroke}" stroke-width="0.65" stroke-linejoin="round"/>'
+        )
+    ridges: list[str] = []
+    if ridge_highlight and unique_edges:
+        for u, v in sorted(unique_edges):
+            pu, pv = mesh.vertices[u], mesh.vertices[v]
+            ridges.append(
+                f'<line x1="{pu[0] * sx:.2f}" y1="{pu[1] * sy:.2f}" x2="{pv[0] * sx:.2f}" y2="{pv[1] * sy:.2f}" '
+                f'stroke="{ridge_color}" stroke-width="0.65" stroke-opacity="{ridge_opacity:.2f}"/>'
+            )
+    ridge_group = f"<g>{''.join(ridges)}</g>" if ridges else ""
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {vw:.2f} {vh:.2f}" '
+        f'width="{int(round(vw))}" height="{int(round(vh))}">'
         f"<defs>{''.join(defs)}</defs>"
-        f"<g>{''.join(polys)}</g>"
+        f"<g>{''.join(polys)}</g>{ridge_group}"
         "</svg>"
     )
-    out.write_text(svg, encoding="utf-8")
+
+
+def export_mesh_to_svg(mesh: DDGMeshResult, output_svg: str | Path) -> Path:
+    """Export the DDG facet mesh to a clean standalone SVG with matching `<linearGradient>` fills."""
+    out = Path(output_svg)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(mesh_to_svg_markup(mesh), encoding="utf-8")
     return out
+
+
+def _hex_to_rgb_tuple(hx: str) -> tuple[int, int, int]:
+    h = hx.strip().lstrip("#")
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def build_ddg_backdrop_svg(
+    quad_palette: Sequence[str | tuple[int, int, int]] = ("#0C1834", "#123E76", "#3898D6", "#F0F8FF"),
+    *,
+    facets: int = 140,
+    width_px: int = 1280,
+    height_px: int = 720,
+    id_prefix: str = "pg",
+    ridge_highlight: bool = True,
+    ridge_color: str = "#D8EEFF",
+    ridge_opacity: float = 0.24,
+) -> str:
+    """Synthesize a crisp in-memory low-poly DDG geometric backdrop SVG with native prism ridge edges."""
+    rgb_quad = tuple(
+        _hex_to_rgb_tuple(c) if isinstance(c, str) else (int(c[0]), int(c[1]), int(c[2]))
+        for c in quad_palette[:4]
+    )
+    if len(rgb_quad) < 4:
+        rgb_quad = ((12, 24, 52), (18, 62, 118), (56, 152, 214), (240, 248, 255))
+    mesh = generate_lowpoly_theme_backdrop(width=320, height=180, palette=rgb_quad, target_facets=max(40, min(260, int(facets))))
+    return mesh_to_svg_markup(
+        mesh,
+        id_prefix=id_prefix,
+        width_px=float(width_px),
+        height_px=float(height_px),
+        ridge_highlight=ridge_highlight,
+        ridge_color=ridge_color,
+        ridge_opacity=ridge_opacity,
+    )
+
+
+def _flip_edges_toward_focus(
+    verts: list[Point],
+    tris: list[Tri],
+    focus: Point,
+    *,
+    max_passes: int = 5,
+    min_area: float = 14.0,
+    min_angle_deg: float = 11.0,
+) -> tuple[list[Tri], int]:
+    """Perform strictly convex quadrilateral edge flips so crystal ridges and acute corners point toward `focus`."""
+    fx, fy = focus
+    cur = [tuple(t) for t in tris]
+    total_flips = 0
+
+    def _edge_align(u: int, v: int) -> float:
+        ux, uy = verts[u]
+        vx, vy = verts[v]
+        ex, ey = vx - ux, vy - uy
+        elen = math.hypot(ex, ey)
+        if elen <= 1e-6:
+            return 0.0
+        mx, my = 0.5 * (ux + vx), 0.5 * (uy + vy)
+        rx, ry = fx - mx, fy - my
+        rlen = math.hypot(rx, ry)
+        if rlen <= 1e-6:
+            return 1.0
+        return abs((ex * rx + ey * ry) / (elen * rlen))
+
+    def _tri_min_angle(p0: Point, p1: Point, p2: Point) -> float:
+        a2 = (p1[0] - p2[0]) ** 2 + (p1[1] - p2[1]) ** 2
+        b2 = (p2[0] - p0[0]) ** 2 + (p2[1] - p0[1]) ** 2
+        c2 = (p0[0] - p1[0]) ** 2 + (p0[1] - p1[1]) ** 2
+        a, b, c = math.sqrt(max(1e-12, a2)), math.sqrt(max(1e-12, b2)), math.sqrt(max(1e-12, c2))
+        ang = []
+        for num, den in ((b2 + c2 - a2, 2.0 * b * c), (a2 + c2 - b2, 2.0 * a * c), (a2 + b2 - c2, 2.0 * a * b)):
+            cosv = max(-1.0, min(1.0, num / max(1e-12, den)))
+            ang.append(math.degrees(math.acos(cosv)))
+        return min(ang)
+
+    for _ in range(max_passes):
+        edge_map: dict[tuple[int, int], tuple[int, int]] = {}
+        for ti, (a, b, c) in enumerate(cur):
+            edge_map[(a, b)] = (ti, c)
+            edge_map[(b, c)] = (ti, a)
+            edge_map[(c, a)] = (ti, b)
+
+        flipped_tris: set[int] = set()
+        pass_flips = 0
+        for (u, v), (t1, a) in list(edge_map.items()):
+            if u > v or t1 in flipped_tris:
+                continue
+            opp = edge_map.get((v, u))
+            if opp is None:
+                continue
+            t2, b = opp
+            if t2 in flipped_tris or a == b:
+                continue
+            # Check strict convexity of quad (u, b, v, a) and positive orientation of new tris (a, u, b) and (b, v, a)
+            # In original CCW tris: (u, v, a) and (v, u, b) => new CCW tris: (a, u, b) and (b, v, a)
+            va, vb, vu, vv = verts[a], verts[b], verts[u], verts[v]
+            o1 = orient2d(va, vu, vb)
+            o2 = orient2d(vb, vv, va)
+            if o1 <= 2.0 * min_area or o2 <= 2.0 * min_area:
+                continue
+            if _tri_min_angle(va, vu, vb) < min_angle_deg or _tri_min_angle(vb, vv, va) < min_angle_deg:
+                continue
+            cur_align = _edge_align(u, v)
+            new_align = _edge_align(a, b)
+            if new_align > cur_align + 0.06:
+                cur[t1] = (a, u, b)
+                cur[t2] = (b, v, a)
+                flipped_tris.add(t1)
+                flipped_tris.add(t2)
+                pass_flips += 1
+        total_flips += pass_flips
+        if pass_flips == 0:
+            break
+    return cur, total_flips
 
 
 def generate_lowpoly_theme_backdrop(
@@ -1917,32 +2077,213 @@ def generate_lowpoly_theme_backdrop(
     *,
     palette: Sequence[tuple[int, int, int]] = ((12, 24, 52), (18, 62, 118), (56, 152, 214), (240, 248, 255)),
     target_facets: int = 120,
+    focus_norm: tuple[float, float] = (1.07, 1.10),
+    seed: int = 20261223,
 ) -> DDGMeshResult:
-    """Synthesize a smooth executive low-poly geometric theme backdrop mesh (transferable to cover/divider skins)."""
+    """Synthesize an organic irregular low-poly glacier backdrop whose faceted shards sweep toward bottom-right glow."""
+    import random
+
     c0, c1, c2, c3 = palette[:4]
+    w, h = int(width), int(height)
+    fw, fh = float(w), float(h)
+    fx, fy = fw * float(focus_norm[0]), fh * float(focus_norm[1])
+
+    # Smooth 4-corner radiance field (deep midnight top-left -> radiant white frost bottom-right)
     grid: list[list[tuple[float, float, float]]] = []
-    for y in range(height):
-        ty = y / max(1.0, height - 1.0)
+    for y in range(h):
+        ty = y / max(1.0, fh - 1.0)
         row: list[tuple[float, float, float]] = []
-        for x in range(width):
-            tx = x / max(1.0, width - 1.0)
-            wave = 0.5 + 0.5 * math.sin(tx * math.pi * 1.3 + ty * 1.1)
+        for x in range(w):
+            tx = x / max(1.0, fw - 1.0)
+            wave = 0.5 + 0.5 * math.sin(tx * math.pi * 1.25 + ty * 1.15)
             r = (1 - tx) * (1 - ty) * c0[0] + tx * (1 - ty) * c1[0] + (1 - tx) * ty * c2[0] + tx * ty * c3[0]
             g = (1 - tx) * (1 - ty) * c0[1] + tx * (1 - ty) * c1[1] + (1 - tx) * ty * c2[1] + tx * ty * c3[1]
             b = (1 - tx) * (1 - ty) * c0[2] + tx * (1 - ty) * c1[2] + (1 - tx) * ty * c2[2] + tx * ty * c3[2]
-            r = max(0.0, min(255.0, r + 14.0 * (wave - 0.5)))
-            g = max(0.0, min(255.0, g + 16.0 * (wave - 0.5)))
-            b = max(0.0, min(255.0, b + 18.0 * (wave - 0.5)))
+            r = max(0.0, min(255.0, r + 12.0 * (wave - 0.5)))
+            g = max(0.0, min(255.0, g + 14.0 * (wave - 0.5)))
+            b = max(0.0, min(255.0, b + 16.0 * (wave - 0.5)))
             row.append((r, g, b))
         grid.append(row)
-    return build_ddg_mesh_from_rgb(
-        grid,
-        target_facets=target_facets,
-        initial_grid=(8, 5),
-        ddt_passes=1,
-        smooth_iters=2,
-        min_tri_area=24.0,
-        flat_threshold=4.0,
+
+    rng = random.Random(int(seed) + int(target_facets) * 31)
+    tf = max(40, min(260, int(target_facets)))
+
+    # Choose boundary & interior counts so 2*V_int + V_bnd - 2 ≈ target_facets
+    n_top = max(4, min(11, int(round(math.sqrt(tf) * 0.55))))
+    n_bot = max(4, min(11, int(round(math.sqrt(tf) * 0.62))))
+    n_left = max(3, min(8, int(round(math.sqrt(tf) * 0.36))))
+    n_right = max(3, min(8, int(round(math.sqrt(tf) * 0.42))))
+
+    def _irregular_edge_stops(count: int, bias_high: bool = False) -> list[float]:
+        # Strictly irregular non-uniform stops along (0.07, 0.93)
+        weights = [rng.uniform(0.55, 1.65) * (0.75 + 0.5 * (i / max(1, count)) if bias_high else 1.0) for i in range(count + 1)]
+        total = sum(weights)
+        acc = 0.0
+        stops = []
+        for wt in weights[:-1]:
+            acc += wt / total
+            stops.append(max(0.06, min(0.94, acc)))
+        return stops
+
+    pts: list[Point] = []
+    for t in _irregular_edge_stops(n_top, bias_high=False):
+        pts.append((t * fw, 0.0))
+    for t in _irregular_edge_stops(n_bot, bias_high=True):
+        pts.append((t * fw, fh))
+    for t in _irregular_edge_stops(n_left, bias_high=False):
+        pts.append((0.0, t * fh))
+    for t in _irregular_edge_stops(n_right, bias_high=True):
+        pts.append((fw, t * fh))
+
+    v_bnd = 4 + len(pts)
+    v_int_target = max(16, int(round((tf + 2 - v_bnd) * 0.5)))
+
+    # Irregular radial-ray interior sampling centered on the bottom-right bright focus (fx, fy)
+    # Every ray fans irregularly across the domain with staggered phase & jitter -> zero grid rows!
+    ang_min = math.atan2(0.0 - fy, fw - fx) + 0.04
+    ang_max = math.atan2(fh - fy, 0.0 - fx) - 0.04
+    n_rays = max(8, min(18, int(round(math.sqrt(v_int_target) * 1.65))))
+    ray_weights = [rng.uniform(0.62, 1.55) for _ in range(n_rays)]
+    rw_sum = sum(ray_weights)
+    ray_angles = []
+    acc = 0.0
+    for rw in ray_weights:
+        acc += rw / rw_sum
+        ray_angles.append(ang_min + (ang_max - ang_min) * (acc - 0.5 * rw / rw_sum))
+
+    min_sep = math.sqrt((fw * fh) / max(24.0, float(v_int_target) * 2.4)) * 0.58
+    existing: list[Point] = [(0.0, 0.0), (fw, 0.0), (fw, fh), (0.0, fh), *pts]
+    int_pts: list[Point] = []
+
+    def _ray_max_r(ang: float) -> float:
+        dx, dy = math.cos(ang), math.sin(ang)
+        t_vals = []
+        if dx < -1e-6:
+            t_vals.append((0.0 - fx) / dx)
+        if dy < -1e-6:
+            t_vals.append((0.0 - fy) / dy)
+        return min(t_vals) if t_vals else math.hypot(fw, fh)
+
+    def _ray_min_r(ang: float) -> float:
+        dx, dy = math.cos(ang), math.sin(ang)
+        t_vals = []
+        if dx < -1e-6:
+            t_vals.append((fw - fx) / dx)
+        if dy < -1e-6:
+            t_vals.append((fh - fy) / dy)
+        return max(0.0, max(t_vals) if t_vals else 0.0)
+
+    def _far_enough(px: float, py: float, sep: float) -> bool:
+        s2 = sep * sep
+        for ex, ey in existing:
+            if (px - ex) ** 2 + (py - ey) ** 2 < s2:
+                return False
+        return True
+
+    margin_x, margin_y = fw * 0.045, fh * 0.055
+    for r_idx, base_ang in enumerate(ray_angles):
+        r0 = _ray_min_r(base_ang)
+        r1 = _ray_max_r(base_ang)
+        span = max(10.0, r1 - r0)
+        pts_on_ray = max(2, int(round(v_int_target / max(1, n_rays) * rng.uniform(0.75, 1.30))))
+        phase = 0.28 if (r_idx % 2 == 0) else 0.62
+        for j in range(pts_on_ray):
+            # Power-law radial spacing (slightly tighter shards closer to bottom-right glow, sweeping shards far out)
+            u = (j + phase + rng.uniform(-0.24, 0.24)) / (pts_on_ray + 0.35)
+            u = max(0.07, min(0.93, u))
+            dist = r0 + span * (u ** 1.18)
+            ang = base_ang + rng.uniform(-0.045, 0.045)
+            px = fx + math.cos(ang) * dist
+            py = fy + math.sin(ang) * dist
+            if margin_x <= px <= fw - margin_x and margin_y <= py <= fh - margin_y:
+                if _far_enough(px, py, min_sep):
+                    int_pts.append((px, py))
+                    existing.append((px, py))
+
+    # Top up or trim cleanly to match v_int_target without ever forming grid rows
+    attempts = 0
+    while len(int_pts) < v_int_target and attempts < 400:
+        attempts += 1
+        ang = rng.uniform(ang_min, ang_max)
+        r0, r1 = _ray_min_r(ang), _ray_max_r(ang)
+        u = rng.random() ** 1.15
+        dist = r0 + max(8.0, r1 - r0) * (0.08 + 0.84 * u)
+        px = fx + math.cos(ang) * dist
+        py = fy + math.sin(ang) * dist
+        if margin_x <= px <= fw - margin_x and margin_y <= py <= fh - margin_y:
+            if _far_enough(px, py, min_sep * 0.78):
+                int_pts.append((px, py))
+                existing.append((px, py))
+    if len(int_pts) > v_int_target:
+        int_pts = int_pts[:v_int_target]
+
+    verts, tris, pinned = triangulate_delaunay(pts + int_pts, fw, fh)
+    tris, radial_flips = _flip_edges_toward_focus(verts, tris, (fx, fy), max_passes=5, min_area=14.0, min_angle_deg=11.0)
+
+    arr, w_arr, h_arr, is_np = _as_rgb_array(grid)
+    facets: list[dict[str, Any]] = []
+    total_sse = 0.0
+    total_pix = 0
+    grad_count = 0
+    for ti, (a, b, c) in enumerate(tris):
+        va, vb, vc = verts[a], verts[b], verts[c]
+        info = _eval_triangle_affine(va, vb, vc, arr, w_arr, h_arr, is_np, flat_threshold=3.5)
+        # Subtle deterministic crystal-angle light catch based on facet orientation toward bottom-right glow
+        cx_t = (va[0] + vb[0] + vc[0]) / 3.0
+        cy_t = (va[1] + vb[1] + vc[1]) / 3.0
+        facet_ang = math.atan2(vc[1] - va[1], vc[0] - va[0])
+        ray_ang = math.atan2(fy - cy_t, fx - cx_t)
+        shimmer = 6.5 * math.sin(2.0 * (facet_ang - ray_ang))
+        if info["is_gradient"] and info.get("grad_stops"):
+            shifted_stops = []
+            for pos, hx in info["grad_stops"]:
+                sr, sg, sb = _hex_to_rgb_tuple(hx)
+                nr = max(0, min(255, int(round(sr + shimmer * 0.85))))
+                ng = max(0, min(255, int(round(sg + shimmer * 0.95))))
+                nb = max(0, min(255, int(round(sb + shimmer))))
+                shifted_stops.append((pos, f"{nr:02X}{ng:02X}{nb:02X}"))
+            info["grad_stops"] = shifted_stops
+        mr, mg, mb = _hex_to_rgb_tuple(info["mean_hex"])
+        info["mean_hex"] = (
+            f"{max(0, min(255, int(round(mr + shimmer * 0.85)))):02X}"
+            f"{max(0, min(255, int(round(mg + shimmer * 0.95)))):02X}"
+            f"{max(0, min(255, int(round(mb + shimmer)))):02X}"
+        )
+        info["tri_index"] = ti
+        info["vertices"] = (a, b, c)
+        info["layer"] = "DDG_01_Coarse_Backdrop"
+        facets.append(info)
+        total_sse += info["sse"]
+        total_pix += max(1, info["pixel_count"])
+        if info["is_gradient"]:
+            grad_count += 1
+
+    topo = verify_manifold_topology(verts, tris)
+    mse_ch = total_sse / max(1.0, float(total_pix) * 3.0)
+    psnr = 99.0 if mse_ch <= 1e-6 else 10.0 * math.log10((255.0 * 255.0) / mse_ch)
+    metrics = {
+        "facet_count": len(facets),
+        "vertex_count": len(verts),
+        "gradient_facets": grad_count,
+        "solid_facets": len(facets) - grad_count,
+        "gradient_ratio": round(grad_count / max(1, len(facets)), 4),
+        "qem_collapses": 0,
+        "ddt_flips": radial_flips,
+        "radial_focus_norm": list(focus_norm),
+        "estimated_psnr_db": round(psnr, 2),
+        "estimated_rmse_rgb": round(math.sqrt(mse_ch), 2),
+        "euler_characteristic": topo["euler_characteristic"],
+        "min_angle_deg": topo["min_angle_deg"],
+    }
+    return DDGMeshResult(
+        width=fw,
+        height=fh,
+        vertices=verts,
+        triangles=tris,
+        pinned=pinned,
+        facets=facets,
+        topology=topo,
+        metrics=metrics,
     )
 
 

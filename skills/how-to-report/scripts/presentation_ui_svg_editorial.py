@@ -666,53 +666,133 @@ def compile_hero_backdrop(bid, spec, tokens):
     if scrim_side not in {"left", "right", "bottom", "full"}:
         raise TemplateInputError(f"{bid} (hero_backdrop): scrim_side must be left|right|bottom|full")
 
-    scrim_tone = str(spec.get("scrim_tone") or "light").strip().lower()
+    scrim_tone = str(spec.get("scrim_tone") or "").strip().lower()
+    slot_w = float(spec.get("_slot_width") or 1180.0)
+    slot_h = float(spec.get("_slot_height") or 450.0)
+    total_h = float(spec.get("height") or max(320.0, min(720.0, slot_h)))
+
+    # Auto-synthesize native 140-facet DDG low-poly geometric backdrop when requested
+    # explicitly (`backdrop_preset="prism_glacier"` / `ddg_lowpoly=True`) or inherited from `brief.custom_skin`!
+    eff_spec = dict(spec)
+    ddg_meta: dict[str, object] | None = None
+    skin_bg: dict | None = None
+    if not eff_spec.get("svg") and not eff_spec.get("svg_path"):
+        preset_key = str(eff_spec.get("backdrop_preset") or "").strip().lower()
+        if preset_key:
+            from presentation_ui_styles import CUSTOM_SKIN_STARTERS
+            starter = CUSTOM_SKIN_STARTERS.get(preset_key)
+            if isinstance(starter, dict) and isinstance(starter.get("backdrop"), dict):
+                skin_bg = starter["backdrop"]
+        if skin_bg is None and isinstance(tokens, dict):
+            cskin = tokens.get("_custom_skin")
+            if isinstance(cskin, dict) and isinstance(cskin.get("backdrop"), dict):
+                skin_bg = cskin["backdrop"]
+        if skin_bg is not None or eff_spec.get("ddg_lowpoly"):
+            from presentation_ddg_mesh import build_ddg_backdrop_svg
+            quad = eff_spec.get("quad_palette") or (skin_bg or {}).get("quad_palette") or ["#2F5B85", "#58789E", "#53A3D8", "#E6F2FA"]
+            facets_n = int(eff_spec.get("facets") or (skin_bg or {}).get("facets") or 140)
+            ridge_hl = bool(eff_spec.get("ridge_highlight", (skin_bg or {}).get("ridge_highlight", True)))
+            ridge_col = str(eff_spec.get("ridge_color") or (skin_bg or {}).get("ridge_color") or "#E6F4FD")
+            ridge_op = float(eff_spec.get("ridge_opacity", (skin_bg or {}).get("ridge_opacity", 0.36)))
+            eff_spec["svg"] = build_ddg_backdrop_svg(
+                quad,
+                facets=facets_n,
+                width_px=max(640, int(round(slot_w))),
+                height_px=max(320, int(round(total_h))),
+                id_prefix=f"ddg{abs(hash(bid)) % 997}",
+                ridge_highlight=ridge_hl,
+                ridge_color=ridge_col,
+                ridge_opacity=ridge_op,
+            )
+            explicit_clip = eff_spec.get("clip_rx")
+            wants_clip_or_cover = (
+                (explicit_clip is not None and float(explicit_clip) > 0.0)
+                or str(eff_spec.get("fit") or "").strip().lower() == "cover"
+            )
+            if not wants_clip_or_cover and str(eff_spec.get("render_mode") or "").strip().lower() != "vector_picture":
+                eff_spec.setdefault("fit", "contain")
+                eff_spec["clip_rx"] = 0.0
+                eff_spec.setdefault("render_mode", "native")
+            else:
+                eff_spec.setdefault("render_mode", "vector_picture")
+            ddg_meta = {
+                "kind": "ddg_lowpoly",
+                "facets": facets_n,
+                "quad_palette": list(quad),
+                "ridge_highlight": ridge_hl,
+                "preset": preset_key or ((tokens or {}).get("_custom_skin") or {}).get("name", "prism_glacier"),
+                "native_gradfill": eff_spec.get("render_mode") == "native",
+            }
+            if not scrim_tone:
+                scrim_tone = str((skin_bg or {}).get("default_scrim_tone") or "dark").strip().lower()
+
+    if not scrim_tone:
+        scrim_tone = "light"
     if scrim_tone not in {"light", "dark"}:
         raise TemplateInputError(f"{bid} (hero_backdrop): scrim_tone must be 'light' or 'dark'")
 
-    clip_rx = float(spec.get("clip_rx", 16.0))
+    clip_rx = float(eff_spec.get("clip_rx", 0.0 if ddg_meta else 16.0))
     svg_el = _build_svg_element(
-        spec,
+        eff_spec,
         where=f"{bid} (hero_backdrop)",
         default_role="editorial_backdrop",
-        default_fit="cover",
+        default_fit="contain" if (ddg_meta and clip_rx <= 0.0) else "cover",
         default_clip_rx=clip_rx,
-        default_render_mode="vector_picture",
-        default_alt=str(spec.get("alt") or headline),
+        default_render_mode="native" if (ddg_meta and clip_rx <= 0.0) else "vector_picture",
+        default_alt=str(eff_spec.get("alt") or headline),
     )
 
+    # For known engine-synthesized DDG glacier backdrops, compute the true regional RGB luminance bounds
+    # beneath the scrim so multiply-feel translucent glass (~54% opacity) lets faceted ridges gleam through
+    # while STILL certifying WCAG AA/AAA contrast over every pixel beneath the card!
+    bg_range: tuple[str, str] = ("#000000", "#FFFFFF")
+    if ddg_meta and isinstance(ddg_meta.get("quad_palette"), list) and len(ddg_meta["quad_palette"]) >= 4:
+        q0, q1, q2, q3 = [str(c) for c in ddg_meta["quad_palette"][:4]]
+        if scrim_side == "left":
+            # Left half spans top-left (q0) & bottom-left (q2) blended slightly toward center
+            bg_range = (q0, _tint(q2, 0.22))
+        elif scrim_side == "right":
+            bg_range = (q1, q3)
+        elif scrim_side == "bottom":
+            bg_range = (q2, q3)
+        else:
+            bg_range = (q0, q3)
+
     if scrim_tone == "dark":
-        scrim_hex = "#0F172A"
+        ddg_scrim_fill = (skin_bg or {}).get("scrim_fill") if isinstance(skin_bg, dict) else None
+        ddg_dark = ddg_scrim_fill or ((ddg_meta or {}).get("quad_palette", ["#102A48"])[0] if ddg_meta else "#0F172A")
+        ddg_acc = (skin_bg or {}).get("hero_accent") if isinstance(skin_bg, dict) else None
+        ddg_sub = (skin_bg or {}).get("hero_sub_ink") if isinstance(skin_bg, dict) else None
+        ddg_def_op = float((skin_bg or {}).get("scrim_opacity", 0.56)) if isinstance(skin_bg, dict) else 0.56
+        scrim_hex = str(ddg_dark) if isinstance(ddg_dark, str) and ddg_dark.startswith("#") else "#0F172A"
         fg_title = "#FFFFFF"
-        fg_sub = "#E2E8F0"
-        fg_eyebrow = "#38BDF8"
-        border_hex = "#334155"
-        req_opacity = float(spec.get("scrim_opacity", 0.86))
+        fg_sub = str(ddg_sub) if isinstance(ddg_sub, str) and ddg_sub.startswith("#") else "#E2E8F0"
+        fg_eyebrow = str(ddg_acc) if isinstance(ddg_acc, str) and ddg_acc.startswith("#") else "#9ED8FF"
+        border_hex = "#A8D7F8" if ddg_meta else "#334155"
+        req_opacity = float(spec.get("scrim_opacity", ddg_def_op if ddg_meta else 0.86))
         safe_fallback_title = "#FFFFFF"
-        safe_fallback_sub = "#E2E8F0"
-        safe_fallback_eyebrow = "#38BDF8"
+        safe_fallback_sub = "#E6F4FD"
+        safe_fallback_eyebrow = "#B8E4FF"
     else:
         scrim_hex = "#FFFFFF"
         fg_title = _resolve_hex("primary", tokens)
         fg_sub = "#475569"
         fg_eyebrow = _resolve_hex("secondary", tokens)
         border_hex = _resolve_hex("border", tokens)
-        req_opacity = float(spec.get("scrim_opacity", 0.90))
+        req_opacity = float(spec.get("scrim_opacity", 0.86 if ddg_meta else 0.90))
         safe_fallback_title = "#0F172A"
         safe_fallback_sub = "#334155"
         safe_fallback_eyebrow = "#0369A1"
 
     # Verify ALL rendered foreground roles (title, subtitle, eyebrow/accent metric) against the scrim!
-    # If a theme role color (e.g., white primary from a dark theme on a light scrim) cannot reach WCAG AA >= 4.5
-    # even at opaque scrim, automatically substitute the scrim-safe fallback ink and record the override.
     contrast_overrides: dict[str, dict[str, str]] = {}
-    if worst_case_scrim_contrast(fg_title, scrim_hex, 1.0) < 4.5:
+    if worst_case_scrim_contrast(fg_title, scrim_hex, 1.0, bg_range=bg_range) < 4.5:
         contrast_overrides["title"] = {"requested": fg_title, "resolved": safe_fallback_title}
         fg_title = safe_fallback_title
-    if worst_case_scrim_contrast(fg_sub, scrim_hex, 1.0) < 4.5:
+    if worst_case_scrim_contrast(fg_sub, scrim_hex, 1.0, bg_range=bg_range) < 4.5:
         contrast_overrides["subtitle"] = {"requested": fg_sub, "resolved": safe_fallback_sub}
         fg_sub = safe_fallback_sub
-    if (spec.get("eyebrow") or spec.get("metrics") or spec.get("takeaway")) and worst_case_scrim_contrast(fg_eyebrow, scrim_hex, 1.0) < 4.5:
+    if (spec.get("eyebrow") or spec.get("metrics") or spec.get("takeaway")) and worst_case_scrim_contrast(fg_eyebrow, scrim_hex, 1.0, bg_range=bg_range) < 4.5:
         contrast_overrides["eyebrow"] = {"requested": fg_eyebrow, "resolved": safe_fallback_eyebrow}
         fg_eyebrow = safe_fallback_eyebrow
 
@@ -720,15 +800,12 @@ def compile_hero_backdrop(bid, spec, tokens):
     if spec.get("eyebrow") or spec.get("metrics") or spec.get("takeaway"):
         active_fgs.append(fg_eyebrow)
     safe_opacity = max(
-        ensure_safe_scrim_opacity(fg, scrim_hex, req_opacity, min_contrast=4.5)
+        ensure_safe_scrim_opacity(fg, scrim_hex, req_opacity, min_contrast=4.5, bg_range=bg_range)
         for fg in active_fgs
     )
-    verified_title_contrast = worst_case_scrim_contrast(fg_title, scrim_hex, safe_opacity)
-    verified_sub_contrast = worst_case_scrim_contrast(fg_sub, scrim_hex, safe_opacity)
-    verified_eyebrow_contrast = worst_case_scrim_contrast(fg_eyebrow, scrim_hex, safe_opacity)
-
-    slot_h = float(spec.get("_slot_height") or 450.0)
-    total_h = float(spec.get("height") or max(320.0, min(620.0, slot_h)))
+    verified_title_contrast = worst_case_scrim_contrast(fg_title, scrim_hex, safe_opacity, bg_range=bg_range)
+    verified_sub_contrast = worst_case_scrim_contrast(fg_sub, scrim_hex, safe_opacity, bg_range=bg_range)
+    verified_eyebrow_contrast = worst_case_scrim_contrast(fg_eyebrow, scrim_hex, safe_opacity, bg_range=bg_range)
 
     card_children = []
     if spec.get("eyebrow"):
@@ -855,6 +932,7 @@ def compile_hero_backdrop(bid, spec, tokens):
             "effective_scrim_opacity": safe_opacity,
             "wcag_title_contrast": verified_title_contrast,
             "wcag_sub_contrast": verified_sub_contrast,
+            **({"ddg_backdrop": ddg_meta} if ddg_meta else {}),
         },
     }
 

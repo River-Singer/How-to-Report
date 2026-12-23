@@ -747,6 +747,8 @@ def _b_evidence_table(bid, spec, tokens):
         slot_w = spec.get("_slot_width")
         if "layout_mode" in spec:
             mode = spec["layout_mode"]
+        elif isinstance(slot_w, (int, float)) and float(slot_w) < 620.0 and len(spec.get("columns") or []) >= 4:
+            mode = "below"
         elif isinstance(slot_w, (int, float)) and float(slot_w) < 520.0:
             # Narrow supporting columns (<520px): auto-stack notes below the table whenever side-by-side
             # placement would crush multi-line notes into a narrow vertical sliver (keep tiny 1-line tags
@@ -904,6 +906,28 @@ def _b_hub_spoke(bid, spec, tokens):
     spokes = spec.get("spokes")
     if not isinstance(hub, dict) or not isinstance(spokes, list) or not 2 <= len(spokes) <= 6:
         raise TemplateInputError(f"{bid}: hub_spoke requires hub object and 2..6 spokes")
+    variant = str(spec.get("variant") or "").strip().lower()
+    if variant in {"radial", "orbital_burst", "asymmetric_spotlight"} and 3 <= len(spokes) <= 6:
+        rf_spec = {
+            **{k: v for k, v in spec.items() if k not in {"hub", "spokes", "hub_color", "variant"}},
+            "variant": "orbital_burst" if variant == "radial" else variant,
+            "center": {
+                "title": hub.get("title", ""),
+                "metric": hub.get("metric") or hub.get("detail") or "",
+            },
+            "branches": [
+                {
+                    "name": sp.get("title", ""),
+                    "note": sp.get("detail") or sp.get("note") or "",
+                    "share": sp.get("share") or sp.get("badge") or "",
+                    "metric": sp.get("metric") or "",
+                    "highlight": bool(sp.get("highlight")),
+                    "tone": sp.get("tone"),
+                }
+                for sp in spokes
+            ],
+        }
+        return _diagram_block("radial_focus_map")(bid, rf_spec, tokens)
     palette = _accent_colors(tokens)
     hub_bg = spec.get("hub_color") or palette[0]
     hub_fg = label_ink(_resolve_hex(hub_bg, tokens))
@@ -1033,7 +1057,7 @@ def _b_annotated_figure(bid, spec, tokens):
 
 def _diagram_colors_for(tokens):
     from presentation_ui_diagrams import diagram_colors
-    risk = ink = muted = rule = surface = line = font = None
+    risk = ink = muted = rule = surface = line = font = accent_light = None
     if isinstance(tokens, dict):
         from presentation_palette import palette_color
         risk = palette_color(tokens, "danger")
@@ -1042,8 +1066,9 @@ def _diagram_colors_for(tokens):
         rule = palette_color(tokens, "neutral")
         surface = palette_color(tokens, "accentSurface")
         line = palette_color(tokens, "border")
+        accent_light = palette_color(tokens, "accent")
         font = (tokens.get("font") or {}).get("families", {}).get("body")
-    return diagram_colors(
+    dcolors = diagram_colors(
         dark=_resolve_hex("primary", tokens),
         accent=_resolve_hex("secondary", tokens),
         risk=risk,
@@ -1054,17 +1079,74 @@ def _diagram_colors_for(tokens):
         line=line,
         font=font,
     )
+    if accent_light:
+        dcolors["accent_light"] = accent_light
+    if isinstance(tokens, dict) and isinstance(tokens.get("_custom_skin"), dict):
+        geom = tokens["_custom_skin"].get("geometry")
+        if isinstance(geom, dict):
+            dcolors["_skin_geometry"] = copy.deepcopy(geom)
+    return dcolors
 
 
 def _draws_own_surface(kind, gen, spec, skin):
     """Mirror only the branches that render their own cards or table borders."""
+    if str(spec.get("variant") or "").strip().lower().startswith("prism_"):
+        return True
     if kind == "business_capability_map":
         from presentation_ui_vsc_blocks import business_capability_map_svg
         return gen is business_capability_map_svg and str(spec.get("layout", "columns")).strip().lower() == "columns"
     if kind == "dimension_compare":
         from presentation_ui_relations import DIMENSION_TABLE_STYLES, dimension_compare_svg
         return gen is dimension_compare_svg and skin in DIMENSION_TABLE_STYLES
+    if kind == "house_pillars":
+        return str(spec.get("variant") or "").strip().lower() in {"prism", "prism_architectural", "prism_glacial_peak", "faceted"}
     return False
+
+
+def _prism_morphological_variant(kind, spec, tokens):
+    """Resolve Prism Glacier Direction B morphological variant when active or explicitly requested."""
+    raw_var = str(spec.get("variant") or "").strip().lower()
+    explicit_map = {
+        ("house_pillars", "prism_glacial_peak"): "prism_glacial_peak",
+        ("step_sequence", "prism_refracted_beam"): "prism_refracted_beam",
+        ("chevron_flow", "prism_refracted_beam"): "prism_refracted_beam",
+        ("fork_paths", "prism_optical_dispersion"): "prism_optical_dispersion",
+        ("onion_layers", "prism_hex_crystal"): "prism_hex_crystal",
+        ("value_matrix", "prism_diamond_matrix"): "prism_diamond_matrix",
+    }
+    if (kind, raw_var) in explicit_map:
+        return explicit_map[(kind, raw_var)]
+    if raw_var:
+        return None
+    if spec.get("_joint_height") is not None:
+        return None
+    cskin = tokens.get("_custom_skin") if isinstance(tokens, dict) else None
+    geom = cskin.get("geometry") if isinstance(cskin, dict) and isinstance(cskin.get("geometry"), dict) else {}
+    if geom.get("morphology") != "prism_blue_ice":
+        return None
+    slot_w = float(spec.get("canvas_width") or spec.get("_slot_width") or 1180.0)
+    if kind == "house_pillars":
+        pillars = spec.get("pillars") if isinstance(spec.get("pillars"), list) else []
+        if not spec.get("side_rail") and 2 <= len(pillars) <= 4 and slot_w >= 840.0:
+            return "prism_glacial_peak"
+    elif kind in {"step_sequence", "chevron_flow"}:
+        seq = spec.get("steps") if kind == "step_sequence" else spec.get("stages")
+        if isinstance(seq, list) and 3 <= len(seq) <= 5 and slot_w >= 840.0:
+            return "prism_refracted_beam"
+    elif kind == "fork_paths":
+        paths = spec.get("paths") if isinstance(spec.get("paths"), list) else []
+        if len(paths) == 2 and slot_w >= 860.0:
+            return "prism_optical_dispersion"
+    elif kind == "onion_layers":
+        layers = spec.get("layers") if isinstance(spec.get("layers"), list) else []
+        if 3 <= len(layers) <= 4 and slot_w >= 860.0:
+            return "prism_hex_crystal"
+    elif kind == "value_matrix":
+        rows = spec.get("rows") if isinstance(spec.get("rows"), list) else []
+        cols = spec.get("cols") if isinstance(spec.get("cols"), list) else []
+        if len(rows) == 2 and len(cols) == 2 and slot_w >= 860.0:
+            return "prism_diamond_matrix"
+    return None
 
 
 def _diagram_block(kind):
@@ -1076,9 +1158,26 @@ def _diagram_block(kind):
         from presentation_ui_v037_blocks import V037_ARCHETYPE_GENERATORS
         from presentation_ui_v037_batch import V037_BATCH_GENERATORS
         from presentation_ui_gaze import GAZE_TOPOLOGY_GENERATORS
-        gen = (GENERATORS.get(kind) or TOPOLOGY_GENERATORS.get(kind)
-               or EXT_TOPOLOGY_GENERATORS.get(kind) or VSC_TOPOLOGY_GENERATORS.get(kind)
-               or V037_ARCHETYPE_GENERATORS.get(kind) or GAZE_TOPOLOGY_GENERATORS.get(kind))
+        prism_var = _prism_morphological_variant(kind, spec, tokens)
+        if prism_var:
+            from presentation_ui_prism import (
+                prism_diamond_matrix_svg,
+                prism_fork_paths_svg,
+                prism_glacial_house_svg,
+                prism_onion_layers_svg,
+                prism_refracted_stages_svg,
+            )
+            gen = {
+                "prism_glacial_peak": prism_glacial_house_svg,
+                "prism_refracted_beam": prism_refracted_stages_svg,
+                "prism_optical_dispersion": prism_fork_paths_svg,
+                "prism_hex_crystal": prism_onion_layers_svg,
+                "prism_diamond_matrix": prism_diamond_matrix_svg,
+            }[prism_var]
+        else:
+            gen = (GENERATORS.get(kind) or TOPOLOGY_GENERATORS.get(kind)
+                   or EXT_TOPOLOGY_GENERATORS.get(kind) or VSC_TOPOLOGY_GENERATORS.get(kind)
+                   or V037_ARCHETYPE_GENERATORS.get(kind) or GAZE_TOPOLOGY_GENERATORS.get(kind))
         if gen is None:
             raise TemplateInputError(f"{bid}: unknown diagram generator {kind!r}")
         gen_spec = dict(spec)
@@ -1375,6 +1474,39 @@ def _b_card_grid(bid, spec, tokens):
     raw_items = spec.get("items") if isinstance(spec.get("items"), list) else spec.get("cards")
     if not isinstance(raw_items, list) or not 2 <= len(raw_items) <= 6:
         raise TemplateInputError(f"{bid} (card_grid): requires 'items' (or 'cards') list with 2..6 entries")
+    raw_var = str(spec.get("variant") or "").strip().lower()
+    cskin = tokens.get("_custom_skin") if isinstance(tokens, dict) else None
+    geom = cskin.get("geometry") if isinstance(cskin, dict) and isinstance(cskin.get("geometry"), dict) else {}
+    slot_w = float(spec.get("_slot_width") or 1180.0)
+    if len(raw_items) == 4 and slot_w >= 880.0 and (
+        raw_var == "prism_radial_shards"
+        or (not raw_var and "columns" not in spec and geom.get("morphology") == "prism_blue_ice")
+    ):
+        from presentation_ui_prism import prism_card_grid_svg
+        pspec = dict(spec)
+        pspec["_prefix"] = bid.replace(".", "-").replace(":", "-")
+        markup, width, height = prism_card_grid_svg(pspec, _diagram_colors_for(tokens), where=f"{bid} (card_grid)")
+        ratio = round(width / height, 4)
+        leaf = {
+            "id": bid,
+            "type": "leaf",
+            "aspect_ratio": ratio,
+            "element": {
+                "type": "canvas_svg",
+                "svg": markup,
+                "fallback": "reject",
+                "min_text_pt": 9.0,
+                "strict_shape_bounds": True,
+                "alt": spec.get("alt") or spec.get("heading") or "prism_radial_shards",
+            },
+        }
+        slot_h = spec.get("_slot_height")
+        if isinstance(slot_h, (int, float)) and (slot_w / ratio) > float(slot_h) + 2.0:
+            fit_w = round(min(slot_w, float(slot_h) * ratio), 1)
+            if fit_w >= 240.0 and (fit_w / max(float(width), 1.0)) >= 0.88:
+                leaf["width"] = fit_w
+                leaf["align_self"] = "center"
+        return leaf
     n = len(raw_items)
     lang_lo = tokens.get("language_layout") if isinstance(tokens, dict) and isinstance(tokens.get("language_layout"), dict) else {}
     max_row_cards = int(lang_lo.get("max_cards_per_row") or 4)
@@ -1621,7 +1753,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "group": "architecture", "label": "中心核心 + 外围能力图",
         "purpose": "突出共享平台/核心中枢与其支撑的 2–6 项外围业务能力",
         "relations": ["center-spokes", "hub", "architecture"],
-        "required": ["hub", "spokes"], "optional": ["heading", "hub_color"],
+        "required": ["hub", "spokes"], "optional": ["heading", "hub_color", "variant"],
         "compiler": _b_hub_spoke,
         "example": {"id": "hspoke", "block": "hub_spoke", "hub": {"title": "共享数据与规则底座", "detail": "统一口径 · 单一事实源 · 版本追溯"}, "spokes": [{"title": "业务发现 BD", "detail": "主矛盾假说与分岔收束"}, {"title": "双轨成稿 HTR", "detail": "积木测排 + 原生图示"}, {"title": "盲读验收 Audit", "detail": "目标一致 + 视觉复核"}]},
     },
@@ -1661,7 +1793,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "group": "diagram", "label": "因果分岔图（论证主图示）",
         "purpose": "现状 → 症结 → 2–3 条处理路径 → 各自结果，用于“若不处理会怎样、建议怎么办”的论证",
         "relations": ["cause-effect", "alternatives", "diagram"],
-        "required": ["source", "paths"], "optional": ["heading", "cause", "headers", "canvas_width", "alt"],
+        "required": ["source", "paths"], "optional": ["heading", "cause", "headers", "variant", "pivot_title", "canvas_width", "alt"],
         "compiler": _diagram_block("fork_paths"),
         "example": {"id": "fork", "block": "fork_paths", "headers": ["现状", "症结", "处理路径", "结果"], "source": {"label": "华东区重复客户记录", "value": 1840, "unit": "条", "detail": ["同一集团多开票主体", "与历史改名主体混存"]}, "cause": {"title": "合并口径未确认", "note": "已滞后 9 天"}, "paths": [{"title": "路径 A｜维持现状", "tone": "risk", "points": ["等待销售确认口径", "重复记录原样入库"], "outcome": "开票、应收账龄统计失真"}, {"title": "路径 B｜执行默认规则", "tone": "recommend", "tag": "建议", "points": ["近 12 个月开票主体并表", "休眠主体只读归档", "例外客户走白名单"], "outcome": "不阻塞下周三 ERP 割接"}]},
     },
@@ -1741,7 +1873,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "group": "topology", "label": "弹性战略屋（屋顶 + 2–6 支柱 + 地基 + 侧栏 + 图标）",
         "purpose": "呈现总目标（屋顶）、核心支柱（2–6 列 + 语义图标）、共享地基与可选跨层侧栏",
         "relations": ["mission-pillars-foundation", "strategy", "topology"],
-        "required": ["roof", "pillars", "foundation"], "optional": ["heading", "beam", "side_rail", "canvas_width", "alt"],
+        "required": ["roof", "pillars", "foundation"], "optional": ["variant", "heading", "beam", "side_rail", "canvas_width", "alt"],
         "compiler": _diagram_block("house_pillars"),
         "example": {"id": "house", "block": "house_pillars", "roof": {"title": "三年供应链降本增效总目标", "subtitle": "履约准时率 ≥ 98% · 错扣率归零"}, "beam": {"title": "统一数据标准 · 规则前置拦截 · 异常分级处置"}, "pillars": [{"title": "主数据统一", "icon": "server", "items": ["客户/供应商一码通", "历史重名自动归并"]}, {"title": "风控前置校验", "icon": "shield", "highlight": True, "items": ["去重哈希拦重推", "双口径比对自动冻结"]}, {"title": "结算敏捷处置", "icon": "card", "items": ["异常单定向路由财务", "特批白名单全留痕"]}], "foundation": {"title": "基础设施与系统支撑", "items": ["统一主库", "规则引擎", "审计日志", "权限体系"]}, "side_rail": {"title": "跨层治理", "items": ["数据口径委员会", "季度内审抽查", "SLA 考核机制"]}},
     },
@@ -1797,7 +1929,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "group": "topology", "label": "同心圆 / 洋葱圈层图（核心→外延渗透）",
         "purpose": "以 3–4 层嵌套同心圆与右侧引线卡表达 TAM/SAM/SOM 或核心护城河",
         "relations": ["concentric", "onion", "tam-sam-som", "topology"],
-        "required": ["layers"], "optional": ["heading", "canvas_width", "alt"],
+        "required": ["layers"], "optional": ["heading", "variant", "canvas_width", "alt"],
         "compiler": _diagram_block("onion_layers"),
         "example": {"id": "onio", "block": "onion_layers", "layers": [{"label": "外圈 · 全部存量客盘", "metric": "4,200 家", "detail": "含 3 个直营与 2 个代理大区全量历史记录"}, {"label": "中圈 · 有效开票主体", "metric": "2,860 家", "detail": "剥离 1,340 家休眠壳后需纳入主库治理"}, {"label": "一期核心盘", "metric": "3,100+ 家", "detail": "默认并表先行落地，确保下周三准时割接", "tone": "focus"}]},
     },
@@ -1821,7 +1953,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "group": "roadmap", "label": "弹性战略方格矩阵（2×2 至 5×5 任意网格）",
         "purpose": "支持 2×2 SWOT、3×3 九宫格、4×4/5×5 风险热力与能力矩阵（单元格可带语义图标）",
         "relations": ["swot", "nine-box", "matrix", "topology"],
-        "required": ["rows", "cols", "cells"], "optional": ["x_axis", "y_axis", "heading", "canvas_width", "alt"],
+        "required": ["rows", "cols", "cells"], "optional": ["x_axis", "y_axis", "heading", "variant", "core_title", "core_subtitle", "canvas_width", "alt"],
         "compiler": _diagram_block("value_matrix"),
         "example": {"id": "vmat", "block": "value_matrix", "x_axis": "执行紧迫度 / 影响面", "y_axis": "业务优先级", "rows": ["高价值", "常规价值"], "cols": ["即时可控", "需跨部协调"], "cells": [{"row": 0, "col": 0, "title": "速赢主攻区", "icon": "bolt", "tone": "focus", "items": ["近12月默认并表", "休眠壳只读归档"]}, {"row": 0, "col": 1, "title": "关键攻坚区", "icon": "flame", "tone": "risk", "items": ["华东多主体白名单", "旧 PLC 旁路先验"]}, {"row": 1, "col": 0, "title": "顺手标准化", "icon": "gear", "items": ["审计日志字段对齐", "周报自动出表"]}, {"row": 1, "col": 1, "title": "二期排期观察", "icon": "calendar", "items": ["代理商 ERP 直连", "历史单据归档"]}]},
     },
@@ -1837,7 +1969,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "group": "activity", "label": "价值链大箭头图（3–6 阶段咬合递进）",
         "purpose": "以首尾咬合水平大箭头呈现端到端价值链或阶段演进，下挂每阶段交付与指标",
         "relations": ["ordered-sequence-or-cycle", "value-chain", "chevron", "diagram"],
-        "required": ["stages"], "optional": ["heading", "canvas_width", "alt"],
+        "required": ["stages"], "optional": ["heading", "variant", "canvas_width", "alt"],
         "compiler": _diagram_block("chevron_flow"),
         "example": {"id": "chev", "block": "chevron_flow", "stages": [{"title": "线索受理", "items": ["统一客户一码通", "历史重名自动拦截"], "metric": "准入耗时 ≤ 10m"}, {"title": "规则前置校验", "tone": "focus", "items": ["去重哈希拦重推", "双口径比对自动冻结"], "metric": "错单拦截 ≥ 98%"}, {"title": "财务异常复核", "items": ["异常单定向路由", "白名单特批全留痕"], "metric": "复核时效 ≤ 4h"}, {"title": "自动结算归档", "items": ["ERP 账套直连入账", "凭证与审计日志对齐"], "metric": "月结零挂账"}]},
     },
@@ -2117,7 +2249,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "group": "architecture", "label": "大气原画底图 + WCAG 高对比半透明遮罩英雄页",
         "purpose": "用于封面、章节愿景或关键转型锚点页：底层满幅无损 SVG 氛围原画 + 引擎自动校验 WCAG AA ≥4.5:1 的半透明遮罩面板 + 原生大字主标题/核心指标",
         "relations": ["hero-backdrop", "cover-artwork", "chapter-vision", "architecture"],
-        "required": ["headline"], "optional": ["svg", "svg_path", "eyebrow", "subtitle", "metrics", "takeaway", "scrim_side", "scrim_tone", "scrim_opacity", "scrim_ratio", "clip_rx", "headline_size", "height", "align", "alt"],
+        "required": ["headline"], "optional": ["svg", "svg_path", "backdrop_preset", "ddg_lowpoly", "facets", "quad_palette", "eyebrow", "subtitle", "metrics", "takeaway", "scrim_side", "scrim_tone", "scrim_opacity", "scrim_ratio", "clip_rx", "headline_size", "height", "align", "alt"],
         "compiler": _editorial_svg_block("hero_backdrop"),
         "example": {"id": "hbg", "block": "hero_backdrop", "scrim_side": "left", "scrim_tone": "dark", "eyebrow": "2027 架构演进蓝图", "headline": "构建原生可编辑的下一代智能汇报体系", "subtitle": "用双流矢量原画提升视觉理解力，用确定性排版守住交付底线", "metrics": [{"value": "75", "label": "中层积木"}, {"value": "2048px", "label": "高分预览"}], "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 540'><defs><linearGradient id='hg' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='#0B192C'/><stop offset='55%' stop-color='#1E3A5F'/><stop offset='100%' stop-color='#0077C8'/></linearGradient></defs><rect width='1200' height='540' fill='url(#hg)'/><circle cx='920' cy='250' r='190' fill='#38BDF8' opacity='0.22'/><circle cx='920' cy='250' r='105' fill='#7DD3FC' opacity='0.28'/></svg>"},
     },
@@ -2133,7 +2265,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "group": "architecture", "label": "并列图标卡片网格（2–6 张原生卡片 · 内置语义图标 · 14pt 正文）",
         "purpose": "以 2–6 张纯色扁平原生卡片并列呈现文化理念、核心维度、行动要点或主题解读，内置矢量图标且无需手画 SVG",
         "relations": ["parallel-pillars", "card-grid", "concept-dimensions", "overview"],
-        "required": ["items"], "optional": ["heading", "columns", "cards"],
+        "required": ["items"], "optional": ["heading", "columns", "cards", "variant", "core_title", "core_subtitle"],
         "compiler": _b_card_grid,
         "example": {"id": "cg", "block": "card_grid", "items": [{"badge": "01", "icon": "flag", "title": "先锋攻坚", "detail": "聚焦核心痛点立项揭榜，明确责任人与节点交付", "highlight": True}, {"badge": "02", "icon": "users", "title": "跨部协同", "detail": "打通研发、制造与职能部门横向联动边界"}, {"badge": "03", "icon": "shield", "title": "合规底线", "detail": "坚守数据安全、质量红线与审计留痕口径"}, {"badge": "04", "icon": "target", "title": "务实见效", "detail": "以可核查业务指标检验成果，不搞空泛口号"}]},
     },
@@ -2149,7 +2281,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "group": "topology", "label": "中心锚定辐射导流图（中心核心核 + κ-Curve 放射弧 + 3–6 引擎卡）",
         "purpose": "以高视觉重心圆形中心核锁定第一落眼点（Hop 1），通过平滑 κ-Curve 放射弧将视线由中心引导至 3–6 个战略引擎或生态分支并单点高亮主攻引擎",
         "relations": ["gaze-radial", "center-margin", "growth-engines", "ecosystem-hub"],
-        "required": ["center", "branches"], "optional": ["heading", "canvas_width", "alt"],
+        "required": ["center", "branches"], "optional": ["variant", "heading", "canvas_width", "alt"],
         "compiler": _diagram_block("radial_focus_map"),
         "example": {"id": "rf", "block": "radial_focus_map", "center": {"title": "全域获客中枢", "metric": "目标 120 万线索"}, "branches": [{"name": "内容私域矩阵", "share": "42%", "metric": "50.4 万", "note": "核心攻坚主引擎", "highlight": True}, {"name": "直营体验店", "share": "26%", "metric": "31.2 万", "note": "覆盖 85 城商圈"}, {"name": "老客推荐裂变", "share": "19%", "metric": "22.8 万", "note": "低成本高信任"}, {"name": "生态联名获客", "share": "13%", "metric": "15.6 万", "note": "充换电联合导流"}]},
     },
@@ -3279,12 +3411,21 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None, _joi
     cskin = tokens.get("_custom_skin") if isinstance(tokens, dict) else None
     if isinstance(cskin, dict):
         from presentation_ui_styles import SKIN_FAMILY_BY_BLOCK, SKIN_PARAM_BY_FAMILY
-        fam = SKIN_FAMILY_BY_BLOCK.get(clean)
-        if fam and isinstance(cskin.get(fam), dict):
-            param = SKIN_PARAM_BY_FAMILY.get(fam)
-            bv = cskin[fam].get("base_variant")
-            if param and bv and param not in compile_spec and "style_variant" not in compile_spec:
-                compile_spec[param] = bv
+        skin_arch = (cskin.get("geometry") or {}).get("style_archetype") if isinstance(cskin.get("geometry"), dict) else None
+        morph_var = _prism_morphological_variant(clean, compile_spec, tokens)
+        if morph_var and not any(k in compile_spec for k in ("variant", "card_style", "flow_style", "style_variant")):
+            compile_spec["variant"] = morph_var
+        elif clean == "house_pillars" and skin_arch == "faceted_architectural" and not any(
+            k in compile_spec for k in ("variant", "card_style", "style_variant")
+        ):
+            compile_spec["variant"] = "prism_architectural"
+        else:
+            fam = SKIN_FAMILY_BY_BLOCK.get(clean)
+            if fam and isinstance(cskin.get(fam), dict):
+                param = SKIN_PARAM_BY_FAMILY.get(fam)
+                bv = cskin[fam].get("base_variant")
+                if param and bv and param not in compile_spec and "style_variant" not in compile_spec:
+                    compile_spec[param] = bv
         if clean == "milestone_wave" and "curve_mode" not in compile_spec:
             cm = (cskin.get("flow") or {}).get("curve_mode")
             if cm:
@@ -3420,7 +3561,16 @@ def expand_ui_blocks_in_page(page, tokens=None, *, asset_root=None):
         for b in blocks:
             _track(b)
         default_pad = [50, 34, 50, 28]
-        if (isinstance(page_tokens, dict) and isinstance(page_tokens.get("theme_pack"), dict)
+        is_fullbleed_hero = (
+            len(blocks) == 1
+            and isinstance(blocks[0], dict)
+            and str(blocks[0].get("block", "")).removeprefix("ui.") == "hero_backdrop"
+            and str(result.get("page_role") or result.get("intent") or "").strip().lower() in {"cover", "divider", "ending"}
+            and not (isinstance(page_tokens, dict) and page_tokens.get("theme_pack"))
+        )
+        if is_fullbleed_hero:
+            default_pad = [0, 0, 0, 0]
+        elif (isinstance(page_tokens, dict) and isinstance(page_tokens.get("theme_pack"), dict)
                 and page_tokens.get("_page_role", "content") not in {"cover", "closing"}):
             sp = page_tokens["theme_pack"].get("chrome", {}).get("safe_padding")
             if isinstance(sp, list) and len(sp) == 4:
@@ -3465,7 +3615,7 @@ def expand_ui_blocks_in_page(page, tokens=None, *, asset_root=None):
             lower_ui_node(
                 ({**b, "_standalone_focal": True} if (is_single_standalone and isinstance(b, dict) and b is non_chrome_visuals[0] and b.get("focus_role") == "focal") else b),
                 tokens=page_tokens, slot_width=page_inner_w,
-                slot_height=(per_flex_h if h is None else None),
+                slot_height=(page_inner_h if is_fullbleed_hero else (per_flex_h if h is None else None)),
                 _scope=_joint_scope(page, index, tokens, asset_root),
             )
             for index, (b, h) in enumerate(zip(blocks, est_heights))
@@ -3651,7 +3801,16 @@ def expand_ui_blocks_in_page_collect(page, tokens=None, *, asset_root=None):
         page_tokens["_asset_root"] = asset_root
 
     default_pad = [50, 34, 50, 28]
-    if (isinstance(page_tokens, dict) and isinstance(page_tokens.get("theme_pack"), dict)
+    is_fullbleed_hero = (
+        len(blocks) == 1
+        and isinstance(blocks[0], dict)
+        and str(blocks[0].get("block", "")).removeprefix("ui.") == "hero_backdrop"
+        and str(result.get("page_role") or result.get("intent") or "").strip().lower() in {"cover", "divider", "ending"}
+        and not (isinstance(page_tokens, dict) and page_tokens.get("theme_pack"))
+    )
+    if is_fullbleed_hero:
+        default_pad = [0, 0, 0, 0]
+    elif (isinstance(page_tokens, dict) and isinstance(page_tokens.get("theme_pack"), dict)
             and page_tokens.get("_page_role", "content") not in {"cover", "closing"}):
         sp = page_tokens["theme_pack"].get("chrome", {}).get("safe_padding")
         if isinstance(sp, list) and len(sp) == 4:
@@ -3686,7 +3845,7 @@ def expand_ui_blocks_in_page_collect(page, tokens=None, *, asset_root=None):
         _collect_block_errors(
             b, page_tokens,
             slot_width=page_inner_w,
-            slot_height=(per_flex_h if h is None else None),
+            slot_height=(page_inner_h if is_fullbleed_hero else (per_flex_h if h is None else None)),
             path=f"blocks[{idx}]",
             errors=errors,
             _scope=_joint_scope(page, idx, tokens, asset_root),

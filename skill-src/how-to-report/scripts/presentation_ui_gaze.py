@@ -276,7 +276,13 @@ def render_kappa_flow_track(spec: dict, colors: dict | None = None, width: int =
 # ---------------------------------------------------------------------------
 
 def render_radial_focus_map(spec: dict, colors: dict | None = None, width: int = 1180, prefix: str = "rf") -> tuple[str, float, float]:
-    """Render a center-anchored visual mass hub radiating smooth κ-Curve spokes to 3..6 branch cards."""
+    """Render a center-anchored visual mass hub radiating smooth κ-Curve spokes to 3..6 branch cards.
+
+    Supports three aesthetic variants:
+      - `standard`: classic executive radial hub + balanced branch cards
+      - `orbital_burst`: marketing/growth faceted prism octagon core + dual orbital compass rings + open-rail cards
+      - `asymmetric_spotlight`: expands focal branch height ~1.32x to enforce crisp visual hierarchy
+    """
     center = spec.get("center") or spec.get("hub")
     branches = spec.get("branches") or spec.get("engines") or spec.get("items")
     if not isinstance(center, dict) or not str(center.get("title") or "").strip():
@@ -284,13 +290,22 @@ def render_radial_focus_map(spec: dict, colors: dict | None = None, width: int =
     if not isinstance(branches, list) or not 3 <= len(branches) <= 6:
         raise TemplateInputError("radial_focus_map: requires 3..6 branches")
 
+    raw_var = str(spec.get("variant") or "").strip().lower()
+    skin_arch = (colors.get("_skin_geometry") or {}).get("style_archetype") if isinstance(colors, dict) else None
+    variant = raw_var if raw_var in {"standard", "orbital_burst", "asymmetric_spotlight"} else (
+        "orbital_burst" if skin_arch == "faceted_architectural" and not raw_var else "standard"
+    )
+    is_orbital = variant == "orbital_burst"
+    is_spot = variant == "asymmetric_spotlight"
+
     col = _resolve_gaze_colors(colors)
+    accent_light = (colors.get("accent_light") if isinstance(colors, dict) else None) or col["accent"]
     w = max(760.0, float(width))
     h = min(468.0, max(295.0, float(spec.get("_slot_height") or 450.0) - 10.0))
     svg = _Svg(w, prefix, font=col["font"])
 
     cx, cy = w * 0.50, h * 0.50
-    hub_r = min(104.0, h * 0.24, w * 0.10)
+    hub_r = min(106.0 if is_orbital else 104.0, h * 0.245, w * 0.102)
 
     n = len(branches)
     left_n = (n + 1) // 2
@@ -299,76 +314,140 @@ def render_radial_focus_map(spec: dict, colors: dict | None = None, width: int =
     right_items = branches[left_n:]
 
     # Use full canvas width cleanly (only ~12px outer margin, ~82px spoke corridor)
-    spoke_corridor = max(76.0, w * 0.072)
+    spoke_corridor = max(78.0 if is_orbital else 76.0, w * 0.074)
     card_w = max(220.0, (w - 2.0 * hub_r - 2.0 * spoke_corridor - 24.0) * 0.5)
     left_x = 12.0
     right_x = w - card_w - 12.0
 
-    def _side_ys(count: int) -> tuple[list[float], float]:
-        gap = 26.0 if count <= 2 else 16.0
-        target_ch = 136.0 if count <= 2 else 118.0
-        usable = h - 32.0
+    def _side_layout(items_list: list[dict]) -> list[tuple[dict, float, float]]:
+        count = len(items_list)
+        gap = 24.0 if count <= 2 else 16.0
+        usable = h - 30.0
+        if is_spot and count >= 2:
+            weights = [1.34 if _stage_tone_colors(it, col)[3] else 0.88 for it in items_list]
+            if len(set(weights)) > 1:
+                avail = usable - gap * (count - 1)
+                wsum = sum(weights)
+                heights = [min(182.0, max(92.0, avail * wt / wsum)) for wt in weights]
+                total = sum(heights) + gap * (count - 1)
+                cur = (h - total) * 0.5
+                res = []
+                for it, ch in zip(items_list, heights):
+                    res.append((it, cur, ch))
+                    cur += ch + gap
+                return res
+        target_ch = 140.0 if count <= 2 else 120.0
         ch = min(target_ch, (usable - gap * (count - 1)) / count)
         total = count * ch + gap * (count - 1)
         start = (h - total) * 0.5
-        return [start + i * (ch + gap) for i in range(count)], ch
-
-    l_ys, l_h = _side_ys(left_n)
-    r_ys, r_h = _side_ys(right_n)
+        return [(it, start + i * (ch + gap), ch) for i, it in enumerate(items_list)]
 
     placements: list[tuple[dict, float, float, float, float, str]] = []
-    for item, y in zip(left_items, l_ys):
-        placements.append((item, left_x, y, card_w, l_h, "left"))
-    for item, y in zip(right_items, r_ys):
-        placements.append((item, right_x, y, card_w, r_h, "right"))
+    for item, y, ch in _side_layout(left_items):
+        placements.append((item, left_x, y, card_w, ch, "left"))
+    for item, y, ch in _side_layout(right_items):
+        placements.append((item, right_x, y, card_w, ch, "right"))
 
-    # Layer 0: Smooth κ-Curve radiating spokes from center hub boundary to each card's inner edge
+    # Layer 0: Orbital compass aura + smooth κ-Curve radiating spokes from center hub to each card
+    if is_orbital:
+        outer_orb = hub_r + 36.0
+        svg.parts.append(
+            f'<circle id="{svg._id("orb3")}" cx="{cx:.1f}" cy="{cy:.1f}" r="{outer_orb:.1f}" '
+            f'fill="none" stroke="{accent_light}" stroke-width="1.0" stroke-dasharray="2,6" stroke-opacity="0.36"/>'
+        )
+        for deg in (0, 45, 90, 135, 180, 225, 270, 315):
+            rad = math.radians(deg)
+            t1x, t1y = cx + math.cos(rad) * (hub_r + 14.0), cy + math.sin(rad) * (hub_r + 14.0)
+            t2x, t2y = cx + math.cos(rad) * (hub_r + 22.0), cy + math.sin(rad) * (hub_r + 22.0)
+            svg.line(t1x, t1y, t2x, t2y, accent_light, sw=1.3, tag="otick")
+
     for item, bx, by, bw, bh, side in placements:
         _, _, badge_c, is_emp = _stage_tone_colors(item, col)
         card_mid_y = by + bh * 0.5
         target = (bx + bw, card_mid_y) if side == "left" else (bx, card_mid_y)
         ang = math.atan2(card_mid_y - cy, target[0] - cx)
         start = (cx + math.cos(ang) * (hub_r + 5.0), cy + math.sin(ang) * (hub_r + 5.0))
-        mid = (0.50 * start[0] + 0.50 * target[0], 0.32 * start[1] + 0.68 * target[1])
+        mid = (0.50 * start[0] + 0.50 * target[0], 0.30 * start[1] + 0.70 * target[1])
         kfit = fit_kappa_curve_path([start, mid, target], closed=False, iterations=8)
         d = kfit["d"]
         if is_emp:
             svg.parts.append(
                 f'<path id="{svg._id("saura")}" d="{d}" fill="none" stroke="{badge_c}" '
-                f'stroke-width="12" stroke-linecap="round" stroke-opacity="0.16"/>'
+                f'stroke-width="{15 if is_orbital else 12}" stroke-linecap="round" stroke-opacity="{0.15 if is_orbital else 0.16}"/>'
+            )
+        elif is_orbital:
+            svg.parts.append(
+                f'<path id="{svg._id("saura")}" d="{d}" fill="none" stroke="{accent_light}" '
+                f'stroke-width="7" stroke-linecap="round" stroke-opacity="0.10"/>'
             )
         svg.parts.append(
             f'<path id="{svg._id("spoke")}" d="{d}" fill="none" stroke="{badge_c if is_emp else col["line"]}" '
-            f'stroke-width="{3.4 if is_emp else 2.2}" stroke-linecap="round"/>'
+            f'stroke-width="{3.6 if is_emp else 2.2}" stroke-linecap="round"/>'
         )
+        if is_orbital and is_emp:
+            svg.parts.append(
+                f'<circle id="{svg._id("dotring")}" cx="{target[0]:.1f}" cy="{target[1]:.1f}" r="9.0" '
+                f'fill="{badge_c}" fill-opacity="0.16"/>'
+            )
         svg.circle(target[0], target[1], 5.5 if is_emp else 4.2, badge_c if is_emp else col["line"], tag="dot")
 
     # Layer 1: Central High-Mass Visual Anchor (Hop 1 Lock)
     svg.parts.append(
         f'<circle id="{svg._id("hhalo2")}" cx="{cx:.1f}" cy="{cy:.1f}" r="{hub_r + 20:.1f}" '
-        f'fill="{col["accent"]}" fill-opacity="0.06"/>'
+        f'fill="{accent_light}" fill-opacity="{0.08 if is_orbital else 0.06}"/>'
     )
     svg.parts.append(
         f'<circle id="{svg._id("hhalo1")}" cx="{cx:.1f}" cy="{cy:.1f}" r="{hub_r + 9:.1f}" '
-        f'fill="none" stroke="{col["accent"]}" stroke-width="1.6" stroke-dasharray="5,4" stroke-opacity="0.48"/>'
+        f'fill="none" stroke="{accent_light}" stroke-width="1.6" stroke-dasharray="5,4" stroke-opacity="0.52"/>'
     )
-    svg.circle(cx, cy, hub_r, col["dark"], stroke=col["accent"], sw=3.2, tag="hub")
+    if is_orbital:
+        # Crisp flat architectural prism octagon core with single subtle crystal light facet
+        oct_pts = [
+            (cx + hub_r * math.cos(math.radians(22.5 + 45.0 * k)),
+             cy + hub_r * math.sin(math.radians(22.5 + 45.0 * k)))
+            for k in range(8)
+        ]
+        svg.parts.append(
+            f'<polygon id="{svg._id("hub")}" points="{_poly_pts_str(oct_pts)}" '
+            f'fill="{col["dark"]}" stroke="{accent_light}" stroke-width="3.0" stroke-linejoin="round"/>'
+        )
+        facet_pts = [(cx, cy), oct_pts[6], oct_pts[7], oct_pts[0], oct_pts[1]]
+        svg.parts.append(
+            f'<polygon id="{svg._id("hfacet")}" points="{_poly_pts_str(facet_pts)}" '
+            f'fill="{_tint(col["dark"], 0.14)}" stroke="none"/>'
+        )
+    else:
+        svg.circle(cx, cy, hub_r, col["dark"], stroke=col["accent"], sw=3.2, tag="hub")
 
-    hub_title_lines = wrap(str(center["title"]), 17.5, hub_r * 1.56, 2, "radial_focus_map.center.title", bold=True)
+    hub_title_lines = wrap(str(center["title"]), 17.5, hub_r * 1.52, 2, "radial_focus_map.center.title", bold=True)
     hub_metric = str(center.get("metric") or center.get("subtitle") or "").strip()
     total_hub_h = len(hub_title_lines) * 23.0 + (28.0 if hub_metric else 0.0)
     hy = cy - total_hub_h * 0.5
     hy = _add_multiline(svg, cx, hy, hub_title_lines, 17.5, col["white"], bold=True, anchor="middle", line_step=23.0, tag="ht")
     if hub_metric:
-        m_lines = wrap(hub_metric, 15.0, hub_r * 1.62, 2, "radial_focus_map.center.metric", bold=True)
-        _add_multiline(svg, cx, hy + 6.0, m_lines, 15.0, "#B8E1FF", bold=True, anchor="middle", line_step=19.5, tag="hm")
+        m_lines = wrap(hub_metric, 15.0, hub_r * 1.58, 2, "radial_focus_map.center.metric", bold=True)
+        _add_multiline(svg, cx, hy + 6.0, m_lines, 15.0, "#CBE9FF", bold=True, anchor="middle", line_step=19.5, tag="hm")
 
-    # Layer 2: Outer Strategic Engine Cards (vertically balanced & lush typography)
+    # Layer 2: Outer Strategic Engine Cards
     for idx, (item, bx, by, bw, bh, side) in enumerate(placements):
         stroke_c, fill_c, badge_c, is_emp = _stage_tone_colors(item, col)
-        svg.rect(bx, by, bw, bh, fill_c, stroke=stroke_c, sw=2.2 if is_emp else 1.2, rx=8, tag="bcard")
-        rail_x = (bx + bw - 5.5) if side == "left" else (bx + 1.0)
-        svg.rect(rail_x, by + 2.0, 4.5, bh - 4.0, badge_c, rx=2, tag="brail")
+        if is_orbital:
+            cham = 11.0
+            if side == "left":
+                c_pts = [(bx + cham, by), (bx + bw, by), (bx + bw, by + bh), (bx, by + bh), (bx, by + cham)]
+            else:
+                c_pts = [(bx, by), (bx + bw - cham, by), (bx + bw, by + cham), (bx + bw, by + bh), (bx, by + bh)]
+            svg.parts.append(
+                f'<polygon id="{svg._id("bcard")}" points="{_poly_pts_str(c_pts)}" '
+                f'fill="{fill_c}" stroke="{stroke_c if is_emp else col["line"]}" '
+                f'stroke-width="{2.2 if is_emp else 1.0}" stroke-linejoin="round"/>'
+            )
+            rail_x = (bx + bw - 5.0) if side == "left" else (bx + 1.0)
+            svg.rect(rail_x, by + 2.0, 4.0, bh - 4.0, badge_c, rx=1.5, tag="brail")
+        else:
+            svg.rect(bx, by, bw, bh, fill_c, stroke=stroke_c, sw=2.2 if is_emp else 1.2, rx=8, tag="bcard")
+            rail_x = (bx + bw - 5.5) if side == "left" else (bx + 1.0)
+            svg.rect(rail_x, by + 2.0, 4.5, bh - 4.0, badge_c, rx=2, tag="brail")
 
         pad_l = 16.0 if side == "left" else 20.0
         pad_r = 20.0 if side == "left" else 16.0
@@ -379,28 +458,32 @@ def render_radial_focus_map(spec: dict, colors: dict | None = None, width: int =
         metric = str(item.get("metric") or "").strip()
         note = str(item.get("note") or item.get("detail") or "").strip()
 
-        sw_pill = max(54.0, text_width(share, 15.0, bold=True) + 18.0) if share else 0.0
+        sw_pill = max(56.0, text_width(share, 15.0, bold=True) + 20.0) if share else 0.0
         t_max = max(80.0, inner_w - sw_pill - 10.0) if share else inner_w
-        t_lines = wrap(name, 17, t_max, 2, f"radial_focus_map.branches[{idx}].name", bold=True)
+        title_sz = 18.0 if (is_spot and is_emp) else 17.0
+        metric_sz = 23.0 if (is_spot and is_emp) else (22.0 if is_orbital else 21.0)
+        t_lines = wrap(name, title_sz, t_max, 2, f"radial_focus_map.branches[{idx}].name", bold=True)
         n_lines = wrap(note, 15.0, inner_w, 2, f"radial_focus_map.branches[{idx}].note") if note else []
 
-        content_h = max(24.0, len(t_lines) * 22.0) + (32.0 if metric else 0.0) + (len(n_lines) * 20.0 + 4.0 if n_lines else 0.0)
+        content_h = max(24.0, len(t_lines) * 22.0) + (34.0 if metric else 0.0) + (len(n_lines) * 20.0 + 4.0 if n_lines else 0.0)
         cur_y = by + max(12.0, (bh - content_h) * 0.5)
 
         if share:
-            svg.rect(bx + pad_l + inner_w - sw_pill, cur_y - 1.0, sw_pill, 25.0, badge_c, rx=4, tag="shbg")
+            svg.rect(bx + pad_l + inner_w - sw_pill, cur_y - 1.0, sw_pill, 25.0, badge_c, rx=3 if is_orbital else 4, tag="shbg")
             svg.text(bx + pad_l + inner_w - sw_pill * 0.5, cur_y + 12.0, share, 15.0, _ink(badge_c), bold=True, anchor="middle", tag="sh")
 
-        ty = _add_multiline(svg, bx + pad_l, cur_y, t_lines, 17, col["dark"], bold=True, line_step=22.0, tag="bt")
+        ty = _add_multiline(svg, bx + pad_l, cur_y, t_lines, title_sz, col["dark"], bold=True, line_step=22.0, tag="bt")
         cur_y = max(cur_y + 27.0, ty + 4.0)
         if metric:
-            svg.text(bx + pad_l, cur_y + 12.0, metric, 21, badge_c if is_emp else col["dark"], bold=True, tag="bmet")
-            cur_y += 30.0
+            svg.text(bx + pad_l, cur_y + 13.0, metric, metric_sz, badge_c if is_emp else col["dark"], bold=True, tag="bmet")
+            cur_y += 32.0
         if n_lines:
             _add_multiline(svg, bx + pad_l, cur_y + 2.0, n_lines, 15.0, col["muted"], line_step=20.0, tag="bnote")
 
     svg._grow(h)
-    return svg.markup(bottom_pad=4)
+    markup, w_out, h_out = svg.markup(bottom_pad=4)
+    markup = markup.replace("<svg ", f'<svg data-htr-radial-variant="{variant}" ', 1)
+    return markup, w_out, h_out
 
 
 # ---------------------------------------------------------------------------

@@ -204,8 +204,27 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
         values = copy.deepcopy(values)
         values["_custom_skin"] = norm_skin
         if norm_skin.get("palette_overrides") and not values.get("theme_pack"):
-            roles = values.setdefault("color", {}).setdefault("palette", {}).setdefault("roles", {})
-            roles.update(norm_skin["palette_overrides"])
+            po = norm_skin["palette_overrides"]
+            pal_obj = values.setdefault("color", {}).setdefault("palette", {})
+            roles = pal_obj.setdefault("roles", {})
+            roles.update(po)
+            slots = values.setdefault("theme", {}).setdefault("slots", {})
+            if po.get("primary"):
+                slots["accent1"] = po["primary"]
+                slots["dk1"] = po["primary"]
+            if po.get("secondary"):
+                slots["accent2"] = po["secondary"]
+            if po.get("accent"):
+                slots["accent3"] = po["accent"]
+            elif po.get("muted"):
+                slots["accent3"] = po["muted"]
+            if po.get("positive"):
+                slots["accent4"] = po["positive"]
+            if po.get("danger"):
+                slots["accent5"] = po["danger"]
+            cat = [po.get(k) for k in ("primary", "secondary", "accent", "muted", "positive", "danger") if po.get(k)]
+            if len(cat) >= 3:
+                pal_obj["categorical"] = cat
     from presentation_library import apply_language_typography
     values = apply_language_typography(values, data.get("brief"))
     from presentation_ui_blocks import expand_ui_blocks_in_document, expand_ui_blocks_in_page_collect

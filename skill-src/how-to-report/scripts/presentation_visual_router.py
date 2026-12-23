@@ -163,7 +163,7 @@ ROUTING_RULES: list[dict] = [
             "三大抓手": 6, "体系框架": 3, "治理体系": 2.5, "战略规划": 3.5, "house": 8,
         },
         "data_shapes": ("strategy_house", "pillars"),
-        "variants": "弹性支持 2–6 根支柱、可选横梁 beam、右侧跨层治理栏 side_rail 及支柱语义图标。",
+        "variants": "弹性支持 2–6 根支柱、可选横梁 beam、右侧跨层治理栏 side_rail 及支柱语义图标；支持 variant='prism_architectural'（切角建筑屋顶+去嵌套框开放横线柱，prism_glacier 下自动启用）。",
         "visual_encoding": "屋顶定北极星、支柱立核心战场（仅亮 1 根主攻柱）、地基锁共享底座。",
         "anti_pattern": "纯技术分层调用用 ui.architecture_frame；纯部门汇报线用 ui.org_chart。",
     },
@@ -277,7 +277,7 @@ ROUTING_RULES: list[dict] = [
             "核心与外延": 8, "由内向外": 8, "目标客群范围": 7, "试点到全量": 7, "分层渗透": 7,
         },
         "data_shapes": ("concentric", "scope"),
-        "variants": "弹性支持 2–5 层底切同心圆 + 右侧引线指标说明卡。",
+        "variants": "弹性支持 2–5 层底切同心圆 + 平滑三次贝塞尔 S 曲线引线 + 开放左轨说明卡。",
         "visual_encoding": "嵌套包含关系一眼标清全量市场、可触达盘面与一期核心落脚点。",
         "anti_pattern": "无包含关系的并行能力用 ui.hub_spoke。",
     },
@@ -289,7 +289,7 @@ ROUTING_RULES: list[dict] = [
             "生态赋能": 5, "hub": 7, "一核多端": 8, "中心辐射": 8, "平台对外": 7, "多场景复用": 7,
         },
         "data_shapes": ("hub_spoke",),
-        "variants": "2–6 个外围辐射卡片自适应排布，每个辐射端支持 semantic icon。",
+        "variants": "2–6 个外围辐射卡片自适应排布，每个辐射端支持 semantic icon；3–6 端支持 variant='radial'|'orbital_burst'|'asymmetric_spotlight' 直切原生 κ-Curve 放射模板。",
         "visual_encoding": "顶部中心核向下辐射至外围业务端，凸显复用与统一底座。",
         "anti_pattern": "存在多主体网状互联或母子拆分边界时升级为 ui.entity_topology；存在输入→处理→输出转换用 ui.input_platform_output。",
     },
@@ -313,7 +313,7 @@ ROUTING_RULES: list[dict] = [
             "获客中枢": 11, "radial_focus_map": 12, "发散引擎": 11,
         },
         "data_shapes": ("radial_focus", "growth_engines"),
-        "variants": "中心高视觉重心圆核锁死 Hop 1，κ-Curve 放射弧左右展开 3–6 张战略引擎卡（份额徽章 + 主攻高亮）。",
+        "variants": "中心高视觉重心圆核锁死 Hop 1，κ-Curve 放射弧左右展开 3–6 张战略引擎卡；支持 variant='standard'（高管标准）、'orbital_burst'（营销/发布八边棱镜放射+轨道罗盘环）与 'asymmetric_spotlight'（主攻卡 1.34× 焦距放大）。",
         "visual_encoding": "先锁中心再向外发散，精准控制受控视线干预次序。",
         "anti_pattern": "存在严格时间先后步骤改用 ui.kappa_flow_track。",
     },
@@ -803,6 +803,57 @@ ROUTING_RULES: list[dict] = [
         "variants": "支持 stacked segments（首尾堆叠构成）、brackets 跨列括弧、comparisons 多级净差额与 Excel/CSV `refresh` 动态刷数。",
         "visual_encoding": "正负阶梯直观拆解从起点到终点的每一笔真实增减贡献。",
         "anti_pattern": "只有静态单期构成无增减变动时改用 ui.composition_bar。",
+    },
+    # --- 7b. Editorial Illustration & Prism Backdrop Blocks (4 Dual-Track Blocks) ---
+    {
+        "target": "ui.hero_backdrop", "kind": "ui_block", "family": "editorial_illustration",
+        "label": "大气原画/140面棱镜冰川底图 + WCAG 高对比遮罩封面/章节页",
+        "keywords": {
+            "封面底图": 12, "章节底图": 12, "棱镜冰川": 13, "prism_glacier": 13, "低多边形封面": 12,
+            "视觉海报": 11, "品牌封面": 11, "发布封面": 11, "活动开场": 10, "hero_backdrop": 13,
+            "定调封面": 10, "愿景封面": 10, "几何封面": 11,
+        },
+        "data_shapes": ("cover_backdrop", "editorial_hero", "prism_backdrop"),
+        "variants": "支持 backdrop_preset='prism_glacier'|'prism_obsidian'|'prism_emerald' 自动合成 140 面 DDG 原生可编辑 <a:gradFill> 低多边形底图（零贴图、零缝隙），或自定义 SVG + 自动 WCAG AA >=4.5 遮罩。",
+        "visual_encoding": "以满幅低噪几何/原画定调封面与章节氛围，半透明高对比遮罩锁定主标题可读性。",
+        "anti_pattern": "已启用锁定企业母版（Theme Pack）时严禁用 hero_backdrop 覆盖母版封面壳；正文数据页禁用满屏底图。",
+    },
+    {
+        "target": "ui.editorial_split", "kind": "ui_block", "family": "editorial_illustration",
+        "label": "杂志级图文分栏插画页（论点卡 + 概念插画缓冲）",
+        "keywords": {
+            "营销宣传": 11, "产品推广": 11, "品牌故事": 11, "活动推介": 11, "图文分栏": 11,
+            "插画缓冲": 12, "视觉缓冲": 12, "场景插画": 11, "宣传册": 10, "路演故事": 10,
+            "editorial_split": 13, "概念插画": 10,
+        },
+        "data_shapes": ("editorial_split", "illustration_split", "campaign_story"),
+        "variants": "非对称左右图文分栏（如 55:45），左侧 1–5 张结构化论点卡，右侧承载圆角满幅或留白概念插画。",
+        "visual_encoding": "在营销/推广/活动或高管高密度信息页中用一幅克制概念插画降低认知疲劳并建立画面记忆锚。",
+        "anti_pattern": "高管汇报中严禁 AI 静默插入——须先给出 2–3 套样式提案获用户确认后再启用；严禁替代定量图表或财务核对表。",
+    },
+    {
+        "target": "ui.annotated_illustration", "kind": "ui_block", "family": "editorial_illustration",
+        "label": "无字剖面原画 + 引擎自动排布原生引线批注图",
+        "keywords": {
+            "剖面拆解": 12, "原画批注": 12, "产品结构拆解": 12, "软硬协同示意": 11, "机理插画": 11,
+            "带引线插画": 12, "工业设计拆解": 11, "annotated_illustration": 13, "图解拆解": 10,
+        },
+        "data_shapes": ("cutaway", "annotated_art", "mechanism_illustration"),
+        "variants": "原画保持零拥挤文字，引擎按归一化锚点 [ax, ay] 自动纵排原生 PowerPoint 批注卡并绘零交叉矢量引线。",
+        "visual_encoding": "将复杂产品/软硬协同或抽象系统剖面视觉化，文字外置保证 PowerPoint 100% 原生可改。",
+        "anti_pattern": "纯数据对比/费用拆解改用 ui.ft_chart / ui.budget_bridge；高管汇报须先提案征得确认。",
+    },
+    {
+        "target": "ui.spot_card_grid", "kind": "ui_block", "family": "editorial_illustration",
+        "label": "微插画概念卡片网格（2–4 列营销/品牌亮点画册）",
+        "keywords": {
+            "微插画卡片": 12, "概念插图网格": 12, "品牌亮点插画": 11, "营销卖点插画": 12,
+            "活动亮点画册": 11, "spot_card_grid": 13,
+        },
+        "data_shapes": ("spot_cards", "illustrated_highlights"),
+        "variants": "2–4 列统一高度微插画槽 + 原生标题/指标/要点；插画内严禁嵌 <text>。",
+        "visual_encoding": "适合营销卖点、品牌主张或活动亮点展示，以风格统一的微插画增强视觉辨识度。",
+        "anti_pattern": "普通行政/党建/纯文字要点清单严禁硬画深底简笔画，直接改用 ui.card_grid + 内置语义图标。",
     },
     # --- 8. High-Value FT Visual Vocabulary 68 Quantitative Charts (via ui.ft_chart) ---
     {
@@ -1520,6 +1571,196 @@ def _kw_matches(kw: str, low: str) -> bool:
     return True
 
 
+_MARKETING_ILL_CUES = (
+    "营销", "推广", "宣传", "活动", "发布", "品牌", "路演", "招商", "海报",
+    "传播", "获客", "种草", "运营", "大会", "推介", "展示",
+    "marketing", "promo", "campaign", "launch", "brand", "keynote", "showcase", "event",
+)
+_EXECUTIVE_ILL_CUES = (
+    "高管", "领导", "管理层", "执委会", "董事会", "汇报", "评审", "决策", "战略",
+    "立项", "复盘", "周报", "月报", "季度", "经营", "述职",
+    "executive", "board", "leadership", "review", "decision", "strategy", "steering",
+)
+_DENSE_BUFFER_CUES = (
+    "密集", "信息量大", "复杂", "多维", "长链路", "机制", "体系", "架构", "全景",
+    "缓冲", "秀肌肉", "痛点", "转型", "蓝图", "愿景", "拆解", "协同", "方案",
+    "dense", "complex", "architecture", "blueprint", "mechanism", "overview", "buffer",
+)
+_FORBIDDEN_ILL_CUES = (
+    "对账", "核算表", "台账", "报销", "审批单", "申请单", "申请表", "发票", "凭证", "账龄", "财务明细",
+    "reconciliation", "ledger", "invoice", "approval form", "application form",
+)
+
+
+def evaluate_illustration_proposal(
+    intent: str,
+    *,
+    audience_context: dict | None = None,
+    audience_profile: str | dict | None = None,
+    density: str = "auto",
+    primary_target: str | None = None,
+    has_theme_pack: bool = False,
+    page_role: str | None = None,
+) -> dict:
+    """Determine whether a slide should proactively use illustrations, propose styles to the user first, or abstain.
+
+    Policy (HTR User-Confirmed Interactive Gate):
+    - Marketing / promo / campaign / event / launch decks: proactively recommend illustrations & orbital radial aesthetics.
+    - Executive / board / review decks: NEVER silently insert illustrations. When information density is high and a
+      cognitive buffer illustration would genuinely help audience absorption ("秀肌肉" + lowering fatigue), emit
+      `mode="propose_to_user_before_inserting"` with `requires_user_confirmation=True`, a friendly proposal prompt,
+      and 2–3 concrete style candidates for explicit user approval before drawing.
+    - Pure accounting / verbatim forms / locked enterprise cover shells: `mode="forbidden"`.
+    """
+    low_intent = str(intent or "").casefold()
+    aud_blob = ""
+    if isinstance(audience_profile, str):
+        aud_blob += " " + audience_profile.casefold()
+    elif isinstance(audience_profile, dict):
+        aud_blob += " " + " ".join(str(v) for v in audience_profile.values()).casefold()
+    if isinstance(audience_context, dict):
+        aud_blob += " " + " ".join(str(v) for v in audience_context.values()).casefold()
+    full_text = f"{low_intent} {aud_blob}"
+
+    role_low = str(page_role or "").strip().lower()
+    dens_low = str(density or "auto").strip().lower()
+    prim = str(primary_target or "").strip()
+
+    # 1. Hard forbidden zones: verbatim forms, pure accounting ledgers, or overriding locked Theme Pack cover shells
+    if prim in {"ui.form_template"} or any(c in low_intent for c in _FORBIDDEN_ILL_CUES):
+        return {
+            "mode": "forbidden",
+            "scene_class": "accounting_or_verbatim",
+            "silent_insert_allowed": False,
+            "requires_user_confirmation": False,
+            "reason": "纯财务核算明细表或原样审批单据以核数与执行保真为第一目标，不插入概念插画干扰扫描。",
+            "recommended_blocks": [],
+            "style_candidates": [],
+        }
+    if has_theme_pack and role_low in {"cover", "divider", "ending"}:
+        return {
+            "mode": "forbidden",
+            "scene_class": "locked_theme_pack_shell",
+            "silent_insert_allowed": False,
+            "requires_user_confirmation": False,
+            "reason": "当前已启用锁定企业母版（Theme Pack），封面/章节外壳由母版接管，不插入满屏底图覆盖母版。",
+            "recommended_blocks": [],
+            "style_candidates": [],
+        }
+
+    is_marketing = any(c in full_text for c in _MARKETING_ILL_CUES)
+    is_executive = any(c in full_text for c in _EXECUTIVE_ILL_CUES) or not is_marketing
+    is_dense = (
+        dens_low in {"dense", "high", "heavy"}
+        or any(c in low_intent for c in _DENSE_BUFFER_CUES)
+        or len(low_intent) >= 48
+    )
+
+    # 2. Marketing / Promo / Campaign / Event -> proactive recommendation
+    if is_marketing:
+        return {
+            "mode": "proactive_recommend",
+            "scene_class": "marketing_promo_event",
+            "silent_insert_allowed": True,
+            "requires_user_confirmation": False,
+            "reason": "检测到营销/推广/宣传/活动场景，插画与放射聚焦视觉能显著提升传播记忆度与画面张力。",
+            "recommended_blocks": [
+                "ui.editorial_split",
+                "ui.radial_focus_map (variant='orbital_burst')",
+                "ui.hero_backdrop (backdrop_preset='prism_glacier')",
+                "ui.spot_card_grid",
+            ],
+            "style_candidates": [
+                {
+                    "id": "prism_glacier_hero",
+                    "name": "棱镜冰川 · 140 面原生低多边形封面/章节视觉",
+                    "block": "ui.hero_backdrop",
+                    "params": {"backdrop_preset": "prism_glacier", "scrim_side": "left"},
+                    "best_for": "发布会、品牌开场、战略定调封面与章节过门页（100% 原生可编辑渐变面）",
+                },
+                {
+                    "id": "orbital_burst_radial",
+                    "name": "棱镜轨道放射图（营销增长/生态卖点聚焦）",
+                    "block": "ui.radial_focus_map",
+                    "params": {"variant": "orbital_burst"},
+                    "best_for": "核心卖点辐射、增长引擎、产品矩阵与活动核心议题呈现",
+                },
+                {
+                    "id": "editorial_concept_split",
+                    "name": "杂志级图文分栏插画（左观点右概念原画）",
+                    "block": "ui.editorial_split",
+                    "params": {"side": "right", "ratio": "52:48"},
+                    "best_for": "品牌故事、场景痛点共鸣、活动亮点宣传页",
+                },
+            ],
+        }
+
+    # 3. Executive / Board / Review with high information density -> Propose-Before-Inserting Gate!
+    if is_executive and (is_dense or prim in {"ui.editorial_split", "ui.annotated_illustration", "ui.spot_card_grid", "ui.hero_backdrop"}):
+        candidates = [
+            {
+                "id": "prism_glacier_buffer_split",
+                "name": "样式 A · 棱镜冰川极简几何概念缓冲（ui.editorial_split）",
+                "block": "ui.editorial_split",
+                "params": {"side": "right", "ratio": "58:42", "fit": "contain"},
+                "preview_desc": "左侧保留 14pt 结构化核心论点，右侧以极低噪冰蓝几何概念插画留出视觉呼吸窗，不加花哨渐变、不抢数据主次。",
+            },
+            {
+                "id": "annotated_mechanism_cutaway",
+                "name": "样式 B · 无字剖面原画 + 原生引线批注（ui.annotated_illustration）",
+                "block": "ui.annotated_illustration",
+                "params": {"layout_mode": "both"},
+                "preview_desc": "将密集文字拆解为中央干净剖面示意图 + 两侧自动对齐原生 PowerPoint 批注卡，帮助领导一眼抓清模块与因果关系。",
+            },
+            {
+                "id": "prism_native_architecture",
+                "name": "样式 C · 纯原生棱镜建筑/放射隐喻（零外部插画）",
+                "block": "ui.house_pillars" if any(k in low_intent for k in ("支柱", "体系", "战略", "房型", "框架")) else "ui.radial_focus_map",
+                "params": {"variant": "prism_architectural"} if any(k in low_intent for k in ("支柱", "体系", "战略", "房型", "框架")) else {"variant": "orbital_burst"},
+                "preview_desc": "用切角建筑屋顶/开放横线柱或八边棱镜 κ-Curve 放射弧呈现高质感“秀肌肉”效果，100% 原生形状可改、最克制稳妥。",
+            },
+        ]
+        return {
+            "mode": "propose_to_user_before_inserting",
+            "scene_class": "executive_dense_buffer",
+            "silent_insert_allowed": False,
+            "requires_user_confirmation": True,
+            "user_proposal_prompt": (
+                "我发现这个页面的信息量比较密集，需要加一些插画来为听众的信息摄取的过程增加些缓冲，"
+                "我设计了几个样式，你看看，如果可以的话我们就放进去："
+            ),
+            "reason": "高管汇报中严禁 AI 静默插入插画；本页信息密度偏高，可先向用户展示 3 套克制视觉缓冲样式，经确认后再落页。",
+            "recommended_blocks": [c["block"] for c in candidates],
+            "style_candidates": candidates,
+        }
+
+    # 4. Normal/low-density executive slide -> stay crisp without unsolicited illustrations
+    return {
+        "mode": "not_needed",
+        "scene_class": "executive_standard",
+        "silent_insert_allowed": False,
+        "requires_user_confirmation": False,
+        "reason": "常规高管汇报数据/进度/简明结论页直接用文字说明、图表或原生表格最清晰，无需额外插入插画。",
+        "recommended_blocks": [],
+        "style_candidates": [],
+    }
+
+
+def _carrier_modality_for_rule(rule_dict: dict) -> str:
+    t = rule_dict.get("target", "")
+    if rule_dict.get("family") == "editorial_illustration":
+        return "illustration"
+    if rule_dict.get("kind") == "ft_chart" or t in {"ui.budget_bridge", "ui.composition_bar", "ui.small_multiples"}:
+        return "chart"
+    if t in {"ui.evidence_table", "ui.form_template"}:
+        return "table"
+    if t == "ui.custom_svg":
+        return "custom_svg"
+    if rule_dict.get("kind") == "template_design":
+        return "template"
+    return "diagram"
+
+
 def route_visual(
     intent: str,
     *,
@@ -1894,22 +2135,10 @@ def route_visual(
             )
 
     # Cross-modality counterfactual check (breaks anchoring before drafting: prose vs diagram vs chart vs table)
-    def _carrier_modality(rule_dict: dict) -> str:
-        t = rule_dict.get("target", "")
-        if rule_dict.get("kind") == "ft_chart" or t in {"ui.budget_bridge", "ui.composition_bar", "ui.small_multiples"}:
-            return "chart"
-        if t in {"ui.evidence_table", "ui.form_template"}:
-            return "table"
-        if t == "ui.custom_svg":
-            return "custom_svg"
-        if rule_dict.get("kind") == "template_design":
-            return "template"
-        return "diagram"
-
-    primary_mod = _carrier_modality(picks[0][2])
+    primary_mod = _carrier_modality_for_rule(picks[0][2])
     rival_by_mod: dict[str, dict] = {}
     for entry in scored:
-        mod = _carrier_modality(entry[2])
+        mod = _carrier_modality_for_rule(entry[2])
         if mod in {"diagram", "chart", "table"} and mod != primary_mod and mod not in rival_by_mod:
             r_dict = entry[2]
             rival_by_mod[mod] = {
@@ -1950,6 +2179,15 @@ def route_visual(
         "anti_anchoring_prompt": special_challenge,
     }
 
+    illustration_proposal = evaluate_illustration_proposal(
+        intent,
+        audience_context=audience_context,
+        audience_profile=audience_profile,
+        density=density,
+        primary_target=primary.get("target"),
+        has_theme_pack=bool(has_theme_pack),
+    )
+
     n_tpl_rules = sum(1 for r in rules_all if r.get("template_id"))
     n_ft_rules = sum(1 for r in rules_all if r.get("ft_asset"))
     n_ui_rules = sum(1 for r in rules_all if not r.get("template_id") and not r.get("ft_asset"))
@@ -1978,6 +2216,7 @@ def route_visual(
         "suggested_icons": suggested_icons,
         "primary_recommendation": primary,
         "cross_modality_check": cross_modality_check,
+        "illustration_proposal": illustration_proposal,
         "skin_recommendation": skin_rec,
         "deck_skin_lock_next": skin_rec["deck_skin_lock_next"],
         "alternatives": alternatives,
@@ -2020,6 +2259,7 @@ def compact_route_payload(routed: dict) -> dict:
         "primary_recommendation": prim_compact,
         "alternatives": alts,
         "cross_modality_check": routed.get("cross_modality_check"),
+        "illustration_proposal": routed.get("illustration_proposal"),
         "dimension_analysis": routed.get("dimension_analysis"),
         "skin_recommendation": routed.get("skin_recommendation"),
         "deck_skin_lock_next": routed.get("deck_skin_lock_next"),

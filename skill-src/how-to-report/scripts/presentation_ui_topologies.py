@@ -1508,6 +1508,12 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
     beam = spec.get("beam")
     beam_h, beam_gap, base_gap = 38.0, 12.0, 12.0
     cstyle = str(spec.get("card_style") or spec.get("style_variant") or "").strip().lower()
+    raw_var = str(spec.get("variant") or "").strip().lower()
+    skin_arch = (colors.get("_skin_geometry") or {}).get("style_archetype") if isinstance(colors, dict) else None
+    prism_mode = raw_var in {"prism", "prism_architectural", "faceted"} or (
+        not cstyle and not raw_var and skin_arch == "faceted_architectural"
+    )
+    accent_crest = colors.get("accent_light") or colors["accent"]
 
     # Measure all three stacks before drawing. A pillar with an icon first
     # uses any free space at the right, then wraps the title if needed.
@@ -1582,15 +1588,28 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
 
     roof_points, rt, rs = _house_roof(main_w, roof_h, title_w, subtitle_w)
     _poly(svg, roof_points, colors["dark"], tag="roof")
+    if prism_mode and len(roof_points) >= 3:
+        apex = roof_points[0]
+        right_eave = roof_points[1]
+        right_foot = (main_w, roof_h)
+        mid_foot = (main_w * 0.56, roof_h)
+        _poly(svg, [apex, right_eave, right_foot, mid_foot], _tint(colors["dark"], 0.14), tag="rfacet")
+        svg.line(0, roof_h - 1.5, main_w, roof_h - 1.5, accent_crest, sw=3.0, tag="rcrest")
     svg.text(main_w / 2, rt, roof["title"], 20, colors["white"], bold=True, anchor="middle", tag="rt")
     if roof.get("subtitle"):
-        svg.text(main_w / 2, rs, roof["subtitle"], 14, "#D9E2EC", anchor="middle", tag="rs")
+        svg.text(main_w / 2, rs, roof["subtitle"], 14, "#CBE9FF" if prism_mode else "#D9E2EC", anchor="middle", tag="rs")
     y = body_top = roof_h + roof_gap
     if beam:
         btxt = beam["title"] if isinstance(beam, dict) else str(beam)
-        svg.rect(0, y, main_w, beam_h, colors["accent"], rx=4, tag="beam")
-        wrap(btxt, 16, main_w - 32, 1, f"{where}.beam", bold=True)
-        svg.text(main_w / 2, y + beam_h / 2, btxt, 16, _ink(colors["accent"]), bold=True, anchor="middle", tag="bt")
+        if prism_mode:
+            svg.rect(0, y, main_w, beam_h, _tint(colors["accent"], 0.90), stroke=colors["accent"], sw=1.2, rx=3, tag="beam")
+            svg.rect(0, y, 5.0, beam_h, colors["accent"], rx=1, tag="beaml")
+            wrap(btxt, 16, main_w - 32, 1, f"{where}.beam", bold=True)
+            svg.text(main_w / 2, y + beam_h / 2, btxt, 16, colors["dark"], bold=True, anchor="middle", tag="bt")
+        else:
+            svg.rect(0, y, main_w, beam_h, colors["accent"], rx=4, tag="beam")
+            wrap(btxt, 16, main_w - 32, 1, f"{where}.beam", bold=True)
+            svg.text(main_w / 2, y + beam_h / 2, btxt, 16, _ink(colors["accent"]), bold=True, anchor="middle", tag="bt")
         y += beam_h + beam_gap
 
     for i, (p, t_lines, item_lines, bands, icon_x, title_x) in enumerate(p_plans):
@@ -1600,7 +1619,21 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
         hi = bool(p.get("highlight"))
         cap_bg = colors["accent"] if hi else colors["dark"]
         border = colors["accent"] if hi else colors["rule"]
-        if cstyle == "bottom_rule_white":
+        if prism_mode:
+            col_bg = _tint(colors["accent"], 0.94) if hi else colors["white"]
+            col_stroke = colors["accent"] if hi else (colors.get("line") or colors["rule"])
+            cham = min(12.0, pw * 0.08, hdr_h * 0.35)
+            col_pts = [(px, y), (px + pw - cham, y), (px + pw, y + cham), (px + pw, y + max_ph), (px, y + max_ph)]
+            _poly(svg, col_pts, col_bg, stroke=col_stroke, sw=1.8 if hi else 1.0, tag="pil")
+            crown_pts = [(px, y), (px + pw - cham, y), (px + pw, y + cham), (px + pw, y + hdr_h), (px, y + hdr_h)]
+            if hi:
+                _poly(svg, crown_pts, colors["accent"], tag="pcap")
+                cap_ink = _ink(colors["accent"])
+            else:
+                svg.rect(px, y, pw - cham, 4.0, colors["dark"], rx=0, tag="pilt")
+                svg.line(px + 12, y + hdr_h, px + pw - 12, y + hdr_h, colors.get("line") or colors["rule"], sw=1.0, tag="pcdiv")
+                cap_ink = colors["dark"]
+        elif cstyle == "bottom_rule_white":
             svg.rect(px, y, pw, max_ph, colors["white"], stroke="none", sw=0, rx=0, tag="pil")
             svg.line(px, y + max_ph, px + pw, y + max_ph, colors["accent"] if hi else colors["dark"], sw=2.2 if hi else 1.5, tag="pilb")
         elif cstyle == "solid_outline_white":
@@ -1619,16 +1652,17 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
             svg.rect(px, y, pw, max_ph, colors["white"], stroke=colors["rule"], sw=0.9, rx=6, tag="pil")
         else:
             svg.rect(px, y, pw, max_ph, colors["surface"], stroke=border, sw=1.5 if hi else 1, rx=6, tag="pil")
-        if cstyle in {"minimal_outline", "top_accent_white", "left_accent_white", "bottom_rule_white"}:
-            cap_fill = colors["white"]
-            cap_ink = colors["accent"] if hi else colors["dark"]
-            if cstyle != "bottom_rule_white":
-                svg.line(px + 10, y + hdr_h, px + pw - 10, y + hdr_h, colors["rule"], sw=1.0, tag="pcdiv")
-        else:
-            cap_fill = cap_bg
-            cap_ink = _ink(cap_bg)
-            svg.rect(px, y, pw, hdr_h, cap_fill, rx=6, tag="pcap")
-            svg.rect(px, y + hdr_h - 8, pw, 8, cap_fill, rx=0, tag="pcaps")
+        if not prism_mode:
+            if cstyle in {"minimal_outline", "top_accent_white", "left_accent_white", "bottom_rule_white"}:
+                cap_fill = colors["white"]
+                cap_ink = colors["accent"] if hi else colors["dark"]
+                if cstyle != "bottom_rule_white":
+                    svg.line(px + 10, y + hdr_h, px + pw - 10, y + hdr_h, colors["rule"], sw=1.0, tag="pcdiv")
+            else:
+                cap_fill = cap_bg
+                cap_ink = _ink(cap_bg)
+                svg.rect(px, y, pw, hdr_h, cap_fill, rx=6, tag="pcap")
+                svg.rect(px, y + hdr_h - 8, pw, 8, cap_fill, rx=0, tag="pcaps")
         p_icon = p.get("icon")
         if p_icon:
             svg.icon(p_icon, px + icon_x, y + hdr_h / 2, 18, cap_ink)
@@ -1638,18 +1672,35 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
             svg.text(tx_p, ty, ln, 16 if len(pillars) >= 5 else 17, cap_ink, bold=True, anchor="middle", tag="pt")
             ty += 22
         iy = y + hdr_h + first_gap
-        for il, ih in zip(item_lines, item_heights):
-            svg.rect(px + 10, iy, pw - 20, ih, colors["white"], stroke=colors["rule"], sw=1, rx=4, tag="pi")
-            lty = iy + ih / 2 - (len(il) - 1) * 11
-            for ln in il:
-                svg.text(px + pw / 2, lty, ln, 15, colors["dark"], anchor="middle", tag="pit")
-                lty += 22
+        for idx_it, (il, ih) in enumerate(zip(item_lines, item_heights)):
+            if prism_mode:
+                if idx_it > 0:
+                    sep_y = iy - item_gap * 0.5
+                    svg.line(px + 14, sep_y, px + pw - 14, sep_y, colors.get("line") or colors["rule"], sw=0.8, tag="pisep")
+                dot_c = colors["accent"] if hi else accent_crest
+                svg.rect(px + 14, iy + ih / 2 - 6.0, 3.0, 12.0, dot_c, rx=1.0, tag="pitick")
+                lty = iy + ih / 2 - (len(il) - 1) * 11
+                for ln in il:
+                    svg.text(px + 25, lty, ln, 15, colors["dark"], anchor="start", tag="pit")
+                    lty += 22
+            else:
+                svg.rect(px + 10, iy, pw - 20, ih, colors["white"], stroke=colors["rule"], sw=1, rx=4, tag="pi")
+                lty = iy + ih / 2 - (len(il) - 1) * 11
+                for ln in il:
+                    svg.text(px + pw / 2, lty, ln, 15, colors["dark"], anchor="middle", tag="pit")
+                    lty += 22
             iy += ih + item_gap
 
     y += max_ph + base_gap
 
     # Foundation base
-    svg.rect(0, y, main_w, fh, colors["dark"], rx=6, tag="fnd")
+    if prism_mode:
+        cham_f = min(12.0, fh * 0.25)
+        f_pts = [(0, y), (main_w, y), (main_w, y + fh - cham_f), (main_w - cham_f, y + fh), (cham_f, y + fh), (0, y + fh - cham_f)]
+        _poly(svg, f_pts, colors["dark"], tag="fnd")
+        svg.line(0, y + 1.5, main_w, y + 1.5, accent_crest, sw=2.5, tag="fcrest")
+    else:
+        svg.rect(0, y, main_w, fh, colors["dark"], rx=6, tag="fnd")
     stacked = f_items and not f_offset
     f_title_y = (fh - 30) / 2 if stacked else fh / 2
     svg.text((f_offset or main_w) / 2, y + f_title_y, foundation["title"], 17,
@@ -1657,10 +1708,11 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
     if f_items:
         fw = (main_w - f_offset - 24 - 12 * (len(f_items) - 1)) / len(f_items)
         fy = y + (f_title_y + 16 if stacked else fh / 2 - 13)
+        pill_fill = _tint(colors["dark"], 0.20) if prism_mode else "#4A5660"
         for k, fi in enumerate(f_items):
             fx = 12 + f_offset + k * (fw + 12)
             wrap(fi, 14, fw - 12, 1, f"{where}.foundation.items[{k}]")
-            svg.rect(fx, fy, fw, 26, "#4A5660", rx=4, tag="fi")
+            svg.rect(fx, fy, fw, 26, pill_fill, stroke=accent_crest if prism_mode else "none", sw=0.8 if prism_mode else 0, rx=3 if prism_mode else 4, tag="fi")
             svg.text(fx + fw / 2, fy + 13, fi, 14, colors["white"], anchor="middle", tag="fit")
 
     total_bottom = y + fh
@@ -1682,17 +1734,33 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
             step_y = (rh - 60) / max(1, len(r_lines))
             rail_cells = [(body_top + 52 + k * step_y, min(step_y - 10, max(36.0, len(il) * 20 + 14)))
                           for k, il in enumerate(r_lines)]
-        svg.rect(rx0, body_top, rail_w, rh, colors["surface"], stroke=colors["dark"], sw=1.5, rx=6, tag="rail")
-        svg.rect(rx0, body_top, rail_w, rail_header, colors["dark"], rx=6, tag="rh")
-        svg.rect(rx0, body_top + rail_header - 8, rail_w, 8, colors["dark"], rx=0, tag="rhs")
-        svg.text(rx0 + rail_w / 2, body_top + rail_header / 2, rail["title"], 16, colors["white"], bold=True, anchor="middle", tag="rht")
-        for il, (ry, bh) in zip(r_lines, rail_cells):
-            svg.rect(rx0 + 10, ry, rail_w - 20, bh, colors["white"], stroke=colors["rule"], sw=1, rx=4, tag="ri")
-            lty = ry + bh / 2 - (len(il) - 1) * 10
-            for ln in il:
-                svg.text(rx0 + rail_w / 2, lty, ln, 14, colors["dark"], anchor="middle", tag="rit")
-                lty += 20
+        if prism_mode:
+            svg.rect(rx0, body_top, rail_w, rh, colors["white"], stroke=colors.get("line") or colors["rule"], sw=1.0, rx=4, tag="rail")
+            svg.rect(rx0, body_top, rail_w, rail_header, colors["dark"], rx=4, tag="rh")
+            svg.rect(rx0, body_top + rail_header - 6, rail_w, 6, colors["dark"], rx=0, tag="rhs")
+            svg.line(rx0, body_top + rail_header, rx0 + rail_w, body_top + rail_header, accent_crest, sw=2.0, tag="rhl")
+            svg.text(rx0 + rail_w / 2, body_top + rail_header / 2, rail["title"], 16, colors["white"], bold=True, anchor="middle", tag="rht")
+            for idx_r, (il, (ry, bh)) in enumerate(zip(r_lines, rail_cells)):
+                if idx_r > 0:
+                    svg.line(rx0 + 12, ry - 4.0, rx0 + rail_w - 12, ry - 4.0, colors.get("line") or colors["rule"], sw=0.8, tag="risep")
+                lty = ry + bh / 2 - (len(il) - 1) * 10
+                for ln in il:
+                    svg.text(rx0 + rail_w / 2, lty, ln, 14, colors["dark"], anchor="middle", tag="rit")
+                    lty += 20
+        else:
+            svg.rect(rx0, body_top, rail_w, rh, colors["surface"], stroke=colors["dark"], sw=1.5, rx=6, tag="rail")
+            svg.rect(rx0, body_top, rail_w, rail_header, colors["dark"], rx=6, tag="rh")
+            svg.rect(rx0, body_top + rail_header - 8, rail_w, 8, colors["dark"], rx=0, tag="rhs")
+            svg.text(rx0 + rail_w / 2, body_top + rail_header / 2, rail["title"], 16, colors["white"], bold=True, anchor="middle", tag="rht")
+            for il, (ry, bh) in zip(r_lines, rail_cells):
+                svg.rect(rx0 + 10, ry, rail_w - 20, bh, colors["white"], stroke=colors["rule"], sw=1, rx=4, tag="ri")
+                lty = ry + bh / 2 - (len(il) - 1) * 10
+                for ln in il:
+                    svg.text(rx0 + rail_w / 2, lty, ln, 14, colors["dark"], anchor="middle", tag="rit")
+                    lty += 20
     markup, w_out, h_out = svg.markup(bottom_pad=8)
+    if prism_mode:
+        markup = markup.replace("<svg ", '<svg data-htr-house-variant="prism_architectural" ', 1)
     if cstyle:
         markup = markup.replace("<svg ", f'<svg data-htr-skin-family="card" data-htr-skin="{cstyle}" data-htr-skin-applied="1" ', 1)
     return markup, w_out, h_out

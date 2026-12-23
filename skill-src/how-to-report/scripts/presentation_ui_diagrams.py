@@ -201,9 +201,30 @@ class _Svg:
         self.w = width
         self.prefix = prefix
         self.font = str(font).strip() if isinstance(font, str) and font.strip() else FONT
+        self.defs = []
         self.parts = []
         self.n = 0
         self.h = 0.0
+
+    def linear_gradient(self, stops, *, x1=0.0, y1=0.0, x2=1.0, y2=1.0, tag="lg"):
+        """Register a native-eligible objectBoundingBox <linearGradient> and return 'url(#id)'."""
+        gid = self._id(tag)
+        stop_xml = "".join(
+            f'<stop offset="{off}" stop-color="{col}"/>'
+            for off, col in stops
+        )
+        self.defs.append(
+            f'<linearGradient id="{gid}" x1="{x1:.3f}" y1="{y1:.3f}" x2="{x2:.3f}" y2="{y2:.3f}">{stop_xml}</linearGradient>'
+        )
+        return f"url(#{gid})"
+
+    def ridge_line(self, x1, y1, x2, y2, stroke="#E6F4FD", *, sw=0.85, opacity=0.58, tag="rdg"):
+        """Emit a crisp translucent specular prism ridge edge line."""
+        self.parts.append(
+            f'<line id="{self._id(tag)}" x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" '
+            f'stroke="{stroke}" stroke-width="{sw}" stroke-opacity="{opacity:.2f}" stroke-linecap="round"/>'
+        )
+        self._grow(max(y1, y2))
 
     def _id(self, tag):
         self.n += 1
@@ -259,8 +280,9 @@ class _Svg:
 
     def markup(self, bottom_pad=6):
         height = int(round(self.h + bottom_pad))
+        defs_block = f"\n  <defs>{''.join(self.defs)}</defs>" if self.defs else ""
         body = "\n  ".join(self.parts)
-        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {height}">\n  {body}\n</svg>',
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {height}">{defs_block}\n  {body}\n</svg>',
                 self.w, height)
 
 
