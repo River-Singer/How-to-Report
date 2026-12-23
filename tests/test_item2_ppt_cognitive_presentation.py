@@ -155,7 +155,7 @@ class TestItem2PPTCognitivePresentation(unittest.TestCase):
         pkg_engine = PROJECT_ROOT / "skills" / "how-to-report" / "scripts" / "report_engine.py"
         cp = subprocess.run(
             [
-                sys.executable, "-I", str(pkg_engine), "route",
+                sys.executable, "-I", str(pkg_engine), "route", "--full",
                 "--intent", "展示关键路径前置依赖阻塞与风险触发分岔",
                 "--delivery-mode", "live_oral",
             ],

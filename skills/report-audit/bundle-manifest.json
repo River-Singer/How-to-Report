@@ -1,7 +1,7 @@
 {
   "files": {
     "LICENSE": "1c2a08e792b1d7a47c02ac0318a0d8a4221522a161c3249255c26c3267b7c6bc",
-    "SKILL.md": "83bfa4c32880456f4bef23fa55bdbbd94c58e2b60f17129bf97ad385da3c3596",
+    "SKILL.md": "de66d5c3e0df5b5771d5b25a091e320ce4be6b4c020e56c9f2d4cb88354d728d",
     "THIRD_PARTY_NOTICES.md": "f2431e0b6cfaab857b426c344fbac0bd77b34d8a9d435f969d67077758fd5907",
     "assets/audit-run/audit.md": "47c7a46b6cc45ac8f3d4ff5d37cb948cfd80791090ff5f2e260e06c92e895206",
     "assets/audit-run/run.json": "e9c794a10c2e1b885a1c40626b39df5639ad6ebd38f4c5eb215851cdddf4fbe1",
@@ -290,8 +290,8 @@
     "scripts/pptx_copy_rules.py": "5c4f4cc05837069efc0289f606b4bfec5e7d9c47832b4b1bb69458d2535bc236",
     "scripts/pptx_facts.py": "6a072b69ff3c481ce2b0030d3050503ed3397e2f4321c39639eee3153c3fa952",
     "scripts/pptx_visibility.py": "fea27fa981abfbe9fb864255662876f7a79383cf4aace57f2407bbbd091f3434",
-    "scripts/presentation_audience_svg.py": "b772fa55ff1056296b83f480b7dc3da69584ae6765384fc5746dc006ea2f8bb0",
-    "scripts/presentation_copy_budget.py": "92ae3cf4f356fba1f688385dcb1c37701648b60ad66e418bfdfd84af1c2750ae",
+    "scripts/presentation_audience_svg.py": "c160fb0e1b5c4d329ae4cbf1671e0123565e1043a1c0f016204e5b82b19d28cf",
+    "scripts/presentation_copy_budget.py": "2a67f1ca5e48d473268118ce581a56c29d849a66d37aa215ef1b54690b598d51",
     "scripts/presentation_document.py": "04570a395e5a8384e902ba5624c12e52e082c3aabcc891c7d45a94c1d70eda1a",
     "scripts/presentation_experience.py": "dd2803ba8dadc4e8c7d0cc154674531609b64ae4081ab95ab90a03582cc3b2c2",
     "scripts/presentation_semantic_compiler.py": "ecea2b503696869c316a0743524e1af0da0e1e5ae8375d7220d011035cc6d82d",

@@ -186,7 +186,7 @@ class StackExpansionTests(unittest.TestCase):
                 elif wrong == "focus":
                     changed["focal_share"] = old["focal_share"]
                 elif wrong == "void":
-                    changed["visual_space"]["geom3"]["blank_cells"] += 1
+                    changed["visual_space"]["geom3"]["blank_cells"] = old["visual_space"]["geom3"]["blank_cells"] + 1
                 elif wrong == "tail":
                     changed["visual_space"]["trained10"]["bottom_rows"] += 1
                 elif wrong == "slot":

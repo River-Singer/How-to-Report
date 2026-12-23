@@ -68,11 +68,8 @@ def _collect(root: ET.Element, *, check_frames: bool, page=None):
         next_table = (
             in_table
             or ("table" in nid.lower())
-            or ("--chart" in nid.lower())
             or (node.get("data-htr-table") == "1")
             or (node.get("data-htr-skin-family") == "table")
-            or bool(node.get("data-sankey-node"))
-            or bool(node.get("data-htr-chart-part"))
         )
         if tag == "text":
             line = "".join(node.itertext()).strip()

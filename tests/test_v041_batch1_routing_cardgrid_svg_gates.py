@@ -98,7 +98,7 @@ class TestBatch1RoutingCardGridAndSvgGates(unittest.TestCase):
         self.assertEqual(d1.get("id"), "design.cover/split")
 
         cp2 = subprocess.run(
-            [sys.executable, "-B", str(cli), "discover"],
+            [sys.executable, "-B", str(cli), "discover", "--full"],
             capture_output=True, text=True, encoding="utf-8", check=False,
         )
         self.assertEqual(cp2.returncode, 0, cp2.stderr)

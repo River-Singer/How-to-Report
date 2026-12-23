@@ -171,47 +171,59 @@ def pyramid_tiers_svg(spec, tokens=None, where="pyramid_tiers"):
     reason = f"{where}: insufficient width for pyramid and callouts"
     # A line is contained if its full advance fits the narrower base, in
     # either direction. Vary the taper and column split before wrapping.
-    for pyr_w in sorted({preferred, *(usable * frac for frac in (.38, .50, .56, .62))}):
-        card_w = min(520.0, usable - pyr_w)
-        if pyr_w <= 0 or card_w <= 28:
-            continue
-        for cap in (.24, .36, .48, .60):
-            widths = [pyr_w * (cap + (1 - cap) * k / n) for k in range(n + 1)]
-            if inverted:
-                widths.reverse()
-            plan = []
-            tier_h = preferred_h
-            count = 0
-            try:
-                for i, t in enumerate(tiers):
-                    field = f"{where}.tiers[{i}]"
-                    inside = min(widths[i:i + 2]) - 14
-                    label = lines(str(t["label"]), 15, inside, 2, f"{field}.label", True)
-                    metric = str(t.get("metric", "")).strip()
-                    detail = str(t.get("detail", "")).strip()
-                    if metric and detail:
-                        main = lines(metric, 15, card_w - 28, 2, f"{field}.metric", True)
-                        sub = lines(detail, 13, card_w - 28, 3, f"{field}.detail")
-                    else:
-                        main = lines(detail or metric or str(t["label"]), 14, card_w - 28, 3,
-                                     f"{field}.{'metric' if metric else 'detail'}", True)
-                        sub = []
-                    main_h = 21.5 * len(main)
-                    sub_h = (5.0 + 18.5 * len(sub)) if sub else 0.0
-                    tier_h = max(tier_h, 20 * len(label) + 14, math.ceil(main_h + sub_h + 18))
-                    count += len(label) + len(main) + len(sub)
-                    plan.append((label, main, sub))
-            except TemplateInputError as exc:
-                reason = str(exc)
+    max_h_limit = float(spec["_max_height"]) if spec.get("_max_height") is not None else None
+    rhythm_modes = ((21.5, 18.5, 5.0, 18, 14), (19.5, 17.5, 2.0, 12, 12)) if max_h_limit is not None else ((21.5, 18.5, 5.0, 18, 14),)
+    chosen_rhythm = rhythm_modes[0]
+    for main_step, sub_step, sub_gap, card_pad, lbl_pad in rhythm_modes:
+        cand_best = None
+        for pyr_w in sorted({preferred, *(usable * frac for frac in (.38, .50, .56, .62))}):
+            card_w = min(520.0, usable - pyr_w)
+            if pyr_w <= 0 or card_w <= 28:
                 continue
-            rank = (tier_h, count, cap, abs(pyr_w - preferred))
-            if best is None or rank < best[0]:
-                best = (rank, pyr_w, card_w, widths, plan)
+            for cap in (.24, .36, .48, .60):
+                widths = [pyr_w * (cap + (1 - cap) * k / n) for k in range(n + 1)]
+                if inverted:
+                    widths.reverse()
+                plan = []
+                tier_h = preferred_h
+                count = 0
+                try:
+                    for i, t in enumerate(tiers):
+                        field = f"{where}.tiers[{i}]"
+                        inside = min(widths[i:i + 2]) - 14
+                        label = lines(str(t["label"]), 15, inside, 2, f"{field}.label", True)
+                        metric = str(t.get("metric", "")).strip()
+                        detail = str(t.get("detail", "")).strip()
+                        if metric and detail:
+                            main = lines(metric, 15, card_w - 28, 2, f"{field}.metric", True)
+                            sub = lines(detail, 13, card_w - 28, 3, f"{field}.detail")
+                        else:
+                            main = lines(detail or metric or str(t["label"]), 14, card_w - 28, 3,
+                                         f"{field}.{'metric' if metric else 'detail'}", True)
+                            sub = []
+                        main_h = main_step * len(main)
+                        sub_h = (sub_gap + sub_step * len(sub)) if sub else 0.0
+                        tier_h = max(tier_h, 20 * len(label) + lbl_pad, math.ceil(main_h + sub_h + card_pad))
+                        count += len(label) + len(main) + len(sub)
+                        plan.append((label, main, sub))
+                except TemplateInputError as exc:
+                    reason = str(exc)
+                    continue
+                rank = (tier_h, count, cap, abs(pyr_w - preferred))
+                if cand_best is None or rank < cand_best[0]:
+                    cand_best = (rank, pyr_w, card_w, widths, plan)
+        if cand_best is not None:
+            best = cand_best
+            chosen_rhythm = (main_step, sub_step, sub_gap, card_pad, lbl_pad)
+            cand_H = top_y + n * cand_best[0][0] + (n - 1) * gap_y + 18
+            if max_h_limit is None or cand_H <= max_h_limit:
+                break
     if best is None:
         raise TemplateInputError(reason)
+    main_step, sub_step, sub_gap, _card_pad, _lbl_pad = chosen_rhythm
     (tier_h, *_), pyr_w, card_w, widths, plan = best
     H = top_y + n * tier_h + (n - 1) * gap_y + 18
-    if spec.get("_max_height") is not None and H > float(spec["_max_height"]):
+    if max_h_limit is not None and H > max_h_limit:
         raise TemplateInputError(f"{where}: insufficient space for pyramid, need {H}px height")
     ox = (W - pyr_w - leader_w - card_w) / 2.0
     pyr_cx = ox + pyr_w / 2.0
@@ -242,18 +254,18 @@ def pyramid_tiers_svg(spec, tokens=None, where="pyramid_tiers"):
         card_fill = _tone_fill(tone, p) if tone in {"focus", "recommend", "risk"} else p["surface"]
         out.append(f'<rect x="{card_x:.1f}" y="{y0 + 3:.1f}" width="{card_w:.1f}" height="{tier_h - 6:.1f}" rx="5" fill="{card_fill}" stroke="{line_c}" stroke-width="{"1.6" if tone else "1"}"/>')
         out.append(f'<rect x="{card_x:.1f}" y="{y0 + 3:.1f}" width="4" height="{tier_h - 6:.1f}" rx="2" fill="{fill}"/>')
-        main_h = 21.5 * len(main)
-        sub_h = (5.0 + 18.5 * len(sub)) if sub else 0.0
+        main_h = main_step * len(main)
+        sub_h = (sub_gap + sub_step * len(sub)) if sub else 0.0
         block_h = main_h + sub_h
-        ty = ym - block_h / 2.0 + 14.5
+        ty = ym - block_h / 2.0 + 14.0
         for line in main:
             out.append(f'<text x="{card_x + 16:.1f}" y="{ty:.1f}" font-size="{15 if sub else 14}" font-weight="700" fill="{_tone_color(tone, p)}">{_esc(line)}</text>')
-            ty += 21.5
+            ty += main_step
         if sub:
-            ty += 5.0
+            ty += sub_gap
         for line in sub:
             out.append(f'<text x="{card_x + 16:.1f}" y="{ty:.1f}" font-size="13" fill="{p["muted"]}">{_esc(line)}</text>')
-            ty += 18.5
+            ty += sub_step
     out.append("</svg>")
     return "\n".join(out), W, H
 

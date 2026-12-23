@@ -187,6 +187,14 @@
   },
   "business_data_included": false,
   "generated_assets": {
+    "icons/htr-icons-api-gateway.svg": "f0f840dc66943d77c1428dd38e89f78422c2c4e413fbafc8bfd1b28682a9faf2",
+    "icons/htr-icons-cache.svg": "401afb6ff5ad37db5f1ae04c988608520369f8ef170c7004bea1b1247063ef50",
+    "icons/htr-icons-container.svg": "6f0b676ef46ca8c4b5c6a8eca7194583c986aa5eaf299169f97377a78a551bb6",
+    "icons/htr-icons-database.svg": "dc26dfd688a775bec19dce22dca7ad5672ae35a66ad8d8067aed8349b86f22ec",
+    "icons/htr-icons-external-app.svg": "66d070b6ef429184bfe712c009db894489e1dd9797f6ab5d8637522c294ffef3",
+    "icons/htr-icons-firewall.svg": "c9bfa55b53bf19432c612fa55adbd99edce408d80c532011bed569aedbfd5285",
+    "icons/htr-icons-load-balancer.svg": "cf7fe14bbe1972a9570d21e9518576530f611bfe5f9cd665ef0bc79f4336d9af",
+    "icons/htr-icons-message-queue.svg": "51f69c50df390e45415e74ab183f69adb9199f9eb3980b1eed4d9b19c564523d",
     "icons/ppt-icons-p01-shape-117.svg": "b8fe99a658c79129aa55b5984829d5ea81fb501d6da18d2ff4a0489171dc6f5d",
     "icons/ppt-icons-p01-shape-121.svg": "a7c98b30ba1b1cf17014e7e20a55dcd798e1093643d5139db7df6cc1a339555e",
     "icons/ppt-icons-p01-shape-129.svg": "37140ed2d352fb9563f8186e8a70c3859482953b149eabe9c70a32fe56bd9cf2",
@@ -298,5 +306,13 @@
     "legacy_business_data_flag_scope": "business_data_included=false针对实际汇报案例材料，模板原例文追溯的范围由本项明确。"
   },
   "pruned_legacy_templates": 118,
-  "pruned_unused_icons": 797
+  "pruned_unused_icons": 797,
+  "source_page_coverage": {
+    "source_pages": 0,
+    "collections": 4,
+    "old_compatible_variants": 19,
+    "new_source_variants": 0,
+    "field_coverage": "templates/source-field-coverage.json",
+    "index": "docs/SOURCE-COLLECTIONS.md"
+  }
 }

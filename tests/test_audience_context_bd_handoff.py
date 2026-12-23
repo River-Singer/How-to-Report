@@ -99,7 +99,7 @@ class AudienceContextAndBDHandoffTests(unittest.TestCase):
         proc = subprocess.run(
             [
                 sys.executable, "-I", str(HTR_SCRIPTS / "report_engine.py"),
-                "route", "--intent", "跨部门接口调用时序",
+                "route", "--full", "--intent", "跨部门接口调用时序",
                 "--audience-context-json", json.dumps(ctx, ensure_ascii=False),
             ],
             capture_output=True, text=True, check=False,

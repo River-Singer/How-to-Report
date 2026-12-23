@@ -221,7 +221,10 @@ def _make_clean_audit_results(checklist: dict, *, declare_gate: str | None = Non
                     {
                         "page_id": pid,
                         "cognitive_role": f"{pid} 场景化论据呈现",
-                        "competing_alternatives": [{"modality": "diagram", "candidate": f"alt_diag_{i}", "comparison": f"{pid} 对比逻辑图示与当前载体直观度"}],
+                        "competing_alternatives": [
+                            {"modality": "diagram", "candidate": f"alt_diag_{i}", "comparison": f"{pid} 对比逻辑图示与当前载体直观度"},
+                            {"modality": "chart", "candidate": "chart.grouped-bar", "comparison": f"{pid} 对比图表与表格后，保留精确逐行核对表"},
+                        ],
                         "enrichment_check": f"{pid} 核查微图形与冗余装饰",
                         "verdict": "keep",
                         "rationale": f"{pid} 当前载体契合受众认知任务",

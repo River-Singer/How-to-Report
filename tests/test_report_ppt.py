@@ -100,7 +100,7 @@ class ReportPptTests(unittest.TestCase):
             ppt.validate_document(self.document(variant="cards-3"), self.catalog, self.root)
 
     def test_title_character_range_and_whitespace(self):
-        for value in [" ", "x" * 33, "\ud800", "bad\x01value"]:
+        for value in [" ", "x" * 49, "\ud800", "bad\x01value"]:
             doc = self.document()
             doc["pages"][0]["content"]["title"] = value
             with self.assertRaises(ppt.TemplateInputError):

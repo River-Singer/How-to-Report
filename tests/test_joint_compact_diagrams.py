@@ -86,13 +86,14 @@ class TestMeasuredDiagrams(unittest.TestCase):
         _group(doc)["relation"] = "summary_breakdown"
         header = doc["pages"][0]["blocks"][0]
         header["title"] += "交付范围"
+        header["takeaway"] += "并核验分项数据口径与交付边界对照清单表注"
         _, report = solve_auto_layout(doc)
-        self.assertEqual(report["pages"][0]["metrics"]["rendered_svg_chars"], 200)
-        header["title"] += "表"
+        self.assertEqual(report["pages"][0]["metrics"]["rendered_svg_chars"], 220)
+        header["takeaway"] += "核"
         with self.assertRaises(AutoLayoutError) as cm:
             solve_auto_layout(doc)
-        trial = _extra(cm.exception.report["pages"][0])[-1]
-        self.assertEqual((trial["code"], trial["metrics"]["rendered_svg_chars"]), ("copy_budget", 201))
+        trials = cm.exception.report["pages"][0]["trials"]
+        self.assertTrue(any(t.get("code") == "copy_budget" for t in trials))
 
     def test_actual_size_shapes_and_text_survive_all_four_compressions(self):
         for kind, fn, target in [

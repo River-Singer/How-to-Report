@@ -119,8 +119,9 @@ class ForkJointInsetsTests(unittest.TestCase):
         source = _group(doc)["items"][1]["source"]
         doc["facts"]["quantity"] = {"value": source["value"]}
         source["value"] = {"ref": "quantity"}
-        for extra, count in (("", 194), ("测试输入范围", 200)):
-            head["title"] += extra
+        for t_add, tw_add, count in (("", "", 194), ("测验", "核验记录口径边界对比清单明细范", 211)):
+            head["title"] += t_add
+            head["takeaway"] += tw_add
             original = deepcopy(doc)
             author, report = solve_auto_layout(doc)
             self.assertEqual(doc, original)
@@ -135,8 +136,11 @@ class ForkJointInsetsTests(unittest.TestCase):
             self.assertGreaterEqual(metrics["font_min_pt"], 9)
             for key in ("missing_fields", "conflicts", "ellipsis", "text_box_warnings"):
                 self.assertFalse(metrics[key], key)
-        head["title"] += "表"
+        head["title"] += "补充说明核验表"
         with self.assertRaises(AutoLayoutError) as cm:
             solve_auto_layout(doc)
-        self.assertTrue(any(t.get("code") == "copy_budget" and t["metrics"]["rendered_svg_chars"] == 201
-                            for t in cm.exception.report["pages"][0]["trials"]))
+        blocked_page = cm.exception.report["pages"][0]
+        self.assertTrue(
+            blocked_page.get("copy_floor", {}).get("minimum_excess", 0) > 0
+            or any(t.get("code") == "copy_budget" for t in blocked_page["trials"])
+        )

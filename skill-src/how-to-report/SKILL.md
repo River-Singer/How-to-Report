@@ -35,7 +35,7 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
   3. **修饰功能区分（定语+状语）**：只保留**限定范围定语**与**时间/口径/条件状语**（`按 0.048 元/点口径`、`10 月 1 日起`），剔除零信息量评价定语（`高质量/显著地/有序地`）与空壳套话（赋能/闭环/抓手）；
   4. **句间衔接（意合 vs 形合）**：中文用话题链**意合**推进，英文用显式因果连词（`driven by / offset by`）**形合**衔接；
   5. **句长突发度（节奏）**：短句定论（12–22 字标题）与前提边界长句（25–45 字说明）交错，打破等长排比。
-- **真议论文内功**：按“论点—论据—论证（前提与边界）—匹配目标的收口”组织；**反方质疑与拆驳留在《汇报方案.md》与演讲备注中，不硬印在正式 PPT 画面上**。
+- **真议论文内功**：按“论点—论据—论证（前提与边界）—下一步安排（匹配目标的收口）”组织；**反方质疑与拆驳留在《汇报方案.md》与演讲备注中，不硬印在正式 PPT 画面上**。
 
 ---
 
@@ -44,7 +44,7 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 每页页眉（`slide_header`）必须同时通过两项检验：
 1. **概括能力（Synthesis）**：提炼本页核心业务判断（回答“所以呢”），不贴章节标签，不复读下方单个 KPI；
 2. **陈述能力（Declarative Clarity）**：写自然完整的书面陈述句，严禁看板字段腔（`人均月配 227 点`）或电报残句（`88.5% 落默认`）；
-3. **标题优先权与叙事/数据分账**：中文主片叙事正文 `narrative_chars ≤ 200` 字、`section: "backup"` ≤260 字（英文 95 / 125 词；图表刻度/纯数字与表格表头/数值格自动剥离计入 `data_chrome_chars`；原样单据 `ui.form_template` 记 `verbatim_exempt`）。超字按“去重复报数 → 删冗余修饰 → 降级次要块 → 下沉 Backup”压缩，**严禁砍残主副标题或生造缩略黑话**。
+3. **标题优先权与 `copy_budget` 叙事/数据分账**：中文主片叙事正文 `narrative_chars ≤ 200` 字、`section: "backup"` ≤260 字（英文 95 / 125 词；图表刻度/纯数字与表格表头/数值格自动剥离计入 `data_chrome_chars`；原样单据 `ui.form_template` 记 `verbatim_exempt`）。超字按“去重复报数 → 删冗余修饰 → 降级次要块 → 下沉 Backup”压缩，**严禁砍残主副标题或生造缩略黑话**。
 
 ---
 
@@ -61,7 +61,7 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 5. **阅读重力、受控视线干预（Cognitive-Gaze IR）与原生曲线积木**：
    - 每页可声明 `gaze_pattern`（`mode`: `natural_gravity|kappa_flow|radial_focus|convergent_arc|spatial_metaphor`，`entry_anchor`: `top_left|center|left_edge|top_band`，`flow_backbone`: `z_scan|t_breakdown|s_curve|arc_sweep|radial_spokes|convergent_funnel|spatial_zones`）与 `deductive_hops`（`hop, block_id, role[claim|anchor|premise|mechanism|proof|outcome|boundary], label, raises_question, answers_hop`），确保上一跳抛出的问题被下一跳实证闭合；
    - 需打破死板矩形格子、提升高管视觉表现力时，优先调用 4 类原生可编辑 κ-Curve / 分层多边形积木（0 位图回退）：`ui.kappa_flow_track`（S/弧形阶段导流）、`ui.radial_focus_map`（中心圆核+放射引擎，配 `center+radial_spokes`）、`ui.convergent_funnel_arc`（多源痛点→平台→结果，配 `left_edge+convergent_funnel`）、`ui.spatial_zone_canvas`（`house|campus_zones` 多边形空间隐喻）。
-6. **主次留白、色阶与中英文自适应**：默认左上对齐（`justify="start"`），双块按 `60–70% : 30–40%` 非对称分栏；黑灰白为主色 + ≤15% 语义点缀（蓝=焦点、红=风险）；仅 1 页 Backup 且已有 `BACKUP` 眉标时不另插多余隔页。**英文版（`brief.language: "en-US"`）不做 1:1 机械翻译**：右栏多条说明合并为单一开放叙述栏，为拉丁长标签留足横宽，自动切 `Arial` + `en-US`。
+6. **主次留白、色阶与中英文自适应**：默认左上对齐（`justify="start"`），双块按 `60–70% : 30–40%` 非对称分栏；黑灰白为主色 + ≤15% 语义点缀（蓝 `#0077C8`=焦点、红=风险）；仅 1 页 Backup 且已有 `BACKUP` 眉标时不另插多余隔页。**英文版（`brief.language: "en-US"`）不做 1:1 机械翻译**：右栏多条说明合并为单一开放叙述栏，为拉丁长标签留足横宽，自动切 `Arial` + `en-US`。
 
 ---
 
@@ -80,6 +80,7 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 ```text
 python -B "<HTR>/scripts/report_engine.py" ui-blocks <block_name>
 python -B "<HTR>/scripts/report_engine.py" route --intent "本页论证意图" --used "已用积木"
+python -B "<HTR>/scripts/report_engine.py" draft --init --output author.json   # 或直接写下方骨架
 python -B "<HTR>/scripts/report_engine.py" measure --input author.json
 python -B "<HTR>/scripts/report_engine.py" build --for-audience --geometry-policy computed --input author.json --output built --pptx report.pptx --render-pngs
 python -B "<HTR>/scripts/report_engine.py" doctor --work-dir . --pptx report.pptx --sources inputs/ [--prev-author prev.json]

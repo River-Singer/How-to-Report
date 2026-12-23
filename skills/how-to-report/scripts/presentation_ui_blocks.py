@@ -271,8 +271,8 @@ def _b_slide_header(bid, spec, tokens):
     else:
         children.extend(top_children)
     body_px = float((tokens or {}).get("font", {}).get("sizes", {}).get("body") or 18.6667)
-    default_takeaway_px = round(max(body_px, 18.67), 2)
-    default_subtitle_px = round(max(body_px * 0.86, 16.0), 2)
+    default_takeaway_px = round(max(body_px, 18.67), 2) if body_px <= 19.5 else 16
+    default_subtitle_px = round(max(body_px * 0.86, 16.0), 2) if body_px <= 19.5 else 16
     if spec.get("takeaway"):
         tk_color = spec.get("takeaway_color", "#FFFFFF" if on_dark else "primary")
         tk_leaf = _text_leaf(
@@ -283,7 +283,7 @@ def _b_slide_header(bid, spec, tokens):
         )
         if spec.get("takeaway_rail", True) and not on_dark:
             children.append(_col(
-                f"{bid}--takeaway-box", [tk_leaf], gap=0, padding=[12, 2, 0, 2],
+                f"{bid}--takeaway-box", [tk_leaf], gap=0, padding=[12, 0, 0, 0],
                 surface={"accent": {"kind": "rail", "color": spec.get("takeaway_rail_color", "secondary"), "thickness": 3, "gap": 10}},
             ))
         else:
@@ -401,13 +401,14 @@ def _b_callout_banner(bid, spec, tokens):
             body_style[sk] = spec[sk]
     if "body_color" in spec:
         body_style["color"] = spec["body_color"]
-    # Auto-add clean 6pt (8px) paragraph gap when logical multi-paragraph text ('\n') is used without explicit gap
+    # Auto-add clean 6pt (8px) paragraph gap when logical multi-paragraph text ('\n') is used under report-14pt
     if "paragraph_gap" not in body_style:
+        cb_body_px = float((tokens or {}).get("font", {}).get("sizes", {}).get("body") or 18.6667)
         has_nl = (
             (isinstance(body_payload, str) and "\n" in body_payload)
             or (isinstance(body_payload, list) and any(isinstance(r, dict) and "\n" in str(r.get("text") or "") for r in body_payload))
         )
-        if has_nl:
+        if has_nl and cb_body_px <= 19.5:
             body_style["paragraph_gap"] = 8
     if "line_height" not in body_style and isinstance(tokens, dict):
         lang_lo = tokens.get("language_layout")
@@ -1203,7 +1204,7 @@ def _b_ft_chart(bid, spec, tokens):
     slot_h = spec.get("_slot_height")
     default_ratio = 2.55 if (not isinstance(slot_w, (int, float)) or slot_w >= 860) else 1.75
     eff_ratio = float(spec.get("aspect_ratio", default_ratio))
-    if ("height" not in spec
+    if (("aspect_ratio" not in spec or eff_ratio < 2.1) and "height" not in spec
             and isinstance(slot_w, (int, float)) and isinstance(slot_h, (int, float))):
         avail_h = max(FT_CHART_FLOOR_PX, float(slot_h) - (34.0 if spec.get("heading") else 0.0))
         fit_ratio = float(slot_w) / avail_h
@@ -3003,9 +3004,9 @@ def _estimate_block_height(node, slot_width=None):
                 title_lines = max(1, len(wrapped_t))
             except Exception:
                 title_lines = 2 if len(title_txt) > 58 else 1
-        h = 26.0 + title_lines * (title_sz * 1.28)
+        h = 62.0 + max(0, title_lines - 1) * (title_sz * 1.28)
         if node.get("kicker"):
-            h += 24.0
+            h += 22.0
         if node.get("takeaway"):
             tw_txt = str(node.get("takeaway") or "")
             tw_sz = float(node.get("takeaway_size") or 18.67)
@@ -3019,7 +3020,7 @@ def _estimate_block_height(node, slot_width=None):
                     tw_lines = max(1, len(wrapped_tw))
                 except Exception:
                     tw_lines = 2 if len(tw_txt) > 76 else 1
-            h += 20.0 + tw_lines * (tw_sz * 1.38)
+            h += 42.0 + max(0, tw_lines - 1) * (tw_sz * 1.38)
         if node.get("subtitle"):
             h += 28.0
         return h
@@ -3038,11 +3039,6 @@ def _estimate_block_height(node, slot_width=None):
         has_micro = any(isinstance(it, dict) and (it.get("sparkline") or it.get("progress") is not None) for it in items)
         rows = 2 if len(items) == 6 else 1
         return rows * (148.0 if has_micro else 122.0) + (34.0 if node.get("heading") else 0.0)
-    if b == "evidence_table":
-        rows_n = len(node.get("rows") or [])
-        row_h = 34.0 if node.get("compact") else 42.0
-        extra_h = (34.0 if (node.get("heading") or node.get("title")) else 0.0) + (26.0 if node.get("focus_role") else 0.0)
-        return 46.0 + rows_n * row_h + extra_h
     return None
 
 

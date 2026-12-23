@@ -1,6 +1,6 @@
 {
   "tokens_sha256": "c1ae82b9fe1c07cfd7cf7186f2339d2ec7fbcd2099281011f5c70350274b967b",
-  "catalog_sha256": "6130202b43f7ee1aa25ef207e9c292ccefa2ab4ce6d2e08eb841f6496f013d57",
+  "catalog_sha256": "b959e217a3ba54cbe30685d6ddfde2d128c48873590ed754732e53642e19839a",
   "pages_schema_sha256": "6981096e740f47c827294403dd132d6609fd537f46b15e8164c4b630b9822a61",
   "variants": {
     "cover/arrow": [
@@ -17,6 +17,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -38,7 +39,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -54,6 +55,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -91,6 +93,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -128,6 +131,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -149,7 +153,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -165,6 +169,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -186,7 +191,7 @@
           42
         ],
         "text": "{{主题}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -202,6 +207,7 @@
         "font_role": "chapter",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 48,
           "weight": 700,
           "line_height": 1.2,
@@ -223,7 +229,7 @@
           156
         ],
         "text": "{{副标题}}",
-        "measured_width": 270.17280000000005,
+        "measured_width": 231.93139200000002,
         "measured_height": 58.666666666666664
       },
       {
@@ -234,11 +240,12 @@
         "active": true,
         "inactive_when": "optional field hidden or capacity slot has no corresponding input item",
         "min_length": 0,
-        "max_length": 20,
+        "max_length": 30,
         "counting": "Unicode code points after CRLF normalization; whitespace and punctuation count",
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -260,7 +267,7 @@
           44
         ],
         "text": "{{汇报人}}",
-        "measured_width": 132.288,
+        "measured_width": 110.30784000000001,
         "measured_height": 28.666666666666668
       },
       {
@@ -276,6 +283,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -297,7 +305,7 @@
           44
         ],
         "text": "{{部门}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -313,6 +321,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -334,7 +343,7 @@
           44
         ],
         "text": "{{日期}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       }
     ],
@@ -352,6 +361,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -373,7 +383,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -389,6 +399,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -426,6 +437,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -463,6 +475,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -484,7 +497,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -500,6 +513,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -521,7 +535,7 @@
           42
         ],
         "text": "{{主题}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -537,6 +551,7 @@
         "font_role": "chapter",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 48,
           "weight": 700,
           "line_height": 1.2,
@@ -558,7 +573,7 @@
           156
         ],
         "text": "{{副标题}}",
-        "measured_width": 270.17280000000005,
+        "measured_width": 231.93139200000002,
         "measured_height": 58.666666666666664
       },
       {
@@ -569,11 +584,12 @@
         "active": true,
         "inactive_when": "optional field hidden or capacity slot has no corresponding input item",
         "min_length": 0,
-        "max_length": 20,
+        "max_length": 30,
         "counting": "Unicode code points after CRLF normalization; whitespace and punctuation count",
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -595,7 +611,7 @@
           44
         ],
         "text": "{{汇报人}}",
-        "measured_width": 132.288,
+        "measured_width": 110.30784000000001,
         "measured_height": 28.666666666666668
       },
       {
@@ -611,6 +627,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -632,7 +649,7 @@
           44
         ],
         "text": "{{部门}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -648,6 +665,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -669,7 +687,7 @@
           44
         ],
         "text": "{{日期}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       }
     ],
@@ -687,6 +705,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -708,7 +727,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -724,6 +743,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -761,6 +781,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -798,6 +819,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -819,7 +841,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -835,6 +857,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -856,7 +879,7 @@
           52
         ],
         "text": "{{目录标题}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       },
       {
@@ -872,6 +895,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -893,7 +917,7 @@
           136.0
         ],
         "text": "{{目录说明}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       },
       {
@@ -909,6 +933,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -930,7 +955,7 @@
           52
         ],
         "text": "{{目录标题}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       },
       {
@@ -946,6 +971,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -967,7 +993,7 @@
           136.0
         ],
         "text": "{{目录说明}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       },
       {
@@ -983,6 +1009,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -1004,7 +1031,7 @@
           52
         ],
         "text": "{{目录标题}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       },
       {
@@ -1020,6 +1047,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -1041,7 +1069,7 @@
           136.0
         ],
         "text": "{{目录说明}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       },
       {
@@ -1057,6 +1085,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -1078,7 +1107,7 @@
           52
         ],
         "text": "{{目录标题}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       },
       {
@@ -1094,6 +1123,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -1115,7 +1145,7 @@
           136.0
         ],
         "text": "{{目录说明}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       },
       {
@@ -1131,6 +1161,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -1152,7 +1183,7 @@
           52
         ],
         "text": "{{目录标题}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       },
       {
@@ -1168,6 +1199,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -1189,7 +1221,7 @@
           136.0
         ],
         "text": "{{目录说明}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       },
       {
@@ -1205,6 +1237,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -1226,7 +1259,7 @@
           52
         ],
         "text": "{{目录标题}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       },
       {
@@ -1242,6 +1275,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -1263,7 +1297,7 @@
           136.0
         ],
         "text": "{{目录说明}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       }
     ],
@@ -1281,6 +1315,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -1302,7 +1337,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -1318,6 +1353,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -1355,6 +1391,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -1392,6 +1429,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -1413,7 +1451,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -1429,6 +1467,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -1450,7 +1489,7 @@
           66.0
         ],
         "text": "{{目录标题}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       },
       {
@@ -1466,6 +1505,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -1487,7 +1527,7 @@
           66.0
         ],
         "text": "{{目录说明}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       },
       {
@@ -1503,6 +1543,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -1524,7 +1565,7 @@
           66.0
         ],
         "text": "{{目录标题}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       },
       {
@@ -1540,6 +1581,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -1561,7 +1603,7 @@
           66.0
         ],
         "text": "{{目录说明}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       },
       {
@@ -1577,6 +1619,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -1598,7 +1641,7 @@
           66.0
         ],
         "text": "{{目录标题}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       },
       {
@@ -1614,6 +1657,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -1635,7 +1679,7 @@
           66.0
         ],
         "text": "{{目录说明}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       },
       {
@@ -1651,6 +1695,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -1672,7 +1717,7 @@
           66.0
         ],
         "text": "{{目录标题}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       },
       {
@@ -1688,6 +1733,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -1709,7 +1755,7 @@
           66.0
         ],
         "text": "{{目录说明}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       }
     ],
@@ -1727,6 +1773,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -1748,7 +1795,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -1764,6 +1811,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -1801,6 +1849,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -1838,6 +1887,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -1859,7 +1909,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -1875,6 +1925,7 @@
         "font_role": "hero",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 96,
           "weight": 700,
           "line_height": 1.1,
@@ -1896,7 +1947,7 @@
           140
         ],
         "text": "01",
-        "measured_width": 117.53280000000002,
+        "measured_width": 125.51078400000002,
         "measured_height": 116.0
       },
       {
@@ -1912,6 +1963,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -1933,7 +1985,7 @@
           240
         ],
         "text": "{{章节说明}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       }
     ],
@@ -1951,6 +2003,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -1972,7 +2025,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -1988,6 +2041,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -2025,6 +2079,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -2062,6 +2117,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -2083,7 +2139,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -2099,6 +2155,7 @@
         "font_role": "chapter",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 48,
           "weight": 700,
           "line_height": 1.2,
@@ -2120,7 +2177,7 @@
           62
         ],
         "text": "01",
-        "measured_width": 58.76640000000001,
+        "measured_width": 62.75539200000001,
         "measured_height": 58.666666666666664
       },
       {
@@ -2136,6 +2193,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -2157,7 +2215,7 @@
           220
         ],
         "text": "{{章节说明}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       }
     ],
@@ -2175,6 +2233,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -2196,7 +2255,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -2212,6 +2271,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -2249,6 +2309,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -2286,6 +2347,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -2307,7 +2369,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -2323,6 +2385,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -2344,7 +2407,7 @@
           66
         ],
         "text": "{{指标}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -2360,6 +2423,7 @@
         "font_role": "metric",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 52,
           "weight": 700,
           "line_height": 1.1,
@@ -2397,6 +2461,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -2418,7 +2483,7 @@
           34
         ],
         "text": "{{单位}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -2434,6 +2499,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -2455,7 +2521,7 @@
           56
         ],
         "text": "{{指标说明}}",
-        "measured_width": 105.15200000000002,
+        "measured_width": 90.49856,
         "measured_height": 20.0
       },
       {
@@ -2471,6 +2537,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -2492,7 +2559,7 @@
           66
         ],
         "text": "{{指标}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -2508,6 +2575,7 @@
         "font_role": "metric",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 52,
           "weight": 700,
           "line_height": 1.1,
@@ -2545,6 +2613,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -2566,7 +2635,7 @@
           34
         ],
         "text": "{{单位}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -2582,6 +2651,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -2603,7 +2673,7 @@
           56
         ],
         "text": "{{指标说明}}",
-        "measured_width": 105.15200000000002,
+        "measured_width": 90.49856,
         "measured_height": 20.0
       },
       {
@@ -2619,6 +2689,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -2640,7 +2711,7 @@
           66
         ],
         "text": "{{指标}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -2656,6 +2727,7 @@
         "font_role": "metric",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 52,
           "weight": 700,
           "line_height": 1.1,
@@ -2693,6 +2765,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -2714,7 +2787,7 @@
           34
         ],
         "text": "{{单位}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -2730,6 +2803,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -2751,7 +2825,7 @@
           56
         ],
         "text": "{{指标说明}}",
-        "measured_width": 105.15200000000002,
+        "measured_width": 90.49856,
         "measured_height": 20.0
       },
       {
@@ -2767,6 +2841,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -2788,7 +2863,7 @@
           66
         ],
         "text": "{{指标}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -2804,6 +2879,7 @@
         "font_role": "metric",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 52,
           "weight": 700,
           "line_height": 1.1,
@@ -2841,6 +2917,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -2862,7 +2939,7 @@
           34
         ],
         "text": "{{单位}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -2878,6 +2955,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -2899,7 +2977,7 @@
           56
         ],
         "text": "{{指标说明}}",
-        "measured_width": 105.15200000000002,
+        "measured_width": 90.49856,
         "measured_height": 20.0
       },
       {
@@ -2915,6 +2993,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -2936,7 +3015,7 @@
           176
         ],
         "text": "{{关键解释}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       }
     ],
@@ -2954,6 +3033,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -2975,7 +3055,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -2991,6 +3071,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -3028,6 +3109,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -3065,6 +3147,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -3086,7 +3169,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -3102,6 +3185,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -3123,7 +3207,7 @@
           66
         ],
         "text": "{{指标}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -3139,6 +3223,7 @@
         "font_role": "metric",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 52,
           "weight": 700,
           "line_height": 1.1,
@@ -3176,6 +3261,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -3197,7 +3283,7 @@
           34
         ],
         "text": "{{单位}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -3213,6 +3299,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -3234,7 +3321,7 @@
           86
         ],
         "text": "{{指标说明}}",
-        "measured_width": 105.15200000000002,
+        "measured_width": 90.49856,
         "measured_height": 20.0
       },
       {
@@ -3250,6 +3337,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -3271,7 +3359,7 @@
           66
         ],
         "text": "{{指标}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -3287,6 +3375,7 @@
         "font_role": "metric",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 52,
           "weight": 700,
           "line_height": 1.1,
@@ -3324,6 +3413,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -3345,7 +3435,7 @@
           34
         ],
         "text": "{{单位}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -3361,6 +3451,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -3382,7 +3473,7 @@
           86
         ],
         "text": "{{指标说明}}",
-        "measured_width": 105.15200000000002,
+        "measured_width": 90.49856,
         "measured_height": 20.0
       },
       {
@@ -3398,6 +3489,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -3419,7 +3511,7 @@
           66
         ],
         "text": "{{指标}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -3435,6 +3527,7 @@
         "font_role": "metric",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 52,
           "weight": 700,
           "line_height": 1.1,
@@ -3472,6 +3565,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -3493,7 +3587,7 @@
           34
         ],
         "text": "{{单位}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -3509,6 +3603,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -3530,7 +3625,7 @@
           86
         ],
         "text": "{{指标说明}}",
-        "measured_width": 105.15200000000002,
+        "measured_width": 90.49856,
         "measured_height": 20.0
       },
       {
@@ -3546,6 +3641,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -3567,7 +3663,7 @@
           146
         ],
         "text": "{{关键解释}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       }
     ],
@@ -3585,6 +3681,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -3606,7 +3703,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -3622,6 +3719,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -3659,6 +3757,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -3696,6 +3795,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -3717,7 +3817,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -3733,6 +3833,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -3754,7 +3855,7 @@
           52
         ],
         "text": "{{事项}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -3770,6 +3871,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -3791,7 +3893,7 @@
           412.0
         ],
         "text": "{{说明}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -3807,6 +3909,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -3828,7 +3931,7 @@
           52
         ],
         "text": "{{事项}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -3844,6 +3947,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -3865,7 +3969,7 @@
           412.0
         ],
         "text": "{{说明}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -3881,6 +3985,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -3902,7 +4007,7 @@
           52
         ],
         "text": "{{事项}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -3918,6 +4023,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -3939,7 +4045,7 @@
           412.0
         ],
         "text": "{{说明}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       }
     ],
@@ -3957,6 +4063,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -3978,7 +4085,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -3994,6 +4101,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -4031,6 +4139,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -4068,6 +4177,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -4089,7 +4199,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -4105,6 +4215,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -4126,7 +4237,7 @@
           112.0
         ],
         "text": "{{事项}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -4142,6 +4253,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -4163,7 +4275,7 @@
           112.0
         ],
         "text": "{{说明}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -4179,6 +4291,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -4200,7 +4313,7 @@
           112.0
         ],
         "text": "{{事项}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -4216,6 +4329,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -4237,7 +4351,7 @@
           112.0
         ],
         "text": "{{说明}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -4253,6 +4367,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -4274,7 +4389,7 @@
           112.0
         ],
         "text": "{{事项}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -4290,6 +4405,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -4311,7 +4427,7 @@
           112.0
         ],
         "text": "{{说明}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       }
     ],
@@ -4329,6 +4445,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -4350,7 +4467,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -4366,6 +4483,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -4403,6 +4521,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -4440,6 +4559,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -4461,7 +4581,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -4477,6 +4597,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -4498,7 +4619,7 @@
           52
         ],
         "text": "{{事项}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -4514,6 +4635,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -4535,7 +4657,7 @@
           412.0
         ],
         "text": "{{说明}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -4551,6 +4673,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -4572,7 +4695,7 @@
           52
         ],
         "text": "{{事项}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -4588,6 +4711,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -4609,7 +4733,7 @@
           412.0
         ],
         "text": "{{说明}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       }
     ],
@@ -4627,6 +4751,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -4648,7 +4773,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -4664,6 +4789,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -4701,6 +4827,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -4738,6 +4865,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -4759,7 +4887,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -4775,6 +4903,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -4796,7 +4925,7 @@
           52
         ],
         "text": "{{事项}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -4812,6 +4941,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -4833,7 +4963,7 @@
           136.0
         ],
         "text": "{{说明}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -4849,6 +4979,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -4870,7 +5001,7 @@
           52
         ],
         "text": "{{事项}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -4886,6 +5017,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -4907,7 +5039,7 @@
           136.0
         ],
         "text": "{{说明}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -4923,6 +5055,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -4944,7 +5077,7 @@
           52
         ],
         "text": "{{事项}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -4960,6 +5093,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -4981,7 +5115,7 @@
           136.0
         ],
         "text": "{{说明}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -4997,6 +5131,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -5018,7 +5153,7 @@
           52
         ],
         "text": "{{事项}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -5034,6 +5169,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -5055,7 +5191,7 @@
           136.0
         ],
         "text": "{{说明}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       }
     ],
@@ -5073,6 +5209,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -5094,7 +5231,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -5110,6 +5247,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -5147,6 +5285,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -5184,6 +5323,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -5205,7 +5345,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -5221,6 +5361,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -5242,7 +5383,7 @@
           48
         ],
         "text": "{{问题栏名}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       },
       {
@@ -5258,6 +5399,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -5279,7 +5421,7 @@
           48
         ],
         "text": "{{方案栏名}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       },
       {
@@ -5295,6 +5437,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -5316,7 +5459,7 @@
           76.66666666666666
         ],
         "text": "{{问题}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -5332,6 +5475,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -5353,7 +5497,7 @@
           76.66666666666666
         ],
         "text": "{{方案}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -5369,6 +5513,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -5390,7 +5535,7 @@
           30
         ],
         "text": "{{行动}}",
-        "measured_width": 71.23200000000001,
+        "measured_width": 56.578559999999996,
         "measured_height": 20.0
       },
       {
@@ -5406,6 +5551,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -5427,7 +5573,7 @@
           76.66666666666666
         ],
         "text": "{{问题}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -5443,6 +5589,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -5464,7 +5611,7 @@
           76.66666666666666
         ],
         "text": "{{方案}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -5480,6 +5627,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -5501,7 +5649,7 @@
           30
         ],
         "text": "{{行动}}",
-        "measured_width": 71.23200000000001,
+        "measured_width": 56.578559999999996,
         "measured_height": 20.0
       },
       {
@@ -5517,6 +5665,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -5538,7 +5687,7 @@
           76.66666666666666
         ],
         "text": "{{问题}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -5554,6 +5703,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -5575,7 +5725,7 @@
           76.66666666666666
         ],
         "text": "{{方案}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -5591,6 +5741,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -5612,7 +5763,7 @@
           30
         ],
         "text": "{{行动}}",
-        "measured_width": 71.23200000000001,
+        "measured_width": 56.578559999999996,
         "measured_height": 20.0
       }
     ],
@@ -5630,6 +5781,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -5651,7 +5803,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -5667,6 +5819,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -5704,6 +5857,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -5741,6 +5895,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -5762,7 +5917,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -5778,6 +5933,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -5799,7 +5955,7 @@
           48
         ],
         "text": "{{问题栏名}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       },
       {
@@ -5815,6 +5971,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -5836,7 +5993,7 @@
           48
         ],
         "text": "{{方案栏名}}",
-        "measured_width": 187.28080000000003,
+        "measured_width": 164.973312,
         "measured_height": 33.66666666666667
       },
       {
@@ -5852,6 +6009,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -5873,7 +6031,7 @@
           154.0
         ],
         "text": "{{问题}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -5889,6 +6047,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -5910,7 +6069,7 @@
           154.0
         ],
         "text": "{{方案}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -5926,6 +6085,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -5947,7 +6107,7 @@
           30
         ],
         "text": "{{行动}}",
-        "measured_width": 71.23200000000001,
+        "measured_width": 56.578559999999996,
         "measured_height": 20.0
       },
       {
@@ -5963,6 +6123,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -5984,7 +6145,7 @@
           154.0
         ],
         "text": "{{问题}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -6000,6 +6161,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -6021,7 +6183,7 @@
           154.0
         ],
         "text": "{{方案}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -6037,6 +6199,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -6058,7 +6221,7 @@
           30
         ],
         "text": "{{行动}}",
-        "measured_width": 71.23200000000001,
+        "measured_width": 56.578559999999996,
         "measured_height": 20.0
       }
     ],
@@ -6076,6 +6239,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -6097,7 +6261,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -6113,6 +6277,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -6150,6 +6315,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -6187,6 +6353,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -6208,7 +6375,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -6224,6 +6391,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -6261,6 +6429,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -6282,7 +6451,7 @@
           70
         ],
         "text": "{{案例}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -6298,6 +6467,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -6319,7 +6489,7 @@
           398
         ],
         "text": "{{案例说明}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       }
     ],
@@ -6337,6 +6507,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -6358,7 +6529,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -6374,6 +6545,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -6411,6 +6583,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -6448,6 +6621,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -6469,7 +6643,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -6485,6 +6659,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -6522,6 +6697,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -6543,7 +6719,7 @@
           70
         ],
         "text": "{{案例}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -6559,6 +6735,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -6580,7 +6757,7 @@
           110
         ],
         "text": "{{案例说明}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       },
       {
@@ -6596,6 +6773,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -6633,6 +6811,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -6654,7 +6833,7 @@
           70
         ],
         "text": "{{案例}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -6670,6 +6849,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -6691,7 +6871,7 @@
           110
         ],
         "text": "{{案例说明}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       },
       {
@@ -6707,6 +6887,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -6744,6 +6925,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -6765,7 +6947,7 @@
           70
         ],
         "text": "{{案例}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -6781,6 +6963,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -6802,7 +6985,7 @@
           110
         ],
         "text": "{{案例说明}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       }
     ],
@@ -6820,6 +7003,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -6841,7 +7025,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -6857,6 +7041,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -6894,6 +7079,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -6931,6 +7117,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -6952,7 +7139,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -6968,6 +7155,7 @@
         "font_role": "chapter",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 48,
           "weight": 700,
           "line_height": 1.2,
@@ -6989,7 +7177,7 @@
           150
         ],
         "text": "{{收束信息}}",
-        "measured_width": 321.05280000000005,
+        "measured_width": 282.811392,
         "measured_height": 58.666666666666664
       },
       {
@@ -7005,6 +7193,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -7026,7 +7215,7 @@
           106
         ],
         "text": "{{补充信息}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       },
       {
@@ -7042,6 +7231,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -7063,7 +7253,7 @@
           64
         ],
         "text": "{{联系信息}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       }
     ],
@@ -7081,6 +7271,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -7102,7 +7293,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -7118,6 +7309,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -7155,6 +7347,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -7192,6 +7385,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -7213,7 +7407,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -7229,6 +7423,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -7250,7 +7445,7 @@
           56
         ],
         "text": "{{收束信息}}",
-        "measured_width": 157.728,
+        "measured_width": 135.74784,
         "measured_height": 28.666666666666668
       },
       {
@@ -7266,6 +7461,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -7287,7 +7483,7 @@
           104
         ],
         "text": "{{行动}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -7303,6 +7499,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -7324,7 +7521,7 @@
           42
         ],
         "text": "{{负责人}}",
-        "measured_width": 88.19200000000001,
+        "measured_width": 73.53856,
         "measured_height": 20.0
       },
       {
@@ -7340,6 +7537,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -7361,7 +7559,7 @@
           42
         ],
         "text": "{{日期}}",
-        "measured_width": 71.23200000000001,
+        "measured_width": 56.578559999999996,
         "measured_height": 20.0
       },
       {
@@ -7377,6 +7575,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -7398,7 +7597,7 @@
           104
         ],
         "text": "{{行动}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -7414,6 +7613,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -7435,7 +7635,7 @@
           42
         ],
         "text": "{{负责人}}",
-        "measured_width": 88.19200000000001,
+        "measured_width": 73.53856,
         "measured_height": 20.0
       },
       {
@@ -7451,6 +7651,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -7472,7 +7673,7 @@
           42
         ],
         "text": "{{日期}}",
-        "measured_width": 71.23200000000001,
+        "measured_width": 56.578559999999996,
         "measured_height": 20.0
       },
       {
@@ -7488,6 +7689,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -7509,7 +7711,7 @@
           104
         ],
         "text": "{{行动}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -7525,6 +7727,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -7546,7 +7749,7 @@
           42
         ],
         "text": "{{负责人}}",
-        "measured_width": 88.19200000000001,
+        "measured_width": 73.53856,
         "measured_height": 20.0
       },
       {
@@ -7562,6 +7765,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -7583,7 +7787,7 @@
           42
         ],
         "text": "{{日期}}",
-        "measured_width": 71.23200000000001,
+        "measured_width": 56.578559999999996,
         "measured_height": 20.0
       }
     ],
@@ -7601,6 +7805,7 @@
         "font_role": "title",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 36,
           "weight": 700,
           "line_height": 1.1,
@@ -7622,7 +7827,7 @@
           48
         ],
         "text": "{{页面标题}}",
-        "measured_width": 240.78960000000004,
+        "measured_width": 212.10854400000002,
         "measured_height": 43.666666666666664
       },
       {
@@ -7638,6 +7843,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -7675,6 +7881,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -7712,6 +7919,7 @@
         "font_role": "caption",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 16,
           "weight": 400,
           "line_height": 1.25,
@@ -7733,7 +7941,7 @@
           24
         ],
         "text": "1",
-        "measured_width": 9.328000000000001,
+        "measured_width": 9.945344,
         "measured_height": 20.0
       },
       {
@@ -7749,6 +7957,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -7770,7 +7979,7 @@
           73.6
         ],
         "text": "{{维度}}",
-        "measured_width": 127.92080000000001,
+        "measured_width": 105.613312,
         "measured_height": 33.66666666666667
       },
       {
@@ -7786,6 +7995,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -7807,7 +8017,7 @@
           73.6
         ],
         "text": "{{列}}",
-        "measured_width": 98.24080000000001,
+        "measured_width": 75.933312,
         "measured_height": 33.66666666666667
       },
       {
@@ -7823,6 +8033,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -7844,7 +8055,7 @@
           73.6
         ],
         "text": "{{列}}",
-        "measured_width": 98.24080000000001,
+        "measured_width": 75.933312,
         "measured_height": 33.66666666666667
       },
       {
@@ -7860,6 +8071,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -7881,7 +8093,7 @@
           73.6
         ],
         "text": "{{列}}",
-        "measured_width": 98.24080000000001,
+        "measured_width": 75.933312,
         "measured_height": 33.66666666666667
       },
       {
@@ -7897,6 +8109,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -7918,7 +8131,7 @@
           73.6
         ],
         "text": "{{行}}",
-        "measured_width": 98.24080000000001,
+        "measured_width": 75.933312,
         "measured_height": 33.66666666666667
       },
       {
@@ -7934,6 +8147,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -7955,7 +8169,7 @@
           73.6
         ],
         "text": "{{内容}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -7971,6 +8185,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -7992,7 +8207,7 @@
           73.6
         ],
         "text": "{{内容}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -8008,6 +8223,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -8029,7 +8245,7 @@
           73.6
         ],
         "text": "{{内容}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -8045,6 +8261,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -8066,7 +8283,7 @@
           73.6
         ],
         "text": "{{行}}",
-        "measured_width": 98.24080000000001,
+        "measured_width": 75.933312,
         "measured_height": 33.66666666666667
       },
       {
@@ -8082,6 +8299,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -8103,7 +8321,7 @@
           73.6
         ],
         "text": "{{内容}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -8119,6 +8337,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -8140,7 +8359,7 @@
           73.6
         ],
         "text": "{{内容}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -8156,6 +8375,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -8177,7 +8397,7 @@
           73.6
         ],
         "text": "{{内容}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -8193,6 +8413,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -8214,7 +8435,7 @@
           73.6
         ],
         "text": "{{行}}",
-        "measured_width": 98.24080000000001,
+        "measured_width": 75.933312,
         "measured_height": 33.66666666666667
       },
       {
@@ -8230,6 +8451,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -8251,7 +8473,7 @@
           73.6
         ],
         "text": "{{内容}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -8267,6 +8489,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -8288,7 +8511,7 @@
           73.6
         ],
         "text": "{{内容}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -8304,6 +8527,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -8325,7 +8549,7 @@
           73.6
         ],
         "text": "{{内容}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -8341,6 +8565,7 @@
         "font_role": "heading",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 28,
           "weight": 700,
           "line_height": 1.2,
@@ -8362,7 +8587,7 @@
           73.6
         ],
         "text": "{{行}}",
-        "measured_width": 98.24080000000001,
+        "measured_width": 75.933312,
         "measured_height": 33.66666666666667
       },
       {
@@ -8378,6 +8603,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -8399,7 +8625,7 @@
           73.6
         ],
         "text": "{{内容}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -8415,6 +8641,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -8436,7 +8663,7 @@
           73.6
         ],
         "text": "{{内容}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       },
       {
@@ -8452,6 +8679,7 @@
         "font_role": "body",
         "resolved_style": {
           "font_family": "Microsoft YaHei",
+          "latin_font_family": "Arial",
           "font_size": 24,
           "weight": 400,
           "line_height": 1.35,
@@ -8473,7 +8701,7 @@
           73.6
         ],
         "text": "{{内容}}",
-        "measured_width": 106.84800000000001,
+        "measured_width": 84.86784,
         "measured_height": 28.666666666666668
       }
     ]

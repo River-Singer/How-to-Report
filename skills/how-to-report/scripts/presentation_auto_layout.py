@@ -887,11 +887,11 @@ def _copy_floor(page, group):
     for item in group["items"]:
         try:
             parts = [text for _, text in _required(item)]
-            # Option A SSOT: separate numeric/axis/table-cell data chrome from narrative copy floor
+            # Option A telemetry: track numeric/axis/table-cell data chrome alongside raw required floor
             in_data = _kind(item) in {"evidence_table", "decision_matrix", "risk_mitigation_rows", "stage_table_with_rules", "ft_chart", "budget_bridge"}
             part_res = split_narrative_and_chrome([(t, in_data) for t in parts])
             labels.extend(parts)
-            by_block[item["id"]] = part_res["narrative_chars"]
+            by_block[item["id"]] = sum(map(len, parts))
             chrome_total += part_res["data_chrome_chars"]
         except _ERRORS:
             # Let the canonical expander report invalid dates/rows/labels in

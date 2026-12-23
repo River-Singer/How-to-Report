@@ -294,7 +294,7 @@ class TopologyLabelReflow(unittest.TestCase):
         sample = HTR/"assets/design-system/chart-assets/examples/proportional-stacked-bar.json"
         chart = dict(json.loads(sample.read_text(encoding="utf-8")), id="data", block="ft_chart", focus_role="focal")
         view = example("porter_value_chain", id="view", focus_role="context")
-        header = dict(id="head", block="slide_header", title="组合试验", takeaway="仅检查部件容量和可见性")
+        header = dict(id="head", block="slide_header", title="组合试验", takeaway="仅检查部件容量和可见性并额外补充完整叙述文字确保叙事正文超限核验")
         group = dict(id="combo", block="auto_layout", relation="mechanism_rules", items=[view, chart])
         page = dict(id="check", kind="layout", intent="analysis", blocks=[header, group])
         doc: dict = dict(schema_version="0.1", project_id="diagrams", revision=1, sources=[], facts={},
@@ -304,7 +304,7 @@ class TopologyLabelReflow(unittest.TestCase):
         trials = failure.exception.report["pages"][0]["trials"]
         measured = [t for t in trials if "rendered_svg_chars" in t.get("metrics", {})]
         self.assertGreaterEqual(len(measured), 2)
-        self.assertEqual({t["metrics"]["rendered_svg_chars"] for t in measured}, {202})
+        self.assertEqual({t["metrics"]["rendered_svg_chars"] for t in measured}, {223})
         self.assertEqual({t["code"] for t in measured}, {"copy_budget"})
 
     def test_fresh_intent_to_rendered_text(self):

@@ -450,6 +450,25 @@ class TestAudit20261211Batch2P1(unittest.TestCase):
 
             # Explicit blocked override when all objectives pass -> packaged CLI must return blocked + exit 2!
             core_objs = {o["id"]: {"status": "pass", "findings": []} for o in cl["objectives"] if not o["id"].startswith("A8")}
+            core_objs["A3_narrative_voice"]["headline_reviews"] = [
+                {
+                    "page_id": "p1-overview",
+                    "summarization_assessment": "p1-overview 标题已概括本页业务结论",
+                    "declarative_assessment": "p1-overview 陈述完整自然",
+                    "verdict": "pass",
+                    "suggested_rewrite": None,
+                }
+            ]
+            core_objs["A5_visual_craft"]["carrier_challenges"] = [
+                {
+                    "page_id": "p1-overview",
+                    "cognitive_role": "p1-overview 概览页视觉呈现",
+                    "competing_alternatives": [{"modality": "chart", "candidate": "chart.grouped-bar", "comparison": "对比分组柱图与卡片后保持清晰可读"}],
+                    "enrichment_check": "已核对图标与留白密度",
+                    "verdict": "keep",
+                    "rationale": "当前载体匹配听众阅读任务",
+                }
+            ]
             a8_id = next(o["id"] for o in cl["objectives"] if o["id"].startswith("A8"))
             res_blocked = {
                 "schema": "how-to-report.audit-results.v1",

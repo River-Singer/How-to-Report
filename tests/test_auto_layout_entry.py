@@ -179,7 +179,7 @@ class AutoLayoutRoleTests(unittest.TestCase):
             self.assertEqual(measured["header--kicker"], (tag_role, 13))
             self.assertEqual(measured["flow--ftag"], (tag_role, 14))
             self.assertEqual(measured["records--ftag"], (tag_role, 13))
-            self.assertEqual(measured["header--takeaway"], ("body", 16))
+            self.assertEqual(measured["header--takeaway"], ("body", 18.67 if profile else 16))
 
     def test_suggest_composition_without_inserting_sample_pairs_or_geometry(self):
         for claim, focus, context in (("月度销售趋势，配合项目里程碑时间轴", "chart.line", "ui.interval_timeline"),

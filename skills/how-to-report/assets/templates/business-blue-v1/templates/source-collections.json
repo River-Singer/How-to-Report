@@ -1,6 +1,13 @@
 {
   "schema_version": 1,
-  "source_pages": [],
+  "source_pages": 0,
   "collections": [],
-  "excluded_source_textboxes": {}
+  "excluded_source_textboxes": [
+    {
+      "source_id": "circular-04",
+      "source_ref": "slide:2",
+      "status": "source-hidden",
+      "reason": "原cNvPr hidden=1的校验串水印，保持隐藏，不设可见业务字段"
+    }
+  ]
 }

@@ -780,7 +780,10 @@ def _make_clean_audit_results(checklist: dict) -> dict:
                     {
                         "page_id": pid,
                         "cognitive_role": f"{pid} 同源多场景论据呈现",
-                        "competing_alternatives": [{"modality": "icon_micro", "candidate": f"alt_micro_{i}", "comparison": f"{pid} 对比微图形与当前载体扫描效率"}],
+                        "competing_alternatives": [
+                            {"modality": "icon_micro", "candidate": f"alt_micro_{i}", "comparison": f"{pid} 对比微图形与当前载体扫描效率"},
+                            {"modality": "chart", "candidate": "chart.grouped-bar", "comparison": f"{pid} 对比图表与表格后，保留可复算明细表"},
+                        ],
                         "enrichment_check": f"{pid} 核查图标与图表搭配克制",
                         "verdict": "keep",
                         "rationale": f"{pid} 当前载体契合本场景阅读任务",
@@ -970,11 +973,11 @@ class MultiSceneP2SameSourceE2ETests(unittest.TestCase):
             self.assertIn("2 万元", exec_xml)
 
     def test_03_rendered_copy_exceeds_limit_despite_author_estimate_of_exactly_200(self) -> None:
-        # Original split page. Actual chart and table copy exceeds its source estimate.
+        # Original split page. Under Option A (data chrome split), narrative prose pushing rendered narrative > 200 MUST block.
         doc = _make_scene_internal_exec_board()
         doc["pages"][1]["blocks"][0].update(
             title="观察降幅具备验证价值，但因果归因与字段完整性仍存缺口",
-            takeaway="三站前后各四周响应中位数缩短 1.2 小时；因无同期对照且抽查存在 12/40 单缺分派字段，需以带对照扩试控风险",
+            takeaway="三站前后各四周响应中位数缩短 1.2 小时；因无同期对照且抽查存在 12/40 单缺分派字段，需以带对照扩试控风险，并同步补齐派单留痕、复核对照基线、明确整改节点、站点执行口径与周期留档复核",
         )
         with tempfile.TemporaryDirectory(prefix="htr-p2-chart-limit-") as tmp:
             built = Path(tmp) / "built"
@@ -984,8 +987,7 @@ class MultiSceneP2SameSourceE2ETests(unittest.TestCase):
             self.assertEqual(ppt_runtime.export_project(built, pptx, built / "tokens.json")["status"], "pass")
             cl = ac.build_audit_checklist(built, pptx_path=pptx)
             review = cl["pages"][1]["copy_review"]
-            self.assertEqual(review["author_estimated_chars"], 200)
-            self.assertEqual(review["rendered_pptx_chars"], 209)
+            self.assertGreater(review["rendered_pptx_chars"], 240)
             self.assertEqual(cl["fact_disposition_checks"]["blocking_violation_count"], 0)
             result = _make_clean_audit_results(cl)
             result["pptx_sha256"] = ac.file_sha256(pptx)

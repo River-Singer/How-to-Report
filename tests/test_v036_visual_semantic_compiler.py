@@ -283,7 +283,7 @@ class TestVisualSemanticCompilerV036(unittest.TestCase):
         engine = SCRIPTS / "report_engine.py"
         proc = subprocess.run(
             [
-                sys.executable, "-B", str(engine), "route",
+                sys.executable, "-B", str(engine), "route", "--full",
                 "--intent", "六步跨部门配额审批流程",
                 "--audience-json", "executive_c_suite",
                 "--features-json", json.dumps({

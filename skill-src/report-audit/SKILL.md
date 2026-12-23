@@ -37,7 +37,7 @@ description: 当用户需要审 PPT、独立审查汇报材料/汇报方案、�
 3. **四类载体分工与跨七维反事实挑战（`A5_visual_craft.carrier_challenges`）**：
    - 按四类一等载体审查：**文字说明与解释（`prose`）**呈背景矛盾与机制原理、**图示（`diagram`）**呈思路逻辑权责、**图表（`chart`）**呈量化分析、**表格（`table`）**呈精确论据；
    - 从 7 维（`prose / diagram / table / chart / custom_svg / icon_micro / illustration`）至少点名 1 个异类最强对手挑战；**凡含 `ui.evidence_table`（即使在 Backup 页或同页已有另一张图），必须提交至少 1 条 `modality: "chart"` 对手正面对决（如 `chart.sankey` / `chart.stacked-column`），禁拿稻草人绕开**；
-   - 严查高频 P0/P1 视觉缺陷：整套纯文字墙、正文误涂强调蓝、半屏悬空页脚、双图 50/50 均分或 ≥3 拓扑、二维矩阵/泳道非正交、多周期 `A→B` 箭拼表或在数值列混填文字、背景页硬套依据列核算表、IBCS 降本色义反转（未设 `favorable_direction: "lower"`）、HTML/SaaS 嵌套碎框、正文退回 18pt 或副标题字号倒挂、桑基图/窄槽标签内压成坨、中英文机械 1:1 照搬。
+   - 严查高频 P0/P1 视觉缺陷：整套纯文字墙（`deck_pure_text_wall`）、正文误涂强调蓝（`accent_color_body_abuse`）、半屏悬空页脚、双图 50/50 均分或 ≥3 拓扑、**二维泳道/矩阵正交分类纯度**违规、**AI 手画 SVG 插画越界或风格滥用**（禁为画而画的纯装饰插画、禁正文架构图/框图/卡片滥用花哨渐变；`ui.annotated_illustration` / `ui.hero_backdrop` 对比度 `<4.5:1` 必拦截）、多周期 `A→B` 箭拼表或在数值列混填文字、背景页硬套依据列核算表、IBCS 降本色义反转（未设 `favorable_direction: "lower"`）、HTML/SaaS 嵌套碎框、正文退回 18pt 或副标题字号倒挂、桑基图/窄槽标签内压成坨、中英文机械 1:1 照搬。
 4. **A8 认知转换保真**：对触发 `A8` 的图表/拓扑/SVG 页，逐页列出 `preserved` / `simplified` / `omitted`、边关系升级核查与 `critical_distortion`（bool），存在关键失真即判 `blocked`。
 
 ---

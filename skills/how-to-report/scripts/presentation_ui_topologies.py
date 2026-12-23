@@ -4071,17 +4071,18 @@ def as_is_to_be_svg(spec, colors, where="as_is_to_be"):
         svg.line(x + 14, 42, x + width - 14, 42, colors["rule"], sw=0.8, tag=tag+"hs")
         svg.text(x + 16, 23, title, body, colors["ink"] if lhs else ink, bold=True, tag=tag+"ht")
         if not lhs:
-            svg.text(x + width - 16, 23, f"[{tag_txt}]", 13.5, ink, bold=True, anchor="end", tag="rtgt")
+            svg.text(x + width - 16, 23, f"[{tag_txt}]", 14, ink, bold=True, anchor="end", tag="rtgt")
         y = 54
         if metric:
-            svg.text(x + 18, y + 20, metric, 24, colors["ink"] if lhs else ink, bold=True, tag=tag+"mv")
+            svg.text(x + 18, y + 22, metric, 24, colors["ink"] if lhs else ink, bold=True, tag=tag+"mv")
             if delta:
-                cy = y + (54 if stacked else 20)
-                dx = (x + 18) if stacked else (x + width - 16)
-                anc = "start" if stacked else "end"
-                svg.text(dx, cy + .5, delta, 14, ink, bold=True, anchor=anc, tag="pillt")
+                cy = y + (58 if stacked else 22)
+                cx = (x + 18 + badge / 2) if stacked else (x + width - 16 - badge / 2)
+                svg.rect(cx - badge / 2, cy - 11, badge, 22, _tint(ink, 0.90), stroke=_tint(ink, 0.55), sw=0.8, rx=3, tag="pill")
+                svg.text(cx, cy + .5, delta, 14, ink, bold=True, anchor="middle", tag="pillt")
             if label:
-                svg.text(x + 18, y + (82 if stacked else 48), label, 13.5,
+                # Keep at least 12px below either the inline or stacked badge.
+                svg.text(x + 18, y + (88 if stacked else 52), label, 14,
                          colors["muted"] if lhs else colors["dark"], tag=tag+"ml")
             svg.line(x + 16, y + metric_h + 2, x + width - 16, y + metric_h + 2, colors["rule"], sw=0.7, tag=tag+"m")
             y += metric_h + 12

@@ -1410,10 +1410,15 @@ def _record_rendered_limit(page: dict, source: str) -> None:
     page["char_limit"] = measured["char_limit"]
     page["user_hard_line_status"] = measured["user_hard_line_status"]
     page["exceeds_user_200_limit"] = measured["exceeds_user_200_limit"]
+    chrome_key = source.replace("_chars", "_data_chrome_chars")
+    has_chrome = int(page.get(chrome_key, 0) or 0) > 0
     if lang == "en":
-        page["user_hard_line_source"] = narr_word_source if narr_word_source in page else (word_source if word_source in page else "visible_words")
+        page["user_hard_line_source"] = (
+            narr_word_source if (has_chrome and narr_word_source in page)
+            else (word_source if word_source in page else "visible_words")
+        )
     else:
-        page["user_hard_line_source"] = narr_source if narr_source in page else source
+        page["user_hard_line_source"] = narr_source if (has_chrome and narr_source in page) else source
 
 
 def reconcile_copy_budget_with_pptx(review: dict, pptx_path: Path | str | None,

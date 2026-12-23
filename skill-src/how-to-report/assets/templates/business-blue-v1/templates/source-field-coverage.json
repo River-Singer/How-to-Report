@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "counting_scope": "当前0源页的0有字文本框单独计数。原表格单元格、轮廓字重建和语义分段增加的最终carrier分别登记。",
+  "totals": {
+    "original_textboxes": 0,
+    "original_textboxes_parameterized": 0,
+    "original_textboxes_as_geometry": 0,
+    "original_textboxes_hidden": 0,
+    "table_cell_carriers": 0,
+    "outline_text_carriers": 0,
+    "semantic_segment_extra_carriers": 0
+  },
+  "unmapped": [],
+  "pages": []
+}
