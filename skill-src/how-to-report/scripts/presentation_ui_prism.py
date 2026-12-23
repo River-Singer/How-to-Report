@@ -37,25 +37,29 @@ from typing import Any
 
 from presentation_ui_diagrams import _Svg, wrap
 
-# User-Locked Direction B Spectrum: Sunlit Blue-Ice Core -> Refractive Ice-Aqua -> Mist
+# Calibrated Deep Polar-Sea -> Refractive Blue-Ice -> Sunlit Frost Spectrum:
+# Combines unmistakable Deep Polar Sea focal authority (#0B1F42) for instant 0.3s
+# executive gaze anchoring with a slow 6-stop cool-spectrum optical dispersion
+# (218° -> 214° -> 209° -> 202° -> 197° -> 195°) — ZERO harsh single-facet cliffs!
 SPECTRUM_BLUE_ICE: list[tuple[float, str]] = [
-    (0.00, "#245796"),  # 213° sunlit glacial cobalt (eliminates pitch-black #0A1C3C)
-    (0.32, "#357BB8"),  # 208° clear deep-ice cerulean
-    (0.60, "#55AAD9"),  # 201° refractive blue-ice
-    (0.84, "#8DD3EE"),  # 195° prism glacier-aqua
-    (1.00, "#DCF3FC"),  # 196° pale sunlit ice mist
+    (0.00, "#0B1F42"),  # 218° Deep Polar Sea (unmistakable executive saliency anchor!)
+    (0.22, "#143E78"),  # 214° Abyssal Royal Glacier
+    (0.46, "#2268AD"),  # 209° Luminous Cobalt Blue-Ice
+    (0.68, "#3E97D3"),  # 202° Refractive Glacier Cerulean
+    (0.86, "#7AC5EC"),  # 197° Prism Ice-Aqua Mist
+    (1.00, "#DCF3FC"),  # 195° Sunlit Glacial Frost
 ]
 
-FOCAL_BLADE_STOPS = [("0%", "#235894"), ("36%", "#2F72B3"), ("72%", "#4490CC"), ("100%", "#5AA8DC")]
-FOCAL_BEVEL_STOPS = [("0%", "#6ABBE6"), ("55%", "#8ED5F0"), ("100%", "#CBEFFC")]
-FROST_GLASS_FILL = "#1B4678"
-FROST_GLASS_OPACITY = 0.68
-INK_DEEP = "#102A4C"
-INK_BODY = "#3B5671"
-INK_ACCENT = "#1D619E"
-INK_MUTED = "#5E768E"
-RISK_CORAL = "#D96672"
-RISK_INK = "#C43E4B"
+FOCAL_BLADE_STOPS = [("0%", "#0C2146"), ("34%", "#14407C"), ("70%", "#2168AD"), ("100%", "#378ECC")]
+FOCAL_BEVEL_STOPS = [("0%", "#459ED8"), ("54%", "#7AC6EC"), ("100%", "#BCEBFB")]
+FROST_GLASS_FILL = "#0B1D3D"
+FROST_GLASS_OPACITY = 0.66
+INK_DEEP = "#0C1E3C"
+INK_BODY = "#38526D"
+INK_ACCENT = "#165798"
+INK_MUTED = "#5D758D"
+RISK_CORAL = "#D45360"
+RISK_INK = "#C43643"
 
 
 def _hex_to_rgb(h: str) -> tuple[float, float, float]:
@@ -380,7 +384,7 @@ def prism_card_grid_svg(spec: dict[str, Any], colors: dict[str, Any] | None = No
         if body_txt:
             _multiline(svg, tx, t_next + 8.0 * sy, body_txt, 14.0, tw, 3, b_col, step=20.0 * sy, tag=f"d{idx}")
 
-    # Central 8-Facet Direction B Blue-Ice Glacial Core (slow continuous global spectrum!)
+    # Central 8-Facet Deep Polar-Sea -> Blue-Ice Glacial Core (slow continuous wrap, strong focal depth!)
     core_hub = (582.0 * sx, 244.0 * sy)
     hull_raw = [
         (566.0, 148.0), (636.0, 168.0), (666.0, 224.0), (642.0, 294.0),
@@ -388,13 +392,14 @@ def prism_card_grid_svg(spec: dict[str, Any], colors: dict[str, Any] | None = No
     ]
     hull = S(hull_raw)
     outer_ring = [(cx + (px - cx) * 1.18, cy + (py - cy) * 1.18) for px, py in hull]
-    _poly(svg, outer_ring, "#74C4EC", fill_opacity=0.14, stroke="#9FD8F5", sw=0.9, stroke_opacity=0.52, tag="cring")
+    _poly(svg, outer_ring, "#46A0D8", fill_opacity=0.13, stroke="#88C8EE", sw=0.9, stroke_opacity=0.52, tag="cring")
 
-    lifts = [-0.06, +0.04, +0.16, +0.24, +0.16, +0.05, -0.04, -0.02]
+    core_box = (478.0 * sx, 148.0 * sy, 666.0 * sx, 326.0 * sy)
+    lifts = [-0.04, +0.02, +0.09, +0.16, +0.10, +0.03, -0.04, -0.02]
     for i in range(len(hull)):
         p_cur = hull[i]
         p_nxt = hull[(i + 1) % len(hull)]
-        gid, seam_c = _facet_field_grad(svg, [core_hub, p_cur, p_nxt], W, H, lift=lifts[i], tag="cfg")
+        gid, seam_c = _facet_bbox_grad(svg, [core_hub, p_cur, p_nxt], core_box, t_lo=0.04, t_hi=0.80, lift=lifts[i], tag="cfg")
         _poly(svg, [core_hub, p_cur, p_nxt], gid, stroke=seam_c, sw=0.45, tag="cfac")
     for i, p_cur in enumerate(hull):
         p_nxt = hull[(i + 1) % len(hull)]
@@ -759,16 +764,17 @@ def prism_fork_paths_svg(spec: dict[str, Any], colors: dict[str, Any] | None = N
     aura_hull = S([(478.0, 58.0), (568.0, 228.0), (534.0, 326.0), (492.0, 420.0), (316.0, 334.0), (354.0, 166.0)])
     _poly(svg, aura_hull, "#7BC7EC", fill_opacity=0.13, stroke="#A9DBF5", sw=0.85, stroke_opacity=0.55, tag="paura")
 
+    prism_box = (332.0 * sx, 74.0 * sy, 552.0 * sx, 404.0 * sy)
     prism_facets = [
         ([p_top, p_core, p_ul], -0.05),
-        ([p_top, p_ur, p_core], +0.12),
+        ([p_top, p_ur, p_core], +0.06),
         ([p_ul, p_core, p_ll], -0.01),
-        ([p_core, p_br, p_ll], +0.06),
-        ([p_core, p_mid_r, p_br], +0.18),
-        ([p_ur, p_mid_r, p_core], +0.28),
+        ([p_core, p_br, p_ll], +0.04),
+        ([p_core, p_mid_r, p_br], +0.10),
+        ([p_ur, p_mid_r, p_core], +0.16),
     ]
     for fpts, lift in prism_facets:
-        gid, seam_c = _facet_field_grad(svg, fpts, W, H, lift=lift, tag="prg", t_scale=1.15, t_bias=-0.04)
+        gid, seam_c = _facet_bbox_grad(svg, fpts, prism_box, t_lo=0.04, t_hi=0.82, lift=lift, tag="prg")
         _poly(svg, fpts, gid, stroke=seam_c, sw=0.45, tag="pfac")
 
     for i, pt in enumerate(crystal_hull):

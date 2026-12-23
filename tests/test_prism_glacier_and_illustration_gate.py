@@ -45,7 +45,7 @@ class PrismGlacierSkinTests(unittest.TestCase):
 
         glacier = normalize_custom_skin("prism_glacier")
         self.assertEqual(glacier["geometry"].get("morphology"), "prism_blue_ice")
-        self.assertEqual(len(glacier["geometry"].get("facet_stops") or []), 5)
+        self.assertEqual(len(glacier["geometry"].get("facet_stops") or []), 6)
 
     def test_prism_glacier_auto_morphological_dispatch_all_6_blocks_end_to_end(self):
         import ppt_runtime

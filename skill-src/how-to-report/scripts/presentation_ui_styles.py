@@ -152,7 +152,7 @@ CUSTOM_SKIN_STARTERS: dict[str, dict[str, Any]] = {
         "name": "prism_glacier",
         "label": "棱镜冰川 · Prism Glacier",
         "domain": "科技战略 / 数字化转型 / 产品发布 / 咨询级高管汇报",
-        "description": "HTR 标志性几何形态皮肤（方向 B · 透光蓝冰核慢速色谱）：封面/章节页采用 140 面 DDG 原生放射收敛低多边形底图配 54% 透感深蓝玻璃；正文表/图保持白底 0.6pt 冰蓝细表线与 κ-Curve 导流，6 大核心图示自动激活「棱镜冰川形态重构」（放射四棱片 / 冰川折光带 / 冰山棱冠战略屋 / 非对称斜切晶棱 / 正六棱晶层 / 45° 旋正菱晶矩阵），遵循全局慢速蓝冰光谱（#245796→#357BB8→#55AAD9→#8DD3EE→#DCF3FC）与几何张力律。",
+        "description": "HTR 标志性几何形态皮肤（深海锚点 × 6 阶慢速蓝冰光谱）：封面/章节页采用 140 面 DDG 原生放射收敛低多边形底图配 54% 透感深蓝玻璃；正文表/图保持白底 0.6pt 冰蓝细表线与 κ-Curve 导流，6 大核心图示自动激活「棱镜冰川形态重构」（放射四棱片 / 冰川折光带 / 冰山棱冠战略屋 / 非对称斜切晶棱 / 正六棱晶层 / 45° 旋正菱晶矩阵），以深海宝蓝（#0B1F42）锚定唯一信息重点、经 6 阶连续冷光谱（#0B1F42→#143E78→#2268AD→#3E97D3→#7AC5EC→#DCF3FC）自然过渡至日光冰原。",
         "palette_overrides": {
             "primary": "#0C1834",
             "secondary": "#125EA8",
@@ -186,7 +186,7 @@ CUSTOM_SKIN_STARTERS: dict[str, dict[str, Any]] = {
             "accent_rail_px": 3.0,
             "style_archetype": "faceted_architectural",
             "morphology": "prism_blue_ice",
-            "facet_stops": ["#245796", "#357BB8", "#55AAD9", "#8DD3EE", "#DCF3FC"],
+            "facet_stops": ["#0B1F42", "#143E78", "#2268AD", "#3E97D3", "#7AC5EC", "#DCF3FC"],
             "ridge_color": "#EDF8FF",
         },
         "table": {
