@@ -416,7 +416,12 @@ def onion_layers_svg(spec, tokens=None, where="onion_layers"):
             txt_c = _tone_color(tone, p) if tone in {"focus", "risk"} else p["ink"]
 
         if is_core:
-            out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r + 5.0:.1f}" fill="none" stroke="{stroke}" stroke-width="1.4" stroke-dasharray="4,3" stroke-opacity="0.45"/>')
+            hr = r + 5.0
+            out.append(
+                f'<path d="M {cx - hr:.1f} {cy:.1f} A {hr:.1f} {hr:.1f} 0 1 0 {cx + hr:.1f} {cy:.1f} '
+                f'A {hr:.1f} {hr:.1f} 0 1 0 {cx - hr:.1f} {cy:.1f}" '
+                f'fill="none" stroke="{stroke}" stroke-width="1.4" stroke-dasharray="4,3" stroke-opacity="0.45"/>'
+            )
         out.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{fill}" stroke="{stroke}" stroke-width="{"2.2" if is_core or tone else "1.3"}"/>')
 
         # Label in upper crescent (or center for core)
@@ -454,7 +459,7 @@ def onion_layers_svg(spec, tokens=None, where="onion_layers"):
         d_curve = f"M {ax:.1f} {ay:.1f} C {c1x:.1f} {ay:.1f} {c2x:.1f} {card_mid:.1f} {tx_end:.1f} {card_mid:.1f}"
         out.append(f'<path d="{d_curve}" fill="none" stroke="{lc}" stroke-width="{"2.2" if is_core else "1.5"}" stroke-linecap="round"/>')
         out.append(f'<circle cx="{ax:.1f}" cy="{ay:.1f}" r="{"4.0" if is_core else "3.2"}" fill="{lc}"/>')
-        out.append(f'<circle cx="{tx_end:.1f}" cy="{card_mid:.1f}" r="2.6" fill="{lc}"/>')
+        out.append(f'<polygon points="{tx_end:.1f},{card_mid - 3.0:.1f} {tx_end + 3.0:.1f},{card_mid:.1f} {tx_end:.1f},{card_mid + 3.0:.1f} {tx_end - 3.0:.1f},{card_mid:.1f}" fill="{lc}"/>')
 
         # Right open-rail card (crisp white outer rings, tinted focal core)
         c_fill = _tone_fill(tone, p) if (is_core or tone in {"focus", "risk"}) else p["white"]
