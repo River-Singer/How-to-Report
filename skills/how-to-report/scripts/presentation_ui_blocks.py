@@ -283,7 +283,7 @@ def _b_slide_header(bid, spec, tokens):
         )
         if spec.get("takeaway_rail", True) and not on_dark:
             children.append(_col(
-                f"{bid}--takeaway-box", [tk_leaf], gap=0, padding=[12, 0, 0, 0],
+                f"{bid}--takeaway-box", [tk_leaf], gap=0, padding=[12, 2, 0, 2],
                 surface={"accent": {"kind": "rail", "color": spec.get("takeaway_rail_color", "secondary"), "thickness": 3, "gap": 10}},
             ))
         else:
@@ -1204,7 +1204,7 @@ def _b_ft_chart(bid, spec, tokens):
     slot_h = spec.get("_slot_height")
     default_ratio = 2.55 if (not isinstance(slot_w, (int, float)) or slot_w >= 860) else 1.75
     eff_ratio = float(spec.get("aspect_ratio", default_ratio))
-    if (("aspect_ratio" not in spec or eff_ratio < 2.1) and "height" not in spec
+    if (("aspect_ratio" not in spec or eff_ratio < 2.5) and "height" not in spec
             and isinstance(slot_w, (int, float)) and isinstance(slot_h, (int, float))):
         avail_h = max(FT_CHART_FLOOR_PX, float(slot_h) - (34.0 if spec.get("heading") else 0.0))
         fit_ratio = float(slot_w) / avail_h
