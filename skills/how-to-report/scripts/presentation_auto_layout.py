@@ -764,8 +764,19 @@ def _assess(trial, page, group=None, *, stack_root=None):
     # Preserve the first failing gate for existing consumers. Only a completed
     # observation supplies evidence for the other independent gates.
     issues = []
-    modes = sorted({item.get("editability") or "unknown" for item in canvases
-                    if item.get("editability") != "native_shapes"})
+    _intentional_svgblip_roles = frozenset({"illustration", "editorial_backdrop", "spot_accent"})
+    modes = sorted({
+        item.get("editability") or "unknown"
+        for item in canvases
+        if item.get("editability") != "native_shapes"
+        and not (
+            item.get("editability") == "vector_picture_svgblip"
+            and (
+                item.get("role") in _intentional_svgblip_roles
+                or item.get("render_mode") == "vector_picture"
+            )
+        )
+    })
     if modes:
         trial["non_native_editability"] = modes
         issues.append(("non_native", "editability", "native_shapes not confirmed for " + ", ".join(modes)))

@@ -28,7 +28,7 @@
     "path": "visuals/local-illustration.svg",
     "sha256": "完整原 SVG 文件的 64 位小写 SHA-256",
     "media_type": "image/svg+xml",
-    "profile": "htr-svg-static-0.1",
+    "profile": "htr-svg-static-0.1 | htr-svg-illustration-0.2",
     "editability_target": "vector_picture",
     "alt_text": "图形的面向受众描述",
     "source": {"kind": "ai_generated", "ref": "本次手绘请求的记录位置或标识"},
@@ -47,7 +47,7 @@
 }
 ```
 
-`type` 仅 icon / illustration。版本为正整数；`source.kind` 为 supplied / ai_generated，ref 记录真实来源或创作请求身份，不把这项声明当授权或原创性的证明。必须表达/不得暗示可为空数组，不机械凑条数。palette 与 style 可省略；palette 若声明，使用实际六位颜色，含继承及默认填色都须一致。它不是未经解析的 Token ID，不能把不存在的风格名称当已绑定资产。
+`type` 仅 icon / illustration。`profile` 支持 `htr-svg-static-0.1`（256 KiB / 512 元素 / 4,096 路径命令 / 1024px 预览）与 `htr-svg-illustration-0.2`（512 KiB / 1,500 元素 / 12,000 路径命令 / 2048px 预览，支持渐变与透明叠层）。版本为正整数；`source.kind` 为 supplied / ai_generated，ref 记录真实来源或创作请求身份，不把这项声明当授权或原创性的证明。必须表达/不得暗示可为空数组，不机械凑条数。palette 与 style 可省略；palette 若声明，使用实际六位颜色（`htr-svg-illustration-0.2` 允许局部 `url(#...)` 渐变引用）。它不是未经解析的 Token ID，不能把不存在的风格名称当已绑定资产。
 
 asset_ref 使用稳定 ID，实际版本和 SHA 由该工程 item 确定，不能同时给 `path`。原图片 path 路径保留旧合同，不自动获得新 profile 的认证。资产可被多页使用；使用页和节点从实际渲染调用派生，不维护另一份 page_refs / claim_refs。没有前版历史，工具不能证明版本曾递增；修改记录沿原作者修订机制保留。
 
@@ -84,7 +84,7 @@ asset_ref 使用稳定 ID，实际版本和 SHA 由该工程 item 确定，不�
 - **曲线合成与线稿基元**（`scripts/presentation_curve_fit.py` + `scripts/presentation_ui_styles.py`）：
   - **κ-Curves 局部最大曲率 $G^2$ 插值（稀疏关键点首选）**：`fit_kappa_curve_path(points, closed=...)` 与 `render_kappa_curve_svg(...)`（Yan et al., SIGGRAPH 2017 纯标准库实现）直接穿过每个稀疏锚点并自动把局部最大曲率落在锚点上、保持 $G^2$ 曲率连续，同时无损升阶为精确三次贝塞尔 `<a:cubicBezTo>`；专门弥补传统三次贝塞尔手调控制柄易塌陷/鼓包的短板，广泛服务于业务图示（如 `milestone_wave` `curve_mode="kappa"`）、视线引导弧、有机区域分隔与定制皮肤装饰线；
   - **纯程序化/参数化构造（密集解析轮廓首选）**：`fit_parametric_curve(fn, t0, t1)` 与 `build_tapered_ribbon_path(...)` 结合解析直线/三次贝塞尔曲线、正多边形与数学圆弧，逐部件构建无锯齿、零压缩伪影的机械/技术/示意图；
-  - **纯线稿透明开放曲线集**：`thin_binary_grid(grid)`（纯标准库 Zhang-Suen 细化）+ `decompose_skeleton_strokes(...)`（去毛刺 + 交叉口顺向续接）+ `fit_cubic_bezier_path(..., closed=False)` 输出 `fill="none"` 圆端帽（`stroke-linecap="round"`）原生 `<a:cubicBezTo>` 开放曲线集，**避免把线稿做成实心黑块加白色遮罩贴片**；
+  - **纯线稿透明开放曲线集（推荐直接 CLI 一键调用）**：`report_engine.py trace-lineart --input <sketch.jpg> --output <sketch.svg> [--pptx <sketch.pptx>]`，底层运行 `fill_small_holes_grid`（补 1–12px 笔触微孔防串珠环）+ `thin_binary_grid`（纯标准库 Zhang-Suen 细化）+ `decompose_skeleton_strokes`（去毛刺 + 交叉口顺向续接）+ `fit_cubic_bezier_path(..., closed=False)` 输出 `fill="none"` 圆端帽（`stroke-linecap="round"`）原生 `<a:cubicBezTo>` 开放曲线集，**避免把线稿做成实心黑块、白色遮罩贴片或几千条 1 段碎直线**；注意该能力属于几何矢量化（自动描线），若需保留笔触风格的全新画面重绘须先经生图模型产出原图再矢量化；
   - **亚像素标量场轮廓与孔洞树**：`extract_subpixel_isocontours(grid, level)` + `build_contour_nesting_tree(loops)` + `taubin_smooth(...)` + `detect_corners_multiscale(...)` + `fit_cubic_bezier_path(...)`，自动分离外轮廓与内孔洞并消除二值阶梯。
 - **分层堆叠、混合文本框与画布分组模式**（`scripts/presentation_layered_polygons.py` + `canvas_svg`）：
   - 将对象拆为从底到顶的语义图层 `layers[]`（底层完整部件托底、独立小部件分体建模，孔洞转为上层正多边形覆盖以避开 PowerPoint 忽略 `fill-rule="evenodd"` 的缺陷），经 `solve_z_order_dag()` 解出无环画家序并按需 `apply_seam_bleed()` 防接缝漏白；

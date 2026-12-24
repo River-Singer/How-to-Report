@@ -1416,6 +1416,7 @@ def compile_storyline_to_author(storyline: dict, *, theme_pack=None, template_ro
                 )
             else:
                 report["auto_layout"] = {"schema": _SCHEMA, "valid": True, "pages": [], "measured": 0,
+                                         "semantic_quality": "not_assessed",
                                          "skipped_reason": "single_block_declared_pages"}
         except AutoLayoutError:
             raise

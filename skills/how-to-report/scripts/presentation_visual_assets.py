@@ -7,7 +7,14 @@ import json
 from pathlib import Path, PureWindowsPath
 import re
 
-from svg_asset_validator import PROFILE, validate_svg_bytes
+from svg_asset_validator import (
+    ILLUSTRATION_LIMITS,
+    ILLUSTRATION_PROFILE,
+    LIMITS,
+    PROFILE,
+    SUPPORTED_PROFILES,
+    validate_svg_bytes,
+)
 from svg_to_pptx.pptx_package.media import render_svg_bytes
 from run_store import no_links
 
@@ -57,7 +64,12 @@ def visual_items(document):
             _text(item[key])
         if item["id"] in items or type(item["version"]) is not int or item["version"] < 1:
             raise ValueError("visual assets require unique IDs and positive integer versions")
-        if item["type"] not in {"icon", "illustration"} or item["media_type"] != "image/svg+xml" or item["profile"] != PROFILE or item["editability_target"] != "vector_picture":
+        if (
+            item["type"] not in {"icon", "illustration"}
+            or item["media_type"] != "image/svg+xml"
+            or item["profile"] not in SUPPORTED_PROFILES
+            or item["editability_target"] != "vector_picture"
+        ):
             raise ValueError("unsupported visual asset type/profile/editability")
         if not re.fullmatch(r"[a-f0-9]{64}", item["sha256"]):
             raise ValueError("visual asset requires exact lowercase SHA-256")
@@ -126,9 +138,9 @@ class VisualAssetSnapshot:
         path = raw_path.resolve(strict=True)
         if not path.is_relative_to(root) or not path.is_file():
             raise ValueError("visual asset is not a regular file below asset root")
-        from svg_asset_validator import LIMITS
+        profile_limits = ILLUSTRATION_LIMITS if item["profile"] == ILLUSTRATION_PROFILE else LIMITS
         with path.open("rb") as stream:
-            raw = stream.read(LIMITS["bytes"] + 1)
+            raw = stream.read(profile_limits["bytes"] + 1)
         if _hash(raw) != item["sha256"]:
             raise ValueError("visual asset source SHA-256 mismatch")
         svg, validation = validate_svg_bytes(raw, item["profile"])
@@ -138,21 +150,28 @@ class VisualAssetSnapshot:
         if "palette" in item["request"]:
             from xml.etree import ElementTree as ET
             palette = {c.upper() for c in item["request"]["palette"]}
+            allow_url_paint = item["profile"] == ILLUSTRATION_PROFILE
             def paints(node, inherited):
                 style = {**inherited, **{k:v for k,v in node.attrib.items() if k in {"fill", "stroke"}}}
                 tag = node.tag.split("}")[-1]
                 if tag in {"rect", "circle", "ellipse", "path", "polygon", "polyline", "line"}:
                     keys = ("stroke",) if tag == "line" else ("fill", "stroke")
-                    if any(style[key] != "none" and style[key].upper() not in palette for key in keys):
-                        raise ValueError("visual SVG paint is outside its declared palette")
+                    for key in keys:
+                        val = style[key]
+                        if val == "none":
+                            continue
+                        if allow_url_paint and isinstance(val, str) and val.strip().lower().startswith("url(#"):
+                            continue
+                        if val.upper() not in palette:
+                            raise ValueError("visual SVG paint is outside its declared palette")
                 for child in node:
                     paints(child, style)
             paints(ET.fromstring(svg), {"fill":"#000000", "stroke":"none"})
-        png, preview = render_svg_bytes(svg, *validation["preview_size"])
+        png, preview = render_svg_bytes(svg, *validation["preview_size"], max_edge=profile_limits["preview_edge"])
         files = {f"images/{_hash(svg)}.svg": svg,
                  f"images/{_hash(raw)}.source.svg": raw,
                  f"images/{_hash(png)}.png": png}
-        result = {"relative": f"images/{_hash(svg)}.svg", "profile": PROFILE, "files": files,
+        result = {"relative": f"images/{_hash(svg)}.svg", "profile": item["profile"], "files": files,
                   "alt_text": item["alt_text"], "receipt": {"id": asset_id, "version": item["version"],
                   "source": copy.deepcopy(item["source"]), "request_sha256": _json_hash(item["request"]),
                   "validation": validation, "preview": preview, "editability": "vector_picture",

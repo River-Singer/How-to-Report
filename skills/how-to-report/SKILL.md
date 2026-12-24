@@ -141,4 +141,5 @@ python -B "<HTR>/scripts/report_engine.py" doctor --work-dir . --pptx report.ppt
 | 通用规范、建设性五维句法与议论文写法 | [汇报通用规范](references/report-standard.md) · [语域句法画像](references/register-syntax-profiles.md) · [书面议论体](references/audience-copy.md) · [生成方法](references/reporting-method.md) |
 | 焦点编排、思路桥接与图/表/示选型 | [思路→PPT 桥接](references/storyline-to-ppt-bridge.md) · [主次焦点与图示逻辑](references/diagram-logic-and-focus.md) · [数据表示选择](references/ppt-data-display.md) · [积木手册](references/ppt-storybook.md) |
 | PPT 交接、排版防坑与独立委派 | [PPT 交接](references/ppt-handoff.md) · [视觉审核与减页](references/ppt-visual-review.md) · [委派契约](references/agent-delegation.md) |
+| 局部 SVG 插画、线稿矢量曲线与原生切面 | [局部 SVG 与程序化曲线管线](references/svg-asset-pipeline.md) · [DDG 原生切面与几何封面](references/ddg-mesh-and-native-facets.md)（线稿描摹直调 `report_engine.py trace-lineart`） |
 | 多图视图、工作区、原稿编辑与总索引 | [多图视图](references/graph-model.md) · [工作区契约](references/workspace-contract.md) · [宿主边界](references/host-capabilities.md) · [原稿操作](references/ppt-native-ops.md) · [完整索引](references/topic-index.md) |

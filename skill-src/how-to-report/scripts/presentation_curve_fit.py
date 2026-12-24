@@ -1290,6 +1290,150 @@ def thin_binary_grid(
     return sorted(active, key=lambda pt: (pt[1], pt[0]))
 
 
+def fill_small_holes_grid(
+    grid: Sequence[Sequence[int | float | bool]],
+    *,
+    max_hole_pixels: int = 12,
+) -> list[list[int]]:
+    """Fill tiny enclosed background cavities (<= `max_hole_pixels`) inside foreground strokes.
+
+    Eliminates JPEG/brush-texture pinholes that otherwise cause Zhang-Suen thinning to emit
+    beaded `o-o-o` railroad-track micro-loops along thick ink strokes, without merging
+    adjacent open hair strands or eyelashes.
+    """
+    h = len(grid)
+    if h == 0:
+        return []
+    w = len(grid[0])
+    if w == 0:
+        return []
+    out = [[1 if grid[y][x] else 0 for x in range(w)] for y in range(h)]
+    if max_hole_pixels <= 0:
+        return out
+
+    visited = [[False] * w for _ in range(h)]
+    for y0 in range(h):
+        row0 = out[y0]
+        vrow0 = visited[y0]
+        for x0 in range(w):
+            if row0[x0] or vrow0[x0]:
+                continue
+            # 4-connected BFS over background component
+            stack = [(x0, y0)]
+            vrow0[x0] = True
+            comp: list[tuple[int, int]] = []
+            touches_border = False
+            too_big = False
+            while stack:
+                cx, cy = stack.pop()
+                if cx == 0 or cy == 0 or cx == w - 1 or cy == h - 1:
+                    touches_border = True
+                if not too_big:
+                    comp.append((cx, cy))
+                    if len(comp) > max_hole_pixels:
+                        too_big = True
+                for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                    if 0 <= nx < w and 0 <= ny < h and not out[ny][nx] and not visited[ny][nx]:
+                        visited[ny][nx] = True
+                        stack.append((nx, ny))
+            if not touches_border and not too_big:
+                for fx, fy in comp:
+                    out[fy][fx] = 1
+    return out
+
+
+def trace_lineart_grid(
+    grid: Sequence[Sequence[int | float | bool]],
+    *,
+    max_hole_pixels: int = 12,
+    spur_max_len: int = 4,
+    max_join_angle_deg: float = 48.0,
+    min_stroke_pts: int = 4,
+    error_tol: float = 0.85,
+    line_tol: float = 0.45,
+    taubin_iters: int = 3,
+    stroke_color: str = "#1F1F1F",
+    stroke_width: float = 1.8,
+    max_paths: int = 2400,
+) -> dict:
+    """One-call pure-stdlib line-art vectorization pipeline:
+    pinhole fill -> Zhang-Suen thinning -> smooth stroke chaining across crossings ->
+    Philip Schneider Cubic Bezier fitting -> transparent `<path fill="none"/>` SVG.
+
+    Returns dict with `svg`, `paths` (list of `{d, closed, cubic_count, line_count, point_count}`),
+    `width`, `height`, `stroke_count`, `cubic_count`, `line_count`, `command_count`,
+    and `one_seg_stub_ratio`.
+    """
+    h = len(grid)
+    w = len(grid[0]) if h else 0
+    if w == 0 or h == 0:
+        raise ValueError("trace_lineart_grid requires a non-empty 2D grid")
+    cleaned = fill_small_holes_grid(grid, max_hole_pixels=max_hole_pixels)
+    skel = thin_binary_grid(cleaned, max_iters=40)
+    raw_strokes = decompose_skeleton_strokes(
+        skel,
+        spur_max_len=spur_max_len,
+        max_join_angle_deg=max_join_angle_deg,
+        min_stroke_pts=min_stroke_pts,
+    )
+    # Keep longest strokes first if caller caps path count
+    raw_strokes.sort(key=lambda item: len(item[0]), reverse=True)
+    if max_paths > 0 and len(raw_strokes) > max_paths:
+        raw_strokes = raw_strokes[:max_paths]
+
+    fitted_paths: list[dict] = []
+    svg_parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}">'
+    ]
+    total_cubics = 0
+    total_lines = 0
+    one_seg_stubs = 0
+    sw_fmt = _fmt(stroke_width)
+
+    for pts, is_closed in raw_strokes:
+        if len(pts) < (3 if is_closed else 2):
+            continue
+        fit = fit_cubic_bezier_path(
+            pts,
+            closed=is_closed,
+            error_tol=error_tol,
+            line_tol=line_tol,
+            taubin_iters=taubin_iters,
+        )
+        c_cnt = int(fit["cubic_count"])
+        l_cnt = int(fit["line_count"])
+        total_cubics += c_cnt
+        total_lines += l_cnt
+        if c_cnt == 0 and l_cnt == 1:
+            one_seg_stubs += 1
+        fitted_paths.append({
+            "d": fit["d"],
+            "closed": is_closed,
+            "cubic_count": c_cnt,
+            "line_count": l_cnt,
+            "point_count": len(pts),
+        })
+        svg_parts.append(
+            f'<path d="{fit["d"]}" fill="none" stroke="{stroke_color}" '
+            f'stroke-width="{sw_fmt}" stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+    svg_parts.append("</svg>")
+    svg_text = "\n".join(svg_parts)
+    stroke_cnt = len(fitted_paths)
+    return {
+        "svg": svg_text,
+        "paths": fitted_paths,
+        "width": w,
+        "height": h,
+        "skeleton_pixels": len(skel),
+        "stroke_count": stroke_cnt,
+        "cubic_count": total_cubics,
+        "line_count": total_lines,
+        "command_count": stroke_cnt + total_cubics + total_lines,
+        "one_seg_stub_ratio": round(one_seg_stubs / max(1, stroke_cnt), 4),
+    }
+
+
 # ---------------------------------------------------------------------------
 # κ-Curves (Yan, Schiller, Schaefer — ACM TOG / SIGGRAPH 2017):
 # Piecewise Quadratic Bezier Interpolation at Local Maximum Curvature (G2)

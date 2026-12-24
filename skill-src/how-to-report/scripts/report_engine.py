@@ -546,6 +546,21 @@ def parser():
     check_prose.add_argument("--personal-review", action="store_true", help="Allow up to 3 occurrences of 本人 for personal reviews")
     check_prose.add_argument("--output", type=Path, help="Optional path to write JSON lint report")
     check_prose.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
+    trace_cmd = commands.add_parser(
+        "trace-lineart",
+        help="Trace raster line-art (JPG/PNG) into smooth open Cubic Bezier SVG (<path fill='none'/>) and optional 0-bitmap native PowerPoint (.pptx)",
+    )
+    trace_cmd.add_argument("--input", required=True, type=Path, help="Input raster line-art image path (JPG/PNG)")
+    trace_cmd.add_argument("--output", required=True, type=Path, help="Output open-curve Cubic Bezier SVG path")
+    trace_cmd.add_argument("--pptx", type=Path, default=None, help="Optional output native editable 0-bitmap PowerPoint (.pptx) path")
+    trace_cmd.add_argument("--threshold", default="auto", help="Grayscale ink cutoff 0-255 or 'auto' (default: auto)")
+    trace_cmd.add_argument("--max-hole-pixels", type=int, default=12, help="Fill enclosed ink pinholes <= N px to prevent beaded loops (default: 12)")
+    trace_cmd.add_argument("--stroke-width", type=float, default=1.8, help="Stroke width in viewBox px (default: 1.8)")
+    trace_cmd.add_argument("--stroke-color", default="#1F1F1F", help="Hex stroke color (default: #1F1F1F)")
+    trace_cmd.add_argument("--max-dim", type=int, default=1400, help="Resize longest image edge down to <= N px before tracing (default: 1400)")
+    trace_cmd.add_argument("--max-paths", type=int, default=2400, help="Keep top N longest curves within PowerPoint native illustration budget (default: 2400)")
+    trace_cmd.add_argument("--error-tol", type=float, default=0.85, help="Cubic Bezier fit error tolerance in px (default: 0.85)")
+    trace_cmd.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     return result
 
 
@@ -905,7 +920,7 @@ def _draft_storyline(args):
         write_new_json(report_path, report)
         extra.update(_layout_receipt(args, output, assets), report=str(report_path),
                      unverified_source_ref_pages=report["unverified_source_ref_pages"],
-                     semantic_quality=report["auto_layout"]["semantic_quality"])
+                     semantic_quality=(report.get("auto_layout") or {}).get("semantic_quality", "not_assessed"))
         path = write_new_json(output, author)
     else:
         if args.prior_report:
@@ -1693,6 +1708,123 @@ def execute(args):
         if lib_hits is not None:
             out["library_matches"] = lib_hits.get("items", [])
         return out
+    if args.command == "trace-lineart":
+        import tempfile as _tf
+        from PIL import Image as _PILImage
+        from presentation_curve_fit import trace_lineart_grid
+
+        src_img = args.input.resolve()
+        if not src_img.is_file():
+            raise ValueError(f"trace-lineart input image not found: {src_img}")
+        im = _PILImage.open(src_img).convert("L")
+        orig_w, orig_h = im.size
+        max_dim = max(64, int(args.max_dim))
+        if max(orig_w, orig_h) > max_dim:
+            scale = max_dim / float(max(orig_w, orig_h))
+            im = im.resize((max(1, round(orig_w * scale)), max(1, round(orig_h * scale))), _PILImage.Resampling.LANCZOS)
+        w, h = im.size
+        hist = im.histogram()
+        total_px = w * h
+        cum = 0
+        median_gray = 255
+        for g_val, cnt in enumerate(hist):
+            cum += cnt
+            if cum * 2 >= total_px:
+                median_gray = g_val
+                break
+        if str(args.threshold).strip().lower() == "auto":
+            thr = 215 if median_gray >= 230 else max(110, min(220, median_gray - 35))
+        else:
+            thr = max(1, min(254, int(float(args.threshold))))
+        raw_bytes = im.tobytes()
+        grid = [
+            [1 if raw_bytes[y * w + x] < thr else 0 for x in range(w)]
+            for y in range(h)
+        ]
+        traced = trace_lineart_grid(
+            grid,
+            max_hole_pixels=max(0, int(args.max_hole_pixels)),
+            stroke_color=str(args.stroke_color),
+            stroke_width=float(args.stroke_width),
+            max_paths=max(1, int(args.max_paths)),
+            error_tol=float(args.error_tol),
+        )
+        out_svg = args.output.resolve()
+        out_svg.parent.mkdir(parents=True, exist_ok=True)
+        out_svg.write_text(traced["svg"], encoding="utf-8")
+        res = {
+            "valid": True,
+            "mode": "trace_lineart",
+            "input": str(src_img),
+            "output_svg": str(out_svg),
+            "source_size": [orig_w, orig_h],
+            "traced_size": [w, h],
+            "threshold": thr,
+            "skeleton_pixels": traced["skeleton_pixels"],
+            "stroke_count": traced["stroke_count"],
+            "cubic_count": traced["cubic_count"],
+            "line_count": traced["line_count"],
+            "command_count": traced["command_count"],
+            "one_seg_stub_ratio": traced["one_seg_stub_ratio"],
+            "note": "Geometric line-art vectorization (pinhole fill -> Zhang-Suen -> stroke chaining -> Cubic Bezier). Not generative redrawing.",
+        }
+        if args.pptx is not None:
+            import presentation_compiler as _compiler
+            import ppt_runtime as _ppt_rt
+            out_pptx = args.pptx.resolve()
+            out_pptx.parent.mkdir(parents=True, exist_ok=True)
+            doc = {
+                "schema_version": "0.1",
+                "project_id": f"trace-lineart-{out_svg.stem}",
+                "revision": 1,
+                "brief": {"audience": "视觉验证", "palette_id": "classic", "design_profile": "report-14pt"},
+                "sources": [],
+                "facts": {},
+                "pages": [{
+                    "id": "p1-lineart",
+                    "kind": "layout",
+                    "layout_version": "0.1",
+                    "layout": {
+                        "id": "root",
+                        "type": "column",
+                        "padding": 24,
+                        "children": [{
+                            "id": "lineart-canvas",
+                            "type": "leaf",
+                            "height": 672,
+                            "element": {
+                                "type": "canvas_svg",
+                                "svg": traced["svg"],
+                                "role": "illustration",
+                                "render_mode": "native",
+                                "fit": "contain",
+                                "ungroup_root": True,
+                                "preserve_layer_groups": False,
+                            },
+                        }],
+                    },
+                }],
+            }
+            with _tf.TemporaryDirectory(prefix="htr_trace_") as tmpd:
+                built_dir = Path(tmpd) / "built"
+                author_json = Path(tmpd) / "author.json"
+                author_json.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+                _compiler.build_project(
+                    author_json,
+                    built_dir,
+                    template_root=args.template,
+                    tokens=None,
+                    asset_root=out_svg.parent,
+                    geometry_policy="computed",
+                    for_audience=False,
+                    defer_svg_gate=True,
+                )
+                check = _ppt_rt.check_project(built_dir)
+                _ppt_rt.export_project(built_dir, out_pptx, built_dir / "tokens.json", for_audience=False)
+            res["output_pptx"] = str(out_pptx)
+            res["pptx_check_status"] = check.get("status")
+            res["pptx_bytes"] = out_pptx.stat().st_size if out_pptx.is_file() else 0
+        return res
     if args.command == "route":
         if getattr(args, "storyline", None):
             from presentation_storyline_bridge import plan_storyline
