@@ -42,7 +42,7 @@
 | 自动测高、Grid/Flex、文档流、`overlay` 图层或计算拓扑 | [计算排版与图层](ppt-layout.md) · [布局计算器](ppt-layout-measurement.md) · [布局候选比较](ppt-layout-quality.md) |
 | 拓扑连线要避障并优先保留手拖吸附，或局部 SVG 需要双端连接 | [声明节点关系与原生路由](ppt-layout.md#按端口曲率与净距求解) · [画布端点与 `data-htr-require-snap`](svg-asset-pipeline.md#可编辑画布的原生连接) |
 | 强化视觉主次、黑灰白主色+克制点缀配色、长文本结构化或图片占位 | [视觉组织与形状组合](ppt-visual-design.md) · [颜色角色与优先级](ppt-color-standard.md#颜色角色与优先级) · [长文本结构化](ppt-explanatory-content.md) · [制作方法](ppt-production.md) |
-| 登记跨页复用的 SVG 静态/高阶插画资产（`htr-svg-static-0.1` / `htr-svg-illustration-0.2`）、线稿开放贝塞尔曲线（`trace-lineart` / `presentation_curve_fit.py`）或 DDG 原生切面 | [局部 SVG 与程序化曲线管线](svg-asset-pipeline.md) · [DDG 原生切面与几何封面](ddg-mesh-and-native-facets.md) |
+| 登记跨页复用的 SVG 静态/高阶插画资产（`htr-svg-static-0.1` / `htr-svg-illustration-0.2`）、手绘线稿亚像素原生矢量曲线（`trace-lineart` / `presentation_curve_fit.py`）或 DDG 原生切面 | [局部 SVG 与程序化曲线管线](svg-asset-pipeline.md) · [DDG 原生切面与几何封面](ddg-mesh-and-native-facets.md) |
 | 全稿减页挑战、有序计算分页试排与成图内容复审 | [成图与内容复审](ppt-visual-review.md) · [全稿减页挑战](ppt-visual-review.md#全稿减页挑战) · [计算分页与复审](ppt-pagination.md) · [分页请求样例](../assets/design-system/examples/pagination-resize.json) |
 | 区分受众构建、技术检查与独立审计，排查超字、遮挡或连接异常 | [导出与实物复核](ppt-acceptance.md#发布前后怎样复核) |
 | 原稿换字、调层成组、在图表旁插入或重排状态图，或恢复旧配置 | [受管原稿操作](ppt-native-ops.md) · [图层](ppt-native-ops.md#调层并让底板随文字一起移动) · [状态图](ppt-native-ops.md#在原生图表旁增补状态图) · [原生配置读取与重建](ppt-native-roundtrip.md) |

@@ -192,19 +192,24 @@ class V052FixesTests(unittest.TestCase):
         self.assertIn('fill="none"', traced["svg"])
         self.assertIn(" C ", traced["svg"])
 
-        # End-to-end CLI smoke test including 0-bitmap native PPTX compilation
+        # End-to-end CLI smoke test for default 3-tone layered_ink + transparent open_curves + centerline
         from PIL import Image
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
             img_p = td / "wave.png"
             svg_p = td / "wave.svg"
             pptx_p = td / "wave.pptx"
-            im = Image.new("L", (w, h), 255)
+            svg_oc = td / "wave_open.svg"
+            pptx_oc = td / "wave_open.pptx"
+            svg_cl = td / "wave_cl.svg"
+            im = Image.new("RGB", (w, h), (255, 255, 255))
             for y in range(h):
                 for x in range(w):
                     if grid[y][x]:
-                        im.putpixel((x, y), 20)
+                        im.putpixel((x, y), (48, 40, 56))
             im.save(img_p)
+
+            # Default mode: 3-tone layered_ink (2026-12-21 benchmark replication, 0-bitmap native PPTX)
             proc = subprocess.run(
                 [
                     sys.executable, "-B", str(SRC_SCRIPTS / "report_engine.py"),
@@ -216,6 +221,7 @@ class V052FixesTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, msg=f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
             res = json.loads(proc.stdout)
             self.assertTrue(res["valid"])
+            self.assertEqual(res["trace_mode"], "layered_ink")
             self.assertGreater(res["cubic_count"], 0)
             self.assertTrue(svg_p.is_file())
             self.assertTrue(pptx_p.is_file())
@@ -223,6 +229,40 @@ class V052FixesTests(unittest.TestCase):
                 sxml = zf.read("ppt/slides/slide1.xml").decode("utf-8", errors="ignore")
                 self.assertEqual(sxml.count("<p:pic>") + sxml.count("<p:pic "), 0)
                 self.assertGreater(sxml.count("<a:cubicBezTo"), 0)
+
+            # Transparent 2x-upscaled variable-width open_curves mode (0 white masks, 0 bitmaps)
+            proc_oc = subprocess.run(
+                [
+                    sys.executable, "-B", str(SRC_SCRIPTS / "report_engine.py"),
+                    "trace-lineart", "--mode", "open_curves",
+                    "--input", str(img_p), "--output", str(svg_oc), "--pptx", str(pptx_oc),
+                ],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(proc_oc.returncode, 0, msg=f"STDOUT:\n{proc_oc.stdout}\nSTDERR:\n{proc_oc.stderr}")
+            res_oc = json.loads(proc_oc.stdout)
+            self.assertEqual(res_oc["trace_mode"], "open_curves")
+            self.assertGreater(res_oc["open_curves"], 0)
+            self.assertIn('fill="none"', svg_oc.read_text(encoding="utf-8"))
+            with ZipFile(pptx_oc, "r") as zf:
+                sxml_oc = zf.read("ppt/slides/slide1.xml").decode("utf-8", errors="ignore")
+                self.assertEqual(sxml_oc.count("<p:pic>") + sxml_oc.count("<p:pic "), 0)
+                self.assertGreater(sxml_oc.count("<a:cubicBezTo"), 0)
+
+            # Explicit centerline mode for uniform-width schematics
+            proc_cl = subprocess.run(
+                [
+                    sys.executable, "-B", str(SRC_SCRIPTS / "report_engine.py"),
+                    "trace-lineart", "--mode", "centerline",
+                    "--input", str(img_p), "--output", str(svg_cl),
+                ],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(proc_cl.returncode, 0, msg=f"STDOUT:\n{proc_cl.stdout}\nSTDERR:\n{proc_cl.stderr}")
+            res_cl = json.loads(proc_cl.stdout)
+            self.assertEqual(res_cl["trace_mode"], "centerline")
+            self.assertGreater(res_cl["cubic_count"], 0)
+            self.assertIn('fill="none"', svg_cl.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

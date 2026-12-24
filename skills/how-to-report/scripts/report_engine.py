@@ -548,18 +548,26 @@ def parser():
     check_prose.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     trace_cmd = commands.add_parser(
         "trace-lineart",
-        help="Trace raster line-art (JPG/PNG) into smooth open Cubic Bezier SVG (<path fill='none'/>) and optional 0-bitmap native PowerPoint (.pptx)",
+        help="Trace raster line-art (JPG/PNG) into 2026-12-21 benchmark-grade Cubic Bezier SVG (3-tone layered_ink default, transparent open_curves, or single-layer contour) and optional 0-bitmap native PowerPoint (.pptx)",
     )
     trace_cmd.add_argument("--input", required=True, type=Path, help="Input raster line-art image path (JPG/PNG)")
-    trace_cmd.add_argument("--output", required=True, type=Path, help="Output open-curve Cubic Bezier SVG path")
+    trace_cmd.add_argument("--output", required=True, type=Path, help="Output Cubic Bezier SVG path")
     trace_cmd.add_argument("--pptx", type=Path, default=None, help="Optional output native editable 0-bitmap PowerPoint (.pptx) path")
+    trace_cmd.add_argument(
+        "--mode",
+        choices=("layered_ink", "open_curves", "contour", "centerline"),
+        default="layered_ink",
+        help="Vectorization mode: 'layered_ink' (default, 3-tone sub-pixel Marching Squares preserving soft graphite wisps + primary ink + deep accents + double-stroke brushwork), 'open_curves' (2x upscaled transparent variable-width 4-tone open curves + solid ink accents, 0 white masks), 'contour' (fast 1-layer sub-pixel contour), or 'centerline' (uniform-width CAD schematics)",
+    )
     trace_cmd.add_argument("--threshold", default="auto", help="Grayscale ink cutoff 0-255 or 'auto' (default: auto)")
-    trace_cmd.add_argument("--max-hole-pixels", type=int, default=12, help="Fill enclosed ink pinholes <= N px to prevent beaded loops (default: 12)")
-    trace_cmd.add_argument("--stroke-width", type=float, default=1.8, help="Stroke width in viewBox px (default: 1.8)")
-    trace_cmd.add_argument("--stroke-color", default="#1F1F1F", help="Hex stroke color (default: #1F1F1F)")
+    trace_cmd.add_argument("--min-area", type=float, default=1.5, help="Contour mode: drop micro dust loops with area < N px^2 (default: 1.5)")
+    trace_cmd.add_argument("--bg-color", default="#FFFFFF", help="Background cutout fill for layered_ink/contour modes (default: #FFFFFF)")
+    trace_cmd.add_argument("--max-hole-pixels", type=int, default=12, help="Centerline mode only: fill enclosed ink pinholes <= N px (default: 12)")
+    trace_cmd.add_argument("--stroke-width", type=float, default=1.8, help="Centerline mode only: uniform stroke width in viewBox px (default: 1.8)")
+    trace_cmd.add_argument("--stroke-color", default="auto", help="Ink hex color or 'auto' (default: auto)")
     trace_cmd.add_argument("--max-dim", type=int, default=1400, help="Resize longest image edge down to <= N px before tracing (default: 1400)")
-    trace_cmd.add_argument("--max-paths", type=int, default=2400, help="Keep top N longest curves within PowerPoint native illustration budget (default: 2400)")
-    trace_cmd.add_argument("--error-tol", type=float, default=0.85, help="Cubic Bezier fit error tolerance in px (default: 0.85)")
+    trace_cmd.add_argument("--max-paths", type=int, default=3000, help="Keep up to N native PowerPoint shapes within illustration budget (default: 3000)")
+    trace_cmd.add_argument("--error-tol", type=float, default=None, help="Optional Cubic Bezier fit error tolerance in px (mode-optimized default if omitted)")
     trace_cmd.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     return result
 
@@ -1711,17 +1719,26 @@ def execute(args):
     if args.command == "trace-lineart":
         import tempfile as _tf
         from PIL import Image as _PILImage
-        from presentation_curve_fit import trace_lineart_grid
+        from presentation_curve_fit import (
+            trace_lineart_grid,
+            trace_lineart_isocontour_grid,
+            trace_lineart_multitone_grid,
+            trace_lineart_open_curves_grid,
+        )
 
         src_img = args.input.resolve()
         if not src_img.is_file():
             raise ValueError(f"trace-lineart input image not found: {src_img}")
-        im = _PILImage.open(src_img).convert("L")
-        orig_w, orig_h = im.size
+        im_rgb = _PILImage.open(src_img).convert("RGB")
+        orig_w, orig_h = im_rgb.size
         max_dim = max(64, int(args.max_dim))
         if max(orig_w, orig_h) > max_dim:
             scale = max_dim / float(max(orig_w, orig_h))
-            im = im.resize((max(1, round(orig_w * scale)), max(1, round(orig_h * scale))), _PILImage.Resampling.LANCZOS)
+            im_rgb = im_rgb.resize(
+                (max(1, round(orig_w * scale)), max(1, round(orig_h * scale))),
+                _PILImage.Resampling.LANCZOS,
+            )
+        im = im_rgb.convert("L")
         w, h = im.size
         hist = im.histogram()
         total_px = w * h
@@ -1732,47 +1749,119 @@ def execute(args):
             if cum * 2 >= total_px:
                 median_gray = g_val
                 break
+        trace_mode = str(getattr(args, "mode", "layered_ink") or "layered_ink").strip().lower()
         if str(args.threshold).strip().lower() == "auto":
-            thr = 215 if median_gray >= 230 else max(110, min(220, median_gray - 35))
+            if trace_mode == "contour":
+                thr = 185 if median_gray >= 230 else max(95, min(195, median_gray - 50))
+            else:
+                thr = 214 if median_gray >= 230 else max(110, min(220, median_gray - 35))
         else:
             thr = max(1, min(254, int(float(args.threshold))))
+
         raw_bytes = im.tobytes()
-        grid = [
-            [1 if raw_bytes[y * w + x] < thr else 0 for x in range(w)]
-            for y in range(h)
-        ]
-        traced = trace_lineart_grid(
-            grid,
-            max_hole_pixels=max(0, int(args.max_hole_pixels)),
-            stroke_color=str(args.stroke_color),
-            stroke_width=float(args.stroke_width),
-            max_paths=max(1, int(args.max_paths)),
-            error_tol=float(args.error_tol),
-        )
+        ink_hex = str(args.stroke_color).strip()
+        if not ink_hex or ink_hex.lower() == "auto":
+            rgb_bytes = im_rgb.tobytes()
+            sampled = None
+            for cutoff in (min(95, max(40, int(thr * 0.55))), min(140, max(70, int(thr * 0.78))), thr):
+                rs = gs = bs = cnt_px = 0
+                for idx_px, g_val in enumerate(raw_bytes):
+                    if g_val < cutoff:
+                        rs += rgb_bytes[idx_px * 3]
+                        gs += rgb_bytes[idx_px * 3 + 1]
+                        bs += rgb_bytes[idx_px * 3 + 2]
+                        cnt_px += 1
+                if cnt_px >= 50:
+                    sampled = f"#{rs // cnt_px:02X}{gs // cnt_px:02X}{bs // cnt_px:02X}"
+                    break
+            ink_hex = sampled or "#232129"
+
+        gray_grid = [list(raw_bytes[y * w : (y + 1) * w]) for y in range(h)]
+        bg_color = str(getattr(args, "bg_color", "#FFFFFF") or "#FFFFFF")
+
+        if trace_mode == "layered_ink":
+            shift = 0.0 if median_gray >= 230 else max(-80.0, min(0.0, float(median_gray - 245)))
+            lvls = (
+                max(60.0, min(245.0, float(thr))),
+                max(40.0, min(220.0, 166.0 + shift)),
+                max(25.0, min(180.0, 116.0 + shift)),
+            )
+            traced = trace_lineart_multitone_grid(
+                gray_grid,
+                levels=lvls,
+                palette=("#726F7A", "#232129", "#121117"),
+                bg_color=bg_color,
+                max_shapes=max(1, int(args.max_paths)),
+                error_tol=float(args.error_tol) if args.error_tol is not None else None,
+            )
+        elif trace_mode == "open_curves":
+            traced = trace_lineart_open_curves_grid(
+                gray_grid,
+                upscale=2,
+                threshold=float(thr),
+                max_paths=max(1, int(args.max_paths)),
+                error_tol=float(args.error_tol) if args.error_tol is not None else 0.48,
+            )
+        elif trace_mode == "contour":
+            traced = trace_lineart_isocontour_grid(
+                gray_grid,
+                level=float(thr),
+                ink_color=ink_hex,
+                bg_color=bg_color,
+                min_area=max(0.0, float(getattr(args, "min_area", 1.5))),
+                max_shapes=max(1, int(args.max_paths)),
+                error_tol=float(args.error_tol) if args.error_tol is not None else 0.45,
+            )
+        else:
+            bin_grid = [
+                [1 if raw_bytes[y * w + x] < thr else 0 for x in range(w)]
+                for y in range(h)
+            ]
+            traced = trace_lineart_grid(
+                bin_grid,
+                max_hole_pixels=max(0, int(args.max_hole_pixels)),
+                stroke_color=ink_hex,
+                stroke_width=float(args.stroke_width),
+                max_paths=max(1, int(args.max_paths)),
+                error_tol=float(args.error_tol) if args.error_tol is not None else 0.85,
+            )
         out_svg = args.output.resolve()
         out_svg.parent.mkdir(parents=True, exist_ok=True)
         out_svg.write_text(traced["svg"], encoding="utf-8")
+        mode_notes = {
+            "layered_ink": "3-tone stratified sub-pixel Marching Squares + pocket tone sampling + Cubic Bezier (preserves double-stroke brushwork, soft pencil wisps, and deep dark accents). Geometric vectorization, not generative redrawing.",
+            "open_curves": "2x upscaled transparent variable-width 4-tone open Cubic Bezier curves + solid dark accents (0 white masks, preserves double-stroke brushwork). Geometric vectorization, not generative redrawing.",
+            "contour": "Single-layer sub-pixel Marching Squares contour-fill + Cubic Bezier. Geometric vectorization, not generative redrawing.",
+            "centerline": "Uniform-width centerline vectorization for CAD/technical schematics. Geometric vectorization, not generative redrawing.",
+        }
         res = {
             "valid": True,
-            "mode": "trace_lineart",
+            "mode": f"trace_lineart_{trace_mode}",
+            "trace_mode": trace_mode,
             "input": str(src_img),
             "output_svg": str(out_svg),
             "source_size": [orig_w, orig_h],
             "traced_size": [w, h],
             "threshold": thr,
-            "skeleton_pixels": traced["skeleton_pixels"],
+            "ink_color": ink_hex,
+            "shape_count": traced.get("shape_count", traced["stroke_count"]),
             "stroke_count": traced["stroke_count"],
             "cubic_count": traced["cubic_count"],
             "line_count": traced["line_count"],
             "command_count": traced["command_count"],
             "one_seg_stub_ratio": traced["one_seg_stub_ratio"],
-            "note": "Geometric line-art vectorization (pinhole fill -> Zhang-Suen -> stroke chaining -> Cubic Bezier). Not generative redrawing.",
+            "note": mode_notes.get(trace_mode, mode_notes["layered_ink"]),
         }
+        for opt_k in ("skeleton_pixels", "max_depth", "layers", "open_curves", "solid_accents", "upscale"):
+            if opt_k in traced:
+                res[opt_k] = traced[opt_k]
         if args.pptx is not None:
             import presentation_compiler as _compiler
             import ppt_runtime as _ppt_rt
             out_pptx = args.pptx.resolve()
             out_pptx.parent.mkdir(parents=True, exist_ok=True)
+            preserve_groups = (trace_mode == "layered_ink")
+            ungroup_root = not preserve_groups
             doc = {
                 "schema_version": "0.1",
                 "project_id": f"trace-lineart-{out_svg.stem}",
@@ -1798,8 +1887,8 @@ def execute(args):
                                 "role": "illustration",
                                 "render_mode": "native",
                                 "fit": "contain",
-                                "ungroup_root": True,
-                                "preserve_layer_groups": False,
+                                "ungroup_root": ungroup_root,
+                                "preserve_layer_groups": preserve_groups,
                             },
                         }],
                     },

@@ -84,7 +84,11 @@ asset_ref 使用稳定 ID，实际版本和 SHA 由该工程 item 确定，不�
 - **曲线合成与线稿基元**（`scripts/presentation_curve_fit.py` + `scripts/presentation_ui_styles.py`）：
   - **κ-Curves 局部最大曲率 $G^2$ 插值（稀疏关键点首选）**：`fit_kappa_curve_path(points, closed=...)` 与 `render_kappa_curve_svg(...)`（Yan et al., SIGGRAPH 2017 纯标准库实现）直接穿过每个稀疏锚点并自动把局部最大曲率落在锚点上、保持 $G^2$ 曲率连续，同时无损升阶为精确三次贝塞尔 `<a:cubicBezTo>`；专门弥补传统三次贝塞尔手调控制柄易塌陷/鼓包的短板，广泛服务于业务图示（如 `milestone_wave` `curve_mode="kappa"`）、视线引导弧、有机区域分隔与定制皮肤装饰线；
   - **纯程序化/参数化构造（密集解析轮廓首选）**：`fit_parametric_curve(fn, t0, t1)` 与 `build_tapered_ribbon_path(...)` 结合解析直线/三次贝塞尔曲线、正多边形与数学圆弧，逐部件构建无锯齿、零压缩伪影的机械/技术/示意图；
-  - **纯线稿透明开放曲线集（推荐直接 CLI 一键调用）**：`report_engine.py trace-lineart --input <sketch.jpg> --output <sketch.svg> [--pptx <sketch.pptx>]`，底层运行 `fill_small_holes_grid`（补 1–12px 笔触微孔防串珠环）+ `thin_binary_grid`（纯标准库 Zhang-Suen 细化）+ `decompose_skeleton_strokes`（去毛刺 + 交叉口顺向续接）+ `fit_cubic_bezier_path(..., closed=False)` 输出 `fill="none"` 圆端帽（`stroke-linecap="round"`）原生 `<a:cubicBezTo>` 开放曲线集，**避免把线稿做成实心黑块、白色遮罩贴片或几千条 1 段碎直线**；注意该能力属于几何矢量化（自动描线），若需保留笔触风格的全新画面重绘须先经生图模型产出原图再矢量化；
+  - **手绘/插画线稿亚像素矢量化（直接 CLI 一键调用，忠实保留复笔风格不强行“调优”归并）**：`report_engine.py trace-lineart --input <sketch.jpg> --output <sketch.svg> [--pptx <sketch.pptx>]`：
+    - 默认 `--mode layered_ink`（**高还原三色阶线稿首选**）：底层运行 `trace_lineart_multitone_grid`（温和保边降噪 + 三层连续亚像素 Marching Squares：`L01_soft_graphite_lines` 浅铅发梢/轻排线 → `L02_primary_ink_strokes` 主墨线 + 孔洞内部亮度采样保排线 → `L03_deep_ink_accents` 深墨瞳孔/睫毛/折痕），导出 3 个命名 PowerPoint 选择窗格图层组与 0 贴图 `<a:cubicBezTo>` 矢量形状；**严禁合并/抹平复笔，同一轮廓两根线视为笔触与绘画风格如实保留**；
+    - 可选 `--mode open_curves`（**100% 透明开放曲线集、零白色遮罩、彩色底板可用**）：底层运行 `trace_lineart_open_curves_grid`（先 2× 双三次放大保双线分离不粘连 → 精确欧氏距离变换还原每笔真实粗细 → 4 级浓淡墨色 + 独立实心深墨重音点），平铺 `ungroup_root=True` 直接在 PPT 中逐笔选改；
+    - 可选 `--mode contour`（单层轻量轮廓）与 `--mode centerline`（仅限等宽工程/CAD 简图）；
+    - **能力边界**：均属于几何矢量化（忠实还原原画笔触），若需全新构图或跨风格重绘须先经生图模型产出原图再矢量化；
   - **亚像素标量场轮廓与孔洞树**：`extract_subpixel_isocontours(grid, level)` + `build_contour_nesting_tree(loops)` + `taubin_smooth(...)` + `detect_corners_multiscale(...)` + `fit_cubic_bezier_path(...)`，自动分离外轮廓与内孔洞并消除二值阶梯。
 - **分层堆叠、混合文本框与画布分组模式**（`scripts/presentation_layered_polygons.py` + `canvas_svg`）：
   - 将对象拆为从底到顶的语义图层 `layers[]`（底层完整部件托底、独立小部件分体建模，孔洞转为上层正多边形覆盖以避开 PowerPoint 忽略 `fill-rule="evenodd"` 的缺陷），经 `solve_z_order_dag()` 解出无环画家序并按需 `apply_seam_bleed()` 防接缝漏白；
