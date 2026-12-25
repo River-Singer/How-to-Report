@@ -91,7 +91,7 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 
 ## 5. Tool-First 覆盖索引工作流（O(1) 零翻源码闭环）
 
-> **防“代码慢查询”、防跳过 BD 与零寻路 5 步快车道**：
+> **执行相锁铁律（防“代码慢查询”、防跳过 BD 与零寻路 5 步快车道）**：
 > 1. **阶段 0｜1 次盘源 + 1 次 BD 编译**：先跑 `report_engine.py inspect-inputs inputs/` 一次读清全部表头/汇总/GeoJSON 边界与黑箱枚举候选，按下方内联骨架直写 `bd-brief.json`，**一步调用 `bd_cli.py compile`** 完成四铁律校验 + `storyline.json` + `汇报方案.md`（禁 `bd_cli.py --help` / `init` / 反复读回）；
 > 2. **阶段 1｜1 次紧凑 `schema` + Pre-Build SVG 校验**：按五维符号学从 7 家族索引挑多元图表与骨架，用 **1 次 `schema`** 拿齐全部字段（≥4 项自动紧凑单行 JSON `<6 KB` 绝不截断）；若绘制自绘 `ui.custom_svg`，落盘后先跑 **`report_engine.py check-svg --svg <file> --slot-width 580 --slot-height 440`** 一次校验缩放字号 `required_min_svg_font_px`、边界裁剪与文字重叠（**严禁手写 matplotlib/PIL/base64 脚本盲检 SVG**）；
 > 3. **阶段 2｜`measure --compact` 闭式自愈 → 原子 `build --overwrite --doctor`**：所有表/图/SVG 报错均返回精确逆向数字预算（`required_min_svg_font_px` / `shift_svg_px` / `suggested column_weights` / `max_chars` / `child_heights_px`），1 轮修齐后一步执行 `build --overwrite --doctor`。
@@ -104,7 +104,7 @@ python -B "<HTR>/scripts/bd_cli.py" compile --input bd-brief.json --storyline st
 python -B "<HTR>/scripts/report_engine.py" schema chart.doughnut,chart.lollipop,ui.interval_timeline,ui.evidence_table
 python -B "<HTR>/scripts/report_engine.py" geojson-svg --geojson inputs/map.geojson --points points.json --output assets/map.svg   # 有地理边界时一步出合规矢量地图
 python -B "<HTR>/scripts/report_engine.py" check-svg --svg assets/map.svg --slot-width 580 --slot-height 440
-# 2. 极速紧凑测量 → 原子编译+体检（可选 `draft --storyline` 生成初稿；`measure` 必加 --compact，禁传 `--full`）
+# 2. 极速紧凑测量 → 原子编译+体检（可选 `draft --storyline` 生成初稿；`measure` 必加 --compact，严禁传 `--full`）
 python -B "<HTR>/scripts/report_engine.py" measure --compact --input author.json
 python -B "<HTR>/scripts/report_engine.py" build --overwrite --for-audience --geometry-policy computed --input author.json --output built --pptx report.pptx --doctor --sources inputs/
 ```
