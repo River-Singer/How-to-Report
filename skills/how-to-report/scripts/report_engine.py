@@ -377,6 +377,9 @@ def parser():
     build.add_argument("--assets", type=Path)
     build.add_argument("--tokens", type=Path)
     build.add_argument("--pptx", type=Path)
+    build.add_argument("--overwrite", action="store_true", help="Cleanly replace existing --output build dir and --pptx file before building")
+    build.add_argument("--doctor", action="store_true", help="Run post-build deterministic doctor (OOXML + grounding + BD checks) atomically in the same call")
+    build.add_argument("--sources", nargs="*", type=Path, default=[], help="Optional source files/dirs passed to --doctor")
     build.add_argument("--render-pngs", action="store_true", help="Render each SVG slide to PNG under <output>/validation/previews")
     build.add_argument("--for-audience", action="store_true", help="Apply audience design rules and checked-slide copy and occlusion gates before publication")
     build.add_argument("--allow-text-wall", action="store_true", help="Waive only the pure-text-wall rule when the user explicitly requires pure text")
@@ -497,8 +500,31 @@ def parser():
     measure.add_argument("--tokens", type=Path)
     measure.add_argument("--geometry-policy", choices=("computed", "legacy-replay"), default="computed")
     measure.add_argument("--fail-fast", action="store_true", help="Stop on the first UI-block or validation error instead of collecting all page/block errors")
+    measure.add_argument("--compact", action="store_true", help="Return <3KB O(1) error & copy-budget index instead of full geometry/SVG dump")
     measure.add_argument("--cache-dir", type=Path, default=None, help="Optional external directory for bypass-safe per-page preflight caching")
     measure.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
+    schema_cmd = commands.add_parser("schema", help="[Primary] O(1) batch schema lookup for multiple UI blocks and/or FT charts in one compact call")
+    schema_cmd.add_argument("identifiers", nargs="+", help="Comma- or space-separated block/chart IDs (e.g. chart.doughnut,chart.lollipop,ui.house_pillars,ui.decision_ask)")
+    schema_cmd.add_argument("--full", action="store_true", help="Emit verbose schemas with avoid notes and full option keys (auto-compacts when >=4 IDs)")
+    insp_cmd = commands.add_parser("inspect-inputs", help="[Primary] O(1) zero-pathfinding profiler for inputs/ (.xlsx/.csv/.json/.geojson/.md/.pptx)")
+    insp_cmd.add_argument("paths", nargs="+", type=Path, help="Input directory or file paths to profile in one call")
+    chk_svg = commands.add_parser("check-svg", help="[Primary] Pre-build SVG validator: exact scale, required_min_svg_font_px, clipping, and text overlaps")
+    chk_svg.add_argument("--svg", required=True, type=Path, help="SVG file path to validate")
+    chk_svg.add_argument("--slot-width", type=float, default=580.0, help="Target layout slot width in px (default 580)")
+    chk_svg.add_argument("--slot-height", type=float, default=440.0, help="Target layout slot height in px (default 440)")
+    chk_svg.add_argument("--min-pt", type=float, default=9.0, help="Minimum scaled font floor in pt (default 9.0)")
+    geo_svg = commands.add_parser("geojson-svg", help="[Primary] 1-shot GeoJSON + scatter points -> Classic native SVG with automatic check-svg")
+    geo_svg.add_argument("--geojson", required=True, type=Path, help="Input GeoJSON FeatureCollection path")
+    geo_svg.add_argument("--points", default="", help="Optional JSON file path or inline JSON list of {lon, lat, r?, emphasis?, label?, color?}")
+    geo_svg.add_argument("--output", required=True, type=Path, help="Output SVG path (e.g. assets/map.svg)")
+    geo_svg.add_argument("--width", type=float, default=360.0)
+    geo_svg.add_argument("--height", type=float, default=260.0)
+    geo_svg.add_argument("--rdp-tol", type=float, default=0.004)
+    geo_svg.add_argument("--title", default="")
+    geo_svg.add_argument("--legend", default="")
+    geo_svg.add_argument("--slot-width", type=float, default=320.0)
+    geo_svg.add_argument("--slot-height", type=float, default=220.0)
+    geo_svg.add_argument("--min-pt", type=float, default=9.0)
     audit = commands.add_parser("audit", help="[Primary] Generate or verify lightweight 2-file Audit JSON (audit-checklist.json & audit-results.json)")
     audit.add_argument("--build-dir", type=Path)
     audit.add_argument("--pptx", type=Path)
@@ -513,8 +539,9 @@ def parser():
     audit_scaf.add_argument("--pptx", type=Path)
     audit_scaf.add_argument("--context", choices=("isolated_clean", "constrained_host_self_check"), default="isolated_clean")
     audit_scaf.add_argument("--output", type=Path)
-    dump_text = commands.add_parser("dump-text", help="[Primary] Extract clean per-slide rendered visible text from built/svg_output/*.svg")
-    dump_text.add_argument("--build-dir", required=True, type=Path)
+    dump_text = commands.add_parser("dump-text", help="[Primary] Extract clean per-slide rendered visible text from built/svg_output/*.svg or a .pptx archive")
+    dump_text.add_argument("--build-dir", type=Path, default=None)
+    dump_text.add_argument("--pptx", type=Path, default=None)
     dump_text.add_argument("--include-master-layer", action="store_true")
     dump_text.add_argument("--output", type=Path)
     refresh = commands.add_parser("refresh", help="Refresh author document facts/charts from linked external Excel (.xlsx) or CSV ranges")
@@ -729,16 +756,27 @@ def _import_audit_checklist():
 
 def build_author(source, args, *, asset_root=None):
     """Use the same compiler/export path for authored decks and registered chart stories."""
-    external_target(args.output)
+    import shutil as _shutil
+    out_target = external_target(args.output)
+    overwrite = bool(getattr(args, "overwrite", False))
+    if overwrite and out_target.exists():
+        if out_target.is_dir():
+            _shutil.rmtree(out_target)
+        else:
+            out_target.unlink()
     if args.pptx:
         target = external_target(args.pptx)
-        if target.exists():
-            raise ValueError("PPTX output already exists")
+        binding_sidecar = Path(str(target) + ".final-binding.json")
+        if target.exists() or binding_sidecar.exists():
+            if overwrite:
+                target.unlink(missing_ok=True)
+                binding_sidecar.unlink(missing_ok=True)
+            elif target.exists():
+                raise ValueError("PPTX output already exists")
     pre_base = Path(asset_root).resolve() if asset_root else (Path(source).resolve().parent if isinstance(source, (str, Path)) else None)
     for_audience = getattr(args, "for_audience", False)
     import presentation_compiler as compiler
     import ppt_runtime
-    import shutil as _shutil
     existed_before = args.output.exists()
     receipt = compiler.build_project(source, args.output, template_root=args.template,
                                      tokens=args.tokens, asset_root=asset_root,
@@ -834,6 +872,26 @@ def build_author(source, args, *, asset_root=None):
     checklist_path.write_text(json.dumps(checklist, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     result["audit_checklist_ref"] = str(checklist_path)
     result["a8_triggered_pages"] = checklist["a8_triggered_pages"]
+    if getattr(args, "doctor", False):
+        from presentation_doctor import run_doctor
+        doc_rep = run_doctor(
+            author_path=Path(source).resolve() if isinstance(source, (str, Path)) else None,
+            pptx_path=args.pptx.resolve() if args.pptx else None,
+            build_dir=project,
+            source_paths=getattr(args, "sources", None) or None,
+            for_audience=for_audience,
+            run_preflight=False,
+        )
+        doc_blockers = list(doc_rep.get("blockers") or [])
+        doc_warnings = list(doc_rep.get("warnings") or [])
+        result["doctor"] = {
+            "status": doc_rep.get("status"),
+            "blocking_count": len(doc_blockers),
+            "warning_count": len(doc_warnings),
+            "blocking_findings": doc_blockers[:10],
+            "warning_findings": doc_warnings[:10],
+            "top_actions": list((doc_rep.get("summary") or {}).get("top_actions") or [])[:6],
+        }
     return result
 
 
@@ -2125,9 +2183,23 @@ def execute(args):
                         "code": diag.get("code"),
                         "stage": diag.get("stage"),
                         "node_id": diag.get("node_id"),
-                        "reason": diag.get("reason") or diag.get("error"),
-                        **{k: diag[k] for k in ("overflow_px", "effective_pt", "minimum_pt", "text_excerpt") if k in diag},
+                        "reason": diag.get("reason") or diag.get("error") or pg.get("error"),
+                        **{k: diag[k] for k in (
+                            "overflow_px", "effective_pt", "minimum_pt", "text_excerpt",
+                            "required_min_svg_font_px", "raw_font_px", "scale",
+                            "too_small_count", "overflow_count", "edge", "shift_svg_px", "offending_texts",
+                        ) if k in diag},
                     }
+                    if diag.get("code") == "canvas_svg_text_too_small" and isinstance(diag.get("required_min_svg_font_px"), (int, float)):
+                        entry["recovery_hint"] = (
+                            f"Scale={diag.get('scale')}: increase SVG <text> font-size to >= {diag['required_min_svg_font_px']}px "
+                            f"for all {diag.get('too_small_count', 1)} offending label(s), or shrink viewBox / enlarge slot."
+                        )
+                    elif diag.get("code") == "canvas_svg_text_overflow" and isinstance(diag.get("shift_svg_px"), (int, float)):
+                        entry["recovery_hint"] = (
+                            f"Move {diag.get('overflow_count', 1)} offending label(s) inward from the {diag.get('edge', 'slot')} edge "
+                            f"by >= {diag['shift_svg_px']} SVG viewBox units (or shorten text / run check-svg)."
+                        )
                     if diag.get("code") == "layout_overflow" and isinstance(diag.get("overflow_px"), (int, float)):
                         ov = float(diag["overflow_px"])
                         raw_causes = [str(c) for c in (diag.get("causes") or []) if isinstance(c, str)]
@@ -2138,12 +2210,32 @@ def execute(args):
                                 block_roots.append(root_id)
                         if block_roots:
                             entry["bottleneck_blocks"] = block_roots[:6]
-                        blk_note = f" Participating body blocks: {block_roots[:5]}." if block_roots else ""
+                        ch_h = diag.get("child_heights_px")
+                        if isinstance(ch_h, dict) and ch_h:
+                            body_h = {k: v for k, v in ch_h.items() if not any(t in k.lower() for t in ("hdr", "header", "foot"))}
+                            ranked_h = dict(sorted((body_h or ch_h).items(), key=lambda kv: kv[1], reverse=True)[:8])
+                            entry["child_heights_px"] = ranked_h
+                            if isinstance(diag.get("available"), (int, float)):
+                                entry["available_height_px"] = round(float(diag["available"]), 1)
+                            tallest = next(iter(ranked_h.items()), None)
+                            culprit = f" Tallest block: {tallest[0]} ({tallest[1]}px); heights={ranked_h}." if tallest else ""
+                        else:
+                            culprit = f" Participating body blocks: {block_roots[:5]}." if block_roots else ""
                         entry["recovery_hint"] = (
-                            f"Vertical overflow of {ov:.1f}px.{blk_note} Reduce tallest stacked block height "
-                            "(e.g. shorten multi-row card_grid/table, raise ft_chart/budget_bridge aspect_ratio >=2.4, or split across slides)."
+                            f"Vertical overflow of {ov:.1f}px.{culprit} Reduce the tallest block's height directly "
+                            "(shorten rows/lines in that block, raise chart aspect_ratio >=2.0, or split vertically stacked blocks side-by-side)."
                         )
                     err_summary.append(entry)
+            budget_by_pid = {
+                str(cpg.get("page_id")): cpg
+                for cpg in (budget.get("pages") or [])
+                if isinstance(cpg, dict) and cpg.get("page_id")
+            }
+            def _ranked_blocks_for(pid_str: str) -> list[dict]:
+                cpg = budget_by_pid.get(pid_str) or {}
+                by_b = cpg.get("by_block_chars") if isinstance(cpg.get("by_block_chars"), dict) else {}
+                return [{"block_id": k, "chars": v} for k, v in sorted(by_b.items(), key=lambda kv: kv[1], reverse=True)[:5]]
+
             flagged_copy_pids: set[str] = set()
             for pg in result.get("pages") or []:
                 if not isinstance(pg, dict):
@@ -2151,10 +2243,12 @@ def execute(args):
                 obs_b = (pg.get("audience_observations") or {}).get("blockers") or []
                 for blk in obs_b:
                     if isinstance(blk, dict) and blk.get("category") == "copy_over_200":
-                        pid = pg.get("page_id")
-                        flagged_copy_pids.add(str(pid))
+                        pid = str(pg.get("page_id") or "")
+                        flagged_copy_pids.add(pid)
                         narr = blk.get("rendered_svg_narrative_chars", blk.get("rendered_svg_chars"))
                         lim = blk.get("limit", 200)
+                        ranked = _ranked_blocks_for(pid)
+                        top_hint = f" Heaviest blocks: {ranked[:3]}." if ranked else ""
                         err_summary.append({
                             "page_id": pid,
                             "code": "copy_over_limit",
@@ -2162,31 +2256,234 @@ def execute(args):
                             "narrative_chars": narr,
                             "data_chrome_chars": blk.get("rendered_svg_data_chrome_chars", 0),
                             "limit": lim,
+                            "by_block_ranked": ranked,
                             "recovery_hint": (
-                                f"Rendered slide exceeds audience narrative gate ({narr} > {lim} chars); "
-                                "trim redundant body/callout/subtitle prose before build --for-audience."
+                                f"Rendered slide exceeds audience narrative gate ({narr} > {lim} chars).{top_hint} "
+                                "Trim redundant body/callout prose (keep slide_header intact) before build --for-audience."
                             ),
                         })
             for cpg in (budget.get("pages") or []):
                 if isinstance(cpg, dict) and cpg.get("exceeds_user_200_limit") and str(cpg.get("page_id")) not in flagged_copy_pids:
+                    pid = str(cpg.get("page_id") or "")
+                    ranked = _ranked_blocks_for(pid)
+                    top_hint = f" Heaviest blocks: {ranked[:3]}." if ranked else ""
                     err_summary.append({
-                        "page_id": cpg.get("page_id"),
+                        "page_id": pid,
                         "code": "copy_over_limit",
                         "stage": "copy_budget",
                         "narrative_chars": cpg.get("effective_narrative_chars", cpg.get("narrative_chars")),
                         "data_chrome_chars": cpg.get("data_chrome_chars", 0),
                         "limit": cpg.get("char_limit", 200),
+                        "by_block_ranked": ranked,
                         "recovery_hint": (
                             f"Page exceeds narrative budget ({cpg.get('effective_narrative_chars', cpg.get('narrative_chars'))} > "
-                            f"{cpg.get('char_limit', 200)} chars); trim redundant body/callout prose before build --for-audience."
+                            f"{cpg.get('char_limit', 200)} chars).{top_hint} Trim redundant body/callout prose before build --for-audience."
                         ),
                     })
+            if getattr(args, "compact", False):
+                pages_summary = []
+                for pg in result.get("pages") or []:
+                    if not isinstance(pg, dict):
+                        continue
+                    pid = str(pg.get("page_id") or "")
+                    cpg = budget_by_pid.get(pid) or {}
+                    diag = pg.get("diagnostic") if isinstance(pg.get("diagnostic"), dict) else {}
+                    pages_summary.append({
+                        "page_id": pid,
+                        "valid": pg.get("valid"),
+                        "narrative_chars": cpg.get("effective_narrative_chars", cpg.get("narrative_chars")),
+                        "narrative_words": cpg.get("effective_narrative_words", cpg.get("narrative_words")),
+                        "limit": cpg.get("char_limit"),
+                        "copy_status": cpg.get("user_hard_line_status"),
+                        "by_block_ranked": _ranked_blocks_for(pid),
+                        **({"overflow_px": round(float(diag["overflow_px"]), 1)} if isinstance(diag.get("overflow_px"), (int, float)) else {}),
+                        **({"child_heights_px": diag["child_heights_px"]} if isinstance(diag.get("child_heights_px"), dict) else {}),
+                    })
+                return {
+                    "valid": result.get("valid"),
+                    "compact": True,
+                    "errors_summary": err_summary,
+                    "pages_summary": pages_summary,
+                }
             result = {
                 "valid": result.get("valid"),
                 "errors_summary": err_summary,
                 **{k: v for k, v in result.items() if k != "valid"},
             }
         return result
+    if args.command == "inspect-inputs":
+        from presentation_zero_path import inspect_inputs
+        return inspect_inputs(list(args.paths))
+    if args.command == "check-svg":
+        from presentation_zero_path import check_svg
+        return check_svg(
+            args.svg,
+            slot_width=float(args.slot_width),
+            slot_height=float(args.slot_height),
+            min_pt=float(args.min_pt),
+        )
+    if args.command == "geojson-svg":
+        from presentation_zero_path import geojson_to_svg
+        return geojson_to_svg(
+            args.geojson,
+            args.output,
+            points_spec=args.points or None,
+            width=float(args.width),
+            height=float(args.height),
+            rdp_tol=float(args.rdp_tol),
+            title=str(args.title or ""),
+            legend=str(args.legend or ""),
+            slot_width=float(args.slot_width),
+            slot_height=float(args.slot_height),
+            min_pt=float(args.min_pt),
+        )
+    if args.command == "schema":
+        from presentation_ui_blocks import ui_block_catalog
+        from presentation_chart_assets import describe_chart_asset, IMPLEMENTED as CHART_IMPL
+        raw_tokens: list[str] = []
+        for tok in args.identifiers:
+            raw_tokens.extend(t.strip() for t in str(tok).split(",") if t.strip())
+        compact_batch = (len(raw_tokens) >= 4) and (not bool(getattr(args, "full", False)))
+
+        def _slim_example(obj):
+            if not compact_batch:
+                return obj
+            if isinstance(obj, list):
+                return [_slim_example(x) for x in obj[:3]]
+            if isinstance(obj, dict):
+                return {k: _slim_example(v) for k, v in obj.items()}
+            if isinstance(obj, str) and len(obj) > 48:
+                return obj[:45] + "..."
+            return obj
+
+        ui_by_name = {b["block_id"]: b for b in ui_block_catalog()}
+        _CONTAINER_SCHEMAS = {
+            "split": {
+                "id": "ui.split",
+                "kind": "layout-container",
+                "purpose": "横向双栏/多栏分列容器（推荐非对称比例如 [60, 40]）",
+                "required_fields": ["items"],
+                "optional_fields": ["ratios", "gap", "align"],
+                "example": {"id": "s1", "block": "split", "ratios": [60, 40], "gap": 20, "items": ["<left_block>", "<right_block>"]},
+            },
+            "stack": {
+                "id": "ui.stack",
+                "kind": "layout-container",
+                "purpose": "纵向堆叠容器（用于 split 单栏内竖排 2 个子块）",
+                "required_fields": ["items"],
+                "optional_fields": ["gap", "ratios"],
+                "example": {"id": "st1", "block": "stack", "gap": 14, "items": ["<top_block>", "<bottom_block>"]},
+            },
+            "cover": {
+                "id": "design.cover/split",
+                "kind": "page-template",
+                "purpose": "标准高管封面页骨架（放在 pages[0]，page.kind='layout', page.intent='cover'）",
+                "required_fields": ["design", "content"],
+                "example": {"id": "p0-cover", "kind": "layout", "intent": "cover", "page_role": "cover", "justify": "center", "blocks": [{"id": "cover-tpl", "block": "template_design", "design": "design.cover/split", "content": {"eyebrow": "专题汇报", "hero_title": "主标题", "topic": "副主题", "author": "汇报团队", "date": "2026-12"}}]},
+            },
+            "author": {
+                "id": "author.json",
+                "kind": "document-envelope",
+                "purpose": "完整 author.json 顶层必填结构（schema_version='0.1'）",
+                "required_fields": ["schema_version", "project_id", "revision", "brief", "pages"],
+                "example": {"schema_version": "0.1", "project_id": "slug", "revision": 1, "brief": {"language": "zh-CN", "report_type": "decision", "audience": "管理层", "palette_id": "classic", "design_profile": "report-14pt"}, "sources": [], "facts": {}, "pages": [{"id": "p1", "kind": "layout", "intent": "summary", "blocks": [{"id": "p1-h", "block": "slide_header", "kicker": "01", "title": "结论标题", "takeaway": "判断句"}, {"id": "p1-f", "block": "source_footer", "text": "来源：..."}]}]},
+            },
+            "geojson-svg": {
+                "id": "cli.geojson-svg",
+                "kind": "cli-helper",
+                "purpose": "一步将 GeoJSON + 点集 JSON 编译为原生可编辑矢量地图 SVG（自动调 check-svg）",
+                "cli": "report_engine.py geojson-svg --geojson inputs/map.geojson --points pts.json --output assets/map.svg --title \"Title\"",
+                "points_schema": [{"lon": 121.20, "lat": 31.29, "value": 92115, "label": "Hub (92k)", "emphasis": True}],
+            },
+        }
+        _CONTAINER_SCHEMAS["design.cover/split"] = _CONTAINER_SCHEMAS["cover"]
+        _CONTAINER_SCHEMAS["author.json"] = _CONTAINER_SCHEMAS["author"]
+        ui_names = set(ui_by_name.keys())
+        items_out = []
+        errors_out = []
+        for raw_id in raw_tokens[:20]:
+            norm = raw_id.strip()
+            bare = norm.removeprefix("ui.")
+            if bare in _CONTAINER_SCHEMAS and not norm.startswith("chart."):
+                items_out.append(_CONTAINER_SCHEMAS[bare])
+                continue
+            is_chart = norm.startswith("chart.") or (bare not in ui_names)
+            if not is_chart:
+                info = ui_by_name[bare]
+                purp = str(info.get("purpose") or "")
+                items_out.append({
+                    "id": info["id"],
+                    "kind": "ui-block",
+                    "purpose": (purp[:48] + "...") if (compact_batch and len(purp) > 50) else purp,
+                    "required_fields": info.get("required_fields", []),
+                    "optional_fields": info.get("optional_fields", []),
+                    "example": _slim_example(info.get("example")),
+                })
+                continue
+            try:
+                cinfo = describe_chart_asset(norm)
+                d_schema = cinfo.get("data_schema") or {}
+                req_keys = list(d_schema.get("required", [])) if isinstance(d_schema, dict) else []
+                prop_keys = list((d_schema.get("properties") or {}).keys()) if isinstance(d_schema, dict) else []
+                if not prop_keys and isinstance(d_schema, dict) and isinstance(d_schema.get("oneOf"), list):
+                    for branch in d_schema["oneOf"]:
+                        if isinstance(branch, dict):
+                            for k in (branch.get("properties") or {}).keys():
+                                if k not in prop_keys:
+                                    prop_keys.append(k)
+                            for k in branch.get("required") or []:
+                                if k not in req_keys:
+                                    req_keys.append(k)
+                opt_keys = sorted(((cinfo.get("options_schema") or {}).get("properties") or {}).keys())
+                raw_ex = cinfo.get("example") if isinstance(cinfo.get("example"), dict) else {}
+                block_ex = {
+                    "id": "ch1",
+                    "block": "ft_chart",
+                    "asset": cinfo["id"],
+                    "aspect_ratio": 1.8,
+                    "data": _slim_example(raw_ex.get("data", {})),
+                    "options": _slim_example(raw_ex.get("options", {})),
+                }
+                c_entry = {
+                    "id": cinfo["id"],
+                    "kind": "ft_chart",
+                    "family": cinfo.get("family"),
+                    "required_data_keys": req_keys,
+                    "data_keys": prop_keys,
+                    "option_keys": opt_keys,
+                    "example": block_ex,
+                }
+                if not compact_batch:
+                    c_entry["categories"] = cinfo.get("categories", [])
+                    c_entry["avoid"] = cinfo.get("avoid")
+                items_out.append(c_entry)
+            except Exception as exc:
+                # Try UI block fallback if user omitted prefix and fuzzy matched
+                import difflib as _dl
+                cand_ui = _dl.get_close_matches(norm.removeprefix("ui."), sorted(ui_names), n=3, cutoff=0.45)
+                cand_ch = _dl.get_close_matches(norm.removeprefix("chart."), sorted(CHART_IMPL), n=3, cutoff=0.45)
+                errors_out.append({
+                    "query": raw_id,
+                    "error": str(exc),
+                    "did_you_mean": [f"chart.{c}" for c in cand_ch] + [f"ui.{u}" for u in cand_ui],
+                })
+        return {
+            "valid": len(errors_out) == 0,
+            "count": len(items_out),
+            **({"compact": True} if compact_batch else {}),
+            "valid_page_intents": ["cover", "summary", "analysis", "comparison", "process", "architecture", "decision", "section", "appendix"],
+            "common_icons": ["server", "database", "shield", "search", "truck", "team", "clock", "gear", "trend-up", "trend-down", "warning", "check", "building", "briefcase", "calendar", "document"],
+            "chart_option_enums": {
+                "chart_style": ["consulting_minimal", "finance_audit", "exec_highlight", "corporate_theme"],
+                "highlight_tone": ["focus", "risk"],
+                "number_format": ["auto", "comma", "percent", "pp", "currency", "signed"],
+                "favorable_direction": ["higher", "lower"],
+                "label_content": ["value", "percent", "both"],
+                "legend_position": ["right", "bottom", "none"],
+            },
+            "schemas": items_out,
+            **({"errors": errors_out} if errors_out else {}),
+        }
     if args.command == "refresh":
         from presentation_data_links import refresh_document_links
         import presentation_document as document
@@ -2234,11 +2531,30 @@ def execute(args):
             }
         return scaffold
     if args.command == "dump-text":
-        audit_mod = _import_audit_checklist()
-        dumped = audit_mod.extract_rendered_slide_texts(
-            args.build_dir,
-            include_master_layer=bool(getattr(args, "include_master_layer", False)),
-        )
+        if args.build_dir is not None:
+            audit_mod = _import_audit_checklist()
+            dumped = audit_mod.extract_rendered_slide_texts(
+                args.build_dir,
+                include_master_layer=bool(getattr(args, "include_master_layer", False)),
+            )
+        elif args.pptx is not None and args.pptx.is_file():
+            import xml.etree.ElementTree as _ET
+            from zipfile import ZipFile as _ZF
+            _ns = {"a": "http://schemas.openxmlformats.org/drawingml/2006/main"}
+            pages_out = []
+            with _ZF(args.pptx, "r") as _zf:
+                slides = sorted(
+                    [n for n in _zf.namelist() if n.startswith("ppt/slides/slide") and n.endswith(".xml")],
+                    key=lambda s: int("".join(ch for ch in Path(s).stem if ch.isdigit()) or 0),
+                )
+                for idx, sn in enumerate(slides, 1):
+                    root = _ET.fromstring(_zf.read(sn))
+                    lines = ["".join(t.text or "" for t in p.findall(".//a:t", _ns)).strip() for p in root.findall(".//a:p", _ns)]
+                    lines = [ln for ln in lines if ln]
+                    pages_out.append({"page_index": idx, "page_id": f"slide-{idx:02d}", "line_count": len(lines), "lines": lines})
+            dumped = {"source": str(args.pptx), "page_count": len(pages_out), "pages": pages_out}
+        else:
+            raise ValueError("dump-text requires --build-dir <dir> or --pptx <file.pptx>")
         if args.output:
             path = write_new_json(args.output, dumped)
             return {"valid": True, "output": str(path), "page_count": dumped["page_count"]}
@@ -2419,7 +2735,10 @@ def main(argv=None):
         trace_out = getattr(args, "trace_out", None)
         if trace_out is not None:
             _write_execution_trace(trace_out, args, result)
-        print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+        if args.command == "inspect-inputs" or (isinstance(result, dict) and result.get("compact") is True and args.command == "schema"):
+            print(json.dumps(result, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+        else:
+            print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
         if isinstance(result, dict):
             if args.command in {"doctor", "check-prose"} and result.get("status") == "blocked":
                 return 2

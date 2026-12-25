@@ -291,10 +291,7 @@ def render_radial_focus_map(spec: dict, colors: dict | None = None, width: int =
         raise TemplateInputError("radial_focus_map: requires 3..6 branches")
 
     raw_var = str(spec.get("variant") or "").strip().lower()
-    skin_arch = (colors.get("_skin_geometry") or {}).get("style_archetype") if isinstance(colors, dict) else None
-    variant = raw_var if raw_var in {"standard", "orbital_burst", "asymmetric_spotlight"} else (
-        "orbital_burst" if skin_arch == "faceted_architectural" and not raw_var else "standard"
-    )
+    variant = raw_var if raw_var in {"standard", "orbital_burst", "asymmetric_spotlight"} else "standard"
     is_orbital = variant == "orbital_burst"
     is_spot = variant == "asymmetric_spotlight"
 
@@ -426,7 +423,7 @@ def render_radial_focus_map(spec: dict, colors: dict | None = None, width: int =
     hy = _add_multiline(svg, cx, hy, hub_title_lines, 17.5, col["white"], bold=True, anchor="middle", line_step=23.0, tag="ht")
     if hub_metric:
         m_lines = wrap(hub_metric, 15.0, hub_r * 1.58, 2, "radial_focus_map.center.metric", bold=True)
-        _add_multiline(svg, cx, hy + 6.0, m_lines, 15.0, "#CBE9FF", bold=True, anchor="middle", line_step=19.5, tag="hm")
+        _add_multiline(svg, cx, hy + 6.0, m_lines, 15.0, "#D9E2EC", bold=True, anchor="middle", line_step=19.5, tag="hm")
 
     # Layer 2: Outer Strategic Engine Cards
     for idx, (item, bx, by, bw, bh, side) in enumerate(placements):

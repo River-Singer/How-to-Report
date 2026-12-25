@@ -1333,7 +1333,7 @@ def _composition_bar_vertical(spec, parts, values, total, unit, colors, W, where
         pct = round(v / total * 100, 1)
         pct_txt = f"{pct:g}%"
         val_txt = f"{_fmt(int(v) if v.is_integer() else v)}{unit}"
-        sub = f"{val_txt} · {pct_txt}"
+        sub = pct_txt if val_txt.replace(" ", "") == pct_txt else f"{val_txt} · {pct_txt}"
         detail = str(p.get("detail") or p.get("note") or "").strip()
 
         val_w = text_width(sub, 13.5, True) + 12.0
@@ -1487,7 +1487,8 @@ def composition_bar_svg(spec, colors, where="composition_bar"):
             svg.text(x + w / 2, bar_y + bar_h / 2, value_txt, 18, _ink(fill), bold=True, anchor="middle", tag="sv")
         pct = round(v / total * 100, 1)
         pct_txt = f"{pct:g}%"
-        segs.append((x + w / 2, p["label"], f"{value_txt} · {pct_txt}"))
+        sub_h = pct_txt if value_txt.replace(" ", "") == pct_txt else f"{value_txt} · {pct_txt}"
+        segs.append((x + w / 2, p["label"], sub_h))
         x += w
     rows_last = [-1e9, -1e9]
     row_used = 1

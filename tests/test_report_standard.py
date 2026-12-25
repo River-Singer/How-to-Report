@@ -166,7 +166,7 @@ class ReportStandardTests(unittest.TestCase):
             (root / "author.json").write_text(json.dumps(author, ensure_ascii=False), encoding="utf-8")
             run = subprocess.run([sys.executable, "-X", "utf8", "-B", str(ENGINE), "build", "--for-audience",
                                   "--input", "author.json", "--output", "built", "--geometry-policy", "computed",
-                                  "--pptx", "report.pptx"], cwd=root, capture_output=True, text=True, encoding="utf-8")
+                                  "--pptx", "report.pptx"], cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(run.returncode, 0, run.stderr)
             result = json.loads(run.stdout)
             self.assertEqual(result["check_status"], "pass")

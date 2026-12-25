@@ -157,15 +157,17 @@ ROUTING_RULES: list[dict] = [
     # --- 4. Structure, Hierarchy, Layers, Mind Map ---
     {
         "target": "ui.house_pillars", "kind": "ui_block", "family": "structure_hierarchy",
-        "label": "弹性战略屋（屋顶 + 2–6 支柱 + 地基 + 侧栏）",
+        "label": "弹性战略屋（L3 重建筑轨：屋顶 + 2–6 承重支柱 + 地基 + 侧栏）",
+        "ontological_level": "L3_architectural",
+        "ink_weight": "heavy",
         "keywords": {
             "战略屋": 9, "房型图": 9, "支柱": 7, "顶层目标": 7, "底座": 2.5, "地基": 6,
             "三大抓手": 6, "体系框架": 3, "治理体系": 2.5, "战略规划": 3.5, "house": 8,
         },
         "data_shapes": ("strategy_house", "pillars"),
-        "variants": "弹性支持 2–6 根支柱、可选横梁 beam、右侧跨层治理栏 side_rail 及支柱语义图标；支持 variant='prism_architectural'（切角建筑屋顶+去嵌套框开放横线柱）。",
+        "variants": "弹性支持 2–6 根支柱、可选横梁 beam、右侧跨层治理栏 side_rail 及支柱语义图标（标准高管简洁风格）。",
         "visual_encoding": "屋顶定北极星、支柱立核心战场（仅亮 1 根主攻柱）、地基锁共享底座。",
-        "anti_pattern": "纯技术分层调用用 ui.architecture_frame；纯部门汇报线用 ui.org_chart。",
+        "anti_pattern": "仅限真实三层承重战略/产品架构蓝图；严禁用于常规运维职责清单/明细/范围列表（过重且伪造承重隐喻，降级 ui.evidence_table / ui.card_grid / 无屋顶 ui.business_capability_map）；纯技术分层改 ui.architecture_frame。",
     },
     {
         "target": "ui.architecture_frame", "kind": "ui_block", "family": "structure_hierarchy",
@@ -313,7 +315,7 @@ ROUTING_RULES: list[dict] = [
             "获客中枢": 11, "radial_focus_map": 12, "发散引擎": 11,
         },
         "data_shapes": ("radial_focus", "growth_engines"),
-        "variants": "中心高视觉重心圆核锁死 Hop 1，κ-Curve 放射弧左右展开 3–6 张战略引擎卡；支持 variant='standard'（高管标准）、'orbital_burst'（营销/发布八边棱镜放射+轨道罗盘环）与 'asymmetric_spotlight'（主攻卡 1.34× 焦距放大）。",
+        "variants": "中心高视觉重心圆核锁死 Hop 1，κ-Curve 放射弧左右展开 3–6 张战略引擎卡；支持 variant='standard'（高管标准）、'orbital_burst'（营销/发布放射+轨道环）与 'asymmetric_spotlight'（主攻卡 1.34× 焦距放大）。",
         "visual_encoding": "先锁中心再向外发散，精准控制受控视线干预次序。",
         "anti_pattern": "存在严格时间先后步骤改用 ui.kappa_flow_track。",
     },
@@ -1714,10 +1716,10 @@ def evaluate_illustration_proposal(
             },
             {
                 "id": "native_architectural_metaphor",
-                "name": "样式 C · 纯原生建筑/放射隐喻（零外部插画）",
+                "name": "样式 C · 纯原生战略屋/放射隐喻（零外部插画）",
                 "block": "ui.house_pillars" if any(k in low_intent for k in ("支柱", "体系", "战略", "房型", "框架")) else "ui.radial_focus_map",
-                "params": {"variant": "prism_architectural"} if any(k in low_intent for k in ("支柱", "体系", "战略", "房型", "框架")) else {"variant": "orbital_burst"},
-                "preview_desc": "用切角建筑屋顶/开放横线柱或 κ-Curve 放射弧呈现高质感视觉表达，100% 原生形状可改、最克制稳妥。",
+                "params": {} if any(k in low_intent for k in ("支柱", "体系", "战略", "房型", "框架")) else {"variant": "orbital_burst"},
+                "preview_desc": "用标准简洁战略屋或 κ-Curve 放射弧呈现高质感视觉表达，100% 原生形状可改、最克制稳妥。",
             },
         ]
         return {
@@ -1939,6 +1941,15 @@ def route_visual(
         if rule["target"] == "ui.evidence_table" and _has_finance_cue and any(k in low for k in ("前后", "对比", "明细", "列出", "按", "各部门", "摊算", "拆算", "核算", "席位")):
             score += 7.5
             matched_kw.append("signal:financial_table")
+        # 5-Axis Semiotic Fit Guard (v2/v3/v4): prevent L3 Heavy house_pillars from hijacking L1 operational checklists/scope lists
+        _has_checklist_cue = any(k in low for k in ("清单", "明细", "运维职责", "职责清单", "工作范围", "维护清单", "任务清单", "checklist", "duty list", "scope list", "o&m scope", "maintenance scope"))
+        _has_explicit_house_cue = any(k in low for k in ("战略屋", "房型图", "顶层设计", "战略蓝图", "三层架构", "house_pillars", "strategy house"))
+        if _has_checklist_cue and not _has_explicit_house_cue:
+            if rule["target"] == "ui.house_pillars":
+                score = max(0.0, score - 12.0)
+            elif rule["target"] in {"ui.evidence_table", "ui.business_capability_map", "ui.card_grid"}:
+                score += 6.5
+                matched_kw.append("signal:semiotic_light_scope")
         if det.get("cols") and det.get("rows") and rule["target"] == "ui.swimlane_flow":
             if any(k in low for k in ("泳道", "部门", "角色", "流转", "交接")):
                 score += 6.0

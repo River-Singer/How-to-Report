@@ -1232,7 +1232,11 @@ def _has_structured_prose_explanation(page: dict) -> bool:
     return False
 
 
-def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str] | None = None) -> dict:
+def page_copy(
+    page: dict, base: Path | None = None, *,
+    preserved_terms: list[str] | None = None,
+    doc_language: str | None = None,
+) -> dict:
     acc: dict[str, Any] = {"text": [], "svg": [], "footer": [], "tagged": []}
     for key, value in page.items():
         if key in PAGE_SKIP_KEYS:
@@ -1246,6 +1250,8 @@ def page_copy(page: dict, base: Path | None = None, *, preserved_terms: list[str
     visible_texts = acc["text"] + acc["svg"]
     part = _split_narrative_and_chrome(acc["tagged"])
     lang_profile = _detect_language_profile(visible_texts)
+    if isinstance(doc_language, str) and doc_language.strip().lower().startswith("en"):
+        lang_profile = "en"
     svg_chars = sum(_count(t) for t in acc["svg"])
     total = sum(_count(t) for t in acc["text"]) + svg_chars
     visible_words = sum(_count_words(t) for t in visible_texts)
@@ -1405,6 +1411,7 @@ def _record_rendered_limit(page: dict, source: str) -> None:
     eff_chars = page.get(narr_source, page[source])
     words = page.get(narr_word_source, page.get(word_source, page.get("visible_words", 0)))
     page["effective_narrative_chars"] = eff_chars
+    page["effective_narrative_words"] = words
     measured = classify_copy(eff_chars, words, lang, bool(page.get("verbatim_artifact")), section=page.get("section"))
     page["status"] = measured["copy_level"]
     page["char_limit"] = measured["char_limit"]
@@ -1479,7 +1486,8 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
     if not isinstance(brief, dict):
         brief = {}
     preserved_terms = [str(t).strip() for t in (brief.get("preserved_terms") or []) if str(t).strip()]
-    pages = [page_copy(p, base, preserved_terms=preserved_terms) for p in raw_pages]
+    doc_lang = str(brief.get("language") or "").strip() or None
+    pages = [page_copy(p, base, preserved_terms=preserved_terms, doc_language=doc_lang) for p in raw_pages]
     author_map = {str(p.get("id") or ""): p for p in raw_pages}
 
     layout_crushed_pages: list[str] = []
@@ -1502,7 +1510,8 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
                     observed = info.get("audience_observations")
                     if observed:
                         p["author_language_profile"] = p["language_profile"]
-                        p["language_profile"] = observed["language_profile"]
+                        if not (isinstance(doc_lang, str) and doc_lang.lower().startswith("en")):
+                            p["language_profile"] = observed["language_profile"]
                         p["rendered_svg_words"] = observed["rendered_svg_words"]
                         if "rendered_svg_narrative_chars" in observed:
                             p["rendered_svg_narrative_chars"] = observed["rendered_svg_narrative_chars"]

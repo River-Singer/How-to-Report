@@ -1,0 +1,175 @@
+{
+  "schema": "compute-verification.standard.v1",
+  "standard_id": "htr-v1.0.0-compute-core",
+  "target_name": "How-to-Report v1.0.0 Computational & Defensive Core",
+  "tier": "production",
+  "locked_before_execution": true,
+  "approved_by": "htr-v1.0-release-gate",
+  "baseline_reference": {
+    "version": "v0.52.7",
+    "measure_compact_warm_ms": 6698.93,
+    "build_ms": 15407.15,
+    "doctor_ms": 8182.32
+  },
+  "ub_mode": {
+    "enabled": true,
+    "target_files": [
+      "../skill-src/how-to-report/runtime/ppt-engine/scripts/svg_to_pptx/drawingml/utils.py",
+      "../skill-src/how-to-report/scripts/presentation_zero_path.py",
+      "../skill-src/how-to-report/scripts/presentation_doctor.py",
+      "../skill-src/how-to-report/scripts/presentation_ui_blocks.py",
+      "../skill-src/shared/scripts/argument_graph.py"
+    ],
+    "target_functions": [
+      "utils.py:is_cjk_char",
+      "utils.py:_is_grapheme_extend",
+      "utils.py:split_project_text_clusters",
+      "utils.py:estimate_text_cluster_widths",
+      "utils.py:estimate_text_width",
+      "presentation_zero_path.py:_dp_simplify",
+      "presentation_zero_path.py:_is_id_col",
+      "presentation_zero_path.py:_point_scale_radius",
+      "presentation_doctor.py:_parse_numeric_cell",
+      "presentation_doctor.py:_is_numeric_col",
+      "presentation_doctor.py:_is_ratio_col",
+      "presentation_doctor.py:_find_ratio_columns",
+      "presentation_doctor.py:_row_is_baseline",
+      "presentation_doctor.py:_find_baseline_row",
+      "presentation_doctor.py:_classify_ratio_error",
+      "presentation_doctor.py:_eval_ratio_mismatch",
+      "presentation_doctor.py:_check_table_ratio_direction",
+      "presentation_ui_blocks.py:_notes_total_chars",
+      "presentation_ui_blocks.py:_wide_single_short_note",
+      "presentation_ui_blocks.py:_narrow_slot_needs_below",
+      "presentation_ui_blocks.py:_choose_evidence_table_notes_mode",
+      "argument_graph.py:_norm_report_type"
+    ],
+    "max_crap": 10.0,
+    "min_crap_pass_rate": 0.90,
+    "crap_severity": "BLOCKER",
+    "max_dry_similarity": 0.80,
+    "dry_severity": "BLOCKER",
+    "min_mutation_kill_rate": 0.80,
+    "max_mutants_per_file": 20
+  },
+  "performance_budgets": {
+    "measure_compact_warm_ms_max": 2500.0,
+    "doctor_warm_ms_max": 3500.0,
+    "schema_ms_max": 250.0,
+    "text_width_speedup_min_x": 5.0
+  },
+  "dimensions": {
+    "smoke": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "All primary CLIs (bd_cli schema/compile, report_engine schema/inspect-inputs/measure/build/doctor) must execute cleanly."
+    },
+    "unit": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "All pure computational & defensive helpers (text width, DP simplify, ratio direction, notes mode, advisory/EN BD) must pass 100%."
+    },
+    "integration": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "End-to-end BD -> author -> measure --compact -> build --overwrite --doctor seam contracts must hold for ZH, EN, and Advisory modes."
+    },
+    "system": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Full real-world multi-slide decks must compile to valid native OOXML PPTX with zero layout overflow."
+    },
+    "regression": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "All existing HTR pytest regression suites must remain 100% green."
+    },
+    "coverage": {
+      "metric": "line_coverage",
+      "op": ">=",
+      "threshold": 0.85,
+      "severity": "BLOCKER",
+      "rationale": "Target v1.0 computational and defensive helpers must achieve >= 85% executed line coverage."
+    },
+    "numerical_precision": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Table waterfill sum conservation (<=1e-6), GeoJSON viewport bounds, and ratio math accuracy (<=1e-6) must hold exactly."
+    },
+    "boundary_extreme": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Empty, singleton, collinear, zero/huge magnitude, and max-width/column extremes must succeed safely."
+    },
+    "special_values": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "NaN, +/-Inf, -0.0, None, CRLF, ZWJ emoji, Indic virama, CJK Ext-B, RTL, and NFD combining marks must be handled cleanly."
+    },
+    "numerical_stability": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Waterfill continuity under 1e-6 perturbation, DP tolerance monotonicity, and text width linearity/monotonicity must hold."
+    },
+    "differential": {
+      "metric": "mismatch_count",
+      "op": "==",
+      "threshold": 0,
+      "severity": "BLOCKER",
+      "rationale": "Optimized CJK/grapheme/cluster/width engine must match pre-optimization naive reference oracle across all 1,114,112 Unicode code points and bilingual strings with 0 mismatches (0.0 ULP)."
+    },
+    "performance_benchmark": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Warm measure <= 2500ms (>=2.6x vs v0.52.7 6699ms), warm doctor <= 3500ms (>=2.3x vs 8182ms), text width >= 5x speedup."
+    },
+    "soak_stability": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Repeated runs must show zero cache mutation leakage and bounded RSS growth <= 35 MB."
+    },
+    "fault_injection": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Corrupt PPTX archives, malformed JSON, non-finite coordinates, and schema violations must yield structured diagnostics without silent corruption."
+    },
+    "reproducibility": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Canonical hashes must match across repeated runs and across PYTHONHASHSEED=1 vs PYTHONHASHSEED=42."
+    },
+    "mutation": {
+      "metric": "kill_rate",
+      "op": ">=",
+      "threshold": 0.80,
+      "severity": "BLOCKER",
+      "rationale": "Test suite must kill >= 80% of injected AST mutants across targeted compute helpers (unclebob/mutator gate)."
+    }
+  }
+}

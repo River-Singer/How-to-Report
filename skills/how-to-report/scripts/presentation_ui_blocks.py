@@ -708,6 +708,43 @@ def _b_budget_bridge(bid, spec, tokens):
     return body
 
 
+def _narrow_slot_needs_below(spec, slot_w: float, cols: int, rows: int, note_chars: int) -> bool:
+    """Return whether a narrow (<640px) evidence_table slot would crush side notes."""
+    if slot_w < 620.0 and cols >= 4:
+        return True
+    ratios = spec.get("ratios", [1.6, 1])
+    valid_r = isinstance(ratios, list) and len(ratios) == 2 and sum(ratios) > 0
+    r_right = float(ratios[1]) / float(sum(ratios)) if valid_r else (1.0 / 2.6)
+    panel_inner_w = max(40.0, (slot_w - 24.0) * r_right - 30.0)
+    est_lines = note_chars / max(4.0, panel_inner_w / 15.0)
+    return est_lines >= 2.2 or (panel_inner_w < 145.0 and rows <= 5 and note_chars >= 10)
+
+
+def _notes_total_chars(notes) -> int:
+    total = 0
+    for n in notes:
+        total += len(f"{n.get('label', '')} {n.get('text', '')}") if isinstance(n, dict) else len(str(n))
+    return total
+
+
+def _wide_single_short_note(spec, notes, rows: int, note_chars: int, slot_w=None) -> bool:
+    is_wide = isinstance(slot_w, (int, float)) and float(slot_w) >= 960.0
+    return is_wide and len(notes) == 1 and note_chars < 120 and rows >= 4 and not spec.get("notes_heading")
+
+
+def _choose_evidence_table_notes_mode(spec, notes, slot_w) -> str:
+    """Select side-by-side vs stacked-below placement for evidence_table notes."""
+    if "layout_mode" in spec:
+        return str(spec["layout_mode"])
+    cols = len(spec.get("columns") or [])
+    rows = len(spec.get("rows") or [])
+    note_chars = _notes_total_chars(notes)
+    if isinstance(slot_w, (int, float)) and float(slot_w) < 640.0:
+        if _narrow_slot_needs_below(spec, float(slot_w), cols, rows, note_chars):
+            return "below"
+    return "below" if _wide_single_short_note(spec, notes, rows, note_chars, slot_w) else "side"
+
+
 def _b_evidence_table(bid, spec, tokens):
     table_el = {
         "type": "component", "component": "table",
@@ -745,25 +782,7 @@ def _b_evidence_table(bid, spec, tokens):
             panel_surface = {"fill": "accentSurface", "accent": {"kind": "rail", "color": "primary", "thickness": 3, "gap": 10}}
         panel = _col(f"{bid}--panel", note_nodes, gap=10, padding=[16, 14, 14, 14], surface=panel_surface)
         slot_w = spec.get("_slot_width")
-        if "layout_mode" in spec:
-            mode = spec["layout_mode"]
-        elif isinstance(slot_w, (int, float)) and float(slot_w) < 620.0 and len(spec.get("columns") or []) >= 4:
-            mode = "below"
-        elif isinstance(slot_w, (int, float)) and float(slot_w) < 520.0:
-            # Narrow supporting columns (<520px): auto-stack notes below the table whenever side-by-side
-            # placement would crush multi-line notes into a narrow vertical sliver (keep tiny 1-line tags
-            # alongside tall tables unchanged so explicit auto_layout side-vs-below probes remain intact).
-            ratios = spec.get("ratios", [1.6, 1])
-            r_sum = float(sum(ratios)) if isinstance(ratios, list) and len(ratios) == 2 and sum(ratios) > 0 else 2.6
-            panel_inner_w = max(40.0, (float(slot_w) - 24.0) * (float(ratios[1]) / r_sum) - 30.0)
-            note_chars = sum(
-                len(f"{n.get('label', '')} {n.get('text', '')}" if isinstance(n, dict) else str(n))
-                for n in notes
-            )
-            est_lines = note_chars / max(4.0, panel_inner_w / 15.0)
-            mode = "below" if (est_lines >= 2.2 or (panel_inner_w < 145.0 and len(spec.get("rows") or []) <= 5 and note_chars >= 10)) else "side"
-        else:
-            mode = "side"
+        mode = _choose_evidence_table_notes_mode(spec, notes, slot_w)
         body = (_grid(f"{bid}--body", [table_leaf, panel], spec.get("ratios", [1.6, 1]), column_gap=24, row_gap=12)
                 if mode == "side" else _col(f"{bid}--body", [table_leaf, panel], gap=12))
     else:
@@ -1090,16 +1109,12 @@ def _diagram_colors_for(tokens):
 
 def _draws_own_surface(kind, gen, spec, skin):
     """Mirror only the branches that render their own cards or table borders."""
-    if str(spec.get("variant") or "").strip().lower().startswith("prism_"):
-        return True
     if kind == "business_capability_map":
         from presentation_ui_vsc_blocks import business_capability_map_svg
         return gen is business_capability_map_svg and str(spec.get("layout", "columns")).strip().lower() == "columns"
     if kind == "dimension_compare":
         from presentation_ui_relations import DIMENSION_TABLE_STYLES, dimension_compare_svg
         return gen is dimension_compare_svg and skin in DIMENSION_TABLE_STYLES
-    if kind == "house_pillars":
-        return str(spec.get("variant") or "").strip().lower() in {"prism", "prism_architectural", "prism_glacial_peak", "faceted"}
     return False
 
 
@@ -1156,6 +1171,11 @@ def _diagram_block(kind):
         if isinstance(spec.get("_slot_height"), (int, float)):
             gen_spec["_max_height"] = max(140.0, float(spec["_slot_height"]) - (36.0 if spec.get("heading") else 0.0))
         gen_spec["_prefix"] = bid.replace(".", "-").replace(":", "-")
+        if isinstance(tokens, dict):
+            lang_lo = tokens.get("language_layout") if isinstance(tokens.get("language_layout"), dict) else {}
+            lang_val = tokens.get("language") or lang_lo.get("language") or ""
+            if lang_val:
+                gen_spec["_language"] = str(lang_val)
         dcolors = _diagram_colors_for(tokens)
         # Keep automatic focal enlargement internal. The original canvas
         # constraint is no longer distinguishable after slot injection.
@@ -3306,8 +3326,12 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None, _joi
 
     if block_name == "stack" or spec.get("type") == "stack":
         items = spec.get("items")
-        if not isinstance(items, list) or not 2 <= len(items) <= 4:
-            raise TemplateInputError(f"{bid}: stack requires 2..4 items")
+        if not isinstance(items, list) or not 1 <= len(items) <= 4:
+            raise TemplateInputError(f"{bid}: stack requires 1..4 items")
+        if len(items) == 1:
+            child = lower_ui_node(items[0], tokens=tokens, slot_width=slot_width, slot_height=slot_height, _scope=_scope)
+            child = _apply_focus_role(bid, spec, child, tokens)
+            return _copy_refs(spec, child)
         gap = spec.get("gap", 12)
         slots = _stack_slots(spec, slot_width, slot_height, _scope)
         lowered_items = [lower_ui_node(ch, tokens=tokens, **slot) for ch, slot in zip(items, slots)]
@@ -3354,10 +3378,6 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None, _joi
         morph_var = _prism_morphological_variant(clean, compile_spec, tokens)
         if morph_var and not any(k in compile_spec for k in ("variant", "card_style", "flow_style", "style_variant")):
             compile_spec["variant"] = morph_var
-        elif clean == "house_pillars" and skin_arch == "faceted_architectural" and not any(
-            k in compile_spec for k in ("variant", "card_style", "style_variant")
-        ):
-            compile_spec["variant"] = "prism_architectural"
         else:
             fam = SKIN_FAMILY_BY_BLOCK.get(clean)
             if fam and isinstance(cskin.get(fam), dict):
@@ -3654,14 +3674,19 @@ def _collect_block_errors(node, tokens, *, slot_width=None, slot_height=None, pa
     if block_name == "stack" or node_type == "stack":
         bid = str(node.get("id") or path)
         items = node.get("items")
-        if not isinstance(items, list) or not 2 <= len(items) <= 4:
+        if not isinstance(items, list) or not 1 <= len(items) <= 4:
             errors.append({
                 "stage": "ui_block_expansion", "block_id": bid, "block": "stack", "path": path,
                 "slot_width": slot_width, "slot_height": slot_height,
-                "error": f"{bid}: stack requires 2..4 items",
-                "diagnostic": {"code": "ui_block_invalid", "node_id": bid, "path": path, "reason": f"{bid}: stack requires 2..4 items"},
+                "error": f"{bid}: stack requires 1..4 items",
+                "diagnostic": {"code": "ui_block_invalid", "node_id": bid, "path": path, "reason": f"{bid}: stack requires 1..4 items"},
             })
             return None, errors
+        if len(items) == 1:
+            return _collect_block_errors(
+                items[0], tokens, path=f"{path}.items[0]", errors=errors,
+                slot_width=slot_width, slot_height=slot_height, _scope=_scope,
+            )
         try:
             slots = _stack_slots(node, _content_width(node, slot_width), slot_height, _scope)
             before_n = len(errors)

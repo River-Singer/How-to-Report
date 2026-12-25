@@ -9,13 +9,19 @@ LIMIT = 260           # Historical severity band (dense vs over).
 EN_RECOMMENDED_MAX_WORDS = 95
 BACKUP_EN_RECOMMENDED_MAX_WORDS = 125
 EN_LIMIT_WORDS = 125
-SOURCE_LINE_RE = re.compile(r"^\s*(?:来源|数据来源|资料来源|Source|Sources)\s*[:：]", re.IGNORECASE)
+SOURCE_LINE_RE = re.compile(
+    r"^\s*(?:来源|数据来源|资料来源|参照|参考|口径|说明|注|备注|Source|Sources|Reference|References|Ref|Note|Notes|Benchmark|Benchmarks)\s*[:：]",
+    re.IGNORECASE,
+)
 CJK_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
 _LATIN_CHAR_RE = re.compile(r"[A-Za-z]")
 _WORD_TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*|[\u4e00-\u9fff\u3400-\u4dbf]")
-# Option A (2026-12-22): Pure chart data chrome (axis ticks, bar/line numbers, percentages, bin ranges, short units)
-# and pure numeric/short-header table cells are counted in `data_chrome_chars`, separate from `narrative_chars`.
-_UNIT_SUFFIX = r"(?:\s*(?:%|‰|pp|pts?|k|K|M|B|万|亿|千|元|点|人|席|个|天|日|月|年|倍|次|项|条|单|台|辆|户))?(?:/(?:人|月|年|天|日|次|点|席|户|单))*"
+# Option A (2026-12-22) + Arithmetic Formula Chrome Split (2026-12-24):
+# Pure chart data chrome (axis ticks, bar/line numbers, percentages, bin ranges, short units),
+# pure numeric/short-header table cells, and pure arithmetic formula expressions (e.g.
+# `5,200 × (793 − 1,700) = −471.6 万`, `99 万 ÷ 2,000 万 = 0.0495 元/点`, `RMB 13,616,400 − 5,340,250 = RMB 8,276,150`)
+# are counted in `data_chrome_chars`, separate from `narrative_chars`.
+_UNIT_SUFFIX = r"(?:\s*(?:%|‰|pp|pts?|k|K|M|B|万点?|亿元?|千|元|点|人|席|个|天|日|月|年|倍|次|项|条|单|台|辆|户))?(?:/(?:人|月|年|天|日|次|点|席|户|单|yr|mo|pts?|user|seat|d))*"
 _PURE_DATA_VALUE_RE = re.compile(
     rf"^[\(（]?[<>≤≥≈~+\-−±]?\s*\d[\d,\.]*{_UNIT_SUFFIX}"
     rf"(?:\s*[-–—~至/]\s*[<>≤≥≈~+\-−±]?\s*\d[\d,\.]*{_UNIT_SUFFIX})?[\)）]?$",
@@ -28,16 +34,81 @@ _SHORT_AXIS_UNIT_OR_LEGEND_RE = re.compile(
 )
 _SENTENCE_PUNCT_RE = re.compile(r"[，。；！？：:;,!?]")
 
+# Pure arithmetic operand & expression grammar (2026-12-24):
+# - Requires >=2 numeric operands connected by explicit binary math operators (`×`, `÷`, `+`, `−`, `=`, `≈`,
+#   or whitespace-flanked ASCII `-`, `*`, `/` so dates like `2026-06-01`, ranges like `10-11`, and units like
+#   `元/点` are NEVER misclassified as arithmetic expressions).
+# - Uses `(?<![A-Za-z0-9_])` lookbehind so alphanumeric IDs like `E3`, `R1`, `FY26` are never split.
+_ARITH_CURR_PRE = r"(?:(?:RMB|USD|CNY|EUR|HKD)\s+|[¥￥$€£]\s*)?"
+_ARITH_UNIT = (
+    r"(?:(?:\s*(?:%|‰|pp|万点?|亿元?|千|元|点|人|席|个|天|日|月|年|倍|次|项|条|单|台|辆|户)"
+    r"|\s+(?:pts?|k|K|M|B)\b|(?:pts?|k|K|M|B)\b)"
+    r"(?:/(?:人|月|年|天|日|次|点|席|户|单|yr|mo|pts?|user|seat|d))*"
+    r"|(?:/(?:人|月|年|天|日|次|点|席|户|单|yr|mo|pts?|user|seat|d))+)"
+)
+_ARITH_NUM = rf"{_ARITH_CURR_PRE}[+\-−±]?\d[\d,]*(?:\.\d+)?(?:{_ARITH_UNIT})?"
+_ARITH_OP = r"(?:\s*[+×÷=≈−]\s*|\s+[-*/]\s+)"
+_ARITH_ATOM = rf"(?:[\(（]\s*{_ARITH_NUM}(?:{_ARITH_OP}{_ARITH_NUM})*\s*[\)）]|{_ARITH_NUM})"
+_PURE_ARITHMETIC_FULL_RE = re.compile(
+    rf"^\s*{_ARITH_ATOM}(?:{_ARITH_OP}{_ARITH_ATOM})+\s*$",
+    re.IGNORECASE,
+)
+_INLINE_ARITHMETIC_RE = re.compile(
+    rf"(?<![A-Za-z0-9_]){_ARITH_ATOM}(?:{_ARITH_OP}{_ARITH_ATOM})+(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
+
+
+_DIMENSION_SHORTHAND_RE = re.compile(r"^\s*\d{1,4}\s*[×xX]\s*\d{1,4}\s*$")
+
+
+def is_pure_arithmetic_expression(text: str) -> bool:
+    """Return True if *text* is strictly a pure numeric arithmetic expression (no prose)."""
+    s = (text or "").strip()
+    if not s:
+        return False
+    # Reject bare dimension/schedule shorthands such as `7×24`, `16×9`, `2×2`
+    if _DIMENSION_SHORTHAND_RE.match(s):
+        return False
+    # Reject any sentence punctuation (allowing digit-thousands commas like 5,200)
+    if re.search(r"[，。；！？：:;!?]|(?<!\d),(?!\d)", s):
+        return False
+    return bool(_PURE_ARITHMETIC_FULL_RE.match(s))
+
+
+def extract_inline_arithmetic(text: str) -> tuple[str, list[str]]:
+    """Split embedded pure arithmetic equations (containing `=` or `≈`) out of a prose run
+    while conserving every character and never touching shorthands like `7×24` or `16×9`."""
+    if not isinstance(text, str) or not text.strip():
+        return text, []
+    found: list[str] = []
+    parts: list[str] = []
+    pos = 0
+    for m in _INLINE_ARITHMETIC_RE.finditer(text):
+        span = m.group(0)
+        if ("=" not in span and "≈" not in span) or not is_pure_arithmetic_expression(span):
+            continue
+        parts.append(text[pos:m.start()])
+        found.append(span)
+        pos = m.end()
+    if not found:
+        return text, []
+    parts.append(text[pos:])
+    return "".join(parts), found
+
 
 def is_data_chrome_token(text: str, *, in_table: bool = False) -> bool:
-    """Return True if a rendered text run is pure chart/table numeric chrome rather than narrative prose.
+    """Return True if a rendered text run is pure chart/table numeric chrome or pure arithmetic formula
+    rather than narrative prose.
 
-    Preserves strict anti-text-wall enforcement: any prose sentence, >8-char descriptive table cell,
+    Preserves strict anti-text-wall enforcement: any prose sentence, >10-char descriptive table cell,
     or text containing sentence punctuation always counts toward `narrative_chars`.
     """
     s = (text or "").strip()
     if not s:
         return False
+    if is_pure_arithmetic_expression(s):
+        return True
     compact = re.sub(r"\s+", "", s)
     if not compact:
         return False
@@ -60,7 +131,13 @@ def split_narrative_and_chrome(items: list[tuple[str, bool]]) -> dict:
         if is_data_chrome_token(txt, in_table=in_tbl):
             chrome_chunks.append(txt)
         else:
-            narr_chunks.append(txt)
+            rem, arith_spans = extract_inline_arithmetic(txt)
+            if arith_spans:
+                chrome_chunks.extend(arith_spans)
+                if rem.strip():
+                    narr_chunks.append(rem)
+            else:
+                narr_chunks.append(txt)
     all_chunks = narr_chunks + chrome_chunks
     total_chars = sum(count(t) for t in all_chunks)
     total_words = sum(count_words(t) for t in all_chunks)

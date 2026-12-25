@@ -34,7 +34,7 @@ class LayoutError(TemplateInputError):
         super().__init__(f"{diagnostic.get('path', 'layout')}: {diagnostic['reason']}")
 
 
-def _fail(node, path, reason, *, axis=None, available=None, required=None, code="layout_invalid"):
+def _fail(node, path, reason, *, axis=None, available=None, required=None, code="layout_invalid", child_heights=None):
     if any(value is not None and not math.isfinite(value) for value in (available, required)):
         available, required = None, None
         reason += "; size arithmetic exceeds finite range"
@@ -51,6 +51,8 @@ def _fail(node, path, reason, *, axis=None, available=None, required=None, code=
         diagnostic["overflow_px"] = max(0, required - available)
         diagnostic["suggestions"] = [{"action": "increase_width" if axis == "x" else "increase_height",
                                        "minimum": required}, {"action": "split_at_node_boundary"}]
+    if isinstance(child_heights, dict) and child_heights:
+        diagnostic["child_heights_px"] = child_heights
     if code == "layout_overflow" and isinstance(node, dict):
         pending, causes = [node], []
         while pending:
@@ -888,8 +890,22 @@ class _Solver:
         if minimum > available_height + TOLERANCE:
             if path == "layout" and node["type"] == "column":
                 self.overflow_column = solved
+            # Covering Index on layout_overflow: report exact measured height per top-level & split child block
+            ch_heights = {}
+            def _collect_block_heights(items, depth=0):
+                for item in items:
+                    nd = item.get("node") if isinstance(item, dict) else None
+                    bid = str((nd or {}).get("_margin_for") or (nd or {}).get("id") or "")
+                    min_h = float(item.get("minimum_height", 0.0) or 0.0)
+                    nat_h = float(item.get("height", 0.0) or 0.0)
+                    h_val = round(min_h if (nd or {}).get("shrink", 0) > 0 and min_h > 0 else max(min_h, nat_h), 1)
+                    if bid and ("--" not in bid or bid.endswith(("--table", "--panel", "--chart"))):
+                        ch_heights[bid] = h_val
+                    if depth < 4 and isinstance(item.get("children"), list) and (nd or {}).get("type") in {"row", "column", "grid"}:
+                        _collect_block_heights(item["children"], depth + 1)
+            _collect_block_heights(solved, 0)
             _fail(node, path, "container cannot contain its children", axis="y", available=result_height,
-                  required=minimum + top + bottom, code="layout_overflow")
+                  required=minimum + top + bottom, code="layout_overflow", child_heights=ch_heights or None)
         if node["type"] == "column":
             heights = _distribute([float(c["node"]["basis"]) if c["node"].get("basis", "auto") != "auto" else c["height"] for c in solved], [c["minimum_height"] for c in solved],
                                    [_limits(c, "y")[1] for c in children], [c.get("grow", 0) for c in children],

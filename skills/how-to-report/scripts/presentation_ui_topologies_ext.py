@@ -430,7 +430,7 @@ def onion_layers_svg(spec, tokens=None, where="onion_layers"):
             ly = cy - 4.0 if has_metric else cy + 5.0
             out.append(f'<text x="{cx:.1f}" y="{ly:.1f}" text-anchor="middle" font-size="15" font-weight="700" fill="{txt_c}">{_esc(layer["label"])}</text>')
             if has_metric:
-                out.append(f'<text x="{cx:.1f}" y="{cy + 18:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="#CBE9FF">{_esc(layer["metric"])}</text>')
+                out.append(f'<text x="{cx:.1f}" y="{cy + 18:.1f}" text-anchor="middle" font-size="14" font-weight="700" fill="#D9E2EC">{_esc(layer["metric"])}</text>')
         else:
             band_top = cy - r
             band_bot = base_y - 2 * radii[i + 1]

@@ -11,9 +11,11 @@
 </p>
 
 <p>
+  <img src="https://img.shields.io/badge/Release-v1.0.0-0F4C81" alt="Release v1.0.0" />
   <a href="https://github.com/River-Singer/How-to-Report/actions/workflows/ci.yml"><img src="https://github.com/River-Singer/How-to-Report/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <img src="https://img.shields.io/badge/PowerPoint-100%25%20Native%20DrawingML-0F4C81" alt="100% Native DrawingML" />
   <img src="https://img.shields.io/badge/Bitmaps-%3Cp%3Apic%3E%20%3D%3D%200-15803D" alt="Zero Bitmaps" />
+  <img src="https://img.shields.io/badge/Compute%20Gates-18%2F18%20PASS-15803D" alt="18/18 Compute Gates PASS" />
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB" alt="Python 3.10+" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Non--Commercial%20v1.0-6B7280" alt="License" /></a>
 </p>
@@ -43,6 +45,13 @@ If you have ever tried generating a real boardroom deck with an AI slide tool, y
 - **1. Logic Before Slides**: Synthesize raw docs, notes, and spreadsheets into a structured, fact-checked written plan (`report-plan.md`) with a typed Source Trust Ledger (`L1–L4`) — exposing missing data and core trade-offs before rendering a single slide.
 - **2. Content Drives Visual Form**: Match argument structure to **80 UI blocks** (**59 elastic topologies** + **4 native κ-Curve / layered-polygon gaze blocks**), **68 FT charts**, **25 page templates**, **24 visual skins**, and **82 semantic vector icons** — with computed text measurement, automatic bilingual (`en-US` / `zh-CN`) adaptation, local corporate `.pptx` Theme Pack extraction, and live Excel/CSV data refresh.
 - **3. 100% Native DrawingML + Blind Independent Audit**: Export pure native PowerPoint shapes, tables, and charts (`<p:pic> == 0`), then hand the finished deck to a **clean-context auditor** that verifies reading-order deductive closure (`scanpath_deduction`) and signs a SHA-256 hash-bound verdict that blocks unverified delivery.
+
+### What's New in `v1.0.0` (Milestone Release)
+
+- **~10× Faster Deterministic Engine**: Bit-exact (`0.0 ULP` across all `1,114,112` Unicode code points) ASCII/CJK text-width & grapheme fast-paths + LRU memoization cut `measure --compact` (`6.70s → 0.68s`, **9.9×**), `doctor` (`8.18s → 0.76s`, **10.8×**), and `build` (`15.41s → 3.00s`, **5.1×**).
+- **Zero-Pathfinding Compiler & Consulting Advisory Mode (`report_type: "advisory"`)**: O(1) batch `schema`, `inspect-inputs`, `geojson-svg` offline maps, and `bd_cli.py compile` eliminate script source-reading; new Deloitte/McKinsey/BCG-grade **Consulting Advisory Mode** supports `external_benchmark` / `policy_mandate` dual-anchor ledgers, Target Operating Model architecture, and Horizon 1/2/3 roadmaps.
+- **18/18 Locked Compute + `ub-mode` Verification Standard**: Verified against a pre-locked 16-dimension + Uncle Bob `ub-mode` standard (`99.26%` line coverage, `86.36%` AST mutation kill rate, `90.91%` `CRAP < 10`, `0.0508` AST DRY similarity, `0` Unicode differential mismatches).
+- **5-Goal Full-Meridian Benchmark (32 Slides · 1,687 Native Shapes · 0 COM Overflows)**: Verified end-to-end across all 5 reporting goals (`decision` EN, `decision` ZH, `diagnosis` ZH, `governance` ZH, `advisory` ZH) via Author → True-Blind Audit → Surgical Revise and Microsoft PowerPoint 16.0 COM export.
 
 ---
 

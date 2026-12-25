@@ -15,12 +15,11 @@ description: How-to-Report 总入口：独立调查业务问题、梳理汇报�
 
 | 用户当前需要 | 读取入口与处理方式 |
 |---|---|
-| 先弄清真实业务、问题成因、适用条件或下一步调查，暂不准备汇报 | [HTR内的BD流程](skills/how-to-report/knowledge/business-discovery/workflow.md)；用专业疑问句向用户交付本次问题及其认识依赖图 |
-| 先讨论目标、价值、解释或叙事，暂不成稿 | [how-to-report](skills/how-to-report/SKILL.md) 的 `analyze-first` |
-| 从材料生成完整汇报方案 | [how-to-report](skills/how-to-report/SKILL.md) 的 `create` |
-| 从材料制作 PPT，或将当前方案继续制成 PPT | 沿 [HTR 的「制作 PPTX」](skills/how-to-report/SKILL.md#3-制作-pptx) 将当前内容写成作者工程，在包外工作目录调用 [report_engine.py](skills/how-to-report/scripts/report_engine.py) 生成成品与回执 |
-| 继续改已有稿件，或只调整一句话、一个标题 | [how-to-report](skills/how-to-report/SKILL.md) 的 `revise`；继承当前稿与仍有效的约定，按请求范围修改 |
-| 审查稿件、核查疑点或复核旧审查意见 | [report-audit](skills/report-audit/SKILL.md)；可以直接审查外来稿件，审计请求本身不授权改稿 |
+| **从零接手原始材料做汇报或做 PPT（默认必经第 0 阶段）** | **必须先走内置 BD 六维扫描**（[六维正交原理](skills/how-to-report/references/bd-first-principles-axes.md) + `bd_cli.py check → to-storyline --plan-md 汇报方案.md`）完成管辖定界、证据缺口拉取、黑箱术语修复与目标对齐；获确认后再进入 [how-to-report](skills/how-to-report/SKILL.md) 制稿与出图，**严禁跳过 BD 直接把零散文件塞进 `report_engine.py`** |
+| 先弄清真实业务、产品立项/机会判断或下一步调查，暂不出 PPT | [HTR内的BD流程](skills/how-to-report/knowledge/business-discovery/workflow.md)（或独立 `business-discovery`）；以六维原理与 1–3 个 `decision_flip` 疑问句交付判断档案 |
+| 已有经用户确认的《汇报方案.md》/`storyline.json`，继续制成 PPT | 直接沿 [HTR 的「Tool-First 覆盖索引工作流」](skills/how-to-report/SKILL.md#5-tool-first-覆盖索引工作流o1-零翻源码闭环) 写入 `author.json` 并调用 [report_engine.py](skills/how-to-report/scripts/report_engine.py) 生成与核验 PPTX |
+| 继续改已有稿件、纯中英翻译，或只调整一句话/一页版式 | [how-to-report](skills/how-to-report/SKILL.md) 的增量修订（`doctor --prev-author` 守恒）；继承已确认内容，不重跑全量 BD 盘问 |
+| 审查稿件、核查疑点或复核旧审查意见 | [report-audit](skills/report-audit/SKILL.md)；干净上下文真盲读，审计请求本身不授权改稿 |
 
 新完整汇报先确认目的、场合和真实参与职责、受托利益、决定/评价、否决范围及影响关系；沿用已有确认，局部改句不重新全量盘问。相关角色的定向挑战按生成主线真实委派，问题只关联本场职责、目的与事实。
 

@@ -1,0 +1,743 @@
+"""Zero-Pathfinding Introspection & Pre-Build SVG Validator (`presentation_zero_path.py` · v0.52.6).
+
+Eliminates the two biggest multi-turn exploration sinks for AI agents:
+1. `inspect_inputs(paths)`: 1-shot profiler for `.xlsx/.csv/.json/.geojson/.md/.txt/.pptx` in `inputs/`
+   with automatic header-row detection (handles merged title banners), numeric totals, unique counts,
+   top-5 categorical samples, GeoJSON bbox/district summary, and opaque-code candidates.
+2. `check_svg(svg_path, slot_width, slot_height, min_pt)`: 1-shot deterministic SVG preflight before
+   touching `author.json` — computes exact scale factor, closed-form `required_min_svg_font_px`,
+   lists ALL too-small `<text>` elements, out-of-viewBox clips, and pairwise text overlaps.
+
+Pure Python 3.10+ stdlib (uses `openpyxl` automatically when available for `.xlsx`).
+"""
+from __future__ import annotations
+
+from collections import Counter
+import csv
+import json
+import math
+from pathlib import Path
+import re
+import warnings
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
+from typing import Any
+
+_NUM_RE = re.compile(r"^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%?(?:\s*\([次人笔元万个条]+\))?$")
+_OPAQUE_CODE_RE = re.compile(r"^[A-Z]{2,6}\d+[A-Z0-9_-]*$|^[A-Za-z0-9_-]{1,3}$|[\u4e00-\u9fff]+[A-Za-z]$")
+_YEAR_RE = re.compile(r"^(20\d{2})(?:[-/.]?\d{2}(?:[-/.]?\d{2})?)?$")
+
+
+def _try_float(val: Any) -> float | None:
+    if val is None or isinstance(val, bool):
+        return None
+    if isinstance(val, (int, float)):
+        return None if (math.isnan(val) or math.isinf(val)) else float(val)
+    s = str(val).strip()
+    if not s or not _NUM_RE.match(s):
+        return None
+    s = re.sub(r"\s*\([次人笔元万个条]+\)$", "", s).replace(",", "").rstrip("%")
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def _detect_header_row(rows: list[tuple[Any, ...]], max_scan: int = 10) -> int:
+    """Return 0-based index of the most likely header row (handles merged banner titles on rows 0-2)."""
+    best_idx = 0
+    best_score = -1.0
+    for idx, row in enumerate(rows[:max_scan]):
+        non_empty = [c for c in row if c is not None and str(c).strip() != ""]
+        if len(non_empty) < 2:
+            continue
+        str_cells = [str(c).strip() for c in non_empty if _try_float(c) is None and len(str(c).strip()) <= 40]
+        uniq_ratio = len(set(str_cells)) / max(1, len(non_empty))
+        score = len(str_cells) * 2.0 + uniq_ratio * 3.0 - idx * 0.15
+        if score > best_score:
+            best_score = score
+            best_idx = idx
+    return best_idx
+
+
+def _is_id_col(header: Any) -> bool:
+    """Return whether a column header denotes an identifier rather than an additive metric."""
+    h = str(header or "")
+    if not h:
+        return False
+    return bool(
+        any(tok in h for tok in ("编号", "工号", "代码", "手机"))
+        or re.search(r"(?:^|[\s_-])(?:id|code|phone)(?:$|[\s_-])", h.lower())
+    )
+
+
+def _summarize_table(headers: list[str], data_rows: list[list[Any]]) -> dict[str, Any]:
+    n_rows = len(data_rows)
+    cols_out: list[dict[str, Any]] = []
+    opaque_candidates: list[str] = []
+    year_col_idx: int | None = None
+    numeric_col_indices: list[tuple[int, str]] = []
+
+    for cidx, raw_h in enumerate(headers):
+        h = str(raw_h or f"col_{cidx + 1}").strip()
+        vals = [r[cidx] if cidx < len(r) else None for r in data_rows]
+        non_null = [v for v in vals if v is not None and str(v).strip() != ""]
+        # Detect YYYYMM / YYYY-MM-DD date columns before classifying as pure numeric
+        str_non_null = [str(v).strip()[:10] for v in non_null]
+        year_matches = [m.group(1) for s in str_non_null if (m := _YEAR_RE.match(s))]
+        if year_col_idx is None and non_null and len(year_matches) >= max(1, int(len(non_null) * 0.7)):
+            year_col_idx = cidx
+            yr_cnt = Counter(year_matches)
+            cols_out.append({
+                "name": h,
+                "kind": "date_period",
+                "non_null": len(non_null),
+                "min": min(str_non_null),
+                "max": max(str_non_null),
+                "years": dict(sorted(yr_cnt.items())),
+            })
+            continue
+        nums = [f for v in non_null if (f := _try_float(v)) is not None]
+        is_id_col = _is_id_col(h)
+        if non_null and not is_id_col and len(nums) >= max(1, int(len(non_null) * 0.7)):
+            numeric_col_indices.append((cidx, h))
+            cols_out.append({
+                "name": h,
+                "kind": "numeric",
+                "sum": round(sum(nums), 2),
+                "min": round(min(nums), 2),
+                "max": round(max(nums), 2),
+            })
+        else:
+            str_vals = [str(v).strip() for v in non_null]
+            cnt = Counter(str_vals)
+            tot_c = len(str_vals) or 1
+            top_n = 7 if len(cnt) > 10 else 5
+            top_items = [[k[:28], v, round(100.0 * v / tot_c, 1)] for k, v in cnt.most_common(top_n)]
+            cols_out.append({
+                "name": h,
+                "kind": "categorical",
+                "unique": len(cnt),
+                "top": top_items,
+            })
+            if 2 <= len(cnt) <= 15:
+                for k, _ in cnt.most_common(6):
+                    if _OPAQUE_CODE_RE.match(k) and k not in opaque_candidates:
+                        opaque_candidates.append(f"{h}:{k}")
+
+    by_year: dict[str, dict[str, Any]] = {}
+    if year_col_idx is not None and numeric_col_indices:
+        yr_buckets: dict[str, list[list[Any]]] = {}
+        for r in data_rows:
+            if year_col_idx < len(r) and r[year_col_idx] is not None:
+                m = _YEAR_RE.match(str(r[year_col_idx]).strip()[:10])
+                if m:
+                    yr_buckets.setdefault(m.group(1), []).append(r)
+        for yr in sorted(yr_buckets.keys(), reverse=True)[:2]:
+            brows = yr_buckets[yr]
+            sums: dict[str, float] = {}
+            for ci, cname in numeric_col_indices[:8]:
+                s_val = sum(f for r in brows if ci < len(r) and (f := _try_float(r[ci])) is not None)
+                sums[cname] = round(s_val, 2)
+            by_year[yr] = {"rows": len(brows), "sums": sums}
+
+    sample_row = [("" if c is None else str(c).strip()[:24]) for c in data_rows[0][:len(headers)]] if data_rows else []
+    return {
+        "row_count": n_rows,
+        "col_count": len(headers),
+        "columns": cols_out[:20],
+        **({"sample_row_1": sample_row} if sample_row else {}),
+        **({"by_year": by_year} if by_year else {}),
+        **({"opaque_enum_hints": opaque_candidates[:10]} if opaque_candidates else {}),
+    }
+
+
+def _inspect_xlsx(path: Path) -> dict[str, Any]:
+    try:
+        import openpyxl  # type: ignore
+    except ImportError:
+        return {"kind": "xlsx", "error": "openpyxl not installed"}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    sheets = []
+    try:
+        for name in wb.sheetnames[:6]:
+            ws = wb[name]
+            # CRITICAL: BI Excel exports often write broken <dimension ref="A1"/> tags.
+            # Resetting dimensions guarantees read_only=True scans every row & column!
+            if hasattr(ws, "reset_dimensions"):
+                ws.reset_dimensions()
+            indexed_rows: list[tuple[int, tuple[Any, ...]]] = []
+            for raw_rnum, r in enumerate(ws.iter_rows(values_only=True), start=1):
+                if any(c is not None and str(c).strip() != "" for c in r):
+                    indexed_rows.append((raw_rnum, r))
+            if not indexed_rows:
+                sheets.append({"sheet": name, "row_count": 0})
+                continue
+            all_rows = [r for _, r in indexed_rows]
+            h_idx = _detect_header_row(all_rows)
+            true_excel_row = indexed_rows[h_idx][0]
+            headers = [str(c).strip() if c is not None else f"col_{i+1}" for i, c in enumerate(all_rows[h_idx])]
+            data_rows = [list(r) for r in all_rows[h_idx + 1:]]
+            summary = _summarize_table(headers, data_rows)
+            sheets.append({"sheet": name, "header_row_1based": true_excel_row, "pandas_header": true_excel_row - 1, **summary})
+    finally:
+        wb.close()
+    return {"kind": "xlsx", "sheets": sheets}
+
+
+def _inspect_csv(path: Path) -> dict[str, Any]:
+    raw = path.read_bytes()
+    text = None
+    for enc in ("utf-8-sig", "utf-8", "gb18030", "latin-1"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    text = text or ""
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return {"kind": "csv", "row_count": 0}
+    sample = "\n".join(lines[:10])
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
+    except csv.Error:
+        dialect = csv.excel
+    rows = [tuple(r) for r in csv.reader(lines, dialect)]
+    h_idx = _detect_header_row(rows)
+    headers = [str(c).strip() for c in rows[h_idx]]
+    return {"kind": "csv", "header_row_1based": h_idx + 1, **_summarize_table(headers, [list(r) for r in rows[h_idx + 1:]])}
+
+
+def _inspect_json(path: Path) -> dict[str, Any]:
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if isinstance(data, dict) and data.get("type") == "FeatureCollection" and isinstance(data.get("features"), list):
+        feats = data["features"]
+        xs: list[float] = []
+        ys: list[float] = []
+        names: list[str] = []
+        prop_keys: set[str] = set()
+        def _walk_coords(obj: Any) -> None:
+            if isinstance(obj, list) and len(obj) >= 2 and isinstance(obj[0], (int, float)) and isinstance(obj[1], (int, float)):
+                xs.append(float(obj[0]))
+                ys.append(float(obj[1]))
+            elif isinstance(obj, list):
+                for item in obj:
+                    _walk_coords(item)
+        for ft in feats:
+            if isinstance(ft, dict):
+                props = ft.get("properties") or {}
+                if isinstance(props, dict):
+                    prop_keys.update(props.keys())
+                    nm = props.get("name") or props.get("NAME") or props.get("id")
+                    if nm:
+                        names.append(str(nm))
+                _walk_coords((ft.get("geometry") or {}).get("coordinates"))
+        return {
+            "kind": "geojson",
+            "feature_count": len(feats),
+            "property_keys": sorted(prop_keys)[:12],
+            "sample_names": names[:20],
+            "bbox": [round(min(xs), 4), round(min(ys), 4), round(max(xs), 4), round(max(ys), 4)] if xs else None,
+        }
+    if isinstance(data, dict):
+        preview = {k: (f"list[{len(v)}]" if isinstance(v, list) else (f"dict[{len(v)}]" if isinstance(v, dict) else str(v)[:80])) for k, v in list(data.items())[:18]}
+        return {"kind": "json", "top_keys": list(data.keys())[:20], "preview": preview}
+    if isinstance(data, list):
+        return {"kind": "json_array", "length": len(data), "first_item_keys": list(data[0].keys())[:15] if data and isinstance(data[0], dict) else None}
+    return {"kind": "json", "value": str(data)[:120]}
+
+
+def _inspect_pptx(path: Path) -> dict[str, Any]:
+    slides_out: list[dict[str, Any]] = []
+    with ZipFile(path, "r") as zf:
+        slide_names = sorted(
+            (n for n in zf.namelist() if re.match(r"^ppt/slides/slide\d+\.xml$", n)),
+            key=lambda s: int(re.search(r"(\d+)\.xml$", s).group(1)),
+        )
+        for idx, sn in enumerate(slide_names, 1):
+            root = ET.fromstring(zf.read(sn))
+            texts = [el.text.strip() for el in root.iter() if el.tag.endswith("}t") and el.text and el.text.strip()]
+            slides_out.append({"slide": idx, "text_excerpt": " | ".join(texts)[:220]})
+    return {"kind": "pptx", "slide_count": len(slides_out), "slides": slides_out[:20]}
+
+
+def _inspect_text(path: Path) -> dict[str, Any]:
+    txt = path.read_text(encoding="utf-8-sig", errors="replace")
+    lines = txt.splitlines()
+    headings = [ln.strip() for ln in lines if ln.strip().startswith("#")][:10]
+    return {"kind": "text", "lines": len(lines), "chars": len(txt), "headings": headings, "preview": txt[:320]}
+
+
+def inspect_inputs(paths: list[Path]) -> dict[str, Any]:
+    """Profile all input files/directories in a single O(1) call."""
+    files: list[Path] = []
+    for p in paths:
+        if p.is_dir():
+            for child in sorted(p.rglob("*")):
+                if child.is_file() and not child.name.startswith("~$") and "__pycache__" not in child.parts:
+                    files.append(child)
+        elif p.is_file():
+            files.append(p)
+    entries: list[dict[str, Any]] = []
+    for fp in files[:30]:
+        suf = fp.suffix.lower()
+        info: dict[str, Any] = {"file": fp.name, "path": str(fp), "bytes": fp.stat().st_size}
+        try:
+            if suf == ".xlsx":
+                info.update(_inspect_xlsx(fp))
+            elif suf == ".csv":
+                info.update(_inspect_csv(fp))
+            elif suf in {".json", ".geojson"}:
+                info.update(_inspect_json(fp))
+            elif suf == ".pptx":
+                info.update(_inspect_pptx(fp))
+            elif suf in {".md", ".txt", ".yaml", ".yml"}:
+                info.update(_inspect_text(fp))
+            else:
+                info["kind"] = suf.lstrip(".") or "binary"
+        except Exception as exc:
+            info["error"] = f"{type(exc).__name__}: {exc}"
+        entries.append(info)
+    return {
+        "valid": True,
+        "file_count": len(entries),
+        "files": entries,
+        "next_step": "Build bd-brief.json using verified L1/L2 figures above and run `bd_cli.py compile --input bd-brief.json`.",
+    }
+
+
+def _parse_num_attr(val: str | None, default: float = 0.0) -> float:
+    if val is None:
+        return default
+    m = re.search(r"[+-]?\d+(?:\.\d+)?", str(val))
+    return float(m.group(0)) if m else default
+
+
+def _parse_style_dict(el: ET.Element) -> dict[str, str]:
+    out: dict[str, str] = {}
+    style_s = el.get("style") or ""
+    for part in style_s.split(";"):
+        if ":" in part:
+            k, v = part.split(":", 1)
+            out[k.strip().lower()] = v.strip()
+    for attr in ("font-size", "text-anchor", "font-family", "font-weight"):
+        if el.get(attr) is not None:
+            out[attr] = str(el.get(attr))
+    return out
+
+
+def check_svg(
+    svg_path: Path,
+    *,
+    slot_width: float = 580.0,
+    slot_height: float = 440.0,
+    min_pt: float = 9.0,
+) -> dict[str, Any]:
+    """Deterministic pre-build SVG validator: checks scaled font >= min_pt, clipping, and text overlaps."""
+    raw = svg_path.read_text(encoding="utf-8-sig")
+    root = ET.fromstring(raw)
+    vb_raw = (root.get("viewBox") or "").replace(",", " ").split()
+    if len(vb_raw) == 4:
+        vx, vy, vw, vh = (float(x) for x in vb_raw)
+    else:
+        vx, vy = 0.0, 0.0
+        vw = _parse_num_attr(root.get("width"), slot_width)
+        vh = _parse_num_attr(root.get("height"), slot_height)
+    vw = max(1.0, vw)
+    vh = max(1.0, vh)
+
+    scale = min(float(slot_width) / vw, float(slot_height) / vh)
+    req_font_px = round((float(min_pt) / 0.75) / max(scale, 1e-6), 1)
+
+    too_small: list[dict[str, Any]] = []
+    clipped: list[dict[str, Any]] = []
+    text_boxes: list[tuple[str, float, float, float, float]] = []
+    shape_count = 0
+
+    def _walk(el: ET.Element, inherited: dict[str, str]) -> None:
+        nonlocal shape_count
+        tag = el.tag.rsplit("}", 1)[-1]
+        if tag in {"defs", "symbol", "title", "desc"}:
+            return
+        st = dict(inherited)
+        st.update(_parse_style_dict(el))
+        if tag in {"path", "rect", "circle", "ellipse", "line", "polyline", "polygon"}:
+            shape_count += 1
+        elif tag == "text":
+            txt = "".join(el.itertext()).strip()
+            if txt:
+                fs = _parse_num_attr(st.get("font-size"), 16.0)
+                eff_pt = round(fs * scale * 0.75, 2)
+                if eff_pt < float(min_pt) - 1e-6:
+                    too_small.append({
+                        "text": txt[:48],
+                        "raw_font_px": fs,
+                        "effective_pt": eff_pt,
+                        "required_min_svg_font_px": req_font_px,
+                    })
+                x = _parse_num_attr(el.get("x"), 0.0)
+                y = _parse_num_attr(el.get("y"), 0.0)
+                anchor = (st.get("text-anchor") or "start").strip().lower()
+                # Slightly conservative Latin width (0.60) matching Arial/bold metrics
+                w_mult = 0.62 if str(st.get("font-weight") or "").strip().lower() in {"bold", "600", "700", "800"} else 0.58
+                est_w = sum(fs * (0.95 if ord(ch) > 127 else w_mult) for ch in txt)
+                x0 = x - est_w / 2 if anchor == "middle" else (x - est_w if anchor == "end" else x)
+                x1 = x0 + est_w
+                y0 = y - fs * 0.85
+                y1 = y + fs * 0.25
+                if x0 < vx - 2.0 or x1 > vx + vw + 2.0 or y0 < vy - 2.0 or y1 > vy + vh + 2.0:
+                    clipped.append({
+                        "text": txt[:48],
+                        "box": [round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1)],
+                        "viewBox": [vx, vy, vw, vh],
+                    })
+                text_boxes.append((txt[:36], x0, y0, x1, y1))
+            return
+        for child in el:
+            _walk(child, st)
+
+    _walk(root, {})
+
+    overlaps: list[dict[str, Any]] = []
+    for i in range(len(text_boxes)):
+        t1, ax0, ay0, ax1, ay1 = text_boxes[i]
+        for j in range(i + 1, len(text_boxes)):
+            t2, bx0, by0, bx1, by1 = text_boxes[j]
+            if ax0 < bx1 - 1.0 and ax1 > bx0 + 1.0 and ay0 < by1 - 1.0 and ay1 > by0 + 1.0:
+                overlaps.append({"a": t1, "b": t2})
+
+    valid = (len(too_small) == 0) and (len(clipped) == 0)
+    hints: list[str] = []
+    if too_small:
+        hints.append(f"Raise {len(too_small)} SVG <text> font-size(s) to >= {req_font_px}px (at scale={scale:.3f}, {req_font_px}px yields >= {min_pt:g}pt).")
+    if clipped:
+        hints.append(f"Move {len(clipped)} clipped label(s) inside viewBox [0..{vw:g}, 0..{vh:g}].")
+    if overlaps:
+        hints.append(f"Separate {len(overlaps)} overlapping text label pair(s).")
+
+    return {
+        "valid": valid,
+        "svg": str(svg_path),
+        "viewBox": [vx, vy, vw, vh],
+        "aspect_ratio": round(vw / vh, 3),
+        "slot": [slot_width, slot_height],
+        "effective_scale": round(scale, 4),
+        "required_min_svg_font_px": req_font_px,
+        "shape_count": shape_count,
+        "text_count": len(text_boxes),
+        "too_small_count": len(too_small),
+        "too_small_texts": too_small[:12],
+        "clipped_count": len(clipped),
+        "clipped_texts": clipped[:12],
+        "overlap_count": len(overlaps),
+        "overlapping_text_pairs": overlaps[:12],
+        "fix_hints": hints,
+    }
+
+
+def _dp_simplify(pts: list[tuple[float, float]], eps: float) -> list[tuple[float, float]]:
+    """Douglas-Peucker polyline simplification (pure, monotonic in tolerance eps)."""
+    if len(pts) <= 2 or eps <= 0:
+        return list(pts)
+    ax, ay = pts[0]
+    bx, by = pts[-1]
+    dx, dy = bx - ax, by - ay
+    denom = math.hypot(dx, dy)
+    max_d, idx = -1.0, 0
+    for i in range(1, len(pts) - 1):
+        px, py = pts[i]
+        d = math.hypot(px - ax, py - ay) if denom < 1e-12 else abs(dy * px - dx * py + bx * ay - by * ax) / denom
+        if d > max_d:
+            max_d, idx = d, i
+    if max_d > eps:
+        left = _dp_simplify(pts[: idx + 1], eps)
+        right = _dp_simplify(pts[idx:], eps)
+        return left[:-1] + right
+    return [pts[0], pts[-1]]
+
+
+_rdp = _dp_simplify
+
+
+def _point_scale_radius(value: float | None, vmin: float, vspan: float, default_r: float) -> float:
+    """Map a non-negative metric value to a perceptually proportional SVG bubble radius (3.0..10.5px)."""
+    if value is None or not math.isfinite(value) or value < 0 or vspan <= 1e-9:
+        return default_r
+    norm = max(0.0, min(1.0, (value - vmin) / vspan))
+    return round(3.0 + 7.5 * math.sqrt(norm), 2)
+
+
+def _extract_geojson_rings(geom: dict[str, Any]) -> list[list[tuple[float, float]]]:
+    """Handle Polygon, MultiPolygon, GeometryCollection without nesting errors."""
+    rings: list[list[tuple[float, float]]] = []
+    gtype = str(geom.get("type") or "")
+    coords = geom.get("coordinates")
+    if gtype == "Polygon" and isinstance(coords, list):
+        for ring in coords:
+            if isinstance(ring, list) and len(ring) >= 3:
+                rings.append([(float(p[0]), float(p[1])) for p in ring if isinstance(p, list) and len(p) >= 2])
+    elif gtype == "MultiPolygon" and isinstance(coords, list):
+        for poly in coords:
+            if isinstance(poly, list):
+                for ring in poly:
+                    if isinstance(ring, list) and len(ring) >= 3:
+                        rings.append([(float(p[0]), float(p[1])) for p in ring if isinstance(p, list) and len(p) >= 2])
+    elif gtype == "GeometryCollection":
+        for sub in (geom.get("geometries") or []):
+            if isinstance(sub, dict):
+                rings.extend(_extract_geojson_rings(sub))
+    return [r for r in rings if len(r) >= 3]
+
+
+def _xml_esc(s: str) -> str:
+    return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;").replace("'", "&apos;"))
+
+
+def _fit_map_label(lbl: str, font_px: float, max_w: float) -> str:
+    """Trim overlong map point labels conservatively (bold CJK=1.12x, Latin=0.68x) so they never overflow."""
+    est = sum(font_px * (1.12 if ord(ch) > 127 else 0.68) for ch in lbl)
+    if est <= max_w or len(lbl) <= 6:
+        return lbl
+    out, acc = [], font_px * 1.12
+    for ch in lbl:
+        w = font_px * (1.12 if ord(ch) > 127 else 0.68)
+        if acc + w > max_w:
+            break
+        out.append(ch)
+        acc += w
+    return ("".join(out).rstrip(" /-·,（(") + "…") if out else lbl[:6]
+
+
+def geojson_to_svg(
+    geojson_path: Path,
+    output_path: Path,
+    *,
+    points_spec: Path | str | None = None,
+    width: float = 360.0,
+    height: float = 260.0,
+    padding: float = 12.0,
+    rdp_tol: float = 0.004,
+    title: str = "",
+    legend: str = "",
+    slot_width: float = 320.0,
+    slot_height: float = 220.0,
+    min_pt: float = 9.0,
+) -> dict[str, Any]:
+    """Generic GeoJSON + optional scatter-points -> clean Classic-token native SVG + pre-build check_svg."""
+    data = json.loads(geojson_path.read_text(encoding="utf-8-sig"))
+    feats = data.get("features") if isinstance(data, dict) else []
+    if not isinstance(feats, list):
+        raise ValueError("geojson_to_svg requires a FeatureCollection with features[]")
+
+    all_rings: list[list[tuple[float, float]]] = []
+    for ft in feats:
+        if isinstance(ft, dict) and isinstance(ft.get("geometry"), dict):
+            all_rings.extend(_extract_geojson_rings(ft["geometry"]))
+    if not all_rings:
+        raise ValueError(f"no Polygon/MultiPolygon rings found in {geojson_path}")
+
+    points: list[dict[str, Any]] = []
+    if points_spec is not None and str(points_spec).strip():
+        raw_ps = str(points_spec).strip()
+        if raw_ps.startswith("[") or raw_ps.startswith("{"):
+            parsed = json.loads(raw_ps)
+        else:
+            parsed = json.loads(Path(raw_ps).read_text(encoding="utf-8-sig"))
+        points = parsed if isinstance(parsed, list) else list(parsed.get("points") or [])
+
+    def _pt_lon_lat(pt: dict[str, Any]) -> tuple[float, float] | None:
+        lon_v = pt.get("lon", pt.get("lng", pt.get("longitude", pt.get("x"))))
+        lat_v = pt.get("lat", pt.get("latitude", pt.get("y")))
+        if lon_v is None or lat_v is None:
+            return None
+        try:
+            return float(lon_v), float(lat_v)
+        except (TypeError, ValueError):
+            return None
+
+    valid_points: list[tuple[dict[str, Any], float, float]] = []
+    for pt in points:
+        if isinstance(pt, dict):
+            ll = _pt_lon_lat(pt)
+            if ll is not None:
+                valid_points.append((pt, ll[0], ll[1]))
+
+    xs = [p[0] for r in all_rings for p in r] + [lon for _, lon, _ in valid_points]
+    ys = [p[1] for r in all_rings for p in r] + [lat for _, _, lat in valid_points]
+    lon0, lon1 = min(xs), max(xs)
+    lat0, lat1 = min(ys), max(ys)
+    mid_lat = math.radians((lat0 + lat1) / 2.0)
+    cos_lat = max(0.2, math.cos(mid_lat))
+
+    # Reserve exact vertical space for optional title/legend with guaranteed >= min_pt font
+    eff_scale = min(float(slot_width) / max(1.0, width), float(slot_height) / max(1.0, height))
+    safe_font_px = max(13.0, math.ceil(((float(min_pt) + 0.5) / 0.75) / max(eff_scale, 1e-6)))
+    top_pad = padding + (safe_font_px * 1.55 if title else 0.0)
+    bot_pad = padding + (safe_font_px * 1.55 if legend else 0.0)
+    inner_w = max(40.0, width - 2 * padding)
+    inner_h = max(40.0, height - top_pad - bot_pad)
+
+    geo_w = max(1e-6, (lon1 - lon0) * cos_lat)
+    geo_h = max(1e-6, lat1 - lat0)
+    map_scale = min(inner_w / geo_w, inner_h / geo_h)
+    off_x = padding + (inner_w - geo_w * map_scale) / 2.0
+    off_y = top_pad + (inner_h - geo_h * map_scale) / 2.0
+
+    def _proj(lon: float, lat: float) -> tuple[float, float]:
+        return (
+            off_x + (lon - lon0) * cos_lat * map_scale,
+            off_y + (lat1 - lat) * map_scale,
+        )
+
+    svg_lines: list[str] = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width:g} {height:g}" font-family="Arial, Helvetica, sans-serif">',
+        f'<rect x="0" y="0" width="{width:g}" height="{height:g}" fill="#FFFFFF"/>',
+    ]
+    if title:
+        svg_lines.append(
+            f'<text x="{padding:g}" y="{padding + safe_font_px * 0.9:.1f}" font-size="{safe_font_px:g}" '
+            f'font-weight="700" fill="#1E293B">{_xml_esc(title)}</text>'
+        )
+
+    kept_rings = 0
+    for ring in all_rings:
+        simp = _rdp(ring, rdp_tol)
+        if len(simp) < 3:
+            continue
+        pts_xy = [_proj(lon, lat) for lon, lat in simp]
+        # Skip micro-islands (< 2.5px span)
+        rxs = [p[0] for p in pts_xy]
+        rys = [p[1] for p in pts_xy]
+        if (max(rxs) - min(rxs)) < 2.5 and (max(rys) - min(rys)) < 2.5:
+            continue
+        d_str = "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts_xy) + " Z"
+        svg_lines.append(f'<path d="{d_str}" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1.0"/>')
+        kept_rings += 1
+
+    # Auto-scale bubble radii from numeric value/count/swipes/weight when r is omitted,
+    # and auto-emphasize a clear dominant hub (>= 3x median) when no explicit emphasis is set.
+    def _pt_num(pt: dict[str, Any]) -> float | None:
+        for k in ("value", "count", "swipes", "weight", "size"):
+            if k in pt:
+                v = _try_float(pt.get(k))
+                if v is not None and v >= 0:
+                    return v
+        return None
+
+    num_vals = [v for pt, _, _ in valid_points if (v := _pt_num(pt)) is not None]
+    vmin = min(num_vals) if num_vals else 0.0
+    vmax = max(num_vals) if num_vals else 0.0
+    vspan = vmax - vmin
+    sorted_vals = sorted(num_vals)
+    vmed = sorted_vals[len(sorted_vals) // 2] if sorted_vals else 0.0
+    has_explicit_emp = any(bool(pt.get("emphasis")) for pt, _, _ in valid_points)
+    auto_hub_idx: int | None = None
+    if not has_explicit_emp and len(num_vals) >= 3 and vmax > 0 and vmax >= max(1.0, vmed * 3.0):
+        auto_hub_idx = max(range(len(valid_points)), key=lambda i: _pt_num(valid_points[i][0]) or -1.0)
+
+    def _eff_r(pt: dict[str, Any], default_r: float) -> float:
+        if "r" in pt and _try_float(pt.get("r")) is not None:
+            return float(_try_float(pt.get("r")))
+        return _point_scale_radius(_pt_num(pt), vmin, vspan, default_r)
+
+    # Draw regular points first, then emphasized points & non-overlapping clamped labels on top
+    reg_pts: list[tuple[dict[str, Any], float, float]] = []
+    emp_pts: list[tuple[dict[str, Any], float, float]] = []
+    for idx_pt, tup in enumerate(valid_points):
+        pt, lon, lat = tup
+        if pt.get("emphasis") or idx_pt == auto_hub_idx:
+            if idx_pt == auto_hub_idx and not pt.get("label"):
+                # Provide concise auto-label for dominant hub if code or short ASCII name exists
+                code_s = str(pt.get("code") or "").strip()
+                name_s = str(pt.get("name") or "").strip()
+                v_hub = _pt_num(pt)
+                v_tag = f" ({int(round(v_hub)):,})" if v_hub is not None and v_hub >= 100 else ""
+                auto_lbl = (f"{code_s}{v_tag}" if code_s else (name_s[:20] + v_tag if name_s else "")).strip()
+                if auto_lbl:
+                    pt = dict(pt, label=auto_lbl)
+            emp_pts.append((pt, lon, lat))
+        else:
+            reg_pts.append((pt, lon, lat))
+
+    for pt, lon, lat in reg_pts:
+        cx, cy = _proj(lon, lat)
+        r_px = _eff_r(pt, 3.6)
+        col = str(pt.get("color") or "#0077C8")
+        svg_lines.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r_px:.1f}" fill="#FFFFFF" stroke="{col}" stroke-width="1.3"/>')
+
+    placed_labels: list[tuple[float, float, float, float]] = []
+    if title:
+        t_w = sum(safe_font_px * (0.95 if ord(ch) > 127 else 0.62) for ch in title)
+        placed_labels.append((padding, padding, padding + t_w, padding + safe_font_px * 1.2))
+    if legend:
+        l_w = sum(safe_font_px * (0.95 if ord(ch) > 127 else 0.60) for ch in legend)
+        ly_leg_top = height - padding * 0.65 - safe_font_px * 0.9
+        placed_labels.append((padding, ly_leg_top, padding + l_w, height))
+
+    def _overlaps_any(bx0: float, by0: float, bx1: float, by1: float) -> bool:
+        return any(bx0 < ox1 + 3.0 and bx1 > ox0 - 3.0 and by0 < oy1 + 2.5 and by1 > oy0 - 2.5 for ox0, oy0, ox1, oy1 in placed_labels)
+
+    for pt, lon, lat in emp_pts:
+        cx, cy = _proj(lon, lat)
+        r_px = max(6.0, _eff_r(pt, 6.5))
+        col = str(pt.get("color") or "#0077C8")
+        svg_lines.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r_px + 4.5:.1f}" fill="{col}" opacity="0.16"/>')
+        svg_lines.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r_px:.1f}" fill="{col}" stroke="#FFFFFF" stroke-width="1.6"/>')
+        lbl = str(pt.get("label") or "").strip()
+        if lbl:
+            lbl = _fit_map_label(lbl, safe_font_px, max(72.0, inner_w * 0.56))
+            est_w = sum(safe_font_px * (1.12 if ord(ch) > 127 else 0.68) for ch in lbl)
+            dx = float(pt.get("dx", 10.0))
+            dy = float(pt.get("dy", -6.0))
+            step_y = safe_font_px * 1.25
+            # Try right/left/above/below candidate offsets until completely collision-free
+            candidates = [
+                (cx + dx, cy + dy),
+                (cx - est_w - 10.0, cy + dy),
+                (cx + dx, cy + step_y),
+                (cx - est_w - 10.0, cy + step_y),
+                (cx + dx, cy - step_y),
+                (cx - est_w - 10.0, cy - step_y),
+            ]
+            for mult in range(2, 8):
+                candidates.append((cx + dx, cy + mult * step_y))
+                candidates.append((cx + dx, cy - mult * step_y))
+                candidates.append((cx - est_w - 10.0, cy + mult * step_y))
+            chosen = None
+            for cand_x, cand_y in candidates:
+                lx = max(padding, min(width - padding - est_w - 6.0, cand_x))
+                ly = max(top_pad + safe_font_px, min(height - bot_pad - 4.0, cand_y))
+                b = (lx, ly - safe_font_px * 0.85, lx + est_w, ly + safe_font_px * 0.25)
+                if not _overlaps_any(*b):
+                    chosen = (lx, ly, b)
+                    break
+            if chosen is not None:
+                lx, ly, b = chosen
+                placed_labels.append(b)
+                svg_lines.append(
+                    f'<text x="{lx:.1f}" y="{ly:.1f}" font-size="{safe_font_px:g}" font-weight="700" '
+                    f'fill="{col}">{_xml_esc(lbl)}</text>'
+                )
+
+    if legend:
+        ly_leg = height - padding * 0.65
+        svg_lines.append(
+            f'<text x="{padding:g}" y="{ly_leg:.1f}" font-size="{safe_font_px:g}" fill="#475569">{_xml_esc(legend)}</text>'
+        )
+
+    svg_lines.append("</svg>")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text("\n".join(svg_lines) + "\n", encoding="utf-8")
+    chk = check_svg(output_path, slot_width=slot_width, slot_height=slot_height, min_pt=min_pt)
+    return {
+        "valid": chk["valid"],
+        "output_svg": str(output_path),
+        "rings_drawn": kept_rings,
+        "points_drawn": len(valid_points),
+        "points_skipped": len(points) - len(valid_points),
+        "safe_font_px": safe_font_px,
+        "check_svg": chk,
+    }

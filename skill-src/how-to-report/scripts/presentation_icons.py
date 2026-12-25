@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import difflib
 from functools import lru_cache
 import json
 from pathlib import Path
@@ -9,6 +10,53 @@ import re
 from xml.etree import ElementTree as ET
 
 from report_ppt import TemplateInputError
+
+
+# High-frequency LLM-guessed icon aliases -> verified canonical keys in SEMANTIC_ICONS
+_COMMON_ICON_ALIASES: dict[str, str] = {
+    "activity": "trend-up",
+    "pulse": "trend-up",
+    "trending-up": "trend-up",
+    "trending-down": "trend-down",
+    "analytics": "bar-chart",
+    "chart": "bar-chart",
+    "bar": "bar-chart",
+    "line": "line-chart",
+    "pie": "pie-chart",
+    "donut": "donut-chart",
+    "doughnut": "donut-chart",
+    "dollar-sign": "dollar",
+    "money": "dollar",
+    "currency": "dollar",
+    "users": "team",
+    "people": "team",
+    "user": "person",
+    "check-circle": "check",
+    "check-circle-2": "check",
+    "shield-check": "shield",
+    "alert": "warning",
+    "alert-triangle": "warning",
+    "alert-circle": "warning",
+    "zap": "bolt",
+    "lightning": "bolt",
+    "file-text": "document",
+    "file": "document",
+    "clipboard": "task",
+    "settings": "gear",
+    "cog": "gear",
+    "layers": "stack",
+    "target": "bullseye",
+    "award": "star",
+    "trophy": "star",
+    "gauge": "dashboard",
+    "speedometer": "dashboard",
+    "cpu-chip": "cpu",
+    "bus": "truck",
+    "calendar-days": "calendar",
+    "message": "comment",
+    "chat": "comment",
+    "envelope": "mail",
+}
 
 
 ICON_ROOT = Path(__file__).resolve().parents[1] / "assets" / "templates" / "business-blue-v1" / "icons"
@@ -167,6 +215,12 @@ def resolve_icon_key(name: str, *, strict: bool = True) -> tuple[str, str, str] 
         src_key = SEMANTIC_ICONS[low]["source_key"]
         return low, src_key, registry[src_key]["file"]
 
+    # 1b. High-frequency LLM alias map (zero-friction recovery for common icon names like 'activity')
+    alias_target = _COMMON_ICON_ALIASES.get(low)
+    if alias_target and alias_target in SEMANTIC_ICONS:
+        src_key = SEMANTIC_ICONS[alias_target]["source_key"]
+        return alias_target, src_key, registry[src_key]["file"]
+
     # 2. Exact catalog.json key (82 curated source icons + 24 legacy aliases)
     if raw_name in registry:
         rec = registry[raw_name]
@@ -186,10 +240,14 @@ def resolve_icon_key(name: str, *, strict: bool = True) -> tuple[str, str, str] 
         return inferred, src_key, registry[src_key]["file"]
 
     if strict:
-        sample = ", ".join(sorted(SEMANTIC_ICONS)[:12])
+        all_keys = sorted(SEMANTIC_ICONS.keys())
+        close = difflib.get_close_matches(low, all_keys, n=4, cutoff=0.45)
+        if not close:
+            close = ["bar-chart", "trend-up", "shield", "warning"]
+        sample = ", ".join(all_keys[:20])
         raise TemplateInputError(
-            f"unknown icon {name!r}; run `discover --icons` for all {len(SEMANTIC_ICONS)} semantic icons "
-            f"(e.g. {sample}) or pass any raw ppt-icons-* key"
+            f"unknown icon {name!r}; did_you_mean={close}; "
+            f"common valid icons ({len(SEMANTIC_ICONS)} total): {sample}"
         )
     return None
 

@@ -31,9 +31,11 @@ VALID_REPORT_TYPES = frozenset({
     "proposal",
     "diagnosis",
     "governance",
+    "advisory",
 })
 
 VALID_TRUST_TIERS = frozenset({"L1", "L2", "L3", "L4"})
+VALID_SOURCE_KINDS = frozenset({"internal_fact", "external_benchmark", "policy_mandate"})
 VALID_OBJECTION_SEVERITIES = frozenset({"blocking", "important", "followup"})
 NON_CONTENT_ROLES = frozenset({"cover", "ending", "toc", "chapter", "divider"})
 
@@ -54,7 +56,11 @@ def _norm_report_type(storyline: dict[str, Any]) -> str:
         "review": "diagnosis",
         "governance": "governance",
         "party": "governance",
-        "strategy": "proposal",
+        "advisory": "advisory",
+        "consulting": "advisory",
+        "policy": "advisory",
+        "transformation": "advisory",
+        "strategy": "advisory",
     }
     return mapping.get(raw, "decision")
 
@@ -293,13 +299,136 @@ def validate_argument_graph(storyline: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _is_english_lang(storyline: dict[str, Any]) -> bool:
+    lang = str(storyline.get("language") or "").strip().lower()
+    return lang.startswith("en")
+
+
+def _render_report_plan_en(storyline: dict[str, Any], audit: dict[str, Any]) -> str:
+    """Render a native English executive Report Proposal Markdown document."""
+    title = str(storyline.get("title") or storyline.get("project_id") or "Executive Briefing Plan").strip()
+    audience = str(storyline.get("audience") or "Executive Leadership").strip()
+    report_type = audit["report_type"]
+    goal = str(storyline.get("decision_goal") or storyline.get("objective") or "").strip()
+    type_labels = {
+        "decision": "Decision & Approval (explicit trade-offs and approval ask required)",
+        "explain": "Progress & Mechanism Briefing (context, operating mechanism, empirical results; no forced ask)",
+        "proposal": "Contingency & Option Study (quantified modeling, assumptions, forward headroom)",
+        "diagnosis": "Root-Cause Diagnosis & Postmortem (variance baseline, true bottleneck, corrective loop)",
+        "governance": "Governance & Formal Mobilization (policy fidelity, workstreams, compliance boundaries)",
+        "advisory": "Strategic Consulting Advisory (external benchmark x internal diagnosis -> TOM, policy toolbox & horizon roadmap)",
+    }
+    sec = 0
+
+    def _h(name: str) -> str:
+        nonlocal sec
+        sec += 1
+        return f"## {sec}. {name}"
+
+    lines: list[str] = [
+        f"# Report Proposal: {title}",
+        "",
+        _h("Objective & Core Contradiction"),
+        "",
+        f"- **Audience**: {audience}",
+        f"- **Report Type**: {type_labels.get(report_type, report_type)}",
+    ]
+    if goal:
+        lines.append(f"- **Core Objective**: {goal}")
+    contradiction = storyline.get("core_contradiction")
+    if isinstance(contradiction, dict):
+        if contradiction.get("situation"):
+            lines.append(f"- **Situation**: {contradiction['situation']}")
+        if contradiction.get("complication"):
+            lines.append(f"- **Complication**: {contradiction['complication']}")
+        if contradiction.get("tension"):
+            lines.append(f"- **Core Tension**: {contradiction['tension']}")
+
+    sources = storyline.get("source_ledger") or storyline.get("sources") or []
+    if isinstance(sources, list) and sources:
+        lines.extend(["", _h("Source Trust Ledger (L1-L4)"), "", "| ID | Source | Kind | Tier | Verification | Notes |", "|---|---|---|---|---|---|"])
+        for idx, s in enumerate(sources, 1):
+            if not isinstance(s, dict):
+                continue
+            sid = str(s.get("id") or f"src-{idx}")
+            path = str(s.get("path") or s.get("name") or "")
+            kind = str(s.get("source_kind") or "internal_fact")
+            tier = str(s.get("trust_tier") or "L2").upper()
+            vstat = "Verified" if (tier in {"L1", "L2"} or s.get("verified_by_user")) else "Unverified (block direct promotion)"
+            note = str(s.get("note") or s.get("scope") or "-")
+            lines.append(f"| {sid} | {path} | {kind} | {tier} | {vstat} | {note} |")
+
+    objections = storyline.get("audience_objections") or []
+    if isinstance(objections, list) and objections:
+        lines.extend(["", _h("Anticipated Audience Objections"), "", "| ID | Severity | Executive Question | Addressed By |", "|---|---|---|---|"])
+        for idx, obj in enumerate(objections, 1):
+            if not isinstance(obj, dict):
+                continue
+            lines.append(f"| {obj.get('id') or f'Q{idx}'} | {obj.get('severity') or 'important'} | {obj.get('question') or ''} | `{obj.get('answered_by_page_id') or 'TBD'}` |")
+
+    pages = [p for p in (storyline.get("pages") or []) if isinstance(p, dict)]
+    main_pages = [p for p in pages if _page_section(p) == "main"]
+    backup_pages = [p for p in pages if _page_section(p) == "backup"]
+    lines.extend(["", _h("Slide-by-Slide Argument Chain"), ""])
+    for section_label, bucket in (("Main Deck", main_pages), ("Backup / Appendix", backup_pages)):
+        if not bucket:
+            continue
+        lines.extend([f"### {section_label}", ""])
+        for idx, p in enumerate(bucket, 1):
+            pid = str(p.get("id") or f"p{idx}")
+            role = str(p.get("role") or "argument")
+            ptitle = str(p.get("title") or "").strip()
+            lines.append(f"{idx}. **`{pid}` ({role}) | {ptitle}**")
+            if p.get("claim"):
+                lines.append(f"   - **Claim**: {str(p['claim']).strip()}")
+            if p.get("evidence_summary"):
+                lines.append(f"   - **Evidence & Reasoning**: {str(p['evidence_summary']).strip()}")
+            if p.get("answers_from_page_id"):
+                lines.append(f"   - **Answers Follow-Up From**: `{p['answers_from_page_id']}`")
+            if p.get("raises_question"):
+                lines.append(f"   - **Leads To Question**: {str(p['raises_question']).strip()}")
+            vh = str(p.get("visual_hint") or p.get("logic_relation") or "").strip().removeprefix("ui.")
+            if vh:
+                lines.append(f"   - **Visual Carrier**: {vh}")
+            if p.get("source"):
+                lines.append(f"   - **Source**: {str(p['source']).strip()}")
+        lines.append("")
+
+    open_forks = storyline.get("open_forks") or []
+    if isinstance(open_forks, list) and open_forks:
+        lines.extend([_h("Open Forks & Verification Boundaries"), ""])
+        for idx, fk in enumerate(open_forks, 1):
+            if not isinstance(fk, dict):
+                continue
+            fid = str(fk.get("id") or f"Fork-{idx}")
+            uvar = str(fk.get("unknown_var") or fk.get("question") or "")
+            lines.append(
+                f"- **{fid} | {uvar}**: If {fk.get('if_a', '')} -> {fk.get('then_a', '')}; "
+                f"If {fk.get('if_b', '')} -> {fk.get('then_b', '')}. "
+                f"(Verification: {fk.get('verification_action') or 'TBD'})"
+            )
+        lines.append("")
+
+    status_label = "PASS" if audit["valid"] else "GAPS_DETECTED"
+    lines.extend([
+        _h("Next Steps & Quality Gate"),
+        "",
+        f"- Argument graph preflight: **{status_label}** ({audit['main_page_count']} main slides, {audit['backup_page_count']} backup slides, {audit['objections_covered']}/{audit['objections_total']} objections mapped).",
+        "- Once structure and boundaries are confirmed, proceed to native editable PPTX compilation, visual verification, and independent blind audit.",
+        "",
+    ])
+    return "\n".join(lines)
+
+
 def render_report_plan_md(storyline: dict[str, Any]) -> str:
-    """Deterministically render a structured storyline + argument graph into 《汇报方案.md》.
+    """Deterministically render a structured storyline + argument graph into 《汇报方案.md》 or English Report Proposal.
 
     Strictly follows report-standard.md: written-argumentative register, implicit first person,
     no audience-addressing phrases, clear separation of main deck vs backup and L1-L4 sources.
     """
     audit = validate_argument_graph(storyline)
+    if _is_english_lang(storyline):
+        return _render_report_plan_en(storyline, audit)
     title = str(storyline.get("title") or storyline.get("project_id") or "专题汇报方案").strip()
     audience = str(storyline.get("audience") or "管理层").strip()
     report_type = audit["report_type"]
@@ -310,6 +439,7 @@ def render_report_plan_md(storyline: dict[str, Any]) -> str:
         "proposal": "方案研讨/前瞻预案型（重点讲清测算逻辑、边界前提与备选空间）",
         "diagnosis": "问题复盘诊断型（重点锚定偏差、真实根因与闭环纠偏）",
         "governance": "组织宣贯/正式方案型（保留原文件规范口径与议程边界）",
+        "advisory": "咨询建言/转型蓝图型（外部权威标杆 × 内部痛点映射 → 目标运行模式、政策工具箱与三阶段路线图）",
     }
 
     zh_nums = ("一", "二", "三", "四", "五", "六", "七", "八")

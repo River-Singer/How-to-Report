@@ -392,6 +392,7 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
             result["error"] = str(exc)
             result["diagnostic"] = copy.deepcopy(getattr(exc, "diagnostic", None) or {
                 "code": "layout_preflight_failed", "node_id": pid, "reason": str(exc)})
+            result["diagnostic"].setdefault("reason", str(exc))
             result["diagnostic"].update(page_id=pid, stage=stage)
             if collect_all_errors:
                 from presentation_capacity import error_fix_hint

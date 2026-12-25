@@ -133,7 +133,8 @@ class RemodeledTemplatesTests(unittest.TestCase):
             "_skin_geometry": {"style_archetype": "faceted_architectural"},
         }
         spec = {
-            "roof": {"title": "2027 集团数字化战略屋", "subtitle": "以棱镜建筑美学呈现目标、支柱与底座"},
+            "variant": "prism_architectural",
+            "roof": {"title": "2027 集团数字化战略屋", "subtitle": "标准高管简洁风格回退测试"},
             "beam": {"title": "统一治理机制 · 全链路指标穿透"},
             "pillars": [
                 {"title": "全域获客增长", "highlight": True, "items": ["私域内容转化", "线索自动分级"]},
@@ -143,17 +144,15 @@ class RemodeledTemplatesTests(unittest.TestCase):
             "foundation": {"title": "共享数据与安全底座", "items": ["主数据治理", "零信任安全", "云原生算力"]},
             "side_rail": {"title": "组织保障", "items": ["季度复盘", "预算挂钩"]},
         }
-        # Auto-activates prism_architectural under prism_glacier geometry
+        # Prism architectural variant is dormant; must cleanly render standard executive house_pillars
         svg, w, h = house_pillars_svg(spec, colors)
-        self.assertIn('data-htr-house-variant="prism_architectural"', svg)
-        self.assertIn("rfacet", svg)
-        self.assertIn("rcrest", svg)
-        self.assertIn("pisep", svg)
-        self.assertIn("pitick", svg)
+        self.assertNotIn('data-htr-house-variant="prism_architectural"', svg)
+        self.assertNotIn("rfacet", svg)
+        self.assertNotIn("rcrest", svg)
         # Tight vertical height reflow still succeeds cleanly
         svg_tight, _, h_tight = house_pillars_svg({**spec, "_joint_height": 340}, colors)
         self.assertLessEqual(h_tight, 345)
-        self.assertIn('data-htr-house-variant="prism_architectural"', svg_tight)
+        self.assertNotIn('data-htr-house-variant="prism_architectural"', svg_tight)
 
     def test_radial_focus_map_orbital_burst_and_asymmetric_spotlight(self):
         from presentation_ui_diagrams import diagram_colors

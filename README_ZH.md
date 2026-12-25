@@ -11,9 +11,11 @@
 </p>
 
 <p>
+  <img src="https://img.shields.io/badge/%E7%89%88%E6%9C%AC-v1.0.0-0F4C81" alt="Release v1.0.0" />
   <a href="https://github.com/River-Singer/How-to-Report/actions/workflows/ci.yml"><img src="https://github.com/River-Singer/How-to-Report/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <img src="https://img.shields.io/badge/PowerPoint-100%25%20%E5%8E%9F%E7%94%9F%20DrawingML-0F4C81" alt="100% 原生 DrawingML" />
   <img src="https://img.shields.io/badge/%E4%BD%8D%E5%9B%BE%E6%95%B0-%3Cp%3Apic%3E%20%3D%3D%200-15803D" alt="0 张位图" />
+  <img src="https://img.shields.io/badge/%E8%AE%A1%E7%AE%97%E9%97%A8%E7%A6%81-18%2F18%20PASS-15803D" alt="18/18 计算门禁通过" />
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB" alt="Python 3.10+" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/%E6%8E%88%E6%9D%83-%E9%9D%9E%E5%95%86%E4%B8%9A%E5%8D%8F%E8%AE%AE%20v1.0-6B7280" alt="授权协议" /></a>
 </p>
@@ -43,6 +45,13 @@
 - **1. 逻辑先行，先出书面方案**：先从零散文档、会议纪要与 Excel/CSV 中提炼核心矛盾、正反权衡与分信任等级事实账本（`L1–L4`），产出书面议论体《汇报方案.md》；缺数如实标明，不编数、不套话。
 - **2. 内容决定图型，中英双语与企业母版自适应**：内置 **80 个活跃积木**（含 **59 种弹性拓扑** + **4 类原生 κ-Curve / 分层多边形视线引导积木**）、**68 种 FT 量化图表**、**25 套整页骨架模板**、**24 套正交视觉皮肤** 与 **82 枚语义图标**；自动测字防溢出，支持中英双语版式与字体自适应，可直接抽取公司自有 `.pptx` 母版为本地 Theme Pack，并绑定本地 Excel / CSV 一键刷新数据。
 - **3. 100% 原生可编辑 + 干净上下文独立盲审**：导出纯原生 PowerPoint 形状、表格与图表（`<p:pic> == 0`）；交付前强制派发**独立干净上下文审计员**盲读成稿，按阅读动线逐页验算论证闭环（`scanpath_deduction`），并由 SHA-256 哈希绑定脚本硬阻断虚报与跳过。
+
+### `v1.0.0` 正式版里程碑亮点
+
+- **核心引擎提速约 10 倍（`0.0 ULP` 位级等价）**：面向全量 `1,114,112` 个 Unicode 码点实证零误差的 ASCII/CJK 测宽快路径与 LRU 缓存，将热态 `measure --compact`（`6.70s → 0.68s`，**9.9×**）、`doctor`（`8.18s → 0.76s`，**10.8×**）与 `build`（`15.41s → 3.00s`，**5.1×**）全面提速。
+- **零寻路编译器 + 咨询建言模式（`report_type: "advisory"`）**：一步 `inspect-inputs` / 批量 `schema` / 离线 `geojson-svg` / `bd_cli.py compile` 彻底消灭模型翻源码慢查询；新增德勤/麦肯锡/BCG 级 **咨询建言模式**，原生支持 `external_benchmark` 与 `policy_mandate` 双锚点台账、目标运行模式（TOM）与三阶段路线图。
+- **18 项计算程序门禁 + `ub-mode` 全票通过**：遵循“先定标准再跑测试”铁律，通过全部 16 维计算程序测试与 Uncle Bob `ub-mode` 质量门禁（行覆盖率 `99.26%`、AST 变异杀死率 `86.36%`、`CRAP < 10` 达标率 `90.91%`、AST DRY 相似度 `0.0508`、全码点差分 `0` 偏差）。
+- **5 大汇报目标全脉络跨模型实测通关（32 页 · 1,687 个原生形状 · COM `0` 溢出）**：在脱敏隔离云端环境以独立模型（GLM-5.4）走通 `decision`（英文/中文）、`diagnosis`（中文）、`governance`（中文）、`advisory`（中文）全部 5 目标「写作 → 真盲读独立审计 → 外科手术修订」全链路，PowerPoint 16.0 实机 COM 导出全数 `0` 溢出、`0` 出界。
 
 ---
 

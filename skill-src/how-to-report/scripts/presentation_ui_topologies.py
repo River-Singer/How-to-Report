@@ -1509,11 +1509,10 @@ def house_pillars_svg(spec, colors, where="house_pillars"):
     beam_h, beam_gap, base_gap = 38.0, 12.0, 12.0
     cstyle = str(spec.get("card_style") or spec.get("style_variant") or "").strip().lower()
     raw_var = str(spec.get("variant") or "").strip().lower()
-    skin_arch = (colors.get("_skin_geometry") or {}).get("style_archetype") if isinstance(colors, dict) else None
-    prism_mode = raw_var in {"prism", "prism_architectural", "faceted"} or (
-        not cstyle and not raw_var and skin_arch == "faceted_architectural"
-    )
-    accent_crest = colors.get("accent_light") or colors["accent"]
+    # [DORMANT] Prism Glacier / prism_architectural faceted styling is shelved per user instruction;
+    # always fall back cleanly to standard executive house_pillars so AI never renders prism skins.
+    prism_mode = False
+    accent_crest = colors["accent"]
 
     # Measure all three stacks before drawing. A pillar with an icon first
     # uses any free space at the right, then wraps the title if needed.
@@ -4266,13 +4265,17 @@ def _decision_ask_table_svg(spec, colors, decisions, supports, W, where):
         y += row_h
 
     if supports:
+        is_en = _is_en_decision(spec, decisions)
         y += 18.0
         svg.rect(0, y, W, 34, colors["surface"], stroke=colors["rule"], sw=1, rx=0, tag="sh")
-        svg.text(16, y + 17, spec.get("support_header", "需协调支持 / 升级事项"), 14, colors["dark"], bold=True, tag="sht")
+        default_sup_hdr = "Coordination & Escalations" if is_en else "需协调支持 / 升级事项"
+        svg.text(16, y + 17, spec.get("support_header", default_sup_hdr), 14, colors["dark"], bold=True, tag="sht")
         y += 34.0
         for j, s in enumerate(supports):
-            blk = wrap(_with_prefix("阻塞：", s["blocker"], ("卡点：", "卡点:")), 14, c1_w - 28, 2, f"{where}.supports[{j}].blocker")
-            ask = wrap(_with_prefix("需协助：", s["ask"], ("协助：", "协助:")), 14, c2_w - 24, 2, f"{where}.supports[{j}].ask", bold=True)
+            blk_pref = ("Blocker: ", ("Blocker:", "Issue:", "Gap:")) if is_en else ("阻塞：", ("卡点：", "卡点:"))
+            ask_pref = ("Action: ", ("Action:", "Ask:", "Support:")) if is_en else ("需协助：", ("协助：", "协助:"))
+            blk = wrap(_with_prefix(blk_pref[0], s["blocker"], blk_pref[1]), 14, c1_w - 28, 2, f"{where}.supports[{j}].blocker")
+            ask = wrap(_with_prefix(ask_pref[0], s["ask"], ask_pref[1]), 14, c2_w - 24, 2, f"{where}.supports[{j}].ask", bold=True)
             rh = max(len(blk) * 20, len(ask) * 20, 44.0) + 22
             svg.rect(0, y, W, rh, colors["white"], stroke=colors["rule"], sw=1, rx=0, tag="sr")
             svg.rect(0, y, 5, rh, colors["muted"], rx=0, tag="sbar")
@@ -4293,20 +4296,35 @@ def _decision_ask_table_svg(spec, colors, decisions, supports, W, where):
     return svg.markup(bottom_pad=8)
 
 
-def _priority_badge_label(item: dict, idx: int) -> str:
+def _is_en_decision(spec: dict, decisions: list[dict]) -> bool:
+    lang = str(spec.get("_language") or spec.get("language") or "").strip().lower()
+    if lang.startswith("en"):
+        return True
+    if lang.startswith("zh"):
+        return False
+    # Auto-detect Latin-dominant decision text when language hint is omitted
+    sample = " ".join(str(d.get("topic") or "") + " " + str(d.get("recommendation") or "") for d in (decisions or []))
+    cjk = sum(1 for ch in sample if "\u4e00" <= ch <= "\u9fff")
+    latin = sum(1 for ch in sample if "A" <= ch <= "Z" or "a" <= ch <= "z")
+    return latin >= 10 and cjk == 0
+
+
+def _priority_badge_label(item: dict, idx: int, *, is_en: bool = False) -> str:
     prio = str(item.get("priority") or ("P0" if idx == 0 else f"P{min(idx, 2)}")).strip().upper()
-    cat = str(item.get("category") or ("首要拍板" if idx == 0 else "配套授权")).strip()
+    default_cat = ("Primary Decision" if idx == 0 else "Supporting") if is_en else ("首要拍板" if idx == 0 else "配套授权")
+    cat = str(item.get("category") or default_cat).strip()
     return f"{prio} · {cat}" if cat else prio
 
 
 def _decision_ask_compact_svg(spec, colors, decisions, supports, W, where):
     """Narrow-column stacked variant (360..639px) so decision_ask co-places cleanly with as_is_to_be or charts."""
     svg = _Svg(W, spec.get("_prefix", "da"))
+    is_en = _is_en_decision(spec, decisions)
     cstyle = str(spec.get("card_style") or spec.get("style_variant") or "").strip().lower()
     y = 0.0
     for idx, d in enumerate(decisions):
         is_hero = idx == 0
-        badge = _priority_badge_label(d, idx)
+        badge = _priority_badge_label(d, idx, is_en=is_en)
         hdr_h = 34.0
         fs_t = 15.5 if is_hero else 14.0
         fs_b = 13.5 if is_hero else 13.0
@@ -4316,9 +4334,13 @@ def _decision_ask_compact_svg(spec, colors, decisions, supports, W, where):
 
         t_lines = wrap(d["topic"], fs_t, inner_w, 2, f"{where}.decisions[{idx}].topic", bold=True)
         opts = [wrap(o, 12.5, inner_w - 14.0, 2, f"{where}.decisions[{idx}].options[{k}]") for k, o in enumerate((d.get("options") or [])[:2])]
-        rec_txt = _with_prefix("建议：", d["recommendation"], ("建议 ", "建议A", "建议B", "建议C", "推荐：", "推荐:"))
+        if is_en:
+            rec_txt = _with_prefix("Recommend: ", d["recommendation"], ("Recommend:", "Approve:", "Ask:", "Option "))
+            imp_txt = _with_prefix("Risk: ", d["impact"], ("Risk:", "Impact:", "If deferred:"))
+        else:
+            rec_txt = _with_prefix("建议：", d["recommendation"], ("建议 ", "建议A", "建议B", "建议C", "推荐：", "推荐:"))
+            imp_txt = _with_prefix("不决后果：", d["impact"], ("影响：", "影响:", "不决影响："))
         rec_lines = wrap(rec_txt, fs_b, inner_w - 18.0, 2, f"{where}.decisions[{idx}].recommendation", bold=True)
-        imp_txt = _with_prefix("不决后果：", d["impact"], ("影响：", "影响:", "不决影响："))
         imp_lines = wrap(imp_txt, fs_b - 0.5, inner_w - 18.0, 3, f"{where}.decisions[{idx}].impact", bold=is_hero)
         meta_txt = f"{d['owner']} · {d['deadline']}"
 
@@ -4338,13 +4360,13 @@ def _decision_ask_compact_svg(spec, colors, decisions, supports, W, where):
         else:
             svg.rect(0, y, W, 3.0, colors["dark"], rx=2, tag="stop")
 
-        bw = text_width(badge, 12.5, True) + 16.0
+        bw = text_width(badge, 14.0, True) + 16.0
         b_col = colors["accent"] if is_hero else colors["dark"]
         svg.rect(14.0, y + 6.0, bw, 22.0, b_col, rx=4, tag="hbg" if is_hero else "sbg")
-        svg.text(14.0 + bw / 2.0, y + 17.0, badge, 12.5, _ink(b_col), bold=True, anchor="middle", tag="hbgt" if is_hero else "sbgt")
+        svg.text(14.0 + bw / 2.0, y + 17.0, badge, 14.0, _ink(b_col), bold=True, anchor="middle", tag="hbgt" if is_hero else "sbgt")
         meta_avail = max(80.0, W - bw - 34.0)
-        meta_fit = wrap(meta_txt, 12.5, meta_avail, 1, f"{where}.decisions[{idx}].meta", bold=True)[0]
-        svg.text(W - 12.0, y + 17.0, meta_fit, 12.5, colors["dark"] if is_hero else colors["muted"], bold=True, anchor="end", tag="hown" if is_hero else "smeta")
+        meta_fit = wrap(meta_txt, 14.0, meta_avail, 1, f"{where}.decisions[{idx}].meta", bold=True)[0]
+        svg.text(W - 12.0, y + 17.0, meta_fit, 14.0, colors["dark"] if is_hero else colors["muted"], bold=True, anchor="end", tag="hown" if is_hero else "smeta")
 
         cy = y + hdr_h + 16.0
         for ln in t_lines:
@@ -4353,8 +4375,8 @@ def _decision_ask_compact_svg(spec, colors, decisions, supports, W, where):
         for ol in opts:
             svg.circle(18.0, cy, 2.5, colors["muted"], tag="hod")
             for ln in ol:
-                svg.text(26.0, cy, ln, 12.5, colors["muted"], tag="ho" if is_hero else "so")
-                cy += 17.0
+                svg.text(26.0, cy, ln, 14.0, colors["muted"], tag="ho" if is_hero else "so")
+                cy += 18.0
             cy += 3.0
         rec_y = cy - 6.0
         svg.rect(14.0, rec_y, inner_w, rec_h, _tint(colors["accent"], 0.92), stroke=_tint(colors["accent"], 0.65), sw=1.0, rx=4, tag="hrecb")
@@ -4375,13 +4397,13 @@ def _decision_ask_compact_svg(spec, colors, decisions, supports, W, where):
 
     if supports:
         for j, s in enumerate(supports):
-            stxt = f"需协助：{s['ask']}（{s['owner']} · {s['deadline']}）"
-            slines = wrap(stxt, 12.5, W - 26.0, 2, f"{where}.supports[{j}].ask")
-            sh = len(slines) * 17.0 + 14.0
+            stxt = f"Follow-up: {s['ask']} ({s['owner']} · {s['deadline']})" if is_en else f"需协助：{s['ask']}（{s['owner']} · {s['deadline']}）"
+            slines = wrap(stxt, 14.0, W - 26.0, 2, f"{where}.supports[{j}].ask")
+            sh = len(slines) * 18.0 + 14.0
             svg.rect(0, y, W, sh, colors["surface"], stroke=colors["rule"], sw=1.0, rx=4, tag="supbox")
             svg.rect(0, y, 4.0, sh, colors["muted"], rx=2, tag="supbar")
             for k_ln, ln in enumerate(slines):
-                svg.text(12.0, y + sh / 2.0 + (k_ln - (len(slines) - 1) / 2.0) * 17.0, ln, 12.5, colors["dark"], tag="supa")
+                svg.text(12.0, y + sh / 2.0 + (k_ln - (len(slines) - 1) / 2.0) * 18.0, ln, 14.0, colors["dark"], tag="supa")
             y += sh + 6.0
 
     markup, w_out, h_out = svg.markup(bottom_pad=8)
@@ -4415,13 +4437,14 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
 
     # Default: Tiered visual hierarchy (P0 Hero Spotlight -> P1 Subordinate Cards -> Quiet Coordination Strip)
     svg = _Svg(W, spec.get("_prefix", "da"))
+    is_en = _is_en_decision(spec, decisions)
     secondary = decisions[1:]
     compact = bool(secondary and supports) or (len(secondary) >= 2)
     y = 0.0
 
     # --- TIER 1: P0 Hero Decision Spotlight (55-65% visual dominance) ---
     hero = decisions[0]
-    hero_badge = _priority_badge_label(hero, 0)
+    hero_badge = _priority_badge_label(hero, 0, is_en=is_en)
     hero_hdr_h = 38.0 if compact else 42.0
     left_w = W * 0.62
     right_w = W - left_w - 34.0  # inner padding + middle gap
@@ -4435,9 +4458,14 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
 
     h_topic = wrap(hero["topic"], h_topic_fs, left_w - 34.0, 2, f"{where}.decisions[0].topic", bold=True)
     h_opts = [wrap(o, h_opt_fs, left_w - 46.0, 2, f"{where}.decisions[0].options[{k}]") for k, o in enumerate((hero.get("options") or [])[:2])]
-    h_rec_txt = _with_prefix("建议：", hero["recommendation"], ("建议 ", "建议A", "建议B", "建议C", "推荐：", "推荐:"))
+    if is_en:
+        h_rec_txt = _with_prefix("Recommend: ", hero["recommendation"], ("Recommend:", "Approve:", "Ask:", "Option "))
+        h_res_txt = _with_prefix("Resource: ", hero["resource"], ("Resource:", "Budget:", "Scope:")) if hero.get("resource") else ""
+    else:
+        h_rec_txt = _with_prefix("建议：", hero["recommendation"], ("建议 ", "建议A", "建议B", "建议C", "推荐：", "推荐:"))
+        h_res_txt = _with_prefix("资源需求：", hero["resource"], ("资源：", "资源:")) if hero.get("resource") else ""
     h_rec = wrap(h_rec_txt, h_rec_fs, left_w - 50.0, 2, f"{where}.decisions[0].recommendation", bold=True)
-    h_res = wrap(_with_prefix("资源需求：", hero["resource"], ("资源：", "资源:")), 13.5, left_w - 42.0, 1, f"{where}.decisions[0].resource", bold=True) if hero.get("resource") else []
+    h_res = wrap(h_res_txt, 13.5, left_w - 42.0, 1, f"{where}.decisions[0].resource", bold=True) if h_res_txt else []
     h_imp = wrap(hero["impact"], h_imp_fs, right_w - 34.0, 4, f"{where}.decisions[0].impact", bold=True)
 
     rec_box_h = len(h_rec) * 20.0 + 16.0
@@ -4488,7 +4516,7 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
 
     h_ddl = str(hero["deadline"]).strip()
     h_own = str(hero["owner"]).strip()
-    meta_right = f"拍板方：{h_own}  |  {h_ddl}"
+    meta_right = f"Approver: {h_own}  |  {h_ddl}" if is_en else f"拍板方：{h_own}  |  {h_ddl}"
     svg.text(W - 18.0, y + hero_hdr_h / 2, meta_right, 13.5, hdr_own_ink, bold=True, anchor="end", tag="hown")
 
     # Hero Left Body: Topic -> Options -> Quiet left-bar recommendation line (NO nested rounded inner card) -> Optional Resource
@@ -4519,7 +4547,7 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
     imp_card_h = hero_body_h - 28.0
     svg.line(rx0 - 6.0, imp_card_y, rx0 - 6.0, imp_card_y + imp_card_h, colors["rule"], sw=0.8, tag="himpd")
     svg.rect(rx0 + 4.0, imp_card_y, 3.5, imp_card_h, colors["risk"], rx=0, tag="himpr")
-    svg.text(rx0 + 16.0, imp_card_y + 12.0, "不决后果 / 阻塞影响", 13.5, colors["risk"], bold=True, tag="himph")
+    svg.text(rx0 + 16.0, imp_card_y + 12.0, "Risk if Deferred" if is_en else "不决后果 / 阻塞影响", 13.5, colors["risk"], bold=True, tag="himph")
     imp_top = imp_card_y + 38.0
     for ln in h_imp:
         svg.text(rx0 + 16.0, imp_top, ln, h_imp_fs, colors["dark"], bold=False, tag="himp")
@@ -4534,18 +4562,24 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
         gap_x = 14.0
         card_w = (W - gap_x * (n_sec - 1)) / n_sec
         sec_fs_t = 14.5 if n_sec >= 3 else 15.0
-        sec_fs_b = 13.0 if n_sec >= 3 else 13.5
+        sec_fs_b = 14.0
 
         measured = []
-        max_sec_h = 122.0 if compact else 136.0
+        max_sec_h = 126.0 if compact else 140.0
         for idx_s, d in enumerate(secondary, 1):
-            badge = _priority_badge_label(d, idx_s)
+            badge = _priority_badge_label(d, idx_s, is_en=is_en)
             t_lines = wrap(d["topic"], sec_fs_t, card_w - 28.0, 2, f"{where}.decisions[{idx_s}].topic", bold=True)
-            o_lines = [wrap(o, 13.0, card_w - 34.0, 1, f"{where}.decisions[{idx_s}].options[{k}]") for k, o in enumerate((d.get("options") or [])[:2])]
-            r_txt = _with_prefix("建议：", d["recommendation"], ("建议 ", "建议A", "建议B", "建议C", "推荐：", "推荐:"))
+            o_lines = [wrap(o, 14.0, card_w - 34.0, 1, f"{where}.decisions[{idx_s}].options[{k}]") for k, o in enumerate((d.get("options") or [])[:2])]
+            if is_en:
+                r_txt = _with_prefix("Recommend: ", d["recommendation"], ("Recommend:", "Approve:", "Ask:"))
+                res_txt = _with_prefix("Resource: ", d["resource"], ("Resource:", "Budget:")) if d.get("resource") else ""
+                i_txt = _with_prefix("Risk: ", d["impact"], ("Risk:", "Impact:"))
+            else:
+                r_txt = _with_prefix("建议：", d["recommendation"], ("建议 ", "建议A", "建议B", "建议C", "推荐：", "推荐:"))
+                res_txt = _with_prefix("资源：", d["resource"], ("资源需求：",)) if d.get("resource") else ""
+                i_txt = _with_prefix("不决影响：", d["impact"], ("影响：", "影响:"))
             r_lines = wrap(r_txt, sec_fs_b, card_w - 28.0, 2, f"{where}.decisions[{idx_s}].recommendation", bold=True)
-            res_lines = wrap(_with_prefix("资源：", d["resource"], ("资源需求：",)), 13.0, card_w - 28.0, 1, f"{where}.decisions[{idx_s}].resource") if d.get("resource") else []
-            i_txt = _with_prefix("不决影响：", d["impact"], ("影响：", "影响:"))
+            res_lines = wrap(res_txt, 14.0, card_w - 28.0, 1, f"{where}.decisions[{idx_s}].resource") if res_txt else []
             i_lines = wrap(i_txt, sec_fs_b, card_w - 28.0, 2, f"{where}.decisions[{idx_s}].impact")
             meta_txt = f"{d['owner']} · {d['deadline']}"
             ch = (34.0 + len(t_lines) * 20.0 + sum(len(ol) * 17.0 for ol in o_lines)
@@ -4575,25 +4609,25 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
                 svg.rect(cx0, y, card_w, 3.5, colors["dark"], rx=2, tag="stop")
 
             # Subordinate header: crisp typographic label (no dark pill chrome)
-            svg.text(cx0 + 14.0, y + 21.0, badge, 13.0, colors["dark"], bold=True, tag="sbgt")
-            meta_avail = max(60.0, card_w - text_width(badge, 13.0, True) - 34.0)
-            meta_fit = wrap(meta_txt, 12.5, meta_avail, 1, f"{where}.decisions[{k + 1}].meta")[0]
-            svg.text(cx0 + card_w - 14.0, y + 21.0, meta_fit, 12.5, colors["muted"], anchor="end", tag="smeta")
+            svg.text(cx0 + 14.0, y + 21.0, badge, 14.0, colors["dark"], bold=True, tag="sbgt")
+            meta_avail = max(60.0, card_w - text_width(badge, 14.0, True) - 34.0)
+            meta_fit = wrap(meta_txt, 14.0, meta_avail, 1, f"{where}.decisions[{k + 1}].meta")[0]
+            svg.text(cx0 + card_w - 14.0, y + 21.0, meta_fit, 14.0, colors["muted"], anchor="end", tag="smeta")
 
             cy = y + 44.0
             for ln in t_lines:
                 svg.text(cx0 + 14.0, cy, ln, sec_fs_t, colors["ink"], bold=True, tag="st")
                 cy += 20.0
             for ol in o_lines:
-                svg.text(cx0 + 16.0, cy, ol[0], 13.0, colors["muted"], tag="so")
-                cy += 17.0
+                svg.text(cx0 + 16.0, cy, ol[0], 14.0, colors["muted"], tag="so")
+                cy += 18.0
             cy += 2.0
             for ln in r_lines:
                 svg.text(cx0 + 14.0, cy, ln, sec_fs_b, colors["accent"], bold=True, tag="srec")
                 cy += 18.5
             if res_lines:
-                svg.text(cx0 + 14.0, cy, res_lines[0], 13.0, colors["dark"], tag="sres")
-                cy += 18.0
+                svg.text(cx0 + 14.0, cy, res_lines[0], 14.0, colors["dark"], tag="sres")
+                cy += 18.5
 
             # Bottom subtle divider + red impact line anchored toward card base
             imp_h = len(i_lines) * 18.0
@@ -4617,8 +4651,12 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
             meta = f"{s['owner']} · {s['deadline']}"
             meta_w = min(cell_w * 0.34, text_width(meta, 12.5, True) + 14.0)
             txt_w = max(140.0, cell_w - meta_w - 16.0)
-            blk = wrap(_with_prefix("阻塞：", s["blocker"], ("卡点：", "卡点:")), 13.0, txt_w, 1 if n_sup == 2 else 2, f"{where}.supports[{j}].blocker")
-            ask = wrap(_with_prefix("需协助：", s["ask"], ("协助：", "协助:")), 13.0, txt_w, 1 if n_sup == 2 else 2, f"{where}.supports[{j}].ask", bold=True)
+            if is_en:
+                blk = wrap(_with_prefix("Blocker: ", s["blocker"], ("Blocker:", "Note:", "Scope:")), 13.0, txt_w, 1 if n_sup == 2 else 2, f"{where}.supports[{j}].blocker")
+                ask = wrap(_with_prefix("Action: ", s["ask"], ("Action:", "Ask:", "Next:")), 13.0, txt_w, 1 if n_sup == 2 else 2, f"{where}.supports[{j}].ask", bold=True)
+            else:
+                blk = wrap(_with_prefix("阻塞：", s["blocker"], ("卡点：", "卡点:")), 13.0, txt_w, 1 if n_sup == 2 else 2, f"{where}.supports[{j}].blocker")
+                ask = wrap(_with_prefix("需协助：", s["ask"], ("协助：", "协助:")), 13.0, txt_w, 1 if n_sup == 2 else 2, f"{where}.supports[{j}].ask", bold=True)
             meta_fit = wrap(meta, 12.5, meta_w, 1, f"{where}.supports[{j}].meta", bold=True)[0]
             need_h = 14.0 + len(blk) * 17.5 + len(ask) * 17.5 + 16.0
             strip_h = max(strip_h, need_h)
@@ -4627,7 +4665,7 @@ def decision_ask_svg(spec, colors, where="decision_ask"):
         svg.rect(0, y, W, strip_h, colors["white"], stroke=colors["rule"], sw=1, rx=5, tag="supbox")
         svg.rect(0, y, hdr_w, strip_h, colors["surface"], stroke=colors["rule"], sw=1, rx=5, tag="suphdr")
         svg.rect(0, y, 4.5, strip_h, colors["muted"], rx=2, tag="supbar")
-        sup_title = str(spec.get("support_header") or "配套协调支持")
+        sup_title = str(spec.get("support_header") or ("Post-Approval / Follow-Up" if is_en else "配套协调支持"))
         sup_t_lines = wrap(sup_title, 13.0, hdr_w - 22.0, 2, f"{where}.support_header", bold=True)
         sty = y + strip_h / 2 - (len(sup_t_lines) - 1) * 9.0
         for ln in sup_t_lines:

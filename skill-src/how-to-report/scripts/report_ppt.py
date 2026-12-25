@@ -138,9 +138,9 @@ def _validate_schema_stdlib(value, schema, root_schema=None, path=""):
 
     if isinstance(value, str):
         if "minLength" in schema and len(value) < int(schema["minLength"]):
-            errs.append((path, f"{value!r} is too short"))
+            errs.append((path, f"{value!r} is too short ({len(value)} chars < minLength {int(schema['minLength'])})"))
         if "maxLength" in schema and len(value) > int(schema["maxLength"]):
-            errs.append((path, f"{value!r} is too long"))
+            errs.append((path, f"{value!r} is too long ({len(value)} chars > maxLength {int(schema['maxLength'])})"))
         if "pattern" in schema and not re.search(schema["pattern"], value):
             errs.append((path, f"{value!r} does not match {schema['pattern']!r}"))
 
@@ -231,17 +231,39 @@ def _validate_schema_stdlib(value, schema, root_schema=None, path=""):
     return errs
 
 
-def validate_schema(value, schema, label="input"):
+_VALIDATOR_CACHE: dict[str, object] = {}
+
+
+def _get_jsonschema_validator(schema):
     try:
         from jsonschema import Draft202012Validator
     except ImportError:
-        Draft202012Validator = None
-    if Draft202012Validator is not None:
-        errors = sorted(Draft202012Validator(schema).iter_errors(value), key=lambda error: str(list(error.absolute_path)))
+        return None
+    key = hashlib.sha256(json.dumps(schema, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+    validator = _VALIDATOR_CACHE.get(key)
+    if validator is None:
+        if len(_VALIDATOR_CACHE) >= 128:
+            _VALIDATOR_CACHE.clear()
+        validator = Draft202012Validator(schema)
+        _VALIDATOR_CACHE[key] = validator
+    return validator
+
+
+def validate_schema(value, schema, label="input"):
+    validator = _get_jsonschema_validator(schema)
+    if validator is not None:
+        errors = sorted(validator.iter_errors(value), key=lambda error: str(list(error.absolute_path)))
         if errors:
             error = errors[0]
             path = ".".join(str(part) for part in error.absolute_path)
-            raise TemplateInputError(f"{label}{'.' if path else ''}{path}: {error.message}")
+            msg = error.message
+            if error.validator == "maxLength" and isinstance(error.instance, str):
+                msg = f"{error.message} ({len(error.instance)} chars > maxLength {error.validator_value}; shorten by {len(error.instance) - int(error.validator_value)} chars)"
+            elif error.validator == "minLength" and isinstance(error.instance, str):
+                msg = f"{error.message} ({len(error.instance)} chars < minLength {error.validator_value})"
+            elif error.validator == "maxItems" and isinstance(error.instance, list):
+                msg = f"{error.message} ({len(error.instance)} items > maxItems {error.validator_value})"
+            raise TemplateInputError(f"{label}{'.' if path else ''}{path}: {msg}")
     else:
         std_errors = sorted(_validate_schema_stdlib(value, schema, root_schema=schema), key=lambda item: item[0])
         if std_errors:

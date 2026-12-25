@@ -579,7 +579,9 @@ def _normalize_options(item):
     role = str(item.get("role") or "diagram").strip().lower()
     if role not in VALID_ROLES:
         raise CanvasSvgError(f"{PROFILE}: unsupported role {role!r}; expected one of {sorted(VALID_ROLES)}")
-    render_mode = str(item.get("render_mode") or "auto").strip().lower()
+    _RM_ALIAS = {"editable": "native", "vector": "native", "shapes": "native", "drawingml": "native"}
+    raw_rm = str(item.get("render_mode") or "auto").strip().lower()
+    render_mode = _RM_ALIAS.get(raw_rm, raw_rm)
     if render_mode not in VALID_RENDER_MODES:
         raise CanvasSvgError(f"{PROFILE}: unsupported render_mode {render_mode!r}; expected one of {sorted(VALID_RENDER_MODES)}")
     fit = str(item.get("fit") or "contain").strip().lower()
@@ -1099,6 +1101,8 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
     layer_counter = [0]
     text_counter = [0]
     text_warnings = []
+    too_small_texts: list[dict] = []
+    overflow_texts: list[dict] = []
     # Keep preferred IDs for existing drawings. Separate source scopes let the
     # native converter resolve hash-bucket collisions and drawings over 100 nodes.
     snap_scope = f"canvas-{source_shape_id}"
@@ -1373,22 +1377,17 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                 return
             text_counter[0] += 1
             if effective_pt < min_text_pt - 1e-6:
-                raise CanvasSvgError(
-                    f"{page_id}/{item['id']} ({node.get('id') or cid}): scaled <text> {full_text!r} is "
-                    f"{effective_pt:.2f}pt (< {min_text_pt:g}pt floor; raw={raw_size:g}px, scale={sy:.3f}). "
-                    "Increase SVG font-size, shrink viewBox, or allocate a larger layout slot.",
-                    {
-                        "code": "canvas_svg_text_too_small",
-                        "page_id": page_id,
-                        "node_id": item["id"],
-                        "svg_text_id": node.get("id") or cid,
-                        "text_excerpt": full_text[:40],
-                        "raw_font_px": raw_size,
-                        "scale": round(sy, 4),
-                        "effective_pt": round(effective_pt, 2),
-                        "minimum_pt": min_text_pt,
-                    },
-                )
+                req_svg_px = round((min_text_pt / 0.75) / max(sy, 1e-6), 1)
+                too_small_texts.append({
+                    "svg_text_id": node.get("id") or cid,
+                    "text_excerpt": full_text[:40],
+                    "raw_font_px": raw_size,
+                    "scale": round(sy, 4),
+                    "effective_pt": round(effective_pt, 2),
+                    "minimum_pt": min_text_pt,
+                    "required_min_svg_font_px": req_svg_px,
+                })
+                return
             family = _resolve_family(style.get("font-family"), tokens)
             weight = _normalize_weight(style.get("font-weight"))
             anchor = style.get("text-anchor", "start")
@@ -1450,21 +1449,18 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                 overflow_bottom = max(0.0, tbox["bottom"] - (fy + fh))
                 max_overflow = max(overflow_left, overflow_right, overflow_top, overflow_bottom)
                 if max_overflow > slot_tolerance:
-                    raise CanvasSvgError(
-                        f"{page_id}/{item['id']} ({node.get('id') or cid}): scaled <text> {full_text!r} "
-                        f"overflows slot frame by {max_overflow:.1f}px (text_box={tbox}, slot={[fx, fy, fw, fh]}). "
-                        "Shorten label, reduce font-size (>=9pt), or widen slot.",
-                        {
-                            "code": "canvas_svg_text_overflow",
-                            "page_id": page_id,
-                            "node_id": item["id"],
-                            "svg_text_id": node.get("id") or cid,
-                            "text_excerpt": full_text[:40],
-                            "text_box": {k: round(v, 2) for k, v in tbox.items()},
-                            "slot_frame": [round(fx, 2), round(fy, 2), round(fw, 2), round(fh, 2)],
-                            "overflow_px": round(max_overflow, 2),
-                        },
-                    )
+                    edge = max(
+                        (("left", overflow_left), ("right", overflow_right), ("top", overflow_top), ("bottom", overflow_bottom)),
+                        key=lambda kv: kv[1],
+                    )[0]
+                    overflow_texts.append({
+                        "svg_text_id": node.get("id") or cid,
+                        "text_excerpt": full_text[:40],
+                        "edge": edge,
+                        "overflow_px": round(max_overflow, 2),
+                        "shift_svg_px": round(max_overflow / max(scale, 1e-6), 1),
+                        "text_box": {k: round(v, 2) for k, v in tbox.items()},
+                    })
 
                 # Check nearest enclosing sibling shape box (non-destructive warning, or error if strict)
                 for bx1, by1, bx2, by2, box_id in reversed(sibling_boxes):
@@ -1574,6 +1570,51 @@ def lower_canvas_svg(item, frame_box, tokens, *, asset_root=None, source_shape_i
                             sub.text = run["text"]
 
     visit(root, fit_matrix, {}, 1.0, [], [])
+    if too_small_texts:
+        worst = min(too_small_texts, key=lambda x: x["effective_pt"])
+        max_req_px = max(x["required_min_svg_font_px"] for x in too_small_texts)
+        raise CanvasSvgError(
+            f"{page_id}/{item['id']}: {len(too_small_texts)} <text> element(s) scale below {min_text_pt:g}pt floor "
+            f"(worst {worst['svg_text_id']!r} {worst['text_excerpt']!r} is {worst['effective_pt']:.2f}pt; "
+            f"raw={worst['raw_font_px']:g}px, scale={worst['scale']:.3f}). "
+            f"Set SVG font-size >= {max_req_px:g}px (or shrink viewBox / enlarge slot).",
+            {
+                "code": "canvas_svg_text_too_small",
+                "page_id": page_id,
+                "node_id": item["id"],
+                "svg_text_id": worst["svg_text_id"],
+                "text_excerpt": worst["text_excerpt"],
+                "raw_font_px": worst["raw_font_px"],
+                "scale": worst["scale"],
+                "effective_pt": worst["effective_pt"],
+                "minimum_pt": min_text_pt,
+                "required_min_svg_font_px": max_req_px,
+                "too_small_count": len(too_small_texts),
+                "offending_texts": too_small_texts[:12],
+            },
+        )
+    if overflow_texts:
+        worst_ov = max(overflow_texts, key=lambda x: x["overflow_px"])
+        raise CanvasSvgError(
+            f"{page_id}/{item['id']}: {len(overflow_texts)} <text> element(s) overflow slot frame "
+            f"(worst {worst_ov['svg_text_id']!r} {worst_ov['text_excerpt']!r} overflows {worst_ov['edge']} edge by "
+            f"{worst_ov['overflow_px']:.1f}px / ~{worst_ov['shift_svg_px']:.1f} viewBox units). "
+            "Move inward, shorten label, or reduce font-size (>= required_min_svg_font_px).",
+            {
+                "code": "canvas_svg_text_overflow",
+                "page_id": page_id,
+                "node_id": item["id"],
+                "svg_text_id": worst_ov["svg_text_id"],
+                "text_excerpt": worst_ov["text_excerpt"],
+                "edge": worst_ov["edge"],
+                "shift_svg_px": worst_ov["shift_svg_px"],
+                "text_box": worst_ov["text_box"],
+                "slot_frame": [round(fx, 2), round(fy, 2), round(fw, 2), round(fh, 2)],
+                "overflow_px": worst_ov["overflow_px"],
+                "overflow_count": len(overflow_texts),
+                "offending_texts": [{k: v for k, v in o.items() if k != "text_box"} for o in overflow_texts[:12]],
+            },
+        )
     # Detect trailing single-character widow lines (e.g. lone "倍"/"单"/"50%" wrapped to its own last line)
     _emitted_texts = []
     for _el in group.iter():

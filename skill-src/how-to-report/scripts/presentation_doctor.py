@@ -12,6 +12,7 @@ Zero black-box ML models, zero network calls, Python 3.10+ stdlib only.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -93,6 +94,33 @@ def _is_neutral_hex(hex_color: str) -> bool:
     return (max(r, g, b) - min(r, g, b)) <= 22
 
 
+def _hex_hue_and_chroma(hex_color: str) -> tuple[float, int]:
+    """Return (hue_degrees_0_360, rgb_chroma_0_255) for palette hue-family verification."""
+    h = hex_color.lstrip("#")
+    r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    hi, lo = max(r, g, b), min(r, g, b)
+    chroma = hi - lo
+    if chroma == 0:
+        return 0.0, 0
+    if hi == r:
+        hue = 60.0 * (((g - b) / chroma) % 6.0)
+    elif hi == g:
+        hue = 60.0 * (((b - r) / chroma) + 2.0)
+    else:
+        hue = 60.0 * (((r - g) / chroma) + 4.0)
+    return hue % 360.0, chroma
+
+
+def _is_palette_compliant_hex(hex_color: str, allowed_hexes: set[str], allowed_hues: list[float]) -> bool:
+    """Allow exact palette tokens, cool/warm slate neutrals (chroma<=28), and same-hue tints/shades (±12°)."""
+    if hex_color in allowed_hexes:
+        return True
+    hue, chroma = _hex_hue_and_chroma(hex_color)
+    if chroma <= 28:
+        return True
+    return any(min(abs(hue - ah), 360.0 - abs(hue - ah)) <= 12.0 for ah in allowed_hues)
+
+
 def _load_allowed_palette_hexes(author: dict | None) -> tuple[set[str], str]:
     """Load allowed hex palette from palettes.json + optional active Theme Pack."""
     allowed: set[str] = {"#FFFFFF", "#000000"}
@@ -101,8 +129,9 @@ def _load_allowed_palette_hexes(author: dict | None) -> tuple[set[str], str]:
     pal_path = assets_dir / "palettes.json"
     if isinstance(author, dict):
         brief = author.get("brief") if isinstance(author.get("brief"), dict) else {}
-        if isinstance(brief.get("palette"), str) and brief["palette"].strip():
-            palette_name = brief["palette"].strip()
+        cand_pal = brief.get("palette_id") or brief.get("palette")
+        if isinstance(cand_pal, str) and cand_pal.strip():
+            palette_name = cand_pal.strip()
     if pal_path.is_file():
         try:
             pdoc = json.loads(pal_path.read_text(encoding="utf-8-sig"))
@@ -195,6 +224,139 @@ def _collect_page_visible_text(page: dict) -> str:
                 _rec(item)
     _rec(page.get("blocks") or [])
     return " ".join(parts)
+
+
+_NUM_CELL_RE = re.compile(r"(?:[¥$€£]\s*)?(-?\d{1,3}(?:,\d{3})*(?:\.\d+)?|-?\d+(?:\.\d+)?)\s*([kKmM万亿])?")
+_PCT_RATIO_RE = re.compile(r"([+-]?\d+(?:\.\d+)?)\s*%")
+_HIGHER_HINT_RE = re.compile(r"(?:higher|above|more|premium|over|高|贵|超|多|上浮|\+)", re.IGNORECASE)
+_LOWER_HINT_RE = re.compile(r"(?:lower|below|less|discount|saving|cheaper|低|便宜|省|少|下降|-)", re.IGNORECASE)
+_BASE_ROW_HINT_RE = re.compile(r"(?:base|baseline|selected|recommended|lowest|reference|基准|中选|最低|推荐|(?<!\d)0(?:\.0+)?%)", re.IGNORECASE)
+_ID_COL_HEADER_RE = re.compile(r"(?:^|\b)(?:id|no\.?|code|sap|sku|sn|idx|rank|编号|代码|序号|单号|工号)(?:\b|$)|^\s*#\s*$", re.IGNORECASE)
+
+
+def _is_id_header(col_name: Any) -> bool:
+    return bool(_ID_COL_HEADER_RE.search(str(col_name or "")))
+
+
+def _parse_numeric_cell(text: Any) -> float | None:
+    """Parse a clean scalar numeric value from a table cell (ignoring % ratio cells)."""
+    s = str(text or "").strip()
+    if not s or "%" in s:
+        return None
+    m = _NUM_CELL_RE.search(s)
+    if not m:
+        return None
+    val = float(m.group(1).replace(",", ""))
+    mult = {"k": 1e3, "K": 1e3, "m": 1e6, "M": 1e6, "万": 1e4, "亿": 1e8}.get(m.group(2) or "", 1.0)
+    out = val * mult
+    return out if math.isfinite(out) else None
+
+
+def _col_values(rows: list[list[Any]], ci: int) -> list[Any]:
+    return [r[ci] for r in rows if ci < len(r)]
+
+
+def _is_numeric_col(cells: list[Any]) -> bool:
+    return sum(1 for c in cells if (_parse_numeric_cell(c) or 0.0) > 0.0) >= 2
+
+
+def _is_ratio_col(cells: list[Any]) -> bool:
+    has_pct = any(_PCT_RATIO_RE.search(str(c)) for c in cells)
+    has_dir = any(_HIGHER_HINT_RE.search(str(c)) or _LOWER_HINT_RE.search(str(c)) for c in cells)
+    return has_pct and has_dir
+
+
+def _find_ratio_columns(
+    ncols: int, rows: list[list[Any]], columns: list[Any] | None = None,
+) -> tuple[int | None, int | None]:
+    """Identify the primary positive numeric column (excluding ID/SAP headers) and directional % column."""
+    val_col: int | None = None
+    ratio_col: int | None = None
+    for ci in range(ncols):
+        cells = _col_values(rows, ci)
+        is_id = bool(columns and ci < len(columns) and _is_id_header(columns[ci]))
+        if val_col is None and not is_id and _is_numeric_col(cells):
+            val_col = ci
+        if ratio_col is None and _is_ratio_col(cells):
+            ratio_col = ci
+    return val_col, ratio_col
+
+
+def _row_is_baseline(row: list[Any], ratio_col: int) -> bool:
+    cell_r = str(row[ratio_col])
+    if _BASE_ROW_HINT_RE.search(cell_r):
+        return True
+    if _PCT_RATIO_RE.search(cell_r):
+        return False
+    return bool(_BASE_ROW_HINT_RE.search(" ".join(str(c) for c in row)))
+
+
+def _find_baseline_row(rows: list[list[Any]], val_col: int, ratio_col: int) -> int | None:
+    """Locate the baseline/selected row index whose numeric value anchors percentage comparisons."""
+    need = max(val_col, ratio_col) + 1
+    for ri, row in enumerate(rows):
+        if len(row) < need:
+            continue
+        val = _parse_numeric_cell(row[val_col])
+        if val is not None and val > 0 and _row_is_baseline(row, ratio_col):
+            return ri
+    return None
+
+
+def _classify_ratio_error(
+    base_val: float, cur_val: float, stated: float, says_hi: bool, says_lo: bool,
+) -> tuple[str | None, float]:
+    true_pct = abs(cur_val - base_val) / base_val * 100.0
+    rev_pct = abs(cur_val - base_val) / cur_val * 100.0
+    if cur_val > base_val and says_lo and not says_hi:
+        return "direction_inverted_higher_labeled_lower", true_pct
+    if cur_val < base_val and says_hi and not says_lo:
+        return "direction_inverted_lower_labeled_higher", true_pct
+    if cur_val > base_val and says_hi and abs(stated - rev_pct) <= 2.5 and abs(stated - true_pct) >= 8.0:
+        return "reverse_denominator_vs_baseline", true_pct
+    return None, true_pct
+
+
+def _eval_ratio_mismatch(ri: int, base_val: float, cur_val: float, cell_r: str) -> dict[str, Any] | None:
+    """Check one comparison row for inverted direction or reverse-denominator percentage error."""
+    pm = _PCT_RATIO_RE.search(cell_r)
+    if pm is None or abs(cur_val - base_val) < 1e-9:
+        return None
+    reason, true_pct = _classify_ratio_error(
+        base_val, cur_val, abs(float(pm.group(1))),
+        bool(_HIGHER_HINT_RE.search(cell_r)), bool(_LOWER_HINT_RE.search(cell_r)),
+    )
+    if reason is None:
+        return None
+    return {
+        "row": ri, "stated": cell_r, "base": base_val, "value": cur_val,
+        "expected_pct": round(true_pct, 1), "reason": reason,
+    }
+
+
+def _check_table_ratio_direction(columns: list[Any], rows: list[list[Any]]) -> list[dict[str, Any]]:
+    """Detect reverse-denominator and inverted-direction percentage errors in comparison tables."""
+    if not columns or len(rows) < 2:
+        return []
+    val_col, ratio_col = _find_ratio_columns(len(columns), rows, columns)
+    if val_col is None or ratio_col is None or val_col == ratio_col:
+        return []
+    base_idx = _find_baseline_row(rows, val_col, ratio_col)
+    if base_idx is None:
+        return []
+    base_val = _parse_numeric_cell(rows[base_idx][val_col])
+    assert base_val is not None
+    need = max(val_col, ratio_col) + 1
+    issues: list[dict[str, Any]] = []
+    for ri, row in enumerate(rows):
+        if ri == base_idx or len(row) < need:
+            continue
+        cur_val = _parse_numeric_cell(row[val_col])
+        if cur_val is not None and cur_val > 0:
+            hit = _eval_ratio_mismatch(ri, base_val, cur_val, str(row[ratio_col]))
+            if hit is not None:
+                issues.append(hit)
+    return issues
 
 
 def _discover_targets(
@@ -335,6 +497,7 @@ def _inspect_pptx_ooxml(
         findings.append(kw)
 
     size_set: set[float] = set()
+    allowed_hues = [_hex_hue_and_chroma(hx)[0] for hx in allowed_hexes if _hex_hue_and_chroma(hx)[1] > 28]
     rogue_hex_pages: dict[str, list[str]] = {}
     low_contrast_hits: list[dict[str, Any]] = []
     gradient_pages: list[str] = []
@@ -453,7 +616,7 @@ def _inspect_pptx_ooxml(
                             if shape_fill_hex:
                                 if not _is_neutral_hex(shape_fill_hex):
                                     slide_has_accent_color = True
-                                if shape_fill_hex not in allowed_hexes:
+                                if not _is_palette_compliant_hex(shape_fill_hex, allowed_hexes, allowed_hues):
                                     rogue_hex_pages.setdefault(shape_fill_hex, []).append(pid)
                     ln = spPr.find(f"{{{_A_NS}}}ln")
                     if ln is not None:
@@ -464,7 +627,7 @@ def _inspect_pptx_ooxml(
                             if lh:
                                 if not _is_neutral_hex(lh):
                                     slide_has_accent_color = True
-                                if lh not in allowed_hexes:
+                                if not _is_palette_compliant_hex(lh, allowed_hexes, allowed_hues):
                                     rogue_hex_pages.setdefault(lh, []).append(pid)
 
                 if txBody is None:
@@ -545,7 +708,7 @@ def _inspect_pptx_ooxml(
                             if rh:
                                 if not _is_neutral_hex(rh):
                                     slide_has_accent_color = True
-                                if rh not in allowed_hexes:
+                                if not _is_palette_compliant_hex(rh, allowed_hexes, allowed_hues):
                                     rogue_hex_pages.setdefault(rh, []).append(pid)
                                 if shape_fill_hex:
                                     cr = _contrast_ratio(shape_fill_hex, rh)
@@ -1196,13 +1359,20 @@ def run_doctor(
                 for vf in (page_rec.get("voice_flags") or []) + (page_rec.get("notes_voice_flags") or []):
                     cat = str(vf.get("category") or "")
                     sev = "P0_BLOCKER" if cat in {"addresses_audience", "coaching_narration", "draft_placeholder", "internal_ref_leak"} else "P1_WARN"
+                    term_s = vf.get("term") or vf.get("matches") or vf.get("match") or ""
+                    ex_s = str(vf.get("example") or "").strip()[:48]
+                    cnt_s = vf.get("count", 1)
+                    actual_voice = (
+                        f"{cat}: {term_s!r} (count={cnt_s}, excerpt={ex_s!r})"
+                        if term_s else f"{cat}: {ex_s!r}"
+                    )
                     add(
                         code=f"DOC_VOICE_{cat.upper() or 'FLAG'}",
                         severity=sev,
                         category="fact_evidence_fidelity",
                         page_id=pid,
                         block_id=None,
-                        actual=f"{cat}: {vf.get('matches') or vf.get('match') or ''}",
+                        actual=actual_voice,
                         expected="Objective written register per references/report-standard.md",
                         root_cause=f"Voice/scaffolding rule `{cat}` triggered on {pid}.",
                         fix_hint=str(vf.get("advice") or "Rewrite in concise objective written register."),
@@ -1346,6 +1516,142 @@ def run_doctor(
                         stack.extend(node[k])
                 if isinstance(node.get("element"), dict):
                     stack.append(node["element"])
+
+        # 1d-ter. Anti-Path-Dependency Gates: Deck Macro-Skeleton Diversity + Share-vs-Bar / Bar Dominance
+        _SHARE_CLAIM_RE = re.compile(r"(?:占比|构成|份额|比例|%\s*of\b|\bshare\s+of\b|\baccount\s+for\b|\bhold\s+\d+(?:\.\d+)?%)", re.IGNORECASE)
+        _PLAIN_BAR_ASSETS = {"bar", "column", "ordered-bar", "ordered-column", "chart.bar", "chart.column", "chart.ordered-bar", "chart.ordered-column"}
+        _skeleton_pages: dict[str, list[str]] = {}
+        _main_chart_assets: list[tuple[str, str]] = []
+        _main_content_count = 0
+        for page in author.get("pages") or []:
+            if not isinstance(page, dict):
+                continue
+            intent_l = str(page.get("intent") or "").strip().lower()
+            role_l = str(page.get("page_role") or "").strip().lower()
+            sect_l = str(page.get("section") or "").strip().lower()
+            if intent_l in _NON_CONTENT_INTENTS or role_l in {"cover", "closing", "backup", "appendix"} or sect_l == "backup":
+                continue
+            _main_content_count += 1
+            pid = str(page.get("id") or "")
+            body_blocks = [
+                b for b in (page.get("blocks") or [])
+                if isinstance(b, dict) and str(b.get("block") or "") not in {"slide_header", "source_footer"}
+            ]
+            def _sig(b: dict) -> str:
+                bn = str(b.get("block") or b.get("type") or "")
+                if bn == "split" and isinstance(b.get("items"), list):
+                    return "split[" + "|".join(_sig(c) for c in b["items"] if isinstance(c, dict)) + "]"
+                if bn == "stack" and isinstance(b.get("items"), list):
+                    return "stack(" + "+".join(_sig(c) for c in b["items"] if isinstance(c, dict)) + ")"
+                return bn
+            sig = "+".join(_sig(b) for b in body_blocks)
+            if sig:
+                _skeleton_pages.setdefault(sig, []).append(pid)
+
+            hdr_text = " ".join(
+                str(b.get(k) or "")
+                for b in (page.get("blocks") or [])
+                if isinstance(b, dict) and b.get("block") == "slide_header"
+                for k in ("title", "takeaway")
+            )
+            for b in _walk_blocks(page):
+                if b.get("block") == "ft_chart":
+                    asset = str(b.get("asset") or "").strip().lower()
+                    _main_chart_assets.append((pid, asset))
+                    data_obj = b.get("data") if isinstance(b.get("data"), dict) else {}
+                    cats = data_obj.get("categories") if isinstance(data_obj.get("categories"), list) else []
+                    series = data_obj.get("series") if isinstance(data_obj.get("series"), list) else []
+                    if (
+                        asset in _PLAIN_BAR_ASSETS
+                        and len(series) == 1
+                        and 2 <= len(cats) <= 6
+                        and _SHARE_CLAIM_RE.search(hdr_text)
+                    ):
+                        add(
+                            code="DOC_BAR_PATH_DEPENDENCY",
+                            severity="P1_WARN",
+                            category="visual_semantics",
+                            page_id=pid,
+                            block_id=str(b.get("id") or ""),
+                            actual=f"Share/composition claim paired with plain {asset} ({len(cats)} categories)",
+                            expected="Part-to-whole share claims (<=6 categories, or Top 6 + exemplified Others) should prefer chart.doughnut / chart.pie / chart.treemap / chart.gridplot",
+                            root_cause="Defaulting to plain bar/column for part-to-whole percentage claims forces mental addition and creates bar-chart path dependency.",
+                            fix_hint="Switch to chart.doughnut (Top 6 + exemplified neutral-grey Others) or chart.treemap; fetch exact schema via `report_engine.py schema chart.doughnut`.",
+                            verify_cmd=default_verify,
+                        )
+
+        skel_limit = 2 if _main_content_count <= 6 else 3
+        for sig, pids in _skeleton_pages.items():
+            if len(pids) >= skel_limit and ("split[" in sig or "kpi_strip" in sig):
+                add(
+                    code="DOC_DECK_SKELETON_REPETITION",
+                    severity="P1_WARN",
+                    category="layout_geometry",
+                    page_id=pids[1],
+                    block_id=None,
+                    actual=f"{len(pids)} main slides reuse identical macro skeleton '{sig}': {pids}",
+                    expected="Vary macro slide skeletons across main slides to avoid cookie-cutter path dependency",
+                    root_cause="Repeating the same kpi_strip + split[chart|callout] template across slides flattens visual rhythm.",
+                    fix_hint="Diversify one of the repeated pages using ui.interval_timeline, ui.house_pillars, ui.composition_bar, ui.triage_flow, or ui.decision_ask.",
+                    verify_cmd=default_verify,
+                )
+        if len(_main_chart_assets) >= 3:
+            bar_count = sum(1 for _, a in _main_chart_assets if a in _PLAIN_BAR_ASSETS)
+            if (bar_count / len(_main_chart_assets)) > 0.60:
+                add(
+                    code="DOC_BAR_PATH_DEPENDENCY",
+                    severity="P1_WARN",
+                    category="visual_semantics",
+                    page_id=None,
+                    block_id=None,
+                    actual=f"{bar_count}/{len(_main_chart_assets)} main charts ({bar_count/len(_main_chart_assets)*100:.0f}%) are plain bar/column",
+                    expected="<= 60% plain bar/column charts across main slides when >= 3 charts are used",
+                    root_cause="Over-reliance on plain bar/column charts across distinct analytical intents.",
+                    fix_hint="Match chart family to intent: chart.doughnut/treemap (share), chart.lollipop/dot-plot (sparse compare), chart.area/column-line (trend/dual), chart.waterfall/sankey (bridge/flow).",
+                    verify_cmd=default_verify,
+                )
+
+        # Enterprise Theme Pack 3-slide shell order check: Cover -> Main -> Closing -> Backup
+        declared_tp = str((author.get("brief") or {}).get("theme_pack") or "").strip() if isinstance(author.get("brief"), dict) else ""
+        _tp_pages = author.get("pages") if isinstance(author.get("pages"), list) else []
+        if declared_tp and len(_tp_pages) >= 2:
+            closing_indices = [
+                idx for idx, p in enumerate(_tp_pages)
+                if isinstance(p, dict) and str(p.get("page_role") or "").strip().lower() == "closing"
+            ]
+            backup_indices = [
+                idx for idx, p in enumerate(_tp_pages)
+                if isinstance(p, dict) and (
+                    str(p.get("section") or "").strip().lower() == "backup"
+                    or str(p.get("page_role") or "").strip().lower() == "backup"
+                )
+            ]
+            if not closing_indices:
+                add(
+                    code="DOC_ENTERPRISE_CLOSING_SLIDE_ORDER",
+                    severity="P1_WARN",
+                    category="layout_geometry",
+                    page_id=None,
+                    block_id=None,
+                    actual=f"theme_pack='{declared_tp}' active but no page_role='closing' brand closing slide declared",
+                    expected="Enterprise 3-slide Theme Packs follow Cover -> Main -> Closing (page_role:'closing') -> Backup",
+                    root_cause="Omitting the corporate brand closing slide drops the 3rd shell of the enterprise master.",
+                    fix_hint="Insert a brand closing page (`page_role: 'closing', section: 'main'`) between the last Main slide and the first Backup slide.",
+                    verify_cmd=default_verify,
+                )
+            elif backup_indices and closing_indices[0] > backup_indices[0]:
+                add(
+                    code="DOC_ENTERPRISE_CLOSING_SLIDE_ORDER",
+                    severity="P1_WARN",
+                    category="layout_geometry",
+                    page_id=str(_tp_pages[closing_indices[0]].get("id") or ""),
+                    block_id=None,
+                    actual=f"Closing slide at index {closing_indices[0]} appears after first Backup slide at index {backup_indices[0]}",
+                    expected="Cover -> Main -> Closing -> Backup (Closing slide separates Main presentation from Backup appendix)",
+                    root_cause="Placing the closing slide after Backup breaks executive presentation flow when Backup slides are kept for Q&A.",
+                    fix_hint="Move the `page_role: 'closing'` slide immediately after the last Main slide and before the first Backup slide.",
+                    verify_cmd=default_verify,
+                )
 
         stages_ms["author_semantics_ms"] = round((time.perf_counter() - t_sem) * 1000.0, 2)
 
@@ -1858,6 +2164,100 @@ def run_doctor(
                     )
             except Exception as exc:
                 revise_diff_summary = {"prev_author": str(eff_prev), "error": str(exc), "passed": False}
+
+        # 6B-3b: Phase-0 BD Intake Gate (fresh multi-slide decks from raw sources should not bypass BD)
+        all_pages = [p for p in (author.get("pages") or []) if isinstance(p, dict)]
+        bd_bypass = str(brief.get("bd_bypass_reason") or "").strip() if isinstance(brief, dict) else ""
+        if eff_prev is None and len(all_pages) >= 3 and targets.get("sources") and not bd_bypass:
+            search_roots: list[Path] = []
+            if work_dir and Path(work_dir).is_dir():
+                search_roots.append(Path(work_dir))
+            if targets.get("author"):
+                ap_parent = Path(targets["author"]).resolve().parent
+                search_roots.extend([ap_parent, ap_parent.parent])
+            bd_artifact_found = False
+            for root_dir in search_roots:
+                if not root_dir.is_dir():
+                    continue
+                for fname in ("bd-brief.json", "storyline.json", "bd_brief.json"):
+                    if (root_dir / fname).is_file() or (root_dir / "_htr" / fname).is_file():
+                        bd_artifact_found = True
+                        break
+                if bd_artifact_found:
+                    break
+            if not bd_artifact_found:
+                add(
+                    code="DOC_BD_INTAKE_BYPASSED",
+                    severity="P1_WARN",
+                    category="fact_evidence_fidelity",
+                    page_id=None,
+                    block_id=None,
+                    actual="No bd-brief.json or storyline.json found alongside fresh multi-slide deck",
+                    expected="Fresh decks from raw sources pass through Phase-0 BD 6-axis intake (`bd_cli.py check -> to-storyline`) or declare brief.bd_bypass_reason",
+                    root_cause="Author jumped directly from raw input files to author.json without running Phase-0 Business Discovery (jurisdiction, stasis/counterfactual, warrant-evidence diff, source independence, opaque-term repair).",
+                    fix_hint="Run `bd_cli.py check --input bd-brief.json` and `to-storyline --plan-md 汇报方案.md` first (or set brief.bd_bypass_reason for pure translation/locked-outline tasks).",
+                    verify_cmd=default_verify,
+                )
+
+        # 6B-3c: Deterministic Table Ratio Direction & Reverse-Denominator Gate
+        for pg in all_pages:
+            pid_tr = str(pg.get("id") or "")
+            for blk in _walk_blocks(pg):
+                bt_tr = str(blk.get("block") or "").removeprefix("ui.")
+                if bt_tr not in {"evidence_table", "stage_table_with_rules", "decision_matrix"}:
+                    continue
+                t_cols = blk.get("columns") if isinstance(blk.get("columns"), list) else []
+                t_rows = blk.get("rows") if isinstance(blk.get("rows"), list) else []
+                for issue in _check_table_ratio_direction(t_cols, t_rows):
+                    add(
+                        code="DOC_TABLE_RATIO_DIRECTION_MISMATCH",
+                        severity="P0_BLOCKER",
+                        category="fact_evidence_fidelity",
+                        page_id=pid_tr,
+                        block_id=str(blk.get("id") or ""),
+                        actual=f"Row {issue['row'] + 1} says '{issue['stated']}' for {issue['value']:g} vs baseline {issue['base']:g} ({issue['reason']})",
+                        expected=f"Consistent denominator & direction vs baseline: {issue['expected_pct']:.1f}%",
+                        root_cause="Table comparison percentage inverted its denominator (dividing by peer instead of baseline) or flipped higher/lower direction.",
+                        fix_hint=f"Replace '{issue['stated']}' with '+{issue['expected_pct']:.1f}% vs baseline' (or state explicitly that baseline is X% lower than this peer).",
+                        verify_cmd=default_verify,
+                    )
+
+        # 6B-3d: Five-Axis Semiotic Ink-Weight Guard (Tufte/Moody v3: forbid stacking heavy monumental blocks with boxed strips)
+        _HEAVY_MONUMENTAL = {"house_pillars", "architecture_frame", "porter_value_chain", "executive_dashboard", "spatial_zone_canvas"}
+        _BOXED_COMPANIONS = {"custom_svg", "step_sequence", "card_grid", "kpi_strip", "house_pillars", "architecture_frame"}
+        for pg in all_pages:
+            pid_hw = str(pg.get("id") or "")
+            pblocks = _walk_blocks(pg)
+            btypes = [str(b.get("block") or "").removeprefix("ui.") for b in pblocks]
+            heavy_hits = [bt for bt in btypes if bt in _HEAVY_MONUMENTAL]
+            if len(heavy_hits) >= 2:
+                add(
+                    code="DOC_HEAVY_DIAGRAM_STACKING",
+                    severity="P1_WARN",
+                    category="layout_geometry",
+                    page_id=pid_hw,
+                    block_id=None,
+                    actual=f"Multiple heavy monumental blocks on one slide: {heavy_hits}",
+                    expected="At most 1 heavy monumental diagram per slide (Tufte/Moody Ink Weight Budget v3)",
+                    root_cause="Stacking multiple monumental blocks destroys Data-Ink Ratio and visual hierarchy.",
+                    fix_hint="Split across slides or downgrade operational lists to ui.evidence_table / ui.business_capability_map.",
+                    verify_cmd=default_verify,
+                )
+            elif len(heavy_hits) == 1:
+                others = [bt for bt in btypes if bt != heavy_hits[0] and bt in _BOXED_COMPANIONS]
+                if others:
+                    add(
+                        code="DOC_HEAVY_DIAGRAM_STACKING",
+                        severity="P1_WARN",
+                        category="layout_geometry",
+                        page_id=pid_hw,
+                        block_id=None,
+                        actual=f"Heavy block '{heavy_hits[0]}' stacked with boxed companion(s) {others}",
+                        expected="Heavy architectural block stands alone or pairs only with airy light tracks (e.g. dot-and-line ui.interval_timeline)",
+                        root_cause="Boxes-on-boxes visual obesity: stacking boxed headers/strips over heavy architectural blocks overwhelms data-ink ratio.",
+                        fix_hint="Replace boxed top progression with light dot-and-line ui.interval_timeline, and downgrade operational scope lists from house_pillars to ui.evidence_table or ui.business_capability_map.",
+                        verify_cmd=default_verify,
+                    )
 
         # 6B-4: Constructive 5-Axis Register Syntax Advisory (Tier 2 P2_INFO)
         try:

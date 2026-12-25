@@ -27531,7 +27531,7 @@
           "note": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 60
+            "maxLength": 140
           },
           "number_format": {
             "type": "string",

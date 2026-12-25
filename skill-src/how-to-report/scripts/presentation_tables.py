@@ -245,11 +245,36 @@ def _column_geometry(item, rows, size, header_size, family, padding, width):
     if "column_weights" in item:
         weights = item["column_weights"]
         minimum_width = max(low / weight for low, weight in zip(lows, weights)) * sum(weights)
+        tot_low = sum(lows)
         available = max(minimum_width, 640) if width is None else _number(width, "width", .001)
+        if available + .01 < tot_low:
+            bottleneck_i = max(range(len(lows)), key=lambda idx: lows[idx] / weights[idx])
+            _error(
+                f"available width {available:g}px is below measured column minimum {tot_low:g}px "
+                f"(bottleneck col[{bottleneck_i}] needs >={lows[bottleneck_i]:.0f}px; shorten cell text or widen split ratio)"
+            )
         if available + .01 < minimum_width:
-            _error(f"available width {available:g}px is below measured weighted minimum {minimum_width:g}px")
-        sizes = [available * weight / sum(weights) for weight in weights]
-        mode = "weights"
+            # Auto-solve via exact water-filling projection onto {s_i >= low_i, sum(s_i) = available}
+            # preserving author column_weights ratios on all non-bottleneck columns instead of crashing.
+            pinned: dict[int, float] = {}
+            free = list(range(len(lows)))
+            rem = available
+            while free:
+                w_sum = sum(weights[i] for i in free) or 1.0
+                newly_pinned = [i for i in free if rem * weights[i] / w_sum < lows[i] - 1e-6]
+                if not newly_pinned:
+                    break
+                for i in newly_pinned:
+                    pinned[i] = lows[i]
+                    rem -= lows[i]
+                free = [i for i in free if i not in pinned]
+            w_sum = sum(weights[i] for i in free) or 1.0
+            sizes = [pinned[i] if i in pinned else rem * weights[i] / w_sum for i in range(len(lows))]
+            minimum_width = tot_low
+            mode = "weights_waterfill"
+        else:
+            sizes = [available * weight / sum(weights) for weight in weights]
+            mode = "weights"
     else:
         minimum_width = sum(lows)
         available = max(minimum_width, min(sum(preferred), 640)) if width is None else _number(width, "width", .001)

@@ -8,6 +8,7 @@ remain discoverable but cannot be instantiated.
 from __future__ import annotations
 
 import copy
+import difflib
 import json
 import math
 import re
@@ -77,10 +78,37 @@ USE = {
 }
 
 
+_CHART_ALIASES = {
+    "donut": "doughnut",
+    "donut-chart": "doughnut",
+    "ring": "doughnut",
+    "pie-chart": "pie",
+    "heatmap": "xy-heatmap",
+    "matrix-heatmap": "xy-heatmap",
+    "waffle": "gridplot",
+    "waffle-chart": "gridplot",
+    "stacked-column": "stacked-column-bar",
+    "stacked-bar": "stacked-column-bar",
+    "grouped-column": "paired-column",
+    "grouped-bar": "paired-bar",
+    "clustered-column": "paired-column",
+    "clustered-bar": "paired-bar",
+    "dumbbell": "dot-plot",
+    "combo": "column-line",
+    "bar-line": "column-line",
+    "scatter": "scatterplot",
+    "area-chart": "area",
+    "line-chart": "line",
+    "bar-chart": "bar",
+    "column-chart": "column",
+}
+
+
 def _id(identifier):
     if not isinstance(identifier, str):
         raise TemplateInputError("chart asset ID must be text")
-    return identifier.removeprefix("chart.")
+    raw = identifier.strip().removeprefix("chart.")
+    return _CHART_ALIASES.get(raw.lower(), raw)
 
 
 def _family(identifier):
@@ -141,15 +169,25 @@ def _list(value, where, lower=1, upper=200):
     return value
 
 
-def _label(value, where):
-    if not isinstance(value, str) or not value.strip() or len(value) > 60:
-        raise TemplateInputError(f"{where}: nonempty text of at most 60 characters required")
+def _label(value, where, max_len=60):
+    if not isinstance(value, str) or not value.strip() or len(value) > max_len:
+        extra = f" (got {len(value)} chars)" if isinstance(value, str) else ""
+        raise TemplateInputError(f"{where}: nonempty text of at most {max_len} characters required{extra}")
     return value
 
 
 def _object(value, allowed, where, required=()):
-    if not isinstance(value, dict) or set(value) - allowed or set(required) - set(value):
-        raise TemplateInputError(f"{where}: expected fields {sorted(allowed)}; required {sorted(required)}")
+    if not isinstance(value, dict):
+        raise TemplateInputError(f"{where}: expected object with fields {sorted(allowed)}; required {sorted(required)}")
+    extra = sorted(set(value) - allowed)
+    missing = sorted(set(required) - set(value))
+    if extra or missing:
+        parts = []
+        if extra:
+            parts.append(f"unexpected={extra}")
+        if missing:
+            parts.append(f"missing={missing}")
+        raise TemplateInputError(f"{where}: {', '.join(parts)}; expected fields {sorted(allowed)}; required {sorted(required)}")
 
 
 @dataclass(frozen=True)
@@ -181,9 +219,16 @@ def _bridge_columns(data):
     seg_order = []
     seg_labels = {}
     seg_balances = {}
+    _WF_KIND_ALIAS = {
+        "initial": "start", "base": "start", "baseline": "start", "begin": "start",
+        "change": "delta", "step": "delta", "diff": "delta", "increase": "delta", "decrease": "delta",
+        "end": "total", "net": "total", "final": "total", "result": "total", "ending": "total",
+        "sub": "subtotal", "intermediate": "subtotal",
+    }
     for index, step in enumerate(steps):
         where = f"waterfall steps[{index}]"
-        kind = step.get("kind") if isinstance(step, dict) else None
+        raw_kind = step.get("kind") if isinstance(step, dict) else None
+        kind = _WF_KIND_ALIAS.get(str(raw_kind).strip().lower(), raw_kind) if isinstance(raw_kind, str) else raw_kind
         allowed = {"id", "label", "kind"}
         if kind == "start":
             allowed |= {"value", "segments"}
@@ -264,7 +309,14 @@ def _bridge_columns(data):
                 raise TemplateInputError(f"{where}: delta step requires 'series' when start declares stacked segments")
         else:
             if "value" in step:
-                raise TemplateInputError(f"{where}: {kind} is computed from prior steps and cannot have a value")
+                if kind != "total":
+                    raise TemplateInputError(f"{where}: {kind} is computed from prior steps and cannot have a value")
+                stated_v = Decimal(str(_num(step["value"], where + ".value")))
+                tol = max(Decimal("0.5"), abs(level) * Decimal("0.02"))
+                if abs(stated_v - level) > tol:
+                    raise TemplateInputError(
+                        f"{where}: {kind} value {stated_v} disagrees with running sum {level}; omit 'value' or fix step arithmetic"
+                    )
             if stacked:
                 col_segments = tuple((sid, seg_labels[sid], seg_balances[sid]) for sid in seg_order if seg_balances[sid] > 0)
         if not math.isfinite(float(level)):
@@ -417,9 +469,11 @@ def _validate(identifier, data, options):
     _object(options, _option_fields(identifier), "chart options")
     for key in COMMON_DATA & data.keys():
         _label(data[key], key)
-    for key in ("title", "note", "x_label", "y_label", "center_label"):
+    for key in ("title", "x_label", "y_label", "center_label"):
         if key in options:
             _label(options[key], key)
+    if "note" in options:
+        _label(options["note"], "note", max_len=140)
     for key in ("bins", "symbol_unit", "bandwidth"):
         if key in options and _num(options[key], key) <= 0:
             raise TemplateInputError(f"{key} must be positive")
@@ -1010,7 +1064,12 @@ def describe_chart_asset(identifier):
     key = _id(identifier)
     record = next((r for r in chart_assets() if r["id"] == "chart." + key), None)
     if record is None:
-        raise TemplateInputError(f"unknown chart asset {identifier!r}")
+        close = difflib.get_close_matches(key.lower(), sorted(IMPLEMENTED), n=4, cutoff=0.45)
+        did = [f"chart.{c}" for c in close] if close else ["chart.doughnut", "chart.lollipop", "chart.bar", "chart.column-line"]
+        raise TemplateInputError(
+            f"unknown chart asset {identifier!r}; did_you_mean={did}; "
+            "run `report_engine.py schema <chart1,chart2>` for exact fields"
+        )
     limits = ["PPT output is editable shapes; change the data and rebuild to recalculate. It is not an Excel-linked native chart.",
               "Grid blocks require an explicit aspect_ratio, not intrinsic chart sizing. The example ratio is a starting constraint; capacity still depends on chart, labels and data. Rebuild and inspect the actual output after changes.",
               "Examples are synthetic. This contract does not establish business comparability or causality."]
@@ -1031,7 +1090,7 @@ def describe_chart_asset(identifier):
             limits.append("Only the legacy categories/series input supports data.formulas, evaluated on increments.")
     option_schemas = {
         "title": {"type": "string", "minLength": 1, "maxLength": 60},
-        "note": {"type": "string", "minLength": 1, "maxLength": 60},
+        "note": {"type": "string", "minLength": 1, "maxLength": 140},
         "bins": {"type": "integer", "minimum": 1, "maximum": 30},
         "symbol_unit": {"type": "number", "exclusiveMinimum": 0},
         "bandwidth": {"type": "number", "exclusiveMinimum": 0},
@@ -1224,6 +1283,36 @@ class _Canvas:
             return self.risk_color if self.highlight_tone == "risk" else (self.colors[1] if len(self.colors) > 1 else self.colors[0])
         return "#C8D0D8"
 
+    def resolve_highlight_set(self, categories):
+        """Resolve highlight_categories against actual categories with token-overlap resilience.
+
+        Prevents stale highlight strings (e.g. 'Techown (SAP 29227)' after shortening the category
+        to 'Techown 29227') from muting an entire chart flat grey.
+        """
+        raw = [str(x or "").strip() for x in (self.highlight_categories or []) if str(x or "").strip()]
+        if not raw:
+            return set()
+        cat_strs = [str(x or "").strip() for x in categories]
+        exact = {c for c in cat_strs if c in raw}
+        if exact:
+            return exact
+        def _toks(s):
+            return {t for t in re.split(r"[^a-z0-9\u4e00-\u9fff]+", s.lower()) if len(t) >= 2}
+        raw_toks = [_toks(r) for r in raw]
+        matched = set()
+        for c_str in cat_strs:
+            ct = _toks(c_str)
+            if not ct:
+                continue
+            for rt in raw_toks:
+                if not rt:
+                    continue
+                overlap = ct & rt
+                if len(overlap) >= min(2, len(ct), len(rt)) or (len(ct) == 1 and ct <= rt):
+                    matched.add(c_str)
+                    break
+        return matched
+
     def ramp(self, value, low, high):
         if not self.palette:
             return _ramp(value, low, high)
@@ -1247,7 +1336,12 @@ class _Canvas:
         width = self.text_width(text)
         left = x-width/2 if anchor=="middle" else (x-width if anchor=="end" else x)
         if left < self.x-.1 or left+width > self.x+self.w+.1 or y-self.size < self.y-.1 or y+self.size*.3 > self.y+self.h+.1:
-            raise TemplateInputError(f"chart label {str(text)!r} exceeds its allocated container; shorten labels or enlarge the container")
+            avail_w = max(10.0, (self.x + self.w - left) if anchor == "start" else self.w)
+            max_chars = max(4, int(len(str(text)) * (avail_w / max(width, 1.0)) * 0.92))
+            raise TemplateInputError(
+                f"chart label {str(text)!r} exceeds its allocated container; shorten labels or enlarge the container "
+                f"(text_w={width:.1f}px vs avail={avail_w:.1f}px; target <=~{max_chars} chars)"
+            )
         node = self.add("text", {"x": x, "y": y, "text-anchor": anchor, "font-size": self.size, "font-family": self.style["font_family"], "fill": color or self.text_color})
         node.text = str(text)
 
@@ -2729,7 +2823,7 @@ def _category(c, key, data, options, *, numeric_bins=False):
         if key in {"pie", "doughnut"}:
             is_pct_declared = (
                 str(data.get("unit") or "").strip() == "%"
-                or str(options.get("number_format") or "").strip().lower() == "percent"
+                or (str(options.get("number_format") or "").strip().lower() == "percent" and total <= 200.0)
             )
             if is_pct_declared:
                 if max(values[0]) > 1.0 and abs(total - 100.0) > 1.0:
@@ -2740,33 +2834,177 @@ def _category(c, key, data, options, *, numeric_bins=False):
                     raise TemplateInputError(
                         f"{key}: fractional percentage slices sum to {total:g} (expected 1.0 / 100%); fix slice values or add an explicit remainder slice"
                     )
-            radius = min(c.width * .34, c.height * .46)
-            cx, cy = c.left + radius, c.top + c.height / 2
-            angle = -math.pi / 2
+            pie_left = c.x + 12.0
+            pie_w = max(120.0, c.w - 24.0)
             lcontent = options.get("label_content", "both")
+            # Adapt pie radius slightly downward if legend labels are wide, preventing pointless legend-width crashes
+            est_max_lbl = 0.0
+            for i_est, val_est in enumerate(values[0]):
+                cs_est = str(cats[i_est] or "").strip()
+                if "(" in cs_est and cs_est.endswith(")"):
+                    cs_est = cs_est[:cs_est.index("(")].strip()
+                vs_est = f"{val_est / total:.1%}" if lcontent == "percent" else (f"{c.fmt(val_est)}" if lcontent == "value" else f"{val_est:g} ({val_est / total:.1%})")
+                est_max_lbl = max(est_max_lbl, c.text_width(f"{cs_est}  {vs_est}"))
+            base_r = min(pie_w * .24, c.height * .45)
+            avail_at_base = max(60.0, (c.x + c.w - 10.0) - (pie_left + base_r * 2 + 28.0 + c.size * 1.05))
+            if est_max_lbl > avail_at_base:
+                radius = max(pie_w * .16, min(base_r, (pie_w - est_max_lbl - 38.0 - c.size * 1.05) * 0.5))
+                radius = min(radius, c.height * .43)
+            else:
+                radius = base_r
+            cx, cy = pie_left + radius + 6.0, c.top + c.height / 2
+            leg_x = cx + radius + 20.0
+            leg_text_x = leg_x + c.size * 1.05
+            leg_avail_w = max(80.0, (c.x + c.w - 10.0) - leg_text_x)
+            angle = -math.pi / 2
+            hl_cats = c.resolve_highlight_set(cats)
+            # If highlight_categories only matched an 'Others' slice (which must stay neutral grey), ignore so focal slices keep executive palette
+            non_other_hl = {h for h in hl_cats if not (h.lower().startswith("other") or h.startswith(("其他", "其余")))}
+            if not non_other_hl:
+                hl_cats = set()
+                # Executive monochrome + single-accent default (black/grey/white + <=15% semantic accent):
+                # focus the largest non-Other slice in c.focus and step remaining slices along _hl_muted_ramp (no rainbow slices!)
+                non_other_pairs = [
+                    (str(cats[i] or "").strip(), values[0][i])
+                    for i in range(len(values[0]))
+                    if not (str(cats[i] or "").strip().lower().startswith("other") or str(cats[i] or "").strip().startswith(("其他", "其余")))
+                ]
+                if non_other_pairs:
+                    top_cat = max(non_other_pairs, key=lambda kv: kv[1])[0]
+                    hl_cats = {top_cat}
+            legend_rows: list[tuple[str, str, str | None, str, float]] = []
+            non_other_idx = 0
+            # Harmonious neutral-slate ramp for non-focal slices when highlight_categories focuses 1-2 slices
+            _hl_muted_ramp = ("#334155", "#475569", "#64748B", "#7C93AA", "#94A3B8", "#B0BEC5")
             for i, value in enumerate(values[0]):
+                cat_str = str(cats[i] or "").strip()
+                cat_low = cat_str.lower()
+                is_other = (
+                    cat_low.startswith("other")
+                    or cat_str.startswith(("其他", "其余"))
+                )
+                if is_other:
+                    slice_col = "#CBD5E1"
+                elif hl_cats:
+                    if cat_str in hl_cats:
+                        slice_col = c.focus
+                    else:
+                        slice_col = _hl_muted_ramp[non_other_idx % len(_hl_muted_ramp)]
+                        non_other_idx += 1
+                else:
+                    slice_col = palette[non_other_idx % len(palette)]
+                    non_other_idx += 1
                 end = angle + math.tau * value / total
                 if value:
-                    _sector(c, cx, cy, radius, radius * .62 if key == "doughnut" else 0, angle, end, palette[i % 6])
+                    _sector(c, cx, cy, radius, radius * .60 if key == "doughnut" else 0, angle, end, slice_col)
                 angle = end
-                c.rect(c.left + c.width * .58, c.top + i * c.size * 1.7, c.size * .6, c.size * .6, palette[i % 6])
                 if lcontent == "percent":
-                    lbl_txt = f"{cats[i]}  {value / total:.1%}"
+                    val_suffix = f"{value / total:.1%}"
                 elif lcontent == "value":
-                    lbl_txt = f"{cats[i]}  {c.fmt(value)}"
+                    val_suffix = f"{c.fmt(value)}"
                 else:
-                    lbl_txt = f"{cats[i]}  {value:g} ({value / total:.1%})"
-                c.text(lbl_txt, c.left + c.width * .58 + c.size, c.top + i * c.size * 1.7 + c.size * .7)
+                    val_suffix = f"{value:g} ({value / total:.1%})"
+                full_lbl = f"{cat_str}  {val_suffix}"
+                # Wrap parenthetical example note OR over-wide non-parenthetical label onto a crisp 2nd line automatically
+                sub_line = None
+                sub_color = "#64748B"
+                main_lbl = full_lbl
+                if c.text_width(full_lbl) > leg_avail_w:
+                    if "(" in cat_str and cat_str.endswith(")"):
+                        pidx = cat_str.index("(")
+                        head_cat = cat_str[:pidx].strip()
+                        paren_note = cat_str[pidx:].strip()
+                        main_lbl = f"{head_cat}  {val_suffix}"
+                        sub_line = paren_note
+                    if c.text_width(main_lbl) > leg_avail_w and " " in cat_str:
+                        words = cat_str.split()
+                        line1_parts: list[str] = []
+                        rest_parts: list[str] = []
+                        for wi, wtok in enumerate(words):
+                            cand = " ".join(line1_parts + [wtok])
+                            if line1_parts and c.text_width(cand) > leg_avail_w:
+                                rest_parts = words[wi:]
+                                break
+                            line1_parts.append(wtok)
+                        if rest_parts:
+                            main_lbl = " ".join(line1_parts)
+                            sub_line = f"{' '.join(rest_parts)}  {val_suffix}" + (f" {sub_line}" if sub_line else "")
+                            sub_color = c.text_color
+                        elif c.text_width(cat_str) <= leg_avail_w:
+                            main_lbl = cat_str
+                            sub_line = val_suffix + (f" {sub_line}" if sub_line else "")
+                            sub_color = "#475569"
+                sub_sz = max(9.5, c.size - 1.5)
+                if sub_line:
+                    # Clip sub_line softly if a long parenthetical example still slightly exceeds width
+                    while len(sub_line) > 12 and sum(sub_sz * (0.95 if ord(ch) > 127 else 0.56) for ch in sub_line) > leg_avail_w + 8.0:
+                        sub_line = sub_line[:-4].rstrip(", ") + "…)" if sub_line.endswith(")") else sub_line[:-2] + "…"
+                row_h = (c.size * 1.38 + sub_sz * 1.28) if sub_line else (c.size * 1.58)
+                legend_rows.append((slice_col, main_lbl, sub_line, sub_color, row_h))
+            raw_total_h = sum(r[4] for r in legend_rows)
+            pitch_scale = 1.0
+            if raw_total_h > c.height and raw_total_h > 1.0:
+                pitch_scale = max(0.74, (c.height - 2.0) / raw_total_h)
+            cur_y = c.top + (4.0 if pitch_scale >= 0.95 else 1.5)
+            for slice_col, main_lbl, sub_line, sub_color, row_h in legend_rows:
+                c.rect(leg_x, cur_y + c.size * .12, c.size * .62, c.size * .62, slice_col)
+                c.text(main_lbl, leg_text_x, cur_y + c.size * .72)
+                if sub_line:
+                    sub_sz = max(9.5, c.size - 1.5)
+                    sn = c.add("text", {
+                        "x": leg_text_x, "y": cur_y + c.size * .72 + sub_sz * (1.22 * pitch_scale),
+                        "font-size": sub_sz, "font-family": c.style["font_family"],
+                        "fill": sub_color,
+                    })
+                    sn.text = sub_line
+                cur_y += row_h * pitch_scale
             if key == "doughnut" and (options.get("center_label") or options.get("show_totals")):
                 clbl = options.get("center_label")
                 if not clbl or clbl == "auto":
                     clbl = c.fmt(total, unit=data.get("unit", ""))
-                node = c.add("text", {"x": cx, "y": cy + c.size * .35, "text-anchor": "middle",
-                                      "font-size": c.size + 3, "font-family": c.style["font_family"],
-                                      "font-weight": "700", "fill": c.colors[0]})
-                node.text = str(clbl)
-            if n * c.size * 1.7 > c.height:
-                raise TemplateInputError("pie legend exceeds chart height")
+                clines = [ln.strip() for ln in str(clbl).split("\n") if ln.strip()]
+                inner_r = radius * 0.60
+                hole_w = max(36.0, 2.0 * inner_r * 0.84)
+                # Auto-split long single-line center_label into 2 balanced lines so it never bleeds onto the ring
+                if len(clines) == 1 and clines[0]:
+                    s0 = clines[0]
+                    est_1 = c.text_width(s0) * ((c.size + 3.0) / max(c.size, 1.0))
+                    if est_1 > hole_w and " " in s0:
+                        toks = s0.split()
+                        # Prefer splitting right after a leading numeric/currency token (e.g. "10,865 ride records")
+                        if len(toks) >= 2 and re.search(r"\d", toks[0]) and not re.search(r"\d", toks[1]):
+                            clines = [toks[0], " ".join(toks[1:])]
+                        else:
+                            mid = max(1, len(toks) // 2)
+                            clines = [" ".join(toks[:mid]), " ".join(toks[mid:])]
+                def _fit_hole_size(text_s: str, target_px: float, floor_px: float = 12.0) -> float:
+                    tw = c.text_width(text_s) * (target_px / max(c.size, 1.0))
+                    if tw <= hole_w or tw <= 1e-6:
+                        return target_px
+                    return max(floor_px, round(target_px * (hole_w / tw), 1))
+
+                if len(clines) == 1:
+                    sz1 = _fit_hole_size(clines[0], c.size + 3.0, floor_px=12.0)
+                    node = c.add("text", {"x": cx, "y": cy + sz1 * .35, "text-anchor": "middle",
+                                          "font-size": sz1, "font-family": c.style["font_family"],
+                                          "font-weight": "700", "fill": c.colors[0]})
+                    node.text = clines[0]
+                elif len(clines) >= 2:
+                    top_sz = _fit_hole_size(clines[0], c.size + 4.0, floor_px=12.0)
+                    sub_sz = _fit_hole_size(clines[1], max(11.0, c.size - 1.0), floor_px=10.5)
+                    n1 = c.add("text", {"x": cx, "y": cy - 1.5, "text-anchor": "middle",
+                                        "font-size": top_sz, "font-family": c.style["font_family"],
+                                        "font-weight": "700", "fill": c.colors[0]})
+                    n1.text = clines[0]
+                    n2 = c.add("text", {"x": cx, "y": cy + sub_sz * 1.22, "text-anchor": "middle",
+                                        "font-size": sub_sz, "font-family": c.style["font_family"],
+                                        "fill": "#64748B"})
+                    n2.text = clines[1]
+            if (cur_y - c.top) > c.height + c.size * 0.6:
+                raise TemplateInputError(
+                    f"pie legend exceeds chart height (needed {cur_y - c.top:.0f}px > chart_h {c.height:.0f}px; "
+                    f"decrease aspect_ratio to give more height or shorten legend categories)"
+                )
             return
         unit = options.get("symbol_unit", 1)
         sequence = _symbol_sequence(values[0], unit)
@@ -2887,7 +3125,8 @@ def _category(c, key, data, options, *, numeric_bins=False):
     ticks, offsets, readouts = None, [], []
     column_labels, total_labels = [], []
     show_totals = key == "stacked-column-bar" and bool(options.get("show_totals"))
-    show_vals = bool(options.get("show_values"))
+    # Sparse lollipop comparisons display exact values above dots by default unless explicitly disabled
+    show_vals = (key == "lollipop") if "show_values" not in options else bool(options.get("show_values"))
     if not numeric_bins:
         ticks = c.axis_ticks(lo, hi, integer=key == "bump")
         if key == "stacked-column-bar" and (show_vals or show_totals):
@@ -2965,17 +3204,28 @@ def _category(c, key, data, options, *, numeric_bins=False):
             if stacked: accumulated = [accumulated[i] + row[i] for i in range(n)]
     else:
         pos, neg = [0] * n, [0] * n
+        fav_dir = str(options.get("favorable_direction") or "").strip().lower()
+        resolved_hl = c.resolve_highlight_set(cats) if (m == 1 and not stacked) else set()
+        auto_best_val = None
+        if m == 1 and not stacked and not resolved_hl and fav_dir in {"lower", "higher"} and len(values[0]) >= 2:
+            auto_best_val = min(values[0]) if fav_dir == "lower" else max(values[0])
         for j, row in enumerate(values):
             for i, value in enumerate(row):
                 base = (pos[i] if value >= 0 else neg[i]) if stacked else 0
                 start, end = scale(base), scale(base + value)
                 band = step * .7 / (1 if stacked else m); offset = step * .15 + (0 if stacked else j * band)
-                bar_col = c.cat_color(cats[i], palette[j % 6]) if (m == 1 and not stacked) else palette[j % 6]
+                if m == 1 and not stacked and resolved_hl:
+                    bar_col = (c.risk_color if c.highlight_tone == "risk" else (c.colors[1] if len(c.colors) > 1 else c.colors[0])) if cats[i] in resolved_hl else "#C8D0D8"
+                elif auto_best_val is not None:
+                    bar_col = (c.colors[1] if len(c.colors) > 1 else c.colors[0]) if value == auto_best_val else "#C8D0D8"
+                else:
+                    bar_col = palette[j % 6]
                 if key == "lollipop":
                     cx_l = c.left + step * (i + .5)
-                    c.line(cx_l, scale(0), cx_l, end, bar_col, 2.2); c.circle(cx_l, end, 5.5, bar_col)
+                    c.line(cx_l, scale(0), cx_l, end, bar_col, 2.4 if bar_col != "#C8D0D8" else 1.8)
+                    c.circle(cx_l, end, 6.2 if bar_col != "#C8D0D8" else 5.2, bar_col)
                     if show_vals:
-                        ly = (end - c.size * .55) if value >= 0 else (end + c.size * 1.15)
+                        ly = (end - c.size * .65) if value >= 0 else (end + c.size * 1.15)
                         c.text(c.fmt(value), cx_l, ly, "middle")
                 else:
                     bx = c.left + i * step + offset

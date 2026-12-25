@@ -279,18 +279,40 @@ def brief_to_storyline(brief: dict[str, Any]) -> dict[str, Any]:
     rt = str(brief.get("report_type") or ("decision" if brief.get("mode") == "pm" else "explain")).strip().lower()
     if rt not in VALID_REPORT_TYPES:
         rt = "explain"
+    lang = str(brief.get("language") or "zh-CN").strip()
+    is_en = lang.lower().startswith("en")
     pages_in = list(brief.get("proposed_pages") or [])
     has_cover = any(isinstance(p, dict) and str(p.get("role") or "").lower() == "cover" for p in pages_in)
     pages_out: list[dict[str, Any]] = []
     if not has_cover:
+        if is_en:
+            kicker_map = {
+                "decision": "Decision Proposal",
+                "advisory": "Strategic Advisory Briefing",
+                "governance": "Governance & Mobilization Plan",
+                "diagnosis": "Root-Cause Diagnosis",
+            }
+            default_kicker = kicker_map.get(rt, "Business Analysis & Briefing")
+            default_title = "Executive Briefing"
+            default_author = "Business Team"
+        else:
+            kicker_map = {
+                "decision": "专项决策汇报",
+                "advisory": "管理咨询与政策建言",
+                "governance": "组织工作与治理方案",
+                "diagnosis": "专项问题复盘诊断",
+            }
+            default_kicker = kicker_map.get(rt, "业务分析与专题汇报")
+            default_title = "专题汇报"
+            default_author = "业务团队"
         pages_out.append({
             "id": "cover",
             "role": "cover",
             "section": "main",
-            "kicker": "业务分析与专题汇报" if rt != "decision" else "专项决策汇报",
-            "title": str(brief.get("topic") or brief.get("project_id") or "专题汇报"),
+            "kicker": default_kicker,
+            "title": str(brief.get("topic") or brief.get("project_id") or default_title),
             "topic": str(brief.get("objective") or "")[:48],
-            "author": str(brief.get("owner") or "业务团队"),
+            "author": str(brief.get("owner") or default_author),
             "department": str(brief.get("department") or ""),
             "date": str(brief.get("date") or "2026-12"),
         })
@@ -306,10 +328,11 @@ def brief_to_storyline(brief: dict[str, Any]) -> dict[str, Any]:
     return {
         "storyline_version": "0.1",
         "project_id": str(brief.get("project_id") or "bd-handoff"),
-        "title": str(brief.get("topic") or brief.get("project_id") or "专题汇报"),
-        "audience": str(brief.get("audience") or "管理层"),
+        "language": lang,
+        "title": str(brief.get("topic") or brief.get("project_id") or ("Executive Briefing" if is_en else "专题汇报")),
+        "audience": str(brief.get("audience") or ("Executive Leadership" if is_en else "管理层")),
         "report_type": rt,
-        "deck_kind": "decision" if rt == "decision" else "briefing",
+        "deck_kind": "decision" if rt == "decision" else ("advisory" if rt == "advisory" else "briefing"),
         "decision_goal": str(brief.get("objective") or ""),
         "palette_id": str(brief.get("palette_id") or "classic"),
         "core_contradiction": brief.get("core_contradiction") or {},
@@ -379,6 +402,13 @@ def main(argv: list[str] | None = None) -> int:
     p_sl.add_argument("--output", required=True)
     p_sl.add_argument("--plan-md", default=None, help="Optional path to also write 《汇报方案.md》")
 
+    p_cmp = sub.add_parser("compile", help="[Primary 1-Shot] Validate bd-brief.json + compile storyline.json + write 《汇报方案.md》 in one call")
+    p_cmp.add_argument("--input", required=True)
+    p_cmp.add_argument("--storyline", default="storyline.json", help="Output storyline.json path (default: storyline.json)")
+    p_cmp.add_argument("--plan-md", default="汇报方案.md", help="Output Markdown proposal path (default: 汇报方案.md)")
+
+    sub.add_parser("schema", help="[Primary 1-Shot] Print compact copy-pasteable bd-brief.json skeleton (no need for init + read)")
+
     p_lens = sub.add_parser("lens", help="Retrieve 1-2 targeted discipline lenses on demand")
     p_lens.add_argument("--query", required=True)
     p_lens.add_argument("--budget", type=int, default=8000)
@@ -399,20 +429,56 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"valid": True, "output": str(out), "mode": brief["mode"]}, ensure_ascii=False))
         return 0
 
+    def _load_brief_or_err(path_str: str) -> dict[str, Any] | None:
+        p = Path(path_str)
+        if not p.is_file():
+            print(json.dumps({
+                "valid": False,
+                "error": "file_not_found",
+                "path": path_str,
+                "fix_hint": f"Write `{path_str}` FIRST using the inline skeleton in SKILL.md §5 (or `bd_cli.py schema`), then re-run this command.",
+            }, ensure_ascii=False, indent=2))
+            return None
+        try:
+            return json.loads(p.read_text(encoding="utf-8-sig"))
+        except json.JSONDecodeError as exc:
+            print(json.dumps({
+                "valid": False,
+                "error": f"invalid_json: {exc}",
+                "path": path_str,
+                "fix_hint": f"Fix JSON syntax in `{path_str}` and re-run.",
+            }, ensure_ascii=False, indent=2))
+            return None
+
     if args.cmd == "check":
-        brief = json.loads(Path(args.input).read_text(encoding="utf-8-sig"))
+        brief = _load_brief_or_err(args.input)
+        if brief is None:
+            return 1
         res = check_brief(brief)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if res["valid"] else 1
 
-    if args.cmd == "to-storyline":
-        brief = json.loads(Path(args.input).read_text(encoding="utf-8-sig"))
+    if args.cmd == "schema":
+        print(json.dumps({
+            "valid": True,
+            "usage": "Write bd-brief.json following skeleton below, then run ONE command: `bd_cli.py compile --input bd-brief.json --plan-md Report_Proposal.md`",
+            "valid_report_types": sorted(VALID_REPORT_TYPES),
+            "valid_trust_tiers": sorted(VALID_TRUST_TIERS),
+            "skeleton": init_brief(mode="report", report_type="proposal", topic="<Topic>", audience="<Audience>", project_id="<slug>"),
+        }, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd in {"to-storyline", "compile"}:
+        brief = _load_brief_or_err(args.input)
+        if brief is None:
+            return 1
         chk = check_brief(brief)
         if not chk["valid"]:
             print(json.dumps({"valid": False, "error": "bd-brief failed check", "check": chk}, ensure_ascii=False, indent=2))
             return 1
         sl = brief_to_storyline(brief)
-        out = Path(args.output)
+        out_path_str = args.output if args.cmd == "to-storyline" else args.storyline
+        out = Path(out_path_str)
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(sl, ensure_ascii=False, indent=2), encoding="utf-8")
         plan_written = None
@@ -423,6 +489,7 @@ def main(argv: list[str] | None = None) -> int:
             plan_written = str(plan_path)
         print(json.dumps({
             "valid": True,
+            "checked": True,
             "storyline": str(out),
             "plan_md": plan_written,
             "page_count": len(sl["pages"]),

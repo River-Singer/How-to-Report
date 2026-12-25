@@ -8,6 +8,7 @@ and transform authoring contracts.
 from __future__ import annotations
 
 import colorsys
+import functools
 import json
 import math
 import re
@@ -3444,21 +3445,28 @@ def _is_hangul_char(ch: str) -> bool:
     )
 
 
+_CJK_CODEPOINT_RANGES: tuple[tuple[int, int], ...] = (
+    (0x4E00, 0x9FFF),
+    (0x3400, 0x4DBF),
+    (0x2E80, 0x318F),
+    (0x31A0, 0x31FF),
+    (0xAC00, 0xD7FF),
+    (0x1100, 0x11FF),
+    (0xA960, 0xA97F),
+    (0xF900, 0xFAFF),
+    (0xFF00, 0xFFEF),
+    (0x1AFF0, 0x1B16F),
+    (0x20000, 0x2EE5F),
+    (0x30000, 0x323AF),
+)
+
+
 def is_cjk_char(ch: str) -> bool:
     """Return whether one character uses the project East Asian width model."""
     cp = ord(ch)
-    return (
-        _is_han_char(ch)
-        or _is_hiragana_char(ch)
-        or _is_katakana_char(ch)
-        or _is_hangul_char(ch)
-        or 0x2E80 <= cp <= 0x2FFF
-        or 0x3000 <= cp <= 0x303F
-        or 0x3100 <= cp <= 0x312F
-        or 0x31A0 <= cp <= 0x31BF
-        or 0x31C0 <= cp <= 0x31EF
-        or 0xFF00 <= cp <= 0xFFEF
-    )
+    if cp < 0x1100:
+        return False
+    return any(lo <= cp <= hi for lo, hi in _CJK_CODEPOINT_RANGES)
 
 
 def _contains_codepoint_range(
@@ -3632,6 +3640,8 @@ _NON_LATIN_SCRIPT_BASES = frozenset({
 def _is_grapheme_extend(ch: str) -> bool:
     """Return whether ``ch`` extends the preceding rendered character."""
     cp = ord(ch)
+    if cp < 0x0300:
+        return False
     return (
         unicodedata.category(ch) in {'Mn', 'Mc', 'Me'}
         or 0xFE00 <= cp <= 0xFE0F
@@ -3690,13 +3700,12 @@ def _virama_script_key(cluster: str, virama: str) -> str | None:
     return None
 
 
-def split_project_text_clusters(text: str) -> list[str]:
-    """Split text into the rendered units used by project width estimates.
-
-    This intentionally implements only the Unicode joins that affect SVG to
-    DrawingML tracking: combining marks, variation selectors, emoji modifiers,
-    ZWJ sequences, regional-indicator pairs, and common virama conjuncts.
-    """
+@functools.lru_cache(maxsize=8192)
+def _split_project_text_clusters_cached(text: str) -> tuple[str, ...]:
+    if not text:
+        return ()
+    if text.isascii() and '\r' not in text:
+        return tuple(text)
     clusters: list[str] = []
     virama_script: str | None = None
     emoji_join = False
@@ -3743,7 +3752,17 @@ def split_project_text_clusters(text: str) -> list[str]:
             clusters.append(ch)
             virama_script = None
             emoji_join = False
-    return clusters
+    return tuple(clusters)
+
+
+def split_project_text_clusters(text: str) -> list[str]:
+    """Split text into the rendered units used by project width estimates.
+
+    This intentionally implements only the Unicode joins that affect SVG to
+    DrawingML tracking: combining marks, variation selectors, emoji modifiers,
+    ZWJ sequences, regional-indicator pairs, and common virama conjuncts.
+    """
+    return list(_split_project_text_clusters_cached(text))
 
 
 def resolve_text_run_fonts(text: str, fonts: dict[str, str]) -> dict[str, str]:
@@ -3864,19 +3883,26 @@ def get_font_advances(
     return entry['advances'] if entry is not None else None
 
 
-def estimate_text_cluster_widths(
+@functools.lru_cache(maxsize=16384)
+def _estimate_text_cluster_widths_cached(
     text: str,
     font_size: float,
     font_weight: str = '400',
-    *,
     font_family: str | None = None,
     font_style: str = 'normal',
-) -> list[float]:
-    """Estimate each project text cluster without inserting tracking."""
+) -> tuple[float, ...]:
+    if not text:
+        return ()
     advances = get_font_advances(font_family, font_weight, font_style)
     bold = font_weight in ('bold', '600', '700', '800', '900')
-    widths = []
-    for cluster in split_project_text_clusters(text):
+    if advances is not None and text.isascii() and '\r' not in text:
+        scale = 1.05 if bold else 1.0
+        return tuple(
+            advances[ch] * font_size if ch in advances else _estimate_character_width(ch, font_size) * scale
+            for ch in text
+        )
+    widths: list[float] = []
+    for cluster in _split_project_text_clusters_cached(text):
         cjk = any(is_cjk_char(ch) for ch in cluster)
         if advances is not None and not cjk and all(
             ch in advances and not _is_emoji_base(ch) and not _is_grapheme_extend(ch)
@@ -3898,7 +3924,27 @@ def estimate_text_cluster_widths(
             continue
         width = _estimate_grapheme_width(cluster, font_size)
         widths.append(width * 1.05 if bold and not cjk else width)
-    return widths
+    return tuple(widths)
+
+
+def clear_text_width_caches() -> None:
+    """Clear pure LRU caches for text clustering and width estimation."""
+    _split_project_text_clusters_cached.cache_clear()
+    _estimate_text_cluster_widths_cached.cache_clear()
+
+
+def estimate_text_cluster_widths(
+    text: str,
+    font_size: float,
+    font_weight: str = '400',
+    *,
+    font_family: str | None = None,
+    font_style: str = 'normal',
+) -> list[float]:
+    """Estimate each project text cluster without inserting tracking."""
+    return list(_estimate_text_cluster_widths_cached(
+        text, font_size, font_weight, font_family, font_style,
+    ))
 
 
 def estimate_text_width(text: str, font_size: float, font_weight: str = '400') -> float:

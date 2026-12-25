@@ -781,7 +781,7 @@
     },
     {
       "path": "scripts/svg_to_pptx/drawingml/utils.py",
-      "sha256": "1b83843745b9c3458a80588290977627af85ab1d9add90fe7315d46049207b9f",
+      "sha256": "0b934a6c67274085c8987690fc432c86af1be59f8a5e8ed4a369b0f83bed9fe1",
       "source_path": "scripts/svg_to_pptx/drawingml/utils.py",
       "source_sha256": "32628b1383411e3a8ac102833aab784c6d69965989edd30f7ef18607f11e6ebd",
       "adapted": true
@@ -1058,7 +1058,7 @@
     },
     {
       "path": "scripts/text_measure.py",
-      "sha256": "5d389e0b482a94a233dd3aa927b929f80c668d3299faa806fb9c7b24fd749ca4",
+      "sha256": "c7b2a9b5a1e0df0b8f498780f0dcde71647bfa62608a718f52d5567f1d0dfb82",
       "source_path": "scripts/text_measure.py",
       "source_sha256": "6f1a7ca82ec16da8b6567c10108434d9435b5b714986ed5d391449ac9a58e519",
       "adapted": true,

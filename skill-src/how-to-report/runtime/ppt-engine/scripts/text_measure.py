@@ -22,7 +22,7 @@ import re
 import sys
 import unicodedata
 from datetime import datetime, timezone
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 
 
@@ -139,12 +139,11 @@ def _format_number(value: float) -> str:
     return '0' if rounded == 0 else f'{rounded:.2f}'.rstrip('0').rstrip('.')
 
 
-def measure_text(
-    text: str, *, size: float, family: str = 'Calibri',
-    weight: str = 'normal', letter_spacing: float = 0.0,
-    include_headroom: bool = True,
+@lru_cache(maxsize=16384)
+def _measure_text_cached(
+    text: str, size: float, family: str, weight: str,
+    letter_spacing: float, include_headroom: bool,
 ) -> float:
-    """Measure one line with the checker-owned DrawingML estimator."""
     run = dict(
         text=text, font_size=size, font_family=family,
         font_weight=weight, font_style='normal', letter_spacing=letter_spacing,
@@ -152,6 +151,23 @@ def measure_text(
     return estimate_single_line_text_frame_width(
         [run],
         include_headroom=include_headroom,
+    )
+
+
+def clear_measure_cache() -> None:
+    """Clear pure LRU caches for single-line text measurement."""
+    _measure_text_cached.cache_clear()
+
+
+def measure_text(
+    text: str, *, size: float, family: str = 'Calibri',
+    weight: str = 'normal', letter_spacing: float = 0.0,
+    include_headroom: bool = True,
+) -> float:
+    """Measure one line with the checker-owned DrawingML estimator."""
+    return _measure_text_cached(
+        text, float(size), str(family), str(weight),
+        float(letter_spacing), bool(include_headroom),
     )
 
 

@@ -2309,7 +2309,7 @@ def build_audit_scaffold(
                 "entry_element": "TODO: 首眼视觉入口(如顶行KPI/主标题/左图)",
                 "hops_observed": [
                     "TODO: Hop 1 读到的主张或数字",
-                    "TODO: Hop 2 下一眼读到的图表/论据能否推导出Hop 1",
+                    "TODO: Hop 2 下一眼读到的图表/论据能否推导出Hop 1（多步派生/跨单位折算须本页闭合或显式索引 Backup 测算依据页）",
                 ],
                 "deductive_closure": "TODO_REVIEW",
                 "broken_link_diagnosis": "",

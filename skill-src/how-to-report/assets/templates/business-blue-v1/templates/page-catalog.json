@@ -46,12 +46,12 @@
           "topic": {
             "type": "string",
             "minLength": 0,
-            "maxLength": 48
+            "maxLength": 88
           },
           "subtitle": {
             "type": "string",
             "minLength": 0,
-            "maxLength": 64
+            "maxLength": 88
           },
           "author": {
             "type": "string",
