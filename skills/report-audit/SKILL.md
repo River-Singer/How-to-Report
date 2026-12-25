@@ -36,10 +36,10 @@ description: 审 PPT、独立审查汇报材料/汇报方案、盲读挑毛病�
 1. **来源可信度核查（`L1 > L2 > L3 > L4`）**：区分 `L1` 导表/合同、`L2` 定稿、`L3` AI 转写纪要、`L4` 旧草稿。`L3` 独有无据数上屏/派生或盲承 `L4`，在 `source_trust_checks` 记 `l3_unverified_derivation_found: true` 并记 `A4` 阻断。
 2. **页眉概括与陈述力（`A3_narrative_voice.headline_reviews`）**：3 秒核概括力（提炼判断、不复读 KPI）与陈述力（自然书面句，禁看板标签、残句、黑话与“我/我们/请您/套话”）；弱标题判 `rewrite` + `A3` P1。叙事正文红线（主片 ≤200 字 / Backup ≤260 字；纯数字与纯算术公式计入 `data_chrome_chars`，见 [audience-copy.md](references/audience-copy.md#从正确立场把材料写出来)）。
 3. **四类载体与跨七维反事实挑战（`A5_visual_craft.carrier_challenges`）**：
-   - 分工：**prose** 呈背景原理、**diagram** 呈逻辑权责、**chart** 呈量化分析、**table** 呈精确论据；
+   - 分工：**文字说明与解释（`prose`）**呈背景原理、**diagram** 呈逻辑权责、**chart** 呈量化分析、**table** 呈精确论据；
    - 从 7 维（`prose/diagram/table/chart/custom_svg/icon_micro/illustration`）点名异类最强对手挑战；**凡含 `ui.evidence_table`（含 Backup），必交 ≥1 条 `modality: "chart"` 对手正面对决（如 `chart.sankey` / `chart.stacked-column`）**；
    - 严查 P0/P1 视觉缺陷：`deck_pure_text_wall`、`accent_color_body_abuse`、**二维泳道/矩阵正交分类纯度**、**骨架重复与柱图路径依赖**（占比 `≤6` 类用 `doughnut/treemap`；多类取 **Top 6 + 举例式中性灰 `Others`**）、**五维符号学过重/套盒肥胖**（[图示符号学](references/diagram-semiotics-and-weight.md)：常规清单禁套 `house_pillars`，顶条用轻透线段+圆点 `interval_timeline`）、**受众颗粒度越界**、悬空页脚、双图均分、`A→B` 箭拼表、依据列核算表、IBCS 反转、SaaS 碎框、字号倒挂与中英照搬。
-   - **AI 手画 SVG 插画越界或风格滥用核查**：拦截纯装饰插画、正文架构图/卡片滥用渐变、`ui.annotated_illustration` 挤字及 `ui.hero_backdrop` 对比度 `<4.5:1`。
+   - **AI 手画 SVG 插画越界或风格滥用核查**：拦截为画而画的纯装饰插画、正文架构图/框图/卡片滥用花哨渐变、`ui.annotated_illustration` 挤字及 `ui.hero_backdrop` 对比度 `<4.5:1`。
 4. **A8 认知转换保真**：触发 `A8` 的图表/拓扑/SVG 页须列 `preserved`/`simplified`/`omitted` 与 `critical_distortion`，失真即 `blocked`。
 
 ---
