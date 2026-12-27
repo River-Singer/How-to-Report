@@ -1651,13 +1651,65 @@ def run_doctor(
         except Exception:
             _doc_card_radius = None
 
-        from presentation_zero_path import inspect_svg_governance as _inspect_svg_gov
+        from presentation_zero_path import (
+            classify_peer_color_equity as _classify_peer_equity,
+            inspect_svg_governance as _inspect_svg_gov,
+            inspect_svg_peer_color_equity as _inspect_svg_peer_equity,
+            _SEMANTIC_ASYMMETRY_HINTS as _ASYM_HINTS,
+        )
         for page in author.get("pages") or []:
             if not isinstance(page, dict):
                 continue
             pid = str(page.get("id") or "")
+            p_intent = str(page.get("intent") or "").strip().lower()
             for blk in _walk_blocks(page):
                 bname = str(blk.get("block") or "").removeprefix("ui.")
+                # Parallel-Peer Color Equity & Polychrome Duality guard on equal-ratio split columns (k >= 3)
+                if bname == "split" and p_intent != "decision":
+                    sp_items = blk.get("items")
+                    sp_ratios = blk.get("ratios")
+                    if isinstance(sp_items, list) and len(sp_items) >= 3:
+                        ratios_equal = True
+                        if isinstance(sp_ratios, list) and len(sp_ratios) == len(sp_items) and all(isinstance(r, (int, float)) and r > 0 for r in sp_ratios):
+                            ratios_equal = (max(sp_ratios) / min(sp_ratios)) <= 1.25
+                        if ratios_equal:
+                            def _extract_col_accent(node):
+                                if not isinstance(node, dict):
+                                    return ""
+                                surf = node.get("surface")
+                                if isinstance(surf, dict):
+                                    acc = surf.get("accent")
+                                    if isinstance(acc, dict) and acc.get("color"):
+                                        return str(acc["color"])
+                                for ch in (node.get("children") or []):
+                                    got = _extract_col_accent(ch)
+                                    if got:
+                                        return got
+                                return ""
+                            col_colors = [_extract_col_accent(it) for it in sp_items]
+                            if all(col_colors):
+                                from presentation_zero_path import _color_chroma_bucket as _cbucket
+                                asym = False
+                                for it, ccol in zip(sp_items, col_colors):
+                                    if _cbucket(ccol)[0] == "chromatic":
+                                        it_txt = json.dumps(it, ensure_ascii=False).lower()
+                                        if any(cue in it_txt for cue in _ASYM_HINTS):
+                                            asym = True
+                                            break
+                                eq_res = _classify_peer_equity(col_colors, has_semantic_asymmetry=asym)
+                                if not eq_res["valid"]:
+                                    add(
+                                        code="DOC_UNJUSTIFIED_PEER_HIGHLIGHT",
+                                        severity="P1_WARN",
+                                        category="color_skin",
+                                        page_id=pid,
+                                        block_id=str(blk.get("id") or "split"),
+                                        actual=f"Equal-peer split has {eq_res['chromatic_count']}/{eq_res['total']} accented column(s) alongside {eq_res['neutral_count']} neutral column(s) without recommendation/risk cue",
+                                        expected="Parallel peers must either share 1 uniform color (Monochrome Equity) or each use a distinct categorical hue when polychrome is requested (Polychrome Equity)",
+                                        root_cause="Highlighting an arbitrary minority subset of semantically equal peers creates false preattentive hierarchy.",
+                                        fix_hint="Unify all equal-peer columns to the same neutral accent color, assign distinct categorical hues to every peer if polychrome is intended, or state explicit recommendation/risk semantics.",
+                                        verify_cmd=default_verify,
+                                    )
                 # Preattentive sparsity guard: highlighting every single peer card/KPI destroys pop-out contrast.
                 if bname in {"kpi_strip", "card_grid"}:
                     seq = blk.get("items") if bname == "kpi_strip" else blk.get("cards")
@@ -1726,6 +1778,20 @@ def run_doctor(
                         fix_hint="Increase vertical spacing, shorten copy, or refactor dense stacked paragraphs into airy side-by-side mini-cards; re-verify with `report_engine.py check-svg`.",
                         verify_cmd=default_verify,
                     )
+                if p_intent != "decision":
+                    for p_vio in _inspect_svg_peer_equity(raw_svg):
+                        add(
+                            code="DOC_UNJUSTIFIED_PEER_HIGHLIGHT",
+                            severity="P1_WARN",
+                            category="color_skin",
+                            page_id=pid,
+                            block_id=str(blk.get("id") or "custom_svg"),
+                            actual=f"custom_svg equal-sized peer cards have {p_vio['chromatic_count']}/{p_vio['total']} chromatic card(s) vs {p_vio['neutral_count']} neutral card(s) without semantic asymmetry cue",
+                            expected="Equal peers in custom_svg must either share uniform neutral/brand styling or use distinct categorical hues on every peer when polychrome is intended",
+                            root_cause="Painting an unjustified minority subset of parallel cards blue/accent violates the Parallel-Peer Color Equity & Polychrome Duality Law.",
+                            fix_hint="Make all equal peer cards uniform color, give every peer its own categorical hue if polychrome is intended, or add explicit recommendation/risk semantics.",
+                            verify_cmd=default_verify,
+                        )
 
         # Enterprise Theme Pack 3-slide shell order check: Cover -> Main -> Closing -> Backup
         declared_tp = str((author.get("brief") or {}).get("theme_pack") or "").strip() if isinstance(author.get("brief"), dict) else ""

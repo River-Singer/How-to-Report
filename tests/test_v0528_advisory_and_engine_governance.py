@@ -33,7 +33,9 @@ from presentation_ui_diagrams import diagram_colors  # noqa: E402
 from presentation_ui_topologies import cycle_loop_svg  # noqa: E402
 from presentation_zero_path import (  # noqa: E402
     check_svg,
+    classify_peer_color_equity,
     inspect_svg_governance,
+    inspect_svg_peer_color_equity,
     normalize_svg_card_radius,
 )
 
@@ -696,6 +698,155 @@ class TestV0528AdvisoryAndEngineGovernance(unittest.TestCase):
             self.assertLess(len(rm.stdout), 7000, f"19-page measure --compact bloated to {len(rm.stdout)} chars")
             mdata = json.loads(rm.stdout)
             self.assertEqual(len(mdata["pages_summary"]), 19)
+
+    # ------------------------------------------------------------------
+    # 9. Parallel-Peer Color Equity & Categorical Polychrome Duality Law
+    # ------------------------------------------------------------------
+    def test_11_parallel_peer_color_equity_and_polychrome_duality(self):
+        # 1) Pure classifier: Uniform Neutral -> PASS, Uniform Brand -> PASS, Polychrome k-hue -> PASS, Unjustified Minority -> FAIL
+        self.assertTrue(classify_peer_color_equity(["#333F48", "#333F48", "#333F48"])["valid"])
+        self.assertEqual(classify_peer_color_equity(["#0077C8", "#0077C8", "#0077C8", "#0077C8"])["mode"], "monochrome_uniform")
+        poly = classify_peer_color_equity(["#0077C8", "#2B6E7D", "#C88A2B", "#6B5B95"])
+        self.assertTrue(poly["valid"])
+        self.assertEqual(poly["mode"], "polychrome_categorical")
+
+        bias = classify_peer_color_equity(["#333F48", "#0077C8", "#333F48"])
+        self.assertFalse(bias["valid"])
+        self.assertEqual(bias["mode"], "minority_subset_bias")
+        self.assertTrue(classify_peer_color_equity(["#333F48", "#0077C8", "#333F48"], has_semantic_asymmetry=True)["valid"])
+
+        # 2) SVG peer card equity: catches 1-of-3 blue card, passes uniform neutral, passes polychrome 3-hue, passes red risk card
+        bad_svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 120">'
+            '<rect x="10" y="10" width="260" height="84" fill="#FFFFFF" stroke="#CBD5E1"/>'
+            '<rect x="10" y="10" width="260" height="4" fill="#333F48"/><text x="30" y="50">知识库</text>'
+            '<rect x="300" y="10" width="260" height="84" fill="#F4F9FD" stroke="#0077C8"/>'
+            '<rect x="300" y="10" width="260" height="4" fill="#0077C8"/><text x="320" y="50">Skill 工法</text>'
+            '<rect x="590" y="10" width="260" height="84" fill="#FFFFFF" stroke="#CBD5E1"/>'
+            '<rect x="590" y="10" width="260" height="4" fill="#333F48"/><text x="610" y="50">Tool 工具</text>'
+            '</svg>'
+        )
+        self.assertEqual(len(inspect_svg_peer_color_equity(bad_svg)), 1)
+
+        poly_svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 120">'
+            '<rect x="10" y="10" width="260" height="84" fill="#FFFFFF" stroke="#0077C8"/><text x="30" y="50">知识库</text>'
+            '<rect x="300" y="10" width="260" height="84" fill="#FFFFFF" stroke="#2B6E7D"/><text x="320" y="50">Skill 工法</text>'
+            '<rect x="590" y="10" width="260" height="84" fill="#FFFFFF" stroke="#C88A2B"/><text x="610" y="50">Tool 工具</text>'
+            '</svg>'
+        )
+        self.assertEqual(inspect_svg_peer_color_equity(poly_svg), [])
+
+        risk_svg = bad_svg.replace("#0077C8", "#CB333B").replace("Skill 工法", "合规红线双审")
+        self.assertEqual(inspect_svg_peer_color_equity(risk_svg), [])
+
+        # 3) Doctor end-to-end on split equal columns + custom_svg
+        with tempfile.TemporaryDirectory() as tmp:
+            ap = Path(tmp) / "peer_bias.json"
+            ap.write_text(json.dumps({
+                "schema_version": "0.1", "project_id": "peer-equity-test", "revision": 1,
+                "brief": {"audience": "管理层", "palette_id": "classic", "design_profile": "report-14pt", "bd_bypass_reason": "test"},
+                "sources": [], "facts": {},
+                "pages": [
+                    {
+                        "id": "p1-biased-split", "kind": "layout", "intent": "analysis",
+                        "blocks": [
+                            {"id": "h1", "block": "slide_header", "title": "三件基座平权拆解", "takeaway": "三项并列要素"},
+                            {"id": "sp1", "block": "split", "ratios": [33, 34, 33], "items": [
+                                {"id": "c1", "type": "column", "surface": {"accent": {"kind": "rule", "color": "#333F48"}},
+                                 "children": [{"id": "t1", "type": "leaf", "element": {"type": "text", "text": "知识库"}}]},
+                                {"id": "c2", "type": "column", "surface": {"accent": {"kind": "rule", "color": "#0077C8"}},
+                                 "children": [{"id": "t2", "type": "leaf", "element": {"type": "text", "text": "Skill 工法"}}]},
+                                {"id": "c3", "type": "column", "surface": {"accent": {"kind": "rule", "color": "#333F48"}},
+                                 "children": [{"id": "t3", "type": "leaf", "element": {"type": "text", "text": "Tool 工具"}}]},
+                            ]},
+                            {"id": "svg1", "block": "custom_svg", "svg": bad_svg, "aspect_ratio": 7.5},
+                            {"id": "f1", "block": "source_footer", "text": "来源：测试。"},
+                        ],
+                    },
+                    {
+                        "id": "p2-polychrome-ok", "kind": "layout", "intent": "analysis",
+                        "blocks": [
+                            {"id": "h2", "block": "slide_header", "title": "多彩平权分组测试", "takeaway": "每项独立分类色即平权"},
+                            {"id": "sp2", "block": "split", "ratios": [33, 34, 33], "items": [
+                                {"id": "c21", "type": "column", "surface": {"accent": {"kind": "rule", "color": "#0077C8"}},
+                                 "children": [{"id": "t21", "type": "leaf", "element": {"type": "text", "text": "知识库"}}]},
+                                {"id": "c22", "type": "column", "surface": {"accent": {"kind": "rule", "color": "#2B6E7D"}},
+                                 "children": [{"id": "t22", "type": "leaf", "element": {"type": "text", "text": "Skill 工法"}}]},
+                                {"id": "c23", "type": "column", "surface": {"accent": {"kind": "rule", "color": "#C88A2B"}},
+                                 "children": [{"id": "t23", "type": "leaf", "element": {"type": "text", "text": "Tool 工具"}}]},
+                            ]},
+                            {"id": "svg2", "block": "custom_svg", "svg": poly_svg, "aspect_ratio": 7.5},
+                            {"id": "f2", "block": "source_footer", "text": "来源：测试。"},
+                        ],
+                    },
+                ],
+            }, ensure_ascii=False), encoding="utf-8")
+            rep = run_doctor(author_path=ap, run_preflight=False)
+            eq_warns = [w for w in rep["warnings"] if w["code"] == "DOC_UNJUSTIFIED_PEER_HIGHLIGHT"]
+            self.assertEqual(len(eq_warns), 2)
+            self.assertEqual({w["page_id"] for w in eq_warns}, {"p1-biased-split"})
+
+    # ------------------------------------------------------------------
+    # 12. Native Base Diagram `ui.digital_tree` (Curved Boughs + Roots + Peer Equity)
+    # ------------------------------------------------------------------
+    def test_12_digital_tree_base_diagram_curved_boughs_roots_and_equity(self):
+        from presentation_ui_blocks import DIAGRAM_BLOCKS, UI_BLOCKS, lower_ui_block
+        from presentation_zero_path import inspect_svg_governance, inspect_svg_peer_color_equity
+
+        self.assertIn("digital_tree", UI_BLOCKS)
+        self.assertIn("digital_tree", DIAGRAM_BLOCKS)
+
+        # Verify 4, 5, 6, 7, 8 branches + with/without roots + monochrome & polychrome equity
+        for n_br in (4, 5, 6, 7, 8):
+            branches = [
+                {
+                    "title": f"能力枝干 {i+1}",
+                    "desc": f"聚焦业务场景 {i+1} 的提效闭环",
+                    "proof": f"实证：周期压降 {15 + i * 5}%",
+                }
+                for i in range(n_br)
+            ]
+            roots = (
+                [
+                    {"title": "根基一 · 通用模型", "subtitle": "语言 · 视觉 · 推理"},
+                    {"title": "根基二 · 工具接口", "subtitle": "标准协议 · 安全内网"},
+                    {"title": "根基三 · 知识规则", "subtitle": "工法 · 制度 · 约束"},
+                ]
+                if n_br in (4, 6, 8)
+                else []
+            )
+            for mode in ("monochrome", "polychrome"):
+                node = lower_ui_block(
+                    {
+                        "id": f"dt-{n_br}-{mode}",
+                        "block": "digital_tree",
+                        "color_mode": mode,
+                        "branches": branches,
+                        "roots": roots,
+                    },
+                    {"shape": {"cardRadius": 0}},
+                )
+                self.assertEqual(node["element"]["type"], "canvas_svg")
+                svg = node["element"]["svg"]
+                self.assertTrue(svg.startswith("<svg"))
+                # Must contain smooth curved cubic Bezier boughs (C ...)
+                self.assertIn(" C ", svg)
+                # Zero text overlaps, zero clipping, >=9pt min font, zero peer-color-equity violations
+                gov = inspect_svg_governance(svg, slot_width=1100, slot_height=468, min_pt=9.0, card_radius=0)
+                self.assertEqual(gov["overlap_count"], 0, f"overlap for n={n_br}, mode={mode}: {gov}")
+                self.assertTrue(gov["valid"], f"governance failed for n={n_br}, mode={mode}: {gov}")
+                self.assertEqual(inspect_svg_peer_color_equity(svg), [])
+
+        # Verify multi-scale primary circles (varied radii) on canonical 6-branch tree
+        ex_svg = lower_ui_block(UI_BLOCKS["digital_tree"]["example"])["element"]["svg"]
+        root_el = ET.fromstring(ex_svg)
+        primary_radii = sorted({
+            round(float(el.get("r")))
+            for el in root_el.iter()
+            if el.tag.rsplit("}", 1)[-1] == "circle" and el.get("fill") == "#0077C8" and float(el.get("r") or 0) >= 20
+        })
+        self.assertGreaterEqual(len(primary_radii), 4, f"expected varied multi-scale circles, got {primary_radii}")
 
 
 if __name__ == "__main__":

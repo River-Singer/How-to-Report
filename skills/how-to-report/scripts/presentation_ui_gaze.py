@@ -779,6 +779,516 @@ def render_spatial_zone_canvas(spec: dict, colors: dict | None = None, width: in
     return svg.markup(bottom_pad=4)
 
 
+# ---------------------------------------------------------------------------
+# 5. ui.digital_tree — Sculptural Asymmetric Digital Circuit Tree & Roots
+# ---------------------------------------------------------------------------
+
+_DIGITAL_TREE_POLYCHROME = (
+    "#0077C8", "#2B6E7D", "#C88A2B", "#6B5B95",
+    "#3D7A5A", "#B85C4B", "#4A6FA5", "#8B6F4E",
+)
+_DIGITAL_TREE_DEFAULT_ICONS = (
+    "code", "video", "science", "agent", "factory", "reasoning", "chart", "layers",
+)
+
+
+def _digital_tree_icon_svg(kind: str, cx: float, cy: float, r: float) -> str:
+    """Crisp minimalist white vector icons proportionally scaled to varied-size circles."""
+    k = str(kind or "").strip().lower()
+    s = r * 0.48
+    w = f"{max(2.0, r * 0.078):.1f}"
+    wt = f"{max(1.6, r * 0.062):.1f}"
+    if k in {"code", "dev", "coding", "vibe"}:
+        return (
+            f'<polyline points="{cx-s*0.42:.1f},{cy-s*0.52:.1f} {cx-s*0.95:.1f},{cy:.1f} {cx-s*0.42:.1f},{cy+s*0.52:.1f}" '
+            f'fill="none" stroke="#FFFFFF" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>'
+            f'<polyline points="{cx+s*0.42:.1f},{cy-s*0.52:.1f} {cx+s*0.95:.1f},{cy:.1f} {cx+s*0.42:.1f},{cy+s*0.52:.1f}" '
+            f'fill="none" stroke="#FFFFFF" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>'
+            f'<line x1="{cx+s*0.18:.1f}" y1="{cy-s*0.65:.1f}" x2="{cx-s*0.18:.1f}" y2="{cy+s*0.65:.1f}" '
+            f'stroke="#FFFFFF" stroke-width="{w}" stroke-linecap="round"/>'
+        )
+    if k in {"video", "media", "aigc", "play"}:
+        return (
+            f'<rect x="{cx-s*0.92:.1f}" y="{cy-s*0.66:.1f}" width="{s*1.84:.1f}" height="{s*1.32:.1f}" '
+            f'fill="none" stroke="#FFFFFF" stroke-width="{w}"/>'
+            f'<polygon points="{cx-s*0.24:.1f},{cy-s*0.36:.1f} {cx+s*0.42:.1f},{cy:.1f} {cx-s*0.24:.1f},{cy+s*0.36:.1f}" fill="#FFFFFF"/>'
+        )
+    if k in {"science", "cube", "cad", "sim", "ai4s", "model"}:
+        return (
+            f'<polygon points="{cx:.1f},{cy-s*0.88:.1f} {cx+s*0.82:.1f},{cy-s*0.42:.1f} {cx+s*0.82:.1f},{cy+s*0.42:.1f} '
+            f'{cx:.1f},{cy+s*0.88:.1f} {cx-s*0.82:.1f},{cy+s*0.42:.1f} {cx-s*0.82:.1f},{cy-s*0.42:.1f}" '
+            f'fill="none" stroke="#FFFFFF" stroke-width="{w}" stroke-linejoin="round"/>'
+            f'<polyline points="{cx-s*0.82:.1f},{cy-s*0.42:.1f} {cx:.1f},{cy+s*0.04:.1f} {cx+s*0.82:.1f},{cy-s*0.42:.1f}" '
+            f'fill="none" stroke="#FFFFFF" stroke-width="{wt}"/>'
+            f'<line x1="{cx:.1f}" y1="{cy+s*0.04:.1f}" x2="{cx:.1f}" y2="{cy+s*0.88:.1f}" stroke="#FFFFFF" stroke-width="{wt}"/>'
+        )
+    if k in {"agent", "network", "workflow", "nodes", "office"}:
+        return (
+            f'<circle cx="{cx:.1f}" cy="{cy-s*0.62:.1f}" r="{s*0.26:.1f}" fill="#FFFFFF"/>'
+            f'<circle cx="{cx-s*0.68:.1f}" cy="{cy+s*0.48:.1f}" r="{s*0.24:.1f}" fill="#FFFFFF"/>'
+            f'<circle cx="{cx+s*0.68:.1f}" cy="{cy+s*0.48:.1f}" r="{s*0.24:.1f}" fill="#FFFFFF"/>'
+            f'<line x1="{cx:.1f}" y1="{cy-s*0.36:.1f}" x2="{cx-s*0.54:.1f}" y2="{cy+s*0.28:.1f}" stroke="#FFFFFF" stroke-width="{w}"/>'
+            f'<line x1="{cx:.1f}" y1="{cy-s*0.36:.1f}" x2="{cx+s*0.54:.1f}" y2="{cy+s*0.28:.1f}" stroke="#FFFFFF" stroke-width="{w}"/>'
+            f'<line x1="{cx-s*0.44:.1f}" y1="{cy+s*0.48:.1f}" x2="{cx+s*0.44:.1f}" y2="{cy+s*0.48:.1f}" stroke="#FFFFFF" stroke-width="{wt}"/>'
+        )
+    if k in {"factory", "gear", "ops", "manufacturing", "robot", "tool"}:
+        pts = []
+        for i in range(12):
+            ang = math.radians(i * 30.0)
+            rad_i = s * (0.90 if i % 2 == 0 else 0.64)
+            pts.append(f"{cx + math.cos(ang)*rad_i:.1f},{cy + math.sin(ang)*rad_i:.1f}")
+        return (
+            f'<polygon points="{" ".join(pts)}" fill="none" stroke="#FFFFFF" stroke-width="{w}" stroke-linejoin="round"/>'
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{s*0.30:.1f}" fill="#FFFFFF"/>'
+        )
+    if k in {"chart", "bar", "data", "analytics", "metric"}:
+        bw = s * 0.34
+        return (
+            f'<rect x="{cx-s*0.78:.1f}" y="{cy+s*0.10:.1f}" width="{bw:.1f}" height="{s*0.68:.1f}" fill="#FFFFFF"/>'
+            f'<rect x="{cx-s*0.17:.1f}" y="{cy-s*0.32:.1f}" width="{bw:.1f}" height="{s*1.10:.1f}" fill="#FFFFFF"/>'
+            f'<rect x="{cx+s*0.44:.1f}" y="{cy-s*0.74:.1f}" width="{bw:.1f}" height="{s*1.52:.1f}" fill="#FFFFFF"/>'
+        )
+    if k in {"layers", "stack", "platform", "kb", "knowledge"}:
+        return (
+            f'<polygon points="{cx:.1f},{cy-s*0.80:.1f} {cx+s*0.88:.1f},{cy-s*0.34:.1f} {cx:.1f},{cy+s*0.12:.1f} {cx-s*0.88:.1f},{cy-s*0.34:.1f}" '
+            f'fill="none" stroke="#FFFFFF" stroke-width="{w}" stroke-linejoin="round"/>'
+            f'<polyline points="{cx-s*0.88:.1f},{cy+s*0.16:.1f} {cx:.1f},{cy+s*0.62:.1f} {cx+s*0.88:.1f},{cy+s*0.16:.1f}" '
+            f'fill="none" stroke="#FFFFFF" stroke-width="{wt}" stroke-linecap="round" stroke-linejoin="round"/>'
+        )
+    if k in {"target", "goal", "focus"}:
+        return (
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{s*0.84:.1f}" fill="none" stroke="#FFFFFF" stroke-width="{w}"/>'
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{s*0.46:.1f}" fill="none" stroke="#FFFFFF" stroke-width="{wt}"/>'
+            f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{s*0.18:.1f}" fill="#FFFFFF"/>'
+        )
+    if k in {"users", "team", "org", "people"}:
+        return (
+            f'<circle cx="{cx:.1f}" cy="{cy-s*0.38:.1f}" r="{s*0.30:.1f}" fill="#FFFFFF"/>'
+            f'<path d="M {cx-s*0.68:.1f} {cy+s*0.72:.1f} C {cx-s*0.68:.1f} {cy+s*0.16:.1f}, {cx+s*0.68:.1f} {cy+s*0.16:.1f}, {cx+s*0.68:.1f} {cy+s*0.72:.1f}" '
+            f'fill="none" stroke="#FFFFFF" stroke-width="{w}" stroke-linecap="round"/>'
+        )
+    # Default / "reasoning" / "shield" / "security": Shield + checkmark
+    return (
+        f'<path d="M {cx:.1f} {cy-s*0.88:.1f} L {cx+s*0.76:.1f} {cy-s*0.56:.1f} '
+        f'L {cx+s*0.76:.1f} {cy+s*0.10:.1f} C {cx+s*0.76:.1f} {cy+s*0.56:.1f}, {cx+s*0.34:.1f} {cy+s*0.80:.1f}, {cx:.1f} {cy+s*0.92:.1f} '
+        f'C {cx-s*0.34:.1f} {cy+s*0.80:.1f}, {cx-s*0.76:.1f} {cy+s*0.56:.1f}, {cx-s*0.76:.1f} {cy+s*0.10:.1f} '
+        f'L {cx-s*0.76:.1f} {cy-s*0.56:.1f} Z" fill="none" stroke="#FFFFFF" stroke-width="{w}" stroke-linejoin="round"/>'
+        f'<polyline points="{cx-s*0.34:.1f},{cy+s*0.02:.1f} {cx-s*0.06:.1f},{cy+s*0.30:.1f} {cx+s*0.40:.1f},{cy-s*0.24:.1f}" '
+        f'fill="none" stroke="#FFFFFF" stroke-width="{w}" stroke-linecap="round" stroke-linejoin="round"/>'
+    )
+
+
+def _digital_tree_size_override(raw_size: str | None, default_r: float) -> float:
+    s = str(raw_size or "").strip().lower()
+    if s in {"lg", "large", "hero"}:
+        return 40.0
+    if s in {"md", "medium"}:
+        return 30.0
+    if s in {"sm", "small"}:
+        return 24.0
+    return default_r
+
+
+def render_digital_tree(
+    spec: dict,
+    *,
+    colors: dict | None = None,
+    width: int = 1180,
+    prefix: str = "dt",
+) -> tuple[str, float, float]:
+    """Compile `ui.digital_tree` to a sculptural asymmetric Digital Circuit Tree + optional circuit roots.
+
+    Features:
+      - 4 parallel trunk strands bifurcating into continuous sweeping botanical arcs (zero 90-deg PCB pipes)
+      - Varied-size primary capability circles in diagonal asymmetric balance (uniform accent by default,
+        or explicit categorical polychrome equity via `color_mode="polychrome"`)
+      - Lush multi-scale tinted satellite canopy bubbles strictly clear of all dashed leader corridors
+      - Optional 2..4 continuous digital circuit roots below a subtle curved ground horizon + open root labels.
+    """
+    branches = spec.get("branches")
+    if not isinstance(branches, list) or not (4 <= len(branches) <= 8):
+        raise TemplateInputError("digital_tree: requires 4..8 branches")
+    roots = spec.get("roots") or []
+    if roots and (not isinstance(roots, list) or not (2 <= len(roots) <= 4)):
+        raise TemplateInputError("digital_tree: roots must be empty or 2..4 items")
+
+    col = _resolve_gaze_colors(colors)
+    accent = col["accent"]
+    dark = col["dark"]
+    ink = col["ink"]
+    muted = col["muted"]
+    rule = col["rule"]
+    font = col["font"]
+    navy = "#1D4263" if dark.upper() in {"#333F48", "#1F2937", "#111827", "#1E293B"} else dark
+    sky1 = _tint(accent, 0.62)
+    sky2 = _tint(accent, 0.77)
+
+    color_mode = str(spec.get("color_mode") or "monochrome").strip().lower()
+    heading = str(spec.get("heading") or spec.get("title") or "").strip()
+    y_off = 32.0 if heading else 0.0
+
+    # Base coordinate space 1184 x (468 with roots | 378 without roots)
+    W = 1184.0
+    has_roots = len(roots) >= 2
+    base_h = 468.0 if has_roots else 378.0
+    H = base_h + y_off
+
+    # Preset asymmetric curved-bough + multi-scale node layouts for n = 4..8
+    # Each node tuple: (side, cx, cy, default_r, callout_y_top, target_x, target_y, elbow_dx)
+    n = len(branches)
+    if n == 4:
+        slots = [
+            ("L", 506.0, 128.0, 40.0, 44.0, 463.0, 114.0, 26.0),
+            ("L", 408.0, 242.0, 27.0, 198.0, 378.0, 242.0, 22.0),
+            ("R", 644.0, 82.0, 30.0, 20.0, 677.0, 82.0, 26.0),
+            ("R", 726.0, 206.0, 42.0, 174.0, 771.0, 198.0, 22.0),
+        ]
+        boughs = [
+            ("M 574 352 L 574 306 C 574 268, 502 264, 408 242", 4.2, navy),
+            ("M 512 268 C 478 294, 446 312, 412 322", 2.8, navy),
+            ("M 584 352 L 584 206 C 584 166, 558 144, 506 128", 4.4, navy),
+            ("M 594 352 L 594 176 C 594 132, 632 118, 644 82", 4.4, navy),
+            ("M 604 352 L 604 260 C 604 222, 650 208, 726 206", 4.4, navy),
+            ("M 604 318 C 660 322, 720 310, 766 292", 3.0, navy),
+        ]
+        satellites = [
+            (506, 128, 452, 66, 16, sky1), (452, 66, 420, 48, 9, sky2),
+            (506, 128, 534, 50, 17, sky2), (506, 128, 442, 164, 18, sky2),
+            (408, 242, 366, 196, 14, sky2), (408, 242, 366, 286, 13, sky1),
+            (644, 82, 694, 30, 20, sky1), (644, 82, 712, 118, 13, sky2),
+            (726, 206, 798, 148, 20, sky1), (726, 206, 796, 252, 23, sky1),
+            (796, 252, 840, 236, 11, sky2),
+        ]
+        tip_bubbles = [(412, 322, 15, sky1), (766, 292, 17, sky1)]
+    elif n == 5:
+        slots = [
+            ("L", 514.0, 134.0, 40.0, 28.0, 476.0, 114.0, 26.0),
+            ("L", 384.0, 184.0, 26.0, 148.0, 355.0, 184.0, 22.0),
+            ("L", 448.0, 266.0, 24.0, 262.0, 421.0, 266.0, 30.0),
+            ("R", 644.0, 82.0, 31.0, 26.0, 678.0, 82.0, 26.0),
+            ("R", 726.0, 202.0, 42.0, 178.0, 771.0, 194.0, 22.0),
+        ]
+        boughs = [
+            ("M 574 352 L 574 322 C 574 294, 522 292, 476 278 C 446 268, 412 248, 362 222", 4.2, navy),
+            ("M 504 287 C 474 302, 444 316, 410 326", 2.8, navy),
+            ("M 518 289 C 492 262, 468 234, 446 206", 2.8, navy),
+            ("M 584 352 L 584 214 C 584 176, 560 152, 514 134", 4.4, navy),
+            ("M 584 248 C 580 198, 522 156, 456 160 C 422 162, 400 172, 384 184", 3.6, navy),
+            ("M 594 352 L 594 176 C 594 134, 632 118, 644 82", 4.4, navy),
+            ("M 604 352 L 604 256 C 604 218, 650 204, 726 202", 4.4, navy),
+            ("M 604 320 C 660 324, 722 312, 768 294", 3.0, navy),
+        ]
+        satellites = [
+            (514, 134, 458, 72, 16, sky1), (458, 72, 428, 56, 9, sky2),
+            (514, 134, 534, 54, 18, sky2), (514, 134, 446, 152, 17, sky2),
+            (384, 184, 350, 146, 12, sky2), (384, 184, 356, 222, 14, sky1),
+            (448, 266, 396, 304, 13, sky2),
+            (644, 82, 692, 30, 20, sky1), (644, 82, 712, 118, 13, sky2),
+            (726, 202, 796, 146, 20, sky1), (726, 202, 796, 248, 23, sky1),
+            (796, 248, 840, 234, 11, sky2),
+        ]
+        tip_bubbles = [(446, 206, 20, sky1), (410, 326, 15, sky1), (768, 294, 18, sky1)]
+    elif n == 6:
+        slots = [
+            ("L", 514.0, 134.0, 40.0, 28.0, 476.0, 114.0, 26.0),
+            ("L", 384.0, 184.0, 26.0, 148.0, 355.0, 184.0, 22.0),
+            ("L", 448.0, 266.0, 24.0, 262.0, 421.0, 266.0, 30.0),
+            ("R", 636.0, 76.0, 30.0, 12.0, 669.0, 76.0, 26.0),
+            ("R", 714.0, 174.0, 42.0, 126.0, 758.0, 166.0, 20.0),
+            ("R", 696.0, 272.0, 26.0, 246.0, 725.0, 272.0, 26.0),
+        ]
+        boughs = [
+            ("M 574 352 L 574 322 C 574 294, 522 292, 476 278 C 446 268, 412 248, 362 222", 4.2, navy),
+            ("M 504 287 C 474 302, 444 316, 410 326", 2.8, navy),
+            ("M 468 304 C 464 318, 464 328, 472 336", 1.9, navy),
+            ("M 518 289 C 492 262, 468 234, 446 206", 2.8, navy),
+            ("M 584 352 L 584 214 C 584 176, 560 152, 514 134", 4.4, navy),
+            ("M 584 248 C 580 198, 522 156, 456 160 C 422 162, 400 172, 384 184", 3.6, navy),
+            ("M 594 352 L 594 176 C 594 134, 628 118, 636 76", 4.4, navy),
+            ("M 604 352 L 604 238 C 604 196, 640 178, 714 174", 4.4, navy),
+            ("M 604 298 C 612 262, 646 254, 696 272", 3.4, navy),
+            ("M 604 324 C 658 328, 720 318, 766 304", 3.0, navy),
+        ]
+        satellites = [
+            (514, 134, 458, 72, 16, sky1), (458, 72, 428, 56, 9, sky2),
+            (458, 72, 456, 38, 7, sky1), (514, 134, 534, 54, 18, sky2),
+            (534, 54, 560, 26, 8, sky1), (514, 134, 446, 152, 17, sky2),
+            (384, 184, 350, 146, 12, sky2), (384, 184, 356, 222, 14, sky1),
+            (448, 266, 396, 238, 10, sky2), (448, 266, 396, 304, 13, sky2),
+            (636, 76, 684, 28, 20, sky1), (684, 28, 646, 16, 7, sky2),
+            (636, 76, 706, 108, 13, sky2), (594, 176, 636, 138, 13, sky2),
+            (714, 174, 788, 122, 21, sky1), (788, 122, 822, 102, 9, sky2),
+            (714, 174, 788, 216, 24, sky1), (788, 216, 836, 200, 12, sky2),
+            (788, 216, 824, 244, 11, sky2), (766, 304, 804, 294, 8, sky2),
+            (660, 322, 660, 314, 9, sky2),
+        ]
+        tip_bubbles = [
+            (446, 206, 20, sky1), (410, 326, 15, sky1),
+            (472, 336, 9, sky2), (766, 304, 18, sky1),
+        ]
+    else:
+        # 7 (4L+3R) or 8 (4L+4R) nodes — preserves exact Digital Tree 7/8 asymmetric cluster
+        slots_l = [
+            ("L", 514.0, 118.0, 37.0, 12.0, 474.0, 106.0, 24.0),
+            ("L", 386.0, 170.0, 25.0, 98.0, 358.0, 170.0, 20.0),
+            ("L", 456.0, 236.0, 23.0, 184.0, 430.0, 236.0, 28.0),
+            ("L", 498.0, 302.0, 22.0, 270.0, 473.0, 302.0, 26.0),
+        ]
+        if n == 7:
+            slots_r = [
+                ("R", 638.0, 74.0, 29.0, 16.0, 670.0, 74.0, 24.0),
+                ("R", 714.0, 172.0, 40.0, 132.0, 757.0, 166.0, 20.0),
+                ("R", 696.0, 274.0, 26.0, 252.0, 725.0, 274.0, 24.0),
+            ]
+        else:
+            slots_r = [
+                ("R", 638.0, 72.0, 28.0, 8.0, 669.0, 72.0, 24.0),
+                ("R", 716.0, 152.0, 38.0, 94.0, 757.0, 148.0, 20.0),
+                ("R", 704.0, 236.0, 25.0, 180.0, 732.0, 236.0, 24.0),
+                ("R", 688.0, 308.0, 22.0, 268.0, 713.0, 308.0, 24.0),
+            ]
+        slots = slots_l + slots_r
+        boughs = [
+            ("M 574 352 L 574 322 C 574 304, 538 302, 498 302", 3.8, navy),
+            ("M 574 316 C 540 294, 492 268, 456 236", 3.6, navy),
+            ("M 584 352 L 584 202 C 584 162, 558 136, 514 118", 4.4, navy),
+            ("M 584 236 C 578 188, 520 148, 456 150 C 422 152, 402 160, 386 170", 3.5, navy),
+            ("M 594 352 L 594 172 C 594 130, 628 114, 638 72", 4.4, navy),
+            ("M 604 352 L 604 226 C 604 184, 642 164, 716 156", 4.4, navy),
+            ("M 604 282 C 618 248, 654 236, 704 236", 3.4, navy),
+            ("M 604 322 C 646 322, 688 318, 760 302", 3.0, navy),
+        ]
+        satellites = [
+            (514, 118, 460, 56, 15, sky1), (460, 56, 430, 42, 8, sky2),
+            (514, 118, 536, 46, 16, sky2), (386, 170, 352, 134, 11, sky2),
+            (386, 170, 356, 206, 12, sky1), (498, 302, 438, 330, 12, sky1),
+            (638, 72, 686, 26, 18, sky1), (716, 156, 788, 110, 19, sky1),
+            (716, 156, 792, 196, 21, sky1), (792, 196, 836, 186, 10, sky2),
+        ]
+        tip_bubbles = [(760, 302, 15, sky1)]
+
+    # Build clean SVG markup via deterministic string assembly (translated vertically by y_off when heading exists)
+    from xml.sax.saxutils import escape as _xml_esc
+
+    parts: list[str] = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W:.0f} {H:.0f}" width="{W:.0f}" height="{H:.0f}">',
+    ]
+    if heading:
+        parts.append(
+            f'<text x="12" y="22" font-family="{font}" font-size="16" font-weight="700" '
+            f'fill="{ink}">{_xml_esc(heading)}</text>'
+        )
+
+    def _ty(y: float) -> float:
+        return y + y_off
+
+    def _shift_path_y(d_str: str, dy: float) -> str:
+        if abs(dy) < 1e-6:
+            return d_str
+        toks = d_str.replace(",", " ").split()
+        out: list[str] = []
+        i = 0
+        while i < len(toks):
+            t = toks[i]
+            if t in {"M", "L", "Q", "C"}:
+                out.append(t)
+                cnt = {"M": 1, "L": 1, "Q": 2, "C": 3}[t]
+                i += 1
+                for _ in range(cnt):
+                    x_v = float(toks[i])
+                    y_v = float(toks[i + 1]) + dy
+                    out.append(f"{x_v:.1f} {y_v:.1f}")
+                    i += 2
+            else:
+                out.append(t)
+                i += 1
+        return " ".join(out)
+
+    # 0. Ground horizon (or subtle trunk collar when no roots)
+    if has_roots:
+        parts.append(f'<path d="{_shift_path_y("M 288 358 Q 592 340 896 358", y_off)}" fill="none" stroke="#B8CADB" stroke-width="1.4" stroke-linecap="round"/>')
+        parts.append(f'<path d="{_shift_path_y("M 412 362 Q 592 348 772 362", y_off)}" fill="none" stroke="#D8E4F0" stroke-width="1.0" stroke-linecap="round"/>')
+    else:
+        parts.append(f'<path d="{_shift_path_y("M 480 364 Q 592 350 704 364", y_off)}" fill="none" stroke="#B8CADB" stroke-width="1.4" stroke-linecap="round"/>')
+
+    # 1. Above-ground curved boughs
+    for bd, bw, bcol in boughs:
+        parts.append(f'<path d="{_shift_path_y(bd, y_off)}" fill="none" stroke="{bcol}" stroke-width="{bw}" stroke-linecap="round"/>')
+
+    # 1B. Continuous 4-strand Digital Circuit Roots (when roots provided)
+    if has_roots:
+        root_paths = [
+            ("M 574 352 C 574 384, 524 396, 434 402 C 386 405, 356 408, 326 408", 3.8, navy),
+            ("M 510 390 C 478 380, 448 372, 416 370", 1.8, "#4A7499"),
+            ("M 442 401 C 414 414, 388 428, 356 438", 2.1, "#2F5B82"),
+            ("M 392 424 C 382 438, 374 448, 362 455", 1.4, "#6B94B8"),
+            ("M 584 352 C 584 380, 538 396, 476 414 C 456 420, 444 432, 434 446", 3.0, navy),
+            ("M 472 415 C 466 432, 464 444, 460 456", 1.6, "#5C85A8"),
+            ("M 526 396 C 506 404, 488 406, 470 402", 1.4, "#6B94B8"),
+            ("M 594 352 C 594 378, 593 394, 592 410", 3.8, navy),
+            ("M 592 374 C 574 388, 552 398, 528 404", 1.9, "#4A7499"),
+            ("M 594 374 C 612 390, 632 398, 654 404", 2.0, "#2F5B82"),
+            ("M 626 392 C 638 402, 652 406, 668 408", 1.3, "#6B94B8"),
+            ("M 604 352 C 604 380, 656 390, 748 394 C 796 396, 828 398, 858 398", 3.8, navy),
+            ("M 604 362 C 612 384, 656 398, 708 412 C 728 418, 740 430, 752 444", 2.8, navy),
+            ("M 678 384 C 710 376, 742 368, 774 368", 1.8, "#4A7499"),
+            ("M 756 394 C 782 406, 804 418, 828 426", 1.9, "#2F5B82"),
+            ("M 796 414 C 808 428, 818 440, 830 448", 1.4, "#6B94B8"),
+            ("M 712 414 C 718 430, 722 442, 728 454", 1.5, "#5C85A8"),
+            ("M 728 424 C 752 428, 774 434, 794 442", 1.6, "#4A7499"),
+        ]
+        for rd, rw, rcol in root_paths:
+            parts.append(f'<path d="{_shift_path_y(rd, y_off)}" fill="none" stroke="{rcol}" stroke-width="{rw}" stroke-linecap="round"/>')
+        root_tips = [
+            (416, 370, 6.0, sky2), (356, 438, 8.0, sky1), (362, 455, 4.0, sky2),
+            (434, 446, 9.5, sky1), (460, 456, 5.0, sky2), (470, 402, 4.5, sky2),
+            (528, 404, 5.5, sky2), (654, 404, 6.5, sky1), (668, 408, 4.0, sky2),
+            (752, 444, 10.0, sky1), (728, 454, 5.0, sky2), (794, 442, 5.5, sky2),
+            (774, 368, 6.0, sky2), (828, 426, 7.5, sky1), (830, 448, 4.0, sky2),
+        ]
+        for rx, ry, rr, rc in root_tips:
+            parts.append(f'<circle cx="{rx}" cy="{_ty(ry):.1f}" r="{rr}" fill="{rc}"/>')
+
+        # Root anchor coordinates and open label slots for 2, 3, or 4 roots
+        if len(roots) == 2:
+            root_slots = [
+                (326.0, 408.0, "end", 306.0, 404.0, 128.0, 306.0, 411.0, 430.0),
+                (858.0, 398.0, "start", 878.0, 394.0, 878.0, 1056.0, 401.0, 420.0),
+            ]
+        elif len(roots) == 3:
+            root_slots = [
+                (326.0, 408.0, "end", 306.0, 404.0, 128.0, 306.0, 411.0, 430.0),
+                (592.0, 410.0, "middle", 592.0, 436.0, 512.0, 672.0, 442.0, 459.0),
+                (858.0, 398.0, "start", 878.0, 394.0, 878.0, 1056.0, 401.0, 420.0),
+            ]
+        else:
+            root_slots = [
+                (326.0, 408.0, "end", 306.0, 404.0, 128.0, 306.0, 411.0, 430.0),
+                (528.0, 404.0, "middle", 488.0, 436.0, 416.0, 560.0, 442.0, 459.0),
+                (654.0, 404.0, "middle", 696.0, 436.0, 624.0, 768.0, 442.0, 459.0),
+                (858.0, 398.0, "start", 878.0, 394.0, 878.0, 1056.0, 401.0, 420.0),
+            ]
+        for idx_r, r_item in enumerate(roots):
+            if not isinstance(r_item, dict):
+                r_item = {"title": str(r_item)}
+            ax, ay, anc, tx_r, ty_t, rx0, rx1, ry_rule, ty_s = root_slots[idx_r]
+            parts.append(f'<circle cx="{ax:.1f}" cy="{_ty(ay):.1f}" r="9.5" fill="#FFFFFF"/>')
+            parts.append(f'<circle cx="{ax:.1f}" cy="{_ty(ay):.1f}" r="7.0" fill="{navy}"/>')
+            parts.append(f'<circle cx="{ax:.1f}" cy="{_ty(ay):.1f}" r="2.8" fill="#FFFFFF"/>')
+            rt = str(r_item.get("title") or "").strip()
+            rs = str(r_item.get("subtitle") or r_item.get("detail") or "").strip()
+            parts.append(f'<line x1="{rx0:.1f}" y1="{_ty(ry_rule):.1f}" x2="{rx1:.1f}" y2="{_ty(ry_rule):.1f}" stroke="{rule}" stroke-width="1.2"/>')
+            parts.append(
+                f'<text x="{tx_r:.1f}" y="{_ty(ty_t):.1f}" font-family="{font}" font-size="16" font-weight="700" '
+                f'fill="{navy}" text-anchor="{anc}">{_xml_esc(rt)}</text>'
+            )
+            if rs:
+                parts.append(
+                    f'<text x="{tx_r:.1f}" y="{_ty(ty_s + 2.0):.1f}" font-family="{font}" font-size="15" font-weight="400" '
+                    f'fill="{muted}" text-anchor="{anc}">{_xml_esc(rs)}</text>'
+                )
+
+    # 2. Satellite canopy twigs and multi-scale bubbles
+    for fx, fy, tx_s, ty_s, sr, scol in satellites:
+        parts.append(f'<line x1="{fx}" y1="{_ty(fy):.1f}" x2="{tx_s}" y2="{_ty(ty_s):.1f}" stroke="{navy}" stroke-width="2.2"/>')
+    for fx, fy, tx_s, ty_s, sr, scol in satellites:
+        parts.append(f'<circle cx="{tx_s}" cy="{_ty(ty_s):.1f}" r="{sr}" fill="{scol}"/>')
+    for bx_c, by_c, br_c, bcol_c in tip_bubbles:
+        parts.append(f'<circle cx="{bx_c}" cy="{_ty(by_c):.1f}" r="{br_c}" fill="{bcol_c}"/>')
+
+    # 3 & 4. Primary circles + staggered borderless open callouts
+    compact_rows = n >= 7
+    for idx, (item, slot) in enumerate(zip(branches, slots)):
+        if not isinstance(item, dict):
+            raise TemplateInputError(f"digital_tree: branches[{idx}] must be an object")
+        title = str(item.get("title") or item.get("label") or "").strip()
+        if not title:
+            raise TemplateInputError(f"digital_tree: branches[{idx}] requires title")
+        desc = str(item.get("desc") or item.get("detail") or "").strip()
+        proof = str(item.get("proof") or item.get("metric") or "").strip()
+        badge = str(item.get("badge") or item.get("step") or f"{idx + 1:02d}").strip()
+        icon_k = str(item.get("icon") or _DIGITAL_TREE_DEFAULT_ICONS[idx % len(_DIGITAL_TREE_DEFAULT_ICONS)]).strip()
+
+        side, nx, ny, def_r, cy_top, tx_l, ty_l, edx = slot
+        rad = _digital_tree_size_override(item.get("size"), def_r)
+        raw_tone = str(item.get("tone") or "").strip().lower()
+        if color_mode == "polychrome":
+            node_fill = _DIGITAL_TREE_POLYCHROME[idx % len(_DIGITAL_TREE_POLYCHROME)]
+        elif raw_tone in {"risk", "danger", "alert"}:
+            node_fill = col["risk"]
+        elif raw_tone in {"neutral", "muted"}:
+            node_fill = dark
+        else:
+            node_fill = accent
+
+        # Draw primary circle + white halo + proportional icon
+        parts.append(f'<circle cx="{nx:.1f}" cy="{_ty(ny):.1f}" r="{rad + 3.2:.1f}" fill="#FFFFFF"/>')
+        parts.append(f'<circle cx="{nx:.1f}" cy="{_ty(ny):.1f}" r="{rad:.1f}" fill="{node_fill}"/>')
+        parts.append(_digital_tree_icon_svg(icon_k, nx, _ty(ny), rad))
+
+        # Recompute rim target x slightly if size was explicitly overridden
+        if abs(rad - def_r) > 0.5:
+            dy_rim = ty_l - ny
+            h_rad = rad + 3.2
+            dx_rim = math.sqrt(max(4.0, h_rad * h_rad - dy_rim * dy_rim)) if abs(dy_rim) < h_rad else h_rad
+            tx_l = (nx - dx_rim) if side == "L" else (nx + dx_rim)
+
+        # Open borderless callout (expanded 320px width supports crisp 15.5-17.5px executive legibility)
+        x0, x1 = (4.0, 324.0) if side == "L" else (860.0, 1180.0)
+        rule_y = cy_top + (28.0 if compact_rows else 33.0)
+        parts.append(f'<line x1="{x0:.1f}" y1="{_ty(rule_y):.1f}" x2="{x1:.1f}" y2="{_ty(rule_y):.1f}" stroke="{rule}" stroke-width="1.2"/>')
+        eff_edx = max(8.0, edx - 12.0)
+        if side == "L":
+            parts.append(
+                f'<polyline points="{x1:.1f},{_ty(rule_y):.1f} {x1 + eff_edx:.1f},{_ty(rule_y):.1f} '
+                f'{x1 + eff_edx:.1f},{_ty(ty_l):.1f} {tx_l:.1f},{_ty(ty_l):.1f}" '
+                f'fill="none" stroke="#94A3B8" stroke-width="1.2" stroke-dasharray="3 2"/>'
+            )
+            parts.append(f'<circle cx="{x1:.1f}" cy="{_ty(rule_y):.1f}" r="3.2" fill="{node_fill}"/>')
+        else:
+            parts.append(
+                f'<polyline points="{x0:.1f},{_ty(rule_y):.1f} {x0 - eff_edx:.1f},{_ty(rule_y):.1f} '
+                f'{x0 - eff_edx:.1f},{_ty(ty_l):.1f} {tx_l:.1f},{_ty(ty_l):.1f}" '
+                f'fill="none" stroke="#94A3B8" stroke-width="1.2" stroke-dasharray="3 2"/>'
+            )
+            parts.append(f'<circle cx="{x0:.1f}" cy="{_ty(rule_y):.1f}" r="3.2" fill="{node_fill}"/>')
+
+        br_badge = 12.5 if compact_rows else 13.5
+        parts.append(f'<circle cx="{x0 + br_badge:.1f}" cy="{_ty(cy_top + 14.0):.1f}" r="{br_badge:.1f}" fill="{node_fill}"/>')
+        parts.append(
+            f'<text x="{x0 + br_badge:.1f}" y="{_ty(cy_top + 19.0):.1f}" font-family="{font}" font-size="13.5" font-weight="700" '
+            f'fill="#FFFFFF" text-anchor="middle">{_xml_esc(badge)}</text>'
+        )
+        t_size = 15.5 if compact_rows else 17.5
+        while t_size > 14.5 and text_width(title, t_size, bold=True) > (x1 - x0 - 36.0):
+            t_size -= 0.5
+        parts.append(
+            f'<text x="{x0 + br_badge * 2 + 8.0:.1f}" y="{_ty(cy_top + 21.0):.1f}" font-family="{font}" font-size="{t_size:.1f}" font-weight="700" '
+            f'fill="{ink}">{_xml_esc(title)}</text>'
+        )
+        col_w = x1 - x0
+        b_size = 14.2 if compact_rows else 15.5
+        if desc:
+            d_lines = wrap(desc, b_size, col_w, 1 if (proof or compact_rows) else 2, f"digital_tree.branches[{idx}].desc")
+            y_d = cy_top + (50.0 if compact_rows else 57.0)
+            for dl in d_lines:
+                parts.append(
+                    f'<text x="{x0:.1f}" y="{_ty(y_d):.1f}" font-family="{font}" font-size="{b_size:.1f}" font-weight="400" '
+                    f'fill="{ink}">{_xml_esc(dl)}</text>'
+                )
+                y_d += 22.0
+        if proof:
+            p_lines = wrap(proof, b_size, col_w, 1, f"digital_tree.branches[{idx}].proof", bold=True)
+            y_p = cy_top + (71.0 if compact_rows else (82.0 if desc else 57.0))
+            parts.append(
+                f'<text x="{x0:.1f}" y="{_ty(y_p):.1f}" font-family="{font}" font-size="{b_size:.1f}" font-weight="700" '
+                f'fill="{muted}">{_xml_esc(p_lines[0])}</text>'
+            )
+
+    parts.append("</svg>")
+    return "\n".join(parts), W, H
+
+
 def _wrap_gaze_gen(fn, default_prefix: str):
     def _gen(spec: dict, colors: dict | None = None, *, where: str = "") -> tuple[str, float, float]:
         w = int(spec.get("canvas_width") or 1180)
@@ -800,6 +1310,7 @@ GAZE_RENDERERS = {
     "radial_focus_map": render_radial_focus_map,
     "convergent_funnel_arc": render_convergent_funnel_arc,
     "spatial_zone_canvas": render_spatial_zone_canvas,
+    "digital_tree": render_digital_tree,
 }
 
 GAZE_TOPOLOGY_GENERATORS = {
@@ -807,4 +1318,5 @@ GAZE_TOPOLOGY_GENERATORS = {
     "radial_focus_map": _wrap_gaze_gen(render_radial_focus_map, "rf"),
     "convergent_funnel_arc": _wrap_gaze_gen(render_convergent_funnel_arc, "cf"),
     "spatial_zone_canvas": _wrap_gaze_gen(render_spatial_zone_canvas, "sz"),
+    "digital_tree": _wrap_gaze_gen(render_digital_tree, "dt"),
 }

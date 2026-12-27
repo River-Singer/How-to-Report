@@ -88,7 +88,7 @@ VISUAL_TOPOLOGY_BLOCKS = frozenset({
     "causal_loop", "executive_dashboard", "governance_escalation", "data_lineage_flow",
     # v0.37.3 editorial SVG illustration composition blocks + v0.41 native card_grid + v0.50 Phase D gaze primitives
     "editorial_split", "annotated_illustration", "hero_backdrop", "spot_card_grid", "card_grid",
-    "kappa_flow_track", "radial_focus_map", "convergent_funnel_arc", "spatial_zone_canvas",
+    "kappa_flow_track", "radial_focus_map", "convergent_funnel_arc", "spatial_zone_canvas", "digital_tree",
 })
 VERBATIM_ARTIFACT_BLOCKS = frozenset({"form_template"})
 NON_CONTENT_INTENTS = frozenset({"cover", "toc", "chapter", "section", "ending", "closing", "divider", "demo"})

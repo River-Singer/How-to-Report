@@ -2385,6 +2385,29 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "compiler": _diagram_block("spatial_zone_canvas"),
         "example": {"id": "sz", "block": "spatial_zone_canvas", "metaphor": "house", "crown": {"title": "2027 全渠道增长愿景", "subtitle": "转化提效与获客降本并重"}, "zones": [{"title": "线索聚合区", "metric": "120 万", "detail": "全渠道去重归因", "highlight": True}, {"title": "试驾转化区", "metric": "26%", "detail": "24h 节点跟进"}, {"title": "会员裂变区", "metric": "35%", "detail": "通兑积分反哺"}], "foundation": {"title": "统一数据与合规基础", "detail": "主数据治理 · 隐私合规 · 实时看板"}},
     },
+    "digital_tree": {
+        "group": "topology", "label": "非对称数字能力世界树（4 股曲线弧枝 + 多尺度图标圆 + 数字树根）",
+        "purpose": "以 4 股平行主干自然分叉的连续植物弧线、大小错落的统一品牌蓝图标圆与底部连续数字树根，呈现 4–8 项并列核心能力/业务枝干及其底层 2–4 项根基支撑，零僵硬 90° 管线且严格遵守并列平权同色律",
+        "relations": ["capability-tree", "ecosystem-tree", "roots-to-branches", "organic-hierarchy"],
+        "required": ["branches"], "optional": ["roots", "color_mode", "heading", "canvas_width", "alt"],
+        "compiler": _diagram_block("digital_tree"),
+        "example": {
+            "id": "dt", "block": "digital_tree",
+            "branches": [
+                {"title": "对话编程", "desc": "自然语言直出原型", "proof": "周期：月→天级", "icon": "code"},
+                {"title": "内容创作", "desc": "文图直出海报视频", "proof": "降本约 90%", "icon": "video"},
+                {"title": "工程仿真", "desc": "脚本自动迭代方案", "proof": "初算提速 2.8×", "icon": "science"},
+                {"title": "流程代办", "desc": "跨表对账按章执行", "proof": "对账提效 15×", "icon": "agent"},
+                {"title": "工业质检", "desc": "视觉全检柔性排产", "proof": "毫秒级拦截", "icon": "factory"},
+                {"title": "专业推理", "desc": "精读制度合同溯源", "proof": "分钟级核查", "icon": "reasoning"},
+            ],
+            "roots": [
+                {"title": "通用模型", "subtitle": "语言 · 视觉 · 推理"},
+                {"title": "工具接口", "subtitle": "标准协议 · 内网"},
+                {"title": "行业知识", "subtitle": "工法 · 制度 · 约束"},
+            ],
+        },
+    },
 }
 
 DIAGRAM_BLOCKS = frozenset({
@@ -2400,7 +2423,7 @@ DIAGRAM_BLOCKS = frozenset({
     "service_blueprint", "vsm_flow", "kanban_board", "option_cards", "pros_cons_balance",
     "organic_split_focus", "milestone_wave", "issue_tree", "bpmn_gateway_flow",
     "causal_loop", "executive_dashboard", "governance_escalation", "data_lineage_flow",
-    "kappa_flow_track", "radial_focus_map", "convergent_funnel_arc", "spatial_zone_canvas",
+    "kappa_flow_track", "radial_focus_map", "convergent_funnel_arc", "spatial_zone_canvas", "digital_tree",
 })
 
 # Explicit elastic capacity & variant knobs exposed directly in `discover` so AI never truncates dimensions.
@@ -2478,6 +2501,7 @@ ELASTIC_VARIANTS = {
     "radial_focus_map": "1 高视觉重心中心锚核 + κ-Curve 光滑放射弧 + 3..6 左右引擎分支卡（份额徽章 + 主攻高亮），精准锁定中心→外环阅读流",
     "convergent_funnel_arc": "2..5 上游分散输入经 κ-Curve 汇聚至中枢核心平台支柱，再平滑发散输出 1..3 项大数结果卡，天然闭合多因→破题→收益视线路径",
     "spatial_zone_canvas": "2..6 非矩形切角原生多边形分区（metaphor='house'|'campus_zones'）+ 可选屋顶 crown 与地基 foundation，seam-bleed 零缝隙分层",
+    "digital_tree": "4..8 项非对称曲线枝干能力全景树（4 股主干连续弧线分叉 + 大小错落图标圆 + 浅蓝卫星气泡群 + 可选 2..4 项底部连续数字树根）；支持 color_mode='monochrome'（默认统一主色平权）或 'polychrome'（多彩分类平权）",
 }
 
 # Structured logic-relationship semantics and Whole-vs-Part focus guidance for all 45 curated blocks.
@@ -3056,6 +3080,13 @@ BLOCK_SEMANTICS = {
         "pair_with": ["ui.slide_header", "ui.source_footer", "gaze_pattern(mode='spatial_metaphor')"],
         "focus_cue": "仅高亮 1 个主攻空间分区，其余保持冷静建筑灰白层级与零缝隙分层多边形",
     },
+    "digital_tree": {
+        "logic_relation": "底层 2–4 项共享根基（数字树根）向上生长出 4–8 项并列业务/技术能力枝干（非对称曲线弧枝 + 多尺度节点）",
+        "when_to_use": ["展示能力全景树、生态演进图谱、平台根基支撑多维应用场景，希望兼具建筑科技感与自然舒展视觉呼吸感"],
+        "when_not_to_use": ["存在严格先后步骤或因果条件分支改用 ui.step_sequence / ui.fork_paths；精细定量对比改用 ui.ft_chart"],
+        "pair_with": ["ui.slide_header", "ui.source_footer"],
+        "focus_cue": "默认全员统一主色遵守并列平权同色律（或设 color_mode='polychrome' 多彩平权），靠圆点尺度与弧枝错落建立非对称视觉节奏",
+    },
 }
 
 
@@ -3079,6 +3110,7 @@ _BLOCK_HIGHLIGHT_KEYS: dict[str, str] = {
     "radial_focus_map": "branches[].highlight (bool) or branches[].tone ('focus'|'risk')",
     "convergent_funnel_arc": "outcomes[].highlight (bool) or outcomes[].tone ('focus'|'risk')",
     "spatial_zone_canvas": "zones[].highlight (bool) or zones[].tone ('focus'|'risk')",
+    "digital_tree": "color_mode ('monochrome'|'polychrome') or branches[].tone ('focus'|'risk'|'neutral')",
 }
 
 _BLOCK_HARDCODED_COPY: dict[str, str] = {

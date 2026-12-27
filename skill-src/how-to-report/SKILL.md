@@ -16,7 +16,7 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 
 1. **按六维正交轴完成材料扫描（取代零散行业补丁）**：
    - **$e_1$ 管辖权与对话场域**：锁清汇报类型（`explain` 进展说明 · `proposal` 预案研讨 · `diagnosis` 复盘诊断 · `decision` 审批拍板 · `governance` 宣贯 · `advisory` 咨询建言/转型政策蓝图）与三层决策层级（上位既定 Policy 不复议、本场 Focal 独占主线、下游 Deferred 执行/采购/研发实现只留 1 句交接或下沉 Backup；**并非所有汇报都要做决策——绝不给非拍板会强加伪决策页**）；
-   - **咨询建言与行业资讯模式（`advisory` · 五维高维方法论，详见 [咨询建言五维方法论](references/advisory-consulting-methodology.md)）**：面向战略转型、行业研判、治理与激励机制建言时，严格遵循 **$a_1$ 宏观→中观独立同行（禁自引本企）→企业/专业/一般三级 HOW 级联 → 一线实证与闭环**、**$a_2$ 语域平实转译与制度连续性**、**$a_3$ 画面留视觉证据+单行四步工作流色带、繁琐步骤详述卸载至 `notes` 双通道分流**、**$a_4$ 一手实景/软件界面/官方架构图证优先（禁抽象 AI 假图充数）**、**$a_5$ 全稿服从 `tokens.shape.cardRadius` 几何统一与零装饰性并列蓝边**；显式区分 `internal_fact`（L1）与 `external_benchmark`（L2 必标机构与年份），`ui.house_pillars` 仅用于确具三层承重的 L3 架构主场；
+   - **咨询建言与行业资讯模式（`advisory` · 五维高维方法论，详见 [咨询建言五维方法论](references/advisory-consulting-methodology.md)）**：面向战略转型、行业研判、治理与激励机制建言时，严格遵循 **$a_1$ 宏观→中观独立同行（禁自引本企）→企业/专业/一般三级 HOW 级联 → 一线实证与闭环**、**$a_2$ 语域平实转译与制度连续性**、**$a_3$ 画面留视觉证据+单行四步工作流色带、繁琐步骤详述卸载至 `notes` 双通道分流**、**$a_4$ 一手实景/软件界面/官方架构图证优先（禁抽象 AI 假图充数）**、**$a_5$ 全稿服从 `tokens.shape.cardRadius` 几何统一与并列平权同色律（平权项要么全员同色，要么在显式多彩要求下各赋一色表平权，严禁无语义依据给少数 1–2 项单独加蓝边）**；显式区分 `internal_fact`（L1）与 `external_benchmark`（L2 必标机构与年份），`ui.house_pillars` 仅用于确具三层承重的 L3 架构主场；
    - **$e_2$ 争点序位与因果时序**：听众缺乏共享背景时，先闭合 *Fact/来路（$t_{-1}$）→ Definition/现时体量（$t_0$）→ Quality/不干预反事实后果（$t_{+1}^{\text{BAU}}$）*，再切入 *Policy/预算方案（$do(X)$）*；
    - **$e_3$ 推理桥梁与证据主动拉取**：从目标主张所需的 Toulmin Warrant 逆向求差 $\Delta E = E_{\text{req}} \setminus E_{\text{avail}}$，凡 $\text{VoI}>0$ 的关键缺失台账主动向用户索要，不拿局部便利文件硬撑主论点；
    - **$e_4$ 认识独立性与二维来源台账（Source Trust Registry：`L1>L2>L3>L4` × 利益独立性）**：未核 `L3`（AI 纪要/口述）严禁写入事实或派生；**利益冲突源**（如投标方报价人天、厂商宣传）只能作商业报价/单方主张，**严禁充当委托方独立需求规格或工作量基准**；`L4` 旧草稿不自动继承；
@@ -57,7 +57,7 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 选型前可跑 `report_engine.py route --intent "..." --used "..."` 并复核 `cross_modality_check`（若返回 `abstain: true`，直接按下方原理选型，不盲从 score=0 兜底）：
 
 1. **文字说明与解释（结构化短句 / `ui.kpi_strip` + `ui.callout_banner`）** = 背景矛盾、策略设计原理、前提边界与名词人话翻译。引擎放行精炼 KPI+说明页；严禁在背景页硬造带“依据列”的核算表。
-2. **图示模板（`ui.*` 59 弹性拓扑）与五维符号学防笨重律（详见 [图示符号学与视觉重量规范](references/diagram-semiotics-and-weight.md)）** = 思路、逻辑、机制、路径与权责。选图必须同时满足 **拓扑匹配（$v_1$）· 抽象层级适配（$v_2$）· 结构墨重预算（$v_3$）· Larkin–Simon 感知增益（$v_4$）· 符号单义（$v_5$）**：
+2. **图示模板（`ui.*` 60 弹性拓扑）与五维符号学防笨重律（详见 [图示符号学与视觉重量规范](references/diagram-semiotics-and-weight.md)）** = 思路、逻辑、机制、路径与权责。选图必须同时满足 **拓扑匹配（$v_1$）· 抽象层级适配（$v_2$）· 结构墨重预算（$v_3$）· Larkin–Simon 感知增益（$v_4$）· 符号单义（$v_5$）**：
    - **严禁杀鸡用牛刀（隐喻过重）**：`ui.house_pillars`（战略屋房型图）、`ui.architecture_frame`、`ui.porter_value_chain` 属 **L3 重建筑轨（Heavy）**，**仅用于确具三层垂直承重依赖的战略/产品架构蓝图**；常规运维职责清单、交付范围明细严禁强套房型图，须降级为高数据墨水比的 **`ui.evidence_table`**、无假屋顶的 **`ui.business_capability_map`** 或轻透 **`ui.card_grid`**；
    - **防套盒肥胖律**：单页最多 **1 个 Heavy 块**且严禁在其上方再叠盒状条带；凡“顶部历时演进 + 底部正文”结构，顶部推进条必用 **Light 轻透线段+圆点 `ui.interval_timeline`**（`spacing="equal"`），禁手绘圆角大盒压顶；去 HTML/SaaS 嵌套碎框与满屏胶囊。
 3. **数据图表（68 种 `ui.ft_chart` + `ui.budget_bridge` / `ui.composition_bar` / `ui.small_multiples`）与反柱图路径依赖**：
@@ -71,11 +71,11 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 4. **原生表格（`ui.evidence_table` / `ui.form_template`）** = 精确论据、逐项摊算、多维核对与原样审批单。守表格禁区：禁背景大数硬塞依据列、禁格内散文墙、禁平权表代拍板、**禁多周期剧变强压进多列 `A→B` 箭拼格或在数值列混填政策文字**。
 5. **阅读重力、受控视线干预（Cognitive-Gaze IR）与原生曲线积木**：
    - 每页可声明 `gaze_pattern`（`mode`: `natural_gravity|kappa_flow|radial_focus|convergent_arc|spatial_metaphor`，`entry_anchor`: `top_left|center|left_edge|top_band`，`flow_backbone`: `z_scan|t_breakdown|s_curve|arc_sweep|radial_spokes|convergent_funnel|spatial_zones`）与 `deductive_hops`（`hop, block_id, role[claim|anchor|premise|mechanism|proof|outcome|boundary], label, raises_question, answers_hop`），确保上一跳抛出的问题被下一跳实证闭合；
-   - 需打破死板矩形格子、提升高管视觉表现力时，优先调用原生可编辑 κ-Curve / 弹性拓扑积木（0 位图回退）：`ui.kappa_flow_track`（S/弧形阶段导流）、`ui.radial_focus_map`（支持 `orbital_burst` 营销放射与 `asymmetric_spotlight` 焦点放大；`ui.hub_spoke` 设 `variant="orbital_burst"` 可直切）、`ui.house_pillars`（标准高管战略屋）、`ui.onion_layers`（平滑 S 曲线引线）、`ui.convergent_funnel_arc` 与 `ui.spatial_zone_canvas`。
+   - 需打破死板矩形格子、提升高管视觉表现力时，优先调用原生可编辑 κ-Curve / 弹性拓扑积木（0 位图回退）：`ui.kappa_flow_track`（S/弧形阶段导流）、`ui.radial_focus_map`（支持 `orbital_burst` 营销放射与 `asymmetric_spotlight` 焦点放大；`ui.hub_spoke` 设 `variant="orbital_burst"` 可直切）、`ui.digital_tree`（非对称曲线弧枝与数字树根能力全景树）、`ui.house_pillars`（标准高管战略屋）、`ui.onion_layers`（平滑 S 曲线引线）、`ui.convergent_funnel_arc` 与 `ui.spatial_zone_canvas`。
 6. **插画介入分级与先提案后插入闸门（`illustration_proposal`）**：
    - **营销 / 推广 / 宣传 / 活动 / 发布场景**：可主动选用概念插画（`ui.editorial_split` / `ui.annotated_illustration` / `ui.spot_card_grid`）、封面视觉（`ui.hero_backdrop`）与 `orbital_burst` 放射模板；
    - **高管汇报 / 评审 / 决策场景（严禁 AI 静默硬插插画）**：当某页信息密集、需要为听众摄取信息增加视觉缓冲或适度展现高级视觉表现力时，**必须先停下来向用户提案**（如：“我发现这个页面的信息量比较密集，需要加一些插画来为听众的信息摄取的过程增加些缓冲，我设计了几个样式，你看看，如果可以的话我们就放进去”），给出 2–3 套具象样式方案，获用户确认后再落页；财务核对表、原样审批单与锁定企业母版外壳严禁加插画。
-7. **主次留白、皮肤体系与中英文自适应**：默认左上对齐（`justify="start"`），双块按 `60–70% : 30–40%` 非对称分栏；黑灰白为主色 + ≤15% 语义点缀（Classic 默认强调色 `#0077C8`）；无企业母版时可按行业风格合成 `brief.custom_skin` 或查 `discover --styles`（`finance_research` / `executive_minimal` / `industrial_engineering` / `client_keynote`）。**英文版（`brief.language: "en-US"`）不做 1:1 机械翻译**：右栏多条说明合并为单一开放叙述栏，为拉丁长标签留足横宽，自动切 `Arial` + `en-US`。
+7. **主次留白、并列平权同色律、皮肤体系与中英文自适应**：默认左上对齐（`justify="start"`），双块按 `60–70% : 30–40%` 非对称分栏；黑灰白为主色 + ≤15% 语义点缀（Classic 默认强调色 `#0077C8`）；**并列平权同色律**：无推荐/风险差异的并列多项要么全员统一同色，要么在设计明确要求“多彩”时按分类各赋一色以表平权，严禁无依据给其中 1–2 项单独加高亮边；无企业母版时可按行业风格合成 `brief.custom_skin` 或查 `discover --styles`（`finance_research` / `executive_minimal` / `industrial_engineering` / `client_keynote`）。**英文版（`brief.language: "en-US"`）不做 1:1 机械翻译**：右栏多条说明合并为单一开放叙述栏，为拉丁长标签留足横宽，自动切 `Arial` + `en-US`。
 
 ---
 
@@ -180,7 +180,7 @@ python -B "<HTR>/scripts/report_engine.py" build --overwrite --for-audience --ge
 
 ## 6. 资产全景、母版皮肤与按需索引
 
-- **SSOT 资产**：**82 积木**含 **59 弹性拓扑**（含 `as_is_to_be` 5 变式、`decision_ask`、`triage_flow`、`form_template`、`card_grid`、`raci_matrix` 与 4 个 M1 κ-Curve/多边形视线引导积木）、**2 真实图证媒体积木（`ui.image_card` / `ui.image_gallery`）**、4 原画插画编排、**25 模板**、**68 图表**、**24 皮肤**与 `ui.custom_svg`。
+- **SSOT 资产**：**83 积木**含 **60 弹性拓扑**（含 `as_is_to_be` 5 变式、`decision_ask`、`triage_flow`、`form_template`、`card_grid`、`raci_matrix` 与 5 个 M1 曲线/多边形/数字树视线引导积木）、**2 真实图证媒体积木（`ui.image_card` / `ui.image_gallery`）**、4 原画插画编排、**25 模板**、**68 图表**、**24 皮肤**与 `ui.custom_svg`。
 - **积木图谱**：[01 骨架](assets/design-system/contact-sheets/01-skeleton-blocks.png) · [02 预算](assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [03 项目](assets/design-system/contact-sheets/03-activity-project-blocks.png) · [04 架构](assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [05 论证](assets/design-system/contact-sheets/05-argument-diagram-blocks.png) · [06 拓扑](assets/design-system/contact-sheets/06-topology-architecture-blocks.png) · [07 路线](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)。
 - **图表图标**：[FT1 比较](assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) · [FT2 分布](assets/design-system/contact-sheets/09-ft-charts-time-dist.png) · [FT3 流向](assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png) · [11 图标](assets/design-system/contact-sheets/11-semantic-icons-gallery.png)。
 - **母版与皮肤**：企业母版查 `templates` 绑定 `brief.theme_pack`（`Locked`）；无母版时按行业风格合成皮肤或查 `discover --styles`（`finance_research` / `executive_minimal` / `industrial_engineering` / `client_keynote`）。

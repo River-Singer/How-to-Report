@@ -119,6 +119,7 @@
 | `ui.input_platform_output` | L2 | **Medium** | 左来源输入 → 中核心处理平台模块 → 右下游交付产物的三段转换机制 | 复杂多阶段流程改 `chevron_flow` 或 `process_flow` |
 | `ui.hub_spoke` | L2–L3 | **Medium** | 单一共享中枢/平台向 2–6 个外围业务能力的辐射支撑关系 | 需强视线导流曲线时升级 `radial_focus_map` |
 | `ui.radial_focus_map` | L2–L3 | **Medium** | 高视觉重心圆形中心核 + 平滑 κ-Curve 放射弧牵引至 3–6 个外围价值/场景节点 | 严肃核数清单勿用放射叙事图 |
+| `ui.digital_tree` | L2–L3 | **Medium** | **非对称数字能力树**：4 股主干分叉连续植物弧枝 + 4–8 枚多尺度图标圆 + 浅蓝卫星气泡群 + 可选 2–4 项底部连续数字树根，呈现“底层根基→多维并列能力全景” | 存在严格先后步骤或量化比例对比改用 `step_sequence` / `ft_chart` |
 | `ui.mind_map` | L2 | **Light–Medium** | 3–8 条主干枝双翼/右展思维导图（专题发散与全景要点速览） | 含严格先后因果或 MECE 证据校验改 `issue_tree` / `process_flow` |
 | `ui.kanban_board` | L1–L2 | **Medium** | 待办 / 推进 / 阻塞 / 完成状态列与在制品（WIP）瓶颈盘点 | 纯状态总览无在制品排队时降级 `status_track` |
 | `ui.custom_svg` | L1–L3 | **Adaptive** | **不可替代空间/地理/物理图**：真实地理散点图（如上海 97 站分布）、产线硬件接线、非标统计图、机制剖面原画 | 标准图表/表格/时间轴严禁用手画盒子重复造轮子（如顶部时间线必用 `interval_timeline`） |

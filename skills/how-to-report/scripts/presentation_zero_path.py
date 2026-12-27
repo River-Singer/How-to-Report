@@ -13,6 +13,7 @@ Pure Python 3.10+ stdlib (uses `openpyxl` automatically when available for `.xls
 from __future__ import annotations
 
 from collections import Counter
+import colorsys
 import csv
 import json
 import math
@@ -621,6 +622,146 @@ def inspect_svg_governance(
         "rounded_rects": rounded_rects[:12],
         "fix_hints": hints,
     }
+
+
+def _color_chroma_bucket(raw: Any) -> tuple[str, str]:
+    """Classify a CSS hex or semantic token into ('neutral', 'neutral') vs ('chromatic', hue_bin)."""
+    s = str(raw or "").strip().lower()
+    if not s or s in {"none", "transparent"}:
+        return "neutral", "neutral"
+    if s in {"primary", "muted", "border", "text", "textmuted", "surface", "surfacemuted", "neutral", "dk1", "dk2", "lt1", "lt2", "accent1", "accent3"}:
+        return "neutral", "neutral"
+    if s in {"secondary", "accent", "accent2", "focus", "hlink"}:
+        return "chromatic", "h7"
+    if s in {"danger", "risk", "accent5"}:
+        return "chromatic", "h0"
+    if s in {"warning", "accent4"}:
+        return "chromatic", "h1"
+    if s in {"positive", "success", "accent6"}:
+        return "chromatic", "h3"
+    m = re.fullmatch(r"#([0-9a-f]{6})", s)
+    if not m:
+        return "neutral", "neutral"
+    hv = m.group(1)
+    r, g, b = int(hv[0:2], 16) / 255.0, int(hv[2:4], 16) / 255.0, int(hv[4:6], 16) / 255.0
+    chroma = max(r, g, b) - min(r, g, b)
+    h, sat, _ = colorsys.rgb_to_hsv(r, g, b)
+    if chroma < 0.16 or sat < 0.32:
+        return "neutral", "neutral"
+    return "chromatic", f"h{int(round(h * 12.0)) % 12}"
+
+
+_SEMANTIC_ASYMMETRY_HINTS = (
+    "推荐", "首选", "主推", "建议方案", "推荐方案", "核心方案", "当前", "重点",
+    "风险", "红线", "拦停", "告警", "警示", "双审", "终审", "严禁", "必选", "合集", "产出",
+    "recommended", "preferred", "risk", "warning", "critical", "alert", "winner", "target", "selected",
+)
+
+
+def classify_peer_color_equity(
+    colors: list[Any],
+    *,
+    has_semantic_asymmetry: bool = False,
+) -> dict[str, Any]:
+    """Evaluate Parallel-Peer Color Equity & Categorical Polychrome Duality Law (Bertin / Ware).
+
+    For k >= 3 structurally parallel peers without explicit semantic asymmetry:
+      - Equilibrium A ('monochrome_uniform'): all k peers share one uniform color (all neutral OR all same brand color).
+      - Equilibrium B ('polychrome_categorical'): all k peers carry distinct chromatic hues (colorful = nominal equality!).
+      - Violation ('minority_subset_bias'): 1 <= m < k peers carry chromatic accent while k - m remain neutral without
+        recommendation/risk/outcome justification -> creates false preattentive pop-out hierarchy.
+    """
+    k = len(colors)
+    if k < 3:
+        return {"valid": True, "mode": "below_peer_threshold", "total": k}
+    if has_semantic_asymmetry:
+        return {"valid": True, "mode": "semantic_asymmetry_justified", "total": k}
+    buckets = [_color_chroma_bucket(c) for c in colors]
+    chromatic_bins = [b for kind, b in buckets if kind == "chromatic"]
+    neutral_cnt = sum(1 for kind, _ in buckets if kind == "neutral")
+    chromatic_cnt = len(chromatic_bins)
+    distinct_chromatic = len(set(chromatic_bins))
+    if chromatic_cnt == 0 or (neutral_cnt == 0 and distinct_chromatic == 1):
+        return {"valid": True, "mode": "monochrome_uniform", "total": k}
+    if chromatic_cnt == k and distinct_chromatic >= min(k, 3):
+        return {"valid": True, "mode": "polychrome_categorical", "total": k, "distinct_hues": distinct_chromatic}
+    if 1 <= chromatic_cnt < k and neutral_cnt >= 1:
+        return {
+            "valid": False,
+            "mode": "minority_subset_bias",
+            "total": k,
+            "chromatic_count": chromatic_cnt,
+            "neutral_count": neutral_cnt,
+            "distinct_hues": distinct_chromatic,
+        }
+    return {"valid": True, "mode": "mixed_chromatic", "total": k, "distinct_hues": distinct_chromatic}
+
+
+def inspect_svg_peer_color_equity(svg_text: str) -> list[dict[str, Any]]:
+    """Detect unjustified minority-subset highlight bias across k >= 3 equal-sized card <rect> peers in a custom_svg."""
+    try:
+        root = ET.fromstring(svg_text)
+    except ET.ParseError:
+        return []
+    rects: list[dict[str, Any]] = []
+    texts: list[tuple[float, float, str]] = []
+    for el in root.iter():
+        tag = el.tag.rsplit("}", 1)[-1]
+        if tag == "rect":
+            x = _parse_num_attr(el.get("x"), 0.0)
+            y = _parse_num_attr(el.get("y"), 0.0)
+            w = _parse_num_attr(el.get("width"), 0.0)
+            h = _parse_num_attr(el.get("height"), 0.0)
+            if w > 0 and h > 0:
+                rects.append({
+                    "x": x, "y": y, "w": w, "h": h,
+                    "fill": (el.get("fill") or "").strip(),
+                    "stroke": (el.get("stroke") or "").strip(),
+                })
+        elif tag == "text":
+            txt = "".join(el.itertext()).strip()
+            if txt:
+                texts.append((_parse_num_attr(el.get("x"), 0.0), _parse_num_attr(el.get("y"), 0.0), txt))
+
+    cards = [r for r in rects if r["w"] >= 90.0 and r["h"] >= 55.0 and r["w"] <= 600.0]
+    rails = [r for r in rects if min(r["w"], r["h"]) <= 8.0 and max(r["w"], r["h"]) >= 40.0]
+    clusters: dict[tuple[int, int], list[dict[str, Any]]] = {}
+    for c in cards:
+        # Exclude full-canvas backdrop rectangles
+        if c["w"] >= 900.0 and c["h"] >= 260.0:
+            continue
+        key = (int(round(c["w"] / 18.0)), int(round(c["h"] / 18.0)))
+        clusters.setdefault(key, []).append(c)
+
+    violations: list[dict[str, Any]] = []
+    for _, group in clusters.items():
+        if len(group) < 3:
+            continue
+        peer_colors: list[str] = []
+        chromatic_has_cue = False
+        for c in group:
+            cx0, cy0, cx1, cy1 = c["x"], c["y"], c["x"] + c["w"], c["y"] + c["h"]
+            # Check stroke first, then overlapping top/left thin accent rail
+            eff_col = c["stroke"]
+            if _color_chroma_bucket(eff_col)[0] != "chromatic":
+                for rl in rails:
+                    rx0, ry0, rx1, ry1 = rl["x"], rl["y"], rl["x"] + rl["w"], rl["y"] + rl["h"]
+                    if rx0 >= cx0 - 3.0 and rx1 <= cx1 + 3.0 and ry0 >= cy0 - 3.0 and ry1 <= cy1 + 3.0:
+                        if _color_chroma_bucket(rl["fill"])[0] == "chromatic":
+                            eff_col = rl["fill"]
+                            break
+            peer_colors.append(eff_col)
+            if _color_chroma_bucket(eff_col)[0] == "chromatic":
+                inside_txt = " ".join(
+                    t for tx, ty, t in texts
+                    if cx0 - 6.0 <= tx <= cx1 + 6.0 and cy0 - 6.0 <= ty <= cy1 + 14.0
+                ).lower()
+                if any(cue in inside_txt for cue in _SEMANTIC_ASYMMETRY_HINTS):
+                    chromatic_has_cue = True
+        verdict = classify_peer_color_equity(peer_colors, has_semantic_asymmetry=chromatic_has_cue)
+        if not verdict["valid"]:
+            violations.append(verdict)
+    return violations
 
 
 def check_svg(

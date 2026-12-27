@@ -9,7 +9,7 @@
     "3": "explicit task justification and readability review required; not blanket ban"
   },
   "counts": {
-    "ui_block": 82,
+    "ui_block": 83,
     "page_template": 25,
     "ft_chart": 68
   },
@@ -4389,6 +4389,34 @@
         0.91,
         0.78,
         0.9,
+        0.05
+      ]
+    },
+    {
+      "id": "ui.digital_tree",
+      "asset_type": "ui_block",
+      "relations": [
+        "capability-tree",
+        "ecosystem-tree",
+        "roots-to-branches",
+        "organic-hierarchy"
+      ],
+      "task": "show_capability_world_tree",
+      "tier": 1,
+      "when": "以 4 股平行主干自然分叉的连续植物弧线、多尺度图标圆、浅蓝卫星节点簇与底部连续数字树根，呈现底层 2–4 项根基支撑 4–8 项并列核心能力/应用场景的全景图谱",
+      "avoid": "存在严格先后步骤、因果分岔或定量比例对比时改用 step_sequence / fork_paths / ft_chart",
+      "alternatives": [
+        "radial_focus_map",
+        "mind_map",
+        "business_capability_map"
+      ],
+      "change": "新增非对称曲线弧枝与数字树根基础图示积木 ui.digital_tree（支持单色平权与多彩平权双模）",
+      "family": "gaze_visual",
+      "capability_phi": [
+        0.94,
+        0.93,
+        0.77,
+        0.88,
         0.05
       ]
     }
