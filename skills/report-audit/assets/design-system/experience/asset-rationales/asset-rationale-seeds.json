@@ -30240,6 +30240,44 @@
   },
   {
     "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.digital_tree",
+    "asset_type": "ui_block",
+    "registry_version": "0.52.8",
+    "label": null,
+    "family": "gaze_visual",
+    "task": "show_capability_world_tree",
+    "relations": [
+      "capability-tree",
+      "ecosystem-tree",
+      "roots-to-branches",
+      "organic-hierarchy"
+    ],
+    "tier": 1,
+    "registry_when": "以 4 股平行主干自然分叉的连续植物弧线、多尺度图标圆、浅蓝卫星节点簇与底部连续数字树根，呈现底层 2–4 项根基支撑 4–8 项并列核心能力/应用场景的全景图谱",
+    "registry_avoid": "存在严格先后步骤、因果分岔或定量比例对比时改用 step_sequence / fork_paths / ft_chart",
+    "alternatives": [
+      "radial_focus_map",
+      "mind_map",
+      "business_capability_map"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.digital_tree",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
     "asset_id": "ui.dimension_compare",
     "asset_type": "ui_block",
     "registry_version": "0.37.0",
@@ -30763,6 +30801,82 @@
     "misleading_inference": [],
     "rationale_maturity": "seed_only",
     "runtime_contract_ref": "visual-asset-registry.json#ui.hub_spoke",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.image_card",
+    "asset_type": "ui_block",
+    "registry_version": "0.50.0",
+    "label": null,
+    "family": "evidence_media",
+    "task": "show_primary_visual_evidence",
+    "relations": [
+      "image-evidence",
+      "screenshot",
+      "photo",
+      "visual-proof"
+    ],
+    "tier": 1,
+    "registry_when": "以一等积木形式展示单张真实工厂实拍、产品软件实机界面、官方架构图或 Logo（.jpg/.png/.webp），自动继承 tokens.shape.cardRadius 与精确高度计算",
+    "registry_avoid": "纯概念占位或装饰性 AI 假图不得替代一手实证图证；2–6 图横向拼版优先用 ui.image_gallery",
+    "alternatives": [
+      "image_gallery",
+      "annotated_figure",
+      "custom_svg"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.image_card",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.image_gallery",
+    "asset_type": "ui_block",
+    "registry_version": "0.50.0",
+    "label": null,
+    "family": "evidence_media",
+    "task": "show_multi_image_evidence",
+    "relations": [
+      "image-gallery",
+      "photo-strip",
+      "case-evidence",
+      "visual-proof"
+    ],
+    "tier": 1,
+    "registry_when": "横向并排或网格排布 2–6 张真实产线实拍、AIGC 成片静帧、软件实机界面或官方 Logo，与下方 custom_svg/表格安全上下堆叠且绝不挤压下栏",
+    "registry_avoid": "单张大幅架构图或界面截图改用 ui.image_card；单页图片超过 6 张会造成视觉过载",
+    "alternatives": [
+      "image_card",
+      "card_grid",
+      "evidence_table"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.image_gallery",
     "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
   },
   {
@@ -32344,82 +32458,6 @@
     "misleading_inference": [],
     "rationale_maturity": "seed_only",
     "runtime_contract_ref": "visual-asset-registry.json#ui.workstream_roadmap",
-    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
-  },
-  {
-    "schema_version": "htr.asset-rationale.v0.1",
-    "asset_id": "ui.image_card",
-    "asset_type": "ui_block",
-    "registry_version": "0.50.0",
-    "label": null,
-    "family": "evidence_media",
-    "task": "show_primary_visual_evidence",
-    "relations": [
-      "image-evidence",
-      "screenshot",
-      "photo",
-      "visual-proof"
-    ],
-    "tier": 1,
-    "registry_when": "以一等积木形式展示单张真实工厂实拍、产品软件实机界面、官方架构图或 Logo（.jpg/.png/.webp），自动继承 tokens.shape.cardRadius 与精确高度计算",
-    "registry_avoid": "纯概念占位或装饰性 AI 假图不得替代一手实证图证；2–6 图横向拼版优先用 ui.image_gallery",
-    "alternatives": [
-      "image_gallery",
-      "annotated_figure",
-      "custom_svg"
-    ],
-    "chart_contract": null,
-    "historical_origin": {
-      "status": "not_documented",
-      "claim": null,
-      "source_refs": []
-    },
-    "conceptual_derivation": null,
-    "problem_to_solve": null,
-    "encoding_mechanism": null,
-    "reader_effect": null,
-    "required_inputs": [],
-    "misleading_inference": [],
-    "rationale_maturity": "seed_only",
-    "runtime_contract_ref": "visual-asset-registry.json#ui.image_card",
-    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
-  },
-  {
-    "schema_version": "htr.asset-rationale.v0.1",
-    "asset_id": "ui.image_gallery",
-    "asset_type": "ui_block",
-    "registry_version": "0.50.0",
-    "label": null,
-    "family": "evidence_media",
-    "task": "show_multi_image_evidence",
-    "relations": [
-      "image-gallery",
-      "photo-strip",
-      "case-evidence",
-      "visual-proof"
-    ],
-    "tier": 1,
-    "registry_when": "横向并排或网格排布 2–6 张真实产线实拍、AIGC 成片静帧、软件实机界面或官方 Logo，与下方 custom_svg/表格安全上下堆叠且绝不挤压下栏",
-    "registry_avoid": "单张大幅架构图或界面截图改用 ui.image_card；单页图片超过 6 张会造成视觉过载",
-    "alternatives": [
-      "image_card",
-      "card_grid",
-      "evidence_table"
-    ],
-    "chart_contract": null,
-    "historical_origin": {
-      "status": "not_documented",
-      "claim": null,
-      "source_refs": []
-    },
-    "conceptual_derivation": null,
-    "problem_to_solve": null,
-    "encoding_mechanism": null,
-    "reader_effect": null,
-    "required_inputs": [],
-    "misleading_inference": [],
-    "rationale_maturity": "seed_only",
-    "runtime_contract_ref": "visual-asset-registry.json#ui.image_gallery",
     "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
   }
 ]

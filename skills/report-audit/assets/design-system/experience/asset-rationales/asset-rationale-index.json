@@ -3,11 +3,11 @@
   "registry_version": "0.50.0",
   "source_registry": "skill-src/how-to-report/assets/design-system/visual-asset-registry.json",
   "source_chart_catalog": "skill-src/how-to-report/assets/design-system/chart-assets/catalog.json",
-  "asset_count": 175,
+  "asset_count": 176,
   "counts_by_type": {
     "ft_chart": 68,
     "page_template": 25,
-    "ui_block": 82
+    "ui_block": 83
   },
   "cards": [
     {
@@ -1220,6 +1220,19 @@
       "rationale_maturity": "seed_only"
     },
     {
+      "asset_id": "ui.digital_tree",
+      "asset_type": "ui_block",
+      "family": "gaze_visual",
+      "relations": [
+        "capability-tree",
+        "ecosystem-tree",
+        "roots-to-branches",
+        "organic-hierarchy"
+      ],
+      "task": "show_capability_world_tree",
+      "rationale_maturity": "seed_only"
+    },
+    {
       "asset_id": "ui.dimension_compare",
       "asset_type": "ui_block",
       "family": "comparison_matrix",
@@ -1385,6 +1398,32 @@
         "interaction"
       ],
       "task": "understand_shared_hub",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.image_card",
+      "asset_type": "ui_block",
+      "family": "evidence_media",
+      "relations": [
+        "image-evidence",
+        "screenshot",
+        "photo",
+        "visual-proof"
+      ],
+      "task": "show_primary_visual_evidence",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.image_gallery",
+      "asset_type": "ui_block",
+      "family": "evidence_media",
+      "relations": [
+        "image-gallery",
+        "photo-strip",
+        "case-evidence",
+        "visual-proof"
+      ],
+      "task": "show_multi_image_evidence",
       "rationale_maturity": "seed_only"
     },
     {
@@ -1895,32 +1934,6 @@
         "dependency"
       ],
       "task": "plan_portfolio",
-      "rationale_maturity": "seed_only"
-    },
-    {
-      "asset_id": "ui.image_card",
-      "asset_type": "ui_block",
-      "family": "evidence_media",
-      "relations": [
-        "image-evidence",
-        "screenshot",
-        "photo",
-        "visual-proof"
-      ],
-      "task": "show_primary_visual_evidence",
-      "rationale_maturity": "seed_only"
-    },
-    {
-      "asset_id": "ui.image_gallery",
-      "asset_type": "ui_block",
-      "family": "evidence_media",
-      "relations": [
-        "image-gallery",
-        "photo-strip",
-        "case-evidence",
-        "visual-proof"
-      ],
-      "task": "show_multi_image_evidence",
       "rationale_maturity": "seed_only"
     }
   ]
