@@ -1087,6 +1087,7 @@ def _diagram_colors_for(tokens):
         line = palette_color(tokens, "border")
         accent_light = palette_color(tokens, "accent")
         font = (tokens.get("font") or {}).get("families", {}).get("body")
+    card_radius = (tokens.get("shape") or {}).get("cardRadius") if isinstance(tokens, dict) else None
     dcolors = diagram_colors(
         dark=_resolve_hex("primary", tokens),
         accent=_resolve_hex("secondary", tokens),
@@ -1097,6 +1098,7 @@ def _diagram_colors_for(tokens):
         surface=surface,
         line=line,
         font=font,
+        card_radius=card_radius,
     )
     if accent_light:
         dcolors["accent_light"] = accent_light
@@ -1205,6 +1207,12 @@ def _diagram_block(kind):
                     border_hex=dcolors["rule"],
                     soft_fill=dcolors["surface"],
                 )
+        # Single narrow-waist token geometry governance: normalize card/container <rect rx/ry>
+        # across ALL 59 built-in diagram blocks to honor active tokens.shape.cardRadius.
+        _waist_cr = (tokens.get("shape") or {}).get("cardRadius") if isinstance(tokens, dict) else None
+        if isinstance(_waist_cr, (int, float)) and not isinstance(_waist_cr, bool):
+            from presentation_zero_path import normalize_svg_card_radius
+            markup = normalize_svg_card_radius(markup, float(_waist_cr))
         ratio = round(width / height, 4)
         leaf = {
             "id": f"{bid}--art", "type": "leaf", "aspect_ratio": ratio,
@@ -1385,6 +1393,104 @@ def _b_custom_svg(bid, spec, tokens):
     return _col(bid, children, gap=10)
 
 
+def _b_image_card(bid, spec, tokens):
+    """First-class framed raster image / product UI / press photo / logo card block."""
+    raw_path = spec.get("path") or spec.get("image_path") or spec.get("src")
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        raise TemplateInputError(f"{bid} (image_card): requires non-empty string 'path' (e.g. 'inputs/assets/photo.jpg')")
+    path_str = raw_path.strip()
+    fit_val = str(spec.get("fit") or "contain").strip().lower()
+    if fit_val not in {"contain", "cover"}:
+        raise TemplateInputError(f"{bid} (image_card): fit must be 'contain' or 'cover', got {fit_val!r}")
+    caption = str(spec.get("caption") or "").strip()
+    heading = str(spec.get("heading") or "").strip()
+    alt_val = str(spec.get("alt") or caption or heading or Path(path_str).stem).strip()
+    bordered = bool(spec.get("bordered", True))
+
+    img_leaf = {
+        "id": f"{bid}--img",
+        "type": "leaf",
+        "element": {"type": "image", "path": path_str, "fit": fit_val, "alt": alt_val},
+    }
+    if isinstance(spec.get("height"), (int, float)) and float(spec["height"]) > 0:
+        img_leaf["height"] = float(spec["height"])
+    elif isinstance(spec.get("aspect_ratio"), (int, float)) and float(spec["aspect_ratio"]) > 0:
+        img_leaf["aspect_ratio"] = float(spec["aspect_ratio"])
+    else:
+        slot_w = spec.get("_slot_width")
+        slot_h = spec.get("_slot_height")
+        if isinstance(slot_w, (int, float)) and isinstance(slot_h, (int, float)) and float(slot_h) > 60.0:
+            overhead = (28.0 if heading else 0.0) + (24.0 if caption else 0.0) + (12.0 if bordered else 0.0)
+            img_leaf["height"] = round(max(64.0, float(slot_h) - overhead), 1)
+        else:
+            img_leaf["aspect_ratio"] = 1.65
+
+    children = []
+    if heading:
+        children.append(_text_leaf(f"{bid}--heading", heading, role="heading"))
+    children.append(img_leaf)
+    if caption:
+        children.append(_text_leaf(f"{bid}--caption", caption, role="caption", style={"color": "muted"}))
+
+    if not bordered and len(children) == 1:
+        img_leaf["id"] = bid
+        return img_leaf
+
+    pad = spec.get("padding")
+    if pad is None:
+        pad = [6, 6, 6, 6] if bordered else [0, 0, 0, 0]
+    surface = {"fill": "surface", "stroke": "border", "stroke_width": 1} if bordered else None
+    return _col(bid, children, gap=5, padding=pad, surface=surface)
+
+
+def _b_image_gallery(bid, spec, tokens):
+    """First-class 2..6 real-image strip or grid (press photos, AIGC stills, UI screenshots, logos)."""
+    raw_items = spec.get("items") if isinstance(spec.get("items"), list) else spec.get("images")
+    if not isinstance(raw_items, list) or not 2 <= len(raw_items) <= 6:
+        raise TemplateInputError(f"{bid} (image_gallery): requires 'items' (or 'images') list with 2..6 image entries")
+    n = len(raw_items)
+    cols_raw = spec.get("columns")
+    if cols_raw is not None:
+        cols = int(cols_raw)
+        if not 1 <= cols <= 6:
+            raise TemplateInputError(f"{bid} (image_gallery): columns must be 1..6")
+    else:
+        cols = n if n <= 6 else 3
+    default_h = float(spec["height"]) if isinstance(spec.get("height"), (int, float)) and float(spec["height"]) > 0 else (110.0 if cols >= 3 else 150.0)
+    default_fit = str(spec.get("fit") or "cover").strip().lower()
+    if default_fit not in {"contain", "cover"}:
+        raise TemplateInputError(f"{bid} (image_gallery): fit must be 'contain' or 'cover', got {default_fit!r}")
+    bordered = bool(spec.get("bordered", True))
+    gap = float(spec.get("gap", 12.0))
+
+    tiles = []
+    for idx, entry in enumerate(raw_items):
+        if isinstance(entry, str):
+            item_spec = {"path": entry}
+        elif isinstance(entry, dict):
+            item_spec = dict(entry)
+        else:
+            raise TemplateInputError(f"{bid} (image_gallery): items[{idx}] must be an object or image path string")
+        item_spec.setdefault("height", default_h)
+        item_spec.setdefault("fit", default_fit)
+        item_spec.setdefault("bordered", bordered)
+        tiles.append(_b_image_card(f"{bid}--img{idx}", item_spec, tokens))
+
+    rows = []
+    for r_idx in range(0, len(tiles), cols):
+        chunk = tiles[r_idx : r_idx + cols]
+        rows.append(_grid(f"{bid}--row{r_idx // cols}", chunk, [1] * len(chunk), column_gap=gap, row_gap=gap))
+
+    children = []
+    if spec.get("heading"):
+        children.append(_text_leaf(f"{bid}--heading", spec["heading"], role="heading"))
+    children.extend(rows)
+    if len(children) == 1:
+        rows[0]["id"] = bid
+        return rows[0]
+    return _col(bid, children, gap=gap)
+
+
 def _b_template_design(bid, spec, tokens):
     """Bridge any of the 19 immutable prototypes + 6 v0.37 executive body page templates into page.blocks."""
     from presentation_executive_templates import EXECUTIVE_PAGE_TEMPLATES, compile_executive_template_block
@@ -1506,8 +1612,11 @@ def _b_card_grid(bid, spec, tokens):
 
         if icon_key:
             try:
+                _cg_cr = (tokens.get("shape") or {}).get("cardRadius") if isinstance(tokens, dict) else None
+                _ic_rx = 0 if (isinstance(_cg_cr, (int, float)) and not isinstance(_cg_cr, bool) and float(_cg_cr) <= 0.0) else 8
                 frag = render_icon_svg_fragment(icon_key, cx=16, cy=16, size=18, color=bar_col)
-                icon_svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="8" fill="{soft_surface}" stroke="{stroke_col}" stroke-width="1"/>{frag}</svg>'
+                _rx_attr = f' rx="{_ic_rx}"' if _ic_rx > 0 else ""
+                icon_svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30"{_rx_attr} fill="{soft_surface}" stroke="{stroke_col}" stroke-width="1"/>{frag}</svg>'
                 icon_leaf = {
                     "id": f"{bid}--c{idx}-icon",
                     "type": "leaf",
@@ -1724,6 +1833,22 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "compiler": _b_input_platform_output,
         "example": {"id": "ipo", "block": "input_platform_output", "heading": "企业汇报端到端生产链路", "inputs": {"title": "原始输入", "items": ["业务台账", "合同 SOW", "企业 PPTX 母版"]}, "platform": {"title": "HTR 双轨引擎", "subtitle": "测字 · 主题 · 原生导出", "modules": ["积木编译", "canvas_svg 转换", "Theme Pack 绑定", "9pt 防爆检查"]}, "outputs": {"title": "可编辑交付", "items": ["原生 PPTX 汇报稿", "数据可重算图表", "演讲备注与溯源单"]}},
     },
+    "image_card": {
+        "group": "architecture", "label": "真实图片 / 界面截图 / 架构图证卡（单图带图注）",
+        "purpose": "以一等积木形式嵌入单张真实摄影、产品实机界面、官方架构图或 Logo（.jpg/.png/.webp），自动继承 tokens.shape.cardRadius 边框与精确测高，避免手写底层 layout AST",
+        "relations": ["image-evidence", "screenshot", "photo", "diagram", "visual-proof"],
+        "required": ["path"], "optional": ["heading", "caption", "height", "aspect_ratio", "fit", "alt", "bordered", "padding"],
+        "compiler": _b_image_card,
+        "example": {"id": "img1", "block": "image_card", "path": "inputs/assets/demo_ui.png", "height": 220, "fit": "contain", "caption": "官方实机界面图证（L2）"},
+    },
+    "image_gallery": {
+        "group": "architecture", "label": "真实图证拼版 / 实拍照片条（2–6 图自动分栏）",
+        "purpose": "横向并排或网格排布 2–6 张真实产线实拍、AIGC 商业成片帧、软件界面截图或官方 Logo 徽章，支持与下方 custom_svg / 表格安全上下堆叠且绝不挤压下栏高度",
+        "relations": ["image-gallery", "photo-strip", "case-evidence", "visual-proof"],
+        "required": ["items"], "optional": ["heading", "columns", "height", "gap", "fit", "bordered", "images"],
+        "compiler": _b_image_gallery,
+        "example": {"id": "gal1", "block": "image_gallery", "height": 110, "fit": "cover", "items": [{"path": "inputs/assets/case_a.jpg", "caption": "外部标杆甲官方产线实拍"}, {"path": "inputs/assets/case_b.jpg", "caption": "外部标杆乙智能质检实拍"}]},
+    },
     "annotated_figure": {
         "group": "architecture", "label": "主图 / 示意图 + 侧栏标注",
         "purpose": "左侧承载 canvas_svg / 68 种 chart.* / 图片，右侧结构化解读关键结论",
@@ -1760,7 +1885,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "group": "activity", "label": "真实间隔时间轴（论证主图示）",
         "purpose": "按真实日期或天数偏移排布 2–8 个节点，间距反映实际时间长短，标注时点、动作与责任方",
         "relations": ["ordered-time-baseline", "timeline", "diagram"],
-        "required": ["events"], "optional": ["heading", "canvas_width", "alt"],
+        "required": ["events"], "optional": ["heading", "spacing", "orientation", "canvas_width", "alt"],
         "compiler": _diagram_block("interval_timeline"),
         "example": {"id": "tline", "block": "interval_timeline", "events": [{"offset": 0, "label": "本周四 17:00 前", "action": "确定默认合并规则", "owner": "项目赞助人", "emphasis": True}, {"offset": 1, "label": "周五上午前", "action": "提交例外清单", "owner": "销售大区"}, {"offset": 6, "label": "下周三", "action": "执行 ERP 割接", "owner": "项目组"}]},
     },
@@ -2287,6 +2412,8 @@ ELASTIC_VARIANTS = {
     "annotated_illustration": "1 幅干净无拥挤字的 AI 概念原画/系统剖面图 + 1..6 条引擎按 anchor[ax,ay] 自动纵排的原生 PowerPoint 批注卡（layout_mode=auto|both|left|right）+ 零交叉原生矢量引线与目标靶点",
     "hero_backdrop": "满幅 cover 圆角氛围/概念 SVG 底图 + 引擎自动保底 WCAG AA ≥4.5:1 的半透明遮罩面板（scrim_side=left|right|bottom|full、scrim_tone=light|dark）+ 原生大标题/指标/结论",
     "spot_card_grid": "2..4 列等高概念卡网格，每卡等高内置 1 枚风格统一的 AI 手画微插画（art_position=top|left、art_height 自适应）配原生标题/指标/说明",
+    "image_card": "单张真实照片/软件实机界面/官方架构图/Logo（.jpg/.png/.webp）；支持 fit=contain|cover、显式 height、图注 caption 与 bordered 边框自动继承 tokens.shape.cardRadius",
+    "image_gallery": "2–6 张实景照片/AIGC 广告帧/界面截图横向条或网格拼版；自动按 height 计算精确行高，上下搭配 custom_svg / evidence_table 零挤压",
     "card_grid": "2..6 张并列原生纯色卡片网格（2–4 列自适应，支持内置语义 icon、badge、14pt 原生正文与 highlight/tone 双兼容焦点高亮），替代普通并列盘点中的手画简笔画",
     "template_design": "25 套精选非重叠结构页模板（19 套基础原型 cover/toc/chapter/kpi/parallel/comparison/image/ending/matrix + 6 套 v0.37 高管非对称正文模板 split/chart-left-insight-right、split/asymmetric-1-plus-3、table/annotated-focus、summary/exec-one-pager、case/before-after-metric、timeline/roadmap-banded）",
     "swimlane_flow": "2..8 阶段 × 2..7 泳道（最多 42 节点，支持 6×5）；支持 lanes[].group 两级嵌套主体竖向合并列（主体 | 部门/角色）、底部独立 system_strip 系统载体栏、orientation='horizontal'|'vertical'|'auto' 及图标",
@@ -2452,6 +2579,20 @@ BLOCK_SEMANTICS = {
         "when_not_to_use": ["存在条件判断分支或跨部门往返交接时改用 ui.process_flow 或 ui.swimlane_flow"],
         "pair_with": ["ui.kpi_strip", "ui.badge_row"],
         "focus_cue": "中间处理平台作为核心承载深色，输入/输出退为浅灰容器",
+    },
+    "image_card": {
+        "logic_relation": "单张真实世界一手图证（产品软件实机界面、官方架构图、工厂实拍或 Logo）+ 精炼图注",
+        "when_to_use": ["咨询建言与行业资讯页需要展示真实软件界面、官方架构图、产线实拍或单图实证时首选"],
+        "when_not_to_use": ["2–6 张横向实拍/界面拼版改用 ui.image_gallery；严禁用抽象 AI 概念图冒充一手实证"],
+        "pair_with": ["ui.custom_svg", "ui.callout_banner", "ui.evidence_table"],
+        "focus_cue": "UI 截图与官方架构图默认 fit='contain' 保留全貌，实拍照片可用 fit='cover'，边框自动继承 cardRadius",
+    },
+    "image_gallery": {
+        "logic_relation": "2–6 张并列真实图证拼版（多企官方实拍、AIGC 成片静帧或双实机界面并列对照）",
+        "when_to_use": ["顶部三企产线实拍条配下方对比矩阵，或右栏双实景案例图配下方四步工作流色带"],
+        "when_not_to_use": ["单张需放大细看的大图改用 ui.image_card；单页图片超过 6 张会造成视觉过载"],
+        "pair_with": ["ui.custom_svg", "ui.evidence_table", "ui.step_sequence"],
+        "focus_cue": "统一 height 锁定水平齐平，图注精炼在 1 行内并标明主体名称与来源",
     },
     "annotated_figure": {
         "logic_relation": "主图形（图表/原图/SVG）与右侧结构化解读批注的左右主辅配合",
@@ -3130,6 +3271,88 @@ def _estimate_block_height(node, slot_width=None):
         has_micro = any(isinstance(it, dict) and (it.get("sparkline") or it.get("progress") is not None) for it in items)
         rows = 2 if len(items) == 6 else 1
         return rows * (148.0 if has_micro else 122.0) + (34.0 if node.get("heading") else 0.0)
+    if b == "image_card":
+        if isinstance(node.get("height"), (int, float)) and float(node["height"]) > 0:
+            bordered = bool(node.get("bordered", True))
+            cap_txt = str(node.get("caption") or "").strip()
+            eff_w = float(slot_width) if isinstance(slot_width, (int, float)) else 420.0
+            cap_h = (max(1, int((len(cap_txt) * 12.0 + eff_w - 1) // max(80.0, eff_w))) * 16.5 + 5.0) if cap_txt else 0.0
+            hd_h = 30.0 if node.get("heading") else 0.0
+            pad_v = 12.0 if bordered else 0.0
+            return float(node["height"]) + cap_h + hd_h + pad_v
+        return None
+    if b == "image_gallery":
+        raw_items = node.get("items") if isinstance(node.get("items"), list) else node.get("images")
+        if isinstance(raw_items, list) and raw_items:
+            n = len(raw_items)
+            cols = int(node["columns"]) if node.get("columns") is not None else (n if n <= 4 else 3)
+            cols = max(1, min(4, cols))
+            n_rows = (n + cols - 1) // cols
+            tile_h = float(node["height"]) if isinstance(node.get("height"), (int, float)) and float(node["height"]) > 0 else (110.0 if cols >= 3 else 150.0)
+            bordered = bool(node.get("bordered", True))
+            gap = float(node.get("gap", 12.0))
+            eff_w = float(slot_width) if isinstance(slot_width, (int, float)) else 1180.0
+            tile_w = max(120.0, (eff_w - gap * max(0, cols - 1)) / cols)
+            max_cap_h = 0.0
+            for it in raw_items:
+                ct = str(it.get("caption") or "").strip() if isinstance(it, dict) else ""
+                if ct:
+                    lines = max(1, int((len(ct) * 12.0 + tile_w - 1) // max(80.0, tile_w)))
+                    max_cap_h = max(max_cap_h, lines * 16.5 + 5.0)
+            row_h = tile_h + max_cap_h + (12.0 if bordered else 0.0)
+            hd_h = 32.0 if node.get("heading") else 0.0
+            return n_rows * row_h + gap * max(0, n_rows - 1) + hd_h
+        return None
+    # Complete recursive AST height estimation over layout container nodes
+    # (leaf, column, row, split, stack) so fixed-height photo/caption strips above
+    # sibling custom_svg or diagram blocks never fall back to a blind 50/50 split.
+    ntype = str(node.get("type") or "")
+    if ntype == "leaf":
+        if isinstance(node.get("height"), (int, float)) and float(node["height"]) > 0:
+            return float(node["height"])
+        if isinstance(node.get("width"), (int, float)) and isinstance(node.get("aspect_ratio"), (int, float)):
+            w_val, ar_val = float(node["width"]), float(node["aspect_ratio"])
+            if w_val > 0 and ar_val > 0:
+                return w_val / ar_val
+        el = node.get("element")
+        if isinstance(el, dict) and el.get("type") == "text":
+            role = str(el.get("role") or "")
+            if role in {"caption", "captionStrong", "dataCaption"}:
+                txt = str(el.get("text") or "")
+                eff_w = float(slot_width) if isinstance(slot_width, (int, float)) else 360.0
+                lines = max(1, int((len(txt) * 12.0 + eff_w - 1) // max(80.0, eff_w)))
+                return lines * 16.5
+        return None
+    if (ntype == "column" or b == "stack" or ntype == "stack") and isinstance(node.get("children" if ntype == "column" else "items"), list):
+        kids = node.get("children") if ntype == "column" else node.get("items")
+        if kids:
+            c_heights = [_estimate_block_height(ch, slot_width) for ch in kids]
+            if all(ch_h is not None for ch_h in c_heights):
+                pad = node.get("padding") or 0
+                if isinstance(pad, list) and len(pad) >= 4:
+                    pad_v = float(pad[1]) + float(pad[3])
+                elif isinstance(pad, (int, float)):
+                    pad_v = 2.0 * float(pad)
+                else:
+                    pad_v = 0.0
+                cgap = float(node.get("gap") or 0.0)
+                return sum(c_heights) + pad_v + cgap * max(0, len(c_heights) - 1)
+        return None
+    if (b == "split" or ntype in {"split", "row"}) and isinstance(node.get("children" if ntype == "row" else "items"), list):
+        items = node.get("children") if ntype == "row" else node.get("items")
+        if items:
+            ratios = node.get("ratios") if isinstance(node.get("ratios"), list) and len(node["ratios"]) == len(items) else [1] * len(items)
+            tot_r = float(sum(ratios)) or float(len(items))
+            eff_w = float(slot_width) if isinstance(slot_width, (int, float)) else 1180.0
+            sgap = float(node.get("column_gap", node.get("gap", 16)))
+            usable_w = max(200.0, eff_w - sgap * max(0, len(items) - 1))
+            i_heights = [
+                _estimate_block_height(it, usable_w * (float(r) / tot_r))
+                for it, r in zip(items, ratios)
+            ]
+            if all(ih is not None for ih in i_heights):
+                return max(i_heights)
+        return None
     return None
 
 
@@ -3408,7 +3631,17 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None, _joi
             meta.setdefault("template_design_id", str(spec["design"]))
         node["metadata"] = meta
     node = _apply_focus_role(bid, spec, node, tokens)
-    _copy_refs(spec, node)
+    _ref_spec = spec
+    if isinstance(node, dict) and node.get("type") != "leaf":
+        def _has_descendant_sizing(n):
+            for ch in (n.get("children") or []):
+                if isinstance(ch, dict):
+                    if "height" in ch or "aspect_ratio" in ch or _has_descendant_sizing(ch):
+                        return True
+            return False
+        if _has_descendant_sizing(node):
+            _ref_spec = {k: v for k, v in spec.items() if k not in {"height", "aspect_ratio"}}
+    _copy_refs(_ref_spec, node)
     if clean in DIAGRAM_BLOCKS:
         _mark_diagram_art(node)
     return node

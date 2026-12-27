@@ -329,16 +329,120 @@ def _parse_style_dict(el: ET.Element) -> dict[str, str]:
     return out
 
 
-def check_svg(
-    svg_path: Path,
+def is_card_radius_candidate_rect(el: ET.Element) -> tuple[bool, float, float, float, float]:
+    """Classify whether an SVG <rect> is a card/container governed by tokens.shape.cardRadius.
+
+    Skips thin accent rails (min(w, h) <= 6), already-square rects (rx/ry == 0),
+    geometric circles (w == h with rx >= w/2), and compact dual-circle stadium pills
+    (rx >= min(w, h)/2 - 0.5, min(w, h) <= 30, aspect <= 3.0 such as RACI A/R badges).
+    """
+    rw = _parse_num_attr(el.get("width"), 0.0)
+    rh = _parse_num_attr(el.get("height"), 0.0)
+    rrx = _parse_num_attr(el.get("rx"), 0.0)
+    rry = _parse_num_attr(el.get("ry"), 0.0)
+    eff_r = max(rrx, rry)
+    short_edge = min(rw, rh)
+    long_edge = max(rw, rh)
+    if short_edge <= 6.0 or eff_r <= 1e-6:
+        return False, rw, rh, rrx, rry
+    half_short = short_edge / 2.0
+    if eff_r >= half_short - 0.5:
+        if abs(rw - rh) <= 1.0:
+            return False, rw, rh, rrx, rry
+        if short_edge <= 30.0 and (long_edge / max(short_edge, 1e-6)) <= 3.0:
+            return False, rw, rh, rrx, rry
+    return True, rw, rh, rrx, rry
+
+
+def normalize_svg_card_radius(svg_text: str, card_radius: float) -> str:
+    """Enforce tokens.shape.cardRadius across all non-defs card/container <rect> elements in an SVG.
+
+    Single narrow-waist normalizer invoked once at diagram compilation so all 59 built-in
+    diagram blocks obey active corporate/profile corner-radius tokens without per-block patches.
+    """
+    if not svg_text or "<svg" not in svg_text:
+        return svg_text
+    try:
+        root = ET.fromstring(svg_text)
+    except ET.ParseError:
+        return svg_text
+    cap = max(0.0, float(card_radius))
+    modified = False
+
+    def _walk_norm(el: ET.Element) -> None:
+        nonlocal modified
+        tag = el.tag.rsplit("}", 1)[-1]
+        if tag in {"defs", "clipPath", "symbol", "title", "desc"}:
+            return
+        if tag == "rect":
+            is_cand, _, _, rrx, rry = is_card_radius_candidate_rect(el)
+            if is_cand and max(rrx, rry) > cap + 1e-6:
+                if cap <= 1e-6:
+                    el.attrib.pop("rx", None)
+                    el.attrib.pop("ry", None)
+                else:
+                    if "rx" in el.attrib and rrx > cap + 1e-6:
+                        el.set("rx", f"{cap:g}")
+                    if "ry" in el.attrib and rry > cap + 1e-6:
+                        el.set("ry", f"{cap:g}")
+                modified = True
+        for child in el:
+            _walk_norm(child)
+
+    _walk_norm(root)
+    if not modified:
+        return svg_text
+    if root.tag.startswith("{"):
+        ns = root.tag[1:].split("}", 1)[0]
+        try:
+            return ET.tostring(root, encoding="unicode", default_namespace=ns)
+        except ValueError:
+            pass
+    return ET.tostring(root, encoding="unicode")
+
+
+_NARROW_ASCII = frozenset(" ilI1jtfr.,:;!|'`\"()[]{}/\\-")
+_WIDE_ASCII = frozenset("MW@#%&")
+
+
+def _measure_svg_text_px(txt: str, fs: float, weight: str) -> float:
+    is_bold = str(weight or "").strip().lower() in {"bold", "600", "700", "800"}
+    b_scale = 1.05 if is_bold else 1.0
+    total = 0.0
+    for ch in txt:
+        oc = ord(ch)
+        if oc > 127:
+            # Full-width CJK / punctuation
+            total += fs * (0.98 if is_bold else 0.94)
+        elif ch in _NARROW_ASCII:
+            total += fs * 0.30 * b_scale
+        elif ch in _WIDE_ASCII:
+            total += fs * 0.84 * b_scale
+        elif "A" <= ch <= "Z":
+            total += fs * 0.66 * b_scale
+        else:
+            total += fs * 0.54 * b_scale
+    return total
+
+
+def inspect_svg_governance(
+    raw_svg: str,
     *,
     slot_width: float = 580.0,
     slot_height: float = 440.0,
     min_pt: float = 9.0,
+    card_radius: float | None = None,
+    svg_label: str = "<inline>",
 ) -> dict[str, Any]:
-    """Deterministic pre-build SVG validator: checks scaled font >= min_pt, clipping, and text overlaps."""
-    raw = svg_path.read_text(encoding="utf-8-sig")
-    root = ET.fromstring(raw)
+    """Single-Source-of-Truth SVG governance validator shared by check-svg CLI and doctor.
+
+    Checks:
+      1. Scaled font size >= min_pt (with exact required_min_svg_font_px budget)
+      2. ViewBox text clipping
+      3. Pairwise <text> / multi-line <tspan> bounding-box overlap
+      4. Card/container <rect rx/ry> compliance with tokens.shape.cardRadius
+    """
+    root = ET.fromstring(raw_svg)
     vb_raw = (root.get("viewBox") or "").replace(",", " ").split()
     if len(vb_raw) == 4:
         vx, vy, vw, vh = (float(x) for x in vb_raw)
@@ -354,50 +458,119 @@ def check_svg(
 
     too_small: list[dict[str, Any]] = []
     clipped: list[dict[str, Any]] = []
+    rounded_rects: list[dict[str, Any]] = []
     text_boxes: list[tuple[str, float, float, float, float]] = []
     shape_count = 0
 
-    def _walk(el: ET.Element, inherited: dict[str, str]) -> None:
+    def _record_line(txt: str, x: float, y: float, fs: float, weight: str, anchor: str) -> None:
+        clean = txt.strip()
+        if not clean:
+            return
+        eff_pt = round(fs * scale * 0.75, 2)
+        if eff_pt < float(min_pt) - 1e-6:
+            too_small.append({
+                "text": clean[:48],
+                "raw_font_px": fs,
+                "effective_pt": eff_pt,
+                "required_min_svg_font_px": req_font_px,
+            })
+        est_w = _measure_svg_text_px(clean, fs, weight)
+        x0 = x - est_w / 2 if anchor == "middle" else (x - est_w if anchor == "end" else x)
+        x1 = x0 + est_w
+        y0 = y - fs * 0.78
+        y1 = y + fs * 0.22
+        if x0 < vx - 2.0 or x1 > vx + vw + 2.0 or y0 < vy - 2.0 or y1 > vy + vh + 2.0:
+            ov = {
+                "left": round(max(0.0, vx - x0), 1),
+                "right": round(max(0.0, x1 - (vx + vw)), 1),
+                "top": round(max(0.0, vy - y0), 1),
+                "bottom": round(max(0.0, y1 - (vy + vh)), 1),
+            }
+            clipped.append({
+                "text": clean[:48],
+                "box": [round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1)],
+                "viewBox": [vx, vy, vw, vh],
+                "overflow_px": {k: v for k, v in ov.items() if v > 0.0},
+            })
+        text_boxes.append((clean[:36], x0, y0, x1, y1))
+
+    def _walk(el: ET.Element, inherited: dict[str, str], *, in_clip: bool = False) -> None:
         nonlocal shape_count
         tag = el.tag.rsplit("}", 1)[-1]
-        if tag in {"defs", "symbol", "title", "desc"}:
+        if tag in {"defs", "symbol", "title", "desc", "clipPath"}:
             return
         st = dict(inherited)
         st.update(_parse_style_dict(el))
         if tag in {"path", "rect", "circle", "ellipse", "line", "polyline", "polygon"}:
             shape_count += 1
+            if tag == "rect" and card_radius is not None and not in_clip:
+                is_cand, rw, rh, rrx, rry = is_card_radius_candidate_rect(el)
+                if is_cand and max(rrx, rry) > float(card_radius) + 1e-6:
+                    rounded_rects.append({
+                        "id": el.get("id") or "",
+                        "rx": rrx,
+                        "ry": rry,
+                        "size": [round(rw, 1), round(rh, 1)],
+                        "expected_max_radius": float(card_radius),
+                    })
         elif tag == "text":
-            txt = "".join(el.itertext()).strip()
-            if txt:
-                fs = _parse_num_attr(st.get("font-size"), 16.0)
-                eff_pt = round(fs * scale * 0.75, 2)
-                if eff_pt < float(min_pt) - 1e-6:
-                    too_small.append({
-                        "text": txt[:48],
-                        "raw_font_px": fs,
-                        "effective_pt": eff_pt,
-                        "required_min_svg_font_px": req_font_px,
-                    })
-                x = _parse_num_attr(el.get("x"), 0.0)
-                y = _parse_num_attr(el.get("y"), 0.0)
-                anchor = (st.get("text-anchor") or "start").strip().lower()
-                # Slightly conservative Latin width (0.60) matching Arial/bold metrics
-                w_mult = 0.62 if str(st.get("font-weight") or "").strip().lower() in {"bold", "600", "700", "800"} else 0.58
-                est_w = sum(fs * (0.95 if ord(ch) > 127 else w_mult) for ch in txt)
-                x0 = x - est_w / 2 if anchor == "middle" else (x - est_w if anchor == "end" else x)
-                x1 = x0 + est_w
-                y0 = y - fs * 0.85
-                y1 = y + fs * 0.25
-                if x0 < vx - 2.0 or x1 > vx + vw + 2.0 or y0 < vy - 2.0 or y1 > vy + vh + 2.0:
-                    clipped.append({
-                        "text": txt[:48],
-                        "box": [round(x0, 1), round(y0, 1), round(x1, 1), round(y1, 1)],
-                        "viewBox": [vx, vy, vw, vh],
-                    })
-                text_boxes.append((txt[:36], x0, y0, x1, y1))
+            base_x = _parse_num_attr(el.get("x"), 0.0)
+            base_y = _parse_num_attr(el.get("y"), 0.0)
+            base_fs = _parse_num_attr(st.get("font-size"), 16.0)
+            base_wt = str(st.get("font-weight") or "")
+            base_anchor = (st.get("text-anchor") or "start").strip().lower()
+            tspans = [ch for ch in el if ch.tag.rsplit("}", 1)[-1] == "tspan"]
+            has_multiline_tspan = any(
+                (ts.get("y") is not None and abs(_parse_num_attr(ts.get("y"), base_y) - base_y) > 1e-3)
+                or (ts.get("dy") is not None and abs(_parse_num_attr(ts.get("dy"), 0.0)) > 1e-3)
+                for ts in tspans
+            )
+            if not has_multiline_tspan:
+                txt = "".join(el.itertext()).strip()
+                if txt:
+                    _record_line(txt, base_x, base_y, base_fs, base_wt, base_anchor)
+            else:
+                # Group inline <tspan> runs sharing the same baseline cur_y into one line box
+                # while separating distinct dy/y lines so vertical collisions are caught accurately.
+                cur_x, cur_y = base_x, base_y
+                lines_acc: list[list[Any]] = []
+                if el.text and el.text.strip():
+                    lines_acc.append([cur_x, cur_y, base_fs, base_wt, base_anchor, el.text])
+                for ts in tspans:
+                    ts_st = dict(st)
+                    ts_st.update(_parse_style_dict(ts))
+                    ts_fs = _parse_num_attr(ts_st.get("font-size"), base_fs)
+                    ts_wt = str(ts_st.get("font-weight") or base_wt)
+                    ts_anchor = (ts_st.get("text-anchor") or base_anchor).strip().lower()
+                    new_line = False
+                    if ts.get("x") is not None:
+                        cur_x = _parse_num_attr(ts.get("x"), cur_x)
+                    elif ts.get("dx") is not None:
+                        cur_x += _parse_num_attr(ts.get("dx"), 0.0)
+                    if ts.get("y") is not None:
+                        ny = _parse_num_attr(ts.get("y"), cur_y)
+                        if abs(ny - cur_y) > 1e-3:
+                            new_line = True
+                        cur_y = ny
+                    elif ts.get("dy") is not None:
+                        dy = _parse_num_attr(ts.get("dy"), 0.0)
+                        if abs(dy) > 1e-3:
+                            new_line = True
+                        cur_y += dy
+                    seg = "".join(ts.itertext())
+                    if seg.strip():
+                        if lines_acc and not new_line and abs(lines_acc[-1][1] - cur_y) <= 1e-3:
+                            lines_acc[-1][5] += seg
+                            lines_acc[-1][2] = max(lines_acc[-1][2], ts_fs)
+                        else:
+                            lines_acc.append([cur_x, cur_y, ts_fs, ts_wt, ts_anchor, seg])
+                    if ts.tail and ts.tail.strip() and lines_acc:
+                        lines_acc[-1][5] += ts.tail
+                for lx, ly, lfs, lwt, lanch, ltxt in lines_acc:
+                    _record_line(ltxt, lx, ly, lfs, lwt, lanch)
             return
         for child in el:
-            _walk(child, st)
+            _walk(child, st, in_clip=in_clip)
 
     _walk(root, {})
 
@@ -409,18 +582,28 @@ def check_svg(
             if ax0 < bx1 - 1.0 and ax1 > bx0 + 1.0 and ay0 < by1 - 1.0 and ay1 > by0 + 1.0:
                 overlaps.append({"a": t1, "b": t2})
 
-    valid = (len(too_small) == 0) and (len(clipped) == 0)
+    valid = (len(too_small) == 0) and (len(clipped) == 0) and (len(overlaps) == 0) and (len(rounded_rects) == 0)
     hints: list[str] = []
     if too_small:
         hints.append(f"Raise {len(too_small)} SVG <text> font-size(s) to >= {req_font_px}px (at scale={scale:.3f}, {req_font_px}px yields >= {min_pt:g}pt).")
     if clipped:
-        hints.append(f"Move {len(clipped)} clipped label(s) inside viewBox [0..{vw:g}, 0..{vh:g}].")
+        worst = clipped[0]
+        ov_desc = ", ".join(f"{k}+{v}px" for k, v in (worst.get("overflow_px") or {}).items())
+        hints.append(
+            f"Move {len(clipped)} clipped label(s) inside viewBox [0..{vw:g}, 0..{vh:g}] "
+            f"(e.g. '{worst['text']}' overflows {ov_desc or 'edge'}; shift inward by >= exact overflow + 8px)."
+        )
     if overlaps:
-        hints.append(f"Separate {len(overlaps)} overlapping text label pair(s).")
+        hints.append(f"Separate {len(overlaps)} overlapping text/tspan label pair(s) (increase line spacing or split into side-by-side mini-cards).")
+    if rounded_rects:
+        hints.append(
+            f"Found {len(rounded_rects)} rounded <rect> shape(s) exceeding tokens.shape.cardRadius={float(card_radius):g}; "
+            f"remove rx/ry or set rx='{int(round(float(card_radius)))}' to match active corner-radius tokens."
+        )
 
     return {
         "valid": valid,
-        "svg": str(svg_path),
+        "svg": svg_label,
         "viewBox": [vx, vy, vw, vh],
         "aspect_ratio": round(vw / vh, 3),
         "slot": [slot_width, slot_height],
@@ -434,8 +617,30 @@ def check_svg(
         "clipped_texts": clipped[:12],
         "overlap_count": len(overlaps),
         "overlapping_text_pairs": overlaps[:12],
+        "rounded_rect_count": len(rounded_rects),
+        "rounded_rects": rounded_rects[:12],
         "fix_hints": hints,
     }
+
+
+def check_svg(
+    svg_path: Path,
+    *,
+    slot_width: float = 580.0,
+    slot_height: float = 440.0,
+    min_pt: float = 9.0,
+    card_radius: float | None = None,
+) -> dict[str, Any]:
+    """Deterministic pre-build SVG validator: delegates to SSOT inspect_svg_governance."""
+    raw = svg_path.read_text(encoding="utf-8-sig")
+    return inspect_svg_governance(
+        raw,
+        slot_width=slot_width,
+        slot_height=slot_height,
+        min_pt=min_pt,
+        card_radius=card_radius,
+        svg_label=str(svg_path),
+    )
 
 
 def _dp_simplify(pts: list[tuple[float, float]], eps: float) -> list[tuple[float, float]]:

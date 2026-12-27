@@ -12,8 +12,8 @@ description: 审 PPT、独立审查汇报材料/汇报方案、盲读挑毛病�
 ## 1. 宏观尺度（Macro）：真盲读反推故事线、目标匹配与减页挑战
 
 1. **第一阶段真盲读严禁接收作者《汇报方案.md》或作者说明**！仅凭 PPTX、PNG 与 `inspect-brief` 填 `blind_first_read_reconstruction`（`without_proposal_doc: true`、逐页复述、反推目标与黑话）；第二阶段再核 `L1 > L2 > L3 > L4` 原材。
-2. **六维业务发现审计（[六维原理](references/bd-first-principles-axes.md)）**：① **$e_1$ 场域**：非决策型汇报严禁强加伪决策页，上游立项会不以采购/执行细则喧宾夺主；② **$e_2$ 序位**：缺共享背景却跳过来路/体量/反事实直奔价格记 P1；③ **$e_4$ 独立性红线**：委托方需求擅用利益冲突源（单一投标报价人天）作依据记 P1；④ 重大反证（`Coverage^-`）同屏披露。
-3. **减页挑战与企业母版顺序**：必问“能否少一页且核心判断无损？”（[全稿减页](references/ppt-visual-review.md#全稿减页挑战)）；三页母版（如 `svw-16x9`）必核 **`封面 → 正文 → 封底(closing) → 备查(backup)`**，缺错记 P1。
+2. **六维业务发现与咨询建言审计（[六维原理](references/bd-first-principles-axes.md) · [咨询建言五维方法论](references/advisory-consulting-methodology.md)）**：① **$e_1$ 场域**：非决策型汇报严禁强加伪决策页，上游立项会不以采购/执行细则喧宾夺主；② **$e_2$ 序位**：缺共享背景却跳过来路/体量/反事实直奔价格记 P1；③ **$e_4$ 认识独立性红线**：委托方需求擅用利益冲突源（单一投标报价人天）作依据记 P1；④ **咨询建言五轴**：`advisory` 汇报严查外部同行自引本企、有 WHAT 无 HOW、技术黑话未平实转译、AI 假图充当一手图证、并列平权卡片装饰性蓝边与 `cardRadius` 几何分裂；⑤ 重大反证（`Coverage^-`）同屏披露。
+3. **减页挑战与企业母版顺序**：必问“能否少一页且核心判断无损？”（[全稿减页](references/ppt-visual-review.md#全稿减页挑战)）；三页企业母版必核 **`封面 → 正文 → 封底(closing) → 备查(backup)`**，缺错记 P1。
 4. **隔离纪律**：按 [真实委派契约](references/agent-delegation.md) 与 [独立审计主工作流](references/audit-method.md) 由干净上下文独立执行，只写结果不改原稿；无物理隔离时声明 `constrained_host_self_check`。
 
 ---

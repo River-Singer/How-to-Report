@@ -183,24 +183,27 @@ def _ink(hex_color):
     return "#FFFFFF" if (1.05 / (y + 0.05)) >= ((y + 0.05) / 0.05) else "#000000"
 
 
-def diagram_colors(dark=None, accent=None, risk=None, *, ink=None, muted=None, rule=None, surface=None, line=None, font=None):
+def diagram_colors(dark=None, accent=None, risk=None, *, ink=None, muted=None, rule=None, surface=None, line=None, font=None, card_radius=None):
     ok = lambda v, d: v if isinstance(v, str) and _HEX.fullmatch(v) else d
     dark = ok(dark, "#333F48")
     risk = ok(risk, "#CB333B")
+    cr = (int(round(float(card_radius))) if isinstance(card_radius, (int, float)) and not isinstance(card_radius, bool) and float(card_radius) >= 0 else None)
     return {
         "ink": ok(ink, "#000000"), "dark": dark, "muted": ok(muted, "#505050"), "soft": ok(muted, "#505050"),
         "line": ok(line, "#A6BBC8"), "rule": ok(rule, "#D9D9D9"), "surface": ok(surface, "#F2F2F2"), "white": "#FFFFFF",
         "risk": risk, "risk_soft": _tint(risk, 0.88), "accent": ok(accent, "#0077C8"),
         "font": str(font).strip() if isinstance(font, str) and font.strip() else FONT,
+        "card_radius": cr,
         "ramp": [dark, "#6B7780", "#A3ABB1", "#D0D4D7", "#E8EAEC", "#F2F2F2"],
     }
 
 
 class _Svg:
-    def __init__(self, width, prefix, font=None):
+    def __init__(self, width, prefix, font=None, card_radius=None):
         self.w = width
         self.prefix = prefix
         self.font = str(font).strip() if isinstance(font, str) and font.strip() else FONT
+        self.card_radius = (int(round(float(card_radius))) if isinstance(card_radius, (int, float)) and not isinstance(card_radius, bool) and float(card_radius) >= 0 else None)
         self.defs = []
         self.parts = []
         self.n = 0
@@ -234,7 +237,9 @@ class _Svg:
         self.h = max(self.h, y)
 
     def rect(self, x, y, w, h, fill, *, stroke=None, sw=1.5, rx=6, dash=None, tag="box"):
-        attrs = f'x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx}" fill="{fill}"'
+        eff_rx = min(rx, self.card_radius) if (self.card_radius is not None and isinstance(rx, (int, float)) and rx > 0) else rx
+        rx_attr = f' rx="{eff_rx}"' if (isinstance(eff_rx, (int, float)) and eff_rx > 0) else ""
+        attrs = f'x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}"{rx_attr} fill="{fill}"'
         if stroke:
             attrs += f' stroke="{stroke}" stroke-width="{sw}"'
         if dash:

@@ -513,6 +513,7 @@ def parser():
     chk_svg.add_argument("--slot-width", type=float, default=580.0, help="Target layout slot width in px (default 580)")
     chk_svg.add_argument("--slot-height", type=float, default=440.0, help="Target layout slot height in px (default 440)")
     chk_svg.add_argument("--min-pt", type=float, default=9.0, help="Minimum scaled font floor in pt (default 9.0)")
+    chk_svg.add_argument("--card-radius", type=float, default=None, help="Optional max card corner radius from active tokens.shape.cardRadius (e.g. 0 for sharp 90-degree tokens)")
     geo_svg = commands.add_parser("geojson-svg", help="[Primary] 1-shot GeoJSON + scatter points -> Classic native SVG with automatic check-svg")
     geo_svg.add_argument("--geojson", required=True, type=Path, help="Input GeoJSON FeatureCollection path")
     geo_svg.add_argument("--points", default="", help="Optional JSON file path or inline JSON list of {lon, lat, r?, emphasis?, label?, color?}")
@@ -2213,18 +2214,24 @@ def execute(args):
                         ch_h = diag.get("child_heights_px")
                         if isinstance(ch_h, dict) and ch_h:
                             body_h = {k: v for k, v in ch_h.items() if not any(t in k.lower() for t in ("hdr", "header", "foot"))}
-                            ranked_h = dict(sorted((body_h or ch_h).items(), key=lambda kv: kv[1], reverse=True)[:8])
+                            ranked_h = dict(sorted((body_h or ch_h).items(), key=lambda kv: kv[1], reverse=True)[:(5 if getattr(args, "compact", False) else 8)])
                             entry["child_heights_px"] = ranked_h
                             if isinstance(diag.get("available"), (int, float)):
                                 entry["available_height_px"] = round(float(diag["available"]), 1)
                             tallest = next(iter(ranked_h.items()), None)
-                            culprit = f" Tallest block: {tallest[0]} ({tallest[1]}px); heights={ranked_h}." if tallest else ""
+                            if getattr(args, "compact", False):
+                                culprit = f" Tallest block: {tallest[0]} ({tallest[1]}px)." if tallest else ""
+                            else:
+                                culprit = f" Tallest block: {tallest[0]} ({tallest[1]}px); heights={ranked_h}." if tallest else ""
                         else:
                             culprit = f" Participating body blocks: {block_roots[:5]}." if block_roots else ""
-                        entry["recovery_hint"] = (
-                            f"Vertical overflow of {ov:.1f}px.{culprit} Reduce the tallest block's height directly "
-                            "(shorten rows/lines in that block, raise chart aspect_ratio >=2.0, or split vertically stacked blocks side-by-side)."
-                        )
+                        if getattr(args, "compact", False):
+                            entry["recovery_hint"] = f"Overflow {ov:.1f}px.{culprit} Shrink tallest block height."
+                        else:
+                            entry["recovery_hint"] = (
+                                f"Vertical overflow of {ov:.1f}px.{culprit} Reduce the tallest block's height directly "
+                                "(shorten rows/lines in that block, raise chart aspect_ratio >=2.0, or split vertically stacked blocks side-by-side)."
+                            )
                     err_summary.append(entry)
             budget_by_pid = {
                 str(cpg.get("page_id")): cpg
@@ -2248,38 +2255,62 @@ def execute(args):
                         narr = blk.get("rendered_svg_narrative_chars", blk.get("rendered_svg_chars"))
                         lim = blk.get("limit", 200)
                         ranked = _ranked_blocks_for(pid)
-                        top_hint = f" Heaviest blocks: {ranked[:3]}." if ranked else ""
-                        err_summary.append({
-                            "page_id": pid,
-                            "code": "copy_over_limit",
-                            "stage": "rendered_svg",
-                            "narrative_chars": narr,
-                            "data_chrome_chars": blk.get("rendered_svg_data_chrome_chars", 0),
-                            "limit": lim,
-                            "by_block_ranked": ranked,
-                            "recovery_hint": (
-                                f"Rendered slide exceeds audience narrative gate ({narr} > {lim} chars).{top_hint} "
-                                "Trim redundant body/callout prose (keep slide_header intact) before build --for-audience."
-                            ),
-                        })
+                        if getattr(args, "compact", False):
+                            err_summary.append({
+                                "page_id": pid,
+                                "code": "copy_over_limit",
+                                "stage": "rendered_svg",
+                                "narrative_chars": narr,
+                                "limit": lim,
+                                "by_block_ranked": ranked[:3],
+                                "recovery_hint": f"Trim >= {max(1, int(narr or 0) - int(lim or 200))} chars (move detail to page.notes; keep slide_header).",
+                            })
+                        else:
+                            top_hint = f" Heaviest blocks: {ranked[:3]}." if ranked else ""
+                            err_summary.append({
+                                "page_id": pid,
+                                "code": "copy_over_limit",
+                                "stage": "rendered_svg",
+                                "narrative_chars": narr,
+                                "data_chrome_chars": blk.get("rendered_svg_data_chrome_chars", 0),
+                                "limit": lim,
+                                "by_block_ranked": ranked,
+                                "recovery_hint": (
+                                    f"Rendered slide exceeds audience narrative gate ({narr} > {lim} chars).{top_hint} "
+                                    "Trim redundant body/callout prose (keep slide_header intact) before build --for-audience."
+                                ),
+                            })
             for cpg in (budget.get("pages") or []):
                 if isinstance(cpg, dict) and cpg.get("exceeds_user_200_limit") and str(cpg.get("page_id")) not in flagged_copy_pids:
                     pid = str(cpg.get("page_id") or "")
                     ranked = _ranked_blocks_for(pid)
-                    top_hint = f" Heaviest blocks: {ranked[:3]}." if ranked else ""
-                    err_summary.append({
-                        "page_id": pid,
-                        "code": "copy_over_limit",
-                        "stage": "copy_budget",
-                        "narrative_chars": cpg.get("effective_narrative_chars", cpg.get("narrative_chars")),
-                        "data_chrome_chars": cpg.get("data_chrome_chars", 0),
-                        "limit": cpg.get("char_limit", 200),
-                        "by_block_ranked": ranked,
-                        "recovery_hint": (
-                            f"Page exceeds narrative budget ({cpg.get('effective_narrative_chars', cpg.get('narrative_chars'))} > "
-                            f"{cpg.get('char_limit', 200)} chars).{top_hint} Trim redundant body/callout prose before build --for-audience."
-                        ),
-                    })
+                    narr_v = cpg.get("effective_narrative_chars", cpg.get("narrative_chars"))
+                    lim_v = cpg.get("char_limit", 200)
+                    if getattr(args, "compact", False):
+                        err_summary.append({
+                            "page_id": pid,
+                            "code": "copy_over_limit",
+                            "stage": "copy_budget",
+                            "narrative_chars": narr_v,
+                            "limit": lim_v,
+                            "by_block_ranked": ranked[:3],
+                            "recovery_hint": f"Trim >= {max(1, int(narr_v or 0) - int(lim_v or 200))} chars (move detail to page.notes; keep slide_header).",
+                        })
+                    else:
+                        top_hint = f" Heaviest blocks: {ranked[:3]}." if ranked else ""
+                        err_summary.append({
+                            "page_id": pid,
+                            "code": "copy_over_limit",
+                            "stage": "copy_budget",
+                            "narrative_chars": narr_v,
+                            "data_chrome_chars": cpg.get("data_chrome_chars", 0),
+                            "limit": lim_v,
+                            "by_block_ranked": ranked,
+                            "recovery_hint": (
+                                f"Page exceeds narrative budget ({narr_v} > "
+                                f"{lim_v} chars).{top_hint} Trim redundant body/callout prose before build --for-audience."
+                            ),
+                        })
             if getattr(args, "compact", False):
                 pages_summary = []
                 for pg in result.get("pages") or []:
@@ -2292,12 +2323,8 @@ def execute(args):
                         "page_id": pid,
                         "valid": pg.get("valid"),
                         "narrative_chars": cpg.get("effective_narrative_chars", cpg.get("narrative_chars")),
-                        "narrative_words": cpg.get("effective_narrative_words", cpg.get("narrative_words")),
                         "limit": cpg.get("char_limit"),
-                        "copy_status": cpg.get("user_hard_line_status"),
-                        "by_block_ranked": _ranked_blocks_for(pid),
                         **({"overflow_px": round(float(diag["overflow_px"]), 1)} if isinstance(diag.get("overflow_px"), (int, float)) else {}),
-                        **({"child_heights_px": diag["child_heights_px"]} if isinstance(diag.get("child_heights_px"), dict) else {}),
                     })
                 return {
                     "valid": result.get("valid"),
@@ -2321,6 +2348,7 @@ def execute(args):
             slot_width=float(args.slot_width),
             slot_height=float(args.slot_height),
             min_pt=float(args.min_pt),
+            card_radius=(float(args.card_radius) if args.card_radius is not None else None),
         )
     if args.command == "geojson-svg":
         from presentation_zero_path import geojson_to_svg
@@ -2384,9 +2412,26 @@ def execute(args):
             "author": {
                 "id": "author.json",
                 "kind": "document-envelope",
-                "purpose": "完整 author.json 顶层必填结构（schema_version='0.1'）",
+                "purpose": "完整 author.json 顶层结构（schema_version='0.1'；每页通过 page.notes 写 PPT 演讲备注；design_profile='report-14pt' 默认已全局锁定 tokens.shape.cardRadius=0 全直角）",
                 "required_fields": ["schema_version", "project_id", "revision", "brief", "pages"],
-                "example": {"schema_version": "0.1", "project_id": "slug", "revision": 1, "brief": {"language": "zh-CN", "report_type": "decision", "audience": "管理层", "palette_id": "classic", "design_profile": "report-14pt"}, "sources": [], "facts": {}, "pages": [{"id": "p1", "kind": "layout", "intent": "summary", "blocks": [{"id": "p1-h", "block": "slide_header", "kicker": "01", "title": "结论标题", "takeaway": "判断句"}, {"id": "p1-f", "block": "source_footer", "text": "来源：..."}]}]},
+                "optional_fields": ["sources", "facts"],
+                "example": {"schema_version": "0.1", "project_id": "slug", "revision": 1, "brief": {"language": "zh-CN", "report_type": "decision", "audience": "管理层", "palette_id": "classic", "design_profile": "report-14pt"}, "sources": [], "facts": {}, "pages": [{"id": "p1", "kind": "layout", "intent": "summary", "notes": "本页演讲备注与细节展开（自动写入 PPT 备注栏）", "blocks": [{"id": "p1-h", "block": "slide_header", "kicker": "01", "title": "结论标题", "takeaway": "判断句"}, {"id": "p1-f", "block": "source_footer", "text": "来源：..."}]}]},
+            },
+            "page": {
+                "id": "author.page",
+                "kind": "document-envelope",
+                "purpose": "单页结构与演讲备注契约：在 page 对象顶层写 `notes` 字符串即自动写入 PowerPoint 演讲备注与 notes/*.md",
+                "required_fields": ["id", "kind", "intent", "blocks"],
+                "optional_fields": ["notes", "page_role", "section", "justify", "padding", "gap", "gaze_pattern", "deductive_hops"],
+                "example": {"id": "p1", "kind": "layout", "intent": "analysis", "section": "main", "notes": "四步详细操作步骤与口径说明...", "blocks": ["<slide_header>", "<content_block>", "<source_footer>"]},
+            },
+            "brief": {
+                "id": "author.brief",
+                "kind": "document-envelope",
+                "purpose": "全稿配置与全局 Token 契约：`design_profile='report-14pt'` 默认已将 `tokens.shape.cardRadius` 锁定为 0（全稿原生积木与 59 种内置图示全直角，无需另写 tokens 字段）",
+                "required_fields": ["audience"],
+                "optional_fields": ["language", "report_type", "palette_id", "design_profile", "theme_pack", "custom_skin"],
+                "example": {"language": "zh-CN", "report_type": "advisory", "audience": "管理层", "palette_id": "classic", "design_profile": "report-14pt"},
             },
             "geojson-svg": {
                 "id": "cli.geojson-svg",
@@ -2398,18 +2443,41 @@ def execute(args):
         }
         _CONTAINER_SCHEMAS["design.cover/split"] = _CONTAINER_SCHEMAS["cover"]
         _CONTAINER_SCHEMAS["author.json"] = _CONTAINER_SCHEMAS["author"]
+        for _alias in ("page.layout", "slide", "notes", "speaker_notes", "author.notes"):
+            _CONTAINER_SCHEMAS[_alias] = _CONTAINER_SCHEMAS["page"]
+        for _alias in ("tokens", "tokens.shape", "cardRadius", "card_radius", "design_profile", "custom_skin"):
+            _CONTAINER_SCHEMAS[_alias] = _CONTAINER_SCHEMAS["brief"]
+        # Map intuitive semantic block aliases directly to first-class UI blocks
+        _UI_SEMANTIC_ALIASES = {
+            **{k: "image_card" for k in ("image", "photo", "photo_card", "image_panel", "image_figure", "figure_card", "screenshot_frame", "media_card")},
+            **{k: "image_gallery" for k in ("gallery", "photo_grid", "image_grid", "media_strip", "photo_strip")},
+            **{k: "step_sequence" for k in ("workflow_strip", "step_ribbon", "numbered_steps", "quad_flow", "process_steps")},
+            **{k: "composition_bar" for k in ("comparison_bars", "metric_compare", "bar_compare", "mini_bars")},
+            **{k: "kpi_strip" for k in ("stat_cards", "kpi_compare")},
+            **{k: "evidence_table" for k in ("comparison_table", "matrix_table")},
+        }
         ui_names = set(ui_by_name.keys())
         items_out = []
         errors_out = []
+        seen_ids: set[str] = set()
         for raw_id in raw_tokens[:20]:
             norm = raw_id.strip()
             bare = norm.removeprefix("ui.")
+            if bare in _UI_SEMANTIC_ALIASES and _UI_SEMANTIC_ALIASES[bare] in ui_by_name:
+                bare = _UI_SEMANTIC_ALIASES[bare]
+                norm = f"ui.{bare}"
             if bare in _CONTAINER_SCHEMAS and not norm.startswith("chart."):
-                items_out.append(_CONTAINER_SCHEMAS[bare])
+                ent = _CONTAINER_SCHEMAS[bare]
+                if ent["id"] not in seen_ids:
+                    seen_ids.add(ent["id"])
+                    items_out.append(ent)
                 continue
             is_chart = norm.startswith("chart.") or (bare not in ui_names)
             if not is_chart:
                 info = ui_by_name[bare]
+                if info["id"] in seen_ids:
+                    continue
+                seen_ids.add(info["id"])
                 purp = str(info.get("purpose") or "")
                 items_out.append({
                     "id": info["id"],
@@ -2462,15 +2530,20 @@ def execute(args):
                 import difflib as _dl
                 cand_ui = _dl.get_close_matches(norm.removeprefix("ui."), sorted(ui_names), n=3, cutoff=0.45)
                 cand_ch = _dl.get_close_matches(norm.removeprefix("chart."), sorted(CHART_IMPL), n=3, cutoff=0.45)
+                low_q = norm.lower()
+                extra_img = ["ui.image_card", "ui.image_gallery"] if any(k in low_q for k in ("img", "image", "photo", "pic", "media", "screen", "gallery", "figure")) else []
+                suggestions = list(dict.fromkeys(extra_img + [f"chart.{c}" for c in cand_ch] + [f"ui.{u}" for u in cand_ui]))
                 errors_out.append({
                     "query": raw_id,
                     "error": str(exc),
-                    "did_you_mean": [f"chart.{c}" for c in cand_ch] + [f"ui.{u}" for u in cand_ui],
+                    "did_you_mean": suggestions,
                 })
         return {
             "valid": len(errors_out) == 0,
             "count": len(items_out),
             **({"compact": True} if compact_batch else {}),
+            **({"errors": errors_out} if errors_out else {}),
+            "schemas": items_out,
             "valid_page_intents": ["cover", "summary", "analysis", "comparison", "process", "architecture", "decision", "section", "appendix"],
             "common_icons": ["server", "database", "shield", "search", "truck", "team", "clock", "gear", "trend-up", "trend-down", "warning", "check", "building", "briefcase", "calendar", "document"],
             "chart_option_enums": {
@@ -2481,8 +2554,6 @@ def execute(args):
                 "label_content": ["value", "percent", "both"],
                 "legend_position": ["right", "bottom", "none"],
             },
-            "schemas": items_out,
-            **({"errors": errors_out} if errors_out else {}),
         }
     if args.command == "refresh":
         from presentation_data_links import refresh_document_links
@@ -2735,7 +2806,7 @@ def main(argv=None):
         trace_out = getattr(args, "trace_out", None)
         if trace_out is not None:
             _write_execution_trace(trace_out, args, result)
-        if args.command == "inspect-inputs" or (isinstance(result, dict) and result.get("compact") is True and args.command == "schema"):
+        if args.command == "inspect-inputs" or (isinstance(result, dict) and result.get("compact") is True and args.command in {"schema", "measure"}):
             print(json.dumps(result, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
         else:
             print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))

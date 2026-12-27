@@ -9,7 +9,7 @@
     "3": "explicit task justification and readability review required; not blanket ban"
   },
   "counts": {
-    "ui_block": 80,
+    "ui_block": 82,
     "page_template": 25,
     "ft_chart": 68
   },
@@ -4334,6 +4334,62 @@
         0.76,
         0.85,
         0.07
+      ]
+    },
+    {
+      "id": "ui.image_card",
+      "asset_type": "ui_block",
+      "relations": [
+        "image-evidence",
+        "screenshot",
+        "photo",
+        "visual-proof"
+      ],
+      "task": "show_primary_visual_evidence",
+      "tier": 1,
+      "when": "以一等积木形式展示单张真实工厂实拍、产品软件实机界面、官方架构图或 Logo（.jpg/.png/.webp），自动继承 tokens.shape.cardRadius 与精确高度计算",
+      "avoid": "纯概念占位或装饰性 AI 假图不得替代一手实证图证；2–6 图横向拼版优先用 ui.image_gallery",
+      "alternatives": [
+        "image_gallery",
+        "annotated_figure",
+        "custom_svg"
+      ],
+      "change": "新增一等真实图片卡片积木，消除手写底层 layout AST 寻路障碍",
+      "family": "evidence_media",
+      "capability_phi": [
+        0.95,
+        0.94,
+        0.8,
+        0.92,
+        0.04
+      ]
+    },
+    {
+      "id": "ui.image_gallery",
+      "asset_type": "ui_block",
+      "relations": [
+        "image-gallery",
+        "photo-strip",
+        "case-evidence",
+        "visual-proof"
+      ],
+      "task": "show_multi_image_evidence",
+      "tier": 1,
+      "when": "横向并排或网格排布 2–6 张真实产线实拍、AIGC 成片静帧、软件实机界面或官方 Logo，与下方 custom_svg/表格安全上下堆叠且绝不挤压下栏",
+      "avoid": "单张大幅架构图或界面截图改用 ui.image_card；单页图片超过 6 张会造成视觉过载",
+      "alternatives": [
+        "image_card",
+        "card_grid",
+        "evidence_table"
+      ],
+      "change": "新增一等真实多图拼版积木，精确估算高度并自动计入视觉锚点",
+      "family": "evidence_media",
+      "capability_phi": [
+        0.94,
+        0.91,
+        0.78,
+        0.9,
+        0.05
       ]
     }
   ]

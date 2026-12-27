@@ -43,7 +43,7 @@ If you have ever tried generating a real boardroom deck with an AI slide tool, y
 **How-to-Report (HTR)** is a composable Agent Skill suite backed by a pure-Python computed-layout and OOXML DrawingML compiler (**`ppt-engine`**). Instead of prompting an LLM to dump text onto generic slides, it separates reporting into three verifiable stages:
 
 - **1. Logic Before Slides**: Synthesize raw docs, notes, and spreadsheets into a structured, fact-checked written plan (`report-plan.md`) with a typed Source Trust Ledger (`L1–L4`) — exposing missing data and core trade-offs before rendering a single slide.
-- **2. Content Drives Visual Form**: Match argument structure to **80 UI blocks** (**59 elastic topologies** + **4 native κ-Curve / layered-polygon gaze blocks**), **68 FT charts**, **25 page templates**, **24 visual skins**, and **82 semantic vector icons** — with computed text measurement, automatic bilingual (`en-US` / `zh-CN`) adaptation, local corporate `.pptx` Theme Pack extraction, and live Excel/CSV data refresh.
+- **2. Content Drives Visual Form**: Match argument structure to **82 UI blocks** (**59 elastic topologies** + **4 native κ-Curve / layered-polygon gaze blocks** + **2 first-class real-image blocks**), **68 FT charts**, **25 page templates**, **24 visual skins**, and **82 semantic vector icons** — with computed text measurement, automatic bilingual (`en-US` / `zh-CN`) adaptation, local corporate `.pptx` Theme Pack extraction, and live Excel/CSV data refresh.
 - **3. 100% Native DrawingML + Blind Independent Audit**: Export pure native PowerPoint shapes, tables, and charts (`<p:pic> == 0`), then hand the finished deck to a **clean-context auditor** that verifies reading-order deductive closure (`scanpath_deduction`) and signs a SHA-256 hash-bound verdict that blocks unverified delivery.
 
 ### What's New in `v1.0.0` (Milestone Release)
@@ -128,7 +128,7 @@ flowchart LR
 |---|---|---|---|
 | **Starting Point** | Prompt directly to slides | Manual layout & copywriting | **Logic-first memo + Source Trust Ledger (`L1–L4`)** |
 | **PowerPoint Editability** | Exported `.pptx` often flattens diagrams or breaks text boxes | HTML-first (no native PPTX) or brittle hand-coded coordinates | **100% Native DrawingML (`<p:pic> == 0`, roundtrip `MAE = 0.00000`)** |
-| **Visual Expressiveness** | Fixed web cards & basic charts | Developer/code-centric layouts | **80 UI blocks · 68 FT charts · 25 templates · 24 skins · κ-Curve engine** |
+| **Visual Expressiveness** | Fixed web cards & basic charts | Developer/code-centric layouts | **82 UI blocks · 68 FT charts · 25 templates · 24 skins · κ-Curve engine** |
 | **Enterprise Branding & Data** | Web themes; manual copy-paste updates | Custom CSS / ad-hoc scripts | **Extract local corporate `.pptx` Theme Pack + live `.xlsx`/`.csv` refresh** |
 | **Quality Assurance** | None (model self-approves) | Manual human review | **Deterministic `measure`/`doctor` + SHA-256 Clean-Context Blind Audit** |
 | **Best Fit** | Fast visual drafts in browser | Technical talks & live coding | **High-stakes executive, consulting, and architecture decks editable in PowerPoint** |
@@ -274,7 +274,7 @@ Start by writing the logic-first report plan (with source trust tags) for confir
 <summary><b>Expand: Offline Storybook Browser &amp; Direct CLI Reference (Optional)</b></summary>
 
 ```bash
-# Export an offline interactive Storybook browser for all 80 UI blocks & 68 FT charts
+# Export an offline interactive Storybook browser for all 82 UI blocks & 68 FT charts
 python -B skills/how-to-report/scripts/report_engine.py storybook-export --output /abs/work/storybook
 
 # Route a reporting intent to candidate topologies, charts, and skins

@@ -1543,6 +1543,31 @@ def run_doctor(
                     return "split[" + "|".join(_sig(c) for c in b["items"] if isinstance(c, dict)) + "]"
                 if bn == "stack" and isinstance(b.get("items"), list):
                     return "stack(" + "+".join(_sig(c) for c in b["items"] if isinstance(c, dict)) + ")"
+                if bn in {"column", "row"} and isinstance(b.get("children"), list) and b["children"]:
+                    # Recurse into layout containers so diverse two-column visual layouts
+                    # (e.g., img+svg vs svg|2-photos+card+ribbon) do not collapse into identical 'split[column|column]'.
+                    parts: list[str] = []
+                    for ch in b["children"]:
+                        if not isinstance(ch, dict):
+                            continue
+                        sub = _sig(ch)
+                        if sub and (not parts or parts[-1] != sub):
+                            parts.append(sub)
+                    if not parts:
+                        return bn
+                    if len(parts) == 1:
+                        return parts[0]
+                    return f"{bn}(" + "+".join(parts[:4]) + ")"
+                if bn == "leaf":
+                    el = b.get("element") if isinstance(b.get("element"), dict) else {}
+                    et = str(el.get("type") or "")
+                    if et == "image":
+                        return "img"
+                    if et == "canvas_svg":
+                        return "custom_svg"
+                    if et == "chart":
+                        return "chart"
+                    return "text"
                 return bn
             sig = "+".join(_sig(b) for b in body_blocks)
             if sig:
@@ -1610,6 +1635,97 @@ def run_doctor(
                     fix_hint="Match chart family to intent: chart.doughnut/treemap (share), chart.lollipop/dot-plot (sparse compare), chart.area/column-line (trend/dual), chart.waterfall/sankey (bridge/flow).",
                     verify_cmd=default_verify,
                 )
+
+        # 1d-quater. Unified SSOT SVG Governance (`cardRadius` + multi-line `<tspan>` text overlap)
+        # & Preattentive Highlight Saturation Guard (`kpi_strip` / `card_grid` all-highlighted).
+        try:
+            _doc_card_radius = None
+            from presentation_library import profile_path as _doc_profile_path, resolve_profile_tokens as _resolve_doc_profile_tokens
+            from report_ppt import DEFAULT_TEMPLATE as _DOC_DEFAULT_TPL, load_template as _load_doc_template
+            _tok_src = _resolve_doc_profile_tokens(author, None) or _doc_profile_path("report-14pt")
+            _, _, _toks = _load_doc_template(_DOC_DEFAULT_TPL, _tok_src)
+            if isinstance(_toks, dict) and isinstance(_toks.get("shape"), dict):
+                _cr_val = _toks["shape"].get("cardRadius")
+                if isinstance(_cr_val, (int, float)) and not isinstance(_cr_val, bool):
+                    _doc_card_radius = float(_cr_val)
+        except Exception:
+            _doc_card_radius = None
+
+        from presentation_zero_path import inspect_svg_governance as _inspect_svg_gov
+        for page in author.get("pages") or []:
+            if not isinstance(page, dict):
+                continue
+            pid = str(page.get("id") or "")
+            for blk in _walk_blocks(page):
+                bname = str(blk.get("block") or "").removeprefix("ui.")
+                # Preattentive sparsity guard: highlighting every single peer card/KPI destroys pop-out contrast.
+                if bname in {"kpi_strip", "card_grid"}:
+                    seq = blk.get("items") if bname == "kpi_strip" else blk.get("cards")
+                    if isinstance(seq, list) and len(seq) >= 3 and all(isinstance(it, dict) and it.get("highlight") is True for it in seq):
+                        add(
+                            code="DOC_DECORATIVE_HIGHLIGHT_SATURATION",
+                            severity="P1_WARN",
+                            category="color_skin",
+                            page_id=pid,
+                            block_id=str(blk.get("id") or bname),
+                            actual=f"All {len(seq)} items in {bname} have highlight=true (zero contrast pop-out)",
+                            expected="Reserve highlight=true strictly for the 1–2 genuine focal/recommended/risk items; leave co-equal peers unhighlighted",
+                            root_cause="Highlighting every parallel peer violates Bertin/IBCS preattentive sparsity and flattens visual hierarchy.",
+                            fix_hint="Remove highlight=true from co-equal peer cards or retain it only on the single focal/decision-critical item.",
+                            verify_cmd=default_verify,
+                        )
+                if bname != "custom_svg":
+                    continue
+                role_s = str(blk.get("role") or "diagram").strip().lower()
+                if role_s in {"illustration", "editorial_backdrop", "spot_accent"}:
+                    continue
+                raw_svg = blk.get("svg") if isinstance(blk.get("svg"), str) else ""
+                svg_lbl = str(blk.get("svg_path") or blk.get("id") or "custom_svg")
+                if not raw_svg and isinstance(blk.get("svg_path"), str) and asset_root is not None:
+                    sp = Path(blk["svg_path"])
+                    cand = sp if sp.is_absolute() else (Path(asset_root) / sp)
+                    if cand.is_file():
+                        try:
+                            raw_svg = cand.read_text(encoding="utf-8-sig")
+                        except OSError:
+                            raw_svg = ""
+                if not raw_svg or "<svg" not in raw_svg:
+                    continue
+                try:
+                    gov = _inspect_svg_gov(
+                        raw_svg,
+                        card_radius=(_doc_card_radius if (_doc_card_radius is not None and _doc_card_radius == 0.0) else None),
+                        svg_label=svg_lbl,
+                    )
+                except Exception:
+                    continue
+                if gov["rounded_rect_count"] > 0:
+                    add(
+                        code="DOC_SVG_RADIUS_MISMATCH",
+                        severity="P1_WARN",
+                        category="color_skin",
+                        page_id=pid,
+                        block_id=str(blk.get("id") or "custom_svg"),
+                        actual=f"custom_svg has {gov['rounded_rect_count']} rounded <rect rx/ry> shape(s) while tokens.shape.cardRadius=0",
+                        expected="Square corners (rx='0' or omit rx/ry) on custom_svg diagram cards to match tokens.shape.cardRadius=0",
+                        root_cause="Hand-authored custom_svg used rounded rectangles while the active corporate/profile tokens enforce sharp 90-degree corners.",
+                        fix_hint="Remove rx/ry attributes (or set rx='0') on card/container <rect> elements inside the SVG so all slides share uniform corners.",
+                        verify_cmd=default_verify,
+                    )
+                if gov["overlap_count"] > 0:
+                    sample_pair = gov["overlapping_text_pairs"][0]
+                    add(
+                        code="DOC_SVG_TEXT_OVERLAP",
+                        severity="P1_WARN",
+                        category="layout_geometry",
+                        page_id=pid,
+                        block_id=str(blk.get("id") or "custom_svg"),
+                        actual=f"custom_svg has {gov['overlap_count']} overlapping text/tspan pair(s), e.g. {sample_pair['a']!r} vs {sample_pair['b']!r}",
+                        expected="Zero overlapping text/tspan bounding boxes inside custom_svg",
+                        root_cause="Wrapped multi-line <tspan> or adjacent <text> labels inside custom_svg collide vertically/horizontally.",
+                        fix_hint="Increase vertical spacing, shorten copy, or refactor dense stacked paragraphs into airy side-by-side mini-cards; re-verify with `report_engine.py check-svg`.",
+                        verify_cmd=default_verify,
+                    )
 
         # Enterprise Theme Pack 3-slide shell order check: Cover -> Main -> Closing -> Backup
         declared_tp = str((author.get("brief") or {}).get("theme_pack") or "").strip() if isinstance(author.get("brief"), dict) else ""

@@ -16,6 +16,7 @@
 | 当前难点 | 对应资料 |
 |---|---|
 | 业务对象、成因、机制不清，或需开展两步主矛盾聚焦研究与多学科诊断 | [BD工作过程](../knowledge/business-discovery/workflow.md) · [认知质量合同](../knowledge/business-discovery/contracts/cognitive-quality-contract.md) · [13 科多学科透镜](../knowledge/business-discovery/disciplines/README.md) · [BD知识索引](../knowledge/business-discovery/index.md) |
+| 咨询建言、行业资讯研判、治理与激励蓝图汇报的五维高维方法论（宏观→三级 HOW 级联、双通道负载切分、真实图证优先与 Token 统一） | [咨询建言五维方法论](advisory-consulting-methodology.md) |
 | 从 BD 产物接入汇报正文、核对引用或生成带引文逻辑图 | [BD 与 HTR 交接操作](bd-htr-handoff.md) · [正式稿与逻辑图的交接操作](bd-logic-pages.md) |
 | 从已整理的汇报思路一键桥接到防单调、零文本墙的 `page.blocks` PPT | [思路→PPT 桥接协议](storyline-to-ppt-bridge.md) |
 | 合理目标解释会改变主线，或材料出现新机会 | [目标发现](goal-discovery.md) |

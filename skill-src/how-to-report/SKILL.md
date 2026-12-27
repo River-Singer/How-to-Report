@@ -16,7 +16,7 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 
 1. **按六维正交轴完成材料扫描（取代零散行业补丁）**：
    - **$e_1$ 管辖权与对话场域**：锁清汇报类型（`explain` 进展说明 · `proposal` 预案研讨 · `diagnosis` 复盘诊断 · `decision` 审批拍板 · `governance` 宣贯 · `advisory` 咨询建言/转型政策蓝图）与三层决策层级（上位既定 Policy 不复议、本场 Focal 独占主线、下游 Deferred 执行/采购/研发实现只留 1 句交接或下沉 Backup；**并非所有汇报都要做决策——绝不给非拍板会强加伪决策页**）；
-   - **咨询建言模式（`advisory` · Deloitte/MBB 双锚架构）**：面向战略转型、政策制度与治理蓝图汇报时，显式区分 `internal_fact`（本企现状）与 `external_benchmark`（权威行业标杆，须标机构与年份，严禁混冒本企实测），按 **Exec Summary → Case for Change → Target Operating Model（此处 `ui.house_pillars` 属合法 L3 架构主场）→ 行为与政策工具箱（`ui.triage_flow` / `ui.governance_escalation`）→ Horizon 1/2/3 路线图与治理抓手** 编排；
+   - **咨询建言与行业资讯模式（`advisory` · 五维高维方法论，详见 [咨询建言五维方法论](references/advisory-consulting-methodology.md)）**：面向战略转型、行业研判、治理与激励机制建言时，严格遵循 **$a_1$ 宏观→中观独立同行（禁自引本企）→企业/专业/一般三级 HOW 级联 → 一线实证与闭环**、**$a_2$ 语域平实转译与制度连续性**、**$a_3$ 画面留视觉证据+单行四步工作流色带、繁琐步骤详述卸载至 `notes` 双通道分流**、**$a_4$ 一手实景/软件界面/官方架构图证优先（禁抽象 AI 假图充数）**、**$a_5$ 全稿服从 `tokens.shape.cardRadius` 几何统一与零装饰性并列蓝边**；显式区分 `internal_fact`（L1）与 `external_benchmark`（L2 必标机构与年份），`ui.house_pillars` 仅用于确具三层承重的 L3 架构主场；
    - **$e_2$ 争点序位与因果时序**：听众缺乏共享背景时，先闭合 *Fact/来路（$t_{-1}$）→ Definition/现时体量（$t_0$）→ Quality/不干预反事实后果（$t_{+1}^{\text{BAU}}$）*，再切入 *Policy/预算方案（$do(X)$）*；
    - **$e_3$ 推理桥梁与证据主动拉取**：从目标主张所需的 Toulmin Warrant 逆向求差 $\Delta E = E_{\text{req}} \setminus E_{\text{avail}}$，凡 $\text{VoI}>0$ 的关键缺失台账主动向用户索要，不拿局部便利文件硬撑主论点；
    - **$e_4$ 认识独立性与二维来源台账（Source Trust Registry：`L1>L2>L3>L4` × 利益独立性）**：未核 `L3`（AI 纪要/口述）严禁写入事实或派生；**利益冲突源**（如投标方报价人天、厂商宣传）只能作商业报价/单方主张，**严禁充当委托方独立需求规格或工作量基准**；`L4` 旧草稿不自动继承；
@@ -94,7 +94,7 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 > **执行相锁铁律（防“代码慢查询”、防跳过 BD 与零寻路 5 步快车道）**：
 > 1. **阶段 0｜1 次盘源 + 1 次 BD 编译**：先跑 `report_engine.py inspect-inputs inputs/` 一次读清全部表头/汇总/GeoJSON 边界与黑箱枚举候选，按下方内联骨架直写 `bd-brief.json`，**一步调用 `bd_cli.py compile`** 完成四铁律校验 + `storyline.json` + `汇报方案.md`（禁 `bd_cli.py --help` / `init` / 反复读回）；
 > 2. **阶段 1｜1 次紧凑 `schema` + Pre-Build SVG 校验**：按五维符号学从 7 家族索引挑多元图表与骨架，用 **1 次 `schema`** 拿齐全部字段（≥4 项自动紧凑单行 JSON `<6 KB` 绝不截断）；若绘制自绘 `ui.custom_svg`，落盘后先跑 **`report_engine.py check-svg --svg <file> --slot-width 580 --slot-height 440`** 一次校验缩放字号 `required_min_svg_font_px`、边界裁剪与文字重叠（**严禁手写 matplotlib/PIL/base64 脚本盲检 SVG**）；
-> 3. **阶段 2｜`measure --compact` 闭式自愈 → 原子 `build --overwrite --doctor`**：所有表/图/SVG 报错均返回精确逆向数字预算（`required_min_svg_font_px` / `shift_svg_px` / `suggested column_weights` / `max_chars` / `child_heights_px`），1 轮修齐后一步执行 `build --overwrite --doctor`。
+> 3. **阶段 2｜长稿分片拼装 + `measure --compact` 闭式自愈 → 原子 `build --overwrite --doctor`**：页数 ≥10 页的长篇汇报（如管理咨询研报），分 3–4 段写出各章节页面（每段 4–6 页，如 `pages_p1..p4.json` 或分段脚本）再合并为 `author.json`，避免单次输出超 40 KB 触发网关断流或截断；所有表/图/SVG 报错均返回精确逆向数字预算（`required_min_svg_font_px` / `shift_svg_px` / `suggested column_weights` / `max_chars` / `child_heights_px`），1 轮修齐后一步执行 `build --overwrite --doctor`。
 
 ```text
 # 0. O(1) 一次盘清 inputs/ + 原子完成 BD 校验与方案编译（严禁翻读 scripts/*.py 或 --help）
@@ -171,15 +171,16 @@ python -B "<HTR>/scripts/report_engine.py" build --overwrite --for-audience --ge
 > - `kpi_strip`: `{id, block:"kpi_strip", card_style?:"top_accent_white"|"minimal_outline", items:[{label, value, unit?, delta?, note?, icon?, highlight?, tone?}]}`
 > - `callout_banner`: `{id, block:"callout_banner", label?, icon?, text | runs:[{text, weight?:700, color?}], paragraph_gap?, highlight?, accent_color?}`
 > - `evidence_table`: `{id, block:"evidence_table", heading?, columns:[...], column_weights?:[...], column_alignments?:["left","right",...], banded?:true, rows:[[...]]}`
-> - `split` / `stack`: `{id, block:"split", ratios:[60,40], gap?:20, items:[左块, 右块]}` · `source_footer`: `{id, block:"source_footer", text, right_text?}`
+> - `image_card` / `image_gallery`（嵌入真实摄影/软件实机界面/官方架构图/Logo `.jpg`/`.png` 一等积木）：`{id, block:"image_card", path:"inputs/assets/ui.png", height?:220, fit?:"contain"|"cover", caption?:"..."}` · `{id, block:"image_gallery", height?:110, fit?:"cover", items:[{path:"...", caption:"..."}]}`
+> - `split` / `stack`: `{id, block:"split", ratios:[60,40], gap?:20, items:[左块, 右块]}` · `source_footer`: `{id, block:"source_footer", text, right_text?}` · **`page.notes` 与全局直角**：在每页对象顶层写 `"notes": "演讲备注..."` 即自动写入 PPT 备注栏；`brief.design_profile: "report-14pt"` 默认已全局锁定 `tokens.shape.cardRadius = 0`（无需另设 `tokens` 字段）。
 > - `gaze_pattern` 合法配对速查：`natural_gravity→z_scan|t_breakdown` · `kappa_flow→s_curve|arc_sweep` · `radial_focus→radial_spokes` · `convergent_arc→convergent_funnel` · `spatial_metaphor→spatial_zones`。
-> - 备查页加 `"section":"backup","page_role":"backup"`；**启用三页企业母版（如 `svw-16x9`）时必须按 `封面(cover) → 正文(main) → 封底(closing) → 备查(backup)` 排页**（封底插在正文与备查之间：`{"id":"p-closing","kind":"layout","intent":"section","page_role":"closing","section":"main","justify":"end","padding":[50,26,50,56],"blocks":[{"id":"closing-ft","block":"source_footer","text":" "}]}`）；`brief.language:"en-US"` 自动切 `Arial` + 英文原生组件；**常规汇报直接保持 `"facts": {}`（无需 `fact_binding_policy`）**，仅多页自动联动公式才用 `facts` + `{{fact:<id>}}`。
+> - 备查页加 `"section":"backup","page_role":"backup"`；**启用三页企业母版时必须按 `封面(cover) → 正文(main) → 封底(closing) → 备查(backup)` 排页**（封底插在正文与备查之间：`{"id":"p-closing","kind":"layout","intent":"section","page_role":"closing","section":"main","justify":"end","padding":[50,26,50,56],"blocks":[{"id":"closing-ft","block":"source_footer","text":" "}]}`）；`brief.language:"en-US"` 自动切 `Arial` + 英文原生组件；**常规汇报直接保持 `"facts": {}`（无需 `fact_binding_policy`）**，仅多页自动联动公式才用 `facts` + `{{fact:<id>}}`。
 
 ---
 
 ## 6. 资产全景、母版皮肤与按需索引
 
-- **SSOT 资产**：**80 积木**含 **59 弹性拓扑**（含 `as_is_to_be` 5 变式、`decision_ask`、`triage_flow`、`form_template`、`card_grid`、`raci_matrix` 与 4 个 M1 κ-Curve/多边形视线引导积木）、4 原画插画编排、**25 模板**、**68 图表**、**24 皮肤**与 `ui.custom_svg`。
+- **SSOT 资产**：**82 积木**含 **59 弹性拓扑**（含 `as_is_to_be` 5 变式、`decision_ask`、`triage_flow`、`form_template`、`card_grid`、`raci_matrix` 与 4 个 M1 κ-Curve/多边形视线引导积木）、**2 真实图证媒体积木（`ui.image_card` / `ui.image_gallery`）**、4 原画插画编排、**25 模板**、**68 图表**、**24 皮肤**与 `ui.custom_svg`。
 - **积木图谱**：[01 骨架](assets/design-system/contact-sheets/01-skeleton-blocks.png) · [02 预算](assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [03 项目](assets/design-system/contact-sheets/03-activity-project-blocks.png) · [04 架构](assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [05 论证](assets/design-system/contact-sheets/05-argument-diagram-blocks.png) · [06 拓扑](assets/design-system/contact-sheets/06-topology-architecture-blocks.png) · [07 路线](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)。
 - **图表图标**：[FT1 比较](assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) · [FT2 分布](assets/design-system/contact-sheets/09-ft-charts-time-dist.png) · [FT3 流向](assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png) · [11 图标](assets/design-system/contact-sheets/11-semantic-icons-gallery.png)。
 - **母版与皮肤**：企业母版查 `templates` 绑定 `brief.theme_pack`（`Locked`）；无母版时按行业风格合成皮肤或查 `discover --styles`（`finance_research` / `executive_minimal` / `industrial_engineering` / `client_keynote`）。
@@ -187,7 +188,7 @@ python -B "<HTR>/scripts/report_engine.py" build --overwrite --for-audience --ge
 | 当前难点 | 按需直达专题 |
 |---|---|
 | 通用规范、建设性五维句法与议论文写法 | [汇报通用规范](references/report-standard.md) · [语域句法画像](references/register-syntax-profiles.md) · [书面议论体](references/audience-copy.md) · [生成方法](references/reporting-method.md) |
-| 焦点编排、思路桥接与图/表/示选型 | [六维业务发现原理](references/bd-first-principles-axes.md) · [图示符号学与重量规范](references/diagram-semiotics-and-weight.md) · [主次焦点与图示逻辑](references/diagram-logic-and-focus.md) · [思路→PPT 桥接](references/storyline-to-ppt-bridge.md) · [数据表示选择](references/ppt-data-display.md) · [积木手册](references/ppt-storybook.md) |
+| 焦点编排、思路桥接与图/表/示选型 | [六维业务发现原理](references/bd-first-principles-axes.md) · [咨询建言五维方法论](references/advisory-consulting-methodology.md) · [图示符号学与重量规范](references/diagram-semiotics-and-weight.md) · [主次焦点与图示逻辑](references/diagram-logic-and-focus.md) · [思路→PPT 桥接](references/storyline-to-ppt-bridge.md) · [数据表示选择](references/ppt-data-display.md) · [积木手册](references/ppt-storybook.md) |
 | PPT 交接、排版防坑与独立委派 | [PPT 交接](references/ppt-handoff.md) · [视觉审核与减页](references/ppt-visual-review.md) · [委派契约](references/agent-delegation.md) |
 | 局部 SVG 插画、线稿矢量曲线与原生切面 | [局部 SVG 与程序化曲线管线](references/svg-asset-pipeline.md) · [DDG 原生切面与几何封面](references/ddg-mesh-and-native-facets.md)（线稿描摹直调 `report_engine.py trace-lineart`） |
 | 多图视图、工作区、原稿编辑与总索引 | [多图视图](references/graph-model.md) · [工作区契约](references/workspace-contract.md) · [宿主边界](references/host-capabilities.md) · [原稿操作](references/ppt-native-ops.md) · [完整索引](references/topic-index.md) |

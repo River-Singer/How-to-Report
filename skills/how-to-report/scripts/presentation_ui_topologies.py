@@ -2438,7 +2438,7 @@ def cycle_loop_svg(spec, colors, where="cycle_loop"):
         raise TemplateInputError(f"{where}: center requires title")
     stages = _items(spec, "stages", 3, 8, where)
     W = _width(spec)
-    svg = _Svg(W, spec.get("_prefix", "cy"))
+    svg = _Svg(W, spec.get("_prefix", "cy"), font=colors.get("font"), card_radius=colors.get("card_radius"))
     from presentation_ui_diagrams import _track_measure
     measure = _track_measure()
     n = len(stages)
@@ -2591,7 +2591,8 @@ def cycle_loop_svg(spec, colors, where="cycle_loop"):
             card_x = W - card_w if on_right else 0.0
             card_y = c["y"]
             ch = c["ch"]
-            svg.rect(card_x, card_y, card_w, ch, colors["surface"], stroke=colors["rule"], sw=1, rx=6, tag="sc")
+            card_rx = 0 if colors.get("card_radius") == 0 else min(6, int(colors.get("card_radius") or 6))
+            svg.rect(card_x, card_y, card_w, ch, colors["white"], stroke=colors["rule"], sw=1.2, rx=card_rx, tag="sc")
             bar_x = card_x if on_right else card_x + card_w - 4
             svg.rect(bar_x, card_y, 4, ch, c["stroke"], rx=0, tag="scb")
             lx1 = c["nx"] + (node_r + 2 if on_right else -(node_r + 2))
@@ -2600,12 +2601,13 @@ def cycle_loop_svg(spec, colors, where="cycle_loop"):
             endpoint = card_y + ch / 2
             if abs(endpoint - c["ny"]) > .1:
                 turn = lx2 + (-clearance / 2 if on_right else clearance / 2)
-                svg.line(lx1, c["ny"], turn, c["ny"], colors["line"], sw=1.4, dash="3 3", tag="sl")
+                svg.line(lx1, c["ny"], turn, c["ny"], colors["line"], sw=1.5, tag="sl")
                 lx1 = turn
-            svg.line(lx1, c["ny"], lx2, endpoint, colors["line"], sw=1.4, dash="3 3", tag="sl")
+            svg.line(lx1, c["ny"], lx2, endpoint, colors["line"], sw=1.5, tag="sl")
             dty = card_y + ch / 2 - (len(c["dlines"]) - 1) * 10
+            text_ink = colors.get("ink") or colors["dark"]
             for l in c["dlines"]:
-                svg.text(card_x + 14, dty, l, 14, colors["dark"], tag="sdt")
+                svg.text(card_x + 14, dty, l, 14, text_ink, tag="sdt")
                 dty += 20
     svg._grow(H)
     return svg.markup(bottom_pad=6)

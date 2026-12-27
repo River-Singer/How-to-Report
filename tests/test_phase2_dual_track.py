@@ -386,7 +386,20 @@ class Phase2DualTrackTests(unittest.TestCase):
             })
         doc = self._base_doc("all-53-blocks", pages)
         out = self.root / "blocks_53_built"
-        receipt = build_project(doc, out, geometry_policy="computed")
+        # Seed valid PNG & JPEG sample raster files for first-class ui.image_card / ui.image_gallery examples
+        import base64
+        sample_png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        )
+        sample_jpg = base64.b64decode(
+            "/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA="
+        )
+        assets_dir = self.root / "inputs" / "assets"
+        assets_dir.mkdir(parents=True, exist_ok=True)
+        (assets_dir / "demo_ui.png").write_bytes(sample_png)
+        for fname in ("case_a.jpg", "case_b.jpg"):
+            (assets_dir / fname).write_bytes(sample_jpg)
+        receipt = build_project(doc, out, geometry_policy="computed", asset_root=self.root)
         self.assertEqual(len(receipt["asset_usage"]["ui_blocks"]), len(UI_BLOCKS))
         self.assertEqual(ppt_runtime.check_project(out, out / "tokens.json")["status"], "pass")
         exp = ppt_runtime.export_project(out, self.root / "blocks_53.pptx", out / "tokens.json")

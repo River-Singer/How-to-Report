@@ -917,6 +917,20 @@ def _count_visual_anchors(node) -> tuple[int, int, list[str]]:
                 micros += 1
             if isinstance(cur.get("progress"), (int, float)) and not isinstance(cur.get("progress"), bool):
                 micros += 1
+            # Recognize first-class image_card / image_gallery blocks AND raw image leaves
+            # so image-rich advisory/case slides are never falsely penalized as pure text walls.
+            if b == "image_card" and (cur.get("path") or cur.get("image_path") or cur.get("src")):
+                micros += 1
+            elif b == "image_gallery":
+                gal_items = cur.get("items") if isinstance(cur.get("items"), list) else cur.get("images")
+                if isinstance(gal_items, list) and gal_items:
+                    micros += len(gal_items)
+            if cur.get("type") == "leaf":
+                el = cur.get("element")
+                if isinstance(el, dict) and el.get("type") == "image" and isinstance(el.get("path"), str) and el["path"].strip():
+                    h_val = cur.get("height")
+                    if h_val is None or (isinstance(h_val, (int, float)) and float(h_val) >= 48.0):
+                        micros += 1
             for val in cur.values():
                 if isinstance(val, (dict, list)):
                     _walk_anchors(val)
