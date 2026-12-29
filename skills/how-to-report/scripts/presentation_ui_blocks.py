@@ -1145,6 +1145,7 @@ def _diagram_block(kind):
         from presentation_ui_v037_blocks import V037_ARCHETYPE_GENERATORS
         from presentation_ui_v037_batch import V037_BATCH_GENERATORS
         from presentation_ui_gaze import GAZE_TOPOLOGY_GENERATORS
+        from presentation_ui_playbook import PLAYBOOK_GENERATORS
         prism_var = _prism_morphological_variant(kind, spec, tokens)
         if prism_var:
             from presentation_ui_prism import (
@@ -1164,7 +1165,8 @@ def _diagram_block(kind):
         else:
             gen = (GENERATORS.get(kind) or TOPOLOGY_GENERATORS.get(kind)
                    or EXT_TOPOLOGY_GENERATORS.get(kind) or VSC_TOPOLOGY_GENERATORS.get(kind)
-                   or V037_ARCHETYPE_GENERATORS.get(kind) or GAZE_TOPOLOGY_GENERATORS.get(kind))
+                   or V037_ARCHETYPE_GENERATORS.get(kind) or GAZE_TOPOLOGY_GENERATORS.get(kind)
+                   or PLAYBOOK_GENERATORS.get(kind))
         if gen is None:
             raise TemplateInputError(f"{bid}: unknown diagram generator {kind!r}")
         gen_spec = dict(spec)
@@ -1412,7 +1414,12 @@ def _b_image_card(bid, spec, tokens):
         "type": "leaf",
         "element": {"type": "image", "path": path_str, "fit": fit_val, "alt": alt_val},
     }
-    if isinstance(spec.get("height"), (int, float)) and float(spec["height"]) > 0:
+    if isinstance(spec.get("_align_target_height"), (int, float)) and float(spec["_align_target_height"]) > 60.0:
+        slot_w = float(spec.get("_slot_width") or 260.0)
+        est_cap_lines = max(1, int((len(caption) * 11.5) / max(120.0, slot_w - 16.0)) + 1) if caption else 0
+        overhead = (28.0 if heading else 0.0) + ((est_cap_lines * 17.0 + 8.0) if caption else 0.0) + (16.0 if bordered else 0.0)
+        img_leaf["height"] = round(max(52.0, float(spec["_align_target_height"]) - overhead), 1)
+    elif isinstance(spec.get("height"), (int, float)) and float(spec["height"]) > 0:
         img_leaf["height"] = float(spec["height"])
     elif isinstance(spec.get("aspect_ratio"), (int, float)) and float(spec["aspect_ratio"]) > 0:
         img_leaf["aspect_ratio"] = float(spec["aspect_ratio"])
@@ -1420,7 +1427,8 @@ def _b_image_card(bid, spec, tokens):
         slot_w = spec.get("_slot_width")
         slot_h = spec.get("_slot_height")
         if isinstance(slot_w, (int, float)) and isinstance(slot_h, (int, float)) and float(slot_h) > 60.0:
-            overhead = (28.0 if heading else 0.0) + (24.0 if caption else 0.0) + (12.0 if bordered else 0.0)
+            est_cap_lines = max(1, int((len(caption) * 11.5) / max(120.0, float(slot_w) - 16.0)) + 1) if caption else 0
+            overhead = (28.0 if heading else 0.0) + ((est_cap_lines * 17.0 + 8.0) if caption else 0.0) + (14.0 if bordered else 0.0)
             img_leaf["height"] = round(max(64.0, float(slot_h) - overhead), 1)
         else:
             img_leaf["aspect_ratio"] = 1.65
@@ -2408,6 +2416,72 @@ UI_BLOCKS: dict[str, _UIBlock] = {
             ],
         },
     },
+    "chat_dialogue": {
+        "group": "diagram", "label": "真实气泡对话窗（人机协作多轮提示词还原 · 零破框）",
+        "purpose": "以带圆形头像与三角尖的真实圆角聊天气泡还原人机多轮对话（右蓝用户 / 左白 AI），自动测算各轮气泡高度与底部净距，彻底避免手写 custom_svg 气泡破框溢出",
+        "relations": ["dialogue-replay", "prompt-demo", "human-ai-chat", "playbook-manual"],
+        "required": ["turns"], "optional": ["title", "heading", "ai_label", "canvas_width", "alt"],
+        "compiler": _diagram_block("chat_dialogue"),
+        "example": {
+            "id": "cd1", "block": "chat_dialogue",
+            "title": "对话还原 · 需求澄清与纠偏",
+            "turns": [
+                {"user": "读取源表生成手机端查座页，输姓名自动居中。", "ai": "已解析名单并产出单文件原型与核验脚本。"},
+                {"user": "界面偏挤，改为座椅俯视图并固定左侧排号。", "ai": "已重构座椅布局，自动核验全部通过。"},
+            ],
+        },
+    },
+    "folder_anatomy": {
+        "group": "architecture", "label": "目录与 Skill 文件夹解剖图（自动算宽 · 防裁切）",
+        "purpose": "以左侧根目录主块 + 正交连线 + 自动测宽的文件名胶囊与说明行，直观拆解项目分层目录（doc / project / Harness）或轻量 Skill 文件夹结构（SKILL.md / references / context-log）",
+        "relations": ["directory-tree", "skill-anatomy", "file-structure", "playbook-manual"],
+        "required": ["items"], "optional": ["title", "heading", "root", "show_root", "canvas_width", "alt"],
+        "compiler": _diagram_block("folder_anatomy"),
+        "example": {
+            "id": "fa1", "block": "folder_anatomy",
+            "title": "岗位 Skill 最小目录结构",
+            "root": {"name": "Skill 文件夹", "subtitle": "打包分享复用"},
+            "items": [
+                {"name": "SKILL.md", "desc": "触发词、负面清单、步骤与样例", "icon": "doc"},
+                {"name": "references/", "desc": "长范本单放此处，严守单层深度", "icon": "folder"},
+                {"name": "context-log.md", "desc": "跨轮记录进度，防 AI 失忆", "icon": "steps"},
+            ],
+        },
+    },
+    "two_phase_loop": {
+        "group": "diagram", "label": "两阶段小步对抗验证工作流（含折返修订与重验环）",
+        "purpose": "上区呈现需求对齐与方案对抗审查（带折返修订虚线），下区呈现拆小步、AI 自检、跨窗口对抗复查与人工确认循环（内置标签白底遮罩防虚线穿字），专用于高质人机协作或工程门禁手册",
+        "relations": ["two-phase-workflow", "adversarial-review-loop", "iterative-verification", "playbook-manual"],
+        "required": ["phase1", "phase2"], "optional": ["title", "heading", "footer_title", "footer_note", "canvas_width", "alt"],
+        "compiler": _diagram_block("two_phase_loop"),
+        "example": {
+            "id": "tp1", "block": "two_phase_loop",
+            "title": "先对齐验收标准，再小步对抗验证",
+            "phase1": {
+                "title": "阶段 ① · 需求对齐",
+                "revision_label": "修订方案",
+                "steps": [
+                    {"title": "零散输入", "note": "纪要资料", "icon": "folder"},
+                    {"title": "追问澄清", "note": "问清取舍", "icon": "doc"},
+                    {"title": "方案草案", "note": "AI 出稿", "icon": "target"},
+                    {"title": "对抗审查", "note": "专挑反例", "icon": "eye"},
+                    {"title": "落盘标准", "note": "定验收线", "icon": "check"},
+                ],
+            },
+            "phase2": {
+                "title": "阶段 ② · 可验收小步循环",
+                "retry_label": "发现问题 → 修复重验",
+                "steps": [
+                    {"title": "1 拆小步", "note": "小块交付", "icon": "steps"},
+                    {"title": "2 执行自检", "note": "先跑校验", "icon": "doc"},
+                    {"title": "3 跨窗复查", "note": "干净挑刺", "icon": "shield"},
+                    {"title": "4 核验实证", "note": "对标契约", "icon": "eye"},
+                    {"title": "5 人工把关", "note": "核高风险", "icon": "user", "highlight": True},
+                    {"title": "6 确认入库", "note": "沉淀下轮", "icon": "check"},
+                ],
+            },
+        },
+    },
 }
 
 DIAGRAM_BLOCKS = frozenset({
@@ -2424,6 +2498,7 @@ DIAGRAM_BLOCKS = frozenset({
     "organic_split_focus", "milestone_wave", "issue_tree", "bpmn_gateway_flow",
     "causal_loop", "executive_dashboard", "governance_escalation", "data_lineage_flow",
     "kappa_flow_track", "radial_focus_map", "convergent_funnel_arc", "spatial_zone_canvas", "digital_tree",
+    "chat_dialogue", "folder_anatomy", "two_phase_loop",
 })
 
 # Explicit elastic capacity & variant knobs exposed directly in `discover` so AI never truncates dimensions.
@@ -2502,6 +2577,9 @@ ELASTIC_VARIANTS = {
     "convergent_funnel_arc": "2..5 上游分散输入经 κ-Curve 汇聚至中枢核心平台支柱，再平滑发散输出 1..3 项大数结果卡，天然闭合多因→破题→收益视线路径",
     "spatial_zone_canvas": "2..6 非矩形切角原生多边形分区（metaphor='house'|'campus_zones'）+ 可选屋顶 crown 与地基 foundation，seam-bleed 零缝隙分层",
     "digital_tree": "4..8 项非对称曲线枝干能力全景树（4 股主干连续弧线分叉 + 大小错落图标圆 + 浅蓝卫星气泡群 + 可选 2..4 项底部连续数字树根）；支持 color_mode='monochrome'（默认统一主色平权）或 'polychrome'（多彩分类平权）",
+    "chat_dialogue": "2..8 条气泡消息（支持 turns=[{user, ai}] 或 [{speaker, text}]）；圆形头像 + 三角尖圆角气泡 + 自动算高防破框",
+    "folder_anatomy": "根目录卡 + 2..5 条正交分支文件行；按最长文件名自动测算胶囊列宽，杜绝截断与拥挤",
+    "two_phase_loop": "阶段 ①（3..5 步对齐 + 修订折返）+ 阶段 ②（4..6 步小步验证循环 + 红虚线重验带遮罩），零线穿字",
 }
 
 # Structured logic-relationship semantics and Whole-vs-Part focus guidance for all 45 curated blocks.
@@ -3087,6 +3165,27 @@ BLOCK_SEMANTICS = {
         "pair_with": ["ui.slide_header", "ui.source_footer"],
         "focus_cue": "默认全员统一主色遵守并列平权同色律（或设 color_mode='polychrome' 多彩平权），靠圆点尺度与弧枝错落建立非对称视觉节奏",
     },
+    "chat_dialogue": {
+        "logic_relation": "人机多轮对话还原（用户输入 → AI 产出 → 看图纠偏 → 复验闭环）",
+        "when_to_use": ["实操手册、提示词示范、需求沟通案例复盘，需要直观还原真实多轮气泡聊天过程"],
+        "when_not_to_use": ["常规流程用 ui.step_sequence；纯制度对照用 ui.evidence_table"],
+        "pair_with": ["ui.image_card", "ui.folder_anatomy", "ui.split"],
+        "focus_cue": "用户气泡淡蓝右对齐、AI 回复白底左对齐，自动测算总高并保留底部净距，严防破框",
+    },
+    "folder_anatomy": {
+        "logic_relation": "根目录与分层文件/子目录职责映射（整体目录 → 2–5 个核心子项）",
+        "when_to_use": ["拆解岗位 Skill 文件夹结构（SKILL.md / references/ / context-log.md）或项目三层目录（doc/ / project/ / Harness）"],
+        "when_not_to_use": ["多层复杂组织用 ui.org_chart；能力全景用 ui.digital_tree"],
+        "pair_with": ["ui.chat_dialogue", "ui.image_card", "ui.stack"],
+        "focus_cue": "按最长文件名自动测宽，严守纯色简洁层次，零嵌套套娃",
+    },
+    "two_phase_loop": {
+        "logic_relation": "两阶段人机协作闭环（阶段 ① 前置对齐与对抗审查 → 阶段 ② 可验收小步循环与失败重验）",
+        "when_to_use": ["呈现研发/业务 AI 协作工作流、小步增量交付与跨窗口对抗复查机制"],
+        "when_not_to_use": ["单线线性步骤用 ui.step_sequence；简单四步循环用 ui.cycle_loop"],
+        "pair_with": ["ui.slide_header", "ui.split", "ui.source_footer"],
+        "focus_cue": "仅高亮人工把关关键节点，红虚线重验带白底遮罩防线穿字",
+    },
 }
 
 
@@ -3111,6 +3210,9 @@ _BLOCK_HIGHLIGHT_KEYS: dict[str, str] = {
     "convergent_funnel_arc": "outcomes[].highlight (bool) or outcomes[].tone ('focus'|'risk')",
     "spatial_zone_canvas": "zones[].highlight (bool) or zones[].tone ('focus'|'risk')",
     "digital_tree": "color_mode ('monochrome'|'polychrome') or branches[].tone ('focus'|'risk'|'neutral')",
+    "chat_dialogue": "turns[].speaker ('user'|'ai')",
+    "folder_anatomy": "items[].icon ('folder'|'doc'|'shield'|'steps')",
+    "two_phase_loop": "phase2.steps[].highlight (bool)",
 }
 
 _BLOCK_HARDCODED_COPY: dict[str, str] = {
@@ -3556,26 +3658,53 @@ def lower_ui_block(spec, tokens=None, *, slot_width=None, slot_height=None, _joi
             sv_pad = 24.0 if split_frole == "context" else 20.0
             stag_h = 28.0 if spec.get("focus_tag") else 0.0
             split_inner_h = max(140.0, float(split_inner_h) - sv_pad - stag_h)
+        align_h_target = None
+        if spec.get("align_heights"):
+            explicit_hs = []
+            for ch, r in zip(items, ratios):
+                if isinstance(ch, dict):
+                    cw_est = max(240.0, usable_w * (float(r) / total_ratio))
+                    if isinstance(ch.get("height"), (int, float)) and float(ch["height"]) > 0:
+                        b_ch = str(ch.get("block") or "").removeprefix("ui.")
+                        if b_ch == "custom_svg":
+                            explicit_hs.append(float(ch["height"]))
+                        else:
+                            eh = _estimate_block_height(ch, cw_est)
+                            if isinstance(eh, (int, float)) and eh > 0:
+                                explicit_hs.append(float(eh))
+                    else:
+                        eh = _estimate_block_height(ch, cw_est)
+                        if isinstance(eh, (int, float)) and eh > 0:
+                            explicit_hs.append(float(eh))
+            if explicit_hs:
+                align_h_target = round(max(explicit_hs), 1)
+                if isinstance(split_inner_h, (int, float)):
+                    align_h_target = min(align_h_target, float(split_inner_h))
         lowered_items = []
         for child, r in zip(items, ratios):
             col_w = usable_w * (float(r) / total_ratio)
-            child_h = split_inner_h
+            child_h = align_h_target if align_h_target is not None else split_inner_h
+            child_in = child
             if isinstance(child, dict):
                 child_is_container = child.get("block") in {"split", "stack"} or child.get("type") in {"split", "stack"}
                 frole = child.get("focus_role")
                 child_w = max(240.0, col_w)
                 # Container children (nested split/stack) deduct their own focus_role padding;
                 # only leaf blocks need split to pre-deduct focus padding so we never subtract twice.
-                if isinstance(split_inner_h, (int, float)) and frole and not child_is_container:
+                if isinstance(child_h, (int, float)) and frole and not child_is_container:
                     v_pad = 24.0 if frole == "context" else 20.0
                     tag_h = 28.0 if child.get("focus_tag") else 0.0
-                    child_h = max(140.0, float(split_inner_h) - v_pad - tag_h)
+                    child_h = max(140.0, float(child_h) - v_pad - tag_h)
+                if align_h_target is not None and str(child.get("block") or "").removeprefix("ui.") == "image_card":
+                    child_in = {**child, "_align_target_height": child_h}
             else:
                 child_w = col_w
-            lowered_items.append(lower_ui_node(child, tokens=tokens, slot_width=child_w, slot_height=child_h))
+            lowered_items.append(lower_ui_node(child_in, tokens=tokens, slot_width=child_w, slot_height=child_h))
         node = _grid(bid, lowered_items, ratios,
                      column_gap=col_gap,
                      row_gap=spec.get("row_gap", 10))
+        if spec.get("align_heights"):
+            node["align"] = "stretch"
         node = _apply_focus_role(bid, spec, node, tokens)
         return _copy_refs(spec, node)
 

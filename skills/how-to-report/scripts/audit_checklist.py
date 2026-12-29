@@ -18,7 +18,23 @@ _SCRIPT_DIR = str(Path(__file__).resolve().parent)
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
+from pptx_copy_rules import resolve_compliance_guardrails, resolve_copy_profile
 from pptx_facts import PPTX_ERRORS, inspect_pptx_facts, invalid_author_binding
+
+
+def _extract_objective_mandates(author: dict | None, base_dir: Path | None = None) -> dict:
+    """Layer-1 Objective Mandates safe to pass to a True-Blind Auditor (zero author storyline spoilers)."""
+    brief = author.get("brief") if isinstance(author, dict) and isinstance(author.get("brief"), dict) else {}
+    guardrails = resolve_compliance_guardrails(author, base_dir)
+    out = {
+        "audience": str(brief.get("audience") or "").strip(),
+        "report_type": str(brief.get("report_type") or "").strip(),
+        "copy_profile": resolve_copy_profile(brief),
+        "audience_mandates": list(guardrails.get("audience_mandates") or []),
+        "forbidden_terms": list(guardrails.get("forbidden_terms") or []),
+        "boundary_rules": list(guardrails.get("boundary_rules") or []),
+    }
+    return {k: v for k, v in out.items() if v}
 
 CHECKLIST_SCHEMA = "how-to-report.audit-checklist.v1"
 RESULTS_SCHEMA = "how-to-report.audit-results.v1"
@@ -225,6 +241,7 @@ VISUAL_TRANSLATION_BLOCKS = frozenset({
     "ui.small_multiples", "ui.value_matrix", "ui.bridge_gap", "ui.ft_chart", "ui.custom_svg",
     "ui.raci_matrix", "ui.swot_grid", "ui.risk_heatmap", "ui.maturity_ladder", "ui.okr_cascade",
     "ui.service_blueprint", "ui.vsm_flow", "ui.kanban_board", "ui.option_cards", "ui.pros_cons_balance",
+    "ui.chat_dialogue", "ui.folder_anatomy", "ui.two_phase_loop",
 })
 
 
@@ -975,6 +992,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         "headline_review_pages": list(carrier_challenge_pages),
         "scanpath_deduction_pages": list(carrier_challenge_pages),
         "writing_standard": "references/report-standard.md",
+        "objective_mandates": _extract_objective_mandates(author, root.parent),
         "empirical_quality_checks": _compute_empirical_quality_checks(author),
         "writing_argument_fact_checks": _compute_writing_argument_fact_checks(author),
         "evidence_fidelity_eval_priors": _compute_evidence_fidelity_priors_advisory(),
@@ -1288,6 +1306,16 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
                 )
         if not isinstance(blind_rec.get("jargon_or_logic_friction"), list):
             raise AuditValidationError("blind_first_read_reconstruction.jargon_or_logic_friction must be a list")
+        v11_check_keys = ("narrative_interruption_check", "image_claim_closure_check", "spatial_pointer_check")
+        if any(k in blind_rec for k in v11_check_keys):
+            for ck in v11_check_keys:
+                cval = blind_rec.get(ck)
+                if not isinstance(cval, str) or len(cval.strip()) < 8 or "TODO" in cval.upper():
+                    raise AuditValidationError(
+                        f"blind_first_read_reconstruction.{ck} requires a substantive non-TODO audit verdict (>=8 chars)"
+                    )
+        if "mandates_verified" in blind_rec and not isinstance(blind_rec.get("mandates_verified"), list):
+            raise AuditValidationError("blind_first_read_reconstruction.mandates_verified must be a list")
         blind_storyline_verified = bool(wo_prop)
 
     source_trust_verified = False
@@ -2162,6 +2190,7 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
         "project_id": receipt.get("project_id"),
         "revision": receipt.get("revision"),
         "page_count": len(pages_brief),
+        "objective_mandates": checklist.get("objective_mandates") or {},
         "a8_triggered_pages": list(checklist.get("a8_triggered_pages") or []),
         "scanpath_deduction_pages": list(checklist.get("scanpath_deduction_pages") or []),
         "objective_blockers": ((checklist.get("audience_observations") or {}).get("blockers") or []),
@@ -2295,6 +2324,10 @@ def build_audit_scaffold(
             "reconstructed_storyline": "TODO: 仅凭画面逐页复述故事线",
             "inferred_report_goal": "TODO: 反推汇报类型与核心目标",
             "jargon_or_logic_friction": [],
+            "narrative_interruption_check": "TODO: 核查是否有方法论页截断连续实战案例弧，或相邻页口径自相矛盾",
+            "image_claim_closure_check": "TODO: 核查文字宣称的界面/实证效果在对应配图中是否完整拍到",
+            "spatial_pointer_check": "TODO: 核查画面箭头/指向标识的物理方向是否精准指向目标区",
+            "mandates_verified": [],
         }
         scaffold["source_trust_checks"] = {
             "sources_graded": [

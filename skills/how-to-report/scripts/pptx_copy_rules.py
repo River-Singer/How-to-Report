@@ -1,6 +1,8 @@
 """Shared copy units and thresholds for HTR authoring and independent audits."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
 import re
 
 RECOMMENDED_MAX = 200  # Retained name. This is the audience hard line for Main slides.
@@ -9,6 +11,116 @@ LIMIT = 260           # Historical severity band (dense vs over).
 EN_RECOMMENDED_MAX_WORDS = 95
 BACKUP_EN_RECOMMENDED_MAX_WORDS = 125
 EN_LIMIT_WORDS = 125
+
+# User-approved (2026-12-28 · v1.1 Decision 11) orthogonal copy-budget profiles by reading mode:
+# Default (`executive_speech`) preserves the strict <=200 Main / <=260 Backup hard line unchanged.
+COPY_PROFILES: dict[str, dict[str, int]] = {
+    "executive_speech": {
+        "zh_main": RECOMMENDED_MAX,
+        "zh_backup": BACKUP_RECOMMENDED_MAX,
+        "en_main": EN_RECOMMENDED_MAX_WORDS,
+        "en_backup": BACKUP_EN_RECOMMENDED_MAX_WORDS,
+    },
+    "advisory_readahead": {
+        "zh_main": 380,
+        "zh_backup": 440,
+        "en_main": 180,
+        "en_backup": 210,
+    },
+    "playbook_manual": {
+        "zh_main": 520,
+        "zh_backup": 580,
+        "en_main": 250,
+        "en_backup": 280,
+    },
+}
+DEFAULT_COPY_PROFILE = "executive_speech"
+_COPY_PROFILE_ALIASES: dict[str, str] = {
+    "executive": "executive_speech",
+    "speech": "executive_speech",
+    "default": "executive_speech",
+    "advisory": "advisory_readahead",
+    "readahead": "advisory_readahead",
+    "consulting": "advisory_readahead",
+    "playbook": "playbook_manual",
+    "manual": "playbook_manual",
+    "handbook": "playbook_manual",
+}
+
+
+def resolve_copy_profile(source: dict | str | None) -> str:
+    """Resolve active copy-budget profile from brief/document/page or string; strictly defaults to executive_speech."""
+    raw = ""
+    if isinstance(source, str):
+        raw = source.strip().lower()
+    elif isinstance(source, dict):
+        brief = source.get("brief") if isinstance(source.get("brief"), dict) else source
+        if isinstance(brief, dict):
+            raw = str(brief.get("copy_profile") or brief.get("reading_mode") or "").strip().lower()
+    if not raw:
+        return DEFAULT_COPY_PROFILE
+    if raw in COPY_PROFILES:
+        return raw
+    return _COPY_PROFILE_ALIASES.get(raw, DEFAULT_COPY_PROFILE)
+
+
+def profile_char_limit(copy_profile: str | None = None, *, section: str | None = None, language: str = "zh") -> int:
+    prof = resolve_copy_profile(copy_profile)
+    spec = COPY_PROFILES[prof]
+    is_backup = str(section or "").strip().lower() in {"backup", "appendix"}
+    if language == "en":
+        return spec["en_backup"] if is_backup else spec["en_main"]
+    return spec["zh_backup"] if is_backup else spec["zh_main"]
+
+
+def load_mandate_file(base_dir: Path | str | None) -> dict:
+    """Load optional living `mandate.json` sidecar sitting beside author.json / build dir."""
+    if base_dir is None:
+        return {}
+    p = Path(base_dir)
+    cand = p if p.is_file() else (p / "mandate.json")
+    if not cand.is_file():
+        return {}
+    try:
+        data = json.loads(cand.read_text(encoding="utf-8-sig"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def resolve_compliance_guardrails(document: dict | None, base_dir: Path | str | None = None) -> dict:
+    """Merge brief.compliance_guardrails with optional sidecar mandate.json (deduplicated)."""
+    brief = document.get("brief") if isinstance(document, dict) and isinstance(document.get("brief"), dict) else {}
+    raw_b = brief.get("compliance_guardrails") if isinstance(brief.get("compliance_guardrails"), dict) else {}
+    raw_m = load_mandate_file(base_dir)
+    if isinstance(raw_m.get("compliance_guardrails"), dict):
+        merged_m = {**raw_m, **raw_m["compliance_guardrails"]}
+    else:
+        merged_m = raw_m
+
+    def _merge_str_list(key: str) -> list[str]:
+        out: list[str] = []
+        seen: set[str] = set()
+        for src in (raw_b, merged_m):
+            vals = src.get(key)
+            if isinstance(vals, list):
+                for item in vals:
+                    s = str(item or "").strip()
+                    if s and s not in seen:
+                        seen.add(s)
+                        out.append(s)
+        return out
+
+    case_sensitive = bool(raw_b.get("case_sensitive") or merged_m.get("case_sensitive"))
+    return {
+        "forbidden_terms": _merge_str_list("forbidden_terms"),
+        "exempt_contexts": _merge_str_list("exempt_contexts"),
+        "boundary_rules": _merge_str_list("boundary_rules"),
+        "audience_mandates": _merge_str_list("audience_mandates"),
+        "self_proof_images": _merge_str_list("self_proof_images"),
+        "case_sensitive": case_sensitive,
+        "has_mandate_file": bool(raw_m),
+    }
 SOURCE_LINE_RE = re.compile(
     r"^\s*(?:来源|数据来源|资料来源|参照|参考|口径|说明|注|备注|Source|Sources|Reference|References|Ref|Note|Notes|Benchmark|Benchmarks)\s*[:：]",
     re.IGNORECASE,
@@ -247,30 +359,51 @@ def is_backup_page(page: dict | None) -> bool:
     return str(page.get("intent") or "").strip().lower() == "appendix"
 
 
-def classify_copy(chars: int, words: int, language: str, exempt: bool, *, section: str | None = None) -> dict:
+def classify_copy(
+    chars: int,
+    words: int,
+    language: str,
+    exempt: bool,
+    *,
+    section: str | None = None,
+    copy_profile: str | None = None,
+) -> dict:
     """Keep density descriptive and the user limit independent of that band.
 
-    Main slides enforce <=200 zh chars (<=95 EN words); section='backup' reference
-    slides allow <=260 zh chars (<=125 EN words) per 2026-12-22 user decision.
+    Default (`executive_speech`) enforces <=200 zh chars Main / <=260 Backup (<=95 / <=125 EN words).
+    Explicit `copy_profile` ('advisory_readahead' or 'playbook_manual') applies tiered limits per 2026-12-28 decision.
     """
     english = language == "en"
     is_backup = str(section or "").strip().lower() in {"backup", "appendix"}
+    prof = resolve_copy_profile(copy_profile)
+    spec = COPY_PROFILES[prof]
     value = words if english else chars
     if english:
-        low = BACKUP_EN_RECOMMENDED_MAX_WORDS if is_backup else EN_RECOMMENDED_MAX_WORDS
-        high = EN_LIMIT_WORDS
+        low = spec["en_backup"] if is_backup else spec["en_main"]
+        high = max(EN_LIMIT_WORDS, spec["en_backup"])
     else:
-        low = BACKUP_RECOMMENDED_MAX if is_backup else RECOMMENDED_MAX
-        high = LIMIT
+        low = spec["zh_backup"] if is_backup else spec["zh_main"]
+        high = max(LIMIT, spec["zh_backup"])
     level = "ok" if value <= low else ("dense" if value <= high else "over")
-    if exempt and (value > low or (english and chars > LIMIT)):
+    if exempt and (value > low or (english and chars > high)):
         level = line = "verbatim_exempt"
     elif english:
         line = "en_word_budget_ok" if value <= low else "en_word_budget_exceeded"
     else:
         if value <= low:
-            line = "compliant_backup_le_260" if (is_backup and value > RECOMMENDED_MAX) else "compliant_le_200"
+            if prof != DEFAULT_COPY_PROFILE and value > (BACKUP_RECOMMENDED_MAX if is_backup else RECOMMENDED_MAX):
+                line = f"compliant_{prof}_le_{low}"
+            else:
+                line = "compliant_backup_le_260" if (is_backup and value > RECOMMENDED_MAX) else "compliant_le_200"
         else:
-            line = "exceeds_260_backup_hard_line" if is_backup else "exceeds_200_hard_line"
-    return {"copy_level": level, "user_hard_line_status": line, "char_limit": low,
-            "exceeds_user_200_limit": line in {"exceeds_200_hard_line", "exceeds_260_backup_hard_line"}}
+            if prof != DEFAULT_COPY_PROFILE:
+                line = f"exceeds_{low}_{prof}_hard_line"
+            else:
+                line = "exceeds_260_backup_hard_line" if is_backup else "exceeds_200_hard_line"
+    return {
+        "copy_level": level,
+        "user_hard_line_status": line,
+        "char_limit": low,
+        "copy_profile": prof,
+        "exceeds_user_200_limit": (not exempt) and (not english) and (value > low),
+    }

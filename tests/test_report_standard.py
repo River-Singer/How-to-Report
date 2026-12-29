@@ -125,6 +125,7 @@ class ReportStandardTests(unittest.TestCase):
             "organic_split_focus", "milestone_wave", "issue_tree", "bpmn_gateway_flow",
             "causal_loop", "executive_dashboard", "governance_escalation", "data_lineage_flow",
             "kappa_flow_track", "radial_focus_map", "convergent_funnel_arc", "spatial_zone_canvas", "digital_tree",
+            "chat_dialogue", "folder_anatomy", "two_phase_loop",
         }
         self.assertEqual(DIAGRAM_BLOCKS, expected_diagrams)
         for name in DIAGRAM_BLOCKS:

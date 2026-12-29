@@ -371,9 +371,11 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
             # Use the compiler's exact diagnostic path. Lowering loses semantic
             # roles, while the authored tree lacks generated labels and marks.
             from presentation_content_diagnostics import analyze_page
+            from pptx_copy_rules import resolve_copy_profile
             diagnostics = analyze_page(
                 page, expanded, values, facts, layout_report=result.get("layout"),
                 rendered_svg=svg, authored_page=authored_pages[pid],
+                copy_profile=resolve_copy_profile(data),
             )
             for key in ("visual_field", "attention_contract", "body_geometry",
                         "rendered_svg_chars", "audience_observations", "occupancy", "warnings"):

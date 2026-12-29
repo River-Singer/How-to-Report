@@ -2,7 +2,9 @@ param(
     [Parameter(Mandatory=$true)][string]$PptxPath,
     [Parameter(Mandatory=$true)][string]$OutputJson,
     [string]$ExportPngDir = "",
-    [string]$ResavePath = ""
+    [string]$ResavePath = "",
+    [string]$ContactSheetPath = "",
+    [int]$ContactCols = 4
 )
 
 $ErrorActionPreference = "Stop"
@@ -176,6 +178,44 @@ try {
     $outDir = Split-Path -Parent $OutputJson
     if ($outDir -ne "") { New-Item -ItemType Directory -Force -Path $outDir | Out-Null }
     $report | ConvertTo-Json -Depth 6 | Set-Content -Path $OutputJson -Encoding UTF8
+
+    if ($ContactSheetPath -ne "" -and $ExportPngDir -ne "" -and (Test-Path $ExportPngDir)) {
+        Add-Type -AssemblyName System.Drawing
+        $pngFiles = Get-ChildItem -Path $ExportPngDir -Filter "slide_*.png" | Sort-Object Name
+        if ($pngFiles.Count -gt 0) {
+            $cols = [math]::Max(1, $ContactCols)
+            $rows = [int][math]::Ceiling($pngFiles.Count / [double]$cols)
+            $tw = 520; $th = 293; $pad = 14
+            $sheetW = $cols * $tw + ($cols + 1) * $pad
+            $sheetH = $rows * $th + ($rows + 1) * $pad
+            $bmp = New-Object System.Drawing.Bitmap($sheetW, $sheetH)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $g.Clear([System.Drawing.Color]::FromArgb(240, 244, 248))
+            $borderPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(203, 213, 225), 1)
+            $badgeBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(16, 24, 40))
+            $textBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
+            $font = New-Object System.Drawing.Font("Segoe UI", 10, [System.Drawing.FontStyle]::Bold)
+            for ($i = 0; $i -lt $pngFiles.Count; $i++) {
+                $rIdx = [int][math]::Floor($i / $cols)
+                $cIdx = $i % $cols
+                $x0 = $pad + $cIdx * ($tw + $pad)
+                $y0 = $pad + $rIdx * ($th + $pad)
+                $img = [System.Drawing.Image]::FromFile($pngFiles[$i].FullName)
+                $g.DrawImage($img, $x0, $y0, $tw, $th)
+                $img.Dispose()
+                $g.DrawRectangle($borderPen, $x0, $y0, $tw - 1, $th - 1)
+                $g.FillRectangle($badgeBrush, $x0 + $tw - 52, $y0 + $th - 24, 52, 24)
+                $lbl = ("S{0:D2}" -f ($i + 1))
+                $g.DrawString($lbl, $font, $textBrush, $x0 + $tw - 44, $y0 + $th - 21)
+            }
+            $csDir = Split-Path -Parent $ContactSheetPath
+            if ($csDir -ne "") { New-Item -ItemType Directory -Force -Path $csDir | Out-Null }
+            $bmp.Save($ContactSheetPath, [System.Drawing.Imaging.ImageFormat]::Png)
+            $font.Dispose(); $textBrush.Dispose(); $badgeBrush.Dispose(); $borderPen.Dispose(); $g.Dispose(); $bmp.Dispose()
+        }
+    }
+
     Write-Output ("COM_VERIFY_OK pp_ver=" + $report.powerpoint_version + " slides=" + $report.slide_count + " leaf_shapes=" + $report.total_leaf_shapes + " text_shapes=" + $report.total_text_shapes + " overflows=" + $report.total_text_overflows + " out_of_slide=" + $report.total_out_of_slide + " reopen=" + $report.save_reopen_verified)
 }
 finally {

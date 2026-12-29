@@ -29921,6 +29921,42 @@
   },
   {
     "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.chat_dialogue",
+    "asset_type": "ui_block",
+    "registry_version": "1.1.0",
+    "label": "真气泡多轮对话实录",
+    "family": "playbook_manual",
+    "task": "show_ai_prompt_dialogue",
+    "relations": [
+      "dialogue",
+      "prompt_playbook",
+      "sequence"
+    ],
+    "tier": 1,
+    "registry_when": "实操手册与案例页还原人机多轮提示词问答（左 AI 回复、右用户指令，真气泡尾巴）",
+    "registry_avoid": "不得用于非对话流程或超过 5 轮长篇原文照搬",
+    "alternatives": [
+      "step_cards",
+      "interval_timeline"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.chat_dialogue",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
     "asset_id": "ui.chevron_flow",
     "asset_type": "ui_block",
     "registry_version": "0.37.0",
@@ -30486,6 +30522,42 @@
     "misleading_inference": [],
     "rationale_maturity": "seed_only",
     "runtime_contract_ref": "visual-asset-registry.json#ui.fishbone_cause",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.folder_anatomy",
+    "asset_type": "ui_block",
+    "registry_version": "1.1.0",
+    "label": "目录树与 Skill 结构解剖",
+    "family": "playbook_manual",
+    "task": "show_directory_structure",
+    "relations": [
+      "hierarchy",
+      "directory_anatomy",
+      "playbook_manual"
+    ],
+    "tier": 1,
+    "registry_when": "实操手册展示岗位知识库目录、Skill 文件夹骨架或工程源目录与职责说明",
+    "registry_avoid": "不得用于三层架构承重图或超 10 节点深层文件树",
+    "alternatives": [
+      "layer_stack",
+      "evidence_table"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.folder_anatomy",
     "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
   },
   {
@@ -32314,6 +32386,42 @@
     "misleading_inference": [],
     "rationale_maturity": "seed_only",
     "runtime_contract_ref": "visual-asset-registry.json#ui.triage_flow",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.two_phase_loop",
+    "asset_type": "ui_block",
+    "registry_version": "1.1.0",
+    "label": "两阶段对齐与增量验证环",
+    "family": "playbook_manual",
+    "task": "show_two_phase_workflow_loop",
+    "relations": [
+      "process",
+      "feedback_loop",
+      "playbook_manual"
+    ],
+    "tier": 1,
+    "registry_when": "展示先对齐验收标准、再小步对抗验证与回流闭环的两阶段人机协作工作流",
+    "registry_avoid": "不得用于无回流关系的普通线性清单",
+    "alternatives": [
+      "workflow_loop",
+      "feedback_loop"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.two_phase_loop",
     "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
   },
   {

@@ -967,7 +967,7 @@ def _complexity_profile(page, scene, svg, layout_report, observations, occupancy
             "reason": "Declared tasks and relationships do not measure audience comprehension or cognitive load."}}
 
 
-def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendered_svg=None, authored_page=None):
+def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendered_svg=None, authored_page=None, copy_profile=None):
     """Inspect an already expanded, successfully rendered scene without edits."""
     from presentation_copy_budget import measure_body_geometry
     from presentation_audience_svg import svg_observations
@@ -982,7 +982,7 @@ def analyze_page(page, scene, tokens, facts=None, *, layout_report=None, rendere
               "job": page.get("job"), "semantic_quality": "not_assessed",
               "scope": "measured text rectangles and declared visual data/graph structure; not pixel ink density or information value",
               "heuristics": dict(HEURISTICS), "observations": {}, "warnings": []}
-    result["audience_observations"] = (svg_observations(svg_root, semantic_page)
+    result["audience_observations"] = (svg_observations(svg_root, semantic_page, copy_profile=copy_profile)
                                        if svg_root is not None else {"stage": "unmeasured", "blockers": []})
     result["rendered_svg_chars"] = result["audience_observations"].get("rendered_svg_chars")
 

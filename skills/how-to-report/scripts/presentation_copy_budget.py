@@ -25,9 +25,10 @@ if (_here.parents[1].name == "skill-src" and not (_here / "pptx_copy_rules.py").
     sys.path.insert(0, str(_shared))
 
 from pptx_copy_rules import (
-    CJK_RE as _CJK_RE, SOURCE_LINE_RE as _SOURCE_LINE_RE, LIMIT, RECOMMENDED_MAX,
+    CJK_RE as _CJK_RE, SOURCE_LINE_RE as _SOURCE_LINE_RE, COPY_PROFILES, LIMIT, RECOMMENDED_MAX,
     EN_LIMIT_WORDS, EN_RECOMMENDED_MAX_WORDS, classify_copy, count as _count,
     count_words as _count_words, detect_language_profile as _detect_language_profile, form_only_body,
+    resolve_copy_profile as _resolve_copy_profile,
     split_narrative_and_chrome as _split_narrative_and_chrome, verbatim_reason,
 )
 from pptx_facts import inspect_pptx_facts, invalid_author_binding
@@ -89,6 +90,8 @@ VISUAL_TOPOLOGY_BLOCKS = frozenset({
     # v0.37.3 editorial SVG illustration composition blocks + v0.41 native card_grid + v0.50 Phase D gaze primitives
     "editorial_split", "annotated_illustration", "hero_backdrop", "spot_card_grid", "card_grid",
     "kappa_flow_track", "radial_focus_map", "convergent_funnel_arc", "spatial_zone_canvas", "digital_tree",
+    # v1.1 native playbook & operational manual blocks
+    "chat_dialogue", "folder_anatomy", "two_phase_loop",
 })
 VERBATIM_ARTIFACT_BLOCKS = frozenset({"form_template"})
 NON_CONTENT_INTENTS = frozenset({"cover", "toc", "chapter", "section", "ending", "closing", "divider", "demo"})
@@ -1250,6 +1253,7 @@ def page_copy(
     page: dict, base: Path | None = None, *,
     preserved_terms: list[str] | None = None,
     doc_language: str | None = None,
+    copy_profile: str | None = None,
 ) -> dict:
     acc: dict[str, Any] = {"text": [], "svg": [], "footer": [], "tagged": []}
     for key, value in page.items():
@@ -1277,7 +1281,7 @@ def page_copy(
     exemption = verbatim_reason(page)
     is_verbatim = bool(exemption)
     page_section = _page_section_label(page)
-    rules = classify_copy(narrative_chars, narrative_words, lang_profile, is_verbatim, section=page_section)
+    rules = classify_copy(narrative_chars, narrative_words, lang_profile, is_verbatim, section=page_section, copy_profile=copy_profile)
     # Per-block visible character breakdown so `measure` pinpoints exactly which block spends the copy budget
     by_block: dict[str, int] = {}
     header_chars = 0
@@ -1375,6 +1379,7 @@ def page_copy(
         "header_chars": header_chars,
         "body_chars": body_non_header_chars,
         "char_limit": rules["char_limit"],
+        "copy_profile": rules["copy_profile"],
         "by_block_chars": by_block,
         "exceeds_user_200_limit": rules["exceeds_user_200_limit"],
         "user_hard_line_status": rules["user_hard_line_status"],
@@ -1426,9 +1431,13 @@ def _record_rendered_limit(page: dict, source: str) -> None:
     words = page.get(narr_word_source, page.get(word_source, page.get("visible_words", 0)))
     page["effective_narrative_chars"] = eff_chars
     page["effective_narrative_words"] = words
-    measured = classify_copy(eff_chars, words, lang, bool(page.get("verbatim_artifact")), section=page.get("section"))
+    measured = classify_copy(
+        eff_chars, words, lang, bool(page.get("verbatim_artifact")),
+        section=page.get("section"), copy_profile=page.get("copy_profile"),
+    )
     page["status"] = measured["copy_level"]
     page["char_limit"] = measured["char_limit"]
+    page["copy_profile"] = measured["copy_profile"]
     page["user_hard_line_status"] = measured["user_hard_line_status"]
     page["exceeds_user_200_limit"] = measured["exceeds_user_200_limit"]
     chrome_key = source.replace("_chars", "_data_chrome_chars")
@@ -1501,7 +1510,8 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
         brief = {}
     preserved_terms = [str(t).strip() for t in (brief.get("preserved_terms") or []) if str(t).strip()]
     doc_lang = str(brief.get("language") or "").strip() or None
-    pages = [page_copy(p, base, preserved_terms=preserved_terms, doc_language=doc_lang) for p in raw_pages]
+    doc_copy_profile = _resolve_copy_profile(brief)
+    pages = [page_copy(p, base, preserved_terms=preserved_terms, doc_language=doc_lang, copy_profile=doc_copy_profile) for p in raw_pages]
     author_map = {str(p.get("id") or ""): p for p in raw_pages}
 
     layout_crushed_pages: list[str] = []
@@ -1757,10 +1767,12 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
     ]
     out_review = {
         "standard": "references/report-standard.md",
-        "recommended_max": RECOMMENDED_MAX,
-        "limit": LIMIT,
-        "en_recommended_max_words": EN_RECOMMENDED_MAX_WORDS,
-        "en_limit_words": EN_LIMIT_WORDS,
+        "copy_profile": doc_copy_profile,
+        "profile_limits": dict(COPY_PROFILES[doc_copy_profile]),
+        "recommended_max": COPY_PROFILES[doc_copy_profile]["zh_main"],
+        "limit": max(LIMIT, COPY_PROFILES[doc_copy_profile]["zh_backup"]),
+        "en_recommended_max_words": COPY_PROFILES[doc_copy_profile]["en_main"],
+        "en_limit_words": max(EN_LIMIT_WORDS, COPY_PROFILES[doc_copy_profile]["en_backup"]),
         "scope": "visible slide copy excluding source footers; voice lint also covers speaker notes and internal-jargon leaks in footers; focus, color & visual intuition review checks topology balance, pure-text decks, accent-blue body abuse, top-crushed layouts, intra-card horizontal voids, pill-to-text vertical crowding, 2D matrix axis orthogonality and deck variety",
         "main_page_count": main_page_count,
         "backup_page_count": backup_page_count,

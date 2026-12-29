@@ -21,7 +21,7 @@ import secrets
 from xml.etree import ElementTree as ET
 
 from presentation_copy_budget import RECOMMENDED_MAX, _detect_language_profile, verbatim_reason
-from pptx_copy_rules import BACKUP_RECOMMENDED_MAX, is_backup_page, split_narrative_and_chrome
+from pptx_copy_rules import BACKUP_RECOMMENDED_MAX, is_backup_page, profile_char_limit, resolve_copy_profile, split_narrative_and_chrome
 from presentation_document import evaluate_facts, resolve_document_fact_bindings
 from presentation_preflight import _engine_scripts_sha256, _page_external_file_hashes, preflight_document
 from presentation_ui_blocks import DIAGRAM_BLOCKS, UI_BLOCKS
@@ -797,7 +797,8 @@ def _assess(trial, page, group=None, *, stack_root=None):
     if m["font_min_pt"] < 9 or (m["body_min_pt"] is not None and m["body_min_pt"] < _BODY_MIN_PT):
         issues.append(("text_minimum", "readability", "9pt label or 12pt body floor breached"))
     if observed.get("exceeds_user_200_limit", count > RECOMMENDED_MAX):
-        issues.append(("copy_budget", "copy", f"rendered {count} > {RECOMMENDED_MAX}"))
+        lim = int(observed.get("char_limit") or RECOMMENDED_MAX)
+        issues.append(("copy_budget", "copy", f"rendered {count} > {lim}"))
     if group is not None and (group.get("relation") is not None or group.get("quality_gates")):
         from presentation_multi_visual import evaluate_quality_gates
         m["quality_checks"] = []
@@ -911,7 +912,11 @@ def _copy_floor(page, group):
     total = sum(by_block.values())
     lang = _detect_language_profile(labels)
     exemption = verbatim_reason(page)
-    char_limit = BACKUP_RECOMMENDED_MAX if is_backup_page(page) else RECOMMENDED_MAX
+    char_limit = profile_char_limit(
+        resolve_copy_profile(page),
+        section="backup" if is_backup_page(page) else "main",
+        language=lang,
+    )
     return dict(required_label_chars=total, data_chrome_chars=chrome_total, by_block=by_block, limit=char_limit,
                 language_profile=lang, verbatim_reason=exemption, rendered=False,
                 minimum_excess=0 if exemption or lang == "en" else max(0, total - char_limit))

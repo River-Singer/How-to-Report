@@ -97,7 +97,7 @@ def count_rendered_svg_chars(root: ET.Element) -> int:
     return sum(count(t) for t, _ in chunks)
 
 
-def svg_observations(root: ET.Element, page: dict) -> dict:
+def svg_observations(root: ET.Element, page: dict, *, copy_profile: str | None = None) -> dict:
     tagged_chunks, layers = _collect(root, check_frames=True, page=page)
     part = split_narrative_and_chrome(tagged_chunks)
     chars = part["total_chars"]
@@ -108,7 +108,7 @@ def svg_observations(root: ET.Element, page: dict) -> dict:
     language = detect_language_profile(part["all_chunks"])
     exemption = verbatim_reason(page)
     page_section = "backup" if is_backup_page(page) else "main"
-    measured = classify_copy(narr_chars, narr_words, language, bool(exemption), section=page_section)
+    measured = classify_copy(narr_chars, narr_words, language, bool(exemption), section=page_section, copy_profile=copy_profile)
     frames = coverage(layers)
     predicted = [{"target": row["target"]["native_id"],
                   "masks": [ref["native_id"] for ref in row["masks"]]} for row in frames["occlusions"]]

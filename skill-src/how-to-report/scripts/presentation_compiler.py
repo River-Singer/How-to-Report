@@ -462,11 +462,14 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
         from presentation_text_profile import validate_profile_text_floor
         validate_profile_text_floor(data, page, svg, geometry_policy)
         from presentation_content_diagnostics import analyze_page, VERSION as DIAGNOSTICS_VERSION
+        from pptx_copy_rules import resolve_copy_profile
+        _doc_copy_profile = resolve_copy_profile(data)
         layout_report = layout_results.get(page["id"], (None, None))[1]
         content_diagnostics.append(analyze_page(
             page, expanded, values, facts,
             layout_report=layout_report, rendered_svg=svg,
             authored_page=authored_pages_by_id.get(page["id"]),
+            copy_profile=_doc_copy_profile,
         ))
         content_diagnostics[-1]["visual_assets"] = [u for u in visual_snapshot.uses if u["page_id"] == page["id"]]
         content_diagnostics[-1]["canvas_svgs"] = [copy.deepcopy(m["canvas_svg"]) for m in mapping if "canvas_svg" in m]

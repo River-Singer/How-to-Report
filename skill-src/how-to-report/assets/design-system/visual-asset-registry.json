@@ -9,7 +9,7 @@
     "3": "explicit task justification and readability review required; not blanket ban"
   },
   "counts": {
-    "ui_block": 83,
+    "ui_block": 86,
     "page_template": 25,
     "ft_chart": 68
   },
@@ -4417,6 +4417,87 @@
         0.93,
         0.77,
         0.88,
+        0.05
+      ]
+    },
+    {
+      "id": "ui.chat_dialogue",
+      "asset_type": "ui_block",
+      "relations": [
+        "dialogue-replay",
+        "prompt-demo",
+        "human-ai-chat",
+        "playbook-manual"
+      ],
+      "task": "show_human_ai_chat_dialogue",
+      "tier": 1,
+      "when": "在实操手册、提示词示范或案例复盘页，以带圆形头像与三角尖的真实圆角气泡窗还原多轮人机对话（自动算高零破框）",
+      "avoid": "常规业务流程用 step_sequence；纯制度对照用 evidence_table",
+      "alternatives": [
+        "step_sequence",
+        "card_grid"
+      ],
+      "change": "v1.1 新增真实气泡对话窗原生积木 ui.chat_dialogue（零破框自动排版）",
+      "family": "playbook_manual",
+      "capability_phi": [
+        0.92,
+        0.9,
+        0.85,
+        0.86,
+        0.05
+      ]
+    },
+    {
+      "id": "ui.folder_anatomy",
+      "asset_type": "ui_block",
+      "relations": [
+        "directory-tree",
+        "skill-anatomy",
+        "file-structure",
+        "playbook-manual"
+      ],
+      "task": "show_folder_and_skill_anatomy",
+      "tier": 1,
+      "when": "拆解项目分层目录（doc/ · project/ · Harness）或轻量 Skill 文件夹结构（SKILL.md / references/ / context-log.md），自动按最长文件名算宽防裁切",
+      "avoid": "多层组织架构用 org_chart；能力全景用 digital_tree",
+      "alternatives": [
+        "tree_diagram",
+        "card_grid"
+      ],
+      "change": "v1.1 新增目录与 Skill 文件夹解剖原生积木 ui.folder_anatomy",
+      "family": "playbook_manual",
+      "capability_phi": [
+        0.91,
+        0.92,
+        0.88,
+        0.85,
+        0.04
+      ]
+    },
+    {
+      "id": "ui.two_phase_loop",
+      "asset_type": "ui_block",
+      "relations": [
+        "two-phase-workflow",
+        "adversarial-review-loop",
+        "iterative-verification",
+        "playbook-manual"
+      ],
+      "task": "show_two_phase_verification_loop",
+      "tier": 1,
+      "when": "展示先对齐验收标准（带修订折返）再进入可验收小步对抗验证循环（带红虚线重验遮罩）的高质人机协作或工程门禁工作流",
+      "avoid": "简单线性步骤用 step_sequence；单环循环用 cycle_loop",
+      "alternatives": [
+        "cycle_loop",
+        "process_flow"
+      ],
+      "change": "v1.1 新增两阶段小步对抗验证工作流原生积木 ui.two_phase_loop",
+      "family": "playbook_manual",
+      "capability_phi": [
+        0.94,
+        0.91,
+        0.86,
+        0.89,
         0.05
       ]
     }

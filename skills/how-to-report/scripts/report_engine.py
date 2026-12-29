@@ -378,6 +378,7 @@ def parser():
     build.add_argument("--tokens", type=Path)
     build.add_argument("--pptx", type=Path)
     build.add_argument("--overwrite", action="store_true", help="Cleanly replace existing --output build dir and --pptx file before building")
+    build.add_argument("--safe-fallback", action="store_true", help="If --pptx is locked by PowerPoint (PermissionError), cleanly write a timestamped sibling fallback .pptx instead of failing")
     build.add_argument("--doctor", action="store_true", help="Run post-build deterministic doctor (OOXML + grounding + BD checks) atomically in the same call")
     build.add_argument("--sources", nargs="*", type=Path, default=[], help="Optional source files/dirs passed to --doctor")
     build.add_argument("--render-pngs", action="store_true", help="Render each SVG slide to PNG under <output>/validation/previews")
@@ -765,13 +766,29 @@ def build_author(source, args, *, asset_root=None):
             _shutil.rmtree(out_target)
         else:
             out_target.unlink()
+    fallback_used = False
+    original_pptx = None
     if args.pptx:
         target = external_target(args.pptx)
         binding_sidecar = Path(str(target) + ".final-binding.json")
+        safe_fallback = bool(getattr(args, "safe_fallback", False))
         if target.exists() or binding_sidecar.exists():
             if overwrite:
-                target.unlink(missing_ok=True)
-                binding_sidecar.unlink(missing_ok=True)
+                try:
+                    target.unlink(missing_ok=True)
+                    binding_sidecar.unlink(missing_ok=True)
+                except PermissionError:
+                    if not safe_fallback:
+                        raise
+                    from datetime import datetime
+                    original_pptx = str(target.resolve())
+                    stamp = datetime.now().strftime("%H%M%S")
+                    target = target.with_name(f"{target.stem}_fallback_{stamp}{target.suffix}")
+                    args.pptx = target
+                    binding_sidecar = Path(str(target) + ".final-binding.json")
+                    target.unlink(missing_ok=True)
+                    binding_sidecar.unlink(missing_ok=True)
+                    fallback_used = True
             elif target.exists():
                 raise ValueError("PPTX output already exists")
     pre_base = Path(asset_root).resolve() if asset_root else (Path(source).resolve().parent if isinstance(source, (str, Path)) else None)
@@ -812,6 +829,9 @@ def build_author(source, args, *, asset_root=None):
                       check_ref=str(project / "validation" / "ppt-check.json"),
                       inspection={"status": inspection["status"], "counts": inspection["counts"],
                                   "detail_ref": str(project / "validation" / "ppt-export.json")})
+        if fallback_used:
+            result["fallback_used"] = True
+            result["original_requested_pptx"] = original_pptx
         if receipt["geometry_policy"] == "computed":
             result["checkpoint_command"] = [sys.executable, "-B", str(Path(__file__).resolve()), "checkpoint",
                                             "--build-dir", str(project), "--pptx", str(args.pptx.resolve())]
@@ -2391,7 +2411,7 @@ def execute(args):
                 "kind": "layout-container",
                 "purpose": "横向双栏/多栏分列容器（推荐非对称比例如 [60, 40]）",
                 "required_fields": ["items"],
-                "optional_fields": ["ratios", "gap", "align"],
+                "optional_fields": ["ratios", "gap", "align", "align_heights"],
                 "example": {"id": "s1", "block": "split", "ratios": [60, 40], "gap": 20, "items": ["<left_block>", "<right_block>"]},
             },
             "stack": {
@@ -2455,6 +2475,9 @@ def execute(args):
             **{k: "composition_bar" for k in ("comparison_bars", "metric_compare", "bar_compare", "mini_bars")},
             **{k: "kpi_strip" for k in ("stat_cards", "kpi_compare")},
             **{k: "evidence_table" for k in ("comparison_table", "matrix_table")},
+            **{k: "chat_dialogue" for k in ("chat", "chat_window", "bubble_chat", "dialogue", "conversation")},
+            **{k: "folder_anatomy" for k in ("dir_tree", "directory_tree", "file_tree", "skill_folder")},
+            **{k: "two_phase_loop" for k in ("workflow_loop", "adversarial_loop", "verification_loop")},
         }
         ui_names = set(ui_by_name.keys())
         items_out = []

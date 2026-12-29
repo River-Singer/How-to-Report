@@ -1424,6 +1424,103 @@ def run_doctor(
         except Exception:
             pass
 
+        # 1d-ter. Living Mandate & Compliance Guardrails scan (v1.1: forbidden_terms + stale self-proof images)
+        try:
+            from pptx_copy_rules import resolve_compliance_guardrails as _resolve_guardrails
+            g_rails = _resolve_guardrails(author, asset_root)
+            f_terms = g_rails.get("forbidden_terms") or []
+            ex_ctx = g_rails.get("exempt_contexts") or []
+            case_sens = bool(g_rails.get("case_sensitive"))
+            if f_terms:
+                def _mask_exempt(txt_val: str) -> str:
+                    out_s = txt_val
+                    for ex in sorted(ex_ctx, key=len, reverse=True):
+                        if not ex:
+                            continue
+                        if case_sens:
+                            out_s = out_s.replace(ex, " " * len(ex))
+                        else:
+                            out_s = re.sub(re.escape(ex), " " * len(ex), out_s, flags=re.IGNORECASE)
+                    return out_s
+
+                for page in author.get("pages") or []:
+                    if not isinstance(page, dict):
+                        continue
+                    pid = str(page.get("id") or "")
+                    buckets = [("body", _collect_page_visible_text(page))]
+                    if isinstance(page.get("notes"), str) and page["notes"].strip():
+                        buckets.append(("notes", page["notes"]))
+                    # Also scan inline or linked custom_svg text content
+                    for blk in _walk_blocks(page):
+                        if str(blk.get("block") or "").removeprefix("ui.") == "custom_svg":
+                            raw_s = blk.get("svg") if isinstance(blk.get("svg"), str) else ""
+                            if not raw_s and isinstance(blk.get("svg_path"), str) and asset_root is not None:
+                                sp = Path(blk["svg_path"])
+                                cand = sp if sp.is_absolute() else (Path(asset_root) / sp)
+                                if cand.is_file():
+                                    try:
+                                        raw_s = cand.read_text(encoding="utf-8-sig")
+                                    except OSError:
+                                        raw_s = ""
+                            if raw_s:
+                                buckets.append(("svg", raw_s))
+                    seen_hits: set[tuple[str, str]] = set()
+                    for loc, raw_txt in buckets:
+                        if not raw_txt:
+                            continue
+                        masked_txt = _mask_exempt(raw_txt)
+                        cmp_txt = masked_txt if case_sens else masked_txt.lower()
+                        for term in f_terms:
+                            needle = term if case_sens else term.lower()
+                            if needle and needle in cmp_txt and (loc, term) not in seen_hits:
+                                seen_hits.add((loc, term))
+                                add(
+                                    code="DOC_COMPLIANCE_FORBIDDEN_TERM",
+                                    severity="P0_BLOCKER",
+                                    category="fact_evidence_fidelity",
+                                    page_id=pid,
+                                    block_id=None,
+                                    actual=f"Forbidden term {term!r} found in {loc} on {pid}",
+                                    expected="Zero occurrences of brief.compliance_guardrails.forbidden_terms / mandate.json forbidden_terms across body, SVG, and speaker notes",
+                                    root_cause=f"Audience/organization compliance guardrail forbids term {term!r}.",
+                                    fix_hint=f"Remove or replace {term!r} in {pid} ({loc}) per active compliance_guardrails / mandate.json.",
+                                    verify_cmd=default_verify,
+                                )
+            # Stale self-proof embedded image check
+            sp_imgs = g_rails.get("self_proof_images") or []
+            if sp_imgs and asset_root is not None:
+                author_mtime = author_path.stat().st_mtime if (author_path is not None and Path(author_path).is_file()) else None
+                for page in author.get("pages") or []:
+                    if not isinstance(page, dict):
+                        continue
+                    pid = str(page.get("id") or "")
+                    for blk in _walk_blocks(page):
+                        img_paths = []
+                        if isinstance(blk.get("path"), str):
+                            img_paths.append(blk["path"])
+                        if isinstance(blk.get("items"), list):
+                            for it in blk["items"]:
+                                if isinstance(it, dict) and isinstance(it.get("path"), str):
+                                    img_paths.append(it["path"])
+                        for ip in img_paths:
+                            if any(sp_pat in ip for sp_pat in sp_imgs):
+                                full_ip = Path(ip) if Path(ip).is_absolute() else (Path(asset_root) / ip)
+                                if full_ip.is_file() and author_mtime is not None and (author_mtime - full_ip.stat().st_mtime) > 3600:
+                                    add(
+                                        code="DOC_STALE_EMBEDDED_IMAGE",
+                                        severity="P1_WARN",
+                                        category="fact_evidence_fidelity",
+                                        page_id=pid,
+                                        block_id=str(blk.get("id") or "image"),
+                                        actual=f"Self-proof image {ip!r} is >1h older than current author file",
+                                        expected="Self-proof images refreshed from current revision renders to prevent stale-term leakage",
+                                        root_cause="Reusing an older build PNG as a self-proof thumbnail can leak terms scrubbed in newer revisions.",
+                                        fix_hint=f"Re-crop/regenerate {ip!r} from the current build output.",
+                                        verify_cmd=default_verify,
+                                    )
+        except Exception:
+            pass
+
         # 1d-bis. Tier-3 User-Intent Acceptance Spec + Dual-Axis Identical Units Advisory
         try:
             audit_mod = _import_shared("audit_checklist")
@@ -1776,6 +1873,40 @@ def run_doctor(
                         expected="Zero overlapping text/tspan bounding boxes inside custom_svg",
                         root_cause="Wrapped multi-line <tspan> or adjacent <text> labels inside custom_svg collide vertically/horizontally.",
                         fix_hint="Increase vertical spacing, shorten copy, or refactor dense stacked paragraphs into airy side-by-side mini-cards; re-verify with `report_engine.py check-svg`.",
+                        verify_cmd=default_verify,
+                    )
+                if gov.get("shape_clipped_count", 0) > 0 or gov.get("container_overflow_count", 0) > 0:
+                    sc_n = int(gov.get("shape_clipped_count", 0))
+                    co_n = int(gov.get("container_overflow_count", 0))
+                    detail_s = (
+                        f"{sc_n} shape(s) exceed viewBox" if sc_n else ""
+                    ) + ("; " if sc_n and co_n else "") + (
+                        f"{co_n} child shape(s) pierce outer container (+{gov['container_overflows'][0]['overflow_bottom_px']}px)" if co_n else ""
+                    )
+                    add(
+                        code="DOC_SVG_SHAPE_OVERFLOW",
+                        severity="P1_WARN",
+                        category="layout_geometry",
+                        page_id=pid,
+                        block_id=str(blk.get("id") or "custom_svg"),
+                        actual=f"custom_svg geometric overflow: {detail_s}",
+                        expected="All SVG shapes stay inside viewBox and enclosing container bounds with breathing margin",
+                        root_cause="A child card/bubble/path inside custom_svg extends outside its parent container or SVG viewBox.",
+                        fix_hint=(gov.get("fix_hints") or ["Tighten vertical gaps or enlarge container height and re-verify with `report_engine.py check-svg`."])[-1],
+                        verify_cmd=default_verify,
+                    )
+                if gov.get("card_collision_count", 0) > 0:
+                    col0 = gov["card_collisions"][0]
+                    add(
+                        code="DOC_SVG_CARD_COLLISION",
+                        severity="P1_WARN",
+                        category="layout_geometry",
+                        page_id=pid,
+                        block_id=str(blk.get("id") or "custom_svg"),
+                        actual=f"custom_svg has {gov['card_collision_count']} colliding sibling card pair(s), e.g. overlap {col0['overlap_x_px']}px ({col0['a_box']} vs {col0['b_box']})",
+                        expected="Zero unintended horizontal overlap between sibling cards in custom_svg",
+                        root_cause="Shifted or mis-sized sibling card <rect> elements collide horizontally.",
+                        fix_hint=f"Shift colliding card by >= {col0['shift_px']}px or narrow card width, then re-verify with `report_engine.py check-svg`.",
                         verify_cmd=default_verify,
                     )
                 if p_intent != "decision":

@@ -325,7 +325,7 @@ def brief_to_storyline(brief: dict[str, Any]) -> dict[str, Any]:
         p_copy.setdefault("section", "backup" if p_copy["role"] == "appendix" else "main")
         pages_out.append(p_copy)
 
-    return {
+    out_sl = {
         "storyline_version": "0.1",
         "project_id": str(brief.get("project_id") or "bd-handoff"),
         "language": lang,
@@ -343,6 +343,11 @@ def brief_to_storyline(brief: dict[str, Any]) -> dict[str, Any]:
         "audience_objections": brief.get("audience_objections") or [],
         "pages": pages_out,
     }
+    if isinstance(brief.get("copy_profile") or brief.get("reading_mode"), str):
+        out_sl["copy_profile"] = str(brief.get("copy_profile") or brief.get("reading_mode")).strip()
+    if isinstance(brief.get("compliance_guardrails"), dict):
+        out_sl["compliance_guardrails"] = dict(brief["compliance_guardrails"])
+    return out_sl
 
 
 def _run_lens_search(query: str, budget: int, *, with_bodies: bool = False) -> dict[str, Any]:
@@ -413,6 +418,14 @@ def main(argv: list[str] | None = None) -> int:
     p_lens.add_argument("--query", required=True)
     p_lens.add_argument("--budget", type=int, default=8000)
     p_lens.add_argument("--with-bodies", action="store_true", help="Include full Markdown bodies of matched lenses")
+
+    p_man = sub.add_parser("mandate", help="Append/inspect living compliance guardrails in mandate.json (shared by doctor & report-audit)")
+    p_man.add_argument("--file", default="mandate.json", help="Target mandate.json path (default: mandate.json)")
+    p_man.add_argument("--add-forbidden", action="append", default=[], help="Forbidden term(s) to block across body/SVG/notes")
+    p_man.add_argument("--add-exempt", action="append", default=[], help="Exempt context phrase(s)")
+    p_man.add_argument("--add-boundary", action="append", default=[], help="Responsibility/scope boundary rule(s)")
+    p_man.add_argument("--add-mandate", action="append", default=[], help="Objective audience mandate(s) (e.g. '30%% trend + 70%% practical')")
+    p_man.add_argument("--copy-profile", default="", help="Optional copy_profile (executive_speech|advisory_readahead|playbook_manual)")
 
     args = ap.parse_args(argv)
     if args.cmd == "init":
@@ -500,6 +513,38 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "lens":
         res = _run_lens_search(args.query, args.budget, with_bodies=args.with_bodies)
         print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+
+    if args.cmd == "mandate":
+        m_path = Path(args.file)
+        data: dict[str, Any] = {}
+        if m_path.is_file():
+            try:
+                loaded = json.loads(m_path.read_text(encoding="utf-8-sig"))
+                if isinstance(loaded, dict):
+                    data = loaded
+            except (OSError, ValueError):
+                data = {}
+        data.setdefault("schema", "htr.mandate.v1")
+
+        def _append_unique(key: str, items: list[str]) -> None:
+            cur = [str(x).strip() for x in (data.get(key) or []) if str(x).strip()]
+            for item in items:
+                for seg in str(item).split(","):
+                    s = seg.strip()
+                    if s and s not in cur:
+                        cur.append(s)
+            data[key] = cur
+
+        _append_unique("forbidden_terms", args.add_forbidden)
+        _append_unique("exempt_contexts", args.add_exempt)
+        _append_unique("boundary_rules", args.add_boundary)
+        _append_unique("audience_mandates", args.add_mandate)
+        if str(args.copy_profile or "").strip():
+            data["copy_profile"] = str(args.copy_profile).strip()
+        m_path.parent.mkdir(parents=True, exist_ok=True)
+        m_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps({"valid": True, "mandate_file": str(m_path), **data}, ensure_ascii=False, indent=2))
         return 0
 
     return 2

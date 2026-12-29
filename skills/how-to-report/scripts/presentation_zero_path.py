@@ -426,6 +426,158 @@ def _measure_svg_text_px(txt: str, fs: float, weight: str) -> float:
     return total
 
 
+_PATH_TOKEN_RE = re.compile(r"[MmLlHhVvCcSsQqTtAaZz]|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
+_TRANSLATE_RE = re.compile(r"translate\(\s*([+-]?\d*\.?\d+)(?:[\s,]+([+-]?\d*\.?\d+))?\s*\)")
+
+
+def _parse_svg_translate(transform: str | None) -> tuple[float, float]:
+    if not transform:
+        return 0.0, 0.0
+    tx, ty = 0.0, 0.0
+    for m in _TRANSLATE_RE.finditer(transform):
+        tx += float(m.group(1))
+        if m.group(2) is not None:
+            ty += float(m.group(2))
+    return tx, ty
+
+
+def _svg_path_bbox(d: str) -> tuple[float, float, float, float] | None:
+    """Compute conservative tight bounding box for an SVG path `d` attribute (exact on lines/rounded bubbles)."""
+    tokens = _PATH_TOKEN_RE.findall(d or "")
+    if not tokens:
+        return None
+    xs: list[float] = []
+    ys: list[float] = []
+    cx, cy = 0.0, 0.0
+    sx, sy = 0.0, 0.0
+    cmd = ""
+    idx = 0
+
+    def _is_cmd(tok: str) -> bool:
+        return len(tok) == 1 and tok.isalpha()
+
+    def _next_f() -> float | None:
+        nonlocal idx
+        if idx < len(tokens) and not _is_cmd(tokens[idx]):
+            v = float(tokens[idx])
+            idx += 1
+            return v
+        return None
+
+    while idx < len(tokens):
+        if _is_cmd(tokens[idx]):
+            cmd = tokens[idx]
+            idx += 1
+            if cmd in {"Z", "z"}:
+                cx, cy = sx, sy
+                continue
+        if not cmd:
+            break
+        rel = cmd.islower()
+        uc = cmd.upper()
+        if uc in {"M", "L", "T"}:
+            x, y = _next_f(), _next_f()
+            if x is None or y is None:
+                break
+            cx, cy = (cx + x, cy + y) if rel else (x, y)
+            if uc == "M":
+                sx, sy = cx, cy
+                cmd = "l" if rel else "L"
+            xs.append(cx)
+            ys.append(cy)
+        elif uc == "H":
+            x = _next_f()
+            if x is None:
+                break
+            cx = cx + x if rel else x
+            xs.append(cx)
+            ys.append(cy)
+        elif uc == "V":
+            y = _next_f()
+            if y is None:
+                break
+            cy = cy + y if rel else y
+            xs.append(cx)
+            ys.append(cy)
+        elif uc in {"Q", "S"}:
+            x1, y1, x2, y2 = _next_f(), _next_f(), _next_f(), _next_f()
+            if None in (x1, y1, x2, y2):
+                break
+            px1, py1 = (cx + x1, cy + y1) if rel else (x1, y1)
+            px2, py2 = (cx + x2, cy + y2) if rel else (x2, y2)
+            # Quadratic midpoint lies strictly inside convex hull; use endpoints + mild hull bound for exactness
+            xs.extend([cx, px2, (cx + 2 * px1 + px2) / 4.0])
+            ys.extend([cy, py2, (cy + 2 * py1 + py2) / 4.0])
+            cx, cy = px2, py2
+        elif uc == "C":
+            vals = [_next_f() for _ in range(6)]
+            if any(v is None for v in vals):
+                break
+            x1, y1, x2, y2, x3, y3 = vals  # type: ignore[misc]
+            px1, py1 = (cx + x1, cy + y1) if rel else (x1, y1)
+            px2, py2 = (cx + x2, cy + y2) if rel else (x2, y2)
+            px3, py3 = (cx + x3, cy + y3) if rel else (x3, y3)
+            # Sample t=0.5 cubic midpoint plus endpoints (avoids false positives on steep control handles)
+            mx = (cx + 3 * px1 + 3 * px2 + px3) / 8.0
+            my = (cy + 3 * py1 + 3 * py2 + py3) / 8.0
+            xs.extend([cx, mx, px3])
+            ys.extend([cy, my, py3])
+            cx, cy = px3, py3
+        elif uc == "A":
+            vals = [_next_f() for _ in range(7)]
+            if any(v is None for v in vals):
+                break
+            ex, ey = vals[5], vals[6]  # type: ignore[misc]
+            nx, ny = (cx + ex, cy + ey) if rel else (ex, ey)
+            xs.extend([cx, nx])
+            ys.extend([cy, ny])
+            cx, cy = nx, ny
+        else:
+            break
+    if not xs or not ys:
+        return None
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _svg_shape_bbox(tag: str, el: ET.Element, tx: float = 0.0, ty: float = 0.0) -> tuple[float, float, float, float] | None:
+    if tag == "rect":
+        w = _parse_num_attr(el.get("width"), 0.0)
+        h = _parse_num_attr(el.get("height"), 0.0)
+        if w <= 0.0 or h <= 0.0:
+            return None
+        x = _parse_num_attr(el.get("x"), 0.0) + tx
+        y = _parse_num_attr(el.get("y"), 0.0) + ty
+        return x, y, x + w, y + h
+    if tag == "circle":
+        r = _parse_num_attr(el.get("r"), 0.0)
+        if r <= 0.0:
+            return None
+        cx = _parse_num_attr(el.get("cx"), 0.0) + tx
+        cy = _parse_num_attr(el.get("cy"), 0.0) + ty
+        return cx - r, cy - r, cx + r, cy + r
+    if tag == "ellipse":
+        rx = _parse_num_attr(el.get("rx"), 0.0)
+        ry = _parse_num_attr(el.get("ry"), 0.0)
+        if rx <= 0.0 or ry <= 0.0:
+            return None
+        cx = _parse_num_attr(el.get("cx"), 0.0) + tx
+        cy = _parse_num_attr(el.get("cy"), 0.0) + ty
+        return cx - rx, cy - ry, cx + rx, cy + ry
+    if tag in {"polygon", "polyline"}:
+        nums = [float(n) for n in re.findall(r"[+-]?(?:\d+\.?\d*|\.\d+)", el.get("points") or "")]
+        if len(nums) < 4:
+            return None
+        xs = [nums[i] + tx for i in range(0, len(nums) - 1, 2)]
+        ys = [nums[i + 1] + ty for i in range(0, len(nums) - 1, 2)]
+        return min(xs), min(ys), max(xs), max(ys)
+    if tag == "path":
+        bb = _svg_path_bbox(el.get("d") or "")
+        if bb is None:
+            return None
+        return bb[0] + tx, bb[1] + ty, bb[2] + tx, bb[3] + ty
+    return None
+
+
 def inspect_svg_governance(
     raw_svg: str,
     *,
@@ -442,6 +594,7 @@ def inspect_svg_governance(
       2. ViewBox text clipping
       3. Pairwise <text> / multi-line <tspan> bounding-box overlap
       4. Card/container <rect rx/ry> compliance with tokens.shape.cardRadius
+      5. Non-text shape ViewBox clipping, child-shape container overflow, and sibling card collisions (v1.1)
     """
     root = ET.fromstring(raw_svg)
     vb_raw = (root.get("viewBox") or "").replace(",", " ").split()
@@ -460,7 +613,12 @@ def inspect_svg_governance(
     too_small: list[dict[str, Any]] = []
     clipped: list[dict[str, Any]] = []
     rounded_rects: list[dict[str, Any]] = []
+    shape_clipped: list[dict[str, Any]] = []
+    container_overflows: list[dict[str, Any]] = []
+    card_collisions: list[dict[str, Any]] = []
     text_boxes: list[tuple[str, float, float, float, float]] = []
+    # Track shapes in document order for container-piercing & sibling-card collision checks
+    drawn_shapes: list[dict[str, Any]] = []
     shape_count = 0
 
     def _record_line(txt: str, x: float, y: float, fs: float, weight: str, anchor: str) -> None:
@@ -495,16 +653,53 @@ def inspect_svg_governance(
             })
         text_boxes.append((clean[:36], x0, y0, x1, y1))
 
-    def _walk(el: ET.Element, inherited: dict[str, str], *, in_clip: bool = False) -> None:
+    def _walk(el: ET.Element, inherited: dict[str, str], *, in_clip: bool = False, tx: float = 0.0, ty: float = 0.0) -> None:
         nonlocal shape_count
         tag = el.tag.rsplit("}", 1)[-1]
         if tag in {"defs", "symbol", "title", "desc", "clipPath"}:
             return
+        if (el.get("display") or "").strip().lower() == "none" or (el.get("visibility") or "").strip().lower() == "hidden":
+            return
+        dtx, dty = _parse_svg_translate(el.get("transform"))
+        ntx, nty = tx + dtx, ty + dty
+        has_clip = in_clip or bool(el.get("clip-path"))
         st = dict(inherited)
         st.update(_parse_style_dict(el))
         if tag in {"path", "rect", "circle", "ellipse", "line", "polyline", "polygon"}:
             shape_count += 1
-            if tag == "rect" and card_radius is not None and not in_clip:
+            if not has_clip:
+                bb = _svg_shape_bbox(tag, el, ntx, nty)
+                if bb is not None:
+                    sx0, sy0, sx1, sy1 = bb
+                    sw_b, sh_b = sx1 - sx0, sy1 - sy0
+                    fill_v = (el.get("fill") or st.get("fill") or "").strip().lower()
+                    stroke_v = (el.get("stroke") or st.get("stroke") or "").strip().lower()
+                    is_visible = not (fill_v in {"none", "transparent"} and stroke_v in {"", "none", "transparent"})
+                    if is_visible and tag in {"rect", "path", "circle", "ellipse", "polygon"}:
+                        if sx0 < vx - 2.0 or sx1 > vx + vw + 2.0 or sy0 < vy - 2.0 or sy1 > vy + vh + 2.0:
+                            sov = {
+                                "left": round(max(0.0, vx - sx0), 1),
+                                "right": round(max(0.0, sx1 - (vx + vw)), 1),
+                                "top": round(max(0.0, vy - sy0), 1),
+                                "bottom": round(max(0.0, sy1 - (vy + vh)), 1),
+                            }
+                            shape_clipped.append({
+                                "tag": tag,
+                                "id": el.get("id") or "",
+                                "box": [round(sx0, 1), round(sy0, 1), round(sx1, 1), round(sy1, 1)],
+                                "viewBox": [vx, vy, vw, vh],
+                                "overflow_px": {k: v for k, v in sov.items() if v > 0.0},
+                            })
+                        drawn_shapes.append({
+                            "idx": len(drawn_shapes),
+                            "tag": tag,
+                            "id": el.get("id") or "",
+                            "x0": sx0, "y0": sy0, "x1": sx1, "y1": sy1,
+                            "w": sw_b, "h": sh_b,
+                            "fill": fill_v, "stroke": stroke_v,
+                            "closed_path": (tag == "path" and ("z" in (el.get("d") or "").lower())),
+                        })
+            if tag == "rect" and card_radius is not None and not has_clip:
                 is_cand, rw, rh, rrx, rry = is_card_radius_candidate_rect(el)
                 if is_cand and max(rrx, rry) > float(card_radius) + 1e-6:
                     rounded_rects.append({
@@ -515,14 +710,14 @@ def inspect_svg_governance(
                         "expected_max_radius": float(card_radius),
                     })
         elif tag == "text":
-            base_x = _parse_num_attr(el.get("x"), 0.0)
-            base_y = _parse_num_attr(el.get("y"), 0.0)
+            base_x = _parse_num_attr(el.get("x"), 0.0) + ntx
+            base_y = _parse_num_attr(el.get("y"), 0.0) + nty
             base_fs = _parse_num_attr(st.get("font-size"), 16.0)
             base_wt = str(st.get("font-weight") or "")
             base_anchor = (st.get("text-anchor") or "start").strip().lower()
             tspans = [ch for ch in el if ch.tag.rsplit("}", 1)[-1] == "tspan"]
             has_multiline_tspan = any(
-                (ts.get("y") is not None and abs(_parse_num_attr(ts.get("y"), base_y) - base_y) > 1e-3)
+                (ts.get("y") is not None and abs(_parse_num_attr(ts.get("y"), base_y - nty) + nty - base_y) > 1e-3)
                 or (ts.get("dy") is not None and abs(_parse_num_attr(ts.get("dy"), 0.0)) > 1e-3)
                 for ts in tspans
             )
@@ -545,11 +740,11 @@ def inspect_svg_governance(
                     ts_anchor = (ts_st.get("text-anchor") or base_anchor).strip().lower()
                     new_line = False
                     if ts.get("x") is not None:
-                        cur_x = _parse_num_attr(ts.get("x"), cur_x)
+                        cur_x = _parse_num_attr(ts.get("x"), cur_x - ntx) + ntx
                     elif ts.get("dx") is not None:
                         cur_x += _parse_num_attr(ts.get("dx"), 0.0)
                     if ts.get("y") is not None:
-                        ny = _parse_num_attr(ts.get("y"), cur_y)
+                        ny = _parse_num_attr(ts.get("y"), cur_y - nty) + nty
                         if abs(ny - cur_y) > 1e-3:
                             new_line = True
                         cur_y = ny
@@ -571,9 +766,67 @@ def inspect_svg_governance(
                     _record_line(ltxt, lx, ly, lfs, lwt, lanch)
             return
         for child in el:
-            _walk(child, st, in_clip=in_clip)
+            _walk(child, st, in_clip=has_clip, tx=ntx, ty=nty)
 
     _walk(root, {})
+
+    # 5a. Container-piercing detection (e.g. speech bubble piercing bottom of chat panel grey frame)
+    vb_area = vw * vh
+    containers = [
+        s for s in drawn_shapes
+        if s["tag"] == "rect" and (s["w"] * s["h"]) >= 0.40 * vb_area and s["h"] >= 110.0 and s["stroke"] not in {"", "none"}
+    ]
+    for cont in containers:
+        cx0, cy0, cx1, cy1 = cont["x0"], cont["y0"], cont["x1"], cont["y1"]
+        for sh in drawn_shapes:
+            if sh["idx"] <= cont["idx"]:
+                continue
+            if sh["tag"] not in {"rect", "path"}:
+                continue
+            if sh["tag"] == "path" and not sh["closed_path"]:
+                continue
+            if sh["w"] < 36.0 or sh["h"] < 18.0:
+                continue
+            # Must horizontally reside mostly inside container and start inside container vertically
+            if sh["x0"] >= cx0 - 2.0 and sh["x1"] <= cx1 + 2.0 and cy0 + 2.0 <= sh["y0"] <= cy1 - 6.0:
+                if sh["y1"] > cy1 + 2.0:
+                    container_overflows.append({
+                        "child_tag": sh["tag"],
+                        "child_id": sh["id"],
+                        "child_box": [round(sh["x0"], 1), round(sh["y0"], 1), round(sh["x1"], 1), round(sh["y1"], 1)],
+                        "container_box": [round(cx0, 1), round(cy0, 1), round(cx1, 1), round(cy1, 1)],
+                        "overflow_bottom_px": round(sh["y1"] - cy1, 1),
+                    })
+
+    # 5b. Unintentional sibling card collision detection (e.g. shifted Step 3 card colliding +4px into Step 4)
+    card_rects = [
+        s for s in drawn_shapes
+        if s["tag"] == "rect" and s["w"] >= 56.0 and s["h"] >= 20.0
+        and not (s["w"] >= vw * 0.85 and s["h"] >= vh * 0.45)
+    ]
+    seen_collision_pairs: set[tuple[int, int]] = set()
+    for i in range(len(card_rects)):
+        a = card_rects[i]
+        for j in range(i + 1, len(card_rects)):
+            b = card_rects[j]
+            # Same row and same card height (sibling cards in a horizontal strip)
+            if abs(a["y0"] - b["y0"]) > 2.0 or abs(a["h"] - b["h"]) > 2.0:
+                continue
+            # Skip full horizontal containment (e.g. left badge pill inside full-row bar, or identical stacked rect)
+            if (a["x0"] >= b["x0"] - 1.0 and a["x1"] <= b["x1"] + 1.0) or (b["x0"] >= a["x0"] - 1.0 and b["x1"] <= a["x1"] + 1.0):
+                continue
+            ov_x = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
+            if ov_x > 1.5:
+                key = (round(a["y0"]), round(min(a["x0"], b["x0"])))
+                if key in seen_collision_pairs:
+                    continue
+                seen_collision_pairs.add(key)
+                card_collisions.append({
+                    "a_box": [round(a["x0"], 1), round(a["y0"], 1), round(a["x1"], 1), round(a["y1"], 1)],
+                    "b_box": [round(b["x0"], 1), round(b["y0"], 1), round(b["x1"], 1), round(b["y1"], 1)],
+                    "overlap_x_px": round(ov_x, 1),
+                    "shift_px": round(ov_x + 8.0, 1),
+                })
 
     overlaps: list[dict[str, Any]] = []
     for i in range(len(text_boxes)):
@@ -583,7 +836,15 @@ def inspect_svg_governance(
             if ax0 < bx1 - 1.0 and ax1 > bx0 + 1.0 and ay0 < by1 - 1.0 and ay1 > by0 + 1.0:
                 overlaps.append({"a": t1, "b": t2})
 
-    valid = (len(too_small) == 0) and (len(clipped) == 0) and (len(overlaps) == 0) and (len(rounded_rects) == 0)
+    valid = (
+        (len(too_small) == 0)
+        and (len(clipped) == 0)
+        and (len(overlaps) == 0)
+        and (len(rounded_rects) == 0)
+        and (len(shape_clipped) == 0)
+        and (len(container_overflows) == 0)
+        and (len(card_collisions) == 0)
+    )
     hints: list[str] = []
     if too_small:
         hints.append(f"Raise {len(too_small)} SVG <text> font-size(s) to >= {req_font_px}px (at scale={scale:.3f}, {req_font_px}px yields >= {min_pt:g}pt).")
@@ -600,6 +861,25 @@ def inspect_svg_governance(
         hints.append(
             f"Found {len(rounded_rects)} rounded <rect> shape(s) exceeding tokens.shape.cardRadius={float(card_radius):g}; "
             f"remove rx/ry or set rx='{int(round(float(card_radius)))}' to match active corner-radius tokens."
+        )
+    if shape_clipped:
+        worst_s = shape_clipped[0]
+        sov_desc = ", ".join(f"{k}+{v}px" for k, v in (worst_s.get("overflow_px") or {}).items())
+        hints.append(
+            f"Shrink or shift {len(shape_clipped)} SVG shape(s) protruding past viewBox [0..{vw:g}, 0..{vh:g}] "
+            f"(e.g. <{worst_s['tag']}> overflows {sov_desc}; keep >=8px inner margin)."
+        )
+    if container_overflows:
+        worst_c = container_overflows[0]
+        hints.append(
+            f"{len(container_overflows)} child shape(s) pierce enclosing container bottom by +{worst_c['overflow_bottom_px']}px "
+            f"(reduce vertical gap/height or raise container height by >= {round(worst_c['overflow_bottom_px'] + 12.0, 1)}px)."
+        )
+    if card_collisions:
+        worst_col = card_collisions[0]
+        hints.append(
+            f"{len(card_collisions)} sibling card pair(s) collide horizontally by {worst_col['overlap_x_px']}px "
+            f"(e.g. {worst_col['a_box']} vs {worst_col['b_box']}; shift by >= {worst_col['shift_px']}px or narrow card width)."
         )
 
     return {
@@ -620,6 +900,12 @@ def inspect_svg_governance(
         "overlapping_text_pairs": overlaps[:12],
         "rounded_rect_count": len(rounded_rects),
         "rounded_rects": rounded_rects[:12],
+        "shape_clipped_count": len(shape_clipped),
+        "shape_clipped": shape_clipped[:12],
+        "container_overflow_count": len(container_overflows),
+        "container_overflows": container_overflows[:12],
+        "card_collision_count": len(card_collisions),
+        "card_collisions": card_collisions[:12],
         "fix_hints": hints,
     }
 

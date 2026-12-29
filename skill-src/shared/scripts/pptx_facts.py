@@ -13,8 +13,8 @@ from zipfile import BadZipFile, ZipFile
 from pptx_connections import expected_from_objects, inspect_connections
 from pptx_copy_rules import (
     EN_LIMIT_WORDS, RECOMMENDED_MAX, classify_copy, count, count_words,
-    detect_language_profile, is_backup_page, source_exclusion, source_footer_ids,
-    split_narrative_and_chrome, verbatim_reason,
+    detect_language_profile, is_backup_page, resolve_copy_profile, source_exclusion,
+    source_footer_ids, split_narrative_and_chrome, verbatim_reason,
 )
 from pptx_visibility import A, P, Paragraph, drawing_layers, opaque_theme_slots
 
@@ -117,6 +117,9 @@ def bind_author(binding: dict, author: dict, receipt: dict, snapshot: Path) -> N
             row["connection_requirements"] = required
         bound.append(row)
     context = {"input_sha256": receipt["input_sha256"], "pages": bound}
+    prof = resolve_copy_profile(author)
+    if prof != "executive_speech":
+        context["copy_profile"] = prof
     binding["copy_context"] = context
     binding["copy_context_sha256"] = _canonical(context)
 
@@ -168,7 +171,7 @@ def _context(binding, digest: str, order, author, zf: ZipFile) -> tuple[list[dic
         return [], "unverified_copy_context"
 
 
-def _copy(paragraphs: list[Paragraph], exemption: str | None, height: int | None, *, section: str | None = None) -> dict:
+def _copy(paragraphs: list[Paragraph], exemption: str | None, height: int | None, *, section: str | None = None, copy_profile: str | None = None) -> dict:
     tagged_chunks: list[tuple[str, bool]] = []
     small, ellipsis = 0, 0
     excluded = []
@@ -213,7 +216,7 @@ def _copy(paragraphs: list[Paragraph], exemption: str | None, height: int | None
             "rendered_pptx_data_chrome_chars": chrome_chars,
             "language_profile": language, "small_font_chars_le_10_5pt": small,
             "ellipsis_count": ellipsis, "verbatim_reason": exemption, "excluded_copy": excluded,
-            **classify_copy(narr_chars, narr_words, language, bool(exemption), section=section)}
+            **classify_copy(narr_chars, narr_words, language, bool(exemption), section=section, copy_profile=copy_profile)}
 
 
 def _blockers(page) -> list[dict]:
@@ -271,6 +274,11 @@ def inspect_pptx_facts(pptx: Path | str, *, author=None, bindings=None, expected
         themes = [ET.fromstring(zf.read(name)) for name in zf.namelist()
                   if re.fullmatch(r"ppt/theme/theme(?:Override)?\d+\.xml", name)]
         scheme = opaque_theme_slots(themes)
+        doc_copy_profile = resolve_copy_profile(author) if isinstance(author, dict) else (
+            resolve_copy_profile((bindings.get("copy_context") or {}).get("copy_profile"))
+            if isinstance(bindings, dict) and isinstance(bindings.get("copy_context"), dict)
+            else "executive_speech"
+        )
         for idx, (native_id, part) in enumerate(order, 1):
             source = bound[idx - 1] if bound else {}
             pid = source.get("page_id", f"slide-{idx:02d}")
@@ -303,7 +311,7 @@ def inspect_pptx_facts(pptx: Path | str, *, author=None, bindings=None, expected
             page = {"page_index": idx, "page_id": pid, "native_slide_id": native_id,
                     "slide_part": part, "slide_sha256": hashlib.sha256(data).hexdigest(),
                     "slide_hidden": slide.get("show") in {"false", "0", "off"},
-                    **_copy(paragraphs, None if unknown_form else exemption, height, section=page_section), **visual,
+                    **_copy(paragraphs, None if unknown_form else exemption, height, section=page_section, copy_profile=doc_copy_profile), **visual,
                     "connection_requirements": required,
                     "connections": inspect_connections(slide, expected=required)}
             if unknown_form:
