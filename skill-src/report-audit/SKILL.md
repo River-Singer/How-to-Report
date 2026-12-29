@@ -38,7 +38,7 @@ description: 审 PPT、独立审查汇报材料/汇报方案、盲读挑毛病�
 3. **四类载体与跨七维挑战（`A5_visual_craft.carrier_challenges`）**：
    - 分工：**文字说明与解释（`prose`）**呈背景原理、**diagram** 呈逻辑权责、**chart** 呈量化、**table** 呈精确论据；
    - 从 7 维点名异类对手挑战；含 `ui.evidence_table` 必交 ≥1 条 `modality: "chart"` 对手（如 `chart.sankey` / `chart.stacked-column`）；
-   - 严查 P0/P1 缺陷：`deck_pure_text_wall`、`accent_color_body_abuse`、矩阵分类纯度、**骨架重复与柱图路径依赖**（多类占比取 **Top 6 + 举例式中性灰 `Others`**）、**图示符号学过重**（[图示符号学](references/diagram-semiotics-and-weight.md)：常规清单禁套 `house_pillars`，顶条用 `interval_timeline`）、**受众颗粒度越界**、悬空页脚、双图均分、`A→B` 箭拼表、依据列核算表、IBCS 反转、SaaS 碎框、字号倒挂与装饰性 AI 插画滥用。
+   - 严查 P0/P1 缺陷：`deck_pure_text_wall`、`accent_color_body_abuse`、**二维泳道/矩阵正交分类纯度**、**骨架重复与柱图路径依赖**（多类占比取 **Top 6 + 举例式中性灰 `Others`**）、**图示符号学过重**（[图示符号学](references/diagram-semiotics-and-weight.md)：常规清单禁套 `house_pillars`，顶条用 `interval_timeline`）、**受众颗粒度越界**、悬空页脚、双图均分、`A→B` 箭拼表、依据列核算表、IBCS 反转、SaaS 碎框、字号倒挂与 **AI 手画 SVG 插画越界或风格滥用**（禁为画而画的纯装饰插画、正文架构图/框图/卡片滥用花哨渐变；`ui.annotated_illustration` 核引线、`ui.hero_backdrop` 禁 `<4.5:1` 低对比度）。
 4. **A8 认知转换保真**：图表/拓扑/SVG 页列 `preserved`/`simplified`/`omitted` 与 `critical_distortion`，失真即 `blocked`。
 
 ---
