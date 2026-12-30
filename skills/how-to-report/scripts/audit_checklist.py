@@ -22,6 +22,61 @@ from pptx_copy_rules import resolve_compliance_guardrails, resolve_copy_profile
 from pptx_facts import PPTX_ERRORS, inspect_pptx_facts, invalid_author_binding
 
 
+def _collect_embedded_images(author: dict | None, base_dir: Path | None) -> list[dict]:
+    """Enumerate all embedded raster images across image_card, image_gallery, paired_evidence_card & raw image leaves."""
+    if not isinstance(author, dict):
+        return []
+    found: list[dict] = []
+    seen_keys: set[tuple[str, str]] = set()
+
+    def _record(pid: str, bid: str, raw_p: str) -> None:
+        raw_p = str(raw_p or "").strip()
+        if not raw_p:
+            return
+        key = (pid, raw_p)
+        if key in seen_keys:
+            return
+        seen_keys.add(key)
+        resolved = Path(raw_p)
+        if not resolved.is_absolute() and base_dir is not None:
+            cand = (base_dir / raw_p).resolve()
+            if cand.is_file():
+                resolved = cand
+        exists = resolved.is_file()
+        found.append({
+            "page_id": pid,
+            "block_id": bid,
+            "path": raw_p,
+            "exists": exists,
+            "sha256": file_sha256(resolved) if exists else None,
+        })
+
+    def _walk_imgs(node, pid: str) -> None:
+        if isinstance(node, dict):
+            bname = str(node.get("block") or "").strip().removeprefix("ui.")
+            bid = str(node.get("id") or bname or "img")
+            if bname == "image_card":
+                _record(pid, bid, node.get("path") or node.get("image_path") or node.get("src") or "")
+            elif bname in {"image_gallery", "paired_evidence_card"}:
+                items = node.get("items") if isinstance(node.get("items"), list) else node.get("images")
+                for idx, it in enumerate(items or []):
+                    if isinstance(it, dict):
+                        _record(pid, f"{bid}[{idx}]", it.get("path") or it.get("image_path") or it.get("src") or "")
+            elif node.get("type") == "leaf" and isinstance(node.get("element"), dict) and node["element"].get("type") == "image":
+                _record(pid, bid, node["element"].get("path") or "")
+            for v in node.values():
+                if isinstance(v, (dict, list)):
+                    _walk_imgs(v, pid)
+        elif isinstance(node, list):
+            for it in node:
+                _walk_imgs(it, pid)
+
+    for pg in author.get("pages") or []:
+        if isinstance(pg, dict):
+            _walk_imgs(pg.get("blocks") or pg.get("layout"), str(pg.get("id") or ""))
+    return found
+
+
 def _extract_objective_mandates(author: dict | None, base_dir: Path | None = None) -> dict:
     """Layer-1 Objective Mandates safe to pass to a True-Blind Auditor (zero author storyline spoilers)."""
     brief = author.get("brief") if isinstance(author, dict) and isinstance(author.get("brief"), dict) else {}
@@ -833,7 +888,7 @@ def _without_verdicts(value):
     return value
 
 
-def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_review=None, copy_review_error=None) -> dict:
+def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_review=None, copy_review_error=None, asset_root=None) -> dict:
     """Build an author-unfilled lightweight 2-file Audit checklist from a built project directory."""
     root = Path(build_dir).resolve()
     if pptx_path is not None and not Path(pptx_path).is_file():
@@ -993,6 +1048,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         "scanpath_deduction_pages": list(carrier_challenge_pages),
         "writing_standard": "references/report-standard.md",
         "objective_mandates": _extract_objective_mandates(author, root.parent),
+        "embedded_images": _collect_embedded_images(author, Path(asset_root) if asset_root else root.parent),
         "empirical_quality_checks": _compute_empirical_quality_checks(author),
         "writing_argument_fact_checks": _compute_writing_argument_fact_checks(author),
         "evidence_fidelity_eval_priors": _compute_evidence_fidelity_priors_advisory(),
@@ -2191,6 +2247,7 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
         "revision": receipt.get("revision"),
         "page_count": len(pages_brief),
         "objective_mandates": checklist.get("objective_mandates") or {},
+        "embedded_images": list(checklist.get("embedded_images") or []),
         "a8_triggered_pages": list(checklist.get("a8_triggered_pages") or []),
         "scanpath_deduction_pages": list(checklist.get("scanpath_deduction_pages") or []),
         "objective_blockers": ((checklist.get("audience_observations") or {}).get("blockers") or []),

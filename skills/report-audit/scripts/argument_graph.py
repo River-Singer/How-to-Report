@@ -461,6 +461,12 @@ def render_report_plan_md(storyline: dict[str, Any]) -> str:
     ]
     if goal:
         lines.append(f"- **核心目标**：{goal}")
+    role_b = str(storyline.get("role_boundary") or "").strip()
+    if role_b:
+        lines.append(f"- **职责边界**：{role_b}")
+    gov_v = [str(v).strip() for v in (storyline.get("governance_vetoes") or []) if str(v).strip()]
+    if gov_v:
+        lines.append(f"- **治理禁忌**：{'；'.join(gov_v)}")
 
     contradiction = storyline.get("core_contradiction")
     if isinstance(contradiction, dict):

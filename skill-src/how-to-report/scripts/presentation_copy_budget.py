@@ -182,7 +182,7 @@ def _collect_strings(node, out: list[str]) -> None:
                 _collect_strings(item, out)
 
 
-def _walk(node, base: Path | None, acc: dict, *, in_table: bool = False) -> None:
+def _walk(node, base: Path | None, acc: dict, *, in_table: bool = False, in_quoted_ui: bool = False) -> None:
     if isinstance(node, dict):
         if node.get("block") in FOOTER_BLOCKS:
             # Footer copy is excluded from visible_chars budget, but still checked for internal jargon / placeholder leaks.
@@ -190,34 +190,53 @@ def _walk(node, base: Path | None, acc: dict, *, in_table: bool = False) -> None
             return
         bname = str(node.get("block") or "").strip().removeprefix("ui.")
         next_table = in_table or (bname in TABLE_ONLY_BLOCKS) or (node.get("type") == "table")
+        next_quoted = in_quoted_ui or (bname == "chat_dialogue") or (node.get("quoted_ui_speech") is True)
         is_chart_blk = (bname in {"ft_chart", "budget_bridge", "composition_bar", "small_multiples"}) or (node.get("type") == "chart")
         # Unified SVG visible-text extraction across BOTH low-level `type='canvas_svg'` AND author blocks
         # (`block='ui.custom_svg'`, `editorial_split`, `annotated_illustration`, `hero_backdrop`, `spot_card_grid`)
         if node.get("type") == "canvas_svg":
             svg_t = _svg_texts(node, base)
             acc["svg"].extend(svg_t)
+            if next_quoted:
+                acc.setdefault("quoted_ui", []).extend(svg_t)
+            else:
+                acc.setdefault("narrator_svg", []).extend(svg_t)
             acc.setdefault("tagged", []).extend((t, next_table) for t in svg_t)
             return
         if "svg" in node or "svg_path" in node:
             svg_t = _svg_texts(node, base)
             acc["svg"].extend(svg_t)
+            if next_quoted:
+                acc.setdefault("quoted_ui", []).extend(svg_t)
+            else:
+                acc.setdefault("narrator_svg", []).extend(svg_t)
             acc.setdefault("tagged", []).extend((t, next_table) for t in svg_t)
         for key, value in node.items():
             if key in SKIP_KEYS:
                 continue
             child_data = next_table or (is_chart_blk and key in {"data", "steps", "nodes", "links", "categories", "series", "unit", "period", "stage_labels", "segments"})
+            # Title/heading of a chat_dialogue window is still narrator chrome; turns are quoted UI speech.
+            child_quoted = next_quoted and not (bname == "chat_dialogue" and key in {"title", "heading"})
             if isinstance(value, str):
                 acc["text"].append(value)
+                if child_quoted:
+                    acc.setdefault("quoted_ui", []).append(value)
+                else:
+                    acc.setdefault("narrator_text", []).append(value)
                 acc.setdefault("tagged", []).append((value, child_data))
             else:
-                _walk(value, base, acc, in_table=child_data)
+                _walk(value, base, acc, in_table=child_data, in_quoted_ui=child_quoted)
     elif isinstance(node, list):
         for item in node:
             if isinstance(item, str):
                 acc["text"].append(item)
+                if in_quoted_ui:
+                    acc.setdefault("quoted_ui", []).append(item)
+                else:
+                    acc.setdefault("narrator_text", []).append(item)
                 acc.setdefault("tagged", []).append((item, in_table))
             else:
-                _walk(item, base, acc, in_table=in_table)
+                _walk(item, base, acc, in_table=in_table, in_quoted_ui=in_quoted_ui)
 
 
 def _mask_preserved(text: str, preserved_terms: list[str]) -> str:
@@ -928,6 +947,14 @@ def _count_visual_anchors(node) -> tuple[int, int, list[str]]:
                 gal_items = cur.get("items") if isinstance(cur.get("items"), list) else cur.get("images")
                 if isinstance(gal_items, list) and gal_items:
                     micros += len(gal_items)
+            elif b == "paired_evidence_card":
+                pec_items = cur.get("items")
+                if isinstance(pec_items, list) and pec_items:
+                    micros += len(pec_items)
+            elif b == "structured_list_card":
+                slc_items = cur.get("items")
+                if isinstance(slc_items, list) and slc_items:
+                    micros += 1
             if cur.get("type") == "leaf":
                 el = cur.get("element")
                 if isinstance(el, dict) and el.get("type") == "image" and isinstance(el.get("path"), str) and el["path"].strip():
@@ -1026,6 +1053,8 @@ def page_focus_review(page: dict) -> dict:
                 return
             v = _is_visual_node(node)
             if v:
+                if v == "ui.custom_svg" and str(node.get("role") or "").strip().lower() == "layout_band":
+                    return
                 visuals.append(v)
                 if v == "ui.decision_ask" and str(node.get("variant") or "tiered").strip().lower() == "table":
                     decs = node.get("decisions") or []
@@ -1255,13 +1284,14 @@ def page_copy(
     doc_language: str | None = None,
     copy_profile: str | None = None,
 ) -> dict:
-    acc: dict[str, Any] = {"text": [], "svg": [], "footer": [], "tagged": []}
+    acc: dict[str, Any] = {"text": [], "svg": [], "footer": [], "tagged": [], "narrator_text": [], "narrator_svg": [], "quoted_ui": []}
     for key, value in page.items():
         if key in PAGE_SKIP_KEYS:
             continue
         if isinstance(value, str):
             if key not in SKIP_KEYS:
                 acc["text"].append(value)
+                acc["narrator_text"].append(value)
                 acc["tagged"].append((value, False))
         else:
             _walk(value, base, acc)
@@ -1363,7 +1393,9 @@ def page_copy(
             })
     from presentation_semantic_compiler import audit_page_topology_fit
     v_flags.extend(audit_page_topology_fit(page))
-    body_voice = voice_flags(visible_texts, preserved_terms=preserved_terms, language=lang_profile)
+    narrator_texts = acc["narrator_text"] + acc["narrator_svg"]
+    body_voice = voice_flags(narrator_texts, preserved_terms=preserved_terms, language=lang_profile)
+    quoted_leaks = voice_flags(acc["quoted_ui"], categories=HARD_VOICE_LEAK_CATEGORIES, language=lang_profile)
     footer_leaks = voice_flags(acc["footer"], categories=FOOTER_LEAK_CATEGORIES, language=lang_profile)
     notes_lang = _detect_language_profile([notes]) if isinstance(notes, str) else lang_profile
     return {
@@ -1386,7 +1418,7 @@ def page_copy(
         "user_hard_line_source": "narrative_words" if lang_profile == "en" else "narrative_chars",
         "verbatim_artifact": is_verbatim, "verbatim_reason": exemption,
         "headline_flags": h_flags,
-        "voice_flags": _merge_voice_flags(body_voice, footer_leaks),
+        "voice_flags": _merge_voice_flags(_merge_voice_flags(body_voice, quoted_leaks), footer_leaks),
         "notes_voice_flags": voice_flags([notes], preserved_terms=preserved_terms, language=notes_lang) if isinstance(notes, str) else [],
         "visual_count": focus["visual_count"],
         "primary_visual": primary_visual,

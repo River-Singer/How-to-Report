@@ -505,8 +505,24 @@ def parser():
     measure.add_argument("--cache-dir", type=Path, default=None, help="Optional external directory for bypass-safe per-page preflight caching")
     measure.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     schema_cmd = commands.add_parser("schema", help="[Primary] O(1) batch schema lookup for multiple UI blocks and/or FT charts in one compact call")
-    schema_cmd.add_argument("identifiers", nargs="+", help="Comma- or space-separated block/chart IDs (e.g. chart.doughnut,chart.lollipop,ui.house_pillars,ui.decision_ask)")
+    schema_cmd.add_argument("identifiers", nargs="+", help="Comma- or space-separated block/chart IDs (e.g. chart.doughnut,ui.section_band,ui.structured_list_card,ui.paired_evidence_card)")
     schema_cmd.add_argument("--full", action="store_true", help="Emit verbose schemas with avoid notes and full option keys (auto-compacts when >=4 IDs)")
+    schema_cmd.add_argument("--canvas-metrics", action="store_true", help="Include 16:9 report-14pt px<->pt typography conversion table for exact SVG/native alignment")
+    deliver_cmd = commands.add_parser("deliver", help="[Primary] Single-shot delivery pipeline: build --overwrite --safe-fallback --for-audience --doctor + optional PowerPoint COM PNG/contact-sheet + fresh audit-checklist.json")
+    deliver_cmd.add_argument("--input", required=True, type=Path, help="Author JSON path")
+    deliver_cmd.add_argument("--output", type=Path, default=Path("built"), help="Build output directory (default: built)")
+    deliver_cmd.add_argument("--pptx", required=True, type=Path, help="Target PPTX path")
+    deliver_cmd.add_argument("--assets", type=Path)
+    deliver_cmd.add_argument("--tokens", type=Path)
+    deliver_cmd.add_argument("--sources", nargs="*", type=Path, default=[], help="Optional source files/dirs passed to doctor")
+    deliver_cmd.add_argument("--prev-author", type=Path, default=None, help="Optional previous author.json for incremental revise conservation check")
+    deliver_cmd.add_argument("--geometry-policy", choices=("computed", "legacy-replay"), default="computed")
+    deliver_cmd.add_argument("--allow-text-wall", action="store_true")
+    deliver_cmd.add_argument("--com", action="store_true", help="Run Windows PowerPoint COM verification + slide PNG export + 4-column contact sheet")
+    deliver_cmd.add_argument("--png-dir", type=Path, default=None, help="Directory for PowerPoint COM slide PNGs (default: <output>/com_pngs)")
+    deliver_cmd.add_argument("--contact-sheet", type=Path, default=None, help="Optional contact sheet PNG path (default: <output>/contact_sheet.png when --com)")
+    deliver_cmd.add_argument("--checklist", type=Path, default=None, help="Audit checklist output path (default: <output>/validation/audit-checklist.json)")
+    deliver_cmd.add_argument("--trace-out", type=Path, default=argparse.SUPPRESS)
     insp_cmd = commands.add_parser("inspect-inputs", help="[Primary] O(1) zero-pathfinding profiler for inputs/ (.xlsx/.csv/.json/.geojson/.md/.pptx)")
     insp_cmd.add_argument("paths", nargs="+", type=Path, help="Input directory or file paths to profile in one call")
     chk_svg = commands.add_parser("check-svg", help="[Primary] Pre-build SVG validator: exact scale, required_min_svg_font_px, clipping, and text overlaps")
@@ -900,6 +916,7 @@ def build_author(source, args, *, asset_root=None):
             pptx_path=args.pptx.resolve() if args.pptx else None,
             build_dir=project,
             source_paths=getattr(args, "sources", None) or None,
+            prev_author_path=getattr(args, "prev_author", None),
             for_audience=for_audience,
             run_preflight=False,
         )
@@ -2561,12 +2578,34 @@ def execute(args):
                     "error": str(exc),
                     "did_you_mean": suggestions,
                 })
+        include_canvas_metrics = bool(getattr(args, "canvas_metrics", False)) or any(
+            it.get("id") == "ui.custom_svg" for it in items_out
+        )
+        canvas_contract = {
+            "slide_px": [1280, 720],
+            "usable_content_width_px": 1180,
+            "pt_per_px_16x9": 0.75,
+            "px_per_pt_16x9": 1.3333,
+            "standard_svg_font_px": {
+                "section_heading_16_8pt": 22.4,
+                "card_title_14pt": 18.7,
+                "body_12pt": 16.0,
+                "tag_11pt": 14.7,
+                "hard_floor_9pt": 12.0,
+            },
+            "prefer_native_primitives_first": [
+                "ui.section_band (aligned 一、/二、/三、 sibling spines)",
+                "ui.structured_list_card (macro container + numbered bold-lead micro list)",
+                "ui.paired_evidence_card (1-to-1 photo/UI screenshot + isomorphic caption card)",
+            ],
+        }
         return {
             "valid": len(errors_out) == 0,
             "count": len(items_out),
             **({"compact": True} if compact_batch else {}),
             **({"errors": errors_out} if errors_out else {}),
             "schemas": items_out,
+            **({"canvas_typography_contract": canvas_contract} if include_canvas_metrics else {}),
             "valid_page_intents": ["cover", "summary", "analysis", "comparison", "process", "architecture", "decision", "section", "appendix"],
             "common_icons": ["server", "database", "shield", "search", "truck", "team", "clock", "gear", "trend-up", "trend-down", "warning", "check", "building", "briefcase", "calendar", "document"],
             "chart_option_enums": {
@@ -2709,6 +2748,105 @@ def execute(args):
     import presentation_document as document
     if args.command == "build":
         return build_author(args.input, args, asset_root=args.assets or args.input.parent)
+    if args.command == "deliver":
+        build_ns = argparse.Namespace(
+            input=args.input,
+            output=args.output,
+            pptx=args.pptx,
+            assets=args.assets,
+            template=getattr(args, "template", None) or DEFAULT_TEMPLATE,
+            tokens=args.tokens,
+            overwrite=True,
+            safe_fallback=True,
+            doctor=True,
+            sources=list(args.sources or []),
+            prev_author=getattr(args, "prev_author", None),
+            render_pngs=False,
+            for_audience=True,
+            allow_text_wall=bool(getattr(args, "allow_text_wall", False)),
+            geometry_policy=args.geometry_policy,
+        )
+        b_res = build_author(args.input, build_ns, asset_root=args.assets or args.input.parent)
+        actual_pptx = Path(b_res.get("actual_pptx_path") or b_res.get("pptx") or args.pptx)
+        pptx_sha = hashlib.sha256(actual_pptx.read_bytes()).hexdigest() if actual_pptx.is_file() else None
+        out_dir = Path(args.output)
+        cl_path = Path(args.checklist) if args.checklist else (out_dir / "validation" / "audit-checklist.json")
+        embedded_images: list[dict] = []
+        checklist_written = None
+        try:
+            use_shared_scripts()
+            import audit_checklist as _ac
+            eff_assets = (args.assets or args.input.parent).resolve()
+            cl_obj = _ac.build_audit_checklist(
+                out_dir,
+                pptx_path=actual_pptx if actual_pptx.is_file() else None,
+                asset_root=eff_assets,
+            )
+            cl_path.parent.mkdir(parents=True, exist_ok=True)
+            cl_path.write_text(json.dumps(cl_obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            checklist_written = str(cl_path)
+            embedded_images = list(cl_obj.get("embedded_images") or [])
+        except Exception as _exc:
+            checklist_written = f"error: {_exc}"
+
+        com_summary = None
+        contact_out = None
+        if bool(getattr(args, "com", False)) and actual_pptx.is_file():
+            png_dir = Path(args.png_dir) if args.png_dir else (out_dir / "com_pngs")
+            contact_out = Path(args.contact_sheet) if args.contact_sheet else (out_dir / "contact_sheet.png")
+            ps_candidates = [
+                Path(__file__).resolve().parents[3] / "tools" / "verify_powerpoint_com.ps1",
+                Path(__file__).resolve().parents[2] / "tools" / "verify_powerpoint_com.ps1",
+                Path.cwd() / "tools" / "verify_powerpoint_com.ps1",
+            ]
+            ps_script = next((p for p in ps_candidates if p.is_file()), None)
+            if ps_script is None:
+                com_summary = {"skipped": True, "reason": "verify_powerpoint_com.ps1 not found"}
+            else:
+                import subprocess as _sp
+                com_json = out_dir / "validation" / "com_verify.json"
+                cmd = [
+                    "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps_script),
+                    "-PptxPath", str(actual_pptx.resolve()),
+                    "-OutputJson", str(com_json.resolve()),
+                    "-ExportPngDir", str(png_dir.resolve()),
+                    "-ContactSheetPath", str(contact_out.resolve()),
+                ]
+                proc = _sp.run(cmd, stdin=_sp.DEVNULL, capture_output=True, text=True, check=False)
+                com_summary = {
+                    "returncode": proc.returncode,
+                    "stdout_tail": (proc.stdout or "").strip().splitlines()[-3:],
+                    **({"stderr_tail": (proc.stderr or "").strip().splitlines()[-3:]} if proc.returncode != 0 else {}),
+                    "png_dir": str(png_dir),
+                    "contact_sheet_path": str(contact_out) if contact_out.is_file() else None,
+                    "com_json": str(com_json) if com_json.is_file() else None,
+                }
+        doc_rep = b_res.get("doctor") if isinstance(b_res.get("doctor"), dict) else {}
+        doc_blockers = list(doc_rep.get("blocking_findings") or doc_rep.get("blockers") or [])
+        doc_block_cnt = int(doc_rep.get("blocking_count", len(doc_blockers)))
+        doc_warn_cnt = int(doc_rep.get("warning_count", len(doc_rep.get("warning_findings") or doc_rep.get("warnings") or [])))
+        cb_rep = b_res.get("copy_budget") if isinstance(b_res.get("copy_budget"), dict) else {}
+        com_ok = True if com_summary is None else (com_summary.get("skipped") is True or com_summary.get("returncode") == 0)
+        return {
+            "valid": bool(b_res.get("check_status") == "pass" and doc_block_cnt == 0 and com_ok),
+            "check_status": b_res.get("check_status"),
+            "actual_pptx_path": str(actual_pptx),
+            "pptx_sha256": pptx_sha,
+            "build_dir": str(out_dir),
+            "checklist_path": checklist_written,
+            "doctor_status": doc_rep.get("status"),
+            "doctor_blockers": doc_blockers,
+            "doctor_warnings_count": doc_warn_cnt,
+            "copy_budget_summary": {
+                "copy_profile": cb_rep.get("copy_profile") or (b_res.get("copy_profile") if isinstance(b_res.get("copy_profile"), str) else None),
+                "exceeds_user_200_pages": cb_rep.get("exceeds_user_200_pages") or [],
+                "voice_flagged_pages": cb_rep.get("voice_flagged_pages") or [],
+                "focus_flagged_pages": cb_rep.get("focus_flagged_pages") or [],
+            },
+            "embedded_images_count": len(embedded_images),
+            "embedded_images": embedded_images,
+            **({"com_verify": com_summary} if com_summary is not None else {}),
+        }
     source = read_json(args.input)
     document.validate_document(source)
     if args.command == "validate":

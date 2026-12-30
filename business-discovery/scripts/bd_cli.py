@@ -77,6 +77,8 @@ def init_brief(
         "topic": topic,
         "audience": audience,
         "objective": "写清本次需要帮助受众形成的核心认知、判断或决策边界（不含研发技术实现）",
+        "role_boundary": "",
+        "governance_vetoes": [],
         "economic_track": "internal_efficiency" if m == "pm" else "none",
         "sources": [
             {"id": "src-1", "path": "inputs/example.csv", "trust_tier": "L1", "verified_by_user": True, "note": "系统导出原始台账"},
@@ -259,6 +261,20 @@ def check_brief(brief: dict[str, Any]) -> dict[str, Any]:
         for warn in arg_audit.get("warnings") or []:
             warnings.append(warn)
 
+    # Peer Scenario Rhythm Check (HTR v1.2): warn if an abstract/single-demo page splits two parallel numbered scenarios
+    _peer_re = re.compile(r"(?:场景|案例|专题|方向|路径)\s*[一二三四五六七八九十1-9]")
+    main_pages = [p for p in (brief.get("proposed_pages") or []) if isinstance(p, dict) and str(p.get("section") or "main") != "backup"]
+    for idx in range(1, len(main_pages) - 1):
+        prev_t = str(main_pages[idx - 1].get("title") or "")
+        cur_t = str(main_pages[idx].get("title") or "")
+        next_t = str(main_pages[idx + 1].get("title") or "")
+        if _peer_re.search(prev_t) and _peer_re.search(next_t) and not _peer_re.search(cur_t):
+            warnings.append({
+                "code": "peer_scenario_interruption",
+                "page_id": main_pages[idx].get("id"),
+                "message": f"同级场景节律提醒：页面「{cur_t[:28]}」夹插在两个并列场景页（{prev_t[:18]} / {next_t[:18]}）之间，易打断平行主线；建议下沉至 Backup 或并入所属场景。",
+            })
+
     return {
         "schema": BD_BRIEF_SCHEMA,
         "valid": not errors,
@@ -345,8 +361,24 @@ def brief_to_storyline(brief: dict[str, Any]) -> dict[str, Any]:
     }
     if isinstance(brief.get("copy_profile") or brief.get("reading_mode"), str):
         out_sl["copy_profile"] = str(brief.get("copy_profile") or brief.get("reading_mode")).strip()
-    if isinstance(brief.get("compliance_guardrails"), dict):
-        out_sl["compliance_guardrails"] = dict(brief["compliance_guardrails"])
+    role_boundary = str(brief.get("role_boundary") or "").strip()
+    gov_vetoes = [str(v).strip() for v in (brief.get("governance_vetoes") or []) if str(v).strip()]
+    if role_boundary:
+        out_sl["role_boundary"] = role_boundary
+    if gov_vetoes:
+        out_sl["governance_vetoes"] = gov_vetoes
+    cg = dict(brief["compliance_guardrails"]) if isinstance(brief.get("compliance_guardrails"), dict) else {}
+    if role_boundary or gov_vetoes:
+        b_rules = [str(x).strip() for x in (cg.get("boundary_rules") or []) if str(x).strip()]
+        if role_boundary and role_boundary not in b_rules:
+            b_rules.append(f"职责边界：{role_boundary}")
+        for gv in gov_vetoes:
+            entry = f"治理禁忌：{gv}"
+            if entry not in b_rules and gv not in b_rules:
+                b_rules.append(entry)
+        cg["boundary_rules"] = b_rules
+    if cg:
+        out_sl["compliance_guardrails"] = cg
     return out_sl
 
 
@@ -424,6 +456,8 @@ def main(argv: list[str] | None = None) -> int:
     p_man.add_argument("--add-forbidden", action="append", default=[], help="Forbidden term(s) to block across body/SVG/notes")
     p_man.add_argument("--add-exempt", action="append", default=[], help="Exempt context phrase(s)")
     p_man.add_argument("--add-boundary", action="append", default=[], help="Responsibility/scope boundary rule(s)")
+    p_man.add_argument("--role-boundary", default="", help="Explicit presenter/team role authority boundary (e.g. exploration & awareness only)")
+    p_man.add_argument("--add-veto", action="append", default=[], help="Upstream department/compliance governance veto(es)")
     p_man.add_argument("--add-mandate", action="append", default=[], help="Objective audience mandate(s) (e.g. '30%% trend + 70%% practical')")
     p_man.add_argument("--copy-profile", default="", help="Optional copy_profile (executive_speech|advisory_readahead|playbook_manual)")
 
@@ -539,6 +573,12 @@ def main(argv: list[str] | None = None) -> int:
         _append_unique("forbidden_terms", args.add_forbidden)
         _append_unique("exempt_contexts", args.add_exempt)
         _append_unique("boundary_rules", args.add_boundary)
+        _append_unique("governance_vetoes", args.add_veto)
+        if str(args.role_boundary or "").strip():
+            data["role_boundary"] = str(args.role_boundary).strip()
+            _append_unique("boundary_rules", [f"职责边界：{data['role_boundary']}"])
+        for gv in data.get("governance_vetoes") or []:
+            _append_unique("boundary_rules", [f"治理禁忌：{gv}"])
         _append_unique("audience_mandates", args.add_mandate)
         if str(args.copy_profile or "").strip():
             data["copy_profile"] = str(args.copy_profile).strip()

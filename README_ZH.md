@@ -43,7 +43,7 @@
 **How-to-Report（HTR）** 是一套可直接接入 **Claude Code、Codex、Cursor、Antigravity** 等 AI 助手的 Skill 套件，底层自带纯 Python 计算排版与 OOXML DrawingML 编译引擎（**`ppt-engine`**），把做汇报拆成三个可验证的硬环节：
 
 - **1. 逻辑先行，先出书面方案**：先从零散文档、会议纪要与 Excel/CSV 中提炼核心矛盾、正反权衡与分信任等级事实账本（`L1–L4`），产出书面议论体《汇报方案.md》；缺数如实标明，不编数、不套话。
-- **2. 内容决定图型，中英双语与企业母版自适应**：内置 **86 个活跃积木**（含 **63 种弹性拓扑** + **5 类原生曲线 / 分层多边形 / 数字树视线引导积木** + **3 类原生操作手册积木** + **2 类一等实景图证积木**）、**68 种 FT 量化图表**、**25 套整页骨架模板**、**24 套正交视觉皮肤** 与 **82 枚语义图标**；自动测字防溢出，支持中英双语版式与字体自适应，可直接抽取公司自有 `.pptx` 母版为本地 Theme Pack，并绑定本地 Excel / CSV 一键刷新数据。
+- **2. 内容决定图型，中英双语与企业母版自适应**：内置 **89 个活跃积木**（含 **63 种弹性拓扑** + **3 类高管版面原语** `section_band`/`structured_list_card`/`paired_evidence_card` + **5 类原生曲线 / 分层多边形 / 数字树视线引导积木** + **3 类原生操作手册积木** + **2 类一等实景图证积木**）、**68 种 FT 量化图表**、**25 套整页骨架模板**、**24 套正交视觉皮肤** 与 **82 枚语义图标**；自动测字防溢出，支持中英双语版式与字体自适应，可直接抽取公司自有 `.pptx` 母版为本地 Theme Pack，并绑定本地 Excel / CSV 一键刷新数据。
 - **3. 100% 原生可编辑 + 干净上下文独立盲审**：导出纯原生 PowerPoint 形状、表格与图表（`<p:pic> == 0`）；交付前强制派发**独立干净上下文审计员**盲读成稿，按阅读动线逐页验算论证闭环（`scanpath_deduction`），并由 SHA-256 哈希绑定脚本硬阻断虚报与跳过。
 
 ### `v1.0.0` 正式版里程碑亮点
@@ -274,7 +274,7 @@ pip install -r How-to-Report/skills/how-to-report/runtime/ppt-engine/requirement
 <summary><b>展开查看：离线组件浏览器与进阶 CLI 命令（可选）</b></summary>
 
 ```bash
-# 导出离线交互式组件浏览器（打开目录内 index.html 预览全部 86 积木与 68 图表）
+# 导出离线交互式组件浏览器（打开目录内 index.html 预览全部 89 积木与 68 图表）
 python -B skills/how-to-report/scripts/report_engine.py storybook-export --output /abs/work/storybook
 
 # 按汇报意图推荐最贴切的图型与皮肤

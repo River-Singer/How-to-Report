@@ -203,6 +203,21 @@ def _walk_blocks(page: dict) -> list[dict]:
     return out
 
 
+_VISIBLE_TEXT_SKIP_KEYS = frozenset({
+    "id", "block", "type", "kind", "intent", "svg", "svg_path", "icon", "icon_key",
+    "tone", "variant", "style", "source_ref", "notes",
+    "color", "accent_color", "body_color", "fill", "stroke", "border", "border_color",
+    "bg", "background", "card_fill", "kicker_color", "title_color", "takeaway_color",
+    "subtitle_color", "rule_color", "highlight_color", "takeaway_highlight_color", "takeaway_rail_color",
+    "path", "image_path", "src", "asset", "asset_id", "chart", "chart_asset", "design", "palette_id",
+    "role", "align", "fit", "width", "height", "gap", "column_gap", "row_gap", "header_gap",
+    "padding", "ratios", "aspect_ratio", "image_ratio", "image_height", "columns",
+    "font_size", "title_size", "kicker_size", "takeaway_size", "subtitle_size",
+    "line_height", "paragraph_gap", "card_style", "style_variant", "header_style",
+    "accent_kind", "accent_thickness", "orientation", "direction", "tag_tone", "quoted_ui_speech",
+})
+
+
 def _collect_page_visible_text(page: dict) -> str:
     parts: list[str] = []
     for k in ("title", "subtitle", "takeaway", "kicker"):
@@ -216,7 +231,7 @@ def _collect_page_visible_text(page: dict) -> str:
                 parts.append(s)
         elif isinstance(obj, dict):
             for k, v in obj.items():
-                if k in {"id", "block", "type", "kind", "intent", "svg", "svg_path", "icon", "tone", "variant", "style", "source_ref", "notes"}:
+                if k in _VISIBLE_TEXT_SKIP_KEYS:
                     continue
                 _rec(v)
         elif isinstance(obj, list):
@@ -2430,10 +2445,12 @@ def run_doctor(
                     if isinstance(p_old, dict):
                         prev_texts.append(_collect_page_visible_text(p_old))
                 _cons_re = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?(?:\s*(?:%|pp|万|亿|元|点|人|席|台|家))?")
+                _hex_color_re = re.compile(r"#[0-9A-Fa-f]{3,8}\b")
                 def _extract_sig_nums(chunks: list[str]) -> set[str]:
                     out_n: set[str] = set()
                     for ch in chunks:
-                        for m in _cons_re.finditer(ch):
+                        cleaned_ch = _hex_color_re.sub(" ", ch)
+                        for m in _cons_re.finditer(cleaned_ch):
                             raw_tok = re.sub(r"\s+", "", m.group(0))
                             num_part = re.match(r"[\d,\.]+", raw_tok).group(0).replace(",", "")
                             # Conserve formatted/multi-digit numbers (>=10) or any figure carrying a unit/percent
@@ -2571,6 +2588,248 @@ def run_doctor(
                         fix_hint="Replace boxed top progression with light dot-and-line ui.interval_timeline, and downgrade operational scope lists from house_pillars to ui.evidence_table or ui.business_capability_map.",
                         verify_cmd=default_verify,
                     )
+
+        # 6B-3c (HTR v1.2): Eye-Tracking Hygiene Gates — Callout Misuse & Prompt-Echo Meta Parentheticals
+        _ORDINAL_HDR_RE = re.compile(r"^\s*(?:[一二三四五六七八九十]+、|[0-9]+[\.、])")
+        _META_PAREN_RE = re.compile(
+            r"[（(]\s*(?:[^）)]{0,18}?(?:脱敏|实损金额|窃密规模|参照.{0,12}样式|即查即用|示例样表|内部样表|虚拟示范|AI\s*生成|未实拍)[^）)]{0,12}?)\s*[）)]"
+            r"|^\s*脱敏样本\s*[·:：\-]",
+            re.IGNORECASE,
+        )
+        for pg_et in all_pages:
+            pid_et = str(pg_et.get("id") or "")
+            if str(pg_et.get("page_role") or pg_et.get("intent") or "").strip().lower() in {"cover", "closing", "ending"}:
+                continue
+            def _walk_eye_tracking(node_et: Any) -> None:
+                if isinstance(node_et, dict):
+                    b_et = str(node_et.get("block") or "").strip().removeprefix("ui.")
+                    bid_et = str(node_et.get("id") or "") or None
+                    # Gate A: callout_banner misused for multi-bullet lists or sibling ordinal sections
+                    if b_et == "callout_banner":
+                        cb_lbl = str(node_et.get("label") or "").strip()
+                        cb_txt = str(node_et.get("text") or "").strip()
+                        if not cb_txt and isinstance(node_et.get("runs"), list):
+                            cb_txt = "".join(str(r.get("text") or "") for r in node_et["runs"] if isinstance(r, dict))
+                        nl_lines = [ln.strip() for ln in cb_txt.splitlines() if ln.strip()]
+                        bullet_lines = [ln for ln in nl_lines if re.match(r"^(?:[•·\-\*]|0?[1-9][\.\s、）)])", ln)]
+                        if _ORDINAL_HDR_RE.match(cb_lbl):
+                            add(
+                                code="DOC_CALLOUT_MISUSED_FOR_LIST",
+                                severity="P1_WARN",
+                                category="layout_geometry",
+                                page_id=pid_et,
+                                block_id=bid_et,
+                                actual=f"callout_banner carries sibling ordinal heading {cb_lbl[:28]!r}",
+                                expected="Sibling ordinal headings (一、/二、/三、) must share the same left spine via ui.section_band",
+                                root_cause="Putting an ordinal section inside an indented callout_banner breaks F-pattern left-spine scanning so readers skip the emphasized item.",
+                                fix_hint="Replace callout_banner with ui.section_band (title flush left, tinted band below title).",
+                                verify_cmd=default_verify,
+                            )
+                        elif len(bullet_lines) >= 2 or len(nl_lines) >= 3:
+                            add(
+                                code="DOC_CALLOUT_MISUSED_FOR_LIST",
+                                severity="P1_WARN",
+                                category="layout_geometry",
+                                page_id=pid_et,
+                                block_id=bid_et,
+                                actual=f"callout_banner holds {len(nl_lines)} lines ({len(bullet_lines)} list items)",
+                                expected="callout_banner is limited to 1-2 sentence single takeaways; multi-item lists use ui.structured_list_card",
+                                root_cause="Multi-bullet lists inside callout_banner flatten micro-hierarchy and waste left icon gutter.",
+                                fix_hint="Switch to ui.structured_list_card with numbered badges, bold lead-ins, and hairline dividers.",
+                                verify_cmd=default_verify,
+                            )
+                    # Gate B: prompt-echo / internal-meta parentheticals in visible executive headings
+                    hdr_fields: list[tuple[str, str]] = []
+                    if b_et == "slide_header":
+                        hdr_fields.extend([("title", str(node_et.get("title") or "")), ("takeaway", str(node_et.get("takeaway") or ""))])
+                    elif b_et in {"section_band", "structured_list_card", "card_grid", "image_card", "image_gallery", "paired_evidence_card"}:
+                        hdr_fields.extend([("title", str(node_et.get("title") or "")), ("heading", str(node_et.get("heading") or ""))])
+                        if b_et == "paired_evidence_card" and isinstance(node_et.get("items"), list):
+                            for pi, pit in enumerate(node_et["items"]):
+                                if isinstance(pit, dict):
+                                    hdr_fields.append((f"items[{pi}].title", str(pit.get("title") or "")))
+                    elif b_et == "callout_banner":
+                        hdr_fields.append(("label", str(node_et.get("label") or "")))
+                    for fk, fv in hdr_fields:
+                        if not fv.strip():
+                            continue
+                        m_mp = _META_PAREN_RE.search(fv)
+                        if m_mp:
+                            add(
+                                code="DOC_HEADING_META_PARENTHETICAL",
+                                severity="P1_WARN",
+                                category="typography_richtext",
+                                page_id=pid_et,
+                                block_id=bid_et,
+                                actual=f"{fk} contains meta/prompt-echo annotation {m_mp.group(0)!r}",
+                                expected="Clean executive headings without prompt-echo or desensitization meta-parentheticals (move caveats to source_footer)",
+                                root_cause="Internal prompting notes or desensitization tags leaked into audience-facing headings.",
+                                fix_hint=f"Strip {m_mp.group(0)!r} from {fk}; keep desensitization/source disclosures strictly in source_footer.",
+                                verify_cmd=default_verify,
+                            )
+                    for ck in ("items", "children"):
+                        if isinstance(node_et.get(ck), list):
+                            for ch in node_et[ck]:
+                                _walk_eye_tracking(ch)
+            for blk_et in pg_et.get("blocks") or []:
+                _walk_eye_tracking(blk_et)
+
+        # Gate C: Anti-"Design-for-Design's-Sake" Decorative Callout Overuse
+        # Flags subordinate note/boundary/source callouts dressed up with decorative icons or loud accent rails,
+        # and flags decks stamping decorative accented/icon callout banners onto >= 3 slides.
+        _SUBORD_NOTE_RE = re.compile(r"(?:边界|说明|口径|备注|来源|联动|延伸|路径|提示|分工|注意|附注)")
+        _loud_callout_pages: list[str] = []
+        for pg_co in all_pages:
+            pid_co = str(pg_co.get("id") or "")
+            if str(pg_co.get("page_role") or pg_co.get("intent") or "").strip().lower() in {"cover", "closing", "ending"}:
+                continue
+            page_has_loud = False
+            for blk_co in _walk_blocks(pg_co):
+                if str(blk_co.get("block") or "").removeprefix("ui.") != "callout_banner":
+                    continue
+                co_tone = str(blk_co.get("tone") or "").strip().lower()
+                co_acc = str(blk_co.get("accent_color") or "").strip().lower()
+                co_icon = str(blk_co.get("icon") or "").strip()
+                co_lbl = str(blk_co.get("label") or "").strip()
+                is_loud = (co_tone in {"accent", "focus", "highlight"} or co_acc in {"secondary", "#0077c8"}) or bool(co_icon)
+                if is_loud:
+                    page_has_loud = True
+                    if co_icon and _SUBORD_NOTE_RE.search(co_lbl):
+                        add(
+                            code="DOC_DECORATIVE_CALLOUT_OVERUSE",
+                            severity="P1_WARN",
+                            category="color_skin",
+                            page_id=pid_co,
+                            block_id=str(blk_co.get("id") or "callout_banner"),
+                            actual=f"Subordinate note/boundary callout {co_lbl!r} uses decorative icon={co_icon!r} / loud accent",
+                            expected="Subordinate boundary, source, or explanatory strips should use restrained neutral callout_banner (no decorative checkmark icon, no loud accent rail)",
+                            root_cause="Applying decorative icons or loud accent rails to ordinary explanatory notes creates 'design-for-design's-sake' visual noise.",
+                            fix_hint="Remove `icon` and keep `tone: 'neutral'` (default calm slate border) for subordinate explanation/boundary boxes.",
+                            verify_cmd=default_verify,
+                        )
+            if page_has_loud and pid_co:
+                _loud_callout_pages.append(pid_co)
+        if len(_loud_callout_pages) >= 3:
+            add(
+                code="DOC_DECORATIVE_CALLOUT_OVERUSE",
+                severity="P1_WARN",
+                category="color_skin",
+                page_id=None,
+                block_id=None,
+                actual=f"{len(_loud_callout_pages)} slides use decorative icon or loud accented callout_banner: {_loud_callout_pages}",
+                expected="Reserve loud accented/icon callout banners for <= 2 genuine focal verdicts; use calm neutral strips elsewhere",
+                root_cause="Repeating accented/icon callout boxes across slides turns emphasis into visual clutter ('为设计而设计').",
+                fix_hint="Strip decorative `icon` and loud accent styling from secondary notes so only genuine focal callouts stand out.",
+                verify_cmd=default_verify,
+            )
+
+        # Gate D: High-Schooler Plain-Language Readability Gate (`DOC_AUDIENCE_JARGON_OPAQUE`)
+        # For non-IT/general-leadership Chinese decks, flag opaque IT-governance/consulting jargon that
+        # non-technical readers (or a high-schooler) cannot immediately understand without plain-Chinese translation.
+        _aud_str = str(brief.get("audience") or "").strip() if isinstance(brief, dict) else ""
+        _is_tech_audience = bool(re.search(r"(?:架构师|研发|工程|CTO|CIO|开发团队|运维|安全团队|算法|技术总监|技术委员会|IT\s*部|信息安全部)", _aud_str, re.IGNORECASE))
+        _preserved_jargon = {str(x).strip().lower() for x in ((brief.get("preserved_terms") if isinstance(brief, dict) else None) or []) if str(x).strip()}
+        if deck_lang == "zh" and _aud_str and not _is_tech_audience:
+            _OPAQUE_JARGON_RULES: list[tuple[str, re.Pattern[str], str]] = [
+                ("受控平台/受控域", re.compile(r"受控(?:平台|飞书域?|环境|统一入口|办公|治理)"), "改为「公司内部飞书 / 公司内网办公环境（数据不出公司内网）」"),
+                ("范式", re.compile(r"(?:成熟|落地|交互|成功)?范式(?:复用)?"), "改为「成熟做法 / 成功模式」"),
+                ("同源联动", re.compile(r"同源(?:联动|生成|推送)"), "改为「一处更新、两头同步」"),
+                ("权威/制度信源", re.compile(r"(?:唯一|权威|制度|助手)信源|信源口径"), "改为「统一标准依据 / 资料来源说明」"),
+                ("锚定", re.compile(r"锚定"), "改为「紧扣 / 以……为依据」"),
+                ("脱敏", re.compile(r"脱敏(?:示例|实测|任务|设计|样本|处理)|界面已脱敏|规范脱敏"), "改为「模拟示例 / 模拟数据 / 已隐去真实姓名与支部名」"),
+                ("HTML", re.compile(r"\bHTML\b", re.IGNORECASE), "改为「网页版」"),
+                ("WBS", re.compile(r"\bWBS\b", re.IGNORECASE), "改为「任务进度明细」"),
+                ("敏数", re.compile(r"敏数"), "改为「敏感数据」"),
+                ("非密", re.compile(r"非密"), "改为「不涉密」"),
+                ("信息治理边界", re.compile(r"(?:信息)?治理边界"), "改为「公司信息安全规定 / 职责范围」"),
+            ]
+            for pg_j in all_pages:
+                pid_j = str(pg_j.get("id") or "")
+                if str(pg_j.get("page_role") or pg_j.get("intent") or "").strip().lower() in {"cover", "closing", "ending"}:
+                    continue
+                vis_str = _collect_page_visible_text({
+                    "blocks": [
+                        blk_j for blk_j in (pg_j.get("blocks") or [])
+                        if isinstance(blk_j, dict) and str(blk_j.get("block") or "").removeprefix("ui.") != "source_footer"
+                    ]
+                })
+                hits_j: list[tuple[str, str]] = []
+                for lbl_j, pat_j, hint_j in _OPAQUE_JARGON_RULES:
+                    m_j = pat_j.search(vis_str)
+                    if m_j and m_j.group(0).strip().lower() not in _preserved_jargon:
+                        hits_j.append((m_j.group(0), hint_j))
+                if hits_j:
+                    hit_desc = "、".join(f"{w!r}" for w, _ in hits_j[:4])
+                    hint_desc = "；".join(f"{w}→{h}" for w, h in hits_j[:3])
+                    add(
+                        code="DOC_AUDIENCE_JARGON_OPAQUE",
+                        severity="P1_WARN",
+                        category="typography_richtext",
+                        page_id=pid_j,
+                        block_id=None,
+                        actual=f"Non-IT audience ({_aud_str}) slide contains opaque IT/consulting jargon: {hit_desc}",
+                        expected="Plain-language Chinese readable by a high-schooler or non-IT leader without specialized IT/consulting vocabulary",
+                        root_cause="Internal IT-governance or consulting terminology leaked onto audience-facing slides without plain-language translation.",
+                        fix_hint=f"Translate opaque terms into everyday Chinese: {hint_desc} (or register genuine domain terms in brief.preserved_terms).",
+                        verify_cmd=default_verify,
+                    )
+
+        # Gate E: Orphan Ordinal Enumeration Guard (`DOC_ORPHAN_ORDINAL_ENUMERATION`)
+        # Catches dangling "维度一" without "维度二", "基础一" without "基础二", or deck-level "（上）" without "（下）"
+        # typically left behind when an author deletes the second sibling item during revision.
+        _SLIDE_ORDINAL_PAIRS: list[tuple[str, str]] = [
+            ("维度一", "维度二"),
+            ("基础一", "基础二"),
+            ("方向一", "方向二"),
+            ("路径一", "路径二"),
+            ("层面一", "层面二"),
+            ("阶段一", "阶段二"),
+            ("模式一", "模式二"),
+            ("方案一", "方案二"),
+            ("步骤一", "步骤二"),
+            ("要点一", "要点二"),
+        ]
+        _deck_vis_all: list[str] = []
+        for pg_ord in all_pages:
+            pid_ord = str(pg_ord.get("id") or "")
+            if str(pg_ord.get("page_role") or pg_ord.get("intent") or "").strip().lower() in {"cover", "closing", "ending"}:
+                continue
+            vis_ord = _collect_page_visible_text({
+                "blocks": [
+                    b_o for b_o in (pg_ord.get("blocks") or [])
+                    if isinstance(b_o, dict) and str(b_o.get("block") or "").removeprefix("ui.") != "source_footer"
+                ]
+            })
+            _deck_vis_all.append(vis_ord)
+            for first_tok, second_tok in _SLIDE_ORDINAL_PAIRS:
+                if first_tok in vis_ord and second_tok not in vis_ord:
+                    add(
+                        code="DOC_ORPHAN_ORDINAL_ENUMERATION",
+                        severity="P1_WARN",
+                        category="typography_richtext",
+                        page_id=pid_ord,
+                        block_id=None,
+                        actual=f"Slide shows orphan ordinal {first_tok!r} without matching {second_tok!r}",
+                        expected=f"Remove {first_tok!r} prefix when only a single item remains, or include {second_tok!r}",
+                        root_cause=f"Deleting {second_tok!r} left a dangling {first_tok!r} label that makes readers wonder where {second_tok!r} went.",
+                        fix_hint=f"Strip the orphan {first_tok!r} prefix/badge from page {pid_ord} so the heading stands cleanly on its own.",
+                        verify_cmd=default_verify,
+                    )
+        _joined_deck_vis = "\n".join(_deck_vis_all)
+        for d_first, d_second in [("（上）", "（下）"), ("(上)", "(下)")]:
+            if d_first in _joined_deck_vis and d_second not in _joined_deck_vis:
+                add(
+                    code="DOC_ORPHAN_ORDINAL_ENUMERATION",
+                    severity="P1_WARN",
+                    category="typography_richtext",
+                    page_id=None,
+                    block_id=None,
+                    actual=f"Deck shows orphan part marker {d_first!r} without matching {d_second!r}",
+                    expected=f"Remove {d_first!r} when no paired {d_second!r} slide exists",
+                    root_cause=f"Leftover {d_first!r} marker without a companion {d_second!r} slide creates an unfinished sequence.",
+                    fix_hint=f"Remove {d_first!r} from slide kickers/headings or restore its companion {d_second!r} slide.",
+                    verify_cmd=default_verify,
+                )
 
         # 6B-4: Constructive 5-Axis Register Syntax Advisory (Tier 2 P2_INFO)
         try:

@@ -31458,6 +31458,43 @@
   },
   {
     "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.paired_evidence_card",
+    "asset_type": "ui_block",
+    "registry_version": "1.2.0",
+    "label": null,
+    "family": "executive_layout",
+    "task": "pair_image_with_caption",
+    "relations": [
+      "image-evidence",
+      "paired-card",
+      "sibling-isomorphism",
+      "skeleton"
+    ],
+    "tier": 1,
+    "registry_when": "左侧或多列展示书籍封面、系统界面、项目看板等真实截图并需紧邻配对同构说明卡时首选，杜绝同组样式分裂与抽象 L 型错配",
+    "registry_avoid": "纯照片拼贴无分项说明改用 image_gallery；整页大图配引线批注用 annotated_illustration",
+    "alternatives": [
+      "image_card",
+      "image_gallery"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.paired_evidence_card",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
     "asset_id": "ui.porter_value_chain",
     "asset_type": "ui_block",
     "registry_version": "0.37.0",
@@ -31815,6 +31852,43 @@
     "misleading_inference": [],
     "rationale_maturity": "seed_only",
     "runtime_contract_ref": "visual-asset-registry.json#ui.risk_mitigation_rows",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.section_band",
+    "asset_type": "ui_block",
+    "registry_version": "1.2.0",
+    "label": null,
+    "family": "executive_layout",
+    "task": "align_sibling_sections",
+    "relations": [
+      "section-spine",
+      "hierarchy",
+      "layout-band",
+      "skeleton"
+    ],
+    "tier": 1,
+    "registry_when": "单页含 2–3 个并列大节（一、/二、/三、）或左右跨栏需严格齐平分节标题与卡片顶距时首选，替代易打断左脊线的 callout_banner",
+    "registry_avoid": "单句全页总结底栏用 callout_banner；跨页独立章节用 template_design",
+    "alternatives": [
+      "card_grid",
+      "callout_banner"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.section_band",
     "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
   },
   {
@@ -32208,6 +32282,43 @@
     "misleading_inference": [],
     "rationale_maturity": "seed_only",
     "runtime_contract_ref": "visual-asset-registry.json#ui.step_sequence",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.structured_list_card",
+    "asset_type": "ui_block",
+    "registry_version": "1.2.0",
+    "label": null,
+    "family": "executive_layout",
+    "task": "present_structured_list",
+    "relations": [
+      "structured-list",
+      "macro-micro-card",
+      "executive-card",
+      "skeleton"
+    ],
+    "tier": 1,
+    "registry_when": "单块需承载 2–6 条结构化举措、审查维度或宣贯职责时首选，内置方徽标、粗体导语与细分隔线，彻底取代扁平多要点 callout_banner",
+    "registry_avoid": "仅有 1 句简短底线声明用 callout_banner；含定量对比用 ft_chart 或 evidence_table",
+    "alternatives": [
+      "card_grid",
+      "evidence_table"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.structured_list_card",
     "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
   },
   {

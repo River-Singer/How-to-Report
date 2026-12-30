@@ -25,7 +25,7 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 
 ## 1. 书面议论体、标题优先权与 `copy_budget` 分档
 
-- **核心文体**：[汇报通用规范](references/report-standard.md) 与 [五维句法画像](references/register-syntax-profiles.md)——**书面议论体**（论点—论据—论证—下一步安排，反方拆驳留方案与 `notes`）、**隐性第一人称**（不写“我/我们/请您/您看”）、实义动词+量化结果补语、剔除套话（赋能/闭环/抓手）。
+- **核心文体与高中生可读性底线**：[汇报通用规范](references/report-standard.md) 与 [五维句法画像](references/register-syntax-profiles.md)——**书面议论体**（论点—论据—论证—下一步安排，反方拆驳留方案与 `notes`）、**隐性第一人称**（不写“我/我们/请您/您看”）、实义动词+量化结果补语、剔除套话（赋能/闭环/抓手）。**听众看不懂则汇报归零**：面向非技术/综合管理听众必须过**高中生可读性测试**，凡“受控平台/范式/同源联动/权威信源/脱敏/HTML/WBS/敏数”等 IT 治理与咨询黑话一律译成大白话，必留术语首次出场必用半句白话点破。
 - **标题优先权（双维铁律）**：`slide_header` 居全页信息最高优先级，须同时达标**标题的概括能力**（提炼核心判断、不复读图表或 KPI）与陈述力（完整自然书面句、单行无折行、禁电报残句与生造黑话）。
 - **`copy_budget` 正交分档（纯数字与纯算术公式剥离入 `data_chrome_chars`）**：
   - 默认常规讲演（`executive_speech`）：中文主片 **≤200 字** / Backup **≤260 字**（英文 95 / 125 词）；
@@ -37,7 +37,7 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 ## 2. 四类载体分工与视觉克制铁律
 
 1. **按听众认知任务精准选型**（细则见 [数据表示选择](references/ppt-data-display.md) · [图示符号学](references/diagram-semiotics-and-weight.md) · [主次焦点](references/diagram-logic-and-focus.md)）：
-   - **文字说明与解释（`prose`）**：`ui.kpi_strip` + `ui.callout_banner` 呈背景矛盾、机制原理与边界，不在背景页硬造依据列核算表；
+   - **文字说明与解释（`prose`）**：`ui.kpi_strip` + `ui.section_band`（同级一/二/三左脊线齐平）/ `ui.structured_list_card`（编号+粗体导语双层卡）/ `ui.paired_evidence_card`（1 对 1 同构图证卡）呈背景原理与结构举措；`ui.callout_banner` 仅限 1–2 句单结论条且**默认平实中性（`tone: "neutral"`，禁给普通说明/边界框套蓝竖条与大蓝勾图标以免“为设计而设计”）**，禁装多要点或破坏同级序号脊线，不在背景页硬造依据列核算表；
    - **图示拓扑（63 种原生 `ui.*`）**：呈逻辑/机制/流程/权责。`ui.house_pillars` 仅限三层垂直承重架构，常规清单改用表/卡片；顶条用轻透 `ui.interval_timeline`；**对话示范 / 目录树 / 两阶段验证环优先直调 `ui.chat_dialogue`、`ui.folder_anatomy`、`ui.two_phase_loop`**，少手写 `custom_svg`；
    - **数据图表（68 种 `ui.ft_chart`）**：占比多类取 **Top 6 + 举例式中性灰 `Others`**（`chart.doughnut`/`treemap`），稀疏比价用 `lollipop`/`dot-plot`，流转用 `chart.sankey`，成本下降为优必设 `favorable_direction: "lower"`；全稿主片普通柱图占比 ≤60%；
    - **原生表格（`ui.evidence_table` / `ui.form_template`）**：精确论据与原样单据，禁多列 `A→B` 箭拼格与格内散文墙；三档可复算规则下，一步除法加页脚简式（**≤15** 字），多步派生自动配末尾 **`Backup · 测算依据`** 页。
@@ -60,15 +60,15 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 # 0. 1 次盘清输入 + 1 步 BD 编译（可选 mandate 登记活约束）
 python -B "<HTR>/scripts/report_engine.py" inspect-inputs inputs/
 python -B "<HTR>/scripts/bd_cli.py" compile --input bd-brief.json --storyline storyline.json --plan-md 汇报方案.md
-python -B "<HTR>/scripts/bd_cli.py" mandate --file mandate.json --add-forbidden "词A,词B" --add-mandate "30%趋势+70%实操"
+python -B "<HTR>/scripts/bd_cli.py" mandate --file mandate.json --add-forbidden "词A,词B" --role-boundary "探索与宣贯定位" --add-veto "治理禁忌" --add-mandate "30%趋势+70%实操"
 
-# 1. 1 次批量取图/积木精确字段（>=4 项自动紧凑单行 JSON）+ 自绘 SVG 预检（含破框/碰撞）
-python -B "<HTR>/scripts/report_engine.py" schema chart.doughnut,ui.chat_dialogue,ui.folder_anatomy,ui.two_phase_loop
+# 1. 1 次批量取图/积木精确字段（>=4 项自动紧凑单行 JSON；含 custom_svg 自动附 16:9 px↔pt 字号表）+ 自绘 SVG 预检
+python -B "<HTR>/scripts/report_engine.py" schema ui.section_band,ui.structured_list_card,ui.paired_evidence_card,ui.chat_dialogue
 python -B "<HTR>/scripts/report_engine.py" check-svg --svg assets/custom.svg --slot-width 580 --slot-height 440 --card-radius 0
 
-# 2. 紧凑测量（必加 --compact，严禁传 `--full`）→ 原子编译+体检（--safe-fallback 防占用报错）
+# 2. 紧凑测量（必加 --compact，严禁传 `--full`）→ 单命令原子交付（底层封装 build --geometry-policy computed --for-audience + safe-fallback + doctor + checklist + 可选 --com）
 python -B "<HTR>/scripts/report_engine.py" measure --compact --input author.json
-python -B "<HTR>/scripts/report_engine.py" build --overwrite --safe-fallback --for-audience --geometry-policy computed --input author.json --output built --pptx report.pptx --doctor --sources inputs/
+python -B "<HTR>/scripts/report_engine.py" deliver --input author.json --output built --pptx report.pptx --sources inputs/ --com
 ```
 > 其余核心动词：`discover --styles`（查皮肤）、`draft --storyline`（生成初稿骨架）、`geojson-svg`（离线地理边界矢量图）、`audit`（校验 2 文件独立审计）。长稿（≥10 页）分 3–4 段写页再合并为 `author.json`。
 
@@ -80,6 +80,7 @@ python -B "<HTR>/scripts/report_engine.py" build --overwrite --safe-fallback --f
 | 实操手册/对话/目录 | **`ui.chat_dialogue`**（真气泡对话）、**`ui.folder_anatomy`**（目录/Skill 解剖）、**`ui.two_phase_loop`**（两阶段验证环） |
 | 能力全景/清单/架构 | `ui.digital_tree`（能力世界树）、`ui.evidence_table`/`ui.card_grid`（清单）、`ui.house_pillars`（仅 L3 三层承重架构） |
 | 比价/趋势/流转/桥 | `chart.lollipop`/`dot-plot`、`chart.area`/`column-line`、`chart.sankey`、`ui.budget_bridge` |
+| 高管版面/图文配对 | **`ui.section_band`**（同级脊线齐平）、**`ui.structured_list_card`**（编号+粗导语卡）、**`ui.paired_evidence_card`**（1 对 1 同构图证） |
 | 真实图证/拍板/分流 | `ui.image_card`/`ui.image_gallery`、`ui.decision_ask`（仅决策会）、`ui.triage_flow`、`ui.fork_paths` |
 
 **最小可编译 `author.json` 骨架（完整示例见 `assets/design-system/examples/gaze-guidance-deck.json`；`bd-brief.json` 骨架用 `bd_cli.py schema` 获取）**：
@@ -101,7 +102,7 @@ python -B "<HTR>/scripts/report_engine.py" build --overwrite --safe-fallback --f
 
 ## 5. SSOT 资产全景与按需参考索引
 
-- **资产**：**86 积木**（含 **63 弹性拓扑** + `image_card`/`image_gallery` + 4 插画编排）、**25 模板**、**68 图表**、**24 皮肤**与 `ui.custom_svg`。
+- **资产**：**89 积木**（含 **63 弹性拓扑** + 3 高管版面原语 + `image_card`/`image_gallery` + 4 插画编排）、**25 模板**、**68 图表**、**24 皮肤**与 `ui.custom_svg`。
 - **积木图谱**：[01 骨架](assets/design-system/contact-sheets/01-skeleton-blocks.png) · [02 预算](assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [03 项目](assets/design-system/contact-sheets/03-activity-project-blocks.png) · [04 架构](assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [05 论证](assets/design-system/contact-sheets/05-argument-diagram-blocks.png) · [06 拓扑](assets/design-system/contact-sheets/06-topology-architecture-blocks.png) · [07 路线](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)。
 - **图表图标**：[FT1 比较](assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) · [FT2 分布](assets/design-system/contact-sheets/09-ft-charts-time-dist.png) · [FT3 流向](assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png) · [11 图标](assets/design-system/contact-sheets/11-semantic-icons-gallery.png)。
 

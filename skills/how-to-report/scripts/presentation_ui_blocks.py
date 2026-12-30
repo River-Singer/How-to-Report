@@ -11,6 +11,7 @@ and `stack` (vertical) composites arrange these blocks.
 from __future__ import annotations
 
 import copy
+from pathlib import Path
 import re
 from typing import Callable, TypedDict
 
@@ -24,9 +25,9 @@ ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.:-]*$")
 CONTACT_SHEETS = {
     "skeleton": {
         "id": "sheet-01-skeleton",
-        "title": "01 · 通用骨架与 68 种 FT 图表直通（6 项）",
+        "title": "01 · 通用骨架、中层版面原语与 68 种 FT 图表直通（9 项）",
         "path": "assets/design-system/contact-sheets/01-skeleton-blocks.png",
-        "blocks": ["slide_header", "source_footer", "callout_banner", "badge_row", "kpi_strip", "ft_chart"],
+        "blocks": ["slide_header", "source_footer", "callout_banner", "badge_row", "kpi_strip", "ft_chart", "section_band", "structured_list_card", "paired_evidence_card"],
     },
     "budget": {
         "id": "sheet-02-budget-proposal",
@@ -383,9 +384,26 @@ def _kpi_micro_visual_leaf(node_id, item, accent_color, tokens):
 
 
 def _b_callout_banner(bid, spec, tokens):
+    # Restrained executive default: neutral slate frame unless author explicitly requests accent/risk tone
+    tone = str(spec.get("tone") or "").strip().lower()
+    explicit_accent = spec.get("accent_color")
+    if explicit_accent is not None:
+        resolved_accent = explicit_accent
+        default_fill = "accentSurface"
+    elif tone in {"accent", "focus", "highlight"}:
+        resolved_accent = "secondary"
+        default_fill = "accentSurface"
+    elif tone in {"risk", "danger", "warning"}:
+        resolved_accent = "danger"
+        default_fill = "accentSurface"
+    else:
+        # Calm neutral default: avoids decorative loud-blue rails ("为设计而设计") on ordinary notes/boundaries
+        resolved_accent = "primary"
+        default_fill = "surface"
+
     children = []
     if spec.get("label"):
-        lbl_style = {"color": spec.get("accent_color", "secondary"), "weight": 700}
+        lbl_style = {"color": resolved_accent, "weight": 700}
         if "label_size" in spec:
             lbl_style["font_size"] = spec["label_size"]
         children.append(_text_leaf(
@@ -419,29 +437,32 @@ def _b_callout_banner(bid, spec, tokens):
         style=body_style or None,
         highlight=spec.get("highlight"),
         highlights=spec.get("highlights"),
-        highlight_color=spec.get("accent_color", "secondary"),
+        highlight_color=resolved_accent,
     ))
     if spec.get("card_style") or spec.get("style_variant"):
         from presentation_ui_styles import resolve_layout_card_surface
         surface = resolve_layout_card_surface(
             spec.get("card_style") or spec.get("style_variant"),
-            accent_color=spec.get("accent_color", "secondary"),
-            is_focal=True,
-            default_fill=spec.get("fill", "accentSurface"),
+            accent_color=resolved_accent,
+            is_focal=(tone in {"accent", "focus", "highlight", "risk", "danger"} or explicit_accent is not None),
+            default_fill=spec.get("fill", default_fill),
         )
     else:
         surface = {
-            "fill": spec.get("fill", "accentSurface"),
+            "fill": spec.get("fill", default_fill),
             "accent": {
                 "kind": spec.get("accent_kind", "rail"),
-                "color": spec.get("accent_color", "secondary"),
+                "color": resolved_accent,
                 "thickness": spec.get("accent_thickness", 4),
                 "gap": 12,
             },
         }
+        if resolved_accent == "primary" and not spec.get("borderless"):
+            surface["stroke"] = spec.get("border_color", "border")
+            surface["stroke_width"] = 1
     if spec.get("icon"):
         ic = _icon_leaf(f"{bid}--ic", spec["icon"], tokens, size=22.0,
-                        color=spec.get("accent_color", "secondary"), badge_fill="surface", badge_rx=14.0, badge_pad=5.0)
+                        color=resolved_accent, badge_fill="surface", badge_rx=14.0, badge_pad=5.0)
         text_col = _col(f"{bid}--txt", children, gap=4, grow=1, basis=0)
         return {"id": bid, "type": "row", "gap": 12, "align": "center",
                 "padding": spec.get("padding", [18, 12, 18, 12]), "surface": surface, "children": [ic, text_col]}
@@ -1447,8 +1468,8 @@ def _b_image_card(bid, spec, tokens):
     pad = spec.get("padding")
     if pad is None:
         pad = [6, 6, 6, 6] if bordered else [0, 0, 0, 0]
-    surface = {"fill": "surface", "stroke": "border", "stroke_width": 1} if bordered else None
-    return _col(bid, children, gap=5, padding=pad, surface=surface)
+    extra_col = {"surface": {"fill": "surface", "stroke": "border", "stroke_width": 1}} if bordered else {}
+    return _col(bid, children, gap=5, padding=pad, **extra_col)
 
 
 def _b_image_gallery(bid, spec, tokens):
@@ -1700,8 +1721,7 @@ def _b_card_grid(bid, spec, tokens):
                 "fill": bg_col,
                 "stroke": stroke_col,
                 "stroke_width": 2.0 if (is_focus or is_risk) else 1.0,
-                "shape": "roundRect",
-                "rx": 8,
+                **_card_shape_props(tokens, default_rx=8),
             },
         ))
 
@@ -1711,6 +1731,528 @@ def _b_card_grid(bid, spec, tokens):
         return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), grid_node], gap=12)
     grid_node["id"] = bid
     return grid_node
+
+
+def _card_shape_props(tokens, *, default_rx: int = 0) -> dict:
+    """Honor active tokens.shape.cardRadius (0 -> sharp rectangle, >0 -> rounded card)."""
+    cr = (tokens.get("shape") or {}).get("cardRadius") if isinstance(tokens, dict) else None
+    if isinstance(cr, (int, float)) and not isinstance(cr, bool):
+        r = int(round(float(cr)))
+        return {"shape": "roundRect", "rx": r} if r > 0 else {}
+    return {"shape": "roundRect", "rx": default_rx} if default_rx > 0 else {}
+
+
+def _pill_width(text: str, font_size: float = 14.0, pad_x: float = 10.0, *, min_w: float = 36.0) -> float:
+    """Compute crisp single-line width (px) for CJK/ASCII pill badges & right-aligned tags."""
+    s = str(text or "").strip()
+    units = sum(1.06 if ord(ch) > 127 else 0.62 for ch in s)
+    return round(max(min_w, units * float(font_size) + 2.0 * float(pad_x) + 12.0), 1)
+
+
+def _tone_palette(tone: str, tokens) -> tuple[str, str, str]:
+    """Resolve (bar_hex, soft_bg_hex, stroke_hex) for neutral / focus / risk tones."""
+    t = str(tone or "neutral").strip().lower()
+    primary_hex = _resolve_hex("primary", tokens)
+    accent_hex = _resolve_hex("secondary", tokens)
+    risk_hex = _resolve_hex("danger", tokens)
+    border_hex = _resolve_hex("border", tokens)
+    soft_surface = _resolve_hex("accentSurface", tokens)
+    if t in {"risk", "danger", "negative"}:
+        return risk_hex, "#FDF2F2", risk_hex
+    if t in {"focus", "accent", "recommend", "secondary"}:
+        return accent_hex, "#EDF5FC", accent_hex
+    if t == "navy":
+        return "#1D4263", soft_surface, border_hex
+    return primary_hex, "#FFFFFF", border_hex
+
+
+def _b_section_band(bid, spec, tokens):
+    """Sibling-Spine-Aligned Section Band (`ui.section_band` · HTR v1.2).
+
+    Locks sibling section titles (`一、/二、/三、`) onto an identical left x-anchor and
+    standardized heading-to-body vertical gap (default 10px), preventing indented callout
+    banners from breaking F-pattern left-spine scanning or causing cross-column offset drift.
+    """
+    title = str(spec.get("title") or "").strip()
+    if not title:
+        raise TemplateInputError(f"{bid} (section_band): requires non-empty 'title'")
+    title_size = float(spec.get("title_size") or 22.0)
+    header_gap = int(spec.get("header_gap") if spec.get("header_gap") is not None else 10)
+    shape_props = _card_shape_props(tokens, default_rx=0)
+
+    tag_txt = str(spec.get("tag") or "").strip()
+    if tag_txt:
+        title_leaf = _text_leaf(
+            f"{bid}--title",
+            title,
+            role="heading",
+            grow=1,
+            basis=0,
+            style={"color": "primary", "weight": 700, "font_size": title_size, "line_height": 1.2},
+        )
+        tag_tone = str(spec.get("tag_tone") or "focus").strip().lower()
+        bar_col, soft_bg, stroke_col = _tone_palette(tag_tone, tokens)
+        if tag_tone == "plain":
+            tag_node = _text_leaf(
+                f"{bid}--tag",
+                tag_txt,
+                role="caption",
+                width=_pill_width(tag_txt, font_size=14.0, pad_x=2.0, min_w=64.0),
+                shrink=0,
+                style={"color": "primary", "weight": 700, "font_size": 14, "align": "right"},
+            )
+        else:
+            tag_node = _col(
+                f"{bid}--tag",
+                [_text_leaf(
+                    f"{bid}--tag-txt",
+                    tag_txt,
+                    role="caption",
+                    style={"color": bar_col, "weight": 700, "font_size": 14, "align": "center"},
+                )],
+                gap=0,
+                width=_pill_width(tag_txt, font_size=14.0, pad_x=10.0, min_w=72.0),
+                shrink=0,
+                padding=[10, 4, 10, 4],
+                surface={"fill": soft_bg, "stroke": stroke_col, "stroke_width": 1.0, **shape_props},
+            )
+        header_node = {
+            "id": f"{bid}--hdr",
+            "type": "row",
+            "gap": 12,
+            "align": "center",
+            "children": [title_leaf, tag_node],
+        }
+    else:
+        header_node = _text_leaf(
+            f"{bid}--title",
+            title,
+            role="heading",
+            style={"color": "primary", "weight": 700, "font_size": title_size, "line_height": 1.2},
+        )
+
+    children = [header_node]
+    if spec.get("divider"):
+        children.append(_rule_leaf(f"{bid}--rule", height=1, fill="border"))
+
+    slot_w = spec.get("_slot_width")
+    slot_h = spec.get("_slot_height")
+    inner_h = max(80.0, float(slot_h) - (36.0 + header_gap)) if isinstance(slot_h, (int, float)) else None
+
+    entries = spec.get("entries")
+    items = spec.get("items")
+    if isinstance(entries, list) and entries:
+        if not 1 <= len(entries) <= 4:
+            raise TemplateInputError(f"{bid} (section_band): entries must have 1..4 items")
+        accent_tok = str(spec.get("accent_color") or "secondary")
+        accent_hex = _resolve_hex(accent_tok, tokens)
+        navy_hex = "#1D4263"
+        entry_nodes = []
+        for idx, ent in enumerate(entries):
+            if not isinstance(ent, dict):
+                raise TemplateInputError(f"{bid} (section_band): entries[{idx}] must be an object")
+            et_label = str(ent.get("label") or ent.get("badge") or ent.get("title") or "").strip()
+            et_text = str(ent.get("text") or ent.get("detail") or "").strip()
+            if not (et_label or et_text):
+                raise TemplateInputError(f"{bid} (section_band): entries[{idx}] requires 'label'/'title' or 'text'")
+            et_tone = str(ent.get("tone") or "navy").strip().lower()
+            b_fill = _resolve_hex("danger", tokens) if et_tone in {"risk", "danger"} else (
+                accent_hex if et_tone in {"focus", "accent"} else navy_hex
+            )
+            e_kids = []
+            if et_label:
+                e_kids.append(_col(
+                    f"{bid}--e{idx}-lbl",
+                    [_text_leaf(
+                        f"{bid}--e{idx}-lbl-t",
+                        et_label,
+                        role="caption",
+                        style={"color": "#FFFFFF", "weight": 700, "font_size": 14, "align": "center"},
+                    )],
+                    gap=0,
+                    width=_pill_width(et_label, font_size=14.0, pad_x=10.0, min_w=72.0),
+                    align_self="start",
+                    padding=[10, 4, 10, 4],
+                    surface={"fill": b_fill, **shape_props},
+                ))
+            if et_text:
+                e_kids.append(_text_leaf(
+                    f"{bid}--e{idx}-txt",
+                    et_text,
+                    role="body",
+                    style={"color": "text", "font_size": 15.5, "line_height": 1.35},
+                ))
+            e_extra = {"surface": {"accent": {"kind": "rail", "color": "border", "thickness": 1, "gap": 12}}} if idx > 0 else {}
+            entry_nodes.append(_col(
+                f"{bid}--e{idx}",
+                e_kids,
+                gap=6,
+                padding=[14 if idx > 0 else 0, 2, 4, 2],
+                **e_extra,
+            ))
+        band_grid = _grid(f"{bid}--entries", entry_nodes, [1] * len(entry_nodes), column_gap=int(spec.get("column_gap") or 12), row_gap=8)
+        fill_tok = spec.get("fill") or "#EDF5FC"
+        border_tok = spec.get("border_color") or accent_hex
+        band_surface = {
+            "fill": fill_tok,
+            "stroke": border_tok,
+            "stroke_width": 1.2,
+            "accent": {"kind": "rail", "color": accent_tok, "thickness": 5, "gap": 0},
+            **shape_props,
+        }
+        pad = spec.get("padding") if isinstance(spec.get("padding"), list) else [18, 12, 16, 12]
+        children.append(_col(f"{bid}--band", [band_grid], gap=0, padding=pad, surface=band_surface))
+    elif isinstance(items, list) and items:
+        if not 1 <= len(items) <= 4:
+            raise TemplateInputError(f"{bid} (section_band): items must have 1..4 child blocks")
+        ratios = spec.get("ratios")
+        cols_opt = spec.get("columns")
+        if (isinstance(ratios, list) and len(ratios) == len(items)) or (isinstance(cols_opt, int) and cols_opt >= 2):
+            eff_ratios = [float(r) for r in ratios] if (isinstance(ratios, list) and len(ratios) == len(items)) else [1.0] * len(items)
+            cgap = int(spec.get("column_gap") or spec.get("gap") or 16)
+            avail_w = float(slot_w) if isinstance(slot_w, (int, float)) else 1180.0
+            usable_w = max(240.0, avail_w - cgap * max(0, len(items) - 1))
+            tot_r = max(1.0, sum(eff_ratios))
+            lowered = []
+            for ch, r in zip(items, eff_ratios):
+                cw = max(180.0, usable_w * (r / tot_r))
+                lowered.append(lower_ui_node(ch, tokens=tokens, slot_width=cw, slot_height=inner_h))
+            body_node = _grid(f"{bid}--body", lowered, eff_ratios, column_gap=cgap, row_gap=10)
+            if spec.get("align_heights"):
+                body_node["align"] = "stretch"
+            children.append(body_node)
+        else:
+            vgap = int(spec.get("gap") if spec.get("gap") is not None else 10)
+            lowered = [lower_ui_node(ch, tokens=tokens, slot_width=slot_w, slot_height=inner_h) for ch in items]
+            if len(lowered) == 1:
+                children.append(lowered[0])
+            else:
+                children.append(_col(f"{bid}--body", lowered, gap=vgap))
+
+    if len(children) == 1:
+        header_node["id"] = bid
+        return header_node
+    return _col(bid, children, gap=header_gap)
+
+
+def _b_structured_list_card(bid, spec, tokens):
+    """Macro-Container + Micro-Hierarchy Duality Card (`ui.structured_list_card` · HTR v1.2).
+
+    Replaces flat multi-bullet `callout_banner` blocks with a disciplined executive card:
+    top accent bar or dark banner header + numbered square badges (`01/02/03`) +
+    bold lead-in + muted detail + hairline dividers (zero dead icon gutters).
+    """
+    title = str(spec.get("title") or "").strip()
+    if not title:
+        raise TemplateInputError(f"{bid} (structured_list_card): requires non-empty 'title'")
+    raw_items = spec.get("items")
+    if not isinstance(raw_items, list) or not 2 <= len(raw_items) <= 6:
+        raise TemplateInputError(f"{bid} (structured_list_card): requires 'items' list with 2..6 entries")
+
+    tone = str(spec.get("tone") or "neutral").strip().lower()
+    bar_col, soft_bg, stroke_col = _tone_palette(tone, tokens)
+    navy_hex = "#1D4263"
+    primary_hex = _resolve_hex("primary", tokens)
+    border_hex = _resolve_hex("border", tokens)
+    header_style = str(spec.get("header_style") or "bar").strip().lower()
+    if header_style not in {"bar", "dark_banner", "tinted_bar"}:
+        raise TemplateInputError(f"{bid} (structured_list_card): header_style must be 'bar', 'dark_banner', or 'tinted_bar'")
+    shape_props = _card_shape_props(tokens, default_rx=0)
+    badge_txt = str(spec.get("badge") or "").strip()
+
+    outer_kids = []
+    if header_style == "dark_banner":
+        hdr_bg = bar_col if tone in {"risk", "danger", "focus", "accent"} else primary_hex
+        hdr_row_kids = []
+        if badge_txt:
+            hdr_row_kids.append(_col(
+                f"{bid}--hbadge",
+                [_text_leaf(f"{bid}--hbadge-t", badge_txt, role="caption", style={"color": "#FFFFFF", "weight": 700, "font_size": 14, "align": "center"})],
+                gap=0,
+                width=_pill_width(badge_txt, font_size=14.0, pad_x=10.0, min_w=64.0),
+                shrink=0,
+                padding=[10, 4, 10, 4],
+                surface={"fill": navy_hex if hdr_bg != navy_hex else "#0F2942", **shape_props},
+            ))
+        hdr_row_kids.append(_text_leaf(
+            f"{bid}--htitle",
+            title,
+            role="heading",
+            grow=1,
+            basis=0,
+            style={"color": "#FFFFFF", "weight": 700, "font_size": 17, "line_height": 1.2},
+        ))
+        outer_kids.append({
+            "id": f"{bid}--hdr",
+            "type": "row",
+            "gap": 10,
+            "align": "center",
+            "padding": [14, 9, 14, 9],
+            "surface": {"fill": hdr_bg, **shape_props},
+            "children": hdr_row_kids,
+        })
+    elif header_style == "tinted_bar":
+        outer_kids.append(_rule_leaf(f"{bid}--top-bar", height=3, fill=bar_col))
+        outer_kids.append(_col(
+            f"{bid}--hdr",
+            [_text_leaf(
+                f"{bid}--htitle",
+                f"{badge_txt} · {title}" if badge_txt else title,
+                role="heading",
+                style={"color": bar_col if tone in {"risk", "danger", "focus", "accent"} else "primary", "weight": 700, "font_size": 17, "line_height": 1.25},
+            )],
+            gap=0,
+            padding=[14, 8, 14, 8],
+            surface={"fill": soft_bg},
+        ))
+    else:
+        outer_kids.append(_rule_leaf(f"{bid}--top-bar", height=4, fill=bar_col if tone != "neutral" else navy_hex))
+        hdr_kids = []
+        if badge_txt:
+            hdr_kids.append(_col(
+                f"{bid}--hbadge",
+                [_text_leaf(f"{bid}--hbadge-t", badge_txt, role="caption", style={"color": "#FFFFFF", "weight": 700, "font_size": 13.5, "align": "center"})],
+                gap=0,
+                width=_pill_width(badge_txt, font_size=13.5, pad_x=8.0, min_w=60.0),
+                shrink=0,
+                padding=[8, 3, 8, 3],
+                surface={"fill": bar_col if tone != "neutral" else navy_hex, **shape_props},
+            ))
+        hdr_kids.append(_text_leaf(
+            f"{bid}--htitle",
+            title,
+            role="heading",
+            grow=1,
+            basis=0,
+            style={"color": "primary", "weight": 700, "font_size": 17.5, "line_height": 1.25},
+        ))
+        outer_kids.append({
+            "id": f"{bid}--hdr",
+            "type": "row",
+            "gap": 10,
+            "align": "center",
+            "padding": [14, 10, 14, 6],
+            "children": hdr_kids,
+        })
+        outer_kids.append(_rule_leaf(f"{bid}--hrule", height=1, fill="border"))
+
+    cols = int(spec.get("columns") or 1)
+    if not 1 <= cols <= 3:
+        raise TemplateInputError(f"{bid} (structured_list_card): columns must be 1..3")
+
+    item_nodes = []
+    for idx, it in enumerate(raw_items):
+        if not isinstance(it, dict):
+            raise TemplateInputError(f"{bid} (structured_list_card): items[{idx}] must be an object")
+        lead = str(it.get("lead") or it.get("title") or "").strip()
+        detail = str(it.get("detail") or it.get("text") or "").strip()
+        if not lead:
+            raise TemplateInputError(f"{bid} (structured_list_card): items[{idx}] requires non-empty 'lead' (or 'title')")
+        num_txt = str(it.get("num") or f"{idx + 1:02d}").strip()
+        it_tone = str(it.get("tone") or tone).strip().lower()
+        it_bar, _, _ = _tone_palette(it_tone, tokens)
+        num_bg = it_bar if it_tone in {"risk", "danger", "focus", "accent"} else navy_hex
+
+        num_badge = _col(
+            f"{bid}--i{idx}-num",
+            [_text_leaf(f"{bid}--i{idx}-num-t", num_txt, role="caption", style={"color": "#FFFFFF", "weight": 700, "font_size": 13.5, "align": "center"})],
+            gap=0,
+            width=32,
+            shrink=0,
+            padding=[4, 3, 4, 3],
+            surface={"fill": num_bg, **shape_props},
+        )
+        lead_leaf = _text_leaf(
+            f"{bid}--i{idx}-lead",
+            lead,
+            role="bodyStrong",
+            grow=1,
+            basis=0,
+            style={"color": "primary", "weight": 700, "font_size": 15.5, "line_height": 1.25},
+        )
+        top_row = {
+            "id": f"{bid}--i{idx}-top",
+            "type": "row",
+            "gap": 8,
+            "align": "center",
+            "children": [num_badge, lead_leaf],
+        }
+        entry_kids = [top_row]
+        if detail:
+            entry_kids.append(_text_leaf(
+                f"{bid}--i{idx}-det",
+                detail,
+                role="body",
+                style={"color": "muted", "font_size": 14.5, "line_height": 1.38},
+            ))
+        if cols > 1:
+            it_extra = {"surface": {"accent": {"kind": "rail", "color": "border", "thickness": 1, "gap": 10}}} if idx % cols > 0 else {}
+            item_nodes.append(_col(
+                f"{bid}--i{idx}",
+                entry_kids,
+                gap=6,
+                padding=[12 if idx % cols > 0 else 2, 4, 4, 4],
+                **it_extra,
+            ))
+        else:
+            if idx > 0:
+                item_nodes.append(_rule_leaf(f"{bid}--i{idx}-div", height=1, fill="border"))
+            item_nodes.append(_col(f"{bid}--i{idx}", entry_kids, gap=4))
+
+    body_pad = spec.get("padding") if isinstance(spec.get("padding"), list) else [14, 10, 14, 12]
+    if cols > 1:
+        body_inner = _grid(f"{bid}--grid", item_nodes, [1] * cols, column_gap=14, row_gap=10)
+        outer_kids.append(_col(f"{bid}--body", [body_inner], gap=0, padding=body_pad))
+    else:
+        outer_kids.append(_col(f"{bid}--body", item_nodes, gap=int(spec.get("gap") or 8), padding=body_pad))
+
+    card_fill = spec.get("fill") or "#FFFFFF"
+    card_stroke = spec.get("border_color") or (stroke_col if tone in {"risk", "danger", "focus", "accent"} else border_hex)
+    return _col(
+        bid,
+        outer_kids,
+        gap=0,
+        padding=[0, 0, 0, 0],
+        surface={"fill": card_fill, "stroke": card_stroke, "stroke_width": 1.2, **shape_props},
+    )
+
+
+def _b_paired_evidence_card(bid, spec, tokens):
+    """1-to-1 Evidence Pairing & Sibling-Isomorphism Card (`ui.paired_evidence_card` · HTR v1.2).
+
+    Binds every real screenshot / photo (`path`) 1-to-1 with an isomorphic structured caption
+    card (uniform 4px top bar + solid badge + bold title + hairline rule + muted detail),
+    eliminating abstract L-shaped cross-item summaries and sibling style drift.
+    """
+    raw_items = spec.get("items")
+    if not isinstance(raw_items, list) or not 1 <= len(raw_items) <= 4:
+        raise TemplateInputError(f"{bid} (paired_evidence_card): requires 'items' list with 1..4 entries")
+
+    default_orient = str(spec.get("orientation") or "horizontal").strip().lower()
+    if default_orient not in {"horizontal", "vertical"}:
+        raise TemplateInputError(f"{bid} (paired_evidence_card): orientation must be 'horizontal' or 'vertical'")
+    default_fit = str(spec.get("fit") or "contain").strip().lower()
+    if default_fit not in {"contain", "cover"}:
+        raise TemplateInputError(f"{bid} (paired_evidence_card): fit must be 'contain' or 'cover'")
+    img_ratio = int(spec.get("image_ratio") or 42)
+    img_ratio = max(25, min(70, img_ratio))
+    tone = str(spec.get("tone") or "navy").strip().lower()
+    bar_col, _, _ = _tone_palette(tone, tokens)
+    navy_hex = "#1D4263"
+    badge_bg = bar_col if tone in {"risk", "danger", "focus", "accent"} else navy_hex
+    border_hex = _resolve_hex("border", tokens)
+    shape_props = _card_shape_props(tokens, default_rx=0)
+    bordered = bool(spec.get("bordered", True))
+
+    pair_nodes = []
+    for idx, it in enumerate(raw_items):
+        if not isinstance(it, dict):
+            raise TemplateInputError(f"{bid} (paired_evidence_card): items[{idx}] must be an object")
+        raw_path = str(it.get("path") or it.get("image_path") or it.get("src") or "").strip()
+        title = str(it.get("title") or "").strip()
+        if not raw_path or not title:
+            raise TemplateInputError(f"{bid} (paired_evidence_card): items[{idx}] requires non-empty 'path' and 'title'")
+        orient = str(it.get("orientation") or default_orient).strip().lower()
+        if orient not in {"horizontal", "vertical"}:
+            orient = default_orient
+        fit_val = str(it.get("fit") or default_fit).strip().lower()
+        badge_txt = str(it.get("badge") or f"图证 {idx + 1:02d}").strip()
+        detail = str(it.get("detail") or it.get("text") or "").strip()
+        alt_val = str(it.get("alt") or title or Path(raw_path).stem).strip()
+
+        img_h = it.get("height") if isinstance(it.get("height"), (int, float)) else spec.get("image_height")
+        img_leaf = {
+            "id": f"{bid}--p{idx}-img",
+            "type": "leaf",
+            "element": {"type": "image", "path": raw_path, "fit": fit_val, "alt": alt_val},
+        }
+        if isinstance(img_h, (int, float)) and float(img_h) > 0:
+            img_leaf["height"] = float(img_h)
+        else:
+            img_leaf["height"] = 148.0 if orient == "vertical" else 160.0
+
+        img_frame_extra = {"surface": {"fill": "#FFFFFF", "stroke": border_hex, "stroke_width": 1.0, **shape_props}} if bordered else {}
+        img_frame = _col(
+            f"{bid}--p{idx}-imgbox",
+            [img_leaf],
+            gap=0,
+            padding=[6, 6, 6, 6] if bordered else [0, 0, 0, 0],
+            **img_frame_extra,
+        )
+
+        # Isomorphic caption card shared strictly across all sibling items
+        cap_kids = [_rule_leaf(f"{bid}--p{idx}-bar", height=4, fill=badge_bg)]
+        badge_node = _col(
+            f"{bid}--p{idx}-badge",
+            [_text_leaf(f"{bid}--p{idx}-badge-t", badge_txt, role="caption", style={"color": "#FFFFFF", "weight": 700, "font_size": 13.5, "align": "center"})],
+            gap=0,
+            width=_pill_width(badge_txt, font_size=13.5, pad_x=10.0, min_w=72.0),
+            shrink=0,
+            align_self="start",
+            padding=[10, 3, 10, 3],
+            surface={"fill": badge_bg, **shape_props},
+        )
+        title_leaf = _text_leaf(
+            f"{bid}--p{idx}-title",
+            title,
+            role="heading",
+            style={"color": "primary", "weight": 700, "font_size": 16.5, "line_height": 1.25},
+        )
+        inner_pad_kids = []
+        if orient == "vertical":
+            inner_pad_kids.append({
+                "id": f"{bid}--p{idx}-hdr",
+                "type": "row",
+                "gap": 10,
+                "align": "center",
+                "children": [badge_node, {**title_leaf, "grow": 1}],
+            })
+        else:
+            inner_pad_kids.append(badge_node)
+            inner_pad_kids.append(title_leaf)
+        if detail:
+            inner_pad_kids.append(_rule_leaf(f"{bid}--p{idx}-div", height=1, fill="border"))
+            inner_pad_kids.append(_text_leaf(
+                f"{bid}--p{idx}-det",
+                detail,
+                role="body",
+                style={"color": "muted", "font_size": 14.5, "line_height": 1.38},
+            ))
+        cap_kids.append(_col(f"{bid}--p{idx}-cap-in", inner_pad_kids, gap=6, padding=[12, 10, 12, 10]))
+        cap_card = _col(
+            f"{bid}--p{idx}-cap",
+            cap_kids,
+            gap=0,
+            padding=[0, 0, 0, 0],
+            surface={"fill": "#FFFFFF", "stroke": border_hex, "stroke_width": 1.0, **shape_props},
+        )
+
+        if orient == "horizontal":
+            pair_node = _grid(
+                f"{bid}--p{idx}",
+                [img_frame, cap_card],
+                [img_ratio, 100 - img_ratio],
+                column_gap=10,
+                row_gap=0,
+                align="stretch",
+            )
+        else:
+            pair_node = _col(f"{bid}--p{idx}", [img_frame, cap_card], gap=6)
+        pair_nodes.append(pair_node)
+
+    cols = int(spec.get("columns") or 1)
+    gap_v = int(spec.get("gap") if spec.get("gap") is not None else 12)
+    if cols >= 2 and len(pair_nodes) >= 2:
+        body = _grid(f"{bid}--grid", pair_nodes, [1] * min(cols, len(pair_nodes)), column_gap=16, row_gap=gap_v)
+    elif len(pair_nodes) == 1:
+        body = pair_nodes[0]
+    else:
+        body = _col(f"{bid}--list", pair_nodes, gap=gap_v)
+
+    if spec.get("heading"):
+        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), body], gap=10)
+    body["id"] = bid
+    return body
 
 
 def _editorial_svg_block(name):
@@ -1754,12 +2296,60 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "example": {"id": "src", "block": "source_footer", "text": "来源：财务核算台账与 IT 运维主合同（2026 年 11 月复核口径）。", "right_text": "内部评审稿"},
     },
     "callout_banner": {
-        "group": "skeleton", "label": "行动 / 底线高亮框（支持语义图标）",
-        "purpose": "突出全页核心结论、审批建议或风控红线，支持可选原生矢量图标锚点",
+        "group": "skeleton", "label": "行动 / 底线高亮框（仅限 1–2 句单结论条）",
+        "purpose": "突出全页 1–2 句核心结论、审批声明或风控底线（多要点列表请用 ui.structured_list_card；同级一/二/三序号分节请用 ui.section_band）",
         "relations": ["takeaway", "callout", "skeleton"],
         "required": [], "optional": ["text", "runs", "label", "icon", "highlight", "accent_color", "fill", "accent_kind", "paragraph_gap", "line_height", "font_size", "align"],
         "compiler": _b_callout_banner,
         "example": {"id": "ban", "block": "callout_banner", "icon": "gavel", "label": "建议拍板口径", "text": "先按存量刚性基盘审批明年主预算，在线充值待老平台复用与开户核实后再决定是否单列变更。", "highlight": "先按存量刚性基盘审批"},
+    },
+    "section_band": {
+        "group": "skeleton", "label": "同级脊线对齐分节原语（锁定一/二/三左锚点与跨栏间距）",
+        "purpose": "确保同一页内“一、/二、/三、”同级分节共享完全一致的左锚点、16.8pt 标题字号与固定 10px 标题到正文间距，支持内嵌子积木或底部高亮多栏色带（不缩进标题）",
+        "relations": ["section-spine", "hierarchy", "layout-band", "skeleton"],
+        "required": ["title"],
+        "optional": ["tag", "tag_tone", "items", "entries", "columns", "ratios", "header_gap", "gap", "column_gap", "divider", "title_size", "align_heights", "fill", "accent_color", "border_color", "padding"],
+        "compiler": _b_section_band,
+        "example": {
+            "id": "sb1", "block": "section_band",
+            "title": "二、公司主要受控平台能力", "tag": "全司受控主平台",
+            "entries": [
+                {"label": "安全可控", "text": "数据留存企业内网，严守隐私与合规边界"},
+                {"label": "原生联通", "text": "直连文档、知识库、多维表格与消息提醒"},
+                {"label": "零门槛用", "text": "依托现有账号，群聊单聊即时调用"},
+            ],
+        },
+    },
+    "structured_list_card": {
+        "group": "skeleton", "label": "双层结构化要点卡（顶条/横眉 + 编号徽标 + 粗体导语 + 分隔线）",
+        "purpose": "以宏观外框承载 2–6 条微观编号要点，每条内置方徽标（01/02/03）、粗体导语、浅灰详述与细分隔线，支持单列纵排或 2–3 列横排，彻底取代多要点扁平 callout_banner",
+        "relations": ["structured-list", "macro-micro-card", "executive-card", "skeleton"],
+        "required": ["title", "items"],
+        "optional": ["badge", "tone", "header_style", "columns", "gap", "padding", "fill", "border_color"],
+        "compiler": _b_structured_list_card,
+        "example": {
+            "id": "slc1", "block": "structured_list_card",
+            "title": "查缺漏 · 自动生成整改清单", "badge": "维度一", "tone": "risk", "header_style": "tinted_bar",
+            "items": [
+                {"lead": "月度与频次缺口", "detail": "标出未归档月份及低频次组织生活记录"},
+                {"lead": "过程记录质量预警", "detail": "识别敷衍填报与缺图占位，直推支部整改"},
+            ],
+        },
+    },
+    "paired_evidence_card": {
+        "group": "skeleton", "label": "1 对 1 图证配对同构卡（实图 + 同构说明卡原子绑定）",
+        "purpose": "将 1–4 张实拍/界面截图与各自说明卡严格 1 对 1 绑定，同组所有卡片自动共用统一深蓝顶条与徽标语法，支持横排（左图右文）或纵排（上图下文），杜绝同组样式分裂与抽象 L 型错配",
+        "relations": ["image-evidence", "paired-card", "sibling-isomorphism", "skeleton"],
+        "required": ["items"],
+        "optional": ["heading", "orientation", "image_ratio", "columns", "gap", "image_height", "fit", "tone", "bordered"],
+        "compiler": _b_paired_evidence_card,
+        "example": {
+            "id": "pec1", "block": "paired_evidence_card",
+            "orientation": "horizontal", "image_ratio": 42,
+            "items": [
+                {"path": "inputs/assets/demo_ui.png", "badge": "基线证照 · 权威指南", "title": "实务操作指南 2024 版", "detail": "全面界定基层工作标准流程，覆盖七大核心规范。"},
+            ],
+        },
     },
     "badge_row": {
         "group": "skeleton", "label": "要点 / 填写口径条",
@@ -2513,6 +3103,9 @@ ELASTIC_VARIANTS = {
     "image_card": "单张真实照片/软件实机界面/官方架构图/Logo（.jpg/.png/.webp）；支持 fit=contain|cover、显式 height、图注 caption 与 bordered 边框自动继承 tokens.shape.cardRadius",
     "image_gallery": "2–6 张实景照片/AIGC 广告帧/界面截图横向条或网格拼版；自动按 height 计算精确行高，上下搭配 custom_svg / evidence_table 零挤压",
     "card_grid": "2..6 张并列原生纯色卡片网格（2–4 列自适应，支持内置语义 icon、badge、14pt 原生正文与 highlight/tone 双兼容焦点高亮），替代普通并列盘点中的手画简笔画",
+    "section_band": "同级分节原语（锁定一/二/三左锚点与 10px 标题到正文间距）；支持 entries（2–4 栏高亮横带）或 items（递归嵌套任意积木 + align_heights 跨栏对齐）",
+    "structured_list_card": "宏观+微观双层要点卡（2–6 条，支持 header_style='bar'|'dark_banner'|'tinted_bar'、columns=1..3、方徽标 01/02 + 粗体导语 + 浅灰详述 + 分隔线），替代多要点 callout_banner",
+    "paired_evidence_card": "1..4 项 1 对 1 图证配对同构卡（orientation='horizontal'|'vertical'、可单项覆盖），同组强锁同一顶条与徽标样式，彻底杜绝跨卡样式分裂",
     "template_design": "25 套精选非重叠结构页模板（19 套基础原型 cover/toc/chapter/kpi/parallel/comparison/image/ending/matrix + 6 套 v0.37 高管非对称正文模板 split/chart-left-insight-right、split/asymmetric-1-plus-3、table/annotated-focus、summary/exec-one-pager、case/before-after-metric、timeline/roadmap-banded）",
     "swimlane_flow": "2..8 阶段 × 2..7 泳道（最多 42 节点，支持 6×5）；支持 lanes[].group 两级嵌套主体竖向合并列（主体 | 部门/角色）、底部独立 system_strip 系统载体栏、orientation='horizontal'|'vertical'|'auto' 及图标",
     "step_sequence": "2..10 步：2–5 步单行展开，6–10 步自动（或 variant='serpentine'）切 S 形双行带折返箭头；支持每步 icon",
@@ -2695,6 +3288,27 @@ BLOCK_SEMANTICS = {
         "when_not_to_use": ["单张需放大细看的大图改用 ui.image_card；单页图片超过 6 张会造成视觉过载"],
         "pair_with": ["ui.custom_svg", "ui.evidence_table", "ui.step_sequence"],
         "focus_cue": "统一 height 锁定水平齐平，图注精炼在 1 行内并标明主体名称与来源",
+    },
+    "section_band": {
+        "logic_relation": "同级分节标题脊线（一/二/三左锚点共线）+ 统一下距的正文内容带/子积木区",
+        "when_to_use": ["单页含 2–3 个并列大节（一、/二、/三、）或左右跨栏需严格齐平分节标题与卡片顶距时首选"],
+        "when_not_to_use": ["单句全页总结底栏用 ui.callout_banner；跨页独立章节用 template_design"],
+        "pair_with": ["ui.structured_list_card", "ui.paired_evidence_card", "ui.card_grid", "ui.interval_timeline"],
+        "focus_cue": "绝不把同级序号塞进内缩异形框；突出某节仅在标题下方正文区施加浅色高亮带",
+    },
+    "structured_list_card": {
+        "logic_relation": "宏观分块容器（顶条/深色横眉）+ 微观编号要点层（01/02/03 + 粗体导语 + 详述 + 细分隔线）",
+        "when_to_use": ["单块需承载 2–6 条结构化举措、审查维度或宣贯职责时首选，直接替代易变灰平文本墙的多要点 callout_banner"],
+        "when_not_to_use": ["仅有 1 句简短底线声明用 ui.callout_banner；含定量对比用 ui.ft_chart 或 ui.evidence_table"],
+        "pair_with": ["ui.section_band", "ui.ft_chart", "ui.chat_dialogue", "ui.split"],
+        "focus_cue": "每条用粗体短导语建立 3 秒扫读锚点，详述退居浅灰，彻底告别无层次长段与死图标空槽",
+    },
+    "paired_evidence_card": {
+        "logic_relation": "1–4 组真实图证与说明卡 1 对 1 原子绑定（同组所有项严格同构）",
+        "when_to_use": ["左侧或多列展示书籍封面、系统界面、项目看板等真实截图，并需紧邻配对标题与说明时首选"],
+        "when_not_to_use": ["纯照片拼贴无分项说明改用 ui.image_gallery；整页大图配多点引线批注用 ui.annotated_illustration"],
+        "pair_with": ["ui.section_band", "ui.structured_list_card", "ui.split"],
+        "focus_cue": "每张图只配自身说明卡（禁抽象 L 型跨项概括），同组徽标与顶条样式零分裂",
     },
     "annotated_figure": {
         "logic_relation": "主图形（图表/原图/SVG）与右侧结构化解读批注的左右主辅配合",
@@ -3213,6 +3827,9 @@ _BLOCK_HIGHLIGHT_KEYS: dict[str, str] = {
     "chat_dialogue": "turns[].speaker ('user'|'ai')",
     "folder_anatomy": "items[].icon ('folder'|'doc'|'shield'|'steps')",
     "two_phase_loop": "phase2.steps[].highlight (bool)",
+    "section_band": "tag_tone ('focus'|'risk'|'plain') / entries[].tone",
+    "structured_list_card": "tone ('neutral'|'focus'|'risk') / items[].tone",
+    "paired_evidence_card": "tone ('navy'|'focus'|'risk') — locked uniformly across all sibling items",
 }
 
 _BLOCK_HARDCODED_COPY: dict[str, str] = {
@@ -3400,6 +4017,46 @@ def _estimate_block_height(node, slot_width=None):
         return 38.0 + (24.0 if node.get("label") else 0.0) + lines * 24.0
     if b == "badge_row":
         return 72.0
+    if b == "section_band":
+        hdr_h = 34.0 + float(node.get("header_gap") if node.get("header_gap") is not None else 10.0)
+        entries = node.get("entries")
+        if isinstance(entries, list) and entries:
+            return hdr_h + 96.0
+        sb_items = node.get("items")
+        if isinstance(sb_items, list) and sb_items:
+            hs = [_estimate_block_height(ch, slot_width) for ch in sb_items]
+            if all(h is not None for h in hs):
+                if node.get("ratios") or (isinstance(node.get("columns"), int) and node["columns"] >= 2):
+                    return hdr_h + max(hs)
+                return hdr_h + sum(hs) + float(node.get("gap") or 10.0) * max(0, len(hs) - 1)
+        return None
+    if b == "structured_list_card":
+        raw_it = node.get("items") or []
+        cols = max(1, int(node.get("columns") or 1))
+        rows_cnt = (len(raw_it) + cols - 1) // cols if raw_it else 2
+        hdr_h = 46.0 if str(node.get("header_style") or "bar") != "bar" else 42.0
+        return hdr_h + rows_cnt * 58.0 + 22.0
+    if b == "paired_evidence_card":
+        raw_it = node.get("items") or []
+        if not raw_it:
+            return None
+        cols = max(1, int(node.get("columns") or 1))
+        default_or = str(node.get("orientation") or "horizontal")
+        default_ih = float(node.get("image_height") or (148.0 if default_or == "vertical" else 160.0))
+        item_hs = []
+        for it in raw_it:
+            if not isinstance(it, dict):
+                continue
+            ori = str(it.get("orientation") or default_or)
+            ih = float(it.get("height") or default_ih)
+            item_hs.append((ih + 12.0 + 96.0) if ori == "vertical" else max(ih + 12.0, 140.0))
+        if not item_hs:
+            return None
+        gap_v = float(node.get("gap") if node.get("gap") is not None else 12.0)
+        hd_h = 32.0 if node.get("heading") else 0.0
+        if cols >= 2:
+            return hd_h + max(item_hs)
+        return hd_h + sum(item_hs) + gap_v * max(0, len(item_hs) - 1)
     if b == "kpi_strip":
         items = node.get("items") or []
         has_micro = any(isinstance(it, dict) and (it.get("sparkline") or it.get("progress") is not None) for it in items)

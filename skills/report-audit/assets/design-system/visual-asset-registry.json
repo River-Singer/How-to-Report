@@ -9,7 +9,7 @@
     "3": "explicit task justification and readability review required; not blanket ban"
   },
   "counts": {
-    "ui_block": 86,
+    "ui_block": 89,
     "page_template": 25,
     "ft_chart": 68
   },
@@ -4499,6 +4499,87 @@
         0.86,
         0.89,
         0.05
+      ]
+    },
+    {
+      "id": "ui.section_band",
+      "asset_type": "ui_block",
+      "relations": [
+        "section-spine",
+        "hierarchy",
+        "layout-band",
+        "skeleton"
+      ],
+      "task": "align_sibling_sections",
+      "tier": 1,
+      "when": "单页含 2–3 个并列大节（一、/二、/三、）或左右跨栏需严格齐平分节标题与卡片顶距时首选，替代易打断左脊线的 callout_banner",
+      "avoid": "单句全页总结底栏用 callout_banner；跨页独立章节用 template_design",
+      "alternatives": [
+        "card_grid",
+        "callout_banner"
+      ],
+      "change": "v1.2 新增同级脊线对齐分节原生布局原语 ui.section_band",
+      "family": "executive_layout",
+      "capability_phi": [
+        0.95,
+        0.96,
+        0.9,
+        0.92,
+        0.02
+      ]
+    },
+    {
+      "id": "ui.structured_list_card",
+      "asset_type": "ui_block",
+      "relations": [
+        "structured-list",
+        "macro-micro-card",
+        "executive-card",
+        "skeleton"
+      ],
+      "task": "present_structured_list",
+      "tier": 1,
+      "when": "单块需承载 2–6 条结构化举措、审查维度或宣贯职责时首选，内置方徽标、粗体导语与细分隔线，彻底取代扁平多要点 callout_banner",
+      "avoid": "仅有 1 句简短底线声明用 callout_banner；含定量对比用 ft_chart 或 evidence_table",
+      "alternatives": [
+        "card_grid",
+        "evidence_table"
+      ],
+      "change": "v1.2 新增宏观容器+微观层级双层结构化要点卡原语 ui.structured_list_card",
+      "family": "executive_layout",
+      "capability_phi": [
+        0.94,
+        0.95,
+        0.91,
+        0.9,
+        0.03
+      ]
+    },
+    {
+      "id": "ui.paired_evidence_card",
+      "asset_type": "ui_block",
+      "relations": [
+        "image-evidence",
+        "paired-card",
+        "sibling-isomorphism",
+        "skeleton"
+      ],
+      "task": "pair_image_with_caption",
+      "tier": 1,
+      "when": "左侧或多列展示书籍封面、系统界面、项目看板等真实截图并需紧邻配对同构说明卡时首选，杜绝同组样式分裂与抽象 L 型错配",
+      "avoid": "纯照片拼贴无分项说明改用 image_gallery；整页大图配引线批注用 annotated_illustration",
+      "alternatives": [
+        "image_card",
+        "image_gallery"
+      ],
+      "change": "v1.2 新增 1 对 1 图证配对同构卡原语 ui.paired_evidence_card",
+      "family": "executive_layout",
+      "capability_phi": [
+        0.95,
+        0.94,
+        0.92,
+        0.89,
+        0.02
       ]
     }
   ]

@@ -3,11 +3,11 @@
   "registry_version": "0.50.0",
   "source_registry": "skill-src/how-to-report/assets/design-system/visual-asset-registry.json",
   "source_chart_catalog": "skill-src/how-to-report/assets/design-system/chart-assets/catalog.json",
-  "asset_count": 179,
+  "asset_count": 182,
   "counts_by_type": {
     "ft_chart": 68,
     "page_template": 25,
-    "ui_block": 86
+    "ui_block": 89
   },
   "cards": [
     {
@@ -1614,6 +1614,19 @@
       "rationale_maturity": "seed_only"
     },
     {
+      "asset_id": "ui.paired_evidence_card",
+      "asset_type": "ui_block",
+      "family": "executive_layout",
+      "relations": [
+        "image-evidence",
+        "paired-card",
+        "sibling-isomorphism",
+        "skeleton"
+      ],
+      "task": "pair_image_with_caption",
+      "rationale_maturity": "seed_only"
+    },
+    {
       "asset_id": "ui.porter_value_chain",
       "asset_type": "ui_block",
       "family": "process_interaction",
@@ -1728,6 +1741,19 @@
         "action"
       ],
       "task": "act_on_risk",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.section_band",
+      "asset_type": "ui_block",
+      "family": "executive_layout",
+      "relations": [
+        "section-spine",
+        "hierarchy",
+        "layout-band",
+        "skeleton"
+      ],
+      "task": "align_sibling_sections",
       "rationale_maturity": "seed_only"
     },
     {
@@ -1855,6 +1881,19 @@
         "ownership"
       ],
       "task": "trace_steps",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.structured_list_card",
+      "asset_type": "ui_block",
+      "family": "executive_layout",
+      "relations": [
+        "structured-list",
+        "macro-micro-card",
+        "executive-card",
+        "skeleton"
+      ],
+      "task": "present_structured_list",
       "rationale_maturity": "seed_only"
     },
     {
