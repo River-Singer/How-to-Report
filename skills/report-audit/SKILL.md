@@ -11,11 +11,11 @@ description: 审 PPT、独立审查汇报材料/汇报方案、盲读挑毛病�
 
 ## 1. 宏观尺度（Macro）：三层隔离真盲读、反推故事线与减页挑战
 
-1. **三层隔离输入契约（防剧透锚定 + 防缺约束幻觉）**：
-   - **第 1 层必传（Objective Mandates）**：受众、硬约束、禁词、权责边界、`copy_profile`、`discourse_profile`、`header_mode` 与 `glossary`（汇于 `inspect-brief` / `mandate.json`）；
-   - **第 2 层必读（Artifact Only）**：PPTX、PNG 与 `inspect-brief`（`B1..Bn`、SVG 箭头、`point_vector_field`、`structural_cognitive_flags`、`embedded_images`）；
-   - **第 3 层严禁传（Spoilers）**：一阶段盲读**严禁接收作者《汇报方案.md》**与构建脚本！凭第 1–2 层填 `blind_first_read_reconstruction`（`without_proposal_doc: true`、逐页复述、反推目标、`narrative_interruption_check`、`image_claim_closure_check`、`spatial_pointer_check`、`what_before_how_check`、`unauthorized_scope_check`、`guardrail_echo_check`、`embedded_image_term_check`）；二阶段再核 `L1 > L2 > L3 > L4` 原材。
-2. **六维与咨询（[六维](references/bd-first-principles-axes.md) · [咨询](references/advisory-consulting-methodology.md)）**：① **非决策型汇报严禁强加**伪决策页；② 缺背景直奔价格记 P1；③ 用单一报价人天充委托方依据记 P1；④ `advisory` 严查自引本企、有 WHAT 无 HOW、黑话未转译、AI 假图、并列同色律与 `cardRadius` 分裂；⑤ 重大反证同屏披露。
+1. **三层隔离契约**：
+   - **第 1 层必传**：受众、硬约束、禁词、权责边界、`copy_profile`、`discourse_profile`、`header_mode` 与 `glossary`（`inspect-brief` / `mandate.json`）；
+   - **第 2 层必读**：PPTX、PNG 与 `inspect-brief`（`B1..Bn`、SVG 箭头、`point_vector_field`、`structural_cognitive_flags`、`embedded_images`）；
+   - **第 3 层严禁传**：盲读**严禁接收作者《汇报方案.md》**与构建脚本！凭第 1–2 层填 `blind_first_read_reconstruction`（`without_proposal_doc: true`、逐页复述、反推目标、`narrative_interruption_check`、`image_claim_closure_check`、`spatial_pointer_check`、`what_before_how_check`、`unauthorized_scope_check`、`guardrail_echo_check`、`embedded_image_term_check`）；二阶段核 `L1 > L2 > L3 > L4` 原材。
+2. **六维与咨询（[六维](references/bd-first-principles-axes.md) · [咨询](references/advisory-consulting-methodology.md)）**：① **非决策型汇报严禁强加**伪决策页；② 缺背景直奔价格记 P1；③ **认识独立性红线**：单一报价人天充委托方依据记 P1；④ `advisory` 严查自引本企、有 WHAT 无 HOW、黑话未转译、AI 假图、并列同色律与 `cardRadius` 分裂；⑤ 重大反证同屏披露。
 3. **减页与母版**：必问能否少一页且核心判断无损（[减页](references/ppt-visual-review.md#全稿减页挑战)）；企业母版核 **`封面 → 正文 → 封底(closing) → 备查(backup)`**。
 4. **隔离纪律**：按 [委派](references/agent-delegation.md) 与 [主流程](references/audit-method.md) 干净上下文只写结果不改原稿；无物理隔离声明 `constrained_host_self_check`。
 
@@ -37,7 +37,7 @@ description: 审 PPT、独立审查汇报材料/汇报方案、盲读挑毛病�
 3. **四类载体与跨七维挑战（`A5_visual_craft.carrier_challenges`）**：
    - 分工：**文字说明与解释（`prose`）**呈背景机制、**diagram** 呈逻辑权责、**chart** 呈量化、**table** 呈精确论据；
    - 7 维点名异类对手挑战；定量 `ui.evidence_table` 必交 ≥1 条 `modality: "chart"` 对手（`chart.sankey`/`stacked-column`），纯定性规则/来源备查表免强造图表稻草人；
-   - 严查 P0/P1：`deck_pure_text_wall`、连续 `section_band` 文字墙、先图后文、`accent_color_body_abuse`、普通框蓝边/蓝勾、二维矩阵正交纯度、骨架重复（**Top 6 + `Others`**）、[符号学](references/diagram-semiotics-and-weight.md)过重（禁套 `house_pillars`）、颗粒度越界、悬空页脚、双图均分、`A→B` 箭拼表、依据列核算表、IBCS 反转、SaaS 碎框、字号倒挂与 **AI 手画 SVG 插画越界或风格滥用**（禁为画而画的纯装饰插画、正文架构图/框图/卡片滥用花哨渐变；`ui.annotated_illustration` 核引线、`ui.hero_backdrop` 禁 `<4.5:1`）。
+   - 严查 P0/P1：`deck_pure_text_wall`、连续 `section_band` 文字墙、先图后文、`accent_color_body_abuse`、普通框蓝边/蓝勾、二维泳道/矩阵正交分类纯度、骨架重复（**Top 6 + `Others`**）、[符号学](references/diagram-semiotics-and-weight.md)过重（禁套 `house_pillars`）、受众颗粒度越界、悬空页脚、双图均分、`A→B` 箭拼表、依据列核算表、IBCS 反转、SaaS 碎框、字号倒挂与 **AI 手画 SVG 插画越界或风格滥用**（禁为画而画的纯装饰插画、正文架构图/框图/卡片滥用花哨渐变；`ui.annotated_illustration` 核引线、`ui.hero_backdrop` 禁 `<4.5:1`）。
 4. **A8 认知转换保真**：图表/拓扑/SVG 页列 `preserved`/`simplified`/`omitted` 与 `critical_distortion`，失真即 `blocked`。
 
 ---
