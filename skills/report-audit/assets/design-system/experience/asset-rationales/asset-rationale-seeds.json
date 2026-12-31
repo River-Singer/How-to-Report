@@ -29497,6 +29497,43 @@
   },
   {
     "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.anchor_feature_grid",
+    "asset_type": "ui_block",
+    "registry_version": "1.6.0",
+    "label": null,
+    "family": "structure_hierarchy",
+    "task": "anchor_platform_to_features",
+    "relations": [
+      "anchor-to-features",
+      "platform-capabilities",
+      "milestone-features",
+      "architecture"
+    ],
+    "tier": 1,
+    "registry_when": "左侧介绍平台定位、开放时间节点与前提，经带文字标注有向箭引出右侧 2–4 项核心能力/功能特性卡片",
+    "registry_avoid": "严格先后步骤改用 step_sequence；多对象横评改用 dimension_compare",
+    "alternatives": [
+      "hub_spoke",
+      "card_grid"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.anchor_feature_grid",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
     "asset_id": "ui.annotated_figure",
     "asset_type": "ui_block",
     "registry_version": "0.37.0",
@@ -29669,6 +29706,44 @@
     "misleading_inference": [],
     "rationale_maturity": "seed_only",
     "runtime_contract_ref": "visual-asset-registry.json#ui.badge_row",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.bipolar_watershed",
+    "asset_type": "ui_block",
+    "registry_version": "1.6.0",
+    "label": null,
+    "family": "argument_governance",
+    "task": "contrast_bipolar_and_converge",
+    "relations": [
+      "double-edged",
+      "bipolar-tradeoff",
+      "positive-vs-risk",
+      "convergent-target",
+      "diagram"
+    ],
+    "tier": 1,
+    "registry_when": "双刃剑议题、左正例右风险警示对照，经居中纯色扁平双向对抗分水岭箭与向下收敛因果箭直指底部双轨目标承诺框",
+    "registry_avoid": "三套及以上多方案比选用 option_cards；极简短条利弊用 pros_cons_balance",
+    "alternatives": [
+      "pros_cons_balance",
+      "fork_paths"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.bipolar_watershed",
     "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
   },
   {
@@ -30419,6 +30494,43 @@
     "misleading_inference": [],
     "rationale_maturity": "seed_only",
     "runtime_contract_ref": "visual-asset-registry.json#ui.entity_topology",
+    "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
+  },
+  {
+    "schema_version": "htr.asset-rationale.v0.1",
+    "asset_id": "ui.equation_synthesis",
+    "asset_type": "ui_block",
+    "registry_version": "1.6.0",
+    "label": null,
+    "family": "causal_decision",
+    "task": "explain_formula_and_roadmap",
+    "relations": [
+      "formula-synthesis",
+      "composition-equation",
+      "goal-branching",
+      "diagram"
+    ],
+    "tier": 1,
+    "registry_when": "用 A (+) B (→) C 能力构成公式拆解新系统/新概念，并可选衔接下方 阶段①→阶段②→1→N 正交总线分支工作路线",
+    "registry_avoid": "纯金额增减桥改用 budget_bridge；上下级汇报关系改用 org_chart",
+    "alternatives": [
+      "input_platform_output",
+      "tree_diagram"
+    ],
+    "chart_contract": null,
+    "historical_origin": {
+      "status": "not_documented",
+      "claim": null,
+      "source_refs": []
+    },
+    "conceptual_derivation": null,
+    "problem_to_solve": null,
+    "encoding_mechanism": null,
+    "reader_effect": null,
+    "required_inputs": [],
+    "misleading_inference": [],
+    "rationale_maturity": "seed_only",
+    "runtime_contract_ref": "visual-asset-registry.json#ui.equation_synthesis",
     "enrichment_instruction": "Inspect implementation, tests and previews; do not invent historical provenance."
   },
   {

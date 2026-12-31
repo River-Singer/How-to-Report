@@ -29,7 +29,7 @@ import re
 from typing import Any
 import xml.etree.ElementTree as ET
 
-POINT_VECTOR_FIELD_VERSION = "1.0"
+POINT_VECTOR_FIELD_VERSION = "2.0"
 
 SLIDE_W = 1280.0
 SLIDE_H = 720.0
@@ -750,6 +750,328 @@ def _node_semantic_role(node: PointNode) -> str:
     return "neutral"
 
 
+# ---------------------------------------------------------------------------
+# Point-Vector-Field v2 Engines: Field Physics, Gestalt 4-Law Grouping & Graph Isomorphism
+# ---------------------------------------------------------------------------
+
+def _bbox_edge_distance(a: PointNode, b: PointNode) -> float:
+    dx = max(0.0, max(a.x0 - b.x1, b.x0 - a.x1))
+    dy = max(0.0, max(a.y0 - b.y1, b.y0 - a.y1))
+    return math.hypot(dx, dy)
+
+
+def _compute_field_physics(nodes: list[PointNode], layout_style: str = "classic_grid") -> dict[str, Any]:
+    """Upgrade 1 (v2.0): Whitespace / Negative-Space Field, Min Gap & Visual Center of Mass."""
+    if not nodes:
+        return {
+            "whitespace_ratio": 1.0,
+            "occupied_ratio": 0.0,
+            "min_inter_node_gap_px": 999.0,
+            "visual_center_of_mass": {"x": 640.0, "y": 382.5, "norm_x": 0.0, "norm_y": 0.0},
+            "gravity_bias": "balanced",
+            "containerization_ratio": 0.0,
+            "breathing_grade": "editorial_airy",
+            "layout_style": layout_style,
+        }
+    # Fast 64x36 union occupancy grid on body window [48..1232] x [110..655]
+    bx0, by0, bx1, by1 = 48.0, 110.0, 1232.0, 655.0
+    bw, bh = bx1 - bx0, by1 - by0
+    gx, gy = 64, 36
+    occ = [False] * (gx * gy)
+    for n in nodes:
+        ix0 = max(0, min(gx - 1, int((n.x0 - bx0) / bw * gx)))
+        ix1 = max(0, min(gx - 1, int((n.x1 - bx0) / bw * gx)))
+        iy0 = max(0, min(gy - 1, int((n.y0 - by0) / bh * gy)))
+        iy1 = max(0, min(gy - 1, int((n.y1 - by0) / bh * gy)))
+        if n.x1 <= bx0 or n.x0 >= bx1 or n.y1 <= by0 or n.y0 >= by1:
+            continue
+        for r in range(iy0, iy1 + 1):
+            row_off = r * gx
+            for c in range(ix0, ix1 + 1):
+                occ[row_off + c] = True
+    occ_ratio = round(sum(occ) / float(gx * gy), 3)
+    ws_ratio = round(max(0.0, 1.0 - occ_ratio), 3)
+
+    # Minimum inter-node clearance between non-overlapping siblings
+    min_gap = 999.0
+    for i in range(len(nodes)):
+        for j in range(i + 1, len(nodes)):
+            a, b = nodes[i], nodes[j]
+            # Skip nested/containment pairs
+            if (a.x0 <= b.x0 and a.y0 <= b.y0 and a.x1 >= b.x1 and a.y1 >= b.y1) or (
+                b.x0 <= a.x0 and b.y0 <= a.y0 and b.x1 >= a.x1 and b.y1 >= a.y1
+            ):
+                continue
+            d = _bbox_edge_distance(a, b)
+            if d > 0.1:
+                min_gap = min(min_gap, d)
+    if min_gap >= 998.0:
+        min_gap = 0.0 if len(nodes) > 1 else 120.0
+    min_gap = round(min_gap, 1)
+
+    # Visual Center of Mass (mass-weighted)
+    tot_m = sum(max(0.001, n.visual_mass) for n in nodes)
+    vcom_x = sum(max(0.001, n.visual_mass) * n.cx for n in nodes) / tot_m
+    vcom_y = sum(max(0.001, n.visual_mass) * n.cy for n in nodes) / tot_m
+    norm_x = round((vcom_x - 640.0) / 592.0, 3)
+    norm_y = round((vcom_y - 382.5) / 272.5, 3)
+
+    if norm_y <= -0.28:
+        bias = "top_heavy"
+    elif norm_y >= 0.28:
+        bias = "bottom_heavy"
+    elif norm_x <= -0.26:
+        bias = "left_heavy"
+    elif norm_x >= 0.26:
+        bias = "right_heavy"
+    else:
+        bias = "balanced"
+
+    # Containerization ratio (framed/enclosed boxes vs total node area)
+    tot_a = sum(n.area for n in nodes) or 1.0
+    framed_a = sum(
+        n.area for n in nodes
+        if n.modality in {"diagram_node", "banner", "table", "hub", "chevron"}
+        or bool(n.meta.get("has_border", layout_style != "frameless_swiss"))
+    )
+    cont_ratio = round(min(1.0, framed_a / tot_a) * (0.15 if layout_style == "frameless_swiss" else 1.0), 3)
+
+    if ws_ratio < 0.14 and min_gap < 6.0 and len(nodes) >= 4:
+        grade = "suffocated"
+    elif ws_ratio < 0.24:
+        grade = "dense"
+    elif ws_ratio >= 0.42:
+        grade = "editorial_airy"
+    else:
+        grade = "balanced"
+
+    return {
+        "whitespace_ratio": ws_ratio,
+        "occupied_ratio": occ_ratio,
+        "min_inter_node_gap_px": min_gap,
+        "visual_center_of_mass": {
+            "x": round(vcom_x, 1),
+            "y": round(vcom_y, 1),
+            "norm_x": norm_x,
+            "norm_y": norm_y,
+        },
+        "gravity_bias": bias,
+        "containerization_ratio": cont_ratio,
+        "breathing_grade": grade,
+        "layout_style": layout_style,
+    }
+
+
+def _compute_gestalt_grouping(
+    nodes: list[PointNode],
+    exp_vecs: list[VectorEdge],
+) -> tuple[list[dict[str, Any]], list[VectorEdge]]:
+    """Upgrade 2 (v2.0): Quantitative Gestalt 4-Law Grouping (Proximity, Similarity, Continuity, Closure).
+
+    Works identically across framed grids, borderless Bento tiles, heterogeneous polygons/curves,
+    and frameless Swiss editorial typography.
+    """
+    n = len(nodes)
+    if n < 2:
+        return (
+            [{"group_id": "G1", "node_ids": [nodes[0].id], "size": 1, "mean_affinity": 1.0, "primary_law": "singleton"}]
+            if n == 1 else []
+        ), []
+
+    exp_pairs: set[tuple[str, str]] = set()
+    for ev in exp_vecs:
+        if ev.src_id and ev.dst_id:
+            exp_pairs.add((ev.src_id, ev.dst_id))
+            exp_pairs.add((ev.dst_id, ev.src_id))
+
+    adj: dict[int, list[tuple[int, float, str]]] = {i: [] for i in range(n)}
+    gestalt_vecs: list[VectorEdge] = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            a, b = nodes[i], nodes[j]
+            d_edge = _bbox_edge_distance(a, b)
+            g_prox = math.exp(-d_edge / 115.0)
+            size_ratio = max(a.area, b.area) / max(1.0, min(a.area, b.area))
+            g_sim = (
+                (0.40 if a.modality == b.modality else 0.0)
+                + (0.30 if a.hue_family == b.hue_family else 0.0)
+                + (0.20 if size_ratio <= 1.38 else 0.0)
+                + (0.10 if (a.ordinal is not None and b.ordinal is not None) else 0.0)
+            )
+            aligned_h = abs(a.cy - b.cy) < 22.0 or abs(a.y0 - b.y0) < 18.0
+            aligned_v = abs(a.cx - b.cx) < 22.0 or abs(a.x0 - b.x0) < 18.0
+            both_ring = a.is_circle and b.is_circle and abs(a.radius - b.radius) < 18.0
+            g_cont = 1.0 if (aligned_h or aligned_v or both_ring) else 0.0
+            same_pref = a.id.split("--", 1)[0] == b.id.split("--", 1)[0]
+            g_clos = 1.0 if ((a.id, b.id) in exp_pairs or same_pref) else 0.0
+
+            affinity = 0.38 * g_prox + 0.24 * g_sim + 0.24 * g_cont + 0.14 * g_clos
+            if affinity >= 0.56:
+                laws = [
+                    ("proximity", 0.38 * g_prox),
+                    ("similarity", 0.24 * g_sim),
+                    ("continuity", 0.24 * g_cont),
+                    ("closure", 0.14 * g_clos),
+                ]
+                primary_law = max(laws, key=lambda kv: kv[1])[0]
+                adj[i].append((j, affinity, primary_law))
+                adj[j].append((i, affinity, primary_law))
+                if g_cont >= 0.99 and a.modality == b.modality and d_edge <= 180.0 and (a.id, b.id) not in exp_pairs:
+                    src, dst = (a, b) if a.reading_potential <= b.reading_potential else (b, a)
+                    x1, y1, x2, y2 = _clip_segment_to_boxes(src, dst)
+                    gestalt_vecs.append(VectorEdge(
+                        src.id, dst.id, x1, y1, x2, y2, "implicit", "gestalt_continuity",
+                        f"格式塔·{primary_law}", round(affinity, 2),
+                    ))
+
+    visited: set[int] = set()
+    groups: list[dict[str, Any]] = []
+    for i in range(n):
+        if i in visited:
+            continue
+        stack = [i]
+        comp: list[int] = []
+        affs: list[float] = []
+        law_counts: dict[str, int] = {}
+        while stack:
+            u = stack.pop()
+            if u in visited:
+                continue
+            visited.add(u)
+            comp.append(u)
+            for v, aff, law in adj[u]:
+                affs.append(aff)
+                law_counts[law] = law_counts.get(law, 0) + 1
+                if v not in visited:
+                    stack.append(v)
+        comp.sort(key=lambda idx: nodes[idx].reading_potential)
+        groups.append({
+            "group_id": f"G{len(groups) + 1}",
+            "node_ids": [nodes[idx].id for idx in comp],
+            "size": len(comp),
+            "mean_affinity": round(sum(affs) / max(1, len(affs)), 2) if affs else 1.0,
+            "primary_law": max(law_counts, key=law_counts.get) if law_counts else "singleton",
+        })
+    return groups, gestalt_vecs
+
+
+def _check_graph_isomorphism(
+    nodes: list[PointNode],
+    exp_vecs: list[VectorEdge],
+    imp_vecs: list[VectorEdge],
+    declared_logic_relation: str | None,
+) -> dict[str, Any]:
+    """Upgrade 3 (v2.0): Strict Semantic-vs-Visual Graph Isomorphism Check (G_sem vs G_vis)."""
+    raw_rel = str(declared_logic_relation or "").strip().lower().replace("-", "_")
+    if not raw_rel:
+        return {"declared_relation": None, "status": "N/A", "observed_topology": "unconstrained", "mismatches": []}
+
+    rel_map = {
+        "parallel": "parallel", "parallel_compare": "parallel", "comparison": "parallel", "peers": "parallel",
+        "causal": "causal", "cause_effect": "causal", "deductive": "causal",
+        "sequential": "sequential", "process": "sequential", "steps": "sequential", "timeline": "sequential",
+        "cycle": "cycle", "loop": "cycle", "flywheel": "cycle",
+        "convergent": "convergent", "synthesis": "convergent", "funnel": "convergent",
+        "contrast": "contrast", "bipolar": "contrast", "dual": "contrast",
+        "hierarchy": "hierarchy", "pyramid": "hierarchy", "tree": "hierarchy",
+    }
+    rel = rel_map.get(raw_rel, raw_rel)
+    node_by_id = {n.id: n for n in nodes}
+
+    # Build directed adjacency of explicit edges
+    out_adj: dict[str, set[str]] = {n.id: set() for n in nodes}
+    in_deg: dict[str, int] = {n.id: 0 for n in nodes}
+    flow_edges = [ev for ev in exp_vecs if ev.kind in ("arrow", "chevron_flow", "cycle_arc", "return_loop")]
+    for ev in flow_edges:
+        if ev.src_id in out_adj and ev.dst_id in out_adj and ev.src_id != ev.dst_id:
+            out_adj[ev.src_id].add(ev.dst_id)
+            in_deg[ev.dst_id] += 1
+
+    # Detect directed cycle via 3-color DFS
+    color: dict[str, int] = {n.id: 0 for n in nodes}
+    has_directed_cycle = any(ev.kind in ("cycle_arc", "return_loop") for ev in exp_vecs)
+    if not has_directed_cycle:
+        def _dfs(u: str) -> bool:
+            color[u] = 1
+            for v in out_adj[u]:
+                if color[v] == 1:
+                    return True
+                if color[v] == 0 and _dfs(v):
+                    return True
+            color[u] = 2
+            return False
+        for nid in out_adj:
+            if color[nid] == 0 and _dfs(nid):
+                has_directed_cycle = True
+                break
+
+    serial_arrows = [ev for ev in exp_vecs if ev.kind in ("arrow", "chevron_flow") and ev.src_id in node_by_id and ev.dst_id in node_by_id]
+    has_bilateral = sum(1 for ev in exp_vecs if ev.kind == "bilateral_arrow") >= 2
+    observed = (
+        "cycle" if has_directed_cycle else (
+            "bipolar_contrast" if has_bilateral else (
+                "directed_chain" if len(serial_arrows) >= 2 else (
+                    "static_parallel" if len(nodes) >= 2 else "single"
+                )
+            )
+        )
+    )
+
+    mismatches: list[dict[str, str]] = []
+    if rel == "parallel":
+        # Parallel siblings should NOT be linked by a unidirectional serial causal arrow chain
+        non_hub_serial = [
+            ev for ev in serial_arrows
+            if node_by_id[ev.src_id].modality != "hub" and node_by_id[ev.dst_id].modality != "hub"
+        ]
+        if len(non_hub_serial) >= 2 and not has_bilateral:
+            mismatches.append({
+                "subtype": "parallel_drawn_as_serial_chain",
+                "detail": f"语义声明为并列关系({raw_rel})，但画布用 {len(non_hub_serial)} 条单向串行箭头将其画成了先后递进链，易误导听众产生虚假因果/时序。",
+            })
+        peers = [n for n in nodes if n.modality != "hub"]
+        if len(peers) >= 2:
+            masses = sorted(n.visual_mass for n in peers)
+            if masses[-1] / max(0.001, masses[0]) > 2.65:
+                mismatches.append({
+                    "subtype": "parallel_mass_asymmetry",
+                    "detail": f"并列关系({raw_rel})节点视觉质量极差达 {masses[-1]/max(0.001, masses[0]):.2f}x（>2.65x），破坏同级平权。",
+                })
+    elif rel in {"causal", "sequential"}:
+        ord_count = sum(1 for n in nodes if n.ordinal is not None)
+        if len(nodes) >= 3 and len(exp_vecs) == 0 and ord_count < 2:
+            mismatches.append({
+                "subtype": "causal_missing_vector_flow",
+                "detail": f"语义声明为因果/递进关系({raw_rel})，但画布明线向量=0 且缺少序号递进，呈现为无方向静态罗列。",
+            })
+    elif rel == "cycle":
+        if len(nodes) >= 3 and not has_directed_cycle:
+            mismatches.append({
+                "subtype": "cycle_open_broken_loop",
+                "detail": f"语义声明为闭环/循环关系({raw_rel})，但显式向量图未闭合（无回环弧/折返箭），逻辑停在开环状态。",
+            })
+    elif rel == "convergent":
+        # Goal/thesis node should receive incoming arrows, not fan outward to evidence nodes
+        for n in nodes:
+            if _node_semantic_role(n) == "goal_thesis":
+                out_ev = [
+                    dst for dst in out_adj[n.id]
+                    if _node_semantic_role(node_by_id[dst]) == "evidence_case"
+                ]
+                if len(out_ev) >= 2 and in_deg[n.id] == 0:
+                    mismatches.append({
+                        "subtype": "convergent_inverted_to_divergent",
+                        "detail": f"语义声明为汇聚关系({raw_rel})，但核心目标节点 '{n.label[:14]}' 反以 0 入度向 {len(out_ev)} 个论据发散出箭，收敛方向完全倒置。",
+                    })
+
+    return {
+        "declared_relation": rel,
+        "status": "MISMATCH" if mismatches else "ALIGNED",
+        "observed_topology": observed,
+        "mismatches": mismatches,
+    }
+
+
 def solve_point_vector_field(
     nodes: list[PointNode],
     explicit_vectors: list[VectorEdge],
@@ -758,9 +1080,11 @@ def solve_point_vector_field(
     intent_core_id: str | None = None,
     declared_gaze_pattern: dict[str, Any] | None = None,
     declared_deductive_hops: list[dict[str, Any]] | None = None,
+    declared_logic_relation: str | None = None,
+    layout_style: str = "classic_grid",
     check_intent_gravity: bool = True,
 ) -> dict[str, Any]:
-    """Solve Visual Origin, 6 Dark-Line Generators, Aesthetic Vector-Field Metrics, and Triple-Layer Audit Diagnostics."""
+    """Solve Visual Origin, 6 Dark-Line Generators, Gestalt Grouping, Field Physics, Graph Isomorphism, and Audit Diagnostics."""
     dividers = list(axis_dividers or [])
     exp_vecs = list(explicit_vectors)
     if not nodes:
@@ -1039,6 +1363,11 @@ def solve_point_vector_field(
                 x1, y1, x2, y2 = _clip_segment_to_boxes(anchor, nxt)
                 _add_imp(VectorEdge(anchor.id, nxt.id, x1, y1, x2, y2, "implicit", "salience_gradient", "重心牵引", 0.72))
 
+    # Generator 7 (v2.0): Gestalt 4-Law Grouping (`gestalt_groups` + `gestalt_continuity` dark lines)
+    gestalt_groups, gestalt_vecs = _compute_gestalt_grouping(nodes, exp_vecs)
+    for gv in gestalt_vecs:
+        _add_imp(gv)
+
     # Priority Traversal from Visual Origin
     node_by_id = {n.id: n for n in nodes}
     adj: dict[str, list[tuple[float, str]]] = {n.id: [] for n in nodes}
@@ -1293,6 +1622,25 @@ def solve_point_vector_field(
             "detail": f"全页 0 条明线且 {len(nodes)} 个块全为纯文字堆叠，缺少因果/拓扑骨架。",
         })
 
+    # Layer 4 (v2.0): Field Physics (Whitespace / Negative-Space Gradient & Visual Center of Mass)
+    field_physics = _compute_field_physics(nodes, layout_style=layout_style)
+    if field_physics["breathing_grade"] == "suffocated":
+        diagnostics.append({
+            "code": "PV_FIELD_CROWDING_SUFFOCATION",
+            "severity": "P1_WARN",
+            "detail": f"画布有效留白率仅 {field_physics['whitespace_ratio']:.1%} 且最小块间距 {field_physics['min_inter_node_gap_px']}px（<6px），存在视觉窒息与拥挤感。",
+        })
+
+    # Layer 5 (v2.0): Semantic-vs-Visual Graph Isomorphism Check
+    graph_isomorphism = _check_graph_isomorphism(nodes, exp_vecs, imp_vecs, declared_logic_relation)
+    for iso_m in graph_isomorphism.get("mismatches") or []:
+        diagnostics.append({
+            "code": "PV_GRAPH_ISOMORPHISM_MISMATCH",
+            "severity": "P1_WARN",
+            "subtype": iso_m["subtype"],
+            "detail": iso_m["detail"],
+        })
+
     # Aesthetic Vector-Field Metrics ("有条理" / "有张力" / "有层次" / "稳重")
     backbone_cov = main_comp / max(1, len(nodes))
     orderliness = max(
@@ -1333,6 +1681,8 @@ def solve_point_vector_field(
         aes_tags.append("有层次")
     if lr_imbalance <= 0.15 and x_crossings == 0:
         aes_tags.append("稳重")
+    if field_physics["breathing_grade"] == "editorial_airy" and layout_style in {"frameless_swiss", "soft_capsule_bento"}:
+        aes_tags.append("呼吸感强")
 
     return {
         "schema_version": POINT_VECTOR_FIELD_VERSION,
@@ -1355,6 +1705,9 @@ def solve_point_vector_field(
             "components": len(components),
             "tags": aes_tags,
         },
+        "field_physics": field_physics,
+        "gestalt_groups": gestalt_groups,
+        "graph_isomorphism": graph_isomorphism,
         "intent_alignment": intent_alignment,
         "diagnostics": diagnostics,
     }
@@ -1463,6 +1816,8 @@ def analyze_scene_point_vector_field(
         intent_core_id=meta.get("intent_core_id"),
         declared_gaze_pattern=meta.get("gaze_pattern"),
         declared_deductive_hops=meta.get("deductive_hops"),
+        declared_logic_relation=meta.get("logic_relation") or meta.get("relation"),
+        layout_style=str(meta.get("layout_style") or "classic_grid"),
         check_intent_gravity=True,
     )
     res["skipped"] = False

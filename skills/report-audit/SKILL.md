@@ -25,7 +25,7 @@ description: 审 PPT、独立审查汇报材料/汇报方案、盲读挑毛病�
 
 每页正文必填 `scanpath_deduction`（`deduction_mode`、`entry_element`、`hops_observed`、`deductive_closure: "closed"|"broken"`、`broken_link_diagnosis`），结合 `B1..Bn` 与 `saliency.point_vector_field`（起点、明/暗线、审美场与硬冲突）核验：
 
-1. **双图差分与明暗箭向**：核视觉起点对齐核心目标，禁头重脚轻（`PV_INTENT_VISUAL_GRAVITY_MISMATCH`）、明线逆读（`PV_EXPLICIT_VS_IMPLICIT_DIRECTION_CONFLICT`）、目标向案例倒打因果箭（`PV_CAUSAL_VECTOR_INVERSION`）、暗线斜交（`PV_DARKLINE_X_CROSSING`）及无箭头双尖六边形（`PV_STATIC_HEXAGON_NO_FLOW`）；
+1. **双图差分、明暗箭向与点—线—场 v2**：核视觉起点对齐核心目标，禁头重脚轻（`PV_INTENT_VISUAL_GRAVITY_MISMATCH`）、明线逆读（`PV_EXPLICIT_VS_IMPLICIT_DIRECTION_CONFLICT`）、目标向案例倒打因果箭（`PV_CAUSAL_VECTOR_INVERSION`）、暗线斜交（`PV_DARKLINE_X_CROSSING`）、无箭头双尖六边形（`PV_STATIC_HEXAGON_NO_FLOW`）、拥挤窒息（`PV_FIELD_CROWDING_SUFFOCATION`）及语义与视觉图同构冲突（`PV_GRAPH_ISOMORPHISM_MISMATCH`，如并列画成串行箭、循环开环、汇聚倒置发散）；兼容四套 `layout_style` 并用格式塔四律分组（`gestalt_groups`）与场物理（`field_physics`）核留白呼吸感；
 2. **双模推导与阻断**：① `claim_proof`（西式/定量）：核 `B2` 直推 `B1` 与**派生数字三档可复算抽检**（多步派生须本页或 `Backup · 测算依据` 可复算）；② `topic_mechanism_proof`（中式构想）：核 `B1 主题 → B2 机制（输入×平台/规则×产出） → B3 实证`（禁先图后文、缺机制）；判 `broken` 或遇 P0 冲突 **`gate_status` 必为 `"blocked"`**。
 
 ---

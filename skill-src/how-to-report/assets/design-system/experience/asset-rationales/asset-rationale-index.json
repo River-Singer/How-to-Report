@@ -3,11 +3,11 @@
   "registry_version": "0.50.0",
   "source_registry": "skill-src/how-to-report/assets/design-system/visual-asset-registry.json",
   "source_chart_catalog": "skill-src/how-to-report/assets/design-system/chart-assets/catalog.json",
-  "asset_count": 182,
+  "asset_count": 185,
   "counts_by_type": {
     "ft_chart": 68,
     "page_template": 25,
-    "ui_block": 89
+    "ui_block": 92
   },
   "cards": [
     {
@@ -980,6 +980,19 @@
       "rationale_maturity": "seed_only"
     },
     {
+      "asset_id": "ui.anchor_feature_grid",
+      "asset_type": "ui_block",
+      "family": "structure_hierarchy",
+      "relations": [
+        "anchor-to-features",
+        "platform-capabilities",
+        "milestone-features",
+        "architecture"
+      ],
+      "task": "anchor_platform_to_features",
+      "rationale_maturity": "seed_only"
+    },
+    {
       "asset_id": "ui.annotated_figure",
       "asset_type": "ui_block",
       "family": "structural_utility",
@@ -1034,6 +1047,20 @@
         "metadata"
       ],
       "task": "orient",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.bipolar_watershed",
+      "asset_type": "ui_block",
+      "family": "argument_governance",
+      "relations": [
+        "double-edged",
+        "bipolar-tradeoff",
+        "positive-vs-risk",
+        "convergent-target",
+        "diagram"
+      ],
+      "task": "contrast_bipolar_and_converge",
       "rationale_maturity": "seed_only"
     },
     {
@@ -1277,6 +1304,19 @@
         "dependency"
       ],
       "task": "trace_integration",
+      "rationale_maturity": "seed_only"
+    },
+    {
+      "asset_id": "ui.equation_synthesis",
+      "asset_type": "ui_block",
+      "family": "causal_decision",
+      "relations": [
+        "formula-synthesis",
+        "composition-equation",
+        "goal-branching",
+        "diagram"
+      ],
+      "task": "explain_formula_and_roadmap",
       "rationale_maturity": "seed_only"
     },
     {

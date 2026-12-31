@@ -1,14 +1,14 @@
 {
   "files": {
     "LICENSE": "1c2a08e792b1d7a47c02ac0318a0d8a4221522a161c3249255c26c3267b7c6bc",
-    "SKILL.md": "099406e01619c0ff4a21e08e747e7fbf0d8e193ee2944037947221086abe8ed2",
+    "SKILL.md": "8f10389dbf061dba5bf076bff2a6bbfd9e74a047ba1cc9d4749b6c23df9a1a52",
     "THIRD_PARTY_NOTICES.md": "f2431e0b6cfaab857b426c344fbac0bd77b34d8a9d435f969d67077758fd5907",
     "assets/audit-run/audit.md": "47c7a46b6cc45ac8f3d4ff5d37cb948cfd80791090ff5f2e260e06c92e895206",
     "assets/audit-run/run.json": "e9c794a10c2e1b885a1c40626b39df5639ad6ebd38f4c5eb215851cdddf4fbe1",
     "assets/audit-run/run.md": "a5f33d2b2be0600c19d358c13b1f69b475d15d64c13fb409934141cab62792d9",
-    "assets/design-system/experience/asset-rationales/asset-rationale-index.json": "c1c1e320c5ca4eef5ed66e67c546043bfebaa59c916750bcd8cf2f19ddea1a16",
+    "assets/design-system/experience/asset-rationales/asset-rationale-index.json": "9dead97a588ffcd1082762ca4150b91588d7995b657ab57e64d9a207aa17eb2e",
     "assets/design-system/experience/asset-rationales/asset-rationale-reviewed.json": "920e0177e2a5658b6e8ee85b57109f710cfc2a6d2312293c52f1ac0ea7aeb427",
-    "assets/design-system/experience/asset-rationales/asset-rationale-seeds.json": "1cbed00ea116d9db096e7c412e6614121677c7981c9f5da3e116f5e4f002008e",
+    "assets/design-system/experience/asset-rationales/asset-rationale-seeds.json": "59e917a6549fab92a2c5e5bbe4be8e4d6da900181f21385c0c28bdf714bc3026",
     "assets/design-system/experience/cases/experience-case-visual-assets.json": "ca0b6f0b0da31b182d7ef328c5d7d90924e6b412e8bbffdc6dd96341dd1643bd",
     "assets/design-system/experience/schemas/asset-rationale.schema.json": "6170db4da4c1e61b3aed776d408176693d407dab7bb57c1598d7327a73385027",
     "assets/design-system/experience/schemas/experience-case.schema.json": "6a7ca6d5d79eeec25437e9a658c4d9c0104f80f47205caabcda9cfee956c906e",
@@ -291,7 +291,7 @@
     "scripts/discovery_state.py": "02991683c94957e2cfc9f5fc810aa9a994a9692dd321d4ccc2b5cef7e41386b0",
     "scripts/evidence_fidelity.py": "03fd7a68f910a8808ed44070d43ea9fedd9fa02120d6f47597b7849db8d8f155",
     "scripts/fact_disposition.py": "9b790cdb803309974e1158b0a9c8ff55afb92813f8ec2b303afb640ff6d604fc",
-    "scripts/point_vector_field.py": "c2f93a1bea71be9e72ad5632d0bca76e0f55504fd5d04a97fb0f02c691416fa9",
+    "scripts/point_vector_field.py": "7d2e9947c117e39d5cf394e24b34e091565ba8a0aa5d0a0ec461ff997192954c",
     "scripts/pptx_connections.py": "0579fbc712058ba17d84685b7ba03b0a838663acfc8d4e684be637db7c2221a6",
     "scripts/pptx_copy_rules.py": "39782de6389b4733962de657a200b50c944ed3c17bf5bca1a9e495767603c7ab",
     "scripts/pptx_facts.py": "87a554bbb2de85ee4a2636c7e2e295db4bfcecc346d43ca552ea2d1a106a3e9b",
@@ -309,7 +309,7 @@
     "scripts/write_boundary.py": "bfaa4cd4c5e43226436823abb05e06a14f78dbc10d4f21f4cbe91fdf3288daec"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "1.6.0",
+  "package_version": "1.7.0",
   "skill_name": "report-audit",
   "supported_contract_version": "0.1"
 }

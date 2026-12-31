@@ -458,10 +458,11 @@ class SceneRenderer:
                 svg_node("rect", {"id": "page-background", "x": 0, "y": 0, "width": width, "height": height,
                     "fill": self.color(self.page["background"])}, root)
         else:
+            base_bg = self.color(self.tokens.get("canvas", {}).get("background", "#FFFFFF"))
             svg_node("rect", {"id": "engine-background", "x": 0, "y": 0, "width": width, "height": height,
-                "fill": "#FFFFFF", "data-pptx-layer": "master"}, root)
-            background = self.page.get("background", "#FFFFFF")
-            if background != "#FFFFFF":
+                "fill": base_bg, "data-pptx-layer": "master"}, root)
+            background = self.page.get("background", base_bg)
+            if background != base_bg:
                 svg_node("rect", {"id": "page-background", "x": 0, "y": 0, "width": width, "height": height,
                     "fill": self.color(background)}, root)
         for item in self.page.get("elements", []):

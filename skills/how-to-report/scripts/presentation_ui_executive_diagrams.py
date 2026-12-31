@@ -21,6 +21,12 @@ import html
 import math
 from typing import Any
 
+from presentation_layout_styles import (
+    chamfer_polygon_points,
+    diamond_points,
+    hex_badge_points,
+    top_chamfer_points,
+)
 from presentation_ui_diagrams import _tint, diagram_colors, text_width, wrap
 from report_ppt import TemplateInputError
 
@@ -29,8 +35,9 @@ def _esc(s: Any) -> str:
     return html.escape(str(s or ""), quote=True)
 
 
-def _exec_colors(colors: dict | None) -> dict[str, str]:
+def _exec_colors(colors: dict | None) -> dict[str, Any]:
     c = colors if isinstance(colors, dict) else diagram_colors()
+    ls = str(c.get("layout_style") or "classic_grid").strip().lower()
     base = diagram_colors(
         dark=c.get("dark"),
         accent=c.get("accent"),
@@ -43,13 +50,25 @@ def _exec_colors(colors: dict | None) -> dict[str, str]:
         font=c.get("font"),
         card_radius=c.get("card_radius"),
     )
+    muted_map = {
+        "soft_capsule_bento": "#EAF0F7",
+        "heterogeneous_topology": "#F4F7FB",
+        "frameless_swiss": "#F2EFE8",
+    }
+    canvas_map = {
+        "soft_capsule_bento": "#F3F6FA",
+        "heterogeneous_topology": "#FFFFFF",
+        "frameless_swiss": "#FAF9F5",
+    }
     return {
         **base,
+        "layout_style": ls,
+        "canvas_bg": canvas_map.get(ls, "#FFFFFF"),
         "navy": "#1D4263",
-        "slate": "#2C3E50",
-        "accent_soft": _tint(base["accent"], 0.92),
-        "risk_soft": _tint(base["risk"], 0.94),
-        "muted_bg": "#F8FAFC",
+        "slate": "#2C3E50" if ls != "frameless_swiss" else "#1E252B",
+        "accent_soft": "#E8F2FC" if ls == "soft_capsule_bento" else ("#EAEFF4" if ls == "frameless_swiss" else _tint(base["accent"], 0.92)),
+        "risk_soft": "#FDECEC" if ls == "soft_capsule_bento" else ("#F7ECEC" if ls == "frameless_swiss" else _tint(base["risk"], 0.94)),
+        "muted_bg": muted_map.get(ls, "#F8FAFC"),
     }
 
 
@@ -83,12 +102,189 @@ def _svg_open(w: float, h: float) -> str:
 
 
 def _rx_attr(colors: dict) -> str:
+    ls = str(colors.get("layout_style") or "classic_grid")
+    if ls == "soft_capsule_bento":
+        return ' rx="18"'
+    if ls == "frameless_swiss":
+        return ""
     cr = colors.get("card_radius")
     if cr == 0 or cr == 0.0:
         return ""
     if isinstance(cr, (int, float)) and cr > 0:
-        return f' rx="{min(6.0, float(cr)):g}"'
+        cap = 18.0 if ls == "soft_capsule_bento" else (8.0 if ls == "heterogeneous_topology" else 6.0)
+        return f' rx="{min(cap, float(cr)):g}"'
     return ""
+
+
+def _card_box(
+    ls: str,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    *,
+    fill: str = "#FFFFFF",
+    stroke: str = "",
+    sw: float = 1.2,
+    rx: str = "",
+    rail_color: str = "",
+    top_rule_color: str = "",
+    cut: float = 12.0,
+) -> list[str]:
+    """Render a style-morphing card container across all 4 Layout Style Eigenvalues."""
+    if ls == "soft_capsule_bento":
+        b_fill = "#FFFFFF" if fill in {"#FFFFFF", "#F8FAFC", "#EAF0F7", "#F3F6FA"} else fill
+        out = [f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{b_fill}" stroke="none" rx="18"/>']
+        if rail_color:
+            out.append(f'<rect x="{x + 12:.1f}" y="{y + 10:.1f}" width="32" height="4" fill="{rail_color}" rx="2"/>')
+        return out
+    if ls == "heterogeneous_topology":
+        pts = chamfer_polygon_points(x, y, w, h, cut=cut)
+        st = stroke or "#C5D2E0"
+        out = [f'<polygon points="{pts}" fill="{fill}" stroke="{st}" stroke-width="{sw:g}"/>']
+        if rail_color:
+            out.append(f'<line x1="{x + cut:.1f}" y1="{y + 1.5:.1f}" x2="{x + w - cut:.1f}" y2="{y + 1.5:.1f}" stroke="{rail_color}" stroke-width="3.2"/>')
+        return out
+    if ls == "frameless_swiss":
+        rc = top_rule_color or rail_color or stroke or "#1E252B"
+        return [
+            f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{x + w:.1f}" y2="{y:.1f}" stroke="{rc}" stroke-width="1.6"/>',
+            f'<line x1="{x:.1f}" y1="{y + h:.1f}" x2="{x + w:.1f}" y2="{y + h:.1f}" stroke="#D8D4C9" stroke-width="0.75"/>',
+        ]
+    # classic_grid (exact original sharp-rect + optional left rail)
+    st_attr = f' stroke="{stroke}" stroke-width="{sw:g}"' if stroke else ""
+    out = [f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{fill}"{st_attr}{rx}/>']
+    if rail_color:
+        out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="4.5" height="{h:.1f}" fill="{rail_color}"/>')
+    return out
+
+
+def _hdr_bar(
+    ls: str,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    fill: str,
+    text: str,
+    font: str,
+    fs: float,
+    *,
+    cut: float = 12.0,
+) -> list[str]:
+    """Render style-morphing header bar (solid bar / floating pill inset / chamfered / Swiss hairline)."""
+    if ls == "soft_capsule_bento":
+        ph = max(26.0, h - 4.0)
+        py = y + 4.0
+        return [
+            f'<rect x="{x + 10:.1f}" y="{py:.1f}" width="{max(60.0, w - 20.0):.1f}" height="{ph:.1f}" fill="{fill}" rx="{min(12.0, ph / 2.0):.1f}"/>',
+            f'<text x="{x + 22:.1f}" y="{py + ph * 0.67:.1f}" font-family="{font}" font-size="{fs:.1f}" font-weight="700" fill="#FFFFFF">{_esc(text)}</text>',
+        ]
+    if ls == "heterogeneous_topology":
+        pts = top_chamfer_points(x, y, w, h, cut=cut)
+        return [
+            f'<polygon points="{pts}" fill="{fill}"/>',
+            f'<text x="{x + cut + 6:.1f}" y="{y + h * 0.66:.1f}" font-family="{font}" font-size="{fs:.1f}" font-weight="700" fill="#FFFFFF">{_esc(text)}</text>',
+        ]
+    if ls == "frameless_swiss":
+        return [
+            f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{x + w:.1f}" y2="{y:.1f}" stroke="{fill}" stroke-width="2.2"/>',
+            f'<text x="{x + 4:.1f}" y="{y + h * 0.72:.1f}" font-family="{font}" font-size="{fs + 0.5:.1f}" font-weight="700" fill="{fill}">{_esc(text)}</text>',
+            f'<line x1="{x:.1f}" y1="{y + h + 2:.1f}" x2="{x + w:.1f}" y2="{y + h + 2:.1f}" stroke="#D8D4C9" stroke-width="0.75"/>',
+        ]
+    return [
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{fill}"/>',
+        f'<text x="{x + 14:.1f}" y="{y + h * 0.66:.1f}" font-family="{font}" font-size="{fs:.1f}" font-weight="700" fill="#FFFFFF">{_esc(text)}</text>',
+    ]
+
+
+def _pill_badge(
+    ls: str,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+    fill: str,
+    text: str,
+    fg: str,
+    font: str,
+    fs: float,
+) -> list[str]:
+    """Render style-morphing badge (sharp / full capsule / chamfered hex / Swiss typographic tag)."""
+    if ls == "soft_capsule_bento":
+        r = h / 2.0
+        return [
+            f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{fill}" rx="{r:.1f}"/>',
+            f'<text x="{x + w / 2:.1f}" y="{y + h * 0.72:.1f}" font-family="{font}" font-size="{fs:.1f}" font-weight="700" fill="{fg}" text-anchor="middle">{_esc(text)}</text>',
+        ]
+    if ls == "heterogeneous_topology":
+        pts = chamfer_polygon_points(x, y, w, h, cut=min(6.0, h * 0.35))
+        return [
+            f'<polygon points="{pts}" fill="{fill}"/>',
+            f'<text x="{x + w / 2:.1f}" y="{y + h * 0.72:.1f}" font-family="{font}" font-size="{fs:.1f}" font-weight="700" fill="{fg}" text-anchor="middle">{_esc(text)}</text>',
+        ]
+    if ls == "frameless_swiss":
+        # Pure typographic editorial badge with hairline underline (zero heavy colored pill!)
+        # When fill is a pale tint (e.g. accent_soft/risk_soft), honor colored fg ink instead of faint fill.
+        fg_u = fg.strip().upper()
+        fill_u = fill.strip().upper()
+        if fg_u not in {"#FFFFFF", "#FFF", "WHITE"}:
+            ink_col = fg
+        elif fill_u not in {"#FFFFFF", "#FFF", "#E2E8F0", "#EAF3FB", "#FDF2F3", "#F4F6F8", "#EFF3F8", "#F8FAFC"}:
+            ink_col = fill
+        else:
+            ink_col = "#1E252B"
+        return [
+            f'<text x="{x + 2:.1f}" y="{y + h * 0.74:.1f}" font-family="{font}" font-size="{fs:.1f}" font-weight="700" fill="{ink_col}">{_esc(text)}</text>',
+            f'<line x1="{x + 2:.1f}" y1="{y + h:.1f}" x2="{x + w - 4:.1f}" y2="{y + h:.1f}" stroke="{ink_col}" stroke-width="1.4"/>',
+        ]
+    return [
+        f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{fill}"/>',
+        f'<text x="{x + w / 2:.1f}" y="{y + h * 0.72:.1f}" font-family="{font}" font-size="{fs:.1f}" font-weight="700" fill="{fg}" text-anchor="middle">{_esc(text)}</text>',
+    ]
+
+
+def _arrow_vec(
+    ls: str,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    color: str,
+    *,
+    label: str = "",
+    font: str = "Microsoft YaHei",
+    dashed: bool = False,
+    curve_dy: float = 0.0,
+) -> list[str]:
+    """Render style-morphing directed vector (crisp / soft pill / sweeping κ-curve / fine Swiss hairline)."""
+    out: list[str] = []
+    mx, my = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+    dash_attr = ' stroke-dasharray="4,3"' if dashed else ""
+    if label:
+        if ls == "soft_capsule_bento":
+            lw = max(56.0, text_width(label, 14.0, bold=True) + 20.0)
+            out.append(f'<rect x="{mx - lw / 2:.1f}" y="{my - 30:.1f}" width="{lw:.1f}" height="24" fill="#E8F2FC" rx="12"/>')
+            out.append(f'<text x="{mx:.1f}" y="{my - 13:.1f}" font-family="{font}" font-size="14" font-weight="700" fill="{color}" text-anchor="middle">{_esc(label)}</text>')
+        else:
+            out.append(f'<text x="{mx:.1f}" y="{my - 12:.1f}" font-family="{font}" font-size="14" font-weight="700" fill="{color}" text-anchor="middle">{_esc(label)}</text>')
+
+    if ls == "heterogeneous_topology":
+        dy = curve_dy if abs(curve_dy) > 1.0 else (-14.0 if not dashed else 0.0)
+        cx1, cy1 = x1 + (x2 - x1) * 0.35, y1 + dy
+        cx2, cy2 = x1 + (x2 - x1) * 0.65, y2 - dy * 0.4
+        out.append(f'<path d="M {x1:.1f} {y1:.1f} C {cx1:.1f} {cy1:.1f}, {cx2:.1f} {cy2:.1f}, {x2 - 8:.1f} {y2:.1f}" fill="none" stroke="{color}" stroke-width="2.2"{dash_attr}/>')
+        out.append(f'<polygon points="{x2 - 11:.1f},{y2 - 5.5:.1f} {x2:.1f},{y2:.1f} {x2 - 11:.1f},{y2 + 5.5:.1f} {x2 - 8:.1f},{y2:.1f}" fill="{color}"/>')
+        return out
+    if ls == "frameless_swiss":
+        out.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2 - 8:.1f}" y2="{y2:.1f}" stroke="{color}" stroke-width="1.4"{dash_attr}/>')
+        out.append(f'<polygon points="{x2 - 9:.1f},{y2 - 4.5:.1f} {x2:.1f},{y2:.1f} {x2 - 9:.1f},{y2 + 4.5:.1f}" fill="{color}"/>')
+        return out
+    sw = "2.6" if not dashed else "1.8"
+    cap = ' stroke-linecap="round"' if ls == "soft_capsule_bento" else ""
+    out.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2 - 10:.1f}" y2="{y2:.1f}" stroke="{color}" stroke-width="{sw}"{dash_attr}{cap}/>')
+    out.append(f'<polygon points="{x2 - 12:.1f},{y2 - 6:.1f} {x2:.1f},{y2:.1f} {x2 - 12:.1f},{y2 + 6:.1f}" fill="{color}"/>')
+    return out
 
 
 def _tone_hex(tone: str, col: dict[str, str], default_key: str = "navy") -> str:
@@ -163,59 +359,67 @@ def render_anchor_feature_grid(spec: dict, colors: dict | None = None, *, where:
     if H > right_total_h and rows_n > 0:
         max_card_h = (H - max(0, rows_n - 1) * row_gap) / rows_n
 
+    ls = col["layout_style"]
     parts = [_svg_open(W, H)]
-    # Left anchor card
-    parts.append(f'<rect x="0" y="0" width="{left_w:.1f}" height="{H:.1f}" fill="{col["accent_soft"]}" stroke="{col["accent"]}" stroke-width="1.5"{rx}/>')
-    parts.append(f'<rect x="0" y="0" width="{left_w:.1f}" height="{hdr_h:.1f}" fill="{col["accent"]}"/>')
-    ah_fs = 15.0 if text_width(a_hdr, 15.0, bold=True) <= left_w - 24.0 else 14.0
-    parts.append(f'<text x="14" y="{hdr_h * 0.66:.1f}" font-family="{font}" font-size="{ah_fs:.1f}" font-weight="700" fill="#FFFFFF">{_esc(a_hdr)}</text>')
+    # Left anchor card (style-morphed across classic / bento / heterogeneous / swiss)
+    parts.extend(_card_box(ls, 0.0, 0.0, left_w, H, fill=col["accent_soft"] if ls == "classic_grid" else "#FFFFFF", stroke=col["accent"], sw=1.5, rx=rx, top_rule_color=col["accent"], cut=14.0))
+    ah_fs = 15.0 if text_width(a_hdr, 15.0, bold=True) <= left_w - 28.0 else 14.0
+    parts.extend(_hdr_bar(ls, 0.0, 0.0, left_w, hdr_h, col["accent"], a_hdr, font, ah_fs, cut=14.0))
 
     ly = hdr_h + 12.0
     if hi_lines:
-        parts.append(f'<rect x="12" y="{ly:.1f}" width="{left_w - 24:.1f}" height="{hi_h:.1f}" fill="{col["navy"]}"/>')
+        if ls == "soft_capsule_bento":
+            parts.append(f'<rect x="12" y="{ly:.1f}" width="{left_w - 24:.1f}" height="{hi_h:.1f}" fill="{col["navy"]}" rx="{min(16.0, hi_h / 2):.1f}"/>')
+        elif ls == "heterogeneous_topology":
+            parts.append(f'<polygon points="{chamfer_polygon_points(12.0, ly, left_w - 24.0, hi_h, cut=8.0)}" fill="{col["navy"]}"/>')
+        elif ls == "frameless_swiss":
+            parts.append(f'<rect x="4" y="{ly:.1f}" width="{left_w - 8:.1f}" height="{hi_h:.1f}" fill="{col["muted_bg"]}"/>')
+            parts.append(f'<line x1="4" y1="{ly:.1f}" x2="4" y2="{ly + hi_h:.1f}" stroke="{col["navy"]}" stroke-width="3.0"/>')
+        else:
+            parts.append(f'<rect x="12" y="{ly:.1f}" width="{left_w - 24:.1f}" height="{hi_h:.1f}" fill="{col["navy"]}"/>')
         hy = ly + hi_h / 2.0 - (len(hi_lines) - 1) * 10.5 + 5.0
+        hi_fg = col["navy"] if ls == "frameless_swiss" else "#FFFFFF"
         for ln in hi_lines:
-            parts.append(f'<text x="{left_w / 2.0:.1f}" y="{hy:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(ln)}</text>')
+            parts.append(f'<text x="{left_w / 2.0:.1f}" y="{hy:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="{hi_fg}" text-anchor="middle">{_esc(ln)}</text>')
             hy += 21.0
         ly += hi_h + 10.0
 
     inner_h = max(62.0, H - ly - 12.0)
-    parts.append(f'<rect x="12" y="{ly:.1f}" width="{left_w - 24:.1f}" height="{inner_h:.1f}" fill="#FFFFFF" stroke="{col["rule"]}" stroke-width="1.0"{rx}/>')
+    if ls == "classic_grid":
+        parts.append(f'<rect x="12" y="{ly:.1f}" width="{left_w - 24:.1f}" height="{inner_h:.1f}" fill="#FFFFFF" stroke="{col["rule"]}" stroke-width="1.0"{rx}/>')
+    elif ls == "soft_capsule_bento":
+        parts.append(f'<rect x="12" y="{ly:.1f}" width="{left_w - 24:.1f}" height="{inner_h:.1f}" fill="{col["accent_soft"]}" stroke="none" rx="14"/>')
+    elif ls == "heterogeneous_topology":
+        parts.append(f'<polygon points="{chamfer_polygon_points(12.0, ly, left_w - 24.0, inner_h, cut=8.0)}" fill="{col["muted_bg"]}" stroke="{col["rule"]}" stroke-width="0.9"/>')
     ty = ly + 23.0
     for ln in sub_lines:
-        parts.append(f'<text x="22" y="{ty:.1f}" font-family="{font}" font-size="14.8" font-weight="700" fill="{col["navy"]}">{_esc(ln)}</text>')
+        parts.append(f'<text x="{10 if ls == "frameless_swiss" else 22}" y="{ty:.1f}" font-family="{font}" font-size="14.8" font-weight="700" fill="{col["navy"]}">{_esc(ln)}</text>')
         ty += 21.0
     if sub_lines:
         ty += 4.0
     for ln in body_lines:
-        parts.append(f'<text x="22" y="{ty:.1f}" font-family="{font}" font-size="{fs_d:.1f}" fill="{col["ink"]}">{_esc(ln)}</text>')
+        parts.append(f'<text x="{10 if ls == "frameless_swiss" else 22}" y="{ty:.1f}" font-family="{font}" font-size="{fs_d:.1f}" fill="{col["ink"]}">{_esc(ln)}</text>')
         ty += fs_d + 6.5
 
     # Connecting labeled right arrow
     ay = H / 2.0
-    ax1 = left_w + 8.0
-    ax2 = right_x - 16.0
-    if arr_lbl:
-        parts.append(f'<text x="{(left_w + right_x) / 2.0:.1f}" y="{ay - 12.0:.1f}" font-family="{font}" font-size="14" font-weight="700" fill="{col["accent"]}" text-anchor="middle">{_esc(arr_lbl)}</text>')
-    parts.append(f'<line x1="{ax1:.1f}" y1="{ay:.1f}" x2="{ax2:.1f}" y2="{ay:.1f}" stroke="{col["accent"]}" stroke-width="2.6"/>')
-    parts.append(f'<polygon points="{ax2 - 2:.1f},{ay - 6.5:.1f} {right_x - 6:.1f},{ay:.1f} {ax2 - 2:.1f},{ay + 6.5:.1f}" fill="{col["accent"]}"/>')
+    parts.extend(_arrow_vec(ls, left_w + 8.0, ay, right_x - 6.0, ay, col["accent"], label=arr_lbl, font=font))
 
     # Right 2x2 feature cards
     for idx, (t_lines, d_lines, tone) in enumerate(f_plans):
         r, c = divmod(idx, 2)
         cx = right_x + c * (card_w + col_gap)
         cy = r * (max_card_h + row_gap)
-        # If odd count on last row (e.g. 3 features), span full right width cleanly
         cw = right_w if (idx == len(f_plans) - 1 and len(f_plans) % 2 == 1) else card_w
-        parts.append(f'<rect x="{cx:.1f}" y="{cy:.1f}" width="{cw:.1f}" height="{max_card_h:.1f}" fill="#FFFFFF" stroke="{col["rule"]}" stroke-width="1.2"{rx}/>')
-        parts.append(f'<rect x="{cx:.1f}" y="{cy:.1f}" width="4.5" height="{max_card_h:.1f}" fill="{tone}"/>')
-        ty = cy + 25.0
+        parts.extend(_card_box(ls, cx, cy, cw, max_card_h, fill="#FFFFFF", stroke=col["rule"], sw=1.2, rx=rx, rail_color=tone, top_rule_color=tone, cut=11.0))
+        ty = cy + (29.0 if ls == "soft_capsule_bento" else (26.0 if ls == "frameless_swiss" else 25.0))
+        tx_in = cx + (6.0 if ls == "frameless_swiss" else 16.0)
         for ln in t_lines:
-            parts.append(f'<text x="{cx + 16:.1f}" y="{ty:.1f}" font-family="{font}" font-size="{fs_t:.1f}" font-weight="700" fill="{col["slate"]}">{_esc(ln)}</text>')
+            parts.append(f'<text x="{tx_in:.1f}" y="{ty:.1f}" font-family="{font}" font-size="{fs_t:.1f}" font-weight="700" fill="{col["slate"]}">{_esc(ln)}</text>')
             ty += fs_t + 6.0
         ty += 4.0
         for ln in d_lines:
-            parts.append(f'<text x="{cx + 16:.1f}" y="{ty:.1f}" font-family="{font}" font-size="{fs_d:.1f}" fill="{col["ink"]}">{_esc(ln)}</text>')
+            parts.append(f'<text x="{tx_in:.1f}" y="{ty:.1f}" font-family="{font}" font-size="{fs_d:.1f}" fill="{col["ink"]}">{_esc(ln)}</text>')
             ty += fs_d + 6.5
 
     parts.append("</svg>")
@@ -271,38 +475,52 @@ def render_equation_synthesis(spec: dict, colors: dict | None = None, *, where: 
         n_right = len(branches) if branches else (1 if isinstance(rm_goal, dict) else 0)
         rm_h = max(196.0 if compact else 218.0, n_right * (66.0 if compact else 72.0) + max(0, n_right - 1) * 10.0)
 
+    ls = col["layout_style"]
     H = round(top_h + (sec_gap + rm_hdr_offset + rm_h if roadmap else 0.0) + 4.0, 1)
     parts = [_svg_open(W, H)]
 
     # --- Top Band: Base (A) ---
-    parts.append(f'<rect x="0" y="0" width="{base_w:.1f}" height="{top_h:.1f}" fill="{col["muted_bg"]}" stroke="{col["rule"]}" stroke-width="1.2"{rx}/>')
-    parts.append(f'<rect x="0" y="0" width="{base_w:.1f}" height="{hdr_h:.1f}" fill="{col["slate"]}"/>')
-    parts.append(f'<text x="14" y="{hdr_h * 0.66:.1f}" font-family="{font}" font-size="14.5" font-weight="700" fill="#FFFFFF">{_esc(base_d.get("title") or "基础条件")}</text>')
+    parts.extend(_card_box(ls, 0.0, 0.0, base_w, top_h, fill=col["muted_bg"] if ls == "classic_grid" else "#FFFFFF", stroke=col["rule"], sw=1.2, rx=rx, top_rule_color=col["slate"], cut=13.0))
+    parts.extend(_hdr_bar(ls, 0.0, 0.0, base_w, hdr_h, col["slate"], base_d.get("title") or "基础条件", font, 14.5, cut=13.0))
     if base_items:
         ih = (top_h - hdr_h - 24.0 - max(0, len(base_items) - 1) * 10.0) / len(base_items)
         for i, it in enumerate(base_items):
             id_d = it if isinstance(it, dict) else {"title": str(it)}
             iy = hdr_h + 12.0 + i * (ih + 10.0)
-            parts.append(f'<rect x="12" y="{iy:.1f}" width="{base_w - 24:.1f}" height="{ih:.1f}" fill="#FFFFFF" stroke="{col["rule"]}" stroke-width="1.0"{rx}/>')
-            parts.append(f'<rect x="12" y="{iy:.1f}" width="4" height="{ih:.1f}" fill="{col["slate"]}"/>')
-            parts.append(f'<text x="24" y="{iy + 24:.1f}" font-family="{font}" font-size="{fs_t}" font-weight="700" fill="{col["slate"]}">{_esc(id_d.get("title") or "")}</text>')
+            if ls == "soft_capsule_bento":
+                parts.append(f'<rect x="12" y="{iy:.1f}" width="{base_w - 24:.1f}" height="{ih:.1f}" fill="{col["muted_bg"]}" stroke="none" rx="12"/>')
+            elif ls == "heterogeneous_topology":
+                parts.append(f'<polygon points="{chamfer_polygon_points(12.0, iy, base_w - 24.0, ih, cut=7.0)}" fill="{col["muted_bg"]}" stroke="{col["rule"]}" stroke-width="0.9"/>')
+            elif ls == "frameless_swiss":
+                if i > 0:
+                    parts.append(f'<line x1="6" y1="{iy - 5:.1f}" x2="{base_w - 6:.1f}" y2="{iy - 5:.1f}" stroke="#D8D4C9" stroke-width="0.75"/>')
+            else:
+                parts.append(f'<rect x="12" y="{iy:.1f}" width="{base_w - 24:.1f}" height="{ih:.1f}" fill="#FFFFFF" stroke="{col["rule"]}" stroke-width="1.0"{rx}/>')
+                parts.append(f'<rect x="12" y="{iy:.1f}" width="4" height="{ih:.1f}" fill="{col["slate"]}"/>')
+            tx_b = 8.0 if ls == "frameless_swiss" else 24.0
+            parts.append(f'<text x="{tx_b:.1f}" y="{iy + 24:.1f}" font-family="{font}" font-size="{fs_t}" font-weight="700" fill="{col["slate"]}">{_esc(id_d.get("title") or "")}</text>')
             dl = _safe_wrap(id_d.get("detail") or id_d.get("text") or "", fs_d, base_w - 42.0, 2, f"{where}.base[{i}]")
             dy = iy + 46.0
             for ln in dl:
                 if dy < iy + ih - 3.0:
-                    parts.append(f'<text x="24" y="{dy:.1f}" font-family="{font}" font-size="{fs_d}" fill="{col["muted"]}">{_esc(ln)}</text>')
+                    parts.append(f'<text x="{tx_b:.1f}" y="{dy:.1f}" font-family="{font}" font-size="{fs_d}" fill="{col["muted"]}">{_esc(ln)}</text>')
                     dy += 18.5
 
-    # Circle `+` badge
+    # Circle / Hex / Hairline `+` badge
     pcx, pcy = base_w + plus_gap / 2.0, top_h / 2.0
-    parts.append(f'<circle cx="{pcx:.1f}" cy="{pcy:.1f}" r="14" fill="#FFFFFF" stroke="{col["accent"]}" stroke-width="1.8"/>')
-    parts.append(f'<line x1="{pcx - 6:.1f}" y1="{pcy:.1f}" x2="{pcx + 6:.1f}" y2="{pcy:.1f}" stroke="{col["accent"]}" stroke-width="2.2"/>')
-    parts.append(f'<line x1="{pcx:.1f}" y1="{pcy - 6:.1f}" x2="{pcx:.1f}" y2="{pcy + 6:.1f}" stroke="{col["accent"]}" stroke-width="2.2"/>')
+    if ls == "heterogeneous_topology":
+        parts.append(f'<polygon points="{hex_badge_points(pcx, pcy, 15.0)}" fill="{col["accent_soft"]}" stroke="{col["accent"]}" stroke-width="1.8"/>')
+    elif ls == "frameless_swiss":
+        parts.append(f'<circle cx="{pcx:.1f}" cy="{pcy:.1f}" r="14" fill="none" stroke="{col["slate"]}" stroke-width="1.2"/>')
+    else:
+        parts.append(f'<circle cx="{pcx:.1f}" cy="{pcy:.1f}" r="14" fill="#FFFFFF" stroke="{col["accent"]}" stroke-width="1.8"/>')
+    plus_col = col["slate"] if ls == "frameless_swiss" else col["accent"]
+    parts.append(f'<line x1="{pcx - 6:.1f}" y1="{pcy:.1f}" x2="{pcx + 6:.1f}" y2="{pcy:.1f}" stroke="{plus_col}" stroke-width="2.2"/>')
+    parts.append(f'<line x1="{pcx:.1f}" y1="{pcy - 6:.1f}" x2="{pcx:.1f}" y2="{pcy + 6:.1f}" stroke="{plus_col}" stroke-width="2.2"/>')
 
     # --- Top Band: Focus (B) ---
-    parts.append(f'<rect x="{focus_x:.1f}" y="0" width="{focus_w:.1f}" height="{top_h:.1f}" fill="{col["accent_soft"]}" stroke="{col["accent"]}" stroke-width="1.6"{rx}/>')
-    parts.append(f'<rect x="{focus_x:.1f}" y="0" width="{focus_w:.1f}" height="{hdr_h:.1f}" fill="{col["accent"]}"/>')
-    parts.append(f'<text x="{focus_x + 14:.1f}" y="{hdr_h * 0.66:.1f}" font-family="{font}" font-size="14.5" font-weight="700" fill="#FFFFFF">{_esc(focus_d.get("title") or "核心构建能力")}</text>')
+    parts.extend(_card_box(ls, focus_x, 0.0, focus_w, top_h, fill=col["accent_soft"] if ls == "classic_grid" else "#FFFFFF", stroke=col["accent"], sw=1.6, rx=rx, top_rule_color=col["accent"], cut=13.0))
+    parts.extend(_hdr_bar(ls, focus_x, 0.0, focus_w, hdr_h, col["accent"], focus_d.get("title") or "核心构建能力", font, 14.5, cut=13.0))
     if focus_cols:
         nc = len(focus_cols)
         fc_gap = 12.0
@@ -312,43 +530,65 @@ def render_equation_synthesis(spec: dict, colors: dict | None = None, *, where: 
             fcd = fc if isinstance(fc, dict) else {"title": str(fc)}
             fx = focus_x + 12.0 + i * (fc_w + fc_gap)
             fy = hdr_h + 12.0
-            parts.append(f'<rect x="{fx:.1f}" y="{fy:.1f}" width="{fc_w:.1f}" height="{fc_h:.1f}" fill="#FFFFFF" stroke="{col["accent"]}" stroke-width="1.1"{rx}/>')
-            parts.append(f'<rect x="{fx:.1f}" y="{fy:.1f}" width="{fc_w:.1f}" height="30" fill="{col["slate"]}"/>')
-            parts.append(f'<text x="{fx + 10:.1f}" y="{fy + 20:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="#FFFFFF">{_esc(fcd.get("title") or "")}</text>')
-            ty = fy + 50.0
+            if ls == "soft_capsule_bento":
+                parts.append(f'<rect x="{fx:.1f}" y="{fy:.1f}" width="{fc_w:.1f}" height="{fc_h:.1f}" fill="{col["accent_soft"]}" stroke="none" rx="14"/>')
+                parts.append(f'<rect x="{fx + 8:.1f}" y="{fy + 8:.1f}" width="{fc_w - 16:.1f}" height="28" fill="{col["slate"]}" rx="10"/>')
+                parts.append(f'<text x="{fx + 18:.1f}" y="{fy + 27:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="#FFFFFF">{_esc(fcd.get("title") or "")}</text>')
+            elif ls == "heterogeneous_topology":
+                parts.append(f'<polygon points="{chamfer_polygon_points(fx, fy, fc_w, fc_h, cut=9.0)}" fill="{col["accent_soft"]}" stroke="{col["accent"]}" stroke-width="1.1"/>')
+                parts.append(f'<polygon points="{top_chamfer_points(fx, fy, fc_w, 30.0, cut=9.0)}" fill="{col["slate"]}"/>')
+                parts.append(f'<text x="{fx + 14:.1f}" y="{fy + 20:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="#FFFFFF">{_esc(fcd.get("title") or "")}</text>')
+            elif ls == "frameless_swiss":
+                if i > 0:
+                    parts.append(f'<line x1="{fx - fc_gap / 2:.1f}" y1="{fy + 4:.1f}" x2="{fx - fc_gap / 2:.1f}" y2="{fy + fc_h - 4:.1f}" stroke="#D8D4C9" stroke-width="0.9"/>')
+                parts.append(f'<text x="{fx + 4:.1f}" y="{fy + 22:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="{col["accent"]}">{_esc(fcd.get("title") or "")}</text>')
+            else:
+                parts.append(f'<rect x="{fx:.1f}" y="{fy:.1f}" width="{fc_w:.1f}" height="{fc_h:.1f}" fill="#FFFFFF" stroke="{col["accent"]}" stroke-width="1.1"{rx}/>')
+                parts.append(f'<rect x="{fx:.1f}" y="{fy:.1f}" width="{fc_w:.1f}" height="30" fill="{col["slate"]}"/>')
+                parts.append(f'<text x="{fx + 10:.1f}" y="{fy + 20:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="#FFFFFF">{_esc(fcd.get("title") or "")}</text>')
+            ty = fy + (52.0 if ls == "soft_capsule_bento" else (46.0 if ls == "frameless_swiss" else 50.0))
+            tx_fc = fx + (4.0 if ls == "frameless_swiss" else 12.0)
             sub = str(fcd.get("subtitle") or "").strip()
             if sub:
                 for ln in _safe_wrap(sub, 14.2, fc_w - 20.0, 2, f"{where}.focus[{i}].sub", bold=True):
-                    parts.append(f'<text x="{fx + 10:.1f}" y="{ty:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="{col["navy"]}">{_esc(ln)}</text>')
+                    parts.append(f'<text x="{tx_fc:.1f}" y="{ty:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="{col["navy"]}">{_esc(ln)}</text>')
                     ty += 20.0
                 ty += 4.0
             for ln in _safe_wrap(fcd.get("detail") or fcd.get("text") or "", fs_d, fc_w - 20.0, 4, f"{where}.focus[{i}].det"):
                 if ty < fy + fc_h - 4.0:
-                    parts.append(f'<text x="{fx + 10:.1f}" y="{ty:.1f}" font-family="{font}" font-size="{fs_d}" fill="{col["ink"]}">{_esc(ln)}</text>')
+                    parts.append(f'<text x="{tx_fc:.1f}" y="{ty:.1f}" font-family="{font}" font-size="{fs_d}" fill="{col["ink"]}">{_esc(ln)}</text>')
                     ty += 19.5
 
-    # Right solid arrow -> Outcome
-    ax1 = focus_x + focus_w + 6.0
-    ax2 = out_x - 14.0
-    parts.append(f'<line x1="{ax1:.1f}" y1="{pcy:.1f}" x2="{ax2:.1f}" y2="{pcy:.1f}" stroke="{col["accent"]}" stroke-width="2.6"/>')
-    parts.append(f'<polygon points="{ax2 - 2:.1f},{pcy - 6.5:.1f} {out_x - 4:.1f},{pcy:.1f} {ax2 - 2:.1f},{pcy + 6.5:.1f}" fill="{col["accent"]}"/>')
+    # Right arrow -> Outcome
+    parts.extend(_arrow_vec(ls, focus_x + focus_w + 6.0, pcy, out_x - 4.0, pcy, col["accent"]))
 
     # --- Top Band: Outcome (C) ---
-    parts.append(f'<rect x="{out_x:.1f}" y="0" width="{out_w:.1f}" height="{top_h:.1f}" fill="{col["navy"]}"{rx}/>')
+    if ls == "soft_capsule_bento":
+        parts.append(f'<rect x="{out_x:.1f}" y="0" width="{out_w:.1f}" height="{top_h:.1f}" fill="{col["navy"]}" rx="18"/>')
+    elif ls == "heterogeneous_topology":
+        parts.append(f'<polygon points="{chamfer_polygon_points(out_x, 0.0, out_w, top_h, cut=16.0)}" fill="{col["navy"]}"/>')
+    elif ls == "frameless_swiss":
+        parts.append(f'<rect x="{out_x:.1f}" y="0" width="{out_w:.1f}" height="{top_h:.1f}" fill="{col["muted_bg"]}"/>')
+        parts.append(f'<line x1="{out_x:.1f}" y1="0" x2="{out_x + out_w:.1f}" y2="0" stroke="{col["navy"]}" stroke-width="2.5"/>')
+    else:
+        parts.append(f'<rect x="{out_x:.1f}" y="0" width="{out_w:.1f}" height="{top_h:.1f}" fill="{col["navy"]}"{rx}/>')
+    out_fg = col["navy"] if ls == "frameless_swiss" else "#FFFFFF"
+    out_sub = col["muted"] if ls == "frameless_swiss" else "#CBD5E1"
+    out_bul = col["ink"] if ls == "frameless_swiss" else "#E2E8F0"
     oy = top_h * 0.23
     obadge = str(out_d.get("badge") or "").strip()
     if obadge:
-        parts.append(f'<text x="{out_x + out_w / 2:.1f}" y="{oy:.1f}" font-family="{font}" font-size="14" fill="#CBD5E1" text-anchor="middle">{_esc(obadge)}</text>')
+        parts.append(f'<text x="{out_x + out_w / 2:.1f}" y="{oy:.1f}" font-family="{font}" font-size="14" fill="{out_sub}" text-anchor="middle">{_esc(obadge)}</text>')
         oy += 28.0
     for ln in _safe_wrap(out_d.get("title") or "", 17.5, out_w - 24.0, 2, f"{where}.outcome.title", bold=True):
-        parts.append(f'<text x="{out_x + out_w / 2:.1f}" y="{oy:.1f}" font-family="{font}" font-size="17.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(ln)}</text>')
+        parts.append(f'<text x="{out_x + out_w / 2:.1f}" y="{oy:.1f}" font-family="{font}" font-size="17.5" font-weight="700" fill="{out_fg}" text-anchor="middle">{_esc(ln)}</text>')
         oy += 25.0
-    parts.append(f'<line x1="{out_x + 28:.1f}" y1="{oy - 4:.1f}" x2="{out_x + out_w - 28:.1f}" y2="{oy - 4:.1f}" stroke="#4A6B8A" stroke-width="1.0"/>')
+    parts.append(f'<line x1="{out_x + 28:.1f}" y1="{oy - 4:.1f}" x2="{out_x + out_w - 28:.1f}" y2="{oy - 4:.1f}" stroke="{"#C9C4B8" if ls == "frameless_swiss" else "#4A6B8A"}" stroke-width="1.0"/>')
     oy += 19.0
     for btxt in out_bullets[:3]:
         for ln in _safe_wrap(str(btxt), 14.0, out_w - 24.0, 2, f"{where}.outcome.bullet"):
             if oy < top_h - 6.0:
-                parts.append(f'<text x="{out_x + out_w / 2:.1f}" y="{oy:.1f}" font-family="{font}" font-size="14" fill="#E2E8F0" text-anchor="middle">{_esc(ln)}</text>')
+                parts.append(f'<text x="{out_x + out_w / 2:.1f}" y="{oy:.1f}" font-family="{font}" font-size="14" fill="{out_bul}" text-anchor="middle">{_esc(ln)}</text>')
                 oy += 20.0
 
     # --- Optional Bottom Band: Stage 1 -> Stage 2 -> 1-to-N Orthogonal Branches (or Stage 3 / Goal Card) ---
@@ -371,42 +611,46 @@ def render_equation_synthesis(spec: dict, colors: dict | None = None, *, where: 
         b_x = s2_x + s2_w + g23
         b_w = W - b_x
 
-        # Stage 1 box
-        parts.append(f'<rect x="0" y="{ry0:.1f}" width="{s1_w:.1f}" height="{rm_h:.1f}" fill="{col["muted_bg"]}" stroke="{col["rule"]}" stroke-width="1.2"{rx}/>')
-        parts.append(f'<rect x="0" y="{ry0:.1f}" width="{s1_w:.1f}" height="34" fill="{col["slate"]}"/>')
-        parts.append(f'<text x="14" y="{ry0 + 22:.1f}" font-family="{font}" font-size="14.5" font-weight="700" fill="#FFFFFF">{_esc(st1.get("title") or "① 依托基础")}</text>')
+        # Stage 1 box (style-morphed)
+        parts.extend(_card_box(ls, 0.0, ry0, s1_w, rm_h, fill=col["muted_bg"] if ls == "classic_grid" else "#FFFFFF", stroke=col["rule"], sw=1.2, rx=rx, top_rule_color=col["slate"], cut=12.0))
+        parts.extend(_hdr_bar(ls, 0.0, ry0, s1_w, 34.0, col["slate"], st1.get("title") or "① 依托基础", font, 14.5, cut=12.0))
         s1_items = st1.get("items") or []
         if s1_items:
             ih1 = (rm_h - 34.0 - 22.0 - max(0, len(s1_items) - 1) * 8.0) / len(s1_items)
             for i, it in enumerate(s1_items):
                 id_d = it if isinstance(it, dict) else {"title": str(it)}
                 iy = ry0 + 44.0 + i * (ih1 + 8.0)
-                parts.append(f'<rect x="12" y="{iy:.1f}" width="{s1_w - 24:.1f}" height="{ih1:.1f}" fill="#FFFFFF" stroke="{col["rule"]}" stroke-width="1.0"{rx}/>')
+                if ls == "soft_capsule_bento":
+                    parts.append(f'<rect x="12" y="{iy:.1f}" width="{s1_w - 24:.1f}" height="{ih1:.1f}" fill="{col["muted_bg"]}" stroke="none" rx="12"/>')
+                elif ls == "heterogeneous_topology":
+                    parts.append(f'<polygon points="{chamfer_polygon_points(12.0, iy, s1_w - 24.0, ih1, cut=7.0)}" fill="{col["muted_bg"]}" stroke="{col["rule"]}" stroke-width="0.9"/>')
+                elif ls == "frameless_swiss":
+                    if i > 0:
+                        parts.append(f'<line x1="6" y1="{iy - 4:.1f}" x2="{s1_w - 6:.1f}" y2="{iy - 4:.1f}" stroke="#D8D4C9" stroke-width="0.75"/>')
+                else:
+                    parts.append(f'<rect x="12" y="{iy:.1f}" width="{s1_w - 24:.1f}" height="{ih1:.1f}" fill="#FFFFFF" stroke="{col["rule"]}" stroke-width="1.0"{rx}/>')
+                tx1 = 6.0 if ls == "frameless_swiss" else 22.0
                 t1_ln = _safe_wrap(id_d.get("title") or "", 14.2, s1_w - 40.0, 2, f"{where}.rm.s1[{i}].t", bold=True)
                 ty1 = iy + 23.0
                 for tln in t1_ln:
                     if ty1 < iy + ih1 - 4.0:
-                        parts.append(f'<text x="22" y="{ty1:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="{col["slate"]}">{_esc(tln)}</text>')
+                        parts.append(f'<text x="{tx1:.1f}" y="{ty1:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="{col["slate"]}">{_esc(tln)}</text>')
                         ty1 += 20.0
                 if id_d.get("detail"):
                     d1_lns = _safe_wrap(id_d.get("detail"), 14.0, s1_w - 40.0, 2, f"{where}.rm.s1[{i}].d")
                     dy1 = ty1 + 4.0
                     for ln in d1_lns:
                         if dy1 < iy + ih1 - 3.0:
-                            parts.append(f'<text x="22" y="{dy1:.1f}" font-family="{font}" font-size="14" fill="{col["muted"]}">{_esc(ln)}</text>')
+                            parts.append(f'<text x="{tx1:.1f}" y="{dy1:.1f}" font-family="{font}" font-size="14" fill="{col["muted"]}">{_esc(ln)}</text>')
                             dy1 += 19.0
 
         # Arrow 1 -> 2
         rm_cy = ry0 + rm_h / 2.0
-        if albl:
-            parts.append(f'<text x="{s1_w + g12 / 2:.1f}" y="{rm_cy - 10:.1f}" font-family="{font}" font-size="14" font-weight="700" fill="{col["accent"]}" text-anchor="middle">{_esc(albl)}</text>')
-        parts.append(f'<line x1="{s1_w + 8:.1f}" y1="{rm_cy:.1f}" x2="{s2_x - 14:.1f}" y2="{rm_cy:.1f}" stroke="{col["accent"]}" stroke-width="2.4"/>')
-        parts.append(f'<polygon points="{s2_x - 16:.1f},{rm_cy - 6:.1f} {s2_x - 4:.1f},{rm_cy:.1f} {s2_x - 16:.1f},{rm_cy + 6:.1f}" fill="{col["accent"]}"/>')
+        parts.extend(_arrow_vec(ls, s1_w + 8.0, rm_cy, s2_x - 4.0, rm_cy, col["accent"], label=albl, font=font))
 
         # Stage 2 focal box (supports BOTH goal_title/sub_title AND structured items[] schema!)
-        parts.append(f'<rect x="{s2_x:.1f}" y="{ry0:.1f}" width="{s2_w:.1f}" height="{rm_h:.1f}" fill="{col["accent_soft"]}" stroke="{col["accent"]}" stroke-width="1.6"{rx}/>')
-        parts.append(f'<rect x="{s2_x:.1f}" y="{ry0:.1f}" width="{s2_w:.1f}" height="34" fill="{col["accent"]}"/>')
-        parts.append(f'<text x="{s2_x + 14:.1f}" y="{ry0 + 22:.1f}" font-family="{font}" font-size="14.5" font-weight="700" fill="#FFFFFF">{_esc(st2.get("title") or "② 核心工作目标")}</text>')
+        parts.extend(_card_box(ls, s2_x, ry0, s2_w, rm_h, fill=col["accent_soft"] if ls == "classic_grid" else "#FFFFFF", stroke=col["accent"], sw=1.6, rx=rx, top_rule_color=col["accent"], cut=12.0))
+        parts.extend(_hdr_bar(ls, s2_x, ry0, s2_w, 34.0, col["accent"], st2.get("title") or "② 核心工作目标", font, 14.5, cut=12.0))
         s2_items = st2.get("items") or []
         has_s2_dual = bool(str(st2.get("goal_title") or "").strip() or str(st2.get("sub_title") or "").strip())
         if s2_items and not has_s2_dual:
@@ -414,69 +658,96 @@ def render_equation_synthesis(spec: dict, colors: dict | None = None, *, where: 
             for i, it in enumerate(s2_items):
                 id_d = it if isinstance(it, dict) else {"title": str(it)}
                 iy = ry0 + 44.0 + i * (ih2 + 8.0)
-                parts.append(f'<rect x="{s2_x + 12:.1f}" y="{iy:.1f}" width="{s2_w - 24:.1f}" height="{ih2:.1f}" fill="#FFFFFF" stroke="{col["accent"]}" stroke-width="1.1"{rx}/>')
-                parts.append(f'<rect x="{s2_x + 12:.1f}" y="{iy:.1f}" width="4" height="{ih2:.1f}" fill="{col["accent"]}"/>')
+                if ls == "soft_capsule_bento":
+                    parts.append(f'<rect x="{s2_x + 12:.1f}" y="{iy:.1f}" width="{s2_w - 24:.1f}" height="{ih2:.1f}" fill="{col["accent_soft"]}" stroke="none" rx="12"/>')
+                elif ls == "heterogeneous_topology":
+                    parts.append(f'<polygon points="{chamfer_polygon_points(s2_x + 12.0, iy, s2_w - 24.0, ih2, cut=7.0)}" fill="{col["accent_soft"]}" stroke="{col["accent"]}" stroke-width="1.0"/>')
+                elif ls != "frameless_swiss":
+                    parts.append(f'<rect x="{s2_x + 12:.1f}" y="{iy:.1f}" width="{s2_w - 24:.1f}" height="{ih2:.1f}" fill="#FFFFFF" stroke="{col["accent"]}" stroke-width="1.1"{rx}/>')
+                    parts.append(f'<rect x="{s2_x + 12:.1f}" y="{iy:.1f}" width="4" height="{ih2:.1f}" fill="{col["accent"]}"/>')
+                tx2 = s2_x + (6.0 if ls == "frameless_swiss" else 24.0)
                 t2_ln = _safe_wrap(id_d.get("title") or "", 14.2, s2_w - 42.0, 2, f"{where}.rm.s2[{i}].t", bold=True)
                 ty2 = iy + 23.0
                 for tln in t2_ln:
                     if ty2 < iy + ih2 - 4.0:
-                        parts.append(f'<text x="{s2_x + 24:.1f}" y="{ty2:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="{col["navy"]}">{_esc(tln)}</text>')
+                        parts.append(f'<text x="{tx2:.1f}" y="{ty2:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="{col["navy"]}">{_esc(tln)}</text>')
                         ty2 += 20.0
                 if id_d.get("detail") or id_d.get("text"):
                     d2_lns = _safe_wrap(id_d.get("detail") or id_d.get("text"), 14.0, s2_w - 42.0, 2, f"{where}.rm.s2[{i}].d")
                     dy2 = ty2 + 4.0
                     for ln in d2_lns:
                         if dy2 < iy + ih2 - 3.0:
-                            parts.append(f'<text x="{s2_x + 24:.1f}" y="{dy2:.1f}" font-family="{font}" font-size="14" fill="{col["ink"]}">{_esc(ln)}</text>')
+                            parts.append(f'<text x="{tx2:.1f}" y="{dy2:.1f}" font-family="{font}" font-size="14" fill="{col["ink"]}">{_esc(ln)}</text>')
                             dy2 += 19.0
         else:
             top_box_h = (rm_h - 34.0 - 30.0) * 0.48
             bot_box_h = (rm_h - 34.0 - 30.0) * 0.52
-            parts.append(f'<rect x="{s2_x + 12:.1f}" y="{ry0 + 44:.1f}" width="{s2_w - 24:.1f}" height="{top_box_h:.1f}" fill="#FFFFFF" stroke="{col["accent"]}" stroke-width="1.1"{rx}/>')
+            if ls == "soft_capsule_bento":
+                parts.append(f'<rect x="{s2_x + 12:.1f}" y="{ry0 + 44:.1f}" width="{s2_w - 24:.1f}" height="{top_box_h:.1f}" fill="{col["accent_soft"]}" stroke="none" rx="12"/>')
+            elif ls == "heterogeneous_topology":
+                parts.append(f'<polygon points="{chamfer_polygon_points(s2_x + 12.0, ry0 + 44.0, s2_w - 24.0, top_box_h, cut=7.0)}" fill="{col["accent_soft"]}" stroke="{col["accent"]}" stroke-width="1.0"/>')
+            elif ls != "frameless_swiss":
+                parts.append(f'<rect x="{s2_x + 12:.1f}" y="{ry0 + 44:.1f}" width="{s2_w - 24:.1f}" height="{top_box_h:.1f}" fill="#FFFFFF" stroke="{col["accent"]}" stroke-width="1.1"{rx}/>')
             gt_lns = _safe_wrap(st2.get("goal_title") or "", 14.2, s2_w - 42.0, 1, f"{where}.rm.s2.gt", bold=True)
             gd_lns = _safe_wrap(st2.get("goal_detail") or "", 14.0, s2_w - 42.0, 2, f"{where}.rm.s2.gd")
-            parts.append(f'<text x="{s2_x + 22:.1f}" y="{ry0 + 66:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="{col["accent"]}">{_esc(gt_lns[0] if gt_lns else "")}</text>')
+            tx2a = s2_x + (6.0 if ls == "frameless_swiss" else 22.0)
+            parts.append(f'<text x="{tx2a:.1f}" y="{ry0 + 66:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="{col["accent"]}">{_esc(gt_lns[0] if gt_lns else "")}</text>')
             gdy = ry0 + 88.0
             for ln in gd_lns:
                 if gdy < ry0 + 44.0 + top_box_h - 3.0:
-                    parts.append(f'<text x="{s2_x + 22:.1f}" y="{gdy:.1f}" font-family="{font}" font-size="14" fill="{col["ink"]}">{_esc(ln)}</text>')
+                    parts.append(f'<text x="{tx2a:.1f}" y="{gdy:.1f}" font-family="{font}" font-size="14" fill="{col["ink"]}">{_esc(ln)}</text>')
                     gdy += 18.5
             by_sub = ry0 + 44.0 + top_box_h + 10.0
-            parts.append(f'<rect x="{s2_x + 12:.1f}" y="{by_sub:.1f}" width="{s2_w - 24:.1f}" height="{bot_box_h:.1f}" fill="{col["navy"]}"{rx}/>')
+            if ls == "soft_capsule_bento":
+                parts.append(f'<rect x="{s2_x + 12:.1f}" y="{by_sub:.1f}" width="{s2_w - 24:.1f}" height="{bot_box_h:.1f}" fill="{col["navy"]}" rx="12"/>')
+            elif ls == "heterogeneous_topology":
+                parts.append(f'<polygon points="{chamfer_polygon_points(s2_x + 12.0, by_sub, s2_w - 24.0, bot_box_h, cut=8.0)}" fill="{col["navy"]}"/>')
+            elif ls == "frameless_swiss":
+                parts.append(f'<rect x="{s2_x + 4:.1f}" y="{by_sub:.1f}" width="{s2_w - 8:.1f}" height="{bot_box_h:.1f}" fill="{col["muted_bg"]}"/>')
+                parts.append(f'<line x1="{s2_x + 4:.1f}" y1="{by_sub:.1f}" x2="{s2_x + 4:.1f}" y2="{by_sub + bot_box_h:.1f}" stroke="{col["navy"]}" stroke-width="2.5"/>')
+            else:
+                parts.append(f'<rect x="{s2_x + 12:.1f}" y="{by_sub:.1f}" width="{s2_w - 24:.1f}" height="{bot_box_h:.1f}" fill="{col["navy"]}"{rx}/>')
             st_lns = _safe_wrap(st2.get("sub_title") or "", 14.5, s2_w - 40.0, 1, f"{where}.rm.s2.st", bold=True)
             sd_lns = _safe_wrap(st2.get("sub_detail") or "", 14.0, s2_w - 40.0, 2, f"{where}.rm.s2.sd")
-            parts.append(f'<text x="{s2_x + s2_w / 2:.1f}" y="{by_sub + bot_box_h * 0.40:.1f}" font-family="{font}" font-size="14.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(st_lns[0] if st_lns else "")}</text>')
+            sub_fg = col["navy"] if ls == "frameless_swiss" else "#FFFFFF"
+            sub_det_fg = col["ink"] if ls == "frameless_swiss" else "#CBD5E1"
+            parts.append(f'<text x="{s2_x + s2_w / 2:.1f}" y="{by_sub + bot_box_h * 0.40:.1f}" font-family="{font}" font-size="14.5" font-weight="700" fill="{sub_fg}" text-anchor="middle">{_esc(st_lns[0] if st_lns else "")}</text>')
             sdy = by_sub + bot_box_h * 0.70
             for ln in sd_lns:
                 if sdy < by_sub + bot_box_h - 4.0:
-                    parts.append(f'<text x="{s2_x + s2_w / 2:.1f}" y="{sdy:.1f}" font-family="{font}" font-size="14" fill="#CBD5E1" text-anchor="middle">{_esc(ln)}</text>')
+                    parts.append(f'<text x="{s2_x + s2_w / 2:.1f}" y="{sdy:.1f}" font-family="{font}" font-size="14" fill="{sub_det_fg}" text-anchor="middle">{_esc(ln)}</text>')
                     sdy += 18.5
 
-        # Orthogonal 1->N fanout bus + branch cards (OR single right-side goal/stage3 focal card)
+        # Orthogonal or curved 1->N fanout bus + branch cards
         if branches:
             bh_each = (rm_h - max(0, len(branches) - 1) * 10.0) / len(branches)
             bus_x = s2_x + s2_w + g23 * 0.48
             ys = [ry0 + i * (bh_each + 10.0) + bh_each / 2.0 for i in range(len(branches))]
-            parts.append(f'<line x1="{s2_x + s2_w:.1f}" y1="{rm_cy:.1f}" x2="{bus_x:.1f}" y2="{rm_cy:.1f}" stroke="{col["accent"]}" stroke-width="2.0"/>')
-            parts.append(f'<line x1="{bus_x:.1f}" y1="{ys[0]:.1f}" x2="{bus_x:.1f}" y2="{ys[-1]:.1f}" stroke="{col["accent"]}" stroke-width="2.0"/>')
+            if ls != "heterogeneous_topology":
+                sw_bus = "1.4" if ls == "frameless_swiss" else "2.0"
+                parts.append(f'<line x1="{s2_x + s2_w:.1f}" y1="{rm_cy:.1f}" x2="{bus_x:.1f}" y2="{rm_cy:.1f}" stroke="{col["accent"]}" stroke-width="{sw_bus}"/>')
+                parts.append(f'<line x1="{bus_x:.1f}" y1="{ys[0]:.1f}" x2="{bus_x:.1f}" y2="{ys[-1]:.1f}" stroke="{col["accent"]}" stroke-width="{sw_bus}"/>')
             for i, br in enumerate(branches):
                 brd = br if isinstance(br, dict) else {"title": str(br)}
                 by_i = ry0 + i * (bh_each + 10.0)
                 cy_i = ys[i]
-                parts.append(f'<line x1="{bus_x:.1f}" y1="{cy_i:.1f}" x2="{b_x - 10:.1f}" y2="{cy_i:.1f}" stroke="{col["accent"]}" stroke-width="2.0"/>')
+                if ls == "heterogeneous_topology":
+                    parts.append(f'<path d="M {s2_x + s2_w:.1f} {rm_cy:.1f} C {bus_x:.1f} {rm_cy:.1f}, {bus_x:.1f} {cy_i:.1f}, {b_x - 10:.1f} {cy_i:.1f}" fill="none" stroke="{col["accent"]}" stroke-width="2.0"/>')
+                else:
+                    parts.append(f'<line x1="{bus_x:.1f}" y1="{cy_i:.1f}" x2="{b_x - 10:.1f}" y2="{cy_i:.1f}" stroke="{col["accent"]}" stroke-width="{"1.4" if ls == "frameless_swiss" else "2.0"}"/>')
                 parts.append(f'<polygon points="{b_x - 12:.1f},{cy_i - 5:.1f} {b_x - 2:.1f},{cy_i:.1f} {b_x - 12:.1f},{cy_i + 5:.1f}" fill="{col["accent"]}"/>')
                 btone = _tone_hex(brd.get("tone"), col, "navy")
-                parts.append(f'<rect x="{b_x:.1f}" y="{by_i:.1f}" width="{b_w:.1f}" height="{bh_each:.1f}" fill="#FFFFFF" stroke="{col["rule"]}" stroke-width="1.2"{rx}/>')
-                parts.append(f'<rect x="{b_x:.1f}" y="{by_i:.1f}" width="4.5" height="{bh_each:.1f}" fill="{btone}"/>')
+                parts.extend(_card_box(ls, b_x, by_i, b_w, bh_each, fill="#FFFFFF", stroke=col["rule"], sw=1.2, rx=rx, rail_color=btone if ls == "classic_grid" else "", top_rule_color=btone, cut=9.0))
                 bt_txt = f"{brd.get('badge')} {brd.get('title')}" if brd.get("badge") else str(brd.get("title") or "")
                 bt_lns = _safe_wrap(bt_txt, 14.2, b_w - 26.0, 1, f"{where}.rm.br[{i}].t", bold=True)
-                parts.append(f'<text x="{b_x + 14:.1f}" y="{by_i + 24:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="{col["slate"]}">{_esc(bt_lns[0] if bt_lns else bt_txt)}</text>')
+                tx_b = b_x + (4.0 if ls == "frameless_swiss" else 16.0)
+                parts.append(f'<text x="{tx_b:.1f}" y="{by_i + 24:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="{col["slate"]}">{_esc(bt_lns[0] if bt_lns else bt_txt)}</text>')
                 if brd.get("detail"):
                     bd_lns = _safe_wrap(brd.get("detail"), 14.0, b_w - 26.0, 2, f"{where}.rm.br[{i}].d")
                     bdy = by_i + 46.0
                     for ln in bd_lns:
                         if bdy < by_i + bh_each - 3.0:
-                            parts.append(f'<text x="{b_x + 14:.1f}" y="{bdy:.1f}" font-family="{font}" font-size="14" fill="{col["muted"]}">{_esc(ln)}</text>')
+                            parts.append(f'<text x="{tx_b:.1f}" y="{bdy:.1f}" font-family="{font}" font-size="14" fill="{col["muted"]}">{_esc(ln)}</text>')
                             bdy += 18.5
         elif isinstance(rm_goal, dict):
             # Single stage3 / goal destination card connected via straight focal arrow
@@ -562,56 +833,87 @@ def render_bipolar_watershed(spec: dict, colors: dict | None = None, *, where: s
     tgt_h = 104.0 if has_target else 0.0
     H = round((tgt_y + tgt_h + 4.0) if has_target else (ws_y + ws_h + 8.0), 1)
 
+    ls = col["layout_style"]
     parts = [_svg_open(W, H)]
-    # Subtle dashed center divider between left and right case columns
-    parts.append(f'<line x1="{W / 2.0:.1f}" y1="0" x2="{W / 2.0:.1f}" y2="{cases_h:.1f}" stroke="{col["rule"]}" stroke-width="1.2" stroke-dasharray="4,4"/>')
+    # Subtle center divider between left and right case columns
+    parts.append(f'<line x1="{W / 2.0:.1f}" y1="0" x2="{W / 2.0:.1f}" y2="{cases_h:.1f}" stroke="{"#C9C4B8" if ls == "frameless_swiss" else col["rule"]}" stroke-width="1.1" stroke-dasharray="{"none" if ls == "frameless_swiss" else "4,4"}"/>')
 
     for side_idx, (items, sx, accent_hex) in enumerate([(l_prepped, 0.0, col["accent"]), (r_prepped, rx0, col["risk"])]):
         for idx, (badge, head, dlines) in enumerate(items):
             y = idx * (card_h + row_gap)
-            parts.append(f'<rect x="{sx:.1f}" y="{y:.1f}" width="{col_w:.1f}" height="{card_h:.1f}" fill="#FFFFFF" stroke="{accent_hex}" stroke-width="1.2"{rx}/>')
-            bw = min(182.0, max(112.0, text_width(badge, 14.0, bold=True) + 22.0))
-            parts.append(f'<rect x="{sx + 12:.1f}" y="{y + 10:.1f}" width="{bw:.1f}" height="25" fill="{col["slate"]}"/>')
-            parts.append(f'<rect x="{sx:.1f}" y="{y:.1f}" width="4" height="{card_h:.1f}" fill="{accent_hex}"/>')
-            parts.append(f'<text x="{sx + 12 + bw / 2:.1f}" y="{y + 27.5:.1f}" font-family="{font}" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(badge)}</text>')
-            # Headline beside badge
-            h_avail = col_w - bw - 32.0
+            parts.extend(_card_box(ls, sx, y, col_w, card_h, fill="#FFFFFF", stroke=accent_hex, sw=1.2, rx=rx, rail_color=accent_hex if ls == "classic_grid" else "", top_rule_color=accent_hex, cut=10.0))
+            bw = min(186.0, max(112.0, text_width(badge, 14.0, bold=True) + 24.0))
+            bx = sx + (2.0 if ls == "frameless_swiss" else 14.0)
+            parts.extend(_pill_badge(ls, bx, y + 10.0, bw, 25.0, accent_hex if ls == "frameless_swiss" else col["slate"], badge, "#FFFFFF", font, 14.0))
+            h_avail = col_w - bw - 34.0
             h_txt = _safe_wrap(head, 15.0, h_avail, 1, f"{where}.head", bold=True)
-            parts.append(f'<text x="{sx + 22 + bw:.1f}" y="{y + 28:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="{accent_hex}">{_esc(h_txt[0] if h_txt else head)}</text>')
+            parts.append(f'<text x="{bx + bw + 12:.1f}" y="{y + 28:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="{accent_hex}">{_esc(h_txt[0] if h_txt else head)}</text>')
             dy = y + 56.0
             for ln in dlines:
-                parts.append(f'<text x="{sx + 14:.1f}" y="{dy:.1f}" font-family="{font}" font-size="14" fill="{col["ink"]}">{_esc(ln)}</text>')
+                parts.append(f'<text x="{bx:.1f}" y="{dy:.1f}" font-family="{font}" font-size="14" fill="{col["ink"]}">{_esc(ln)}</text>')
                 dy += 20.0
 
-    # Flat-solid opposing bilateral arrow (ZERO linearGradient!)
-    hub_w = min(228.0, max(152.0, text_width(str(ws.get("center_label") or "双极平衡"), 16.0, bold=True) + 34.0))
+    # Style-morphed Opposing Bilateral Watershed (ZERO linearGradient!)
+    hub_lbl = str(ws.get("center_label") or "双极平衡")
+    left_lbl = str(ws.get("left_label") or "正向价值与实效")
+    right_lbl = str(ws.get("right_label") or "风险警示与底线")
+    hub_w = min(228.0, max(152.0, text_width(hub_lbl, 16.0, bold=True) + 34.0))
     hub_x0 = (W - hub_w) / 2.0
     hub_x1 = hub_x0 + hub_w
     tip_w = 42.0
     bar_half = 14.0
-    parts.append(
-        f'<polygon points="0,{ws_cy:.1f} {tip_w:.1f},{ws_y:.1f} {tip_w:.1f},{ws_cy - bar_half:.1f} '
-        f'{hub_x0:.1f},{ws_cy - bar_half:.1f} {hub_x0:.1f},{ws_cy + bar_half:.1f} '
-        f'{tip_w:.1f},{ws_cy + bar_half:.1f} {tip_w:.1f},{ws_y + ws_h:.1f}" fill="{col["accent"]}"/>'
-    )
-    parts.append(
-        f'<polygon points="{W:.1f},{ws_cy:.1f} {W - tip_w:.1f},{ws_y:.1f} {W - tip_w:.1f},{ws_cy - bar_half:.1f} '
-        f'{hub_x1:.1f},{ws_cy - bar_half:.1f} {hub_x1:.1f},{ws_cy + bar_half:.1f} '
-        f'{W - tip_w:.1f},{ws_cy + bar_half:.1f} {W - tip_w:.1f},{ws_y + ws_h:.1f}" fill="{col["risk"]}"/>'
-    )
-    parts.append(f'<rect x="{hub_x0:.1f}" y="{ws_y + 3:.1f}" width="{hub_w:.1f}" height="{ws_h - 6:.1f}" fill="{col["slate"]}"/>')
-    parts.append(f'<text x="{W / 2:.1f}" y="{ws_cy + 5.5:.1f}" font-family="{font}" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(ws.get("center_label") or "双极平衡")}</text>')
-    parts.append(f'<text x="{(tip_w + hub_x0) / 2:.1f}" y="{ws_cy + 5.0:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(ws.get("left_label") or "正向价值与实效")}</text>')
-    parts.append(f'<text x="{(hub_x1 + W - tip_w) / 2:.1f}" y="{ws_cy + 5.0:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(ws.get("right_label") or "风险警示与底线")}</text>')
+
+    if ls == "soft_capsule_bento":
+        # Rounded opposing pill-bar + floating pill center hub
+        parts.append(f'<rect x="6" y="{ws_y + 3:.1f}" width="{hub_x0 - 12:.1f}" height="{ws_h - 6:.1f}" fill="{col["accent"]}" rx="18"/>')
+        parts.append(f'<rect x="{hub_x1 + 6:.1f}" y="{ws_y + 3:.1f}" width="{W - hub_x1 - 12:.1f}" height="{ws_h - 6:.1f}" fill="{col["risk"]}" rx="18"/>')
+        parts.append(f'<rect x="{hub_x0 - 4:.1f}" y="{ws_y:.1f}" width="{hub_w + 8:.1f}" height="{ws_h:.1f}" fill="{col["slate"]}" rx="18"/>')
+        parts.append(f'<text x="{W / 2:.1f}" y="{ws_cy + 5.5:.1f}" font-family="{font}" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(hub_lbl)}</text>')
+        parts.append(f'<text x="{(hub_x0) / 2:.1f}" y="{ws_cy + 5.0:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">← {_esc(left_lbl)}</text>')
+        parts.append(f'<text x="{(hub_x1 + W) / 2:.1f}" y="{ws_cy + 5.0:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(right_lbl)} →</text>')
+    elif ls == "heterogeneous_topology":
+        # Twin-blade diamond-hub opposing watershed (Style B signature centerpiece!)
+        dia_rx = max(96.0, hub_w * 0.68)
+        dia_ry = ws_h * 0.62
+        parts.append(f'<polygon points="0,{ws_cy:.1f} {tip_w + 8:.1f},{ws_y + 2:.1f} {W / 2 - dia_rx + 18:.1f},{ws_cy - 13:.1f} {W / 2 - dia_rx + 18:.1f},{ws_cy + 13:.1f} {tip_w + 8:.1f},{ws_y + ws_h - 2:.1f}" fill="{col["accent"]}"/>')
+        parts.append(f'<polygon points="{W:.1f},{ws_cy:.1f} {W - tip_w - 8:.1f},{ws_y + 2:.1f} {W / 2 + dia_rx - 18:.1f},{ws_cy - 13:.1f} {W / 2 + dia_rx - 18:.1f},{ws_cy + 13:.1f} {W - tip_w - 8:.1f},{ws_y + ws_h - 2:.1f}" fill="{col["risk"]}"/>')
+        parts.append(f'<polygon points="{diamond_points(W / 2.0, ws_cy, dia_rx, dia_ry)}" fill="{col["slate"]}" stroke="#FFFFFF" stroke-width="2.0"/>')
+        parts.append(f'<text x="{W / 2:.1f}" y="{ws_cy + 5.5:.1f}" font-family="{font}" font-size="15.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(hub_lbl)}</text>')
+        parts.append(f'<text x="{(tip_w + W / 2 - dia_rx) / 2 + 12:.1f}" y="{ws_cy + 5.0:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(left_lbl)}</text>')
+        parts.append(f'<text x="{(W / 2 + dia_rx + W - tip_w) / 2 - 12:.1f}" y="{ws_cy + 5.0:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(right_lbl)}</text>')
+    elif ls == "frameless_swiss":
+        # Crisp editorial opposing ink hairlines with bare typography
+        parts.append(f'<line x1="12" y1="{ws_cy:.1f}" x2="{hub_x0 - 12:.1f}" y2="{ws_cy:.1f}" stroke="{col["accent"]}" stroke-width="2.0"/>')
+        parts.append(f'<polygon points="0,{ws_cy:.1f} 14,{ws_cy - 5.5:.1f} 14,{ws_cy + 5.5:.1f}" fill="{col["accent"]}"/>')
+        parts.append(f'<line x1="{hub_x1 + 12:.1f}" y1="{ws_cy:.1f}" x2="{W - 12:.1f}" y2="{ws_cy:.1f}" stroke="{col["risk"]}" stroke-width="2.0"/>')
+        parts.append(f'<polygon points="{W:.1f},{ws_cy:.1f} {W - 14:.1f},{ws_cy - 5.5:.1f} {W - 14:.1f},{ws_cy + 5.5:.1f}" fill="{col["risk"]}"/>')
+        parts.append(f'<rect x="{hub_x0:.1f}" y="{ws_y + 6:.1f}" width="{hub_w:.1f}" height="{ws_h - 12:.1f}" fill="{col["canvas_bg"]}" stroke="{col["slate"]}" stroke-width="1.5"/>')
+        parts.append(f'<text x="{W / 2:.1f}" y="{ws_cy + 5.5:.1f}" font-family="{font}" font-size="15.5" font-weight="700" fill="{col["slate"]}" text-anchor="middle">{_esc(hub_lbl)}</text>')
+        parts.append(f'<text x="{(hub_x0) / 2:.1f}" y="{ws_cy - 9.0:.1f}" font-family="{font}" font-size="14" font-weight="700" fill="{col["accent"]}" text-anchor="middle">{_esc(left_lbl)}</text>')
+        parts.append(f'<text x="{(hub_x1 + W) / 2:.1f}" y="{ws_cy - 9.0:.1f}" font-family="{font}" font-size="14" font-weight="700" fill="{col["risk"]}" text-anchor="middle">{_esc(right_lbl)}</text>')
+    else:
+        parts.append(
+            f'<polygon points="0,{ws_cy:.1f} {tip_w:.1f},{ws_y:.1f} {tip_w:.1f},{ws_cy - bar_half:.1f} '
+            f'{hub_x0:.1f},{ws_cy - bar_half:.1f} {hub_x0:.1f},{ws_cy + bar_half:.1f} '
+            f'{tip_w:.1f},{ws_cy + bar_half:.1f} {tip_w:.1f},{ws_y + ws_h:.1f}" fill="{col["accent"]}"/>'
+        )
+        parts.append(
+            f'<polygon points="{W:.1f},{ws_cy:.1f} {W - tip_w:.1f},{ws_y:.1f} {W - tip_w:.1f},{ws_cy - bar_half:.1f} '
+            f'{hub_x1:.1f},{ws_cy - bar_half:.1f} {hub_x1:.1f},{ws_cy + bar_half:.1f} '
+            f'{W - tip_w:.1f},{ws_cy + bar_half:.1f} {W - tip_w:.1f},{ws_y + ws_h:.1f}" fill="{col["risk"]}"/>'
+        )
+        parts.append(f'<rect x="{hub_x0:.1f}" y="{ws_y + 3:.1f}" width="{hub_w:.1f}" height="{ws_h - 6:.1f}" fill="{col["slate"]}"/>')
+        parts.append(f'<text x="{W / 2:.1f}" y="{ws_cy + 5.5:.1f}" font-family="{font}" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(hub_lbl)}</text>')
+        parts.append(f'<text x="{(tip_w + hub_x0) / 2:.1f}" y="{ws_cy + 5.0:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(left_lbl)}</text>')
+        parts.append(f'<text x="{(hub_x1 + W - tip_w) / 2:.1f}" y="{ws_cy + 5.0:.1f}" font-family="{font}" font-size="14.2" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(right_lbl)}</text>')
 
     # Convergent downward causal pointer -> Bottom target commitment box
     if has_target:
         cx_m = W / 2.0
-        parts.append(f'<line x1="{cx_m:.1f}" y1="{ws_y + ws_h - 3:.1f}" x2="{cx_m:.1f}" y2="{tgt_y - 9:.1f}" stroke="{col["navy"]}" stroke-width="2.2"/>')
-        parts.append(f'<polygon points="{cx_m - 7:.1f},{tgt_y - 11:.1f} {cx_m:.1f},{tgt_y - 1:.1f} {cx_m + 7:.1f},{tgt_y - 11:.1f}" fill="{col["navy"]}"/>')
-        parts.append(f'<rect x="0" y="{tgt_y:.1f}" width="{W:.1f}" height="{tgt_h:.1f}" fill="{col["accent_soft"]}" stroke="{col["navy"]}" stroke-width="1.5"{rx}/>')
-        parts.append(f'<rect x="0" y="{tgt_y:.1f}" width="{W:.1f}" height="30" fill="{col["navy"]}"/>')
-        parts.append(f'<text x="16" y="{tgt_y + 20:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="#FFFFFF">{_esc(target.get("title") or "落地行动目标")}</text>')
+        parts.append(f'<line x1="{cx_m:.1f}" y1="{ws_y + ws_h - 2:.1f}" x2="{cx_m:.1f}" y2="{tgt_y - 9:.1f}" stroke="{col["navy"]}" stroke-width="{"1.6" if ls == "frameless_swiss" else "2.2"}"/>')
+        parts.append(f'<polygon points="{cx_m - 6.5:.1f},{tgt_y - 11:.1f} {cx_m:.1f},{tgt_y - 1:.1f} {cx_m + 6.5:.1f},{tgt_y - 11:.1f}" fill="{col["navy"]}"/>')
+        parts.extend(_card_box(ls, 0.0, tgt_y, W, tgt_h, fill=col["accent_soft"] if ls == "classic_grid" else ("#FFFFFF" if ls == "soft_capsule_bento" else col["muted_bg"]), stroke=col["navy"], sw=1.5, rx=rx, top_rule_color=col["navy"], cut=13.0))
+        parts.extend(_hdr_bar(ls, 0.0, tgt_y, W, 30.0, col["navy"], target.get("title") or "落地行动目标", font, 15.0, cut=13.0))
         if t_items:
             nt = min(3, len(t_items))
             tw = (W - 28.0) / nt
@@ -619,20 +921,19 @@ def render_bipolar_watershed(spec: dict, colors: dict | None = None, *, where: s
                 td = ti if isinstance(ti, dict) else {"headline": str(ti)}
                 tx = 14.0 + idx * tw
                 if idx > 0:
-                    parts.append(f'<line x1="{tx - 6:.1f}" y1="{tgt_y + 39:.1f}" x2="{tx - 6:.1f}" y2="{tgt_y + tgt_h - 12:.1f}" stroke="{col["rule"]}" stroke-width="1.0"/>')
+                    parts.append(f'<line x1="{tx - 6:.1f}" y1="{tgt_y + 40:.1f}" x2="{tx - 6:.1f}" y2="{tgt_y + tgt_h - 12:.1f}" stroke="{"#D8D4C9" if ls == "frameless_swiss" else col["rule"]}" stroke-width="1.0"/>')
                 tb = str(td.get("badge") or "").strip()
                 tcol = _tone_hex(td.get("tone"), col, "accent" if idx == 0 else ("risk" if idx == 1 else "navy"))
                 hx = tx + 6.0
                 if tb:
                     tbw = min(116.0, max(80.0, text_width(tb, 14.0, bold=True) + 20.0))
-                    parts.append(f'<rect x="{tx + 4:.1f}" y="{tgt_y + 40:.1f}" width="{tbw:.1f}" height="24" fill="{tcol}"/>')
-                    parts.append(f'<text x="{tx + 4 + tbw / 2:.1f}" y="{tgt_y + 57:.1f}" font-family="{font}" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(tb)}</text>')
+                    parts.extend(_pill_badge(ls, tx + 4.0, tgt_y + 41.0, tbw, 24.0, tcol, tb, "#FFFFFF", font, 14.0))
                     hx = tx + tbw + 14.0
                 head_s = str(td.get("headline") or td.get("title") or "").strip()
                 det_s = str(td.get("detail") or td.get("text") or "").strip()
                 h_avail_t = max(80.0, tx + tw - 16.0 - hx)
                 hl_t = _safe_wrap(head_s, 14.5, h_avail_t, 1, f"{where}.target[{idx}].h", bold=True)
-                parts.append(f'<text x="{hx:.1f}" y="{tgt_y + 57.5:.1f}" font-family="{font}" font-size="14.5" font-weight="700" fill="{tcol if not tb else col["slate"]}">{_esc(hl_t[0] if hl_t else head_s)}</text>')
+                parts.append(f'<text x="{hx:.1f}" y="{tgt_y + 58.5:.1f}" font-family="{font}" font-size="14.5" font-weight="700" fill="{tcol if not tb else col["slate"]}">{_esc(hl_t[0] if hl_t else head_s)}</text>')
                 if det_s:
                     dl_t = _safe_wrap(det_s, 14.0, tw - 20.0, 2, f"{where}.target[{idx}].d")
                     dy_t = tgt_y + 85.0
@@ -699,8 +1000,16 @@ def render_rich_ipo_pipeline(spec: dict, colors: dict | None = None, *, where: s
     center_tone = _tone_hex(plat.get("tone"), col, "risk" if len(c_rows) >= 4 else "accent")
     center_bg = col["risk_soft"] if center_tone == col["risk"] else col["accent_soft"]
 
-    # Orthogonal 7-skin card surface helper (ensures 7/7 distinct visual parity for CARD_STYLE_VARIANTS)
+    ls = col["layout_style"]
+    # When layout_style is non-classic and no explicit card_style was passed, apply layout_style geometry
     def _skin_rect(x: float, y: float, w: float, h: float, accent_hex: str, default_fill: str = "#FFFFFF", default_stroke: str = "") -> list[str]:
+        if not cskin and ls != "classic_grid":
+            if ls == "soft_capsule_bento":
+                return [f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="{col["muted_bg"]}" stroke="none" rx="12"/>']
+            if ls == "heterogeneous_topology":
+                return [f'<polygon points="{chamfer_polygon_points(x, y, w, h, cut=8.0)}" fill="#FFFFFF" stroke="{default_stroke or col["rule"]}" stroke-width="1.0"/>']
+            if ls == "frameless_swiss":
+                return [f'<line x1="{x:.1f}" y1="{y + h:.1f}" x2="{x + w:.1f}" y2="{y + h:.1f}" stroke="#D8D4C9" stroke-width="0.75"/>']
         ds = default_stroke or col["rule"]
         if cskin == "solid_outline_white":
             return [f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" fill="#FFFFFF" stroke="{col["slate"]}" stroke-width="1.6"{rx}/>']
@@ -733,15 +1042,19 @@ def render_rich_ipo_pipeline(spec: dict, colors: dict | None = None, *, where: s
             f'<rect x="{x:.1f}" y="{y:.1f}" width="4" height="{h:.1f}" fill="{accent_hex}"/>',
         ]
 
-    col_bg = "#FFFFFF" if cskin in {"solid_outline_white", "bottom_rule_white", "minimal_outline"} else col["muted_bg"]
+    col_bg = "#FFFFFF" if cskin in {"solid_outline_white", "bottom_rule_white", "minimal_outline"} else ("#FFFFFF" if ls == "soft_capsule_bento" else col["muted_bg"])
     col_sw = "1.6" if cskin == "solid_outline_white" else ("0.75" if cskin == "minimal_outline" else "1.2")
     col_stroke = col["slate"] if cskin == "solid_outline_white" else ("none" if cskin == "soft_tinted_flat" else col["rule"])
     parts = [_svg_open(W, H)]
 
     # --- Left Column ---
-    parts.append(f'<rect x="0" y="0" width="{w_l:.1f}" height="{H:.1f}" fill="{col_bg}" stroke="{col_stroke}" stroke-width="{col_sw}"{rx}/>')
-    parts.append(f'<rect x="0" y="0" width="{w_l:.1f}" height="{hdr_h:.1f}" fill="{col["navy"]}"/>')
-    parts.append(f'<text x="14" y="{hdr_h * 0.65:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="#FFFFFF">{_esc(inp.get("title") or "① 输入")}</text>')
+    if not cskin and ls != "classic_grid":
+        parts.extend(_card_box(ls, 0.0, 0.0, w_l, H, fill="#FFFFFF", stroke=col["rule"], sw=1.2, rx=rx, top_rule_color=col["navy"], cut=13.0))
+        parts.extend(_hdr_bar(ls, 0.0, 0.0, w_l, hdr_h, col["navy"], inp.get("title") or "① 输入", font, 15.0, cut=13.0))
+    else:
+        parts.append(f'<rect x="0" y="0" width="{w_l:.1f}" height="{H:.1f}" fill="{col_bg}" stroke="{col_stroke}" stroke-width="{col_sw}"{rx}/>')
+        parts.append(f'<rect x="0" y="0" width="{w_l:.1f}" height="{hdr_h:.1f}" fill="{col["navy"]}"/>')
+        parts.append(f'<text x="14" y="{hdr_h * 0.65:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="#FFFFFF">{_esc(inp.get("title") or "① 输入")}</text>')
     ly = hdr_h + 12.0
     for idx, it in enumerate(l_items):
         it_tone = _tone_hex(it.get("tone"), col, "slate")
@@ -765,9 +1078,13 @@ def render_rich_ipo_pipeline(spec: dict, colors: dict | None = None, *, where: s
             parts.append(f'<text x="34" y="{ny + 5.0:.1f}" font-family="{font}" font-size="14" font-weight="{"700" if tnd.get("tone") else "400"}" fill="{tc if tnd.get("tone") else col["ink"]}">{_esc(tnd.get("label") or "")}</text>')
 
     # --- Center Focal Column ---
-    parts.append(f'<rect x="{x_c:.1f}" y="0" width="{w_c:.1f}" height="{H:.1f}" fill="#FFFFFF" stroke="{center_tone}" stroke-width="1.6"{rx}/>')
-    parts.append(f'<rect x="{x_c:.1f}" y="0" width="{w_c:.1f}" height="{hdr_h:.1f}" fill="{center_tone}"/>')
-    parts.append(f'<text x="{x_c + 14:.1f}" y="{hdr_h * 0.65:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="#FFFFFF">{_esc(plat.get("title") or "② 核心核查机制")}</text>')
+    if not cskin and ls != "classic_grid":
+        parts.extend(_card_box(ls, x_c, 0.0, w_c, H, fill="#FFFFFF", stroke=center_tone, sw=1.6, rx=rx, top_rule_color=center_tone, cut=13.0))
+        parts.extend(_hdr_bar(ls, x_c, 0.0, w_c, hdr_h, center_tone, plat.get("title") or "② 核心核查机制", font, 15.0, cut=13.0))
+    else:
+        parts.append(f'<rect x="{x_c:.1f}" y="0" width="{w_c:.1f}" height="{H:.1f}" fill="#FFFFFF" stroke="{center_tone}" stroke-width="1.6"{rx}/>')
+        parts.append(f'<rect x="{x_c:.1f}" y="0" width="{w_c:.1f}" height="{hdr_h:.1f}" fill="{center_tone}"/>')
+        parts.append(f'<text x="{x_c + 14:.1f}" y="{hdr_h * 0.65:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="#FFFFFF">{_esc(plat.get("title") or "② 核心核查机制")}</text>')
     if c_rows:
         tot_r = sum(r[3] for r in c_rows)
         avail_c = H - hdr_h - 24.0 - max(0, len(c_rows) - 1) * 8.0
@@ -775,10 +1092,16 @@ def render_rich_ipo_pipeline(spec: dict, colors: dict | None = None, *, where: s
         cy = hdr_h + 12.0
         for badge, title, dlines, rh in c_rows:
             eh = max(40.0, rh * scale_r)
-            parts.append(f'<rect x="{x_c + 12:.1f}" y="{cy:.1f}" width="{w_c - 24:.1f}" height="{eh:.1f}" fill="{center_bg}" stroke="{col["rule"]}" stroke-width="0.9"{rx}/>')
-            bw = max(32.0, text_width(badge, 14.0, bold=True) + 14.0)
-            parts.append(f'<rect x="{x_c + 20:.1f}" y="{cy + 9:.1f}" width="{bw:.1f}" height="23" fill="{center_tone}"/>')
-            parts.append(f'<text x="{x_c + 20 + bw / 2:.1f}" y="{cy + 25.5:.1f}" font-family="{font}" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(badge)}</text>')
+            if not cskin and ls == "soft_capsule_bento":
+                parts.append(f'<rect x="{x_c + 12:.1f}" y="{cy:.1f}" width="{w_c - 24:.1f}" height="{eh:.1f}" fill="{center_bg}" stroke="none" rx="12"/>')
+            elif not cskin and ls == "heterogeneous_topology":
+                parts.append(f'<polygon points="{chamfer_polygon_points(x_c + 12.0, cy, w_c - 24.0, eh, cut=7.0)}" fill="{center_bg}" stroke="{col["rule"]}" stroke-width="0.9"/>')
+            elif not cskin and ls == "frameless_swiss":
+                parts.append(f'<line x1="{x_c + 8:.1f}" y1="{cy + eh:.1f}" x2="{x_c + w_c - 8:.1f}" y2="{cy + eh:.1f}" stroke="#D8D4C9" stroke-width="0.75"/>')
+            else:
+                parts.append(f'<rect x="{x_c + 12:.1f}" y="{cy:.1f}" width="{w_c - 24:.1f}" height="{eh:.1f}" fill="{center_bg}" stroke="{col["rule"]}" stroke-width="0.9"{rx}/>')
+            bw = max(34.0, text_width(badge, 14.0, bold=True) + 16.0)
+            parts.extend(_pill_badge(ls if not cskin else "classic_grid", x_c + 20.0, cy + 9.0, bw, 23.0, center_tone, badge, "#FFFFFF", font, 14.0))
             parts.append(f'<text x="{x_c + 28 + bw:.1f}" y="{cy + 26:.1f}" font-family="{font}" font-size="14.5" font-weight="700" fill="{col["slate"]}">{_esc(title)}</text>')
             dy = cy + 50.0
             for ln in dlines:
@@ -788,9 +1111,13 @@ def render_rich_ipo_pipeline(spec: dict, colors: dict | None = None, *, where: s
             cy += eh + 8.0
 
     # --- Right Column ---
-    parts.append(f'<rect x="{x_r:.1f}" y="0" width="{w_r:.1f}" height="{H:.1f}" fill="{col_bg}" stroke="{col_stroke}" stroke-width="{col_sw}"{rx}/>')
-    parts.append(f'<rect x="{x_r:.1f}" y="0" width="{w_r:.1f}" height="{hdr_h:.1f}" fill="{col["navy"]}"/>')
-    parts.append(f'<text x="{x_r + 14:.1f}" y="{hdr_h * 0.65:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="#FFFFFF">{_esc(out.get("title") or "③ 产出实样")}</text>')
+    if not cskin and ls != "classic_grid":
+        parts.extend(_card_box(ls, x_r, 0.0, w_r, H, fill="#FFFFFF", stroke=col["rule"], sw=1.2, rx=rx, top_rule_color=col["navy"], cut=13.0))
+        parts.extend(_hdr_bar(ls, x_r, 0.0, w_r, hdr_h, col["navy"], out.get("title") or "③ 产出实样", font, 15.0, cut=13.0))
+    else:
+        parts.append(f'<rect x="{x_r:.1f}" y="0" width="{w_r:.1f}" height="{H:.1f}" fill="{col_bg}" stroke="{col_stroke}" stroke-width="{col_sw}"{rx}/>')
+        parts.append(f'<rect x="{x_r:.1f}" y="0" width="{w_r:.1f}" height="{hdr_h:.1f}" fill="{col["navy"]}"/>')
+        parts.append(f'<text x="{x_r + 14:.1f}" y="{hdr_h * 0.65:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="#FFFFFF">{_esc(out.get("title") or "③ 产出实样")}</text>')
     ry = hdr_h + 12.0
     for idx, it in enumerate(r_items):
         it_tone = _tone_hex(it.get("tone"), col, "slate")
@@ -829,10 +1156,7 @@ def render_rich_ipo_pipeline(spec: dict, colors: dict | None = None, *, where: s
     my = H / 2.0
     for idx_a, (x0_a, x1_a) in enumerate([(w_l, x_c), (x_c + w_c, x_r)]):
         al = str(arrow_labels[idx_a]).strip() if idx_a < len(arrow_labels) else ""
-        if al:
-            parts.append(f'<text x="{(x0_a + x1_a) / 2:.1f}" y="{my - 11:.1f}" font-family="{font}" font-size="14" font-weight="700" fill="{col["accent"]}" text-anchor="middle">{_esc(al)}</text>')
-        parts.append(f'<line x1="{x0_a + 6:.1f}" y1="{my:.1f}" x2="{x1_a - 12:.1f}" y2="{my:.1f}" stroke="{col["accent"]}" stroke-width="2.4"/>')
-        parts.append(f'<polygon points="{x1_a - 14:.1f},{my - 6:.1f} {x1_a - 4:.1f},{my:.1f} {x1_a - 14:.1f},{my + 6:.1f}" fill="{col["accent"]}"/>')
+        parts.extend(_arrow_vec(ls if not cskin else "classic_grid", x0_a + 6.0, my, x1_a - 4.0, my, col["accent"], label=al, font=font))
 
     parts.append("</svg>")
     return "\n".join(parts), W, H
@@ -869,9 +1193,16 @@ def render_cycle_executive_quad(spec: dict, colors: dict | None = None, *, where
         (0.0, card_h + row_gap, True),
     ]
 
+    ls = col["layout_style"]
     parts = [_svg_open(W, H)]
-    # Dashed outer orbit ring
-    parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{orbit_r:.1f}" fill="none" stroke="{col["rule"]}" stroke-width="1.4" stroke-dasharray="4,4"/>')
+    # Outer orbit ring (elliptical halo in heterogeneous_topology, soft tinted halo in bento, fine Swiss circle)
+    if ls == "heterogeneous_topology":
+        parts.append(f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="{orbit_r + 14:.1f}" ry="{orbit_r - 4:.1f}" fill="none" stroke="{col["rule"]}" stroke-width="1.4" stroke-dasharray="5,4"/>')
+        parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{hub_r + 10:.1f}" fill="none" stroke="{col["accent"]}" stroke-width="1.4" stroke-dasharray="3,3"/>')
+    elif ls == "soft_capsule_bento":
+        parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{orbit_r:.1f}" fill="{col["accent_soft"]}" stroke="none"/>')
+    else:
+        parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{orbit_r:.1f}" fill="none" stroke="{"#C9C4B8" if ls == "frameless_swiss" else col["rule"]}" stroke-width="{"1.0" if ls == "frameless_swiss" else "1.4"}" stroke-dasharray="4,4"/>')
 
     # 4 smooth clockwise blue arc segments around orbit_r
     arc_angles = [(-112, -68), (-22, 22), (68, 112), (158, 202)]
@@ -879,8 +1210,7 @@ def render_cycle_executive_quad(spec: dict, colors: dict | None = None, *, where
         a0, a1 = math.radians(a0_d), math.radians(a1_d)
         x0, y0 = cx + orbit_r * math.cos(a0), cy + orbit_r * math.sin(a0)
         x1, y1 = cx + orbit_r * math.cos(a1), cy + orbit_r * math.sin(a1)
-        parts.append(f'<path d="M {x0:.1f} {y0:.1f} A {orbit_r:.1f} {orbit_r:.1f} 0 0 1 {x1:.1f} {y1:.1f}" fill="none" stroke="{col["accent"]}" stroke-width="2.4"/>')
-        # Tangent arrowhead at a1 (clockwise tangent vector = (-sin(a1), cos(a1)))
+        parts.append(f'<path d="M {x0:.1f} {y0:.1f} A {orbit_r:.1f} {orbit_r:.1f} 0 0 1 {x1:.1f} {y1:.1f}" fill="none" stroke="{col["accent"]}" stroke-width="{"1.6" if ls == "frameless_swiss" else "2.4"}"/>')
         tx, ty = -math.sin(a1), math.cos(a1)
         nx, ny = math.cos(a1), math.sin(a1)
         p_tip = (x1 + tx * 4.0, y1 + ty * 4.0)
@@ -888,17 +1218,24 @@ def render_cycle_executive_quad(spec: dict, colors: dict | None = None, *, where
         p_r = (x1 - tx * 6.5 - nx * 4.5, y1 - ty * 6.5 - ny * 4.5)
         parts.append(f'<polygon points="{p_tip[0]:.1f},{p_tip[1]:.1f} {p_l[0]:.1f},{p_l[1]:.1f} {p_r[0]:.1f},{p_r[1]:.1f}" fill="{col["accent"]}"/>')
 
-    # Center dark hub (all text >= 14.0px for 14% downscale headroom above 9pt floor)
-    parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{hub_r:.1f}" fill="{col["slate"]}"/>')
+    # Center hub (octagon in heterogeneous, archival outlined circle in swiss, solid slate in classic/bento)
+    if ls == "heterogeneous_topology":
+        parts.append(f'<polygon points="{hex_badge_points(cx, cy, hub_r + 2.0)}" fill="{col["slate"]}"/>')
+    elif ls == "frameless_swiss":
+        parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{hub_r:.1f}" fill="{col["canvas_bg"]}" stroke="{col["slate"]}" stroke-width="1.8"/>')
+    else:
+        parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{hub_r:.1f}" fill="{col["slate"]}"/>')
     ht_lines = _safe_wrap(center.get("title") or "", 15.5, hub_r * 1.75, 2, f"{where}.center.title", bold=True)
     hs_lines = _safe_wrap(center.get("subtitle") or "", 14.0, hub_r * 1.75, 2, f"{where}.center.subtitle") if center.get("subtitle") else []
-    all_h = [(ln, 15.5, True, "#FFFFFF") for ln in ht_lines] + [(ln, 14.0, False, "#CBD5E1") for ln in hs_lines]
+    h_fg = col["slate"] if ls == "frameless_swiss" else "#FFFFFF"
+    h_sub = col["muted"] if ls == "frameless_swiss" else "#CBD5E1"
+    all_h = [(ln, 15.5, True, h_fg) for ln in ht_lines] + [(ln, 14.0, False, h_sub) for ln in hs_lines]
     hy = cy - (len(all_h) - 1) * 10.5 + 5.0
     for ln, fs_i, b_i, fill_i in all_h:
         parts.append(f'<text x="{cx:.1f}" y="{hy:.1f}" font-family="{font}" font-size="{fs_i}" font-weight="{"700" if b_i else "400"}" fill="{fill_i}" text-anchor="middle">{_esc(ln)}</text>')
         hy += 21.0
 
-    # 4 corner executive cards + short radial dashed spokes
+    # 4 corner executive cards + short radial spokes
     hdr_h = 34.0
     for idx, st in enumerate(stages):
         x, y, is_left = coords[idx]
@@ -908,32 +1245,55 @@ def render_cycle_executive_quad(spec: dict, colors: dict | None = None, *, where
         detail = str(st.get("detail") or st.get("text") or "").strip()
         b_accent = _tone_hex(st.get("tone"), col, "risk")
 
-        # Short dashed spoke connecting card inner edge to orbit perimeter
         sx1 = x + card_w if is_left else x
         sy1 = y + card_h * 0.52
         ang = math.atan2(sy1 - cy, sx1 - cx)
         sx2 = cx + (orbit_r + 6.0) * math.cos(ang)
         sy2 = cy + (orbit_r + 6.0) * math.sin(ang)
-        parts.append(f'<line x1="{sx1:.1f}" y1="{sy1:.1f}" x2="{sx2:.1f}" y2="{sy2:.1f}" stroke="{col["line"]}" stroke-width="1.3" stroke-dasharray="4,3"/>')
+        if ls == "heterogeneous_topology":
+            mx_s, my_s = (sx1 + sx2) / 2.0, (sy1 + sy2) / 2.0 - (14.0 if y < cy else -14.0)
+            parts.append(f'<path d="M {sx1:.1f} {sy1:.1f} Q {mx_s:.1f} {my_s:.1f}, {sx2:.1f} {sy2:.1f}" fill="none" stroke="{col["accent"]}" stroke-width="1.5" stroke-dasharray="4,3"/>')
+        else:
+            parts.append(f'<line x1="{sx1:.1f}" y1="{sy1:.1f}" x2="{sx2:.1f}" y2="{sy2:.1f}" stroke="{col["line"]}" stroke-width="1.2" stroke-dasharray="4,3"/>')
 
-        parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{card_w:.1f}" height="{card_h:.1f}" fill="#FFFFFF" stroke="{col["rule"]}" stroke-width="1.2"{rx}/>')
-        parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{card_w:.1f}" height="{hdr_h:.1f}" fill="{col["slate"]}"/>')
-        parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="38" height="{hdr_h:.1f}" fill="{b_accent}"/>')
-        parts.append(f'<text x="{x + 19:.1f}" y="{y + 22.5:.1f}" font-family="{font}" font-size="14.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(badge)}</text>')
+        parts.extend(_card_box(ls, x, y, card_w, card_h, fill="#FFFFFF", stroke=col["rule"], sw=1.2, rx=rx, top_rule_color=b_accent, cut=12.0))
         tw = min(124.0, max(78.0, text_width(tag, 14.0, bold=True) + 20.0)) if tag else 0.0
-        t_avail_c = card_w - 56.0 - (tw + 14.0 if tag else 0.0)
+        t_avail_c = card_w - 60.0 - (tw + 14.0 if tag else 0.0)
         t_fs_c = 15.0 if text_width(title, 15.0, bold=True) <= t_avail_c else 14.0
         t_ln_c = _safe_wrap(title, t_fs_c, t_avail_c, 1, f"{where}.stages[{idx}].t", bold=True)
-        parts.append(f'<text x="{x + 48:.1f}" y="{y + 22.5:.1f}" font-family="{font}" font-size="{t_fs_c:.1f}" font-weight="700" fill="#FFFFFF">{_esc(t_ln_c[0] if t_ln_c else title)}</text>')
-        if tag:
-            parts.append(f'<rect x="{x + card_w - tw - 8:.1f}" y="{y + 5:.1f}" width="{tw:.1f}" height="24" fill="#FFFFFF"/>')
-            parts.append(f'<text x="{x + card_w - tw / 2 - 8:.1f}" y="{y + 22:.1f}" font-family="{font}" font-size="14" font-weight="700" fill="{b_accent}" text-anchor="middle">{_esc(tag)}</text>')
+
+        if ls == "soft_capsule_bento":
+            parts.extend(_pill_badge(ls, x + 12.0, y + 10.0, 40.0, 26.0, b_accent, badge, "#FFFFFF", font, 14.0))
+            parts.append(f'<text x="{x + 60:.1f}" y="{y + 28:.1f}" font-family="{font}" font-size="{t_fs_c:.1f}" font-weight="700" fill="{col["slate"]}">{_esc(t_ln_c[0] if t_ln_c else title)}</text>')
+            if tag:
+                parts.extend(_pill_badge(ls, x + card_w - tw - 10.0, y + 10.0, tw, 24.0, col["accent_soft"], tag, b_accent, font, 14.0))
+        elif ls == "frameless_swiss":
+            parts.append(f'<text x="{x + 4:.1f}" y="{y + 28:.1f}" font-family="{font}" font-size="22" font-weight="700" fill="{b_accent}">{_esc(badge)}</text>')
+            parts.append(f'<text x="{x + 44:.1f}" y="{y + 27:.1f}" font-family="{font}" font-size="{t_fs_c:.1f}" font-weight="700" fill="{col["slate"]}">{_esc(t_ln_c[0] if t_ln_c else title)}</text>')
+            if tag:
+                parts.append(f'<text x="{x + card_w - 4:.1f}" y="{y + 26:.1f}" font-family="{font}" font-size="14" font-weight="700" fill="{b_accent}" text-anchor="end">{_esc(tag)}</text>')
+        elif ls == "heterogeneous_topology":
+            parts.append(f'<polygon points="{top_chamfer_points(x, y, card_w, hdr_h, cut=12.0)}" fill="{col["slate"]}"/>')
+            parts.append(f'<polygon points="{top_chamfer_points(x, y, 42.0, hdr_h, cut=12.0)}" fill="{b_accent}"/>')
+            parts.append(f'<text x="{x + 22:.1f}" y="{y + 22.5:.1f}" font-family="{font}" font-size="14.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(badge)}</text>')
+            parts.append(f'<text x="{x + 50:.1f}" y="{y + 22.5:.1f}" font-family="{font}" font-size="{t_fs_c:.1f}" font-weight="700" fill="#FFFFFF">{_esc(t_ln_c[0] if t_ln_c else title)}</text>')
+            if tag:
+                parts.extend(_pill_badge(ls, x + card_w - tw - 10.0, y + 5.0, tw, 24.0, "#FFFFFF", tag, b_accent, font, 14.0))
+        else:
+            parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{card_w:.1f}" height="{hdr_h:.1f}" fill="{col["slate"]}"/>')
+            parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="38" height="{hdr_h:.1f}" fill="{b_accent}"/>')
+            parts.append(f'<text x="{x + 19:.1f}" y="{y + 22.5:.1f}" font-family="{font}" font-size="14.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(badge)}</text>')
+            parts.append(f'<text x="{x + 48:.1f}" y="{y + 22.5:.1f}" font-family="{font}" font-size="{t_fs_c:.1f}" font-weight="700" fill="#FFFFFF">{_esc(t_ln_c[0] if t_ln_c else title)}</text>')
+            if tag:
+                parts.append(f'<rect x="{x + card_w - tw - 8:.1f}" y="{y + 5:.1f}" width="{tw:.1f}" height="24" fill="#FFFFFF"/>')
+                parts.append(f'<text x="{x + card_w - tw / 2 - 8:.1f}" y="{y + 22:.1f}" font-family="{font}" font-size="14" font-weight="700" fill="{b_accent}" text-anchor="middle">{_esc(tag)}</text>')
 
         dlines = _safe_wrap(detail, 14.0, card_w - 28.0, 2 if compact else 3, f"{where}.stages[{idx}].detail")
         dy = y + hdr_h + (25.0 if compact else 27.0)
+        dx_c = x + (4.0 if ls == "frameless_swiss" else 14.0)
         for ln in dlines:
             if dy < y + card_h - 4.0:
-                parts.append(f'<text x="{x + 14:.1f}" y="{dy:.1f}" font-family="{font}" font-size="14" fill="{col["ink"]}">{_esc(ln)}</text>')
+                parts.append(f'<text x="{dx_c:.1f}" y="{dy:.1f}" font-family="{font}" font-size="14" fill="{col["ink"]}">{_esc(ln)}</text>')
                 dy += 20.5
 
     parts.append("</svg>")
@@ -945,7 +1305,7 @@ def render_cycle_executive_quad(spec: dict, colors: dict | None = None, *, where
 # ---------------------------------------------------------------------------
 def render_chat_with_mapping(spec: dict, colors: dict | None = None, *, where: str = "chat_dialogue", **_kw) -> tuple[str, float, float]:
     col = _exec_colors(colors)
-    W = max(900.0, float(spec.get("canvas_width") or 1180.0))
+    W = max(900.0, float(spec.get("canvas_width") or spec.get("_slot_width") or 980.0))
     rx = _rx_attr(col)
     font = col["font"]
 
@@ -968,23 +1328,31 @@ def render_chat_with_mapping(spec: dict, colors: dict | None = None, *, where: s
         H = max(340.0, max_h)
         row_h = (H - hdr_h - 28.0 - max(0, n_rows - 1) * 10.0) / n_rows
 
+    ls = col["layout_style"]
     parts = [_svg_open(W, H)]
     # Left chat window container
-    parts.append(f'<rect x="0" y="0" width="{left_w:.1f}" height="{H:.1f}" fill="#FFFFFF" stroke="{col["rule"]}" stroke-width="1.2"{rx}/>')
-    parts.append(f'<rect x="0" y="0" width="{left_w:.1f}" height="{hdr_h:.1f}" fill="{col["muted_bg"]}" stroke="{col["rule"]}" stroke-width="1.0"/>')
+    parts.extend(_card_box(ls, 0.0, 0.0, left_w, H, fill="#FFFFFF", stroke=col["rule"], sw=1.2, rx=rx, top_rule_color=col["slate"], cut=13.0))
     win_title = str(spec.get("title") or spec.get("heading") or "对话窗口").strip()
-    parts.append(f'<text x="14" y="{hdr_h * 0.66:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="{col["slate"]}">{_esc(win_title)}</text>')
+    if ls == "frameless_swiss":
+        parts.append(f'<line x1="0" y1="{hdr_h:.1f}" x2="{left_w:.1f}" y2="{hdr_h:.1f}" stroke="#D8D4C9" stroke-width="0.9"/>')
+        parts.append(f'<text x="4" y="{hdr_h * 0.66:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="{col["slate"]}">{_esc(win_title)}</text>')
+    elif ls == "soft_capsule_bento":
+        parts.append(f'<text x="18" y="{hdr_h * 0.68:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="{col["slate"]}">{_esc(win_title)}</text>')
+    elif ls == "heterogeneous_topology":
+        parts.append(f'<polygon points="{top_chamfer_points(0.0, 0.0, left_w, hdr_h, cut=13.0)}" fill="{col["muted_bg"]}" stroke="{col["rule"]}" stroke-width="1.0"/>')
+        parts.append(f'<text x="18" y="{hdr_h * 0.66:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="{col["slate"]}">{_esc(win_title)}</text>')
+    else:
+        parts.append(f'<rect x="0" y="0" width="{left_w:.1f}" height="{hdr_h:.1f}" fill="{col["muted_bg"]}" stroke="{col["rule"]}" stroke-width="1.0"/>')
+        parts.append(f'<text x="14" y="{hdr_h * 0.66:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="{col["slate"]}">{_esc(win_title)}</text>')
     wbadge = str(spec.get("window_badge") or "").strip()
     if wbadge:
-        bx = 22.0 + text_width(win_title, 15.0, bold=True)
+        bx = 24.0 + text_width(win_title, 15.0, bold=True)
         bw = min(200.0, text_width(wbadge, 14.0, bold=True) + 22.0)
-        parts.append(f'<rect x="{bx:.1f}" y="6" width="{bw:.1f}" height="24" fill="{col["accent_soft"]}" stroke="{col["accent"]}" stroke-width="1.0"/>')
-        parts.append(f'<text x="{bx + bw / 2:.1f}" y="23" font-family="{font}" font-size="14" font-weight="700" fill="{col["accent"]}" text-anchor="middle">{_esc(wbadge)}</text>')
+        parts.extend(_pill_badge(ls, bx, 6.0, bw, 24.0, col["accent_soft"], wbadge, col["accent"], font, 14.0))
 
     # Right mapping container
-    parts.append(f'<rect x="{right_x:.1f}" y="0" width="{right_w:.1f}" height="{H:.1f}" fill="{col["muted_bg"]}" stroke="{col["rule"]}" stroke-width="1.2"{rx}/>')
-    parts.append(f'<rect x="{right_x:.1f}" y="0" width="{right_w:.1f}" height="{hdr_h:.1f}" fill="{col["slate"]}"/>')
-    parts.append(f'<text x="{right_x + 14:.1f}" y="{hdr_h * 0.66:.1f}" font-family="{font}" font-size="15" font-weight="700" fill="#FFFFFF">{_esc(mp.get("title") or "场景与依托能力映射")}</text>')
+    parts.extend(_card_box(ls, right_x, 0.0, right_w, H, fill=col["muted_bg"] if ls == "classic_grid" else "#FFFFFF", stroke=col["rule"], sw=1.2, rx=rx, top_rule_color=col["accent"], cut=13.0))
+    parts.extend(_hdr_bar(ls, right_x, 0.0, right_w, hdr_h, col["slate"], mp.get("title") or "场景与依托能力映射", font, 15.0, cut=13.0))
 
     ai_glyph = str(spec.get("ai_label") or "AI").strip()[:2]
     circled = ["①", "②", "③", "④", "⑤", "⑥"]
@@ -1036,14 +1404,12 @@ def render_chat_with_mapping(spec: dict, colors: dict | None = None, *, where: s
                     parts.append(f'<text x="54" y="{ty:.1f}" font-family="{font}" font-size="14" fill="{col["ink"]}">{_esc(ln)}</text>')
                     ty += 19.5
 
-        # Dashed horizontal connector arrow from Left Chat Row -> Right Mapping Card!
-        parts.append(f'<line x1="{left_w + 4:.1f}" y1="{mid_y:.1f}" x2="{right_x - 11:.1f}" y2="{mid_y:.1f}" stroke="{row_accent}" stroke-width="1.8" stroke-dasharray="4,3"/>')
-        parts.append(f'<polygon points="{right_x - 13:.1f},{mid_y - 5:.1f} {right_x - 3:.1f},{mid_y:.1f} {right_x - 13:.1f},{mid_y + 5:.1f}" fill="{row_accent}"/>')
+        # Style-morphed connector arrow from Left Chat Row -> Right Mapping Card!
+        parts.extend(_arrow_vec(ls, left_w + 4.0, mid_y, right_x - 3.0, mid_y, row_accent, dashed=(ls != "heterogeneous_topology"), curve_dy=(10.0 if idx % 2 == 0 else -10.0)))
 
         # Right mapping card
         if m_item:
-            parts.append(f'<rect x="{right_x + 12:.1f}" y="{ry:.1f}" width="{right_w - 24:.1f}" height="{row_h:.1f}" fill="#FFFFFF" stroke="{col["risk"] if is_alert else col["rule"]}" stroke-width="1.2"{rx}/>')
-            parts.append(f'<rect x="{right_x + 12:.1f}" y="{ry:.1f}" width="4.5" height="{row_h:.1f}" fill="{row_accent if is_alert else col["slate"]}"/>')
+            parts.extend(_card_box(ls, right_x + 12.0, ry, right_w - 24.0, row_h, fill="#FFFFFF" if ls != "soft_capsule_bento" else col["muted_bg"], stroke=col["risk"] if is_alert else col["rule"], sw=1.2, rx=rx, rail_color=row_accent if is_alert else col["slate"], top_rule_color=row_accent if is_alert else col["slate"], cut=9.0))
             mbadge = str(m_item.get("badge") or (circled[idx] if idx < len(circled) else f"{idx + 1}")).strip()
             mtitle = str(m_item.get("title") or "").strip()
             mtag = str(m_item.get("tag") or "").strip()
@@ -1053,15 +1419,15 @@ def render_chat_with_mapping(spec: dict, colors: dict | None = None, *, where: s
             mt_str = f"{mbadge} {mtitle}"
             mt_fs = 14.5 if text_width(mt_str, 14.5, bold=True) <= mt_avail else 14.0
             mt_lns = _safe_wrap(mt_str, mt_fs, mt_avail, 1, f"{where}.mapping[{idx}].t", bold=True)
-            parts.append(f'<text x="{right_x + 26:.1f}" y="{ry + 28:.1f}" font-family="{font}" font-size="{mt_fs:.1f}" font-weight="700" fill="{col["risk"] if is_alert else col["slate"]}">{_esc(mt_lns[0] if mt_lns else mt_str)}</text>')
+            tx_m = right_x + (16.0 if ls == "frameless_swiss" else 26.0)
+            parts.append(f'<text x="{tx_m:.1f}" y="{ry + 28:.1f}" font-family="{font}" font-size="{mt_fs:.1f}" font-weight="700" fill="{col["risk"] if is_alert else col["slate"]}">{_esc(mt_lns[0] if mt_lns else mt_str)}</text>')
             if mtag:
-                parts.append(f'<rect x="{right_x + right_w - 20 - tw:.1f}" y="{ry + 10:.1f}" width="{tw:.1f}" height="24" fill="{col["risk_soft"] if is_alert else col["accent_soft"]}"/>')
-                parts.append(f'<text x="{right_x + right_w - 20 - tw / 2:.1f}" y="{ry + 27:.1f}" font-family="{font}" font-size="14" font-weight="700" fill="{row_accent}" text-anchor="middle">{_esc(mtag)}</text>')
+                parts.extend(_pill_badge(ls, right_x + right_w - 20.0 - tw, ry + 10.0, tw, 24.0, col["risk_soft"] if is_alert else col["accent_soft"], mtag, row_accent, font, 14.0))
             dlines = _safe_wrap(mdet, 14.0, right_w - 50.0, 2, f"{where}.mapping[{idx}]")
             dy = ry + 56.0
             for ln in dlines:
                 if dy < ry + row_h - 4.0:
-                    parts.append(f'<text x="{right_x + 26:.1f}" y="{dy:.1f}" font-family="{font}" font-size="14" fill="{col["muted"]}">{_esc(ln)}</text>')
+                    parts.append(f'<text x="{tx_m:.1f}" y="{dy:.1f}" font-family="{font}" font-size="14" fill="{col["muted"]}">{_esc(ln)}</text>')
                     dy += 19.5
 
     parts.append("</svg>")

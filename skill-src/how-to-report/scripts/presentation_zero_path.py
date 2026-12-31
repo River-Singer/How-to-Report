@@ -350,7 +350,7 @@ def is_card_radius_candidate_rect(el: ET.Element) -> tuple[bool, float, float, f
     if eff_r >= half_short - 0.5:
         if abs(rw - rh) <= 1.0:
             return False, rw, rh, rrx, rry
-        if short_edge <= 30.0 and (long_edge / max(short_edge, 1e-6)) <= 3.0:
+        if short_edge <= 34.0 and (long_edge / max(short_edge, 1e-6)) <= 9.0:
             return False, rw, rh, rrx, rry
     return True, rw, rh, rrx, rry
 

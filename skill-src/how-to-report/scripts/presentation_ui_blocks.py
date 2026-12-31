@@ -251,13 +251,25 @@ def _b_slide_header(bid, spec, tokens):
             hmode = "topic_plus_takeaway"
     suppress_takeaway = (hmode in {"zh_nominal_topic", "en_kicker_action"}) and not bool(spec.get("force_takeaway"))
 
+    from presentation_layout_styles import active_layout_style_id
+    ls_id = active_layout_style_id(tokens)
     top_children = []
     if spec.get("kicker"):
-        kicker_color = spec.get("kicker_color", "#E2EEFF" if on_dark else "muted")
-        top_children.append(_text_leaf(
-            f"{bid}--kicker", spec["kicker"], role=_label_role(tokens),
-            style={"color": kicker_color, "weight": 700, "font_size": spec.get("kicker_size", 13)},
-        ))
+        kicker_color = spec.get("kicker_color", "#E2EEFF" if on_dark else ("secondary" if ls_id == "soft_capsule_bento" else "muted"))
+        if ls_id == "soft_capsule_bento" and not on_dark:
+            k_txt = str(spec["kicker"]).strip()
+            top_children.append(_col(
+                f"{bid}--kicker",
+                [_text_leaf(f"{bid}--kicker-t", k_txt, role=_label_role(tokens),
+                            style={"color": "secondary", "weight": 700, "font_size": spec.get("kicker_size", 13), "align": "center"})],
+                gap=0, width=_pill_width(k_txt, font_size=13.0, pad_x=12.0, min_w=72.0), align_self="start",
+                padding=[12, 3, 12, 3], surface={"fill": "#E6F0FA", "shape": "roundRect", "rx": 999},
+            ))
+        else:
+            top_children.append(_text_leaf(
+                f"{bid}--kicker", spec["kicker"], role=_label_role(tokens),
+                style={"color": kicker_color, "weight": 700, "font_size": spec.get("kicker_size", 13)},
+            ))
     title_style = {"weight": 700}
     if "font_size" in spec:
         title_style["font_size"] = spec["font_size"]
@@ -308,8 +320,15 @@ def _b_slide_header(bid, spec, tokens):
         children.append(_text_leaf(f"{bid}--subtitle", spec["subtitle"], role="body",
                                    style={"color": sub_color, "font_size": spec.get("subtitle_size", default_subtitle_px)}))
     if spec.get("rule", True):
-        default_rule = "#FFFFFF" if on_dark else "primary"
-        default_rule_h = 1.5 if hmode == "zh_nominal_topic" else 2
+        if ls_id == "soft_capsule_bento" and not on_dark:
+            default_rule = "#DCE5F0"
+            default_rule_h = 1.0
+        elif ls_id == "frameless_swiss" and not on_dark:
+            default_rule = "#1F2933"
+            default_rule_h = 1.5
+        else:
+            default_rule = "#FFFFFF" if on_dark else "primary"
+            default_rule_h = 1.5 if hmode == "zh_nominal_topic" else 2
         children.append(_rule_leaf(f"{bid}--rule", height=spec.get("rule_height", default_rule_h), fill=spec.get("rule_color", default_rule)))
     default_gap = 6 if hmode == "zh_nominal_topic" else 8
     return _col(bid, children, gap=spec.get("gap", default_gap))
@@ -439,12 +458,26 @@ def _b_callout_banner(bid, spec, tokens):
             role="body",
             style={"font_size": vs_fs, "line_height": float(spec.get("line_height") or 1.32)},
         )
-        vs_surface = {
-            "fill": spec.get("fill", "#F6F8FA"),
-            "stroke": spec.get("border_color", "border"),
-            "stroke_width": 1,
-            "accent": {"kind": "rail", "color": resolved_accent, "thickness": 3, "gap": 10},
-        }
+        from presentation_layout_styles import active_layout_style_id
+        _vs_ls = active_layout_style_id(tokens)
+        if _vs_ls == "soft_capsule_bento":
+            vs_surface = {
+                "fill": spec.get("fill", "#FFFFFF"),
+                "shape": "roundRect", "rx": 14,
+                "accent": {"kind": "rail", "color": resolved_accent, "thickness": 4, "gap": 12},
+            }
+        elif _vs_ls == "frameless_swiss":
+            vs_surface = {
+                "fill": spec.get("fill", "#FAF9F5"),
+                "accent": {"kind": "rail", "color": resolved_accent, "thickness": 2, "gap": 12},
+            }
+        else:
+            vs_surface = {
+                "fill": spec.get("fill", "#F6F8FA"),
+                "stroke": spec.get("border_color", "border"),
+                "stroke_width": 1,
+                "accent": {"kind": "rail", "color": resolved_accent, "thickness": 3, "gap": 10},
+            }
         return _col(bid, [vs_leaf], gap=0, padding=spec.get("padding", [14, 8, 14, 8]), surface=vs_surface)
 
     children = []
@@ -824,6 +857,11 @@ def _b_evidence_table(bid, spec, tokens):
             table_el[opt] = copy.deepcopy(spec[opt])
     if "style_variant" in spec and "table_style" not in table_el:
         table_el["table_style"] = spec["style_variant"]
+    if "table_style" not in table_el:
+        from presentation_layout_styles import active_layout_style
+        _tbl_def = active_layout_style(tokens).get("table_skin_default")
+        if _tbl_def:
+            table_el["table_style"] = _tbl_def
     table_leaf = {"id": f"{bid}--table", "type": "leaf", "sizing": "intrinsic", "element": table_el}
     notes = spec.get("notes", [])
     if notes:
@@ -1229,6 +1267,10 @@ def _diagram_colors_for(tokens):
         geom = tokens["_custom_skin"].get("geometry")
         if isinstance(geom, dict):
             dcolors["_skin_geometry"] = copy.deepcopy(geom)
+    from presentation_layout_styles import active_layout_style
+    _ls_prof = active_layout_style(tokens)
+    dcolors["layout_style"] = _ls_prof["id"]
+    dcolors["layout_style_cfg"] = _ls_prof
     return dcolors
 
 
@@ -1740,9 +1782,12 @@ def _b_card_grid(bid, spec, tokens):
         stroke_col = risk_hex if is_risk else (accent_hex if is_focus else border_hex)
         bg_col = soft_surface if (is_focus or is_risk) else surface_hex
 
+        from presentation_layout_styles import active_layout_style_id
+        _cg_ls_inner = active_layout_style_id(tokens)
         inner = []
-        # Top accent stripe + optional icon/badge header
-        inner.append(_rule_leaf(f"{bid}--c{idx}-bar", height=4 if (is_focus or is_risk) else 2, fill=bar_col))
+        # Top accent stripe + optional icon/badge header (omitted on borderless Bento tiles)
+        if _cg_ls_inner != "soft_capsule_bento":
+            inner.append(_rule_leaf(f"{bid}--c{idx}-bar", height=4 if (is_focus or is_risk) else 2, fill=bar_col))
         badge_txt = str(item.get("badge") or item.get("tag") or "").strip()
         icon_key = str(item.get("icon") or "").strip()
         metric_txt = str(item.get("metric") or "").strip()
@@ -1820,17 +1865,25 @@ def _b_card_grid(bid, spec, tokens):
                 style={"color": "muted", "font_size": 12},
             ))
 
-        card_nodes.append(_col(
-            f"{bid}--c{idx}",
-            inner,
-            gap=8,
-            padding=[16, 14, 16, 14],
-            surface={
+        from presentation_layout_styles import active_layout_style_id
+        _cg_ls = active_layout_style_id(tokens)
+        if _cg_ls == "soft_capsule_bento":
+            card_surf = {"fill": "#FFFFFF", "shape": "roundRect", "rx": 18}
+        elif _cg_ls == "frameless_swiss":
+            card_surf = {"fill": "#FAF9F5"}
+        else:
+            card_surf = {
                 "fill": bg_col,
                 "stroke": stroke_col,
                 "stroke_width": 2.0 if (is_focus or is_risk) else 1.0,
                 **_card_shape_props(tokens, default_rx=8),
-            },
+            }
+        card_nodes.append(_col(
+            f"{bid}--c{idx}",
+            inner,
+            gap=8,
+            padding=[16, 14, 16, 14] if _cg_ls != "frameless_swiss" else [6, 10, 6, 10],
+            surface=card_surf,
         ))
 
     cg_gap = int(spec.get("column_gap") or lang_lo.get("card_gap") or 18)
@@ -2002,15 +2055,22 @@ def _b_section_band(bid, spec, tokens):
                 **e_extra,
             ))
         band_grid = _grid(f"{bid}--entries", entry_nodes, [1] * eff_cols, column_gap=int(spec.get("column_gap") or 12), row_gap=10)
-        fill_tok = spec.get("fill") or "#EDF5FC"
+        from presentation_layout_styles import active_layout_style_id
+        _sb_ls = active_layout_style_id(tokens)
+        fill_tok = spec.get("fill") or ("#FFFFFF" if _sb_ls == "soft_capsule_bento" else ("#FAF9F5" if _sb_ls == "frameless_swiss" else "#EDF5FC"))
         border_tok = spec.get("border_color") or accent_hex
-        band_surface = {
-            "fill": fill_tok,
-            "stroke": border_tok,
-            "stroke_width": 1.2,
-            "accent": {"kind": "rail", "color": accent_tok, "thickness": 5, "gap": 0},
-            **shape_props,
-        }
+        if _sb_ls == "soft_capsule_bento":
+            band_surface = {"fill": fill_tok, "shape": "roundRect", "rx": 18}
+        elif _sb_ls == "frameless_swiss":
+            band_surface = {"fill": fill_tok, "accent": {"kind": "rail", "color": accent_tok, "thickness": 2, "gap": 12}}
+        else:
+            band_surface = {
+                "fill": fill_tok,
+                "stroke": border_tok,
+                "stroke_width": 1.2,
+                "accent": {"kind": "rail", "color": accent_tok, "thickness": 5, "gap": 0},
+                **shape_props,
+            }
         pad = spec.get("padding") if isinstance(spec.get("padding"), list) else [18, 12, 16, 12]
         children.append(_col(f"{bid}--band", [band_grid], gap=0, padding=pad, surface=band_surface))
     elif isinstance(items, list) and items:
@@ -2288,14 +2348,22 @@ def _b_structured_list_card(bid, spec, tokens):
     else:
         outer_kids.append(_col(f"{bid}--body", item_nodes, gap=int(spec.get("gap") or default_item_gap), padding=body_pad))
 
-    card_fill = spec.get("fill") or "#FFFFFF"
+    from presentation_layout_styles import active_layout_style_id
+    _slc_ls = active_layout_style_id(tokens)
+    card_fill = spec.get("fill") or ("#FAF9F5" if _slc_ls == "frameless_swiss" else "#FFFFFF")
     card_stroke = spec.get("border_color") or (stroke_col if tone in {"risk", "danger", "focus", "accent"} else border_hex)
+    if _slc_ls == "soft_capsule_bento":
+        slc_surface = {"fill": card_fill, "shape": "roundRect", "rx": 18}
+    elif _slc_ls == "frameless_swiss":
+        slc_surface = {"fill": card_fill}
+    else:
+        slc_surface = {"fill": card_fill, "stroke": card_stroke, "stroke_width": 1.2, **shape_props}
     return _col(
         bid,
         outer_kids,
         gap=0,
         padding=[0, 0, 0, 0],
-        surface={"fill": card_fill, "stroke": card_stroke, "stroke_width": 1.2, **shape_props},
+        surface=slc_surface,
     )
 
 
@@ -2413,12 +2481,20 @@ def _b_paired_evidence_card(bid, spec, tokens):
                 style={"color": "muted", "font_size": 13.8 if (orient == "context_top" or compact_mode) else 14.5, "line_height": 1.32},
             ))
         cap_kids.append(_col(f"{bid}--p{idx}-cap-in", inner_pad_kids, gap=5 if compact_mode else 6, padding=[10, 8, 10, 8] if (orient == "context_top" or compact_mode) else [12, 10, 12, 10]))
+        from presentation_layout_styles import active_layout_style_id
+        _pec_ls = active_layout_style_id(tokens)
+        if _pec_ls == "soft_capsule_bento":
+            cap_surface = {"fill": "#FFFFFF", "shape": "roundRect", "rx": 16}
+        elif _pec_ls == "frameless_swiss":
+            cap_surface = {"fill": "#FAF9F5"}
+        else:
+            cap_surface = {"fill": "#FFFFFF", "stroke": border_hex, "stroke_width": 1.0, **shape_props}
         cap_card = _col(
             f"{bid}--p{idx}-cap",
             cap_kids,
             gap=0,
             padding=[0, 0, 0, 0],
-            surface={"fill": "#FFFFFF", "stroke": border_hex, "stroke_width": 1.0, **shape_props},
+            surface=cap_surface,
         )
 
         if orient == "horizontal":

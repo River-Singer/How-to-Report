@@ -45,7 +45,7 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
      - **Plan B（仅当内置组件无法无损表达专属空间隐喻/复合拓扑时启用）**：严格按 [点线文法 §四](references/diagram-generative-grammar.md#四双轨制图执行协议plan-a内置-uiplan-b规范手绘-uicustom_svg-精绘工艺) 的 6 条可复现手绘工艺（1:1 `viewBox` 槽高映射、点线与正向箭先行、三档字号+10–15% 胶囊 KPI 锚点、纯色扁平**零渐变**、显式换行宽度心算、必过 `check-svg` 全绿）绘制 `ui.custom_svg`。
    - **数据图表（68 种 `ui.ft_chart`）**：占比多类取 **Top 6 + 举例式中性灰 `Others`**（`chart.doughnut`/`treemap`），稀疏比价用 `lollipop`/`dot-plot`，流转用 `chart.sankey`，成本下降为优必设 `favorable_direction: "lower"`；全稿主片普通柱图占比 ≤60%；
    - **原生表格（`ui.evidence_table` / `ui.form_template`）**：精确论据与原样单据，禁多列 `A→B` 箭拼格与格内散文墙；三档可复算规则下，一步除法加页脚简式（**≤15** 字），多步派生自动配末尾 **`Backup · 测算依据`** 页。
-2. **去 HTML/SaaS 克制与企业母版**：坚持**去 HTML/SaaS** 扁平执行风（黑灰白主色 + ≤15% 语义点缀；Classic 强调蓝 `#0077C8`，风险红 `#CB333B`）；严守**并列平权同色律**与 `tokens.shape.cardRadius` 全局一致；企业三页母版按 **`封面(cover) → 正文(main) → 封底(closing) → 备查(backup)`** 排页。高管评审/决策页若加概念插画，须先向用户提案再落页；英文稿（`brief.language: "en-US"`）合并叙述栏并切 `Arial`。
+2. **四套排版特征值风格（`brief.layout_style`）与企业母版边界**：公包支持按需在 `brief.layout_style` 切换 4 套正交排版特征值（默认 `classic_grid` 商务白底直角；`soft_capsule_bento` 雾灰底无边框圆角便当盒；`heterogeneous_topology` 切角多边形/圆环/κ-曲线异构拓扑；`frameless_swiss` 暖白宣纸 90% 无框发丝线瑞士风），黑灰白主色 + ≤15% 语义点缀（Classic 强调蓝 `#0077C8`，风险红 `#CB333B`）；严守**并列平权同色律**。**当挂载企业私包 `theme_pack` 时强制锁回企业母版外壳**，按 **`封面(cover) → 正文(main) → 封底(closing) → 备查(backup)`** 排页。英文稿（`brief.language: "en-US"`）切 `Arial`。
 
 ---
 

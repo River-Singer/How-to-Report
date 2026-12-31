@@ -198,6 +198,9 @@ def preflight_document(document, *, template_root=DEFAULT_TEMPLATE, tokens=None,
             base_dir=asset_root or source_root or (source.parent if source else None),
             confidentiality_level=data.get("brief", {}).get("confidentiality_level"),
         )
+    if data.get("brief", {}).get("layout_style") is not None and not values.get("theme_pack"):
+        from presentation_layout_styles import apply_layout_style
+        values = apply_layout_style(values, data["brief"]["layout_style"])
     if data.get("brief", {}).get("custom_skin") is not None:
         from presentation_ui_styles import normalize_custom_skin
         norm_skin = normalize_custom_skin(data["brief"]["custom_skin"], has_locked_theme_pack=bool(values.get("theme_pack")))

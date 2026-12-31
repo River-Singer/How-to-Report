@@ -282,6 +282,9 @@ def _check_canvas_background(path, width, height, token_data=None):
     allowed_fills = {"#FFFFFF", "#FFF", "WHITE"}
     if allow_custom:
         allowed_fills.update(str(c).upper() for c in theme_pack.get("allowed_backgrounds", []))
+    layout_style = (token_data or {}).get("layout_style") if isinstance(token_data, dict) else None
+    if isinstance(layout_style, dict) and layout_style.get("allowed_backgrounds"):
+        allowed_fills.update(str(c).upper() for c in layout_style.get("allowed_backgrounds", []))
     allow_grad = bool(theme_pack.get("allow_gradient_background")) if allow_custom else False
     allow_img = bool(theme_pack.get("allow_image_background")) if allow_custom else False
     found = False

@@ -283,6 +283,10 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
             base_dir=assets_root or (source.parent if source else None),
             confidentiality_level=data.get("brief", {}).get("confidentiality_level"),
         )
+    layout_style_spec = data.get("brief", {}).get("layout_style")
+    if layout_style_spec is not None and not values.get("theme_pack"):
+        from presentation_layout_styles import apply_layout_style
+        values = apply_layout_style(values, layout_style_spec)
     custom_skin_spec = data.get("brief", {}).get("custom_skin")
     if custom_skin_spec is not None:
         from presentation_ui_styles import normalize_custom_skin

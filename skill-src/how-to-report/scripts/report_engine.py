@@ -1719,7 +1719,10 @@ def execute(args):
                     "icon_contact_sheet": ICON_CONTACT_SHEET}
         if getattr(args, "styles", False):
             from presentation_ui_styles import style_variants_catalog
-            return style_variants_catalog()
+            from presentation_layout_styles import layout_style_catalog
+            cat = style_variants_catalog()
+            cat["layout_styles"] = layout_style_catalog()
+            return cat
         if getattr(args, "icons", False):
             from presentation_icons import semantic_icon_catalog
             return semantic_icon_catalog(category=getattr(args, "category", ""), query=args.query)
@@ -2535,13 +2538,14 @@ def execute(args):
                 "required_fields": ["audience"],
                 "optional_fields": [
                     "language", "report_type", "discourse_profile", "header_mode", "copy_profile",
-                    "palette_id", "design_profile", "glossary", "compliance_guardrails", "theme_pack", "custom_skin",
+                    "layout_style", "palette_id", "design_profile", "glossary", "compliance_guardrails", "theme_pack", "custom_skin",
                 ],
                 "enums": {
                     "report_type": ["explain", "proposal", "diagnosis", "decision", "governance", "advisory"],
                     "discourse_profile": ["default", "zh_institutional", "en_executive"],
                     "header_mode": ["topic_plus_takeaway", "zh_nominal_topic", "en_kicker_action"],
                     "copy_profile": ["executive_speech", "advisory_readahead", "playbook_manual"],
+                    "layout_style": ["classic_grid", "soft_capsule_bento", "heterogeneous_topology", "frameless_swiss"],
                 },
                 "example": {
                     "language": "zh-CN", "report_type": "explain",
@@ -2564,7 +2568,7 @@ def execute(args):
         _CONTAINER_SCHEMAS["author.json"] = _CONTAINER_SCHEMAS["author"]
         for _alias in ("page.layout", "slide", "notes", "speaker_notes", "author.notes"):
             _CONTAINER_SCHEMAS[_alias] = _CONTAINER_SCHEMAS["page"]
-        for _alias in ("tokens", "tokens.shape", "cardRadius", "card_radius", "design_profile", "custom_skin", "discourse_profile", "header_mode", "copy_profile", "glossary", "compliance_guardrails"):
+        for _alias in ("tokens", "tokens.shape", "cardRadius", "card_radius", "design_profile", "custom_skin", "layout_style", "discourse_profile", "header_mode", "copy_profile", "glossary", "compliance_guardrails"):
             _CONTAINER_SCHEMAS[_alias] = _CONTAINER_SCHEMAS["brief"]
         # Map intuitive semantic block aliases directly to first-class UI blocks
         _UI_SEMANTIC_ALIASES = {
