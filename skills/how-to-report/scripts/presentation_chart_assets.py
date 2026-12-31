@@ -1779,6 +1779,58 @@ def _bridge_number(value, signed=False):
     return sign + number
 
 
+def _enclosing_nice_axis(lo: float, hi: float, *, integer: bool = False, explicit_min: float | None = None, explicit_max: float | None = None) -> tuple[float, float, list[float]]:
+    """Compute enclosing nice axis bounds & uniform ticks so max(ticks) >= hi and min(ticks) <= lo (Issue #3)."""
+    lo_f = float(explicit_min) if explicit_min is not None else float(lo)
+    hi_f = float(explicit_max) if explicit_max is not None else float(hi)
+    if not (math.isfinite(lo_f) and math.isfinite(hi_f)) or hi_f <= lo_f:
+        hi_f = lo_f + 1.0
+    with localcontext() as ctx:
+        ctx.prec = 40
+        lower, upper = Decimal(str(lo_f)), Decimal(str(hi_f))
+        span = upper - lower
+        steps = sorted({
+            m.scaleb(p)
+            for p in range(span.adjusted() - 2, span.adjusted() + 2)
+            for m in (Decimal(1), Decimal(2), Decimal("2.5"), Decimal(5))
+        })
+        if integer:
+            int_steps = [s for s in steps if s == s.to_integral_value() and s >= 1]
+            if int_steps:
+                steps = int_steps
+        best = None
+        best_score = math.inf
+        for step in steps:
+            if step <= 0:
+                continue
+            start = math.floor(lower / step)
+            end = math.ceil(upper / step)
+            intervals = end - start
+            if not 2 <= intervals <= 7:
+                continue
+            nice_lo = float(step * start)
+            nice_hi = float(step * end)
+            if nice_lo > lo_f + 1e-12 or nice_hi < hi_f - 1e-12:
+                continue
+            ticks = [float(step * i) for i in range(start, end + 1)]
+            coverage = float(span / (step * intervals))
+            norm = step.scaleb(-step.adjusted())
+            step_pen = 0.0 if norm in (Decimal(1), Decimal(2), Decimal(5)) else 0.12
+            endpoint_hits = int(abs(nice_lo - lo_f) <= 1e-9) + int(abs(nice_hi - hi_f) <= 1e-9)
+            # Prefer 4..5 intervals, exact endpoint hits, and tight coverage with clean top headroom
+            int_pen = 0.0 if 4 <= intervals <= 5 else abs(intervals - 4.5) * 0.45
+            score = int_pen + (1.0 - coverage) * 2.0 + step_pen - 0.25 * endpoint_hits
+            if score < best_score:
+                best_score = score
+                best = (nice_lo, nice_hi, ticks)
+        if best is not None:
+            return best
+    # Fallback via nice_axis_bounds
+    from presentation_chart_frames import nice_axis_bounds
+    nlo, nhi, nticks = nice_axis_bounds(lo_f, hi_f, tick_count=6, integer=integer, explicit_min=explicit_min, explicit_max=explicit_max)
+    return nlo, nhi, list(nticks)
+
+
 def _draw_bridge(c, data):
     from text_measure import measure_text, wrap_text
 
@@ -1860,8 +1912,15 @@ def _draw_bridge(c, data):
     c.height = c.bottom - c.top
     if c.height < c.size * 3:
         raise TemplateInputError("waterfall plot is too short after allocating labels; increase chart height")
-    low, high = _extent([float(column.level) for column in columns.values()])
-    c.axes(low, high, tick_format="g")
+    raw_vals = [float(column.base) for column in columns.values()] + [float(column.level) for column in columns.values()]
+    raw_lo, raw_hi = _extent(raw_vals)
+    exp_min = float(c.options["axis_min"]) if isinstance(c.options, dict) and "axis_min" in c.options else None
+    exp_max = float(c.options["axis_max"]) if isinstance(c.options, dict) and "axis_max" in c.options else None
+    low, high, y_ticks = _enclosing_nice_axis(
+        raw_lo, raw_hi, integer=_values_are_integers(raw_vals), explicit_min=exp_min, explicit_max=exp_max
+    )
+    y_scale = [((t - low) / (high - low) if high != low else 0.0, _format_axis_tick(t, "g")) for t in y_ticks]
+    c.axes(low, high, tick_format="g", scale=y_scale)
 
     def ordinate(value):
         return c.bottom - (float(value) - low) / (high - low) * c.height

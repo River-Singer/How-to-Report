@@ -406,10 +406,17 @@ def build_project(document, output, template_root=DEFAULT_TEMPLATE, tokens=None,
                 layout_results[page["id"]] = (expanded, report)
             elif page["id"] in layout_results:
                 layout_results[page["id"]] = (expanded, layout_results[page["id"]][1])
+            _brief_dict = data.get("brief") if isinstance(data.get("brief"), dict) else {}
+            _explicit_snum = _brief_dict.get("show_slide_numbers")
+            if _explicit_snum is not None:
+                _show_snum = bool(_explicit_snum)
+            else:
+                _shown_cnt = sum(1 for _p in data.get("pages", []) if isinstance(_p, dict) and not _p.get("hidden"))
+                _show_snum = _shown_cnt >= 3
             renderer=SceneRenderer(expanded,values,assets_root,resolve_text,resolve_value,facts, visual_assets=visual_snapshot,
                                    literal_list_markers=geometry_policy == "computed",
                                    page_number=number_index,
-                                   show_slide_number=bool(data.get("brief", {}).get("show_slide_numbers", False)))
+                                   show_slide_number=_show_snum)
             svg,mapping,assets=renderer.render()
             if kind == "layout" and any("table" in m for m in mapping):
                 report["tables"] = [copy.deepcopy(m["table"]) for m in mapping if "table" in m]

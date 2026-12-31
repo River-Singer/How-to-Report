@@ -78,14 +78,27 @@ def author_atoms(identifier=None):
 
 
 def apply_language_typography(values, brief):
-    """Propagate brief.language into tokens and use Arial for Latin-script decks on default YaHei tokens."""
+    """Propagate brief.language, discourse_profile & header_mode into tokens; use Arial on Latin decks."""
     if not isinstance(values, dict) or not isinstance(brief, dict):
         return values
     lang = brief.get("language")
-    if not isinstance(lang, str) or not lang.strip():
+    dprof = str(brief.get("discourse_profile") or "").strip().lower()
+    hmode = str(brief.get("header_mode") or "").strip().lower()
+    has_lang = isinstance(lang, str) and bool(lang.strip())
+    if not has_lang and not dprof and not hmode:
         return values
-    lang_clean = lang.strip()
     out = copy.deepcopy(values)
+    if dprof:
+        out["discourse_profile"] = dprof
+    if hmode:
+        out["header_mode"] = hmode
+    elif dprof == "zh_institutional":
+        out["header_mode"] = "zh_nominal_topic"
+    elif dprof in {"en_executive", "jv_bilingual_en"}:
+        out["header_mode"] = "en_kicker_action"
+    if not has_lang:
+        return out
+    lang_clean = lang.strip()
     out["language"] = lang_clean
     is_latin = lang_clean.lower().startswith(("en", "de"))
     out["language_layout"] = (

@@ -702,7 +702,7 @@ def _route_single_page(
     pid = _slug(page["id"], "slide")
     role = str(page.get("role") or "argument").strip().lower()
     if role == "cover":
-        # Note: in design.cover/split, visual hero (36pt) is `subtitle` while `title` is the 18pt top eyebrow above the rule.
+        # Emit intuitive eyebrow / hero_title / topic aliases matching schema & SKILL.md (Issue #2).
         hero_title = str(page.get("title") or "专项汇报")
         eyebrow = str(page.get("kicker") or page.get("subtitle") or "专项推进汇报")
         return {
@@ -716,9 +716,9 @@ def _route_single_page(
                 "block": "template_design",
                 "design": "design.cover/split",
                 "content": {
-                    "title": eyebrow,
+                    "eyebrow": eyebrow,
+                    "hero_title": hero_title,
                     "topic": str(page.get("topic") or "核心判断与推进方案"),
-                    "subtitle": hero_title,
                     "author": str(page.get("author") or ""),
                     "department": str(page.get("department") or ""),
                     "date": str(page.get("date") or ""),
@@ -1186,7 +1186,8 @@ def _storyline_intent(storyline, theme_pack, bound_brief=None, *, template_root=
             brief["language"] = str(storyline["language"])
         if storyline.get("custom_skin") is not None and brief.get("custom_skin") is None:
             brief["custom_skin"] = copy.deepcopy(storyline["custom_skin"])
-        for arg_brief_key in ("report_type", "core_contradiction", "open_forks", "audience_objections"):
+        for arg_brief_key in ("report_type", "core_contradiction", "open_forks", "audience_objections",
+                              "discourse_profile", "header_mode", "glossary"):
             if storyline.get(arg_brief_key) is not None and brief.get(arg_brief_key) is None:
                 brief[arg_brief_key] = copy.deepcopy(storyline[arg_brief_key])
         if isinstance(storyline.get("facts"), dict) and storyline["facts"] and not brief.get("fact_binding_policy"):
@@ -1458,4 +1459,22 @@ def compile_storyline_to_author(storyline: dict, *, theme_pack=None, template_ro
         report["next_steps"][0] += (
             f"用真实数据替换 example_pages 的图示样例，确认后再移除页脚右侧的“{_EXAMPLE_NOTICE}”。"
         )
+    # Issue #5: Non-blocking copy_profile hint for explain teaching / worked-example / quiz storylines
+    _abrief = author.get("brief") if isinstance(author.get("brief"), dict) else {}
+    _artype = str(_abrief.get("report_type") or storyline.get("report_type") or "").strip().lower()
+    _acprof = str(_abrief.get("copy_profile") or _abrief.get("reading_mode") or "").strip().lower()
+    if _artype == "explain" and _acprof in {"", "executive_speech", "executive", "speech", "default"}:
+        import json as _json
+        _sl_blob = _json.dumps(storyline, ensure_ascii=False)
+        if re.search(
+            r"(?:教学|培训|课程|第[一二三四五六七八九十0-9]+课|例题|演练|测验|随堂|自测|术语释义|首次出现.{0,6}(?:解释|释义)|"
+            r"teaching|training|curriculum|worked\s+example|quiz|lesson\s+\d+)",
+            _sl_blob,
+            re.IGNORECASE,
+        ):
+            report.setdefault("warnings", []).append({
+                "code": "explain_teaching_copy_profile_hint",
+                "suggested_copy_profile": "advisory_readahead",
+                "message": "检测到 explain 概念教学/例题/测验或术语首现释义场景：建议在 brief.copy_profile 中复用 'advisory_readahead'（主片 ≤380 字 / Backup ≤440 字），避免 200 字上限导致电报式压缩。",
+            })
     return author, report

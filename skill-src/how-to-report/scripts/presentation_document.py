@@ -647,12 +647,19 @@ def validate_expanded_page(page, *, facts, base_identifiers=None, document=None)
 def validate_document(document, *, _preexpanded_doc=None):
     """Validate common authoring invariants. Scene details belong to the compiler."""
     facts, identifiers, _ = validate_document_header(document)
+    first_seen: dict[str, str] = {}
 
     def register(identifier, where):
         _text(identifier, where)
         if identifier in identifiers:
-            raise ValueError(f"duplicate object ID {identifier!r} at {where}")
+            prev = first_seen.get(identifier, "header/facts/sources")
+            raise ValueError(
+                f"duplicate object ID {identifier!r} at {where} "
+                f"(first defined at {prev}; object IDs must be globally unique across all pages — "
+                f"prefix block IDs with each page id, e.g. 'p2-{identifier}')"
+            )
         identifiers.add(identifier)
+        first_seen[identifier] = where
 
     def objects(items, where):
         if not isinstance(items, list):

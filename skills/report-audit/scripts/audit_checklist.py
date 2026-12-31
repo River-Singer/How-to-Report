@@ -81,10 +81,25 @@ def _extract_objective_mandates(author: dict | None, base_dir: Path | None = Non
     """Layer-1 Objective Mandates safe to pass to a True-Blind Auditor (zero author storyline spoilers)."""
     brief = author.get("brief") if isinstance(author, dict) and isinstance(author.get("brief"), dict) else {}
     guardrails = resolve_compliance_guardrails(author, base_dir)
+    raw_gl = brief.get("glossary")
+    compact_glossary: list[dict] = []
+    if isinstance(raw_gl, list):
+        for g in raw_gl[:20]:
+            if isinstance(g, dict) and str(g.get("canonical") or "").strip():
+                forb = [str(x).strip() for x in (g.get("forbidden") or g.get("aliases") or []) if str(x).strip()]
+                compact_glossary.append({"canonical": str(g["canonical"]).strip(), "forbidden": forb[:8]})
+    elif isinstance(raw_gl, dict):
+        for k, v in list(raw_gl.items())[:20]:
+            if str(k).strip() and isinstance(v, list):
+                compact_glossary.append({"canonical": str(k).strip(), "forbidden": [str(x).strip() for x in v if str(x).strip()][:8]})
     out = {
         "audience": str(brief.get("audience") or "").strip(),
         "report_type": str(brief.get("report_type") or "").strip(),
         "copy_profile": resolve_copy_profile(brief),
+        "discourse_profile": str(brief.get("discourse_profile") or "").strip(),
+        "header_mode": str(brief.get("header_mode") or "").strip(),
+        "role_boundary": str(brief.get("role_boundary") or "").strip(),
+        "glossary": compact_glossary,
         "audience_mandates": list(guardrails.get("audience_mandates") or []),
         "forbidden_terms": list(guardrails.get("forbidden_terms") or []),
         "boundary_rules": list(guardrails.get("boundary_rules") or []),
@@ -113,6 +128,7 @@ CARRIER_MODALITIES = frozenset({"prose", "diagram", "table", "chart", "custom_sv
 VALID_CARRIER_VERDICTS = frozenset({"keep", "switch"})
 VALID_HEADLINE_VERDICTS = frozenset({"pass", "rewrite"})
 VALID_DEDUCTIVE_CLOSURE = frozenset({"closed", "broken"})
+VALID_DEDUCTION_MODES = frozenset({"claim_proof", "topic_mechanism_proof"})
 _ARROW_CELL_RE = re.compile(r"\d[^\n]{0,18}(?:→|->)\s*[^\n]{0,18}\d")
 _NUM_CELL_RE = re.compile(r"^[+\-−≈~]?\s*\d[\d,\.]*(?:\s*(?:%|万|亿|千|元|点|人|席|个|天|月|年|k|K|M|B))?(?:\s*(?:→|->)\s*[+\-−≈~]?\s*\d[\d,\.]*(?:\s*(?:%|万|亿|千|元|点|人|席|个|天|月|年|k|K|M|B))?)?$")
 _PURE_ZH_TEXT_RE = re.compile(r"^[\u4e00-\u9fff]{2,10}$")
@@ -190,6 +206,229 @@ _ILLUSTRATION_CARRIER_BLOCKS = frozenset({"ui.spot_card_grid", "ui.annotated_ill
 _NUMERIC_TOPOLOGY_SUSPECTS = frozenset({"ui.step_sequence", "ui.as_is_to_be", "ui.chevron_flow", "ui.card_grid", "ui.fork_paths"})
 
 
+def _analyze_page_tables(a_page: dict) -> dict:
+    """Classify tables on a page as quantitative vs pure qualitative lookup/rule/source tables."""
+    total_cells = 0
+    numeric_cells = 0
+    table_previews: dict[str, str] = {}
+    has_table = False
+    _num_probe = re.compile(r"^[+\-−≈~¥$€£]?\s*\d[\d,\.]*(?:\s*(?:%|‰|万|亿|千|元|点|人|席|个|次|天|月|年|小时|分钟|k|K|M|B|pp|pts))?(?:\s*(?:→|->|[-–~])\s*[+\-−≈~¥$€£]?\s*\d[\d,\.]*(?:\s*(?:%|‰|万|亿|千|元|点|人|席|个|次|天|月|年|k|K|M|B|pp|pts))?)?$")
+
+    def _walk(node):
+        nonlocal total_cells, numeric_cells, has_table
+        if isinstance(node, dict):
+            bname = str(node.get("block") or "").strip().removeprefix("ui.")
+            if bname in {"evidence_table", "stage_table_with_rules", "decision_matrix"}:
+                has_table = True
+                cols = [str(c.get("label") if isinstance(c, dict) else c).strip() for c in (node.get("columns") or [])]
+                rows = node.get("rows") or []
+                row_snips: list[str] = []
+                for r in rows:
+                    cells = r.get("cells") if isinstance(r, dict) else (r if isinstance(r, list) else [])
+                    if cells:
+                        first_txt = str(cells[0].get("text") if isinstance(cells[0], dict) else cells[0]).strip()
+                        if first_txt and len(row_snips) < 4:
+                            row_snips.append(first_txt[:22])
+                    for c_idx, cell in enumerate(cells):
+                        txt = str(cell.get("text") if isinstance(cell, dict) else cell).strip()
+                        if not txt or txt in {"-", "—", "N/A", "无"}:
+                            continue
+                        # Skip pure row-index first column when counting numeric payload
+                        if c_idx == 0 and re.fullmatch(r"\d{1,2}|[①-⑩]|[一二三四五六七八九十]+", txt):
+                            continue
+                        total_cells += 1
+                        if _num_probe.match(txt) or (len(txt) <= 18 and re.search(r"\d+(?:\.\d+)?\s*(?:%|万|亿|元|席|点|RMB|USD|\$|¥)", txt)):
+                            numeric_cells += 1
+                tid = str(node.get("id") or "table")
+                hdr_str = " | ".join(cols[:5])
+                row_str = ", ".join(row_snips)
+                table_previews[tid] = f"Table({len(rows)}x{len(cols)}): [{hdr_str}] :: {row_str}"[:140]
+            for k in ("blocks", "items", "children"):
+                if isinstance(node.get(k), list):
+                    for ch in node[k]:
+                        _walk(ch)
+        elif isinstance(node, list):
+            for ch in node:
+                _walk(ch)
+
+    if isinstance(a_page, dict):
+        _walk(a_page.get("blocks") or [])
+    ratio = round(numeric_cells / max(1, total_cells), 3) if total_cells > 0 else 0.0
+    return {
+        "has_table": has_table,
+        "numeric_cell_ratio": ratio,
+        "is_qualitative_only": has_table and total_cells > 0 and ratio < 0.25,
+        "table_previews": table_previews,
+    }
+
+
+def _compute_structural_cognitive_flags(author: dict | None) -> list[dict]:
+    """Deterministic doctor<->audit cognitive structure bridge (Gate F/G/I + Guardrail-Echo)."""
+    if not isinstance(author, dict):
+        return []
+    brief = author.get("brief") if isinstance(author.get("brief"), dict) else {}
+    flags: list[dict] = []
+
+    # Prepare glossary rules
+    glossary_entries: list[tuple[str, list[str]]] = []
+    raw_gl = brief.get("glossary")
+    if isinstance(raw_gl, list):
+        for g in raw_gl:
+            if isinstance(g, dict) and str(g.get("canonical") or "").strip():
+                can = str(g["canonical"]).strip()
+                forb = [str(x).strip() for x in (g.get("forbidden") or g.get("aliases") or []) if str(x).strip() and str(x).strip() != can]
+                if forb:
+                    glossary_entries.append((can, forb))
+    elif isinstance(raw_gl, dict):
+        for can_k, fv in raw_gl.items():
+            can = str(can_k).strip()
+            if can and isinstance(fv, list):
+                forb = [str(x).strip() for x in fv if str(x).strip() and str(x).strip() != can]
+                if forb:
+                    glossary_entries.append((can, forb))
+
+    _guardrail_echo_re = re.compile(
+        r"(?:严格做到宣传为止|不替代(?:专业)?职能部门(?:的)?(?:管理|审批)|仅作宣传不替代|不越权审批|严禁越界替代)",
+    )
+    _num_prefix_re = re.compile(r"^\s*([①②③④⑤⑥⑦⑧⑨⑩]|0?[1-9])\s*$")
+    _circled_map = {ch: idx for idx, ch in enumerate("①②③④⑤⑥⑦⑧⑨⑩", start=1)}
+
+    def _collect_text_incl_svg(obj) -> str:
+        out: list[str] = []
+        skip = {"id", "block", "type", "kind", "intent", "path", "image_path", "src", "tone", "variant", "fill", "stroke", "color", "border_color", "notes"}
+        def _rec(node):
+            if isinstance(node, str):
+                s = node.strip()
+                if s:
+                    out.append(s)
+            elif isinstance(node, dict):
+                for k, v in node.items():
+                    if k == "svg" and isinstance(v, str) and "<" in v:
+                        try:
+                            import saliency_gate as _sg  # type: ignore
+                            parsed = _sg.parse_svg_cognitive_structure(v)
+                            for sb in parsed.get("sub_blocks") or []:
+                                if sb.get("preview"):
+                                    out.append(sb["preview"])
+                            # Also extract full text nodes for exact glossary match
+                            for m in re.finditer(r"<text\b[^>]*>(.*?)</text>", v, re.IGNORECASE | re.DOTALL):
+                                cleaned = re.sub(r"<[^>]+>", " ", m.group(1)).strip()
+                                if cleaned:
+                                    out.append(cleaned)
+                        except Exception:
+                            pass
+                        continue
+                    if k in skip:
+                        continue
+                    _rec(v)
+            elif isinstance(node, list):
+                for item in node:
+                    _rec(item)
+        _rec(obj)
+        return " ".join(out)
+
+    for pg in author.get("pages") or []:
+        if not isinstance(pg, dict):
+            continue
+        pid = str(pg.get("id") or "")
+        role = str(pg.get("page_role") or pg.get("intent") or "").strip().lower()
+        if role in {"cover", "closing", "ending", "divider"}:
+            continue
+        blocks = pg.get("blocks") or []
+        all_blks: list[dict] = []
+        def _walk_blks(n):
+            if isinstance(n, dict):
+                if isinstance(n.get("block"), str):
+                    all_blks.append(n)
+                for k in ("blocks", "items", "children"):
+                    if isinstance(n.get(k), list):
+                        for ch in n[k]:
+                            _walk_blks(ch)
+            elif isinstance(n, list):
+                for ch in n:
+                    _walk_blks(ch)
+        _walk_blks(blocks)
+        bnames = [str(b.get("block") or "").removeprefix("ui.") for b in all_blks]
+
+        # 1. DOC_SECTION_BAND_TEXT_WALL: >=3 section_band without any topology/chart/image/custom_svg
+        sec_bands = [b for b in bnames if b == "section_band"]
+        has_visual = any(b in {"custom_svg", "ft_chart", "budget_bridge", "image_card", "image_gallery", "paired_evidence_card", "interval_timeline", "process_flow", "swimlane_flow", "fork_paths", "triage_flow", "dimension_compare", "architecture_frame"} for b in bnames)
+        if len(sec_bands) >= 3 and not has_visual:
+            flags.append({
+                "code": "DOC_SECTION_BAND_TEXT_WALL",
+                "page_id": pid,
+                "severity": "P1",
+                "summary": f"{len(sec_bands)} 条同构 section_band 文字带纵向堆叠且无主视觉拓扑/图表",
+            })
+
+        # 2. DOC_SCREENSHOT_BEFORE_CONTEXT: image_card precedes structured_list_card inside same vertical stack/column
+        def _check_stacks(node):
+            if isinstance(node, dict):
+                bname = str(node.get("block") or "").removeprefix("ui.")
+                if bname == "stack" and isinstance(node.get("items"), list):
+                    kids = [str(x.get("block") or "").removeprefix("ui.") for x in node["items"] if isinstance(x, dict)]
+                    if "image_card" in kids and "structured_list_card" in kids:
+                        if kids.index("image_card") < kids.index("structured_list_card"):
+                            flags.append({
+                                "code": "DOC_SCREENSHOT_BEFORE_CONTEXT",
+                                "page_id": pid,
+                                "severity": "P1",
+                                "summary": "同一纵列内 image_card 截图排在 structured_list_card 说明卡之前（先图后解释倒置）",
+                            })
+                for k in ("blocks", "items", "children"):
+                    if isinstance(node.get(k), list):
+                        for ch in node[k]:
+                            _check_stacks(ch)
+        _check_stacks(pg)
+
+        # 3. DOC_CONTINUED_ORDINAL_ACROSS_SIBLINGS: sibling structured_list_cards continuing ①② -> ③④
+        slcs = [b for b in all_blks if str(b.get("block") or "").removeprefix("ui.") == "structured_list_card"]
+        if len(slcs) >= 2:
+            starts = []
+            for sc_b in slcs:
+                its = sc_b.get("items") or []
+                if its and isinstance(its[0], dict):
+                    raw_n = str(its[0].get("num") or "").strip()
+                    if raw_n in _circled_map:
+                        starts.append(_circled_map[raw_n])
+                    elif _num_prefix_re.match(raw_n) and raw_n.isdigit():
+                        starts.append(int(raw_n))
+            if len(starts) >= 2 and starts[0] == 1 and any(s >= 3 for s in starts[1:]):
+                flags.append({
+                    "code": "DOC_CONTINUED_ORDINAL_ACROSS_SIBLINGS",
+                    "page_id": pid,
+                    "severity": "P1",
+                    "summary": f"独立并列场景卡跨卡片续号（起始编号 {starts}），易混淆为串行步骤",
+                })
+
+        # 4. DOC_GUARDRAIL_ECHO: negative internal guardrail echoed onto slide copy
+        vis_txt = _collect_text_incl_svg(blocks)
+        m_echo = _guardrail_echo_re.search(vis_txt)
+        if m_echo:
+            flags.append({
+                "code": "DOC_GUARDRAIL_ECHO",
+                "page_id": pid,
+                "severity": "P1",
+                "summary": f"画面疑似将内部创作护栏反印为防御性免责声明（命中：{m_echo.group(0)!r}）",
+            })
+
+        # 5. DOC_TERM_DRIFT: glossary forbidden aliases across blocks & custom_svg <text>
+        for can, forb_list in glossary_entries:
+            masked = re.sub(re.escape(can), " ", vis_txt, flags=re.IGNORECASE if can.isascii() else 0)
+            bad = [
+                al for al in forb_list
+                if re.search(rf"\b{re.escape(al)}\b" if al.isascii() else re.escape(al), masked, flags=re.IGNORECASE if al.isascii() else 0)
+            ]
+            if bad:
+                flags.append({
+                    "code": "DOC_TERM_DRIFT",
+                    "page_id": pid,
+                    "severity": "P1",
+                    "summary": f"术语漂移：使用禁用别名 {bad} 而非规范名 {can!r}",
+                })
+    return flags
+
+
 def _build_carrier_challenge_seed(p_rec: dict, a_page: dict, d_rec: dict) -> dict:
     """Inspect a content slide's chosen visual carriers and seed targeted 6-modality counterfactual rival hints."""
     raw_blocks = sorted(k for k in (p_rec.get("ui_blocks") or {}).keys() if k not in _CHROME_BLOCKS)
@@ -241,6 +480,7 @@ def _build_carrier_challenge_seed(p_rec: dict, a_page: dict, d_rec: dict) -> dic
             "modality": "table", "candidate": "ui.kpi_strip + ui.evidence_table",
             "prompt": "去框表测：图示仅承接思路与逻辑；若本页含大量数字/费用摊算/加减桥（如 A→-B→C），换用 ui.budget_bridge（瀑布图）或 ui.kpi_strip + ui.evidence_table 是否更直观？",
         })
+    tbl_meta = _analyze_page_tables(a_page)
     if bset & _TABLE_CARRIER_BLOCKS:
         tbl_anti = _detect_table_anti_patterns_for_seed(a_page)
         if tbl_anti:
@@ -248,10 +488,16 @@ def _build_carrier_challenge_seed(p_rec: dict, a_page: dict, d_rec: dict) -> dic
                 "modality": "table", "candidate": "structured before/after/delta columns or decomposed multi-step chart",
                 "prompt": f"多维动态变化箭拼表反模式警报（{'; '.join(tbl_anti)}）：核查该表是否把多周期×多变量剧烈变化强压进 A→B 箭拼格（抹平变化幅度、迫使听众心算）或在数值列混填政策文字；应拆清本年/明年/变动幅度列或与多步分解图联动呈现。",
             })
-        hints.append({
-            "modality": "chart", "candidate": "chart.sankey / chart.stacked-column / chart.grouped-bar / ui.budget_bridge",
-            "prompt": "【防稻草人强制对决】本页含表格（即使同页已有另一张图表或属 Backup 页），必须在 competing_alternatives 中至少提交一条 modality='chart' 对手专门挑战该表格：若表格编码两期前后对比、结构占比或席位/资金守恒流转，改用 chart.sankey（流转桑基图）或 chart.stacked-column / chart.grouped-bar 是否更直观？严禁用纯文字或定性框图充当稻草人绕开表转图挑战！",
-        })
+        if tbl_meta.get("is_qualitative_only"):
+            hints.append({
+                "modality": "diagram", "candidate": "ui.dimension_compare / ui.triage_flow / ui.card_grid",
+                "prompt": "定性规则/来源清单表复核：本表以文字口径/规则/出处核对为主（数值格占比 <25%），无需强造量化图表稻草人；仅需核对是否适合转为 ui.triage_flow / ui.dimension_compare 或保留精简对照表。",
+            })
+        else:
+            hints.append({
+                "modality": "chart", "candidate": "chart.sankey / chart.stacked-column / chart.grouped-bar / ui.budget_bridge",
+                "prompt": "【防稻草人强制对决】本页含定量数据表（即使同页已有另一张图表或属 Backup 页），必须在 competing_alternatives 中至少提交一条 modality='chart' 对手专门挑战该表格：若表格编码两期前后对比、结构占比或席位/资金守恒流转，改用 chart.sankey（流转桑基图）或 chart.stacked-column / chart.grouped-bar 是否更直观？严禁用纯文字或定性框图充当稻草人绕开表转图挑战！",
+            })
     if "ui.custom_svg" in bset:
         hints.append({
             "modality": "diagram", "candidate": "standard ui.* / chart.*",
@@ -276,6 +522,7 @@ def _build_carrier_challenge_seed(p_rec: dict, a_page: dict, d_rec: dict) -> dic
     return {
         "current_carriers": carriers or ["text_only"],
         "current_modality": modality,
+        "qualitative_table_only": bool(tbl_meta.get("is_qualitative_only")),
         "counterfactual_rival_hints": hints,
     }
 VISUAL_TRANSLATION_COMPONENTS = frozenset({
@@ -982,6 +1229,8 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         if carrier_seed:
             page_entry["current_carriers"] = carrier_seed["current_carriers"]
             page_entry["current_modality"] = carrier_seed["current_modality"]
+            if carrier_seed.get("qualitative_table_only"):
+                page_entry["qualitative_table_only"] = True
             page_entry["counterfactual_rival_hints"] = carrier_seed["counterfactual_rival_hints"]
         if page_header_meta:
             page_entry["observed_header"] = page_header_meta
@@ -1048,6 +1297,7 @@ def build_audit_checklist(build_dir, *, pptx_path=None, preview_dir=None, copy_r
         "scanpath_deduction_pages": list(carrier_challenge_pages),
         "writing_standard": "references/report-standard.md",
         "objective_mandates": _extract_objective_mandates(author, root.parent),
+        "structural_cognitive_flags": _compute_structural_cognitive_flags(author),
         "embedded_images": _collect_embedded_images(author, Path(asset_root) if asset_root else root.parent),
         "empirical_quality_checks": _compute_empirical_quality_checks(author),
         "writing_argument_fact_checks": _compute_writing_argument_fact_checks(author),
@@ -1370,6 +1620,19 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
                     raise AuditValidationError(
                         f"blind_first_read_reconstruction.{ck} requires a substantive non-TODO audit verdict (>=8 chars)"
                     )
+        v14_check_keys = (
+            "what_before_how_check",
+            "unauthorized_scope_check",
+            "guardrail_echo_check",
+            "embedded_image_term_check",
+        )
+        if any(k in blind_rec for k in v14_check_keys):
+            for ck in v14_check_keys:
+                cval = blind_rec.get(ck)
+                if not isinstance(cval, str) or len(cval.strip()) < 6 or "TODO" in cval.upper():
+                    raise AuditValidationError(
+                        f"blind_first_read_reconstruction.{ck} requires a substantive non-TODO audit verdict (>=6 chars)"
+                    )
         if "mandates_verified" in blind_rec and not isinstance(blind_rec.get("mandates_verified"), list):
             raise AuditValidationError("blind_first_read_reconstruction.mandates_verified must be a list")
         blind_storyline_verified = bool(wo_prop)
@@ -1551,11 +1814,11 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
                         f"A5_visual_craft.carrier_challenges[{cpid}].competing_alternatives[{aidx}].comparison requires substantive analysis"
                     )
                 alt_cands_sig.append(f"{mod}:{cand_low}")
-            # Anti-strawman Per-Table Chart Gate (v0.45.0): if a page contains ui.evidence_table (even paired with
-            # another chart on the same slide, or on a Backup slide), competing_alternatives MUST include >=1
-            # modality=='chart' alternative directly challenging whether the table should be replaced by a chart
-            # (e.g., chart.sankey / chart.stacked-column / chart.grouped-bar), preventing prose/diagram strawmen.
-            if "ui.evidence_table" in cur_carriers:
+            # Anti-strawman Per-Table Chart Gate (v0.45.0, refined v1.4.0): enforce mandatory modality=='chart'
+            # rival for quantitative ui.evidence_table slides; exempt pure qualitative rule/source lookup tables
+            # (numeric cell ratio <25%) so auditors are not forced to invent strawman Sankey charts.
+            is_qual_tbl_only = bool(cl_by_pid.get(cpid, {}).get("qualitative_table_only"))
+            if "ui.evidence_table" in cur_carriers and not is_qual_tbl_only:
                 has_chart_rival = any(
                     str(a.get("modality") or "").strip().lower() == "chart"
                     for a in alts
@@ -1691,6 +1954,11 @@ def verify_audit_results(checklist_source, results_source, *, build_dir=None, pp
             ent = str(entry.get("entry_element") or "").strip()
             if len(ent) < 2 or "TODO" in ent.upper():
                 raise AuditValidationError(f"scanpath_deduction[{spid}].entry_element requires non-TODO visual entry description")
+            dmode = entry.get("deduction_mode")
+            if dmode is not None and str(dmode).strip().lower() not in VALID_DEDUCTION_MODES:
+                raise AuditValidationError(
+                    f"scanpath_deduction[{spid}].deduction_mode must be 'claim_proof' or 'topic_mechanism_proof', got {dmode!r}"
+                )
             hops = entry.get("hops_observed")
             if not isinstance(hops, list) or len(hops) < 2 or any(
                 not isinstance(h, str) or len(h.strip()) < 3 or "TODO" in h.upper() for h in hops
@@ -2137,11 +2405,29 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
     cl_by_pid = {p["page_id"]: p for p in checklist.get("pages") or [] if isinstance(p, dict)}
 
     receipt = json.loads((root_dir / "engine-receipt.json").read_text(encoding="utf-8"))
+    author_doc: dict = {}
+    for cand_a in (
+        root_dir / "inputs" / "author.json",
+        root_dir / "compiled-author.json",
+        root_dir.parent / "author.json",
+    ):
+        if cand_a.is_file():
+            try:
+                author_doc = json.loads(cand_a.read_text(encoding="utf-8"))
+                break
+            except Exception:
+                pass
+    author_by_pid = {
+        str(ap["id"]): ap for ap in (author_doc.get("pages") or []) if isinstance(ap, dict) and ap.get("id")
+    }
     pages_brief = []
     for idx, p_rec in enumerate(receipt.get("pages") or [], start=1):
         pid = str(p_rec.get("id") or f"slide-{idx}")
         cl_pg = cl_by_pid.get(pid, {})
-        # Extract spatial zones in natural reading order (top->bottom, left->right) from scene.json
+        ap_pg = author_by_pid.get(pid, {})
+        tbl_meta_pg = _analyze_page_tables(ap_pg)
+        tbl_previews_pg = tbl_meta_pg.get("table_previews") or {}
+        # Extract numbered spatial blocks (B1, B2, ...) using XY-Cut reading order + parsed custom_svg & table previews
         zones: list[dict] = []
         saliency_brief: dict | None = None
         scene_rel = p_rec.get("scene")
@@ -2152,11 +2438,15 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
         if scene_path and scene_path.is_file():
             try:
                 sc = json.loads(scene_path.read_text(encoding="utf-8"))
+                import saliency_gate as _sg  # type: ignore
                 try:
-                    import saliency_gate as _sg  # type: ignore
                     sal = _sg.analyze_scene_saliency(
                         sc,
-                        page_meta={"page_role": cl_pg.get("page_role") or cl_pg.get("intent") or ""},
+                        page_meta={
+                            "page_role": cl_pg.get("page_role") or cl_pg.get("intent") or "",
+                            "gaze_pattern": cl_pg.get("declared_gaze_pattern"),
+                            "deductive_hops": cl_pg.get("declared_deductive_hops"),
+                        },
                     )
                     if not sal.get("skipped"):
                         saliency_brief = {
@@ -2165,6 +2455,7 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
                             "top1_to_top2_ratio": sal.get("top1_to_top2_ratio"),
                             "micro_card_count": sal.get("micro_card_count"),
                             "bottom_void_ratio": sal.get("bottom_void_ratio"),
+                            "svg_structure": sal.get("svg_structure"),
                             "predicted_scanpath": [
                                 f"{it['scan_order']}:{it['block_id']}({int(round(it['saliency_share'] * 100))}%)"
                                 for it in (sal.get("predicted_scanpath") or [])
@@ -2183,14 +2474,17 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
                     if not isinstance(fr, list) or len(fr) != 4:
                         continue
                     root_id = eid.split("--", 1)[0] or eid
-                    if root_id in {"engine-background", "bg", "page"} or root_id.endswith("-page"):
+                    if root_id in {"engine-background", "bg", "page", "slide-number"} or root_id.endswith("-page"):
                         continue
                     x0, y0, w, h = (float(fr[0]), float(fr[1]), float(fr[2]), float(fr[3]))
                     if w >= 1220 and h >= 680:
                         continue
                     g = grouped.get(root_id)
                     if g is None:
-                        grouped[root_id] = {"block_id": root_id, "x0": x0, "y0": y0, "x1": x0 + w, "y1": y0 + h, "types": set(), "snippets": []}
+                        grouped[root_id] = {
+                            "block_id": root_id, "x0": x0, "y0": y0, "x1": x0 + w, "y1": y0 + h,
+                            "types": set(), "snippets": [], "svg_parsed": None, "table_preview": "",
+                        }
                         g = grouped[root_id]
                     else:
                         g["x0"] = min(g["x0"], x0)
@@ -2206,17 +2500,101 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
                         g["snippets"].append(txt.strip()[:60])
                     elif etype == "chart" and el.get("asset") and len(g["snippets"]) < 4:
                         g["snippets"].append(f"[{el['asset']}]")
-                # Sort by visual reading gravity: vertical band (quantized 60px) then left-to-right x0
-                sorted_g = sorted(grouped.values(), key=lambda z: (int(z["y0"] // 60), int(z["x0"])))
-                for z in sorted_g[:10]:
+                    elif etype == "canvas_svg" and isinstance(el.get("svg"), str):
+                        g["svg_parsed"] = _sg.parse_svg_cognitive_structure(el["svg"])
+                    elif etype == "table" and not g["table_preview"]:
+                        tp = el.get("table_payload") if isinstance(el.get("table_payload"), dict) else el
+                        def _cell_txt(c) -> str:
+                            if isinstance(c, str):
+                                return c.strip()
+                            if isinstance(c, dict):
+                                if isinstance(c.get("text"), str) and c["text"].strip():
+                                    return c["text"].strip()
+                                if isinstance(c.get("paragraphs"), list):
+                                    return " ".join(
+                                        str(pg.get("text") or "").strip()
+                                        for pg in c["paragraphs"]
+                                        if isinstance(pg, dict) and str(pg.get("text") or "").strip()
+                                    ).strip()
+                            return ""
+                        trows = tp.get("rows") or []
+                        raw_cols = tp.get("columns") or tp.get("headers") or []
+                        if raw_cols:
+                            tcols = [str(c.get("label") if isinstance(c, dict) else c).strip() for c in raw_cols]
+                            data_rows = trows
+                        elif trows and isinstance(trows[0], list):
+                            tcols = [_cell_txt(c) for c in trows[0]]
+                            data_rows = trows[1:]
+                        else:
+                            tcols = []
+                            data_rows = trows
+                        row_snips = []
+                        for tr in data_rows[:3]:
+                            cells = tr.get("cells") if isinstance(tr, dict) else (tr if isinstance(tr, list) else [])
+                            if cells:
+                                c0_t = _cell_txt(cells[0])
+                                if c0_t:
+                                    row_snips.append(c0_t[:22])
+                        row_part = f" :: {', '.join(row_snips)}" if row_snips else ""
+                        g["table_preview"] = f"Table({len(data_rows)}x{len(tcols)}): [{' | '.join(tcols[:5])}]{row_part}"[:140]
+
+                # Separate chrome (header / footer) from body, and apply recursive XY-Cut to body
+                # so 2-column layouts read Left Column -> Right Column instead of zig-zag!
+                hdr_blocks, body_blocks, ft_blocks = [], [], []
+                for g in grouped.values():
+                    zrole = _sg._is_header_or_footer_id(g["block_id"], g["y0"], g["y1"])
+                    g["zone_role"] = zrole or "body"
+                    if zrole == "header":
+                        hdr_blocks.append(g)
+                    elif zrole == "footer":
+                        ft_blocks.append(g)
+                    else:
+                        body_blocks.append(g)
+                ordered_all = (
+                    sorted(hdr_blocks, key=lambda z: (z["y0"], z["x0"]))
+                    + _sg.order_blocks_xy_cut(body_blocks, y_tol=12.0, x_tol=16.0)
+                    + sorted(ft_blocks, key=lambda z: (z["y0"], z["x0"]))
+                )
+                for seq_idx, z in enumerate(ordered_all[:12], start=1):
                     row_band = "top" if z["y0"] < 150 else ("mid" if z["y0"] < 380 else "bottom")
                     col_band = "full" if (z["x1"] - z["x0"]) >= 820 else ("left" if z["x0"] < 480 else "right")
-                    zones.append({
+                    bkind = (
+                        "header" if z["zone_role"] == "header"
+                        else "footer" if z["zone_role"] == "footer"
+                        else "custom_svg" if z.get("svg_parsed") is not None
+                        else "table" if ("table" in z["types"] or z["block_id"] in tbl_previews_pg)
+                        else "chart" if "chart" in z["types"]
+                        else "image" if "image" in z["types"]
+                        else "text_block"
+                    )
+                    preview = " | ".join(z["snippets"])[:140]
+                    if not preview and z.get("svg_parsed"):
+                        preview = str(z["svg_parsed"].get("preview") or "")[:140]
+                    if not preview and (z.get("table_preview") or z["block_id"] in tbl_previews_pg):
+                        preview = (z.get("table_preview") or tbl_previews_pg.get(z["block_id"]) or "")[:140]
+                    zone_entry: dict = {
+                        "seq": f"B{seq_idx}",
                         "block_id": z["block_id"],
+                        "role": z["zone_role"],
+                        "kind": bkind,
                         "pos": f"{row_band}/{col_band}",
                         "box": [round(z["x0"]), round(z["y0"]), round(z["x1"] - z["x0"]), round(z["y1"] - z["y0"])],
-                        "preview": " | ".join(z["snippets"])[:140],
-                    })
+                        "preview": preview,
+                    }
+                    if z.get("svg_parsed"):
+                        sp = z["svg_parsed"]
+                        zone_entry["svg_flow"] = {
+                            "arrows": sp.get("arrows_count", 0),
+                            "flow_type": sp.get("flow_type"),
+                            "panels": sp.get("major_panels_count", 0),
+                            **({"bilateral_balance": sp["bilateral_balance"]} if sp.get("bilateral_balance") else {}),
+                        }
+                        if sp.get("sub_blocks"):
+                            zone_entry["sub_blocks"] = [
+                                {"seq": f"B{seq_idx}.{sb['sub_seq']}", "pos": sb["pos"], "preview": sb["preview"]}
+                                for sb in sp["sub_blocks"][:6]
+                            ]
+                    zones.append(zone_entry)
             except Exception:
                 pass
         cr = cl_pg.get("copy_review") or {}
@@ -2231,6 +2609,7 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
             "section": cl_pg.get("section", "main"),
             "observed_header": cl_pg.get("observed_header") or {},
             "current_carriers": cl_pg.get("current_carriers") or [],
+            "qualitative_table_only": bool(cl_pg.get("qualitative_table_only") or tbl_meta_pg.get("is_qualitative_only")),
             "rival_hints": rival_hints,
             "requires_a8": bool(cl_pg.get("requires_a8_translation_check")),
             "copy": {
@@ -2239,14 +2618,25 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
             },
             "spatial_reading_order": zones,
             "saliency": saliency_brief,
-            "rendered_lines": text_by_pid.get(pid, [])[:24],
+            "rendered_lines": text_by_pid.get(pid, [])[:48],
         })
+    struct_flags = checklist.get("structural_cognitive_flags")
+    if struct_flags is None and author_doc:
+        struct_flags = _compute_structural_cognitive_flags(author_doc)
+    mandates_out = dict(checklist.get("objective_mandates") or {})
+    if author_doc:
+        fresh_mandates = _extract_objective_mandates(author_doc, root_dir.parent)
+        for mk in ("discourse_profile", "header_mode", "role_boundary", "glossary"):
+            if mk not in mandates_out and fresh_mandates.get(mk):
+                mandates_out[mk] = fresh_mandates[mk]
     return {
         "schema": "how-to-report.auditor-inspect-brief.v1",
+        "ingestion_version": "2.0",
         "project_id": receipt.get("project_id"),
         "revision": receipt.get("revision"),
         "page_count": len(pages_brief),
-        "objective_mandates": checklist.get("objective_mandates") or {},
+        "objective_mandates": mandates_out,
+        "structural_cognitive_flags": list(struct_flags or []),
         "embedded_images": list(checklist.get("embedded_images") or []),
         "a8_triggered_pages": list(checklist.get("a8_triggered_pages") or []),
         "scanpath_deduction_pages": list(checklist.get("scanpath_deduction_pages") or []),
@@ -2286,6 +2676,11 @@ def build_audit_scaffold(
     scanpath_pages = list(checklist.get("scanpath_deduction_pages") or challenge_pages)
     cl_by_pid = {p["page_id"]: p for p in checklist.get("pages", []) if isinstance(p, dict)}
 
+    mandates = checklist.get("objective_mandates") if isinstance(checklist.get("objective_mandates"), dict) else {}
+    is_zh_nominal = (
+        str(mandates.get("header_mode") or "").strip().lower() == "zh_nominal_topic"
+        or str(mandates.get("discourse_profile") or "").strip().lower() == "zh_institutional"
+    )
     objectives_obj: dict = {}
     for oid, _desc in CORE_OBJECTIVES:
         obj_entry: dict = {
@@ -2300,8 +2695,16 @@ def build_audit_scaffold(
                 hr_items.append({
                     "page_id": hpid,
                     "observed_header": dict(p_meta.get("observed_header") or {}),
-                    "summarization_assessment": "TODO: 概括业务判断还是仅贴标签/复读KPI",
-                    "declarative_assessment": "TODO: 自然完整书面陈述还是电报残句",
+                    "summarization_assessment": (
+                        "TODO: [中式名词标题] 核定语+名词、无祈使命令动词且下方视觉块即时展开"
+                        if is_zh_nominal
+                        else "TODO: 概括业务判断还是仅贴标签/复读KPI"
+                    ),
+                    "declarative_assessment": (
+                        "TODO: [中式名词标题] 核平实简洁、无口语黑话与术语漂移（可无副标题）"
+                        if is_zh_nominal
+                        else "TODO: 自然完整书面陈述还是电报残句"
+                    ),
                     "verdict": "TODO_REVIEW",
                     "suggested_rewrite": None,
                 })
@@ -2381,9 +2784,13 @@ def build_audit_scaffold(
             "reconstructed_storyline": "TODO: 仅凭画面逐页复述故事线",
             "inferred_report_goal": "TODO: 反推汇报类型与核心目标",
             "jargon_or_logic_friction": [],
-            "narrative_interruption_check": "TODO: 核查是否有方法论页截断连续实战案例弧，或相邻页口径自相矛盾",
-            "image_claim_closure_check": "TODO: 核查文字宣称的界面/实证效果在对应配图中是否完整拍到",
-            "spatial_pointer_check": "TODO: 核查画面箭头/指向标识的物理方向是否精准指向目标区",
+            "narrative_interruption_check": "TODO: 核抽象页是否截断案例弧或口径矛盾",
+            "image_claim_closure_check": "TODO: 核宣称效果在对应配图中是否拍全",
+            "spatial_pointer_check": "TODO: 核画面箭头指向是否精准",
+            "what_before_how_check": "TODO: 核是否先讲能做什么/场景再讲怎么建",
+            "unauthorized_scope_check": "TODO: 核有无擅自加未授权排期/伪决策",
+            "guardrail_echo_check": "TODO: 核有无将内部护栏反印成免责声明",
+            "embedded_image_term_check": "TODO: 核配图内术语与glossary规范一致",
             "mandates_verified": [],
         }
         scaffold["source_trust_checks"] = {
@@ -2393,14 +2800,24 @@ def build_audit_scaffold(
             "l3_unverified_derivation_found": False,
         }
     if include_scanpath_deduction and scanpath_pages:
+        default_dmode = "topic_mechanism_proof" if is_zh_nominal else "claim_proof"
         scaffold["scanpath_deduction"] = [
             {
                 "page_id": spid,
-                "entry_element": "TODO: 首眼视觉入口(如顶行KPI/主标题/左图)",
-                "hops_observed": [
-                    "TODO: Hop 1 读到的主张或数字",
-                    "TODO: Hop 2 下一眼读到的图表/论据能否推导出Hop 1（多步派生/跨单位折算须本页闭合或显式索引 Backup 测算依据页）",
-                ],
+                "deduction_mode": default_dmode,
+                "entry_element": "TODO: 首眼块(如B1标题/B2主图)",
+                "hops_observed": (
+                    [
+                        "TODO: [B1] 抽象主题定位",
+                        "TODO: [B2] 机制展开(拿什么输入×在哪平台/按何规则×产出什么)",
+                        "TODO: [B3] 具象实证(先机制后图证;双面隐喻核对称)",
+                    ]
+                    if default_dmode == "topic_mechanism_proof"
+                    else [
+                        "TODO: [B1] 读到的核心主张或数字",
+                        "TODO: [B2] 下方图表/论据能否推出B1(三档派生须本页或Backup 测算依据页可复算)",
+                    ]
+                ),
                 "deductive_closure": "TODO_REVIEW",
                 "broken_link_diagnosis": "",
             }

@@ -118,6 +118,21 @@ _EN_HYPOTAXIS_RE = re.compile(
     r"\b(?:driven by|offset by|because|while|whereas|despite|although|due to|reducing|cutting|leaving|assuming|resulting in|which|thereby|enabling)\b",
     re.IGNORECASE,
 )
+# Axis 9 & 10 (Wave 4 · v1.3): Cultural register, developer/colloquial leaks, upward deontic politeness & EN plain-business stats
+_ZH_COLLOQUIAL_TECH_LEAK_RE = re.compile(
+    r"(?:喂给\s*(?:AI|大模型|模型)|省心效果|供小助手用|拿来就用|直接甩给|傻瓜式(?:操作|使用)?)"
+)
+_ZH_UPWARD_DEONTIC_RE = re.compile(
+    r"(?:必须立即|务必确保|一定要(?:做到|落实|强化)|必须马上|严禁忽视)"
+)
+_EN_PLAIN_STATS_JARGON_STRICT_RE = re.compile(
+    r"\b(?:leptokurtic|right-skewed\s+distribution|p90\s+quantile|power-law\s+tail)\b",
+    re.IGNORECASE,
+)
+_EN_PLAIN_STATS_JARGON_EXEC_RE = re.compile(
+    r"\b(?:heavy-tail(?:ed)?|leptokurtic|right-skewed\s+distribution|p90\s+quantile|power-law\s+tail)\b",
+    re.IGNORECASE,
+)
 _CJK_WORD_RE = re.compile(r"[\u4e00-\u9fff]{2,4}")
 _EN_WORD_RE = re.compile(r"[A-Za-z]{4,}")
 _QUANT_COMPLEMENT_RE = re.compile(r"\d+(?:[.,]\d+)?\s*(?:%|pp|万|亿|千|元|点|人|席|台|家|天|小时|h|月|年|x|倍|M|K|B|\$|€|¥)")
@@ -141,11 +156,14 @@ def analyze_register_syntax(
     report_type: str | None = None,
     language: str = "zh-CN",
     preserved_terms: list[str] | None = None,
+    discourse_profile: str | None = None,
 ) -> dict[str, Any]:
-    """Analyze slide/document prose on the 5 constructive syntax axes (advisory diagnostics)."""
+    """Analyze slide/document prose on constructive syntax & cross-cultural axes (advisory diagnostics)."""
     profile = resolve_register_profile(report_type, language=language)
     exempt = {str(t).strip() for t in (preserved_terms or []) if str(t).strip()}
+    exempt_lower = {t.lower() for t in exempt}
     is_en = profile["language"] == "en-US"
+    dprof = str(discourse_profile or "").strip().lower()
 
     sentences: list[str] = []
     for chunk in texts:
@@ -162,6 +180,9 @@ def analyze_register_syntax(
     overconf_hits: list[str] = []
     weasel_hits: list[str] = []
     trans_hits: list[str] = []
+    colloquial_tech_hits: list[str] = []
+    upward_deontic_hits: list[str] = []
+    en_stats_jargon_hits: list[str] = []
     quant_sentences = 0
     en_long_sents = 0
     en_hypotaxis_hits = 0
@@ -197,7 +218,21 @@ def analyze_register_syntax(
             dm = _ZH_TRANSLATIONESE_DE_RE.search(s)
             if dm and not any(ex in dm.group(0) for ex in exempt):
                 trans_hits.append(dm.group(0))
+            for cm in _ZH_COLLOQUIAL_TECH_LEAK_RE.finditer(s):
+                tok_c = cm.group(0)
+                if not any(ex in tok_c or tok_c in ex for ex in exempt):
+                    colloquial_tech_hits.append(tok_c)
+            if dprof == "zh_institutional" or profile["register_id"] == "party_governance_formal":
+                for um in _ZH_UPWARD_DEONTIC_RE.finditer(s):
+                    tok_u = um.group(0)
+                    if not any(ex in tok_u or tok_u in ex for ex in exempt):
+                        upward_deontic_hits.append(tok_u)
         else:
+            _en_stats_re = _EN_PLAIN_STATS_JARGON_EXEC_RE if dprof in {"en_executive", "jv_bilingual_en"} else _EN_PLAIN_STATS_JARGON_STRICT_RE
+            for jm in _en_stats_re.finditer(s):
+                tok_j = jm.group(0)
+                if tok_j.lower() not in exempt_lower:
+                    en_stats_jargon_hits.append(tok_j)
             if len(s.split()) >= 14:
                 en_long_sents += 1
                 if _EN_HYPOTAXIS_RE.search(s):
@@ -295,9 +330,31 @@ def analyze_register_syntax(
             "hits": [f"{en_long_sents} long sentences with 0 explicit causal/contrastive connectors"],
             "advice": "Strengthen English hypotaxis: connect claims and drivers explicitly with 'driven by / offset by / while / reducing / assuming' instead of flat clause stacks.",
         })
+    if colloquial_tech_hits:
+        advisories.append({
+            "axis": "branching_and_register",
+            "code": "REG_ZH_COLLOQUIAL_TECH_LEAK",
+            "hits": colloquial_tech_hits[:6],
+            "advice": "Replace informal developer/colloquial phrasing (喂给 AI / 省心效果 / 供小助手用) with crisp formal Chinese written prose (导入并比对 / 基层减负成效 / 供“党建小助手”统一调用).",
+        })
+    if upward_deontic_hits:
+        advisories.append({
+            "axis": "upward_deontic_politeness",
+            "code": "REG_ZH_UPWARD_DEONTIC",
+            "hits": upward_deontic_hits[:6],
+            "advice": "Soften downward imperative phrasing (必须立即/务必确保) in upward Chinese institutional reports into left-branching conditional or gap-to-measure prose (基于…条件，可实现… / 在…方面存在不足，需…).",
+        })
+    if en_stats_jargon_hits:
+        advisories.append({
+            "axis": "plain_business_english",
+            "code": "REG_EN_PLAIN_BUSINESS",
+            "hits": en_stats_jargon_hits[:6],
+            "advice": "Translate academic statistical jargon (e.g. 'heavy-tail' -> 'usage skew', 'p90 quantile' -> 'top 10% heavy users') into plain executive English.",
+        })
 
     return {
         "register_id": profile["register_id"],
+        "discourse_profile": dprof or None,
         "language": profile["language"],
         "sentence_count": len(sentences),
         "quantified_complement_ratio": round(quant_sentences / len(sentences), 3) if sentences else 0.0,
@@ -309,6 +366,9 @@ def analyze_register_syntax(
         "overconfident_projection_hits": overconf_hits[:10],
         "weasel_hedge_hits": weasel_hits[:10],
         "translationese_hits": trans_hits[:10],
+        "colloquial_tech_hits": colloquial_tech_hits[:10],
+        "upward_deontic_hits": upward_deontic_hits[:10],
+        "en_stats_jargon_hits": en_stats_jargon_hits[:10],
         "advisories": advisories,
         "clean": not advisories,
     }

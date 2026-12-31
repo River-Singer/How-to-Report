@@ -441,6 +441,49 @@ def _swimlane_node_text(node, node_fs, note_fs, width, height, leading, where):
     return lines, note, leading
 
 
+def _normalize_system_strip(raw, where):
+    """Normalize swimlane_flow.system_strip from dict, list[str|dict], or str; raise on invalid non-empty types."""
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        s = raw.strip()
+        return {"items": [{"title": s}]} if s else None
+    if isinstance(raw, list):
+        items = []
+        for idx, it in enumerate(raw):
+            if isinstance(it, str):
+                if it.strip():
+                    items.append({"title": it.strip()})
+            elif isinstance(it, dict) and str(it.get("title") or "").strip():
+                items.append(it)
+            else:
+                raise TemplateInputError(
+                    f"{where}.system_strip[{idx}]: expected non-empty string or object with 'title'"
+                )
+        return {"items": items} if items else None
+    if isinstance(raw, dict):
+        raw_items = raw.get("items")
+        if not isinstance(raw_items, list) or not raw_items:
+            raise TemplateInputError(
+                f"{where}.system_strip: dict requires non-empty 'items' list "
+                "({title, subtitle, items: [{title, start_stage, end_stage, tone}]})"
+            )
+        norm_items = []
+        for idx, it in enumerate(raw_items):
+            if isinstance(it, str) and it.strip():
+                norm_items.append({"title": it.strip()})
+            elif isinstance(it, dict) and str(it.get("title") or "").strip():
+                norm_items.append(it)
+            else:
+                raise TemplateInputError(
+                    f"{where}.system_strip.items[{idx}]: expected non-empty string or object with 'title'"
+                )
+        return {**raw, "items": norm_items}
+    raise TemplateInputError(
+        f"{where}.system_strip: expected object {{title, subtitle, items: [...]}} or list[str], got {type(raw).__name__}"
+    )
+
+
 def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
     stages = spec.get("stages")
     if not isinstance(stages, list) or not 2 <= len(stages) <= 8:
@@ -481,8 +524,8 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
         dept_w = 104.0 if (has_groups and ultra) else (112.0 if has_groups else (116.0 if ultra else (130.0 if dense else 152.0)))
         header_w = group_w + dept_w
         stage_h = 36.0 if dense else 42.0
-        sys_strip = spec.get("system_strip")
-        has_sys = isinstance(sys_strip, dict) and isinstance(sys_strip.get("items"), list) and bool(sys_strip["items"])
+        sys_strip = _normalize_system_strip(spec.get("system_strip"), where)
+        has_sys = sys_strip is not None
         sys_h = 58.0 if has_sys else 0.0
         lane_h = 58.0 if n_ln >= 7 else (66.0 if n_ln == 6 else (76.0 if n_ln == 5 else (90.0 if n_ln == 4 else 104.0)))
         col_w = (W - header_w) / n_st
@@ -491,6 +534,20 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
         node_fs = 13.0 if ultra else (13.5 if dense else 15.0)
         note_fs = 13.0 if dense else 14.0
         pad_x = 6.0 if ultra else (9.0 if dense else 16.0)
+        # Expand horizontal inter-box gutter when labeled forward edges exist and column width allows,
+        # preventing badge pills from clipping adjacent node boxes or sharing cramped fan-in trunks.
+        raw_edges_pre = spec.get("edges") or []
+        if not ultra and raw_edges_pre:
+            labeled_edge_pws = [
+                _badge_width(str(e["label"]), 12.5 if dense else 13.0)
+                for e in raw_edges_pre
+                if isinstance(e, dict) and str(e.get("label") or "").strip()
+            ]
+            if labeled_edge_pws:
+                max_epw = max(labeled_edge_pws)
+                target_pad_x = min(30.0 if not dense else 20.0, (max_epw + 14.0) / 2.0)
+                if col_w - 2.0 * target_pad_x >= (112.0 if dense else 148.0):
+                    pad_x = max(pad_x, round(target_pad_x, 1))
         pad_y = 6.0 if ultra else (9.0 if dense else 14.0)
         max_h = spec.get("_max_height")
         if isinstance(max_h, (int, float)) and max_h > 0:
@@ -643,19 +700,61 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
             sw_orphans = [nid for nid, deg in sw_deg.items() if deg == 0]
             if sw_orphans:
                 raise TemplateInputError(f"{where}: disconnected orphan node(s) {sw_orphans} have no edges (connect them or set allow_orphan=true)")
+        # Pre-group cross-lane forward edges sharing the same stage boundary so fan-in/fan-out
+        # gutters stagger cleanly without vertical trunks slicing through sibling badge pills.
+        cross_fwd_groups = {}
         for j, e in enumerate(sw_edges):
             if e.get("from") not in boxes or e.get("to") not in boxes:
                 raise TemplateInputError(f"{where}: edges[{j}] references unknown node")
+            _, _, _, _, al, as_ = boxes[e["from"]]
+            _, _, _, _, bl, bs_ = boxes[e["to"]]
+            if bs_ > as_ and al != bl:
+                cross_fwd_groups.setdefault((as_, bs_), []).append(j)
+        cross_fwd_meta = {}
+        for _, idxs in cross_fwd_groups.items():
+            # Closer lanes (smaller |al - bl|) take inner gutter (closer to source) and turn earlier,
+            # while farther lanes take outer gutter (closer to target) so orthogonal lines never cross.
+            ordered = sorted(
+                idxs,
+                key=lambda idx: (
+                    abs(boxes[sw_edges[idx]["from"]][4] - boxes[sw_edges[idx]["to"]][4]),
+                    boxes[sw_edges[idx]["from"]][4],
+                    idx,
+                ),
+            )
+            n_g = len(ordered)
+            for rank, idx in enumerate(ordered):
+                cross_fwd_meta[idx] = (rank, n_g)
+
+        pending_pills = []
+        for j, e in enumerate(sw_edges):
             ax, ay, aw, ah, al, as_ = boxes[e["from"]]
             bx, by, bw, bh, bl, bs_ = boxes[e["to"]]
             ecol = colors["risk"] if e.get("tone") == "risk" else (colors["accent"] if e.get("tone") == "focus" else colors["dark"])
             acy, bcy = ay + ah / 2, by + bh / 2
             acx, bcx = ax + aw / 2, bx + bw / 2
             ah_sz = 6 if dense else 7
+            lbl_text = str(e.get("label") or "").strip()
+            pill_fs = 12.5 if dense else 13.0
+            pill_pw = _badge_width(lbl_text, pill_fs) if lbl_text else 0.0
+            pill_ph = pill_fs + 8.0
             if al == bl and bs_ > as_:
                 svg.line(ax + aw, acy, bx - ah_sz, bcy, ecol, sw=1.8 if dense else 2.0, tag="ed")
                 _arrow_tip(svg, bx, bcy, "right", ecol, size=ah_sz)
-                lx, ly = (ax + aw + bx) / 2, acy - 13
+                gap_x = bx - (ax + aw)
+                lx = (ax + aw + bx) / 2
+                if lbl_text and pill_pw + 4.0 <= gap_x:
+                    ly = acy - 14.0
+                elif lbl_text:
+                    # Tight gap: lift pill cleanly above the adjacent node boxes so it never clips borders
+                    above_y = min(ay, by) - pill_ph / 2.0 - 2.0
+                    if above_y - pill_ph / 2.0 >= stage_h + 1.0:
+                        ly = above_y
+                    else:
+                        pill_fs = 11.5
+                        ly = acy - 13.0
+                else:
+                    ly = acy - 13.0
             elif as_ == bs_ and bl != al:
                 lo_l, hi_l = (al, bl) if al < bl else (bl, al)
                 has_blocker = any((mid_l, as_) in cell_occupancy for mid_l in range(lo_l + 1, hi_l))
@@ -674,10 +773,41 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
                     _arrow_tip(svg, bcx, by + bh, "up", ecol, size=ah_sz)
                     lx, ly = acx + 30, (ay + by + bh) / 2
             elif bs_ > as_:
-                xm = ax + aw + (bx - (ax + aw)) * 0.5
-                svg.path(f"M{ax + aw:.1f} {acy:.1f} H{xm:.1f} V{bcy:.1f} H{bx - ah_sz:.1f}", ecol, sw=1.8 if dense else 2.0, tag="ed")
-                _arrow_tip(svg, bx, bcy, "right", ecol, size=ah_sz)
-                lx, ly = xm, (acy + bcy) / 2
+                rank, n_g = cross_fwd_meta.get(j, (0, 1))
+                gap_x = bx - (ax + aw)
+                if n_g == 1:
+                    xm = ax + aw + gap_x * 0.5
+                    entry_y = bcy
+                    lx, ly = xm, (acy + bcy) / 2
+                else:
+                    # Stagger vertical gutters across [ax+aw+10 .. bx-ah_sz-5] so trunks never overlap
+                    g_left = ax + aw + min(12.0, gap_x * 0.22)
+                    g_right = bx - ah_sz - min(5.0, gap_x * 0.12)
+                    if g_right <= g_left + 4.0:
+                        xm = ax + aw + gap_x * ((rank + 1) / (n_g + 1))
+                    else:
+                        xm = g_left + (g_right - g_left) * (rank / max(1, n_g - 1))
+                    # Fan-in entry port vertical offset on target box left edge
+                    same_dir = -1.0 if al < bl else 1.0
+                    port_step = min(14.0, (bh * 0.48) / max(1, n_g))
+                    entry_y = bcy + same_dir * ((rank - (n_g - 1) / 2.0) * port_step)
+                    # Place each fan-in pill cleanly on its own unobstructed lane-exit zone:
+                    # inner edge (rank 0) sits near (acy -> entry_y) left of outer trunk;
+                    # outer edge (rank > 0) sits above/below intermediate lanes near its own source lane.
+                    step_dir = 1.0 if entry_y > acy else -1.0
+                    if rank == 0:
+                        lx = max(ax + aw + pill_pw / 2.0 + 2.0, min(xm, bx - pill_pw / 2.0 - 2.0))
+                        # If next outer trunk xm_next is close, bias lx left of it when room exists
+                        next_xm = g_left + (g_right - g_left) * (1.0 / max(1, n_g - 1)) if g_right > g_left + 4.0 else bx
+                        if lx + pill_pw / 2.0 > next_xm - 3.0 and (next_xm - 3.0 - pill_pw) >= ax + aw + 2.0:
+                            lx = next_xm - 3.0 - pill_pw / 2.0
+                        ly = acy + step_dir * min(abs(entry_y - acy) * 0.5, lane_h * 0.46)
+                    else:
+                        # Place on the source-lane gap strictly BEFORE entering intermediate lanes
+                        lx = max(ax + aw + pill_pw / 2.0 + 2.0, min(xm, bx - pill_pw / 2.0 - 2.0))
+                        ly = acy + step_dir * min(lane_h * 0.46, abs(entry_y - acy) * 0.25)
+                svg.path(f"M{ax + aw:.1f} {acy:.1f} H{xm:.1f} V{entry_y:.1f} H{bx - ah_sz:.1f}", ecol, sw=1.8 if dense else 2.0, tag="ed")
+                _arrow_tip(svg, bx, entry_y, "right", ecol, size=ah_sz)
             else:
                 if bl > al:
                     svg.path(f"M{acx:.1f} {ay + ah:.1f} V{by - 8:.1f} H{bcx:.1f} V{by - ah_sz:.1f}", ecol, sw=1.8, tag="ed")
@@ -687,12 +817,15 @@ def swimlane_flow_svg(spec, colors, where="swimlane_flow"):
                     svg.path(f"M{acx:.1f} {ay:.1f} V{by + bh + 8:.1f} H{bcx:.1f} V{by + bh + ah_sz:.1f}", ecol, sw=1.8, tag="ed")
                     _arrow_tip(svg, bcx, by + bh, "up", ecol, size=ah_sz)
                     lx, ly = (acx + bcx) / 2, by + bh + 13
-            if e.get("label"):
-                _badge_pill(svg, lx, ly, e["label"], colors["white"], ecol, size=13 if dense else 14)
+            if lbl_text:
+                pending_pills.append((lx, ly, lbl_text, ecol, pill_fs))
+
+        # Draw edge pills in a clean top layer after all connectors so no sibling edge crosses above a pill
+        for lx, ly, lbl_text, ecol, pill_fs in pending_pills:
+            _badge_pill(svg, lx, ly, lbl_text, colors["white"], ecol, size=pill_fs, stroke=ecol)
 
         # Optional decoupled bottom System / Tool Carrier Strip (strictly separated outside actor rows)
-        sys_strip = spec.get("system_strip")
-        if isinstance(sys_strip, dict) and isinstance(sys_strip.get("items"), list) and sys_strip["items"]:
+        if has_sys:
             s_items = sys_strip["items"][:6]
             sy = total_h
             sh = 58.0

@@ -25,11 +25,13 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 
 ## 1. 书面议论体、标题优先权与 `copy_budget` 分档
 
-- **核心文体与高中生可读性底线**：[汇报通用规范](references/report-standard.md) 与 [五维句法画像](references/register-syntax-profiles.md)——**书面议论体**（论点—论据—论证—下一步安排，反方拆驳留方案与 `notes`）、**隐性第一人称**（不写“我/我们/请您/您看”）、实义动词+量化结果补语、剔除套话（赋能/闭环/抓手）。**听众看不懂则汇报归零**：面向非技术/综合管理听众必须过**高中生可读性测试**，凡“受控平台/范式/同源联动/权威信源/脱敏/HTML/WBS/敏数”等 IT 治理与咨询黑话一律译成大白话，必留术语首次出场必用半句白话点破。
-- **标题优先权（双维铁律）**：`slide_header` 居全页信息最高优先级，须同时达标**标题的概括能力**（提炼核心判断、不复读图表或 KPI）与陈述力（完整自然书面句、单行无折行、禁电报残句与生造黑话）。
+- **核心文体与高中生可读性底线**：[汇报通用规范](references/report-standard.md) 与 [十一维句法画像](references/register-syntax-profiles.md)——**书面议论体**（论点—论据—论证—下一步安排，反方拆驳留方案与 `notes`）、**隐性第一人称**（不写“我/我们/请您/您看”）、剔除套话（赋能/闭环/抓手）与开发口语（`喂给 AI`、`省心效果`）。**听众看不懂则汇报归零**：面向非技术/综合管理听众必须过**高中生可读性测试**，凡“受控平台/范式/同源联动/权威信源/脱敏/HTML/WBS/敏数”或英文 `heavy-tail` 一律译成日常大白话，必留术语首次出场必用半句白话点破。
+- **跨文化双轨（`brief.discourse_profile`）**：① **中文党政/国企/合资上行汇报（`zh_institutional` + `header_mode: "zh_nominal_topic"`）** 采用**单层简洁“定语 + 中心名词”标题**（无副标题导语、禁 `必须/立即/建好/强化` 等命令式动词）+ **左分支正文**（`基于…条件，可实现…效果` / `在…方面存在不足，需…`）+ 页底克制单行小结条（`callout_banner` `variant: "verdict_strip"`）；② **英文/外方高管汇报（`en_executive` + `header_mode: "en_kicker_action"`）** 保持 `Kicker + Action Title` 主干前置与形合句法；③ 日常运营/项目默认双层页眉（`topic_plus_takeaway`）。
+- **全稿五维一致性（`brief.glossary`）**：核心术语在标题/图表/表格/正文/备注只用唯一规范名，登记 `glossary`（`canonical` + `forbidden`）由 `doctor` 自动查 `DOC_TERM_DRIFT`、`DOC_STALE_CROSSREF` 与同页重号。
+- **标题优先权（双维铁律）**：`slide_header` 居全页信息最高优先级，须同时达标**标题的概括能力**与陈述力（单行无折行、禁电报残句与生造黑话；`zh_institutional` 守简洁名词化，`en_executive` / 默认轨守完整业务判断）。
 - **`copy_budget` 正交分档（纯数字与纯算术公式剥离入 `data_chrome_chars`）**：
   - 默认常规讲演（`executive_speech`）：中文主片 **≤200 字** / Backup **≤260 字**（英文 95 / 125 词）；
-  - 咨询研报留档（`brief.copy_profile: "advisory_readahead"`）：主片 **≤380 字** / Backup **≤440 字**；
+  - 咨询研报留档 / `explain` 概念教学与培训测验（`brief.copy_profile: "advisory_readahead"`）：主片 **≤380 字** / Backup **≤440 字**（含例题推导、术语首现释义或随堂测验时直接复用本档，免生硬砍字成电报式缩略语）；
   - 实操操作手册（`brief.copy_profile: "playbook_manual"`）：主片 **≤520 字** / Backup **≤580 字**。
 
 ---

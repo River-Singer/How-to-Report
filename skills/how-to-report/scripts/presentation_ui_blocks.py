@@ -239,6 +239,18 @@ def _label_role(tokens):
 
 def _b_slide_header(bid, spec, tokens):
     on_dark = _page_on_dark(tokens)
+    tok_hmode = str((tokens or {}).get("header_mode") or "").strip().lower() if isinstance(tokens, dict) else ""
+    tok_dprof = str((tokens or {}).get("discourse_profile") or "").strip().lower() if isinstance(tokens, dict) else ""
+    hmode = str(spec.get("header_mode") or tok_hmode or "").strip().lower()
+    if not hmode:
+        if tok_dprof == "zh_institutional":
+            hmode = "zh_nominal_topic"
+        elif tok_dprof in {"en_executive", "jv_bilingual_en"}:
+            hmode = "en_kicker_action"
+        else:
+            hmode = "topic_plus_takeaway"
+    suppress_takeaway = (hmode in {"zh_nominal_topic", "en_kicker_action"}) and not bool(spec.get("force_takeaway"))
+
     top_children = []
     if spec.get("kicker"):
         kicker_color = spec.get("kicker_color", "#E2EEFF" if on_dark else "muted")
@@ -249,6 +261,8 @@ def _b_slide_header(bid, spec, tokens):
     title_style = {"weight": 700}
     if "font_size" in spec:
         title_style["font_size"] = spec["font_size"]
+    elif hmode == "zh_nominal_topic":
+        title_style["font_size"] = 28
     if "title_color" in spec:
         title_style["color"] = spec["title_color"]
     elif on_dark:
@@ -274,7 +288,7 @@ def _b_slide_header(bid, spec, tokens):
     body_px = float((tokens or {}).get("font", {}).get("sizes", {}).get("body") or 18.6667)
     default_takeaway_px = round(max(body_px, 18.67), 2) if body_px <= 19.5 else 16
     default_subtitle_px = round(max(body_px * 0.86, 16.0), 2) if body_px <= 19.5 else 16
-    if spec.get("takeaway"):
+    if spec.get("takeaway") and not suppress_takeaway:
         tk_color = spec.get("takeaway_color", "#FFFFFF" if on_dark else "primary")
         tk_leaf = _text_leaf(
             f"{bid}--takeaway", spec["takeaway"], role="body",
@@ -289,14 +303,16 @@ def _b_slide_header(bid, spec, tokens):
             ))
         else:
             children.append(tk_leaf)
-    if spec.get("subtitle"):
+    if spec.get("subtitle") and not (hmode == "zh_nominal_topic" and not bool(spec.get("force_takeaway"))):
         sub_color = spec.get("subtitle_color", "#E6ECF5" if on_dark else "muted")
         children.append(_text_leaf(f"{bid}--subtitle", spec["subtitle"], role="body",
                                    style={"color": sub_color, "font_size": spec.get("subtitle_size", default_subtitle_px)}))
     if spec.get("rule", True):
         default_rule = "#FFFFFF" if on_dark else "primary"
-        children.append(_rule_leaf(f"{bid}--rule", height=spec.get("rule_height", 2), fill=spec.get("rule_color", default_rule)))
-    return _col(bid, children, gap=spec.get("gap", 8))
+        default_rule_h = 1.5 if hmode == "zh_nominal_topic" else 2
+        children.append(_rule_leaf(f"{bid}--rule", height=spec.get("rule_height", default_rule_h), fill=spec.get("rule_color", default_rule)))
+    default_gap = 6 if hmode == "zh_nominal_topic" else 8
+    return _col(bid, children, gap=spec.get("gap", default_gap))
 
 
 def _b_source_footer(bid, spec, tokens):
@@ -386,6 +402,7 @@ def _kpi_micro_visual_leaf(node_id, item, accent_color, tokens):
 def _b_callout_banner(bid, spec, tokens):
     # Restrained executive default: neutral slate frame unless author explicitly requests accent/risk tone
     tone = str(spec.get("tone") or "").strip().lower()
+    variant = str(spec.get("variant") or "").strip().lower()
     explicit_accent = spec.get("accent_color")
     if explicit_accent is not None:
         resolved_accent = explicit_accent
@@ -400,6 +417,35 @@ def _b_callout_banner(bid, spec, tokens):
         # Calm neutral default: avoids decorative loud-blue rails ("为设计而设计") on ordinary notes/boundaries
         resolved_accent = "primary"
         default_fill = "surface"
+
+    # Compact bottom conclusion strip (`variant: "verdict_strip"`) for left-branching Chinese institutional slides
+    if variant == "verdict_strip":
+        body_payload = spec.get("runs") if "runs" in spec else spec.get("text")
+        if body_payload is None:
+            raise TemplateInputError(f"{bid} (callout_banner/verdict_strip): requires 'text' or 'runs'")
+        vs_fs = float(spec.get("font_size") or 15.0)
+        vs_runs = []
+        lbl_txt = str(spec.get("label") or "").strip()
+        if lbl_txt:
+            lbl_sep = "" if lbl_txt.endswith(("：", ":")) else "："
+            vs_runs.append({"text": f"{lbl_txt}{lbl_sep}", "weight": 700, "color": resolved_accent})
+        if isinstance(body_payload, list):
+            vs_runs.extend(body_payload)
+        else:
+            vs_runs.append({"text": str(body_payload), "color": spec.get("body_color", "text")})
+        vs_leaf = _text_leaf(
+            f"{bid}--body",
+            vs_runs,
+            role="body",
+            style={"font_size": vs_fs, "line_height": float(spec.get("line_height") or 1.32)},
+        )
+        vs_surface = {
+            "fill": spec.get("fill", "#F6F8FA"),
+            "stroke": spec.get("border_color", "border"),
+            "stroke_width": 1,
+            "accent": {"kind": "rail", "color": resolved_accent, "thickness": 3, "gap": 10},
+        }
+        return _col(bid, [vs_leaf], gap=0, padding=spec.get("padding", [14, 8, 14, 8]), surface=vs_surface)
 
     children = []
     if spec.get("label"):
@@ -2040,6 +2086,36 @@ def _b_structured_list_card(bid, spec, tokens):
     if not 1 <= cols <= 3:
         raise TemplateInputError(f"{bid} (structured_list_card): columns must be 1..3")
 
+    # Issue #6: Adapt typography and vertical rhythm on spacious standalone cards (<=4 items)
+    # so body/detail text renders at 12..14pt in PPTX XML (16..18.5px) instead of 10.9pt with >30% bottom void.
+    # Require wide slot (>=760px) and generous height (>=400px) so nested split/band cards never overflow.
+    slot_w = spec.get("_slot_width")
+    slot_h = spec.get("_slot_height")
+    n_items = len(raw_items)
+    wide_slot = (slot_w is None or (isinstance(slot_w, (int, float)) and float(slot_w) >= 760.0))
+    tall_slot = (slot_h is None or (isinstance(slot_h, (int, float)) and float(slot_h) >= 400.0))
+    spacious_1col = (cols == 1 and n_items <= 4 and wide_slot and tall_slot)
+    spacious_mcol = (cols > 1 and n_items <= 4 and wide_slot and isinstance(slot_h, (int, float)) and float(slot_h) >= 400.0)
+    if spacious_1col:
+        lead_fs, detail_fs, num_fs, tag_fs = 18.0, 17.0, 15.0, 14.5
+        entry_gap = 6
+        item_vpad = [0, 8, 0, 8] if (slot_h is None or float(slot_h) >= 420.0) else [0, 4, 0, 4]
+        default_body_pad = [20, 16, 20, 18]
+        default_item_gap = 14 if (slot_h is None or float(slot_h) >= 420.0) else 10
+    elif spacious_mcol:
+        lead_fs, detail_fs, num_fs, tag_fs = 17.0, 16.0, 14.5, 14.0
+        entry_gap = 6
+        item_vpad = None
+        default_body_pad = [16, 14, 16, 14]
+        default_item_gap = 10
+    else:
+        lead_fs, detail_fs, num_fs, tag_fs = 15.5, 14.5, 13.5, 13.0
+        entry_gap = 4
+        item_vpad = None
+        default_body_pad = [14, 10, 14, 12]
+        default_item_gap = 8
+
+    numbered = spec.get("numbered", True)
     item_nodes = []
     for idx, it in enumerate(raw_items):
         if not isinstance(it, dict):
@@ -2048,42 +2124,82 @@ def _b_structured_list_card(bid, spec, tokens):
         detail = str(it.get("detail") or it.get("text") or "").strip()
         if not lead:
             raise TemplateInputError(f"{bid} (structured_list_card): items[{idx}] requires non-empty 'lead' (or 'title')")
-        num_txt = str(it.get("num") or f"{idx + 1:02d}").strip()
+        raw_num = it.get("num")
+        show_num = bool(numbered) and (raw_num is None or str(raw_num).strip() != "")
+        num_txt = str(raw_num if raw_num is not None else f"{idx + 1:02d}").strip()
         it_tone = str(it.get("tone") or tone).strip().lower()
         it_bar, _, _ = _tone_palette(it_tone, tokens)
         num_bg = it_bar if it_tone in {"risk", "danger", "focus", "accent"} else navy_hex
 
-        num_badge = _col(
-            f"{bid}--i{idx}-num",
-            [_text_leaf(f"{bid}--i{idx}-num-t", num_txt, role="caption", style={"color": "#FFFFFF", "weight": 700, "font_size": 13.5, "align": "center"})],
-            gap=0,
-            width=32,
-            shrink=0,
-            padding=[4, 3, 4, 3],
-            surface={"fill": num_bg, **shape_props},
-        )
         lead_leaf = _text_leaf(
             f"{bid}--i{idx}-lead",
             lead,
             role="bodyStrong",
             grow=1,
             basis=0,
-            style={"color": "primary", "weight": 700, "font_size": 15.5, "line_height": 1.25},
+            style={"color": "primary", "weight": 700, "font_size": lead_fs, "line_height": 1.25},
         )
-        top_row = {
-            "id": f"{bid}--i{idx}-top",
-            "type": "row",
-            "gap": 8,
-            "align": "center",
-            "children": [num_badge, lead_leaf],
-        }
+        if show_num:
+            num_badge = _col(
+                f"{bid}--i{idx}-num",
+                [_text_leaf(f"{bid}--i{idx}-num-t", num_txt, role="caption", style={"color": "#FFFFFF", "weight": 700, "font_size": num_fs, "align": "center"})],
+                gap=0,
+                width=36 if spacious_1col else 32,
+                shrink=0,
+                padding=[4, 4, 4, 4] if spacious_1col else [4, 3, 4, 3],
+                surface={"fill": num_bg, **shape_props},
+            )
+            top_row = {
+                "id": f"{bid}--i{idx}-top",
+                "type": "row",
+                "gap": 10 if spacious_1col else 8,
+                "align": "center",
+                "children": [num_badge, lead_leaf],
+            }
+        else:
+            # Semantic pill tag (when `tag` is set) or crisp slim vertical accent marker (zero fake sequential numbering)
+            tag_lbl = str(it.get("tag") or "").strip()
+            if tag_lbl:
+                tag_badge = _col(
+                    f"{bid}--i{idx}-tag",
+                    [_text_leaf(f"{bid}--i{idx}-tag-t", tag_lbl, role="caption", style={"color": "#FFFFFF", "weight": 700, "font_size": tag_fs, "align": "center"})],
+                    gap=0,
+                    width=_pill_width(tag_lbl, font_size=tag_fs, pad_x=6.0, min_w=44.0),
+                    shrink=0,
+                    padding=[6, 3, 6, 3],
+                    surface={"fill": num_bg, **shape_props},
+                )
+                top_row = {
+                    "id": f"{bid}--i{idx}-top",
+                    "type": "row",
+                    "gap": 10 if spacious_1col else 8,
+                    "align": "center",
+                    "children": [tag_badge, lead_leaf],
+                }
+            else:
+                marker = _col(
+                    f"{bid}--i{idx}-bar",
+                    [],
+                    gap=0,
+                    width=4,
+                    height=18 if spacious_1col else 16,
+                    shrink=0,
+                    surface={"fill": num_bg},
+                )
+                top_row = {
+                    "id": f"{bid}--i{idx}-top",
+                    "type": "row",
+                    "gap": 10 if spacious_1col else 8,
+                    "align": "center",
+                    "children": [marker, lead_leaf],
+                }
         entry_kids = [top_row]
         if detail:
             entry_kids.append(_text_leaf(
                 f"{bid}--i{idx}-det",
                 detail,
                 role="body",
-                style={"color": "muted", "font_size": 14.5, "line_height": 1.38},
+                style={"color": "muted", "font_size": detail_fs, "line_height": 1.4},
             ))
         if cols > 1:
             it_extra = {"surface": {"accent": {"kind": "rail", "color": "border", "thickness": 1, "gap": 10}}} if idx % cols > 0 else {}
@@ -2097,14 +2213,15 @@ def _b_structured_list_card(bid, spec, tokens):
         else:
             if idx > 0:
                 item_nodes.append(_rule_leaf(f"{bid}--i{idx}-div", height=1, fill="border"))
-            item_nodes.append(_col(f"{bid}--i{idx}", entry_kids, gap=4))
+            item_kwargs = {"padding": item_vpad} if item_vpad else {}
+            item_nodes.append(_col(f"{bid}--i{idx}", entry_kids, gap=entry_gap, **item_kwargs))
 
-    body_pad = spec.get("padding") if isinstance(spec.get("padding"), list) else [14, 10, 14, 12]
+    body_pad = spec.get("padding") if isinstance(spec.get("padding"), list) else default_body_pad
     if cols > 1:
         body_inner = _grid(f"{bid}--grid", item_nodes, [1] * cols, column_gap=14, row_gap=10)
         outer_kids.append(_col(f"{bid}--body", [body_inner], gap=0, padding=body_pad))
     else:
-        outer_kids.append(_col(f"{bid}--body", item_nodes, gap=int(spec.get("gap") or 8), padding=body_pad))
+        outer_kids.append(_col(f"{bid}--body", item_nodes, gap=int(spec.get("gap") or default_item_gap), padding=body_pad))
 
     card_fill = spec.get("fill") or "#FFFFFF"
     card_stroke = spec.get("border_color") or (stroke_col if tone in {"risk", "danger", "focus", "accent"} else border_hex)
@@ -2283,7 +2400,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "purpose": "支持双层页眉（概括主标题 + takeaway 核心判断副标题）或高层观点主标题 + 口径副标题",
         "relations": ["identity", "header", "skeleton"],
         "required": ["title"],
-        "optional": ["kicker", "kicker_size", "highlight", "highlight_color", "takeaway", "takeaway_highlight", "takeaway_highlight_color", "takeaway_rail", "subtitle", "font_size", "rule", "rule_color"],
+        "optional": ["kicker", "kicker_size", "highlight", "highlight_color", "takeaway", "takeaway_highlight", "takeaway_highlight_color", "takeaway_rail", "subtitle", "font_size", "rule", "rule_color", "header_mode", "force_takeaway"],
         "compiler": _b_slide_header,
         "example": {"id": "hdr", "block": "slide_header", "kicker": "02 现状诊断", "title": "端到端准入转化率", "takeaway": "有效开票主体 2,860 家中 1,180 家卡在重名核验（流失 41.3%），为当前最大折损环节", "takeaway_highlight": "流失 41.3%", "takeaway_highlight_color": "danger", "font_size": 30},
     },
@@ -2299,7 +2416,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "group": "skeleton", "label": "行动 / 底线高亮框（仅限 1–2 句单结论条）",
         "purpose": "突出全页 1–2 句核心结论、审批声明或风控底线（多要点列表请用 ui.structured_list_card；同级一/二/三序号分节请用 ui.section_band）",
         "relations": ["takeaway", "callout", "skeleton"],
-        "required": [], "optional": ["text", "runs", "label", "icon", "highlight", "accent_color", "fill", "accent_kind", "paragraph_gap", "line_height", "font_size", "align"],
+        "required": [], "optional": ["text", "runs", "label", "label_size", "icon", "highlight", "accent_color", "fill", "accent_kind", "border_color", "borderless", "body_color", "paragraph_gap", "line_height", "font_size", "align", "variant"],
         "compiler": _b_callout_banner,
         "example": {"id": "ban", "block": "callout_banner", "icon": "gavel", "label": "建议拍板口径", "text": "先按存量刚性基盘审批明年主预算，在线充值待老平台复用与开户核实后再决定是否单列变更。", "highlight": "先按存量刚性基盘审批"},
     },
@@ -2325,7 +2442,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "purpose": "以宏观外框承载 2–6 条微观编号要点，每条内置方徽标（01/02/03）、粗体导语、浅灰详述与细分隔线，支持单列纵排或 2–3 列横排，彻底取代多要点扁平 callout_banner",
         "relations": ["structured-list", "macro-micro-card", "executive-card", "skeleton"],
         "required": ["title", "items"],
-        "optional": ["badge", "tone", "header_style", "columns", "gap", "padding", "fill", "border_color"],
+        "optional": ["badge", "tone", "header_style", "columns", "gap", "padding", "fill", "border_color", "numbered"],
         "compiler": _b_structured_list_card,
         "example": {
             "id": "slc1", "block": "structured_list_card",
@@ -2509,7 +2626,7 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "relations": ["swimlane", "cross-functional", "diagram"],
         "required": ["stages", "lanes", "nodes"], "optional": ["heading", "edges", "corner_label", "group_header", "lane_header", "system_strip", "orientation", "auto_icons", "canvas_width", "alt"],
         "compiler": _diagram_block("swimlane_flow"),
-        "example": {"id": "swlane", "block": "swimlane_flow", "stages": ["需求确认", "开发联调", "割接上线"], "lanes": [{"id": "biz", "label": "业务部门", "icon": "briefcase"}, {"id": "pm", "label": "项目组", "icon": "target"}, {"id": "it", "label": "IT 架构", "icon": "server"}], "nodes": [{"id": "n1", "lane": "biz", "stage": 0, "label": "确认合并口径", "tone": "risk", "icon": "warning"}, {"id": "n2", "lane": "pm", "stage": 0, "label": "冻结规则方案", "tone": "focus", "icon": "gavel"}, {"id": "n3", "lane": "it", "stage": 1, "label": "清洗脚本压测", "icon": "cpu"}, {"id": "n4", "lane": "pm", "stage": 2, "label": "按期执行 ERP 割接", "tone": "focus", "icon": "cloud-up"}], "edges": [{"from": "n1", "to": "n2", "label": "输入"}, {"from": "n2", "to": "n3"}, {"from": "n3", "to": "n4", "label": "验通"}]},
+        "example": {"id": "swlane", "block": "swimlane_flow", "stages": ["需求确认", "开发联调", "割接上线"], "lanes": [{"id": "biz", "label": "业务部门", "icon": "briefcase"}, {"id": "pm", "label": "项目组", "icon": "target"}, {"id": "it", "label": "IT 架构", "icon": "server"}], "nodes": [{"id": "n1", "lane": "biz", "stage": 0, "label": "确认合并口径", "tone": "risk", "icon": "warning"}, {"id": "n2", "lane": "pm", "stage": 0, "label": "冻结规则方案", "tone": "focus", "icon": "gavel"}, {"id": "n3", "lane": "it", "stage": 1, "label": "清洗脚本压测", "icon": "cpu"}, {"id": "n4", "lane": "pm", "stage": 2, "label": "按期执行 ERP 割接", "tone": "focus", "icon": "cloud-up"}], "edges": [{"from": "n1", "to": "n2", "label": "输入"}, {"from": "n2", "to": "n3"}, {"from": "n3", "to": "n4", "label": "验通"}], "system_strip": {"title": "承载系统", "subtitle": "IT 载体", "items": [{"title": "ERP / MDM 主库", "start_stage": 0, "end_stage": 2}]}},
     },
     "step_sequence": {
         "group": "diagram", "label": "弹性步序图（2–10 步 · 自动单行/S 形双行 + 图标）",
@@ -3329,7 +3446,7 @@ BLOCK_SEMANTICS = {
         "when_to_use": ["需要封面/目录/章节/图文/结尾等结构页或固定多列/对比版式时原地嵌入 page.blocks"],
         "when_not_to_use": ["29 个参数化弹性主图示与 68 种 FT 图表已覆盖所有逻辑拓扑与定量图表，优先使用弹性图示避免被固定槽位限制"],
         "pair_with": ["ui.slide_header", "ui.source_footer", "ui.callout_banner"],
-        "focus_cue": "先用 discover --templates 核实容量；注意 design.cover/split 中 subtitle 是 36pt 大主标题、title 是横线上方 18pt 眉标、topic 是副主题，切勿填反主次",
+        "focus_cue": "先用 discover --templates 核实容量；design.cover/split 优先用直观键名 eyebrow（顶部眉标）→ hero_title（主标题）→ topic（副主题），兼容旧 title/subtitle 但勿填反主次",
     },
     "status_track": {
         "logic_relation": "总体状态分布与瓶颈定位。风险组仅含 delayed 或 lagging 时标滞后，仅含 blocked 时标阻塞，其余标风险。显式 group_labels 优先",
@@ -3975,8 +4092,10 @@ def _estimate_block_height(node, slot_width=None):
     b = str(node.get("block", "")).removeprefix("ui.")
     if b == "slide_header":
         eff_w = float(slot_width) if isinstance(slot_width, (int, float)) else 1180.0
+        hmode_est = str(node.get("header_mode") or "").strip().lower()
+        suppress_tk_est = hmode_est in {"zh_nominal_topic", "en_kicker_action"} and not bool(node.get("force_takeaway"))
         title_txt = str(node.get("title") or "")
-        title_sz = float(node.get("font_size") or 30.0)
+        title_sz = float(node.get("font_size") or (28.0 if hmode_est == "zh_nominal_topic" else 30.0))
         title_lines = 1
         if title_txt:
             try:
@@ -3987,10 +4106,10 @@ def _estimate_block_height(node, slot_width=None):
                 title_lines = max(1, len(wrapped_t))
             except Exception:
                 title_lines = 2 if len(title_txt) > 58 else 1
-        h = 62.0 + max(0, title_lines - 1) * (title_sz * 1.28)
+        h = (52.0 if hmode_est == "zh_nominal_topic" else 62.0) + max(0, title_lines - 1) * (title_sz * 1.28)
         if node.get("kicker"):
             h += 22.0
-        if node.get("takeaway"):
+        if node.get("takeaway") and not suppress_tk_est:
             tw_txt = str(node.get("takeaway") or "")
             tw_sz = float(node.get("takeaway_size") or 18.67)
             tw_lines = 1
@@ -4004,12 +4123,18 @@ def _estimate_block_height(node, slot_width=None):
                 except Exception:
                     tw_lines = 2 if len(tw_txt) > 76 else 1
             h += 42.0 + max(0, tw_lines - 1) * (tw_sz * 1.38)
-        if node.get("subtitle"):
+        if node.get("subtitle") and not (hmode_est == "zh_nominal_topic" and not bool(node.get("force_takeaway"))):
             h += 28.0
         return h
     if b == "source_footer":
         return 28.0
     if b == "callout_banner":
+        if str(node.get("variant") or "").strip().lower() == "verdict_strip":
+            text_len = len(str(node.get("label", ""))) + len(str(node.get("text", "")))
+            eff_w = float(slot_width) if isinstance(slot_width, (int, float)) else 1180.0
+            chars_per_line = max(24.0, (eff_w - 48.0) / 15.0)
+            lines = max(1, int((text_len + chars_per_line - 1) // chars_per_line))
+            return 22.0 + lines * 22.0
         text_len = len(str(node.get("text", "")))
         eff_w = float(slot_width) if isinstance(slot_width, (int, float)) else 1180.0
         chars_per_line = max(12.0, (eff_w - 90.0) / 16.0)
@@ -4238,6 +4363,7 @@ _UNIVERSAL_BLOCK_KEYS = frozenset({
     "takeaway_size", "subtitle_size", "kicker_size", "rule_height", "takeaway_rail",
     "takeaway_highlight", "takeaway_highlight_color", "takeaway_rail_color",
     "kicker_color", "title_color", "takeaway_color", "subtitle_color", "rule_color",
+    "header_mode", "force_takeaway", "borderless", "label_size", "body_color", "border_color", "numbered",
     "options", "font_size", "aspect_ratio", "paragraph_gap", "line_height", "runs", "highlights",
     "_slot_width", "_slot_height", "_asset_root", "_joint_height", "_joint_scope",
     "_standalone_focal", "_prefix", "_max_height",
@@ -4879,7 +5005,20 @@ def expand_ui_blocks_in_document(document, tokens=None, *, asset_root=None):
         return document, {}
     out = copy.deepcopy(document)
     eff_tokens = tokens
-    raw_cskin = (out.get("brief") or {}).get("custom_skin") if isinstance(out.get("brief"), dict) else None
+    brief_doc = out.get("brief") if isinstance(out.get("brief"), dict) else {}
+    raw_dprof = str(brief_doc.get("discourse_profile") or "").strip().lower()
+    raw_hmode = str(brief_doc.get("header_mode") or "").strip().lower()
+    if (raw_dprof or raw_hmode) and not (isinstance(eff_tokens, dict) and eff_tokens.get("header_mode")):
+        eff_tokens = dict(eff_tokens) if isinstance(eff_tokens, dict) else {}
+        if raw_dprof:
+            eff_tokens.setdefault("discourse_profile", raw_dprof)
+        if raw_hmode:
+            eff_tokens["header_mode"] = raw_hmode
+        elif raw_dprof == "zh_institutional":
+            eff_tokens["header_mode"] = "zh_nominal_topic"
+        elif raw_dprof in {"en_executive", "jv_bilingual_en"}:
+            eff_tokens["header_mode"] = "en_kicker_action"
+    raw_cskin = brief_doc.get("custom_skin")
     if raw_cskin is not None and not (isinstance(eff_tokens, dict) and "_custom_skin" in eff_tokens):
         from presentation_ui_styles import normalize_custom_skin
         has_tp = bool(

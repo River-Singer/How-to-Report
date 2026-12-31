@@ -1,22 +1,30 @@
 #!/usr/bin/env python3
-"""Visual Saliency & Scanpath Geometry Gate (`saliency_gate.py` · Wave 2).
+"""Visual Saliency, XY-Cut Reading Order & SVG Cognitive Structure Gate (`saliency_gate.py` · v2.0).
 
-Pure Python 3.10+ stdlib deterministic spatial-attention analyzer for compiled HTR slides.
-Shared across `how-to-report` (`doctor`) and `report-audit` (`inspect-brief`).
+Pure Python 3.10+ stdlib deterministic spatial-attention and visual-structure analyzer
+for compiled HTR slides. Shared across `how-to-report` (`doctor`) and `report-audit`
+(`inspect-brief`).
 
-Grounds slide visual quality in first-principles cognitive-attention physics:
-  1. Bottom-Up Visual Saliency Weight S_b = sqrt(area_ratio) * (1 + contrast_pop) *
-     typographic_mass * modality_pull (area, WCAG luminance contrast + accent-color pop,
-     headline/bold typographic weight, and chart/k-Curve graphical pull).
-  2. Top-Down Reading Gravity vs. Controlled Visual Intervention (`gaze_pattern`):
-     predicts reader scanpath under natural Z/T/F reading gravity (zh holistic vs en left-rail)
-     or controlled intervention (`radial_focus`, `convergent_arc`, `kappa_flow`, `spatial_metaphor`).
-  3. Five deterministic geometry gates:
-     - Focal Dominance Ratio (catches flat wall-of-boxes with no clear primary visual anchor)
-     - Anti-Fragmentation Micro-Card Soup Detector (catches HTML/SaaS tiny-box clutter)
-     - Bottom Dead-Void Balance Detector (catches squished top-half + empty bottom desert)
-     - Intervention Pull Verification (verifies declared gaze intervention actually carries pull)
-     - Scanpath <-> `deductive_hops` Monotonicity Check (catches inverted claim/proof geometry)
+Grounds slide visual quality & reading-order ingestion in first-principles visual cognition:
+  1. Recursive XY-Cut Reading-Order Segmentation (`order_blocks_xy_cut`):
+     Separates full-width horizontal bands before splitting side-by-side columns
+     (preventing zig-zag left/right column scrambling on 2-column slides and keeping
+     top mechanism bars ahead of bottom evidence galleries).
+  2. Internal `custom_svg` Cognitive Structure Parser (`parse_svg_cognitive_structure`):
+     Extracts numbered sub-blocks, directional arrows/connectors, flow topology type,
+     left/right bilateral contrast balance, and tight (<4px) label-to-border crowding
+     so custom SVGs are never opaque black holes to Audit or Saliency.
+  3. Bottom-Up Visual Saliency Weight S_b = sqrt(area_ratio) * (1 + contrast_pop) *
+     typographic_mass * modality_pull.
+  4. Eight deterministic geometry & visual-degradation gates:
+     - Focal Dominance Ratio (suppressing false positives on valid top-anchor + bottom-gallery slides)
+     - Anti-Fragmentation Micro-Card Soup Detector
+     - Bottom Dead-Void Balance Detector
+     - Intervention Pull Verification
+     - Scanpath <-> `deductive_hops` Monotonicity Check
+     - Text-Wall Degradation Detector (`SAL_TEXT_WALL_DEGRADATION`: >=3 stacked text bands, 0 topology/arrows)
+     - Image-Before-Context Detector (`SAL_IMAGE_BEFORE_CONTEXT`: raw screenshot placed above its explanation)
+     - Custom SVG Label Crowding Detector (`SAL_SVG_LABEL_CROWDING`: <4px label-to-border clearance)
 """
 from __future__ import annotations
 
@@ -26,8 +34,9 @@ import math
 from pathlib import Path
 import re
 from typing import Any
+import xml.etree.ElementTree as ET
 
-SALIENCY_GATE_VERSION = "1.0"
+SALIENCY_GATE_VERSION = "2.0"
 
 SLIDE_W = 1280.0
 SLIDE_H = 720.0
@@ -65,7 +74,6 @@ def _color_pop(rgb: tuple[int, int, int], bg_lum: float = 0.96) -> float:
     lum_diff = abs(bg_lum - lum)
     mx, mn = max(r, g, b), min(r, g, b)
     sat = (mx - mn) / max(1, mx)
-    # High-saturation semantic accent (cobalt blue, crimson red, emerald) pops strongly
     chroma_bonus = 0.42 * sat if sat >= 0.45 else 0.14 * sat
     lum_bonus = 0.30 * lum_diff
     return min(0.75, round(chroma_bonus + lum_bonus, 4))
@@ -73,15 +81,413 @@ def _color_pop(rgb: tuple[int, int, int], bg_lum: float = 0.96) -> float:
 
 def _is_header_or_footer_id(root_id: str, y0: float, y1: float) -> str | None:
     low = root_id.lower()
-    if low.endswith("-hdr") or low in {"slide_header", "header"} or "header" in low and y1 <= 155:
+    if low.endswith(("-hdr", "_hdr", "-header", "_header")) or low in {"slide_header", "header"} or ("header" in low and y1 <= 155):
         return "header"
-    if low.endswith("-foot") or low in {"source_footer", "footer"} or "footer" in low and y0 >= 640:
+    if low.endswith(("-foot", "_foot", "-ft", "_ft", "-footer", "_footer")) or low in {"source_footer", "footer", "slide-number"} or ("footer" in low and y0 >= 630):
         return "footer"
     if y1 <= 122:
         return "header"
-    if y0 >= 660:
+    if y0 >= 635 and y1 >= 655:
         return "footer"
     return None
+
+
+def _box_coords(item: dict[str, Any]) -> tuple[float, float, float, float]:
+    """Extract (x0, y0, x1, y1) from either {'x0','y0','x1','y1'} or {'box':[x,y,w,h]}."""
+    if "x0" in item and "y0" in item and "x1" in item and "y1" in item:
+        return float(item["x0"]), float(item["y0"]), float(item["x1"]), float(item["y1"])
+    bx = item.get("box") or [0.0, 0.0, 0.0, 0.0]
+    x0, y0, w, h = float(bx[0]), float(bx[1]), float(bx[2]), float(bx[3])
+    return x0, y0, x0 + w, y0 + h
+
+
+def order_blocks_xy_cut(
+    blocks: list[dict[str, Any]],
+    *,
+    y_tol: float = 12.0,
+    x_tol: float = 16.0,
+    _depth: int = 0,
+) -> list[dict[str, Any]]:
+    """Order spatial blocks in human reading order using recursive XY-Cut segmentation.
+
+    1. Horizontal cut (Y-band): if the set splits cleanly into top vs bottom bands
+       (max(top.y1) <= min(bot.y0) + y_tol), recursively order Top Band -> Bottom Band.
+       Keeps full-width top mechanism strips ahead of multi-column bottom evidence.
+    2. Vertical cut (X-column): if no horizontal cut exists (e.g. a 2-column split),
+       split along the widest clean X-gap (max(left.x1) <= min(right.x0) + x_tol) and
+       recursively order Left Column top-to-bottom -> Right Column top-to-bottom.
+    3. Base case: fall back to row-quantized top-left sort.
+    """
+    if len(blocks) <= 1 or _depth >= 12:
+        return list(blocks)
+
+    # Step 1: Check for a clean full-height vertical (X) column gutter BEFORE horizontal cuts
+    # when NO single block spans wide across the gutter (e.g., 2-column split where left & right
+    # column headings happen to share the same Y band, or bilateral left-vs-right comparison panels).
+    # If a full-width top/bottom band spans across columns, no full-height X cut exists so Step 2
+    # cleanly peels off the spanning horizontal band first!
+    by_x = sorted(blocks, key=lambda b: (_box_coords(b)[0], _box_coords(b)[1]))
+    best_x_split: tuple[float, int] | None = None
+    prefix_max_x1 = -1e9
+    suffix_min_x0 = [0.0] * len(by_x)
+    cur_min_x = 1e9
+    for idx in range(len(by_x) - 1, -1, -1):
+        cur_min_x = min(cur_min_x, _box_coords(by_x[idx])[0])
+        suffix_min_x0[idx] = cur_min_x
+    for k in range(1, len(by_x)):
+        prefix_max_x1 = max(prefix_max_x1, _box_coords(by_x[k - 1])[2])
+        gap = suffix_min_x0[k] - prefix_max_x1
+        if gap >= -x_tol:
+            score = gap if gap >= 0 else gap - 5.0
+            if best_x_split is None or score > best_x_split[0] + 4.0:
+                best_x_split = (score, k)
+
+    # Check if there is a clean horizontal (Y) cut separating top vs bottom bands
+    by_y = sorted(blocks, key=lambda b: (_box_coords(b)[1], _box_coords(b)[0]))
+    best_y_split: tuple[float, int] | None = None
+    prefix_max_y1 = -1e9
+    suffix_min_y0 = [0.0] * len(by_y)
+    cur_min = 1e9
+    for idx in range(len(by_y) - 1, -1, -1):
+        cur_min = min(cur_min, _box_coords(by_y[idx])[1])
+        suffix_min_y0[idx] = cur_min
+    for k in range(1, len(by_y)):
+        prefix_max_y1 = max(prefix_max_y1, _box_coords(by_y[k - 1])[3])
+        gap = suffix_min_y0[k] - prefix_max_y1
+        if gap >= -y_tol:
+            score = gap if gap >= 0 else gap - 5.0
+            if best_y_split is None or score > best_y_split[0] + 4.0:
+                best_y_split = (score, k)
+
+    # Decide cut precedence:
+    # - If a clean full-height vertical column gutter exists AND at least one side stacks >=2 vertical items
+    #   (genuine multi-row columns like Slide 7 left/right or bilateral positive/risk stacks), split vertically
+    #   so readers finish Left Column top-to-bottom before Right Column (never zig-zagging!).
+    # - Otherwise prefer horizontal cut first (peels off spanning top/bottom bands and single-row strips).
+    if best_x_split is not None:
+        kx = best_x_split[1]
+        left_part, right_part = by_x[:kx], by_x[kx:]
+        has_multi_row_col = (len(left_part) >= 2 and (max(_box_coords(b)[3] for b in left_part) - min(_box_coords(b)[1] for b in left_part)) > 120) or (
+            len(right_part) >= 2 and (max(_box_coords(b)[3] for b in right_part) - min(_box_coords(b)[1] for b in right_part)) > 120
+        )
+        if best_y_split is None or has_multi_row_col:
+            return (
+                order_blocks_xy_cut(left_part, y_tol=y_tol, x_tol=x_tol, _depth=_depth + 1)
+                + order_blocks_xy_cut(right_part, y_tol=y_tol, x_tol=x_tol, _depth=_depth + 1)
+            )
+
+    if best_y_split is not None:
+        ky = best_y_split[1]
+        return (
+            order_blocks_xy_cut(by_y[:ky], y_tol=y_tol, x_tol=x_tol, _depth=_depth + 1)
+            + order_blocks_xy_cut(by_y[ky:], y_tol=y_tol, x_tol=x_tol, _depth=_depth + 1)
+        )
+
+    # Step 3: Base case for overlapping/interlocked elements
+    return sorted(blocks, key=lambda b: (int(_box_coords(b)[1] // 48), int(_box_coords(b)[0])))
+
+
+def _svg_local_tag(el: ET.Element) -> str:
+    return el.tag.rsplit("}", 1)[-1].lower()
+
+
+def _parse_float(raw: Any, default: float = 0.0) -> float:
+    if raw is None:
+        return default
+    m = re.match(r"^\s*(-?\d+(?:\.\d+)?)", str(raw))
+    return float(m.group(1)) if m else default
+
+
+def _estimate_svg_text_width(text: str, fs: float) -> float:
+    w = 0.0
+    for ch in text:
+        if ord(ch) > 127:
+            w += fs * 1.02
+        elif ch.isupper():
+            w += fs * 0.68
+        elif ch.isspace():
+            w += fs * 0.30
+        else:
+            w += fs * 0.56
+    return w
+
+
+def parse_svg_cognitive_structure(svg_raw: str) -> dict[str, Any]:
+    """Parse an inline custom_svg into XY-Cut sub-blocks, directional arrows, bilateral balance, and crowding flags."""
+    empty = {
+        "viewbox": [0.0, 0.0],
+        "major_panels_count": 0,
+        "text_nodes_count": 0,
+        "arrows_count": 0,
+        "flow_type": "static_no_arrows",
+        "bilateral_balance": None,
+        "sub_blocks": [],
+        "preview": "",
+        "crowded_labels": [],
+    }
+    if not isinstance(svg_raw, str) or "<" not in svg_raw:
+        return empty
+    try:
+        root = ET.fromstring(svg_raw)
+    except ET.ParseError:
+        # Minimal text fallback so malformed snippets still expose readable copy
+        raw_txts = [
+            re.sub(r"<[^>]+>", " ", m.group(1)).strip()
+            for m in re.finditer(r"<text\b[^>]*>(.*?)</text>", svg_raw, re.IGNORECASE | re.DOTALL)
+        ]
+        raw_txts = [t for t in raw_txts if t]
+        return {**empty, "text_nodes_count": len(raw_txts), "preview": " | ".join(raw_txts[:6])[:160]}
+
+    vb = str(root.get("viewBox") or "").split()
+    if len(vb) == 4:
+        vb_w, vb_h = _parse_float(vb[2], 1180.0), _parse_float(vb[3], 480.0)
+    else:
+        vb_w = _parse_float(root.get("width"), 1180.0)
+        vb_h = _parse_float(root.get("height"), 480.0)
+    vb_w = max(1.0, vb_w)
+    vb_h = max(1.0, vb_h)
+    vb_area = vb_w * vb_h
+
+    rects: list[dict[str, Any]] = []
+    texts: list[dict[str, Any]] = []
+    arrows_count = 0
+    horiz_arrows = 0
+    vert_arrows = 0
+    curved_arrows = 0
+    double_headed_span = False
+    stroke_borders: list[tuple[float, float, float, float]] = []
+
+    for el in root.iter():
+        tag = _svg_local_tag(el)
+        if tag == "rect":
+            x = _parse_float(el.get("x"))
+            y = _parse_float(el.get("y"))
+            w = _parse_float(el.get("width"))
+            h = _parse_float(el.get("height"))
+            if w <= 1 or h <= 1:
+                continue
+            area = w * h
+            stroke = str(el.get("stroke") or "").strip().lower()
+            if stroke and stroke != "none" and w >= 24 and h >= 18:
+                stroke_borders.append((x, y, x + w, y + h))
+            # Filter out full-canvas outer backdrop rects (>= 90% of viewBox)
+            if area < vb_area * 0.90 and w >= 72 and h >= 28:
+                rects.append({
+                    "x0": x, "y0": y, "x1": x + w, "y1": y + h,
+                    "w": w, "h": h, "area": area,
+                    "fill": str(el.get("fill") or ""),
+                    "stroke": stroke,
+                })
+        elif tag == "text":
+            txt = " ".join("".join(el.itertext()).split()).strip()
+            if not txt:
+                continue
+            x = _parse_float(el.get("x"))
+            y = _parse_float(el.get("y"))
+            fs = _parse_float(el.get("font-size"), 14.0)
+            anchor = str(el.get("text-anchor") or "start").strip().lower()
+            tw = _estimate_svg_text_width(txt, fs)
+            if anchor == "middle":
+                tx0, tx1 = x - tw / 2.0, x + tw / 2.0
+            elif anchor == "end":
+                tx0, tx1 = x - tw, x
+            else:
+                tx0, tx1 = x, x + tw
+            ty0, ty1 = y - fs * 0.88, y + fs * 0.22
+            texts.append({
+                "x0": tx0, "y0": ty0, "x1": tx1, "y1": ty1,
+                "cx": (tx0 + tx1) / 2.0, "cy": (ty0 + ty1) / 2.0,
+                "fs": fs, "bold": str(el.get("font-weight") or "").lower() in {"bold", "700", "600"},
+                "text": txt,
+            })
+        elif tag == "line":
+            x1 = _parse_float(el.get("x1"))
+            y1 = _parse_float(el.get("y1"))
+            x2 = _parse_float(el.get("x2"))
+            y2 = _parse_float(el.get("y2"))
+            has_end = bool(el.get("marker-end") or el.get("data-htr-end-arrow"))
+            has_start = bool(el.get("marker-start") or el.get("data-htr-start-arrow"))
+            if has_end or has_start:
+                arrows_count += 1
+                dx, dy = abs(x2 - x1), abs(y2 - y1)
+                if dx >= dy:
+                    horiz_arrows += 1
+                else:
+                    vert_arrows += 1
+                if has_end and has_start and dx >= vb_w * 0.5:
+                    double_headed_span = True
+        elif tag == "polygon":
+            pts_raw = re.findall(r"-?\d+(?:\.\d+)?", str(el.get("points") or ""))
+            if len(pts_raw) >= 6:
+                xs = [float(pts_raw[i]) for i in range(0, len(pts_raw) - 1, 2)]
+                ys = [float(pts_raw[i + 1]) for i in range(0, len(pts_raw) - 1, 2)]
+                pw = max(xs) - min(xs)
+                ph = max(ys) - min(ys)
+                # Arrowheads (small triangles) or wide directional chevron/double-arrow polygons
+                if len(pts_raw) <= 8 and max(pw, ph) <= 44 and min(pw, ph) >= 4:
+                    arrows_count += 1
+                    if pw >= ph:
+                        horiz_arrows += 1
+                    else:
+                        vert_arrows += 1
+                elif pw >= vb_w * 0.55 and ph <= 64 and len(pts_raw) >= 12:
+                    arrows_count += 2
+                    horiz_arrows += 2
+                    double_headed_span = True
+        elif tag == "path":
+            d = str(el.get("d") or "")
+            if el.get("marker-end") or el.get("marker-start") or el.get("data-htr-end-arrow"):
+                arrows_count += 1
+                if _CURVE_CMD_RE.search(d):
+                    curved_arrows += 1
+                else:
+                    horiz_arrows += 1
+            elif len(d) >= 16 and d.strip().upper().endswith("Z") and ("L" in d.upper()):
+                nums = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", d)]
+                if len(nums) >= 12:
+                    xs = nums[0::2]
+                    ys = nums[1::2]
+                    if (max(xs) - min(xs)) >= vb_w * 0.55 and (max(ys) - min(ys)) <= 70:
+                        arrows_count += 2
+                        horiz_arrows += 2
+                        double_headed_span = True
+
+    # Filter major visual panels: keep non-nested top-level container rects (preferring cards/columns)
+    cand_panels = [r for r in rects if r["area"] >= max(6000.0, vb_area * 0.015)]
+    cand_panels.sort(key=lambda r: -r["area"])
+    major_panels: list[dict[str, Any]] = []
+    for r in cand_panels:
+        # Skip inner header bars or small sub-rects fully inside a larger major panel unless they are sibling panels
+        contained_in = next(
+            (p for p in major_panels if r["x0"] >= p["x0"] - 4 and r["y0"] >= p["y0"] - 4
+             and r["x1"] <= p["x1"] + 4 and r["y1"] <= p["y1"] + 4 and r["area"] < p["area"] * 0.85),
+            None,
+        )
+        if contained_in is None:
+            major_panels.append(r)
+
+    # Assign texts to enclosing major_panels; any unassigned texts form synthetic bands
+    panel_texts: list[list[dict[str, Any]]] = [[] for _ in major_panels]
+    orphan_texts: list[dict[str, Any]] = []
+    for t in texts:
+        owner = None
+        for idx, p in enumerate(major_panels):
+            if p["x0"] - 8 <= t["cx"] <= p["x1"] + 8 and p["y0"] - 8 <= t["cy"] <= p["y1"] + 8:
+                owner = idx
+                break
+        if owner is not None:
+            panel_texts[owner].append(t)
+        else:
+            orphan_texts.append(t)
+
+    sub_nodes: list[dict[str, Any]] = []
+    for p, ptxts in zip(major_panels, panel_texts):
+        if not ptxts:
+            continue
+        ptxts_ord = order_blocks_xy_cut(ptxts, y_tol=6.0, x_tol=10.0)
+        snip = " | ".join(t["text"] for t in ptxts_ord[:4])[:90]
+        sub_nodes.append({
+            "x0": p["x0"], "y0": p["y0"], "x1": p["x1"], "y1": p["y1"],
+            "preview": snip,
+            "char_count": sum(len(t["text"]) for t in ptxts_ord),
+        })
+    # Group orphan header/title texts by vertical strip (40px bands)
+    if orphan_texts:
+        bands: dict[int, list[dict[str, Any]]] = {}
+        for t in orphan_texts:
+            bands.setdefault(int(t["y0"] // 40), []).append(t)
+        for _, btxts in sorted(bands.items()):
+            btxts_ord = sorted(btxts, key=lambda t: t["x0"])
+            sub_nodes.append({
+                "x0": min(t["x0"] for t in btxts_ord),
+                "y0": min(t["y0"] for t in btxts_ord),
+                "x1": max(t["x1"] for t in btxts_ord),
+                "y1": max(t["y1"] for t in btxts_ord),
+                "preview": " | ".join(t["text"] for t in btxts_ord[:4])[:90],
+                "char_count": sum(len(t["text"]) for t in btxts_ord),
+            })
+
+    ordered_subs = order_blocks_xy_cut(sub_nodes, y_tol=10.0, x_tol=12.0)
+    sub_blocks_out = []
+    for idx, sb in enumerate(ordered_subs[:8], start=1):
+        cx = (sb["x0"] + sb["x1"]) / 2.0
+        cy = (sb["y0"] + sb["y1"]) / 2.0
+        rb = "top" if cy < vb_h * 0.34 else ("mid" if cy < vb_h * 0.68 else "bottom")
+        cb = "full" if (sb["x1"] - sb["x0"]) >= vb_w * 0.68 else ("left" if cx < vb_w * 0.45 else ("right" if cx > vb_w * 0.55 else "center"))
+        sub_blocks_out.append({
+            "sub_seq": idx,
+            "pos": f"{rb}/{cb}",
+            "preview": sb["preview"],
+        })
+
+    # Bilateral balance (left half vs right half of viewBox)
+    mid_x = vb_w / 2.0
+    left_nodes = [sb for sb in ordered_subs if (sb["x1"] - sb["x0"]) < vb_w * 0.68 and (sb["x0"] + sb["x1"]) / 2.0 < mid_x - 20]
+    right_nodes = [sb for sb in ordered_subs if (sb["x1"] - sb["x0"]) < vb_w * 0.68 and (sb["x0"] + sb["x1"]) / 2.0 > mid_x + 20]
+    bilateral_balance = None
+    if left_nodes or right_nodes:
+        l_chars = sum(sb["char_count"] for sb in left_nodes)
+        r_chars = sum(sb["char_count"] for sb in right_nodes)
+        tot_lr = max(1, l_chars + r_chars)
+        bilateral_balance = {
+            "left_panels": len(left_nodes),
+            "right_panels": len(right_nodes),
+            "left_chars": l_chars,
+            "right_chars": r_chars,
+            "left_share": round(l_chars / tot_lr, 2),
+        }
+
+    # Flow type classification
+    has_top_full = any((sb["x1"] - sb["x0"]) >= vb_w * 0.68 and sb["y0"] < vb_h * 0.35 for sb in ordered_subs)
+    if double_headed_span or (len(left_nodes) >= 1 and len(right_nodes) >= 1 and arrows_count >= 2 and abs(len(left_nodes) - len(right_nodes)) <= 1 and not has_top_full):
+        flow_type = "bilateral_symmetric"
+    elif curved_arrows >= 3:
+        flow_type = "cycle"
+    elif has_top_full and (len(left_nodes) + len(right_nodes)) >= 2 and arrows_count >= 2:
+        flow_type = "fanout_top_down"
+    elif arrows_count >= 1 and horiz_arrows >= vert_arrows:
+        flow_type = "horizontal_flow"
+    elif arrows_count >= 1:
+        flow_type = "vertical_flow"
+    else:
+        flow_type = "static_no_arrows"
+
+    # Lightweight SVG text-to-enclosing-border crowding check (< 3.5px horizontal or vertical clearance)
+    crowded_labels: list[dict[str, Any]] = []
+    for t in texts:
+        if len(t["text"]) < 2 or t["fs"] < 10:
+            continue
+        # Find tightest enclosing bordered rect
+        enclosing = [
+            b for b in stroke_borders
+            if b[0] - 2 <= t["cx"] <= b[2] + 2 and b[1] - 2 <= t["cy"] <= b[3] + 2
+        ]
+        if not enclosing:
+            continue
+        enclosing.sort(key=lambda b: (b[2] - b[0]) * (b[3] - b[1]))
+        bx0, by0, bx1, by1 = enclosing[0]
+        # Flag if text extends outside its own enclosing bordered pill/box by > 2px
+        if t["x0"] < bx0 - 2.5 or t["x1"] > bx1 + 2.5:
+            crowded_labels.append({
+                "text": t["text"][:32],
+                "issue": "horizontal_border_clip",
+                "overflow_px": round(max(bx0 - t["x0"], t["x1"] - bx1), 1),
+            })
+            if len(crowded_labels) >= 5:
+                break
+
+    top_preview = " | ".join(sb["preview"] for sb in sub_blocks_out[:3])[:160]
+    return {
+        "viewbox": [round(vb_w), round(vb_h)],
+        "major_panels_count": len(major_panels),
+        "text_nodes_count": len(texts),
+        "arrows_count": arrows_count,
+        "flow_type": flow_type,
+        "bilateral_balance": bilateral_balance,
+        "sub_blocks": sub_blocks_out,
+        "preview": top_preview,
+        "crowded_labels": crowded_labels,
+    }
 
 
 def _extract_element_font_info(el: dict[str, Any]) -> tuple[float, bool]:
@@ -134,7 +540,7 @@ def analyze_scene_saliency(
     page_meta: dict[str, Any] | None = None,
     language: str = "zh",
 ) -> dict[str, Any]:
-    """Compute deterministic visual saliency weights, predicted scanpath, and geometry gates for 1 slide."""
+    """Compute deterministic visual saliency weights, XY-Cut scanpath, SVG internals, and geometry gates for 1 slide."""
     scene_body = scene.get("scene") if isinstance(scene.get("scene"), dict) else scene
     elements = scene_body.get("elements") if isinstance(scene_body.get("elements"), list) else []
     meta = page_meta if isinstance(page_meta, dict) else {}
@@ -149,7 +555,6 @@ def analyze_scene_saliency(
             "advisories": [],
         }
 
-    # Estimate page background luminance
     bg_lum = 0.96
     bg_rgb = _parse_hex_rgb(scene_body.get("background"))
     if bg_rgb is not None:
@@ -157,6 +562,7 @@ def analyze_scene_saliency(
 
     grouped: dict[str, dict[str, Any]] = {}
     micro_cards: list[str] = []
+    svg_structures: dict[str, dict[str, Any]] = {}
 
     for el in elements:
         if not isinstance(el, dict):
@@ -181,7 +587,6 @@ def analyze_scene_saliency(
         etype = str(el.get("type") or "").strip().lower()
         area = w * h
 
-        # Track isolated micro-card shells inside body (HTML/SaaS pill/card soup detector)
         if etype in {"rect", "round_rect", "shape", "card", "box"} and 72 <= w <= 260 and 30 <= h <= 96 and area < 18500:
             has_shell = bool(el.get("fill") or el.get("stroke"))
             if has_shell and "--bar" not in eid and "--tick" not in eid and "--legend" not in eid and "--cell" not in eid:
@@ -200,7 +605,11 @@ def analyze_scene_saliency(
                 "max_contrast_pop": 0.0,
                 "types": set(),
                 "has_graphic_pull": False,
+                "has_image": False,
                 "has_table": False,
+                "has_canvas_svg": False,
+                "svg_arrows": 0,
+                "text_count": 0,
                 "element_count": 0,
             }
             grouped[root_id] = g
@@ -212,6 +621,8 @@ def analyze_scene_saliency(
 
         g["element_count"] += 1
         g["types"].add(etype)
+        if etype == "text":
+            g["text_count"] += 1
         fs, bold = _extract_element_font_info(el)
         if fs > g["max_font_px"]:
             g["max_font_px"] = fs
@@ -223,8 +634,17 @@ def analyze_scene_saliency(
             if pop > g["max_contrast_pop"]:
                 g["max_contrast_pop"] = pop
 
-        if etype in {"chart", "image", "svg"} or el.get("asset"):
+        if etype in {"chart", "image", "svg", "canvas_svg"} or el.get("asset"):
             g["has_graphic_pull"] = True
+        if etype == "image":
+            g["has_image"] = True
+        if etype == "canvas_svg":
+            g["has_canvas_svg"] = True
+            svg_raw = el.get("svg")
+            if isinstance(svg_raw, str) and "<" in svg_raw:
+                parsed_svg = parse_svg_cognitive_structure(svg_raw)
+                g["svg_arrows"] += int(parsed_svg.get("arrows_count") or 0)
+                svg_structures[root_id] = parsed_svg
         if etype == "path" and isinstance(el.get("d"), str) and _CURVE_CMD_RE.search(el["d"]):
             g["has_graphic_pull"] = True
         if etype == "table" or "table" in root_id.lower():
@@ -255,12 +675,21 @@ def analyze_scene_saliency(
         cy = (g["y0"] + g["y1"]) / 2.0
         raw_items.append({
             "block_id": g["block_id"],
+            "x0": g["x0"],
+            "y0": g["y0"],
+            "x1": g["x1"],
+            "y1": g["y1"],
             "box": [round(g["x0"]), round(g["y0"]), round(bw), round(bh)],
             "center": [round(cx), round(cy)],
             "area_ratio": round(area_ratio, 4),
             "contrast_pop": round(contrast_pop, 4),
             "max_font_px": round(fs, 1),
             "graphic_pull": g["has_graphic_pull"],
+            "has_image": g["has_image"],
+            "has_table": g["has_table"],
+            "has_canvas_svg": g["has_canvas_svg"],
+            "svg_arrows": g["svg_arrows"],
+            "text_count": g["text_count"],
             "raw_saliency": raw_s,
         })
 
@@ -268,32 +697,25 @@ def analyze_scene_saliency(
     for it in raw_items:
         it["saliency_share"] = round(it["raw_saliency"] / total_s, 4)
 
-    # Reading gravity vs controlled gaze intervention scanpath order
+    # Reading gravity (XY-Cut) vs controlled gaze intervention scanpath order
     gp = meta.get("gaze_pattern") if isinstance(meta.get("gaze_pattern"), dict) else {}
     gaze_mode = str(gp.get("mode") or "natural_gravity").strip().lower()
     entry_anchor = str(gp.get("entry_anchor") or ("center" if gaze_mode == "radial_focus" else "top_left")).strip().lower()
-    is_en = str(language or "").strip().lower().startswith("en")
 
-    def _scan_key(it: dict[str, Any]) -> tuple:
-        x0, y0, _w, _h = it["box"]
-        cx, cy = it["center"]
-        if gaze_mode == "radial_focus" or entry_anchor == "center":
+    if gaze_mode == "radial_focus" or entry_anchor == "center":
+        def _radial_key(it: dict[str, Any]) -> tuple:
+            cx, cy = it["center"]
             dist = math.hypot(cx - 640.0, cy - 385.0)
-            # Center block enters first, then clockwise from top-left
             angle = math.atan2(cy - 385.0, cx - 640.0)
             return (0 if dist < 170 else 1, round(angle, 2), dist)
-        if gaze_mode == "convergent_arc" or entry_anchor == "left_edge":
-            return (int(x0 // 120), int(y0 // 90), x0)
-        if is_en:
-            # English F-scan favors top band, then left-rail anchor before right rail
-            row = int(max(0, y0 - BODY_Y_TOP) // 130)
-            return (row, int(x0 // 160), -it["saliency_share"])
-        # Chinese holistic reading gravity: top-left -> top-right -> bottom-left -> bottom-right
-        row = int(max(0, y0 - BODY_Y_TOP) // 120)
-        col = int(x0 // 180)
-        return (row, col, -it["saliency_share"])
+        ordered = sorted(raw_items, key=_radial_key)
+    elif gaze_mode == "convergent_arc" or entry_anchor == "left_edge":
+        ordered = sorted(raw_items, key=lambda it: (int(it["box"][0] // 120), int(it["box"][1] // 90), it["box"][0]))
+    else:
+        # XY-Cut reading gravity: preserves full-width top mechanism bands above bottom galleries
+        # and keeps 2-column splits reading Left Column -> Right Column instead of zig-zag!
+        ordered = order_blocks_xy_cut(raw_items, y_tol=12.0, x_tol=16.0)
 
-    ordered = sorted(raw_items, key=_scan_key)
     for rank, it in enumerate(ordered, start=1):
         it["scan_order"] = rank
 
@@ -313,8 +735,29 @@ def analyze_scene_saliency(
 
     advisories: list[dict[str, Any]] = []
 
-    # Gate 1: Flat Visual Hierarchy (wall of equal-weight blocks)
-    if len(raw_items) >= 3 and focal_dominance < 0.34 and top1_to_top2 < 1.15:
+    # Check if slide uses a valid Top-Anchor Mechanism/Header Band + Bottom Aligned Evidence/Screenshot Gallery
+    wide_top_anchors = [
+        it for it in raw_items
+        if it["y0"] < 260.0 and it["box"][2] >= 860 and (it["svg_arrows"] >= 1 or it["has_canvas_svg"])
+    ]
+    below_top_anchors = (
+        [it for it in raw_items if it not in wide_top_anchors and it["y0"] >= max(a["y1"] for a in wide_top_anchors) - 16.0]
+        if wide_top_anchors
+        else []
+    )
+    img_items = [it for it in raw_items if it["has_image"]]
+    non_img_above_imgs = [
+        it for it in raw_items
+        if (not it["has_image"]) and img_items and it["y1"] <= min(im["y0"] for im in img_items) + 28.0
+    ]
+    has_paired_card_and_image_grid = (len(non_img_above_imgs) >= 2 and len(img_items) >= 2)
+    is_top_anchor_gallery = (
+        (bool(wide_top_anchors) and len(below_top_anchors) >= 2 and sum(1 for it in below_top_anchors if it["has_image"] or it["graphic_pull"]) >= 2)
+        or has_paired_card_and_image_grid
+    )
+
+    # Gate 1: Flat Visual Hierarchy (wall of equal-weight boxes; exempt valid top-anchor + bottom-gallery slides)
+    if len(raw_items) >= 3 and focal_dominance < 0.34 and top1_to_top2 < 1.15 and not is_top_anchor_gallery:
         advisories.append({
             "code": "SAL_FLAT_VISUAL_HIERARCHY",
             "severity": "P1_WARN",
@@ -383,6 +826,72 @@ def analyze_scene_saliency(
                 })
                 break
 
+    # Gate 6 (v2.0): Text-Wall Degradation Detector (>=3 full-width stacked text bands with zero topology/chart/image)
+    stacked_text_bands = [
+        it for it in raw_items
+        if it["box"][2] >= 840 and not it["graphic_pull"] and not it["has_table"] and it["svg_arrows"] == 0 and it["text_count"] >= 2
+    ]
+    if len(stacked_text_bands) >= 3 and not any_graphic_pull:
+        advisories.append({
+            "code": "SAL_TEXT_WALL_DEGRADATION",
+            "severity": "P1_WARN",
+            "actual": {"stacked_text_bands": [b["block_id"] for b in stacked_text_bands]},
+            "expected": "Use visual topology (timeline/flow/architecture) rather than >=3 stacked full-width text bands",
+            "message": f"检测到 {len(stacked_text_bands)} 条全宽纯文字带纵向堆叠（{[b['block_id'] for b in stacked_text_bands]}），缺少图示拓扑或图表锚定；抽象标题下方须改用时间轴、流程图或分流架构图展开。",
+        })
+
+    # Gate 7 (v2.0): Image-Before-Context Inversion Detector (raw screenshot placed directly above its own text explanation card)
+    img_blocks = [it for it in raw_items if it["has_image"] and it["box"][2] < 850]
+    card_blocks = [it for it in raw_items if not it["has_image"] and not it["has_canvas_svg"] and it["box"][2] < 850 and it["text_count"] >= 2]
+    inverted_img_pairs: list[tuple[str, str]] = []
+    for imb in img_blocks:
+        ix0, iy0, ix1, iy1 = imb["x0"], imb["y0"], imb["x1"], imb["y1"]
+        for cb in card_blocks:
+            cx0, cy0, cx1, cy1 = cb["x0"], cb["y0"], cb["x1"], cb["y1"]
+            horiz_ov = min(ix1, cx1) - max(ix0, cx0)
+            min_w = max(1.0, min(ix1 - ix0, cx1 - cx0))
+            if horiz_ov / min_w >= 0.55 and iy1 <= cy0 + 36.0:
+                # Confirm there isn't already another text card in the same column ABOVE this image
+                has_context_above = any(
+                    (min(ix1, other["x1"]) - max(ix0, other["x0"])) / min_w >= 0.55 and other["y1"] <= iy0 + 36.0
+                    for other in card_blocks
+                )
+                if not has_context_above:
+                    inverted_img_pairs.append((imb["block_id"], cb["block_id"]))
+                    break
+    if inverted_img_pairs:
+        advisories.append({
+            "code": "SAL_IMAGE_BEFORE_CONTEXT",
+            "severity": "P1_WARN",
+            "actual": [{"image": a, "explanation_below": b} for a, b in inverted_img_pairs],
+            "expected": "Place capability name / mechanism explanation ABOVE or LEFT of its evidence screenshot",
+            "message": f"检测到“先截图后解释”倒置（{inverted_img_pairs}）：截图排在对应文字说明卡上方，听众未先读懂做什么就看到高密界面；请将能力说明卡置于截图上方或左侧。",
+        })
+
+    # Gate 8 (v2.0): Custom SVG Internal Label Crowding Detector
+    svg_crowding_hits: list[dict[str, Any]] = []
+    for sbid, sinfo in svg_structures.items():
+        for cl in (sinfo.get("crowded_labels") or []):
+            svg_crowding_hits.append({"block_id": sbid, **cl})
+    if svg_crowding_hits:
+        advisories.append({
+            "code": "SAL_SVG_LABEL_CROWDING",
+            "severity": "P2_INFO",
+            "actual": svg_crowding_hits[:5],
+            "expected": "SVG text labels stay cleanly inside enclosing pills/boxes with >=4px clearance",
+            "message": f"自定义 SVG 内部检测到 {len(svg_crowding_hits)} 处文字逼近/超出外框边界（如 {svg_crowding_hits[0]['text']!r}）；建议加宽标签胶囊或缩减字数。",
+        })
+
+    svg_summary = {
+        bid: {
+            "major_panels": s["major_panels_count"],
+            "arrows": s["arrows_count"],
+            "flow_type": s["flow_type"],
+            "bilateral_balance": s["bilateral_balance"],
+        }
+        for bid, s in svg_structures.items()
+    }
+
     return {
         "schema_version": SALIENCY_GATE_VERSION,
         "skipped": False,
@@ -395,6 +904,7 @@ def analyze_scene_saliency(
         "micro_card_count": micro_card_count,
         "bottom_void_ratio": bottom_void_ratio,
         "scanpath_inversion": scanpath_inversion,
+        "svg_structure": svg_summary or None,
         "predicted_scanpath": [
             {
                 "scan_order": it["scan_order"],

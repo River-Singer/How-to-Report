@@ -351,8 +351,8 @@ class V031SwimlaneOrthogonalityTests(unittest.TestCase):
         sl = storyline_template("v031-cover-test")
         author, _ = compile_storyline_to_author(sl)
         cov_content = author["pages"][0]["blocks"][0]["content"]
-        self.assertEqual(cov_content["subtitle"], "专项议题推进与决策汇报")
-        self.assertEqual(cov_content["title"], "核心议题决策汇报")
+        self.assertEqual(cov_content.get("hero_title") or cov_content.get("subtitle"), "专项议题推进与决策汇报")
+        self.assertEqual(cov_content.get("eyebrow") or cov_content.get("title"), "核心议题决策汇报")
         self.assertNotIn("请据实补充", author["pages"][0]["notes"])
         pflags = voice_flags(["本页聚焦主题，请据实补充核心事实与依据。"])
         self.assertTrue(any(f["category"] == "draft_placeholder" for f in pflags))

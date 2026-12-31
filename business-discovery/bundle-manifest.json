@@ -94,9 +94,9 @@
     "references/business-discovery-state.md": "722c20456c2c3da805fae1ad26e3a29a4b2c1eb4f5daecff9cf93b0f8d524071",
     "references/facet-registry.json": "8d39cd15212f77a9f3e66aa6899e14cb5cdf089c8fafa1a330aa4cb3cdc84631",
     "references/priors/stage1_empirical_priors.v1.json": "4888b64c373436f9a2a741639ac930fe3b340f31a2663ac030fbd0b172de6460",
-    "references/report-standard.md": "5e8bb4752b14e67868dfbea6e4018874e009fb27ea116b939baaa7def9bdb782",
+    "references/report-standard.md": "4d231f2540b67f99cb28d27d83ba0545581537324eef61b9004bb2e1f7d24f62",
     "scripts/argument_graph.py": "1b550bd833a02486d1f4e9e74feea34c773194c754cfa18866f0d45f8d53fb27",
-    "scripts/bd_cli.py": "ba28863731e42385c06e9fac13082869aee3d50bea51782ccab66624dc2bb098",
+    "scripts/bd_cli.py": "21ac384d907409944642e51d9eff6940da02514c254c8588de582a93b6b70f95",
     "scripts/bd_htr_handoff.py": "0d1e9fb5e59f0b1e1f0d2b8b360733fbc5e39735f11123f51910681e9bcbfdd7",
     "scripts/discovery_context.py": "d6d24a568f368ed4bf5033634663d012cf82633aea899186eb86e19e18241bf8",
     "scripts/discovery_feedback.py": "ca98857111035d3a5620f4869182eb8077ffe8ab6f1cc3ce794fadd49a6b8a1f",
@@ -114,7 +114,7 @@
     "scripts/write_boundary.py": "bfaa4cd4c5e43226436823abb05e06a14f78dbc10d4f21f4cbe91fdf3288daec"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "1.2.0",
+  "package_version": "1.4.0",
   "skill_name": "business-discovery",
   "supported_contract_version": "0.1"
 }

@@ -472,15 +472,19 @@ class SceneRenderer:
             else:
                 root.append(el)
         # Emit native slide-number chrome (converted by ppt-engine to <a:fld type="slidenum">)
-        # when enabled via brief.show_slide_numbers or Theme Pack chrome.show_slide_number.
-        tp_show_num = isinstance(theme_pack, dict) and bool((theme_pack.get("chrome") or {}).get("show_slide_number"))
-        if self.page_number is not None and (self.show_slide_number or tp_show_num):
+        # when enabled via default (>=3 shown slides), brief.show_slide_numbers, or Theme Pack chrome.
+        tp_chrome = theme_pack.get("chrome") if isinstance(theme_pack, dict) and isinstance(theme_pack.get("chrome"), dict) else None
+        if tp_chrome is not None and "show_slide_number" in tp_chrome:
+            emit_snum = bool(tp_chrome.get("show_slide_number"))
+        else:
+            emit_snum = self.show_slide_number
+        if self.page_number is not None and emit_snum:
             page_role = self._theme_page_role()
             if page_role not in {"cover", "closing"}:
                 fam_num = self.tokens.get("font", {}).get("families", {}).get("body", "Microsoft YaHei")
                 num_node = svg_node("text", {
                     "id": "slide-number",
-                    "x": width - 24,
+                    "x": width - 20,
                     "y": height - 10,
                     "font-size": 12,
                     "font-family": fam_num,

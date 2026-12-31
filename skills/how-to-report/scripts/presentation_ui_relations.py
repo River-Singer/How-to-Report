@@ -61,7 +61,8 @@ def _pal(colors) -> dict:
         "success": success,
         "success_soft": "#EAF6EF",
         "success_mid": "#9CD3B5",
-        "font": FONT,
+        "font": str(c.get("font") or FONT).strip() or FONT,
+        "card_radius": c.get("card_radius"),
     }
 
 
@@ -473,77 +474,127 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
         raise TemplateInputError(f"{where}: dimensions requires 2..7 items")
 
     n_ent = len(entities)
+    n_dims = len(dimensions)
     W = _width(spec, min_w=320)
+    avail_h = float(spec.get("_max_height") or 0.0)
     dim_w = max(148.0, min(204.0, W * 0.18))
     col_gap = 12.0
     col_w = (W - dim_w - col_gap * n_ent) / n_ent
-    hdr_h = 74.0
-    # The corner and entity names share the first band. Leave a 12px
-    # horizontal gutter to every badge and keep the subtitle below it.
-    headers = []
-    header_min = 0.
-    for i, ent in enumerate(entities):
-        name = (ent.get("name") or ent.get("label") or "").strip() if isinstance(ent, dict) else ""
-        if not name:
-            raise TemplateInputError(f"{where}: entities[{i}].name is required")
-        field = f"{where}.entities[{i}]"
-        tag = str(ent.get("tag") or ent.get("badge") or "").strip()
-        tw = max(min(98., text_width(tag, 13., True) + 18.), measure(tag, 13., True) + 10) if tag else 0.
-        if tag:
-            _cell_label(tag, tw - 10, 13., True, measure, field + ".tag")
-        avail = col_w - (44 if ent.get("icon") else 14) - (tw + 22 if tag else 14)
-        title = lines_for(name, 15., avail, 2, field + ".name", True)
-        sub = _cell_label(ent.get("subtitle"), col_w - 28, 13., False, measure, field + ".subtitle")
-        # 4.5 px top rule and a fixed icon center at y=28. The last
-        # text baseline requires room for descenders plus bottom padding.
-        title_y = 33 if len(title) == 1 else 26
-        sub_y = max(60 if target else 58, title_y + (len(title) - 1) * 22 + 24)
-        header_min = max(header_min, sub_y + 8 if sub else title_y + (len(title) - 1) * 22 + 14)
-        headers.append((title, title_y, tag, tw, sub, sub_y))
-    hdr_h = max(hdr_h, header_min)
 
-    # Measure row heights cleanly
-    rows_parsed = []
-    bands = [(1, hdr_h, header_min)]
-    for r_idx, dim in enumerate(dimensions):
-        dim_lbl = (dim.get("label") or dim.get("dimension") or "").strip() if isinstance(dim, dict) else ""
-        if not dim_lbl:
-            raise TemplateInputError(f"{where}: dimensions[{r_idx}].label is required")
-        cells = dim.get("cells")
-        if not isinstance(cells, list) or len(cells) != n_ent:
-            raise TemplateInputError(f"{where}: dimensions[{r_idx}].cells must match entities length ({n_ent})")
-        parsed_cells = []
-        field = f"{where}.dimensions[{r_idx}]"
-        dim_lines = lines_for(dim_lbl, 13.5, dim_w - 22., 2, field + ".label", True)
-        # The row includes its 4px rule gap plus two 4px padding bands.
-        content_floor = math.ceil(1.4 * 13.5) * len(dim_lines)
-        max_ch = 52.0 if len(dimensions) <= 5 else 44.0
-        for c_idx, cell in enumerate(cells):
-            obj = cell if isinstance(cell, dict) else {"text": cell}
-            tag = _panel_text(obj.get("tag"))
-            txt = _panel_text(obj.get("text"))
-            score = obj.get("score")
-            has_score = (isinstance(score, (int, float)) and not isinstance(score, bool)
-                         and 0 <= score <= 5 and int(score) == score)
-            cell_field = f"{field}.cells[{c_idx}]"
-            if score is not None and not has_score:
-                raise TemplateInputError(f"{cell_field}.score must be a whole number from 0 to 5 for a five-dot scale")
-            pw = 0.
-            if tag:
-                pw = min(col_w - 24., max(text_width(tag, 13., True) + 18., measure(tag, 13., True) + 10))
-                _cell_label(tag, pw - 10, 13., True, measure, cell_field + ".tag")
-            if has_score and col_w < 14 + 5 * 13 + 12 + (pw + 12 if tag else 0):
-                raise TemplateInputError(f"{cell_field}: cannot fit score and tag")
-            lines = lines_for(txt, 13., col_w - 24., 2, cell_field) if txt else []
-            marker_h = 22. if tag else 10. if has_score else 0.
-            glyphs = marker_h + (10. if marker_h and lines else 0.) + len(lines) * 18.
-            content_floor = max(content_floor, glyphs)
-            need_h = 16.0 + (36.0 if (tag or has_score) else 0.0) + len(lines) * 18.0 + 10.0
-            max_ch = max(max_ch, need_h)
-            parsed_cells.append((obj, tag, pw, has_score, float(score) if has_score else 0.0, lines, marker_h, glyphs))
-        rows_parsed.append((dim_lines, parsed_cells))
-        bands.append((1, max_ch, content_floor + 12))
+    # Issue #6: On standalone spacious slides (<=5 entities x <=4 dims under report-14pt),
+    # adapt typography up to 16..18px (= 12..13.5pt in PPTX XML after 0.75x scaling) and fill
+    # vertical rhythm cleanly instead of leaving >30% empty bottom void with 9.7pt text.
+    in_slide_slot = ("_slot_width" in spec) or ("_max_height" in spec) or bool(spec.get("_standalone_focal"))
+    spacious_eligible = (
+        target is None
+        and in_slide_slot
+        and n_ent <= 5
+        and n_dims <= 4
+        and (avail_h >= 340.0 or (avail_h == 0.0 and W >= 960.0))
+    )
+    scale_candidates = (
+        [
+            # (cell_fs, dim_fs, title_fs, sub_fs, tag_fs, max_cell_lines, base_hdr_h, base_row_h)
+            (16.0 if col_w < 200 else 16.5, 16.0 if col_w < 200 else 16.5, 17.5 if col_w < 200 else 18.0, 14.0 if col_w < 200 else 14.5, 14.0 if col_w < 200 else 14.5, 3, 84.0, 74.0),
+            (15.0, 15.0, 16.5, 13.5, 13.5, 3, 80.0, 64.0),
+            (13.0, 13.5, 15.0, 13.0, 13.0, 2, 74.0, 52.0),
+        ]
+        if spacious_eligible
+        else [(13.0, 13.5, 15.0, 13.0, 13.0, 2, 74.0, 52.0 if n_dims <= 5 else 44.0)]
+    )
 
+    chosen_layout = None
+    last_err = None
+    for cand in scale_candidates:
+        cell_fs, dim_fs, title_fs, sub_fs, tag_fs, max_cell_lines, base_hdr_h, base_row_h = cand
+        line_step = 18.0 if cell_fs <= 13.0 else round(cell_fs * 1.38, 1)
+        dim_step = 18.0 if dim_fs <= 13.5 else round(dim_fs * 1.35, 1)
+        title_step = 22.0 if title_fs <= 15.0 else round(title_fs * 1.35, 1)
+        # Keep status pills at canonical 22px height (rx=11) so pill-to-text vertical clearance & visual proportions stay consistent
+        pill_h = 22.0
+        tag_fs = min(tag_fs, 13.5)
+        try:
+            headers = []
+            header_min = 0.0
+            for i, ent in enumerate(entities):
+                name = (ent.get("name") or ent.get("label") or "").strip() if isinstance(ent, dict) else ""
+                if not name:
+                    raise TemplateInputError(f"{where}: entities[{i}].name is required")
+                field = f"{where}.entities[{i}]"
+                tag = str(ent.get("tag") or ent.get("badge") or "").strip()
+                tw = max(min(104.0, text_width(tag, tag_fs, True) + 18.0), measure(tag, tag_fs, True) + 10.0) if tag else 0.0
+                if tag:
+                    _cell_label(tag, tw - 10.0, tag_fs, True, measure, field + ".tag")
+                avail = col_w - (44 if ent.get("icon") else 14) - (tw + 22 if tag else 14)
+                title = lines_for(name, title_fs, avail, 2, field + ".name", True)
+                sub = _cell_label(ent.get("subtitle"), col_w - 28, sub_fs, False, measure, field + ".subtitle")
+                title_y = (35 if len(title) == 1 else 28) if title_fs >= 16.5 else (33 if len(title) == 1 else 26)
+                sub_y = max((64 if title_fs >= 16.5 else (60 if target else 58)), title_y + (len(title) - 1) * title_step + max(24, int(round(title_fs * 1.5))))
+                header_min = max(header_min, sub_y + (10 if title_fs >= 16.5 else 8) if sub else title_y + (len(title) - 1) * title_step + 14)
+                headers.append((title, title_y, tag, tw, sub, sub_y))
+            hdr_h_cand = max(base_hdr_h, header_min)
+
+            # Target row floor expands gently when spacious standalone vertical slot exists
+            row_floor = base_row_h
+            if spacious_eligible and avail_h >= 340.0 and cell_fs >= 15.0:
+                target_row_h = (avail_h - hdr_h_cand - 34.0) / max(1, n_dims)
+                row_floor = max(base_row_h, min(110.0, round(target_row_h, 1)))
+
+            rows_parsed = []
+            bands = [(1, hdr_h_cand, header_min)]
+            for r_idx, dim in enumerate(dimensions):
+                dim_lbl = (dim.get("label") or dim.get("dimension") or "").strip() if isinstance(dim, dict) else ""
+                if not dim_lbl:
+                    raise TemplateInputError(f"{where}: dimensions[{r_idx}].label is required")
+                cells = dim.get("cells")
+                if not isinstance(cells, list) or len(cells) != n_ent:
+                    raise TemplateInputError(f"{where}: dimensions[{r_idx}].cells must match entities length ({n_ent})")
+                parsed_cells = []
+                field = f"{where}.dimensions[{r_idx}]"
+                dim_lines = lines_for(dim_lbl, dim_fs, dim_w - 22.0, 2, field + ".label", True)
+                content_floor = math.ceil(1.4 * dim_fs) * len(dim_lines)
+                max_ch = row_floor
+                for c_idx, cell in enumerate(cells):
+                    obj = cell if isinstance(cell, dict) else {"text": cell}
+                    tag = _panel_text(obj.get("tag"))
+                    txt = _panel_text(obj.get("text"))
+                    score = obj.get("score")
+                    has_score = (isinstance(score, (int, float)) and not isinstance(score, bool)
+                                 and 0 <= score <= 5 and int(score) == score)
+                    cell_field = f"{field}.cells[{c_idx}]"
+                    if score is not None and not has_score:
+                        raise TemplateInputError(f"{cell_field}.score must be a whole number from 0 to 5 for a five-dot scale")
+                    pw = 0.0
+                    if tag:
+                        pw = min(col_w - 24.0, max(text_width(tag, tag_fs, True) + 18.0, measure(tag, tag_fs, True) + 10.0))
+                        _cell_label(tag, pw - 10.0, tag_fs, True, measure, cell_field + ".tag")
+                    if has_score and col_w < 14 + 5 * 13 + 12 + (pw + 12 if tag else 0):
+                        raise TemplateInputError(f"{cell_field}: cannot fit score and tag")
+                    lines = lines_for(txt, cell_fs, col_w - 24.0, max_cell_lines, cell_field) if txt else []
+                    marker_h = pill_h if tag else (10.0 if has_score else 0.0)
+                    # Reserve >= 10px clean vertical gap between pill bottom and first text line top
+                    gap_after_marker = (11.0 if cell_fs >= 15.0 else 10.0) if (marker_h and lines) else 0.0
+                    glyphs = marker_h + gap_after_marker + len(lines) * line_step
+                    content_floor = max(content_floor, glyphs)
+                    need_h = 16.0 + ((marker_h + 14.0 if cell_fs >= 15.0 else 36.0) if (tag or has_score) else 0.0) + len(lines) * line_step + (12.0 if cell_fs >= 15.0 else 10.0)
+                    max_ch = max(max_ch, need_h)
+                    parsed_cells.append((obj, tag, pw, has_score, float(score) if has_score else 0.0, lines, marker_h, glyphs))
+                rows_parsed.append((dim_lines, parsed_cells))
+                bands.append((1, max_ch, content_floor + 12.0))
+
+            tot_h_est = hdr_h_cand + 12.0 + sum(b[1] for b in bands[1:]) + 14.0
+            if spacious_eligible and avail_h >= 340.0 and tot_h_est > avail_h + 8.0 and cand != scale_candidates[-1]:
+                continue
+            chosen_layout = (cell_fs, dim_fs, title_fs, sub_fs, tag_fs, line_step, dim_step, title_step, pill_h, headers, rows_parsed, bands)
+            break
+        except TemplateInputError as exc:
+            last_err = exc
+            if cand == scale_candidates[-1]:
+                raise
+    if chosen_layout is None:
+        raise last_err or TemplateInputError(f"{where}: unable to fit dimension_compare")
+
+    cell_fs, dim_fs, title_fs, sub_fs, tag_fs, line_step, dim_step, title_step, pill_h, headers, rows_parsed, bands = chosen_layout
     hdr_h, *heights = (_fit_bands(bands, target - 12 - 14, where) if target
                        else [natural for _, natural, _ in bands])
     body_h = sum(heights)
@@ -553,9 +604,9 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
 
     # Corner label
     corner = str(spec.get("corner_label") or spec.get("dimension_header") or "对比维度")
-    corner = _cell_label(corner, dim_w - 16, 13.5, True, measure, f"{where}.corner_label")
+    corner = _cell_label(corner, dim_w - 16, dim_fs, True, measure, f"{where}.corner_label")
     out.append(f'<rect x="0" y="12" width="{dim_w:.1f}" height="{hdr_h - 12:.1f}" rx="8" fill="{p["surface"]}" stroke="{p["border"]}" stroke-width="1"/>')
-    out.append(f'<text x="{dim_w / 2:.1f}" y="{12 + (hdr_h - 12) / 2 + 5:.1f}" font-size="13.5" font-weight="700" fill="{p["dark"]}" text-anchor="middle">{_esc(corner)}</text>')
+    out.append(f'<text x="{dim_w / 2:.1f}" y="{12 + (hdr_h - 12) / 2 + dim_fs * 0.36:.1f}" font-size="{dim_fs:g}" font-weight="700" fill="{p["dark"]}" text-anchor="middle">{_esc(corner)}</text>')
 
     # Column backgrounds (subtle blue wash for focus entity) + Elevated Entity Header Cards
     ent_x = [dim_w + col_gap + i * (col_w + col_gap) for i in range(n_ent)]
@@ -565,7 +616,8 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
         tone = str(ent.get("tone") or ent.get("header_tone") or "neutral").lower()
         tcol, tsoft, tmid = _tone_triplet(tone, p)
         if tone == "focus":
-            out.append(f'<rect x="{ex:.1f}" y="{hdr_h + 8:.1f}" width="{col_w:.1f}" height="{body_h + 4:.1f}" rx="8" fill="{p["accent_soft"]}" fill-opacity="0.45" stroke="{p["accent_mid"]}" stroke-width="1"/>')
+            # Align focus column frame tightly with rendered body cells (y=hdr_h+8 .. hdr_h+12+body_h-2) to avoid double bottom borders
+            out.append(f'<rect x="{ex:.1f}" y="{hdr_h + 8:.1f}" width="{col_w:.1f}" height="{body_h + 2:.1f}" rx="8" fill="{p["accent_soft"]}" fill-opacity="0.45" stroke="{p["accent_mid"]}" stroke-width="1.2"/>')
         shadow_w = min(col_w, W - ex - 2)
         out.append(f'<rect x="{ex + 2:.1f}" y="3" width="{shadow_w:.1f}" height="{hdr_h:.1f}" rx="9" fill="{p["shadow"]}"/>')
         out.append(f'<rect x="{ex:.1f}" y="0" width="{col_w:.1f}" height="{hdr_h:.1f}" rx="9" fill="{p["white"]}" stroke="{tcol if tone != "neutral" else p["border"]}" stroke-width="{"1.8" if tone != "neutral" else "1.1"}"/>')
@@ -576,12 +628,12 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
         else:
             tx = ex + 14.0
         for k, line in enumerate(title):
-            out.append(f'<text x="{tx:.1f}" y="{title_y + k*22}" font-size="15" font-weight="700" fill="{tcol if tone == "focus" else p["ink"]}">{_esc(line)}</text>')
+            out.append(f'<text x="{tx:.1f}" y="{title_y + k * title_step:.1f}" font-size="{title_fs:g}" font-weight="700" fill="{tcol if tone == "focus" else p["ink"]}">{_esc(line)}</text>')
         if tag_str:
-            out.append(_pill(ex + col_w - 10.0 - tw / 2.0, 27.0, tw, 22.0, tag_str,
-                             tcol if tone == "focus" else tsoft, p["white"] if tone == "focus" else tcol, fs=13.0))
+            out.append(_pill(ex + col_w - 10.0 - tw / 2.0, 27.0, tw, pill_h, tag_str,
+                             tcol if tone == "focus" else tsoft, p["white"] if tone == "focus" else tcol, fs=tag_fs))
         if subtitle:
-            out.append(f'<text x="{ex + 14.0:.1f}" y="{sub_y}" font-size="13" fill="{p["muted"]}">{_esc(subtitle)}</text>')
+            out.append(f'<text x="{ex + 14.0:.1f}" y="{sub_y:.1f}" font-size="{sub_fs:g}" fill="{p["muted"]}">{_esc(subtitle)}</text>')
 
     # Dimension Rows
     y = hdr_h + 12.0
@@ -590,13 +642,14 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
         row_bg = p["white"] if r_idx % 2 == 0 else "#FAFBFD"
         # Left dimension label cell
         out.append(f'<rect x="0" y="{y:.1f}" width="{dim_w:.1f}" height="{rh - 4:.1f}" rx="6" fill="{p["surface"]}" stroke="{p["border"]}" stroke-width="0.9"/>')
-        dty = y + (rh - 4.0) / 2.0 - (len(dim_lines) - 1) * 9.0 + 4.0
+        dty = y + (rh - 4.0) / 2.0 - (len(dim_lines) - 1) * (dim_step / 2.0) + dim_fs * 0.34
         for dl in dim_lines:
-            out.append(f'<text x="12" y="{dty:.1f}" font-size="13.5" font-weight="700" fill="{p["dark"]}">{_esc(dl)}</text>')
-            dty += 18.0
+            out.append(f'<text x="12" y="{dty:.1f}" font-size="{dim_fs:g}" font-weight="700" fill="{p["dark"]}">{_esc(dl)}</text>')
+            dty += dim_step
 
         # Entity value cells
         tstyle = str(spec.get("table_style") or spec.get("style_variant") or "").strip().lower()
+        is_last_row = (r_idx == len(rows_parsed) - 1)
         for c_idx, (obj, tag, pw, has_score, score_val, lines, marker_h, glyphs) in enumerate(parsed_cells):
             ex = ent_x[c_idx]
             ctone = str(obj.get("tone") or "neutral").lower()
@@ -606,40 +659,50 @@ def dimension_compare_svg(spec, colors=None, where="dimension_compare"):
             if tstyle == "full_grid_white":
                 out.append(f'<rect x="{ex:.1f}" y="{y:.1f}" width="{col_w:.1f}" height="{rh - 4:.1f}" fill="{cell_fill}" stroke="{p["ink"]}" stroke-width="1.1"/>')
             elif tstyle in {"bottom_rule_white", "booktabs_academic"}:
-                out.append(f'<rect x="{ex:.1f}" y="{y:.1f}" width="{col_w:.1f}" height="{rh - 4:.1f}" fill="{cell_fill}"/>')
-                bw = 1.6 if (tstyle == "booktabs_academic" and r_idx == len(rows_parsed) - 1) else 1.0
-                out.append(f'<line x1="{ex:.1f}" y1="{y + rh - 4:.1f}" x2="{ex + col_w:.1f}" y2="{y + rh - 4:.1f}" stroke="{p["ink"]}" stroke-width="{bw}"/>')
+                if is_ent_focus:
+                    out.append(f'<rect x="{ex + 2.0:.1f}" y="{y:.1f}" width="{col_w - 4.0:.1f}" height="{rh - 4:.1f}" fill="{cell_fill}"/>')
+                else:
+                    out.append(f'<rect x="{ex:.1f}" y="{y:.1f}" width="{col_w:.1f}" height="{rh - 4:.1f}" fill="{cell_fill}"/>')
+                # Issue #6: Suppress dark bottom rule on last row inside a blue focus column so it never double-stacks on the focus frame
+                if not (is_ent_focus and is_last_row):
+                    bw = 1.6 if (tstyle == "booktabs_academic" and is_last_row) else 1.0
+                    rx0 = ex + 2.0 if is_ent_focus else ex
+                    rx1 = ex + col_w - 2.0 if is_ent_focus else ex + col_w
+                    out.append(f'<line x1="{rx0:.1f}" y1="{y + rh - 4:.1f}" x2="{rx1:.1f}" y2="{y + rh - 4:.1f}" stroke="{p["ink"]}" stroke-width="{bw}"/>')
             elif tstyle == "borderless_clean":
-                out.append(f'<rect x="{ex:.1f}" y="{y:.1f}" width="{col_w:.1f}" height="{rh - 4:.1f}" fill="{cell_fill}"/>')
+                out.append(f'<rect x="{ex + (2.0 if is_ent_focus else 0.0):.1f}" y="{y:.1f}" width="{col_w - (4.0 if is_ent_focus else 0.0):.1f}" height="{rh - 4:.1f}" fill="{cell_fill}"/>')
             else:
-                out.append(f'<rect x="{ex:.1f}" y="{y:.1f}" width="{col_w:.1f}" height="{rh - 4:.1f}" rx="6" fill="{cell_fill}" stroke="{cmid if ctone != "neutral" else p["border"]}" stroke-width="{"1.2" if ctone != "neutral" else "0.8"}"/>')
+                if is_ent_focus:
+                    # Inset slightly inside focus frame and avoid double bottom stroke on last row
+                    stroke_c = cmid if ctone != "neutral" else ("none" if is_last_row else p["border"])
+                    out.append(f'<rect x="{ex + 2.5:.1f}" y="{y:.1f}" width="{col_w - 5.0:.1f}" height="{rh - 5:.1f}" rx="5" fill="{cell_fill}" stroke="{stroke_c}" stroke-width="{"1.1" if stroke_c != "none" else "0"}"/>')
+                else:
+                    out.append(f'<rect x="{ex:.1f}" y="{y:.1f}" width="{col_w:.1f}" height="{rh - 4:.1f}" rx="6" fill="{cell_fill}" stroke="{cmid if ctone != "neutral" else p["border"]}" stroke-width="{"1.2" if ctone != "neutral" else "0.8"}"/>')
 
             cy = y + 14.0
-            content_top = y + (rh - 4 - glyphs) / 2
+            content_top = y + (rh - 4.0 - glyphs) / 2.0
             if tag or has_score:
-                if target:
-                    cy = content_top + marker_h / 2 - 5
+                if target or cell_fs >= 15.0:
+                    cy = content_top + marker_h / 2.0 - 5.0
                 if tag:
-                    out.append(_pill(ex + 12.0 + pw / 2.0, cy + 5.0, pw, 22.0, tag,
-                                     csoft, ccol, stroke=cmid, sw=0.8, fs=13.0))
+                    out.append(_pill(ex + 12.0 + pw / 2.0, cy + 5.0, pw, pill_h, tag,
+                                     csoft, ccol, stroke=cmid, sw=0.8, fs=tag_fs))
                 if has_score:
                     filled = int(score_val)
                     dx0 = ex + col_w - 14.0 - 5 * 13.0
                     for d_i in range(5):
                         dc = (p["accent"] if (is_ent_focus or ctone == "focus") else (p["risk"] if ctone == "risk" else p["dark"])) if d_i < filled else "#DCE3EA"
                         out.append(f'<circle cx="{dx0 + d_i * 13.0 + 5.0:.1f}" cy="{cy + 5.0:.1f}" r="4.5" fill="{dc}"/>')
-                # Reserve >=9px clean vertical clearance between pill bottom (y+30) and 13px text top (baseline y+51 -> top ~y+39)
-                cy += 34.0
+                # Reserve >=10px clean vertical clearance between pill bottom and text top
+                cy += pill_h + 12.0 + (cell_fs - 13.0) * 0.75
             else:
-                cy = y + (rh - 4.0) / 2.0 - (len(lines) - 1) * 9.0 + 4.0
+                cy = y + (rh - 4.0) / 2.0 - (len(lines) - 1) * (line_step / 2.0) + cell_fs * 0.28
             if target:
-                # The baseline lies 12px into the first 18px text band.
-                # Retain 10px after the badge or the five score dots.
-                cy = content_top + (marker_h + 10 if marker_h else 0) + 12 - 3
+                cy = content_top + (marker_h + 11.0 if marker_h else 0.0) + cell_fs * 0.92 - 3.0
 
             for ln in lines:
-                out.append(f'<text x="{ex + 12.0:.1f}" y="{cy + 3.0:.1f}" font-size="13" fill="{p["ink"]}">{_esc(ln)}</text>')
-                cy += 18.0
+                out.append(f'<text x="{ex + 12.0:.1f}" y="{cy + 3.0:.1f}" font-size="{cell_fs:g}" fill="{p["ink"]}">{_esc(ln)}</text>')
+                cy += line_step
         y += rh
 
     out.append("</svg>")
@@ -1250,10 +1313,20 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
     x_act = w_trig + gap_a
     x_app = x_act + w_act + gap_a
 
+    cr_raw = p.get("card_radius")
+    cr_cap = float(cr_raw) if isinstance(cr_raw, (int, float)) and not isinstance(cr_raw, bool) and float(cr_raw) >= 0 else None
+    def _rx(default_rx: float) -> str:
+        val = min(default_rx, cr_cap) if cr_cap is not None else default_rx
+        return f' rx="{val:g}"' if val > 0 else ""
+
     hdr_h = 34.0
     top_gap = 10.0
     row_gap = 10.0
-    row_h = 72.0 if n <= 4 else (64.0 if n == 5 else 58.0)
+    has_two_line_rows = any(
+        bool(str(tr.get("condition") or "").strip() or str(tr.get("boundary") or "").strip())
+        for tr in tracks if isinstance(tr, dict)
+    )
+    row_h = (76.0 if has_two_line_rows else 72.0) if n <= 4 else (66.0 if n == 5 else 60.0)
     H = int(round(hdr_h + top_gap + n * row_h + (n - 1) * row_gap + 4.0))
 
     max_h = spec.get("_max_height")
@@ -1290,8 +1363,8 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
     ]
     header_keys = ("trigger_header", "action_header", "approver_header")
     for field, (hx, hw, htxt, hfill) in zip(header_keys, hdr_defs):
-        out.append(f'<rect x="{hx:.1f}" y="0" width="{hw:.1f}" height="{hdr_h:.1f}" rx="5" fill="{hfill}"/>')
-        out.append(f'<text id="triage-{field}-0" x="{hx + 14.0:.1f}" y="{hdr_h / 2.0 + 5.0:.1f}" font-size="14" font-weight="700" fill="{p["white"]}">{_triage_label(htxt, hw - 28.0, 14.0, True, where + "." + field)}</text>')
+        out.append(f'<rect x="{hx:.1f}" y="0" width="{hw:.1f}" height="{hdr_h:.1f}"{_rx(5.0)} fill="{hfill}"/>')
+        out.append(f'<text id="triage-{field}-0" x="{hx + 14.0:.1f}" y="{hdr_h / 2.0 + 5.0:.1f}" font-size="14" font-weight="700" fill="{p["white"]}">{_triage_label(htxt, hw - 24.0, 14.0, True, where + "." + field)}</text>')
     # Subtle stage-progression arrows between column headers
     out.append(_triage_arrow(x_trig + w_trig + 7.0, hdr_h / 2.0, x_act - 7.0, p["muted"], 1.5))
     out.append(_triage_arrow(x_act + w_act + 7.0, hdr_h / 2.0, x_app - 7.0, p["muted"], 1.5))
@@ -1327,8 +1400,8 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
                 t_els, _ = render_styled_flow_node_svg(x_trig, ry, w_trig, row_h, flow_style=fstyle, accent_color=tcol, soft_fill=card_bg, border_color=p["border"], dark_color=p["ink"], rx=6.0, is_focal=(tone in {"focus", "risk"}))
                 out.extend(t_els)
         else:
-            out.append(f'<rect x="{x_trig:.1f}" y="{ry:.1f}" width="{w_trig:.1f}" height="{row_h:.1f}" rx="6" fill="{card_bg}" stroke="{card_stroke}" stroke-width="{"1.4" if tone in {"focus", "risk"} else "1.0"}"/>')
-            out.append(f'<rect x="{x_trig:.1f}" y="{ry:.1f}" width="4.5" height="{row_h:.1f}" rx="2" fill="{tcol}"/>')
+            out.append(f'<rect x="{x_trig:.1f}" y="{ry:.1f}" width="{w_trig:.1f}" height="{row_h:.1f}"{_rx(6.0)} fill="{card_bg}" stroke="{card_stroke}" stroke-width="{"1.4" if tone in {"focus", "risk"} else "1.0"}"/>')
+            out.append(f'<rect x="{x_trig:.1f}" y="{ry:.1f}" width="4.5" height="{row_h:.1f}"{_rx(2.0)} fill="{tcol}"/>')
 
         tx = x_trig + 14.0
         if code:
@@ -1338,7 +1411,7 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
             b_fill = tcol if tone in {"focus", "risk"} else p["surface"]
             b_ink = p["white"] if tone in {"focus", "risk"} else p["dark"]
             b_stroke = tcol if tone in {"focus", "risk"} else p["border"]
-            out.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bsz:.1f}" height="{bsz:.1f}" rx="5" fill="{b_fill}" stroke="{b_stroke}" stroke-width="1"/>')
+            out.append(f'<rect x="{bx:.1f}" y="{by:.1f}" width="{bsz:.1f}" height="{bsz:.1f}"{_rx(5.0)} fill="{b_fill}" stroke="{b_stroke}" stroke-width="1"/>')
             out.append(f'<text id="triage-row-{idx}-code-0" x="{bx + bsz / 2.0:.1f}" y="{ymid + 5.0:.1f}" font-size="13.5" font-weight="700" fill="{b_ink}" text-anchor="middle">{_triage_label(code, bsz - 4.0, 13.5, True, path + ".code")}</text>')
             tx = bx + bsz + 10.0
         elif icon:
@@ -1347,7 +1420,7 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
 
         trig_avail = max(80.0, x_trig + w_trig - tx - 12.0)
         if condition:
-            y_top = ry + row_h * 0.40
+            y_top = ry + row_h * 0.37
             y_bot = ry + row_h * 0.76
             out.append(f'<text id="triage-row-{idx}-trigger-0" x="{tx:.1f}" y="{y_top:.1f}" font-size="14.5" font-weight="700" fill="{tcol if tone in {"focus", "risk"} else p["ink"]}">{_triage_label(trigger, trig_avail, 14.5, True, path + ".trigger")}</text>')
             out.append(f'<text id="triage-row-{idx}-condition-0" x="{tx:.1f}" y="{y_bot:.1f}" font-size="13" fill="{p["muted"]}">{_triage_label(condition, trig_avail, 13.0, False, path + ".condition")}</text>')
@@ -1360,11 +1433,11 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
 
         # 2. Action & Boundary card
         act_bg = p["white"] if tone != "risk" else "#FFF8F8"
-        out.append(f'<rect x="{x_act:.1f}" y="{ry:.1f}" width="{w_act:.1f}" height="{row_h:.1f}" rx="6" fill="{act_bg}" stroke="{card_stroke}" stroke-width="{"1.4" if tone in {"focus", "risk"} else "1.0"}"/>')
+        out.append(f'<rect x="{x_act:.1f}" y="{ry:.1f}" width="{w_act:.1f}" height="{row_h:.1f}"{_rx(6.0)} fill="{act_bg}" stroke="{card_stroke}" stroke-width="{"1.4" if tone in {"focus", "risk"} else "1.0"}"/>')
         ax = x_act + 14.0
         act_avail = max(100.0, w_act - 28.0)
         if boundary:
-            y_top = ry + row_h * 0.40
+            y_top = ry + row_h * 0.37
             y_bot = ry + row_h * 0.76
             out.append(f'<text id="triage-row-{idx}-action-0" x="{ax:.1f}" y="{y_top:.1f}" font-size="14.5" font-weight="700" fill="{tcol if tone == "risk" else p["ink"]}">{_triage_label(action, act_avail, 14.5, True, path + ".action")}</text>')
             out.append(f'<text id="triage-row-{idx}-boundary-0" x="{ax:.1f}" y="{y_bot:.1f}" font-size="13" fill="{p["muted"]}">{_triage_label(boundary, act_avail, 13.0, False, path + ".boundary")}</text>')
@@ -1389,8 +1462,8 @@ def triage_flow_svg(spec, colors=None, where="triage_flow"):
 
         sp_bg = ssoft if has_risk else p["surface"]
         sp_stroke = smid if has_risk else p["border"]
-        out.append(f'<rect x="{x_app:.1f}" y="{sy0:.1f}" width="{w_app:.1f}" height="{sh:.1f}" rx="7" fill="{sp_bg}" stroke="{sp_stroke}" stroke-width="{"1.5" if has_risk else "1.1"}"/>')
-        out.append(f'<rect x="{x_app:.1f}" y="{sy0:.1f}" width="{w_app:.1f}" height="4" rx="2" fill="{scol}"/>')
+        out.append(f'<rect x="{x_app:.1f}" y="{sy0:.1f}" width="{w_app:.1f}" height="{sh:.1f}"{_rx(7.0)} fill="{sp_bg}" stroke="{sp_stroke}" stroke-width="{"1.5" if has_risk else "1.1"}"/>')
+        out.append(f'<rect x="{x_app:.1f}" y="{sy0:.1f}" width="{w_app:.1f}" height="4"{_rx(2.0)} fill="{scol}"/>')
 
         cur_y = symid - block_h / 2.0 + 14.0
         cx_app = x_app + w_app / 2.0

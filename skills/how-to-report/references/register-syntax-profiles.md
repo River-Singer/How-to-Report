@@ -39,3 +39,15 @@
 | **6. 主位—述位推进（Theme–Rheme Progression）** | 句首锚点（已知信息）→ 句尾新信息，以及跨句话题链连贯 | 句首塞入零信息量清嗓子套话（`从整体情况来看 / 值得注意的是 / It is worth noting that`），白白浪费首眼焦点槽 | 删除空壳主位框架（`REG_EMPTY_THEME_FRAMING`），句首直接落业务对象、时间基线或核心数字，令上句述位自然衔接下句主位 |
 | **7. 认识情态校准（Epistemic Modality Calibration）** | 区分已核实事实（L1/L2）与前瞻假设推演（To-Be / `open_forks`）的确定性梯度 | ① 对未发生预测喊绝对口号（`必然实现 / 100% 保证 / guaranteed to`）；② 对已核实台账事实加模糊逃避词（`某种程度上 / 大概 / somewhat / arguably`） | 已核实事实用**直陈确定语气**（零模糊词，`REG_WEASEL_HEDGE_ON_FACT`）；未来测算必挂**显式条件前提**（`若…则预计 / assuming…`，禁无条件打包票，`REG_OVERCONFIDENT_PROJECTION`） |
 | **8. 双语句法对称性（Bilingual Symmetry）** | 中文话题链意合 vs 英文主从形合的结构分岔 | ① 中文套用英文多层定语从句，造出`关于…的…的…的`长定语堆叠翻译腔；② 英文照搬中文短句并列，长句缺显式逻辑连词 | 中文拆开三层嵌套 `的` 字串为流水短句（`REG_ZH_TRANSLATIONESE`）；英文长句显式补齐因果/转折形合连词（`driven by / offset by / while / assuming`，`REG_EN_WEAK_HYPOTAXIS`） |
+
+---
+
+## 四、跨文化双轨与一致性三轴（Wave 4 · v1.3：分支语序、上行礼貌与跨页一致性）
+
+语言学（话题突出 / 左分支 vs 主语突出 / 右分支）、社会学（高语境集体共识与权力距离 vs 低语境显性契约）与认知心理学（工作记忆零再编码成本）共同决定了中英文高管/党政汇报在**宏观结构**与**微观句法**上的系统分岔：
+
+| 跨文化控制轴 | 中文党政/国企/合资（`zh_institutional`） | 英文/外方高管（`en_executive` / `jv_bilingual_en`） | 自动化门禁（`REG_*` / `DOC_*`） |
+|---|---|---|---|
+| **9. 分支语序与句法节奏（Branching Order）** | **左分支（Frame → Main）**：先摆前提、条件或现状不足，再顺推出效果或举措（`基于…条件，可实现…效果`；`在…方面存在不足，需…`）；结论可沉页底克制小结条（`verdict_strip`） | **右分支（Main → Frame）**：主句先抛核心结论与行动，条件/驱动因素用 `driven by / while / assuming` 放从句支撑 | `zh_institutional` 下检查上行祈使越位与开发口语泄露（`REG_ZH_COLLOQUIAL_TECH_LEAK`：`喂给 AI`、`省心效果`、`供小助手用`）；英文检查学术统计词（`REG_EN_PLAIN_BUSINESS`：`heavy-tail` → `usage skew`） |
+| **10. 上行礼貌与标题名词化（Upward Deontic Politeness）** | **单层简洁名词标题（`定语 + 中心名词`）**：`header_mode: "zh_nominal_topic"`，无副标题导语、不用向下命令式动词（禁 `必须/立即/务必/严禁/建好/强化`），以去人格化的主题命名留足高层拍板空间 | **Kicker + 单句 Action Title**：`header_mode: "en_kicker_action"`，单句直给可执行判断，主动语态明晰权责归属 | `DOC_ZH_INSTITUTIONAL_TITLE_REGISTER`（拦截 `zh_institutional` 下的命令式动词标题、冗长从句标题与冗余蓝竖条副标题）与 `REG_ZH_UPWARD_DEONTIC` |
+| **11. 跨页术语与结构一致性（5-Dim Consistency）** | 全稿概念词、活动名、工具名、表名在标题/图表/表格/正文/备注**一对一绑定**；同页不重号，跨页索引闭合 | 同上；同一数字锚点在不同图表/表格中的标签字面严格一致（禁 `Seat Cut / Removed / Redundant E3 Cut` 混写） | `brief.glossary` 驱动 `DOC_TERM_DRIFT`；`DOC_STALE_CROSSREF` 校验 `Backup N / 备查 N` 与 kicker 重号；`DOC_DUPLICATE_ORDINAL_SERIES` 提示同页双套 `01–03` 碰撞 |

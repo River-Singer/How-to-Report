@@ -36,7 +36,7 @@ def _marked(root):
 class GeneratedMarkerTests(unittest.TestCase):
     def build(self, pages, policy="computed"):
         doc = dict(schema_version="0.1", project_id="markers", revision=1, facts={}, sources=[],
-                   brief=dict(audience="技术验证", palette_id="classic"), pages=pages)
+                   brief=dict(audience="技术验证", palette_id="classic", show_slide_numbers=False), pages=pages)
         folder = tempfile.TemporaryDirectory(prefix="generated-markers-")
         self.addCleanup(folder.cleanup)
         base = Path(folder.name)

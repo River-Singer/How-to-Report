@@ -218,6 +218,31 @@ _VISIBLE_TEXT_SKIP_KEYS = frozenset({
 })
 
 
+def _extract_svg_visible_text(svg_raw: str) -> str:
+    """Extract visible <text>/<tspan> inner text from inline custom_svg so Gate F/guardrails scan SVG labels too."""
+    if not isinstance(svg_raw, str) or "<" not in svg_raw:
+        return ""
+    texts: list[str] = []
+    try:
+        root = ET.fromstring(svg_raw)
+        for el in root.iter():
+            tag = el.tag.rsplit("}", 1)[-1].lower()
+            if tag in {"text", "tspan"}:
+                chunk = "".join(el.itertext()).strip()
+                if tag == "text" and chunk:
+                    texts.append(chunk)
+        if texts:
+            return " ".join(texts)
+    except ET.ParseError:
+        pass
+    # Regex fallback for partial SVG fragments
+    for m in re.finditer(r"<(?:text|tspan)\b[^>]*>(.*?)</(?:text|tspan)>", svg_raw, re.IGNORECASE | re.DOTALL):
+        cleaned = re.sub(r"<[^>]+>", " ", m.group(1)).strip()
+        if cleaned:
+            texts.append(cleaned)
+    return " ".join(texts)
+
+
 def _collect_page_visible_text(page: dict) -> str:
     parts: list[str] = []
     for k in ("title", "subtitle", "takeaway", "kicker"):
@@ -231,6 +256,21 @@ def _collect_page_visible_text(page: dict) -> str:
                 parts.append(s)
         elif isinstance(obj, dict):
             for k, v in obj.items():
+                if k == "svg" and isinstance(v, str):
+                    svg_txt = _extract_svg_visible_text(v)
+                    if svg_txt:
+                        parts.append(svg_txt)
+                    continue
+                if k == "svg_path" and isinstance(v, str) and v.strip():
+                    sp = Path(v.strip())
+                    if sp.is_file():
+                        try:
+                            svg_txt = _extract_svg_visible_text(sp.read_text(encoding="utf-8", errors="replace"))
+                            if svg_txt:
+                                parts.append(svg_txt)
+                        except OSError:
+                            pass
+                    continue
                 if k in _VISIBLE_TEXT_SKIP_KEYS:
                     continue
                 _rec(v)
@@ -2831,14 +2871,335 @@ def run_doctor(
                     verify_cmd=default_verify,
                 )
 
-        # 6B-4: Constructive 5-Axis Register Syntax Advisory (Tier 2 P2_INFO)
+        # Gate F (HTR v1.3): 5-Dimension Cross-Slide Terminology Consistency (`DOC_TERM_DRIFT`)
+        # 1) Enforces explicit brief.glossary ({canonical, forbidden[]} or {canonical: [forbidden...]})
+        # 2) Auto-detects common cross-slide synonym drift clusters even when glossary is omitted.
+        _raw_glossary = brief.get("glossary") if isinstance(brief, dict) else None
+        _glossary_entries: list[tuple[str, list[str]]] = []
+        if isinstance(_raw_glossary, list):
+            for _ge in _raw_glossary:
+                if isinstance(_ge, dict) and str(_ge.get("canonical") or "").strip():
+                    _can = str(_ge["canonical"]).strip()
+                    _forb = [str(x).strip() for x in (_ge.get("forbidden") or _ge.get("aliases") or []) if str(x).strip() and str(x).strip() != _can]
+                    if _forb:
+                        _glossary_entries.append((_can, _forb))
+        elif isinstance(_raw_glossary, dict):
+            for _can_k, _forb_v in _raw_glossary.items():
+                _can = str(_can_k).strip()
+                if _can and isinstance(_forb_v, list):
+                    _forb = [str(x).strip() for x in _forb_v if str(x).strip() and str(x).strip() != _can]
+                    if _forb:
+                        _glossary_entries.append((_can, _forb))
+
+        if _glossary_entries:
+            for pg_gl in all_pages:
+                pid_gl = str(pg_gl.get("id") or "")
+                vis_gl = _collect_page_visible_text(pg_gl)
+                notes_gl = str(pg_gl.get("notes") or "")
+                combined_gl = f"{vis_gl}\n{notes_gl}"
+                for _can, _forb_list in _glossary_entries:
+                    # Mask canonical occurrences first so substring aliases (e.g. '空白表' inside '标准空白表') do not false-positive
+                    _masked = re.sub(re.escape(_can), " ", combined_gl, flags=re.IGNORECASE if _can.isascii() else 0)
+                    _bad_hits: list[str] = []
+                    for _al in _forb_list:
+                        _flags_al = re.IGNORECASE if _al.isascii() else 0
+                        _pat_al = rf"\b{re.escape(_al)}\b" if (_al.isascii() and re.fullmatch(r"[A-Za-z0-9 _\-]+", _al)) else re.escape(_al)
+                        if re.search(_pat_al, _masked, flags=_flags_al):
+                            _bad_hits.append(_al)
+                    if _bad_hits:
+                        add(
+                            code="DOC_TERM_DRIFT",
+                            severity="P1_WARN",
+                            category="typography_richtext",
+                            page_id=pid_gl,
+                            block_id=None,
+                            actual=f"Non-canonical alias(es) {_bad_hits} used instead of canonical {_can!r}",
+                            expected=f"Use single canonical term {_can!r} consistently across all slides, charts, tables, and notes",
+                            root_cause="Lexical drift across slides forces readers to re-encode whether two labels refer to the same concept.",
+                            fix_hint=f"Replace {_bad_hits} with canonical term {_can!r} on page {pid_gl}.",
+                            verify_cmd=default_verify,
+                        )
+
+        # Auto-detect common cross-slide synonym drift clusters across visible deck text
+        _AUTO_DRIFT_CLUSTERS: list[tuple[str, list[str]]] = [
+            ("AI 技能名称", ["实用技能", "专用技能", "党务技能", "办公提效技能", "党务辅助技能"]),
+            ("空白表格名称", ["空白表格", "标准空白表", "空白表库"]),
+            ("知识库名称", ["党建业务知识库", "党建知识库"]),
+            ("E3 Seat Cut label", ["Seat Cut", "Redundant E3 Cut", "E3 Seat Cut", "Idle Seat Cut"]),
+        ]
+        _all_content_vis = "\n".join(
+            _collect_page_visible_text(p)
+            for p in all_pages
+            if str(p.get("page_role") or p.get("intent") or "").strip().lower() not in {"cover", "closing", "ending"}
+        )
+        _glossary_canonicals = {c.lower() for c, _ in _glossary_entries}
+        for _cname, _variants in _AUTO_DRIFT_CLUSTERS:
+            if any(v.lower() in _glossary_canonicals for v in _variants):
+                continue
+            # Sort longer variants first and mask matches to prevent substring double-counting (e.g. '党建业务知识库' vs '党建知识库')
+            _found_v: list[str] = []
+            _scan_txt = _all_content_vis
+            for _v in sorted(_variants, key=len, reverse=True):
+                if _v.lower() in _preserved_jargon:
+                    continue
+                _pat_v = rf"\b{re.escape(_v)}\b" if _v.isascii() else re.escape(_v)
+                if re.search(_pat_v, _scan_txt, flags=re.IGNORECASE if _v.isascii() else 0):
+                    _found_v.append(_v)
+                    _scan_txt = re.sub(_pat_v, " ", _scan_txt, flags=re.IGNORECASE if _v.isascii() else 0)
+            # Only flag true synonym ambiguity (>=2 variants; ignore distinct functional pair 办公提效技能 + 党务辅助技能 alone)
+            if _cname == "AI 技能名称" and set(_found_v) <= {"办公提效技能", "党务辅助技能"}:
+                continue
+            if len(_found_v) >= 2:
+                add(
+                    code="DOC_TERM_DRIFT",
+                    severity="P1_WARN",
+                    category="typography_richtext",
+                    page_id=None,
+                    block_id=None,
+                    actual=f"Deck mixes competing variants for {_cname}: {_found_v}",
+                    expected=f"Lock one canonical term for {_cname} in brief.glossary and apply uniformly",
+                    root_cause="Competing synonyms for the same concept degrade executive scannability and cause cognitive re-encoding.",
+                    fix_hint=f"Pick one canonical term from {_found_v}, register the others under brief.glossary[].forbidden, and unify across slides.",
+                    verify_cmd=default_verify,
+                )
+
+        # Gate G (HTR v1.3): Stale Cross-Slide References, Duplicate Kickers & Same-Slide Duplicate Ordinal Series
+        _backup_pages = [
+            p for p in all_pages
+            if str(p.get("section") or "").strip().lower() == "backup"
+            or str(p.get("page_role") or "").strip().lower() == "backup"
+        ]
+        _num_backups = len(_backup_pages)
+        _BACKUP_REF_RE = re.compile(r"(?:Backup|Appendix|备查(?:页)?)\s*([0-9]{1,2})\b", re.IGNORECASE)
+        _KICKER_NUM_RE = re.compile(r"^\s*(0?[1-9]|[1-9][0-9])\s*[·\.\-—、:\s]")
+        _kicker_owners: dict[str, list[str]] = {}
+        for pg_xr in all_pages:
+            pid_xr = str(pg_xr.get("id") or "")
+            is_bkp_xr = (
+                str(pg_xr.get("section") or "").strip().lower() == "backup"
+                or str(pg_xr.get("page_role") or "").strip().lower() == "backup"
+            )
+            vis_xr = _collect_page_visible_text(pg_xr)
+            for _m_br in _BACKUP_REF_RE.finditer(vis_xr):
+                _b_idx = int(_m_br.group(1))
+                if _b_idx <= 0 or _b_idx > _num_backups:
+                    add(
+                        code="DOC_STALE_CROSSREF",
+                        severity="P1_WARN",
+                        category="typography_richtext",
+                        page_id=pid_xr,
+                        block_id=None,
+                        actual=f"Cross-reference {_m_br.group(0)!r} points to backup #{_b_idx}, but deck has {_num_backups} backup slide(s)",
+                        expected="Every Backup/备查 N reference must resolve to an existing backup slide index (1..N)",
+                        root_cause="Slide reordering or deletion left a stale backup slide index.",
+                        fix_hint=f"Update {_m_br.group(0)!r} on page {pid_xr} to match the actual backup slide numbering.",
+                        verify_cmd=default_verify,
+                    )
+            if not is_bkp_xr:
+                for blk_k in _walk_blocks(pg_xr):
+                    if str(blk_k.get("block") or "").removeprefix("ui.") == "slide_header":
+                        _kk = str(blk_k.get("kicker") or "").strip()
+                        _mk = _KICKER_NUM_RE.match(_kk)
+                        if _mk:
+                            _kn = str(int(_mk.group(1)))
+                            _kicker_owners.setdefault(_kn, []).append(pid_xr)
+            # Same-slide duplicate ordinal series check (e.g., '案例 01/02' AND '01 .../02 ...' on one slide)
+            _blocks_on_slide = _walk_blocks(pg_xr)
+            _series_blocks: list[str] = []
+            for blk_ord in _blocks_on_slide:
+                _bkind_o = str(blk_ord.get("block") or "").removeprefix("ui.")
+                if _bkind_o in {"slide_header", "source_footer", "split", "stack"}:
+                    continue
+                _btxt_o = _collect_page_visible_text({"blocks": [blk_ord]})
+                _has_01 = bool(re.search(r"(?:^|[\s·：:])(?:案例\s*)?01(?:\s|$|[\u4e00-\u9fff])", _btxt_o))
+                _has_02 = bool(re.search(r"(?:^|[\s·：:])(?:案例\s*)?02(?:\s|$|[\u4e00-\u9fff])", _btxt_o))
+                if _has_01 and _has_02:
+                    _series_blocks.append(str(blk_ord.get("id") or _bkind_o))
+            if len(_series_blocks) >= 2:
+                add(
+                    code="DOC_DUPLICATE_ORDINAL_SERIES",
+                    severity="P1_WARN",
+                    category="layout_geometry",
+                    page_id=pid_xr,
+                    block_id=None,
+                    actual=f"Slide contains {len(_series_blocks)} separate '01/02...' numbered series in blocks {_series_blocks}",
+                    expected="Use distinct numbering systems on the same slide (e.g. 案例一/二/三 vs 举措①/②/③, or unnumbered headings) so two '01' tracks do not collide",
+                    root_cause="Repeating identical 01/02/03 ordinal badges across top and bottom modules causes visual cross-referencing ambiguity.",
+                    fix_hint=f"Differentiate numbering styles across blocks {_series_blocks} on page {pid_xr} (e.g. 案例一/二/三 + 要点①/②/③).",
+                    verify_cmd=default_verify,
+                )
+        for _kn, _pids in _kicker_owners.items():
+            if len(_pids) >= 2:
+                add(
+                    code="DOC_STALE_CROSSREF",
+                    severity="P1_WARN",
+                    category="typography_richtext",
+                    page_id=_pids[1],
+                    block_id=None,
+                    actual=f"Duplicate main-slide kicker number '{int(_kn):02d}' used on pages {_pids}",
+                    expected="Each main slide kicker ordinal must be unique and monotonically ordered",
+                    root_cause="Copy-pasting or inserting slides left duplicate kicker numbers.",
+                    fix_hint=f"Renumber slide kickers across {_pids} or switch to clean Chinese nominal headers without numeric kickers.",
+                    verify_cmd=default_verify,
+                )
+
+        # Gate H (HTR v1.3): Chinese Institutional Title Register (`DOC_ZH_INSTITUTIONAL_TITLE_REGISTER`)
+        _brief_dprof = str(brief.get("discourse_profile") or "").strip().lower() if isinstance(brief, dict) else ""
+        _brief_hmode = str(brief.get("header_mode") or "").strip().lower() if isinstance(brief, dict) else ""
+        _ZH_IMPERATIVE_TITLE_RE = re.compile(
+            r"(?:必须|立即|务必|严禁|坚决|抓紧|尽快|建好|强化|打牢|守牢|全面推进|大力开展|落实.{1,16}(?:开展|推进))"
+        )
+        for pg_zh in all_pages:
+            pid_zh = str(pg_zh.get("id") or "")
+            if str(pg_zh.get("page_role") or pg_zh.get("intent") or "").strip().lower() in {"cover", "closing", "ending"}:
+                continue
+            for blk_zh in _walk_blocks(pg_zh):
+                if str(blk_zh.get("block") or "").removeprefix("ui.") != "slide_header":
+                    continue
+                _eff_hm = str(blk_zh.get("header_mode") or _brief_hmode or ("zh_nominal_topic" if _brief_dprof == "zh_institutional" else "")).strip().lower()
+                if _eff_hm != "zh_nominal_topic" and _brief_dprof != "zh_institutional":
+                    continue
+                _zh_title = str(blk_zh.get("title") or "").strip()
+                _zh_tk = str(blk_zh.get("takeaway") or "").strip()
+                _bid_zh = str(blk_zh.get("id") or "slide_header")
+                _m_imp = _ZH_IMPERATIVE_TITLE_RE.search(_zh_title)
+                if _m_imp:
+                    add(
+                        code="DOC_ZH_INSTITUTIONAL_TITLE_REGISTER",
+                        severity="P1_WARN",
+                        category="typography_richtext",
+                        page_id=pid_zh,
+                        block_id=_bid_zh,
+                        actual=f"zh_institutional slide title {_zh_title!r} uses imperative/command verb {_m_imp.group(0)!r}",
+                        expected="Concise nominal phrase (定语 + 中心名词, e.g. '背景与现实需求', '党建业务知识库建设方案') without upward-impolite command verbs",
+                        root_cause="Western Action-Title imperative verbs sound like lecturing leadership in Chinese Party/SOE/JV upward reporting.",
+                        fix_hint=f"Rewrite title on {pid_zh} as a concise nominal phrase (定语 + 中心名词) and move conditional/measure logic into body prose.",
+                        verify_cmd=default_verify,
+                    )
+                _zh_cjk_len = len(re.findall(r"[\u4e00-\u9fff]", _zh_title))
+                if _zh_cjk_len > 20 or any(p in _zh_title for p in ("，", ",", "。", "；", ";")):
+                    add(
+                        code="DOC_ZH_INSTITUTIONAL_TITLE_REGISTER",
+                        severity="P1_WARN",
+                        category="typography_richtext",
+                        page_id=pid_zh,
+                        block_id=_bid_zh,
+                        actual=f"zh_institutional slide title {_zh_title!r} is a verbose clause ({_zh_cjk_len} CJK chars)",
+                        expected="Single concise nominal title (<= 16-20 CJK chars, no comma/period clause breaks)",
+                        root_cause="Multi-clause sentence headlines violate concise Chinese institutional slide conventions.",
+                        fix_hint=f"Tighten title on {pid_zh} to a clean nominal phrase (e.g. 'XX方案' / 'XX成效分析').",
+                        verify_cmd=default_verify,
+                    )
+                if _zh_tk and not bool(blk_zh.get("force_takeaway")):
+                    add(
+                        code="DOC_ZH_INSTITUTIONAL_TITLE_REGISTER",
+                        severity="P2_INFO",
+                        category="typography_richtext",
+                        page_id=pid_zh,
+                        block_id=_bid_zh,
+                        actual=f"Redundant top 'takeaway' supplied under zh_nominal_topic (auto-suppressed at render): {_zh_tk[:28]!r}",
+                        expected="Omit top takeaway under zh_institutional; place optional 1-line calm conclusion in bottom callout_banner(variant='verdict_strip')",
+                        root_cause="Chinese institutional decks avoid top two-tier subtitle banners.",
+                        fix_hint=f"Remove 'takeaway' from {_bid_zh} on {pid_zh} (or move to bottom verdict_strip).",
+                        verify_cmd=default_verify,
+                    )
+
+        # Gate I (HTR v1.3.1): Anti-Topology-Degradation & Scanpath Information-Extraction Order
+        # 1) DOC_SECTION_BAND_TEXT_WALL: catch slides stacking >=3 section_band text strips with no diagram/chart/image topology.
+        # 2) DOC_SCREENSHOT_BEFORE_CONTEXT: catch vertical stacks putting an unexplained image_card/image_gallery ABOVE its naming/mechanism card.
+        _REAL_VISUAL_BLOCKS = {
+            "custom_svg", "ft_chart", "interval_timeline", "status_track", "fork_paths", "composition_bar",
+            "process_flow", "swimlane_flow", "step_sequence", "sequence_diagram", "fishbone_cause",
+            "gantt_roadmap", "workstream_roadmap", "chevron_flow", "porter_value_chain", "house_pillars",
+            "architecture_frame", "business_capability_map", "entity_topology", "org_chart", "mind_map",
+            "tree_diagram", "decision_tree", "pyramid_tiers", "onion_layers", "cycle_loop",
+            "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix", "funnel_flow",
+            "venn_overlap", "bridge_gap", "as_is_to_be", "decision_ask", "triage_flow", "budget_bridge",
+            "hub_spoke", "chat_dialogue", "folder_anatomy", "two_phase_loop", "image_card", "image_gallery",
+            "paired_evidence_card",
+        }
+        for pg_tp in all_pages:
+            pid_tp = str(pg_tp.get("id") or "")
+            if str(pg_tp.get("page_role") or pg_tp.get("intent") or "").strip().lower() in {"cover", "closing", "ending"}:
+                continue
+            pblks_tp = _walk_blocks(pg_tp)
+            sb_entry_cnt = sum(
+                1 for b in pblks_tp
+                if str(b.get("block") or "").removeprefix("ui.") == "section_band"
+                and isinstance(b.get("entries"), list) and bool(b.get("entries"))
+            )
+            has_real_vis = any(
+                str(b.get("block") or "").removeprefix("ui.") in _REAL_VISUAL_BLOCKS
+                for b in pblks_tp
+            )
+            if sb_entry_cnt >= 3 and not has_real_vis:
+                add(
+                    code="DOC_SECTION_BAND_TEXT_WALL",
+                    severity="P1_WARN",
+                    category="layout_geometry",
+                    page_id=pid_tp,
+                    block_id=None,
+                    actual=f"Slide stacks {sb_entry_cnt} horizontal section_band text strips with 0 diagram/chart/image visuals",
+                    expected="Pair at most 1-2 structured strips with a genuine visual topology (timeline, causal flow, hub-spoke, or chart) so visual hierarchy does not collapse into a text wall",
+                    root_cause="Stacking >=3 identical text bands strips away visual topology and causes flat visual hierarchy.",
+                    fix_hint=f"Replace at least one section_band on {pid_tp} with a genuine visual topology (e.g., ui.interval_timeline + left-to-right causal flow diagram).",
+                    verify_cmd=default_verify,
+                )
+            for b_stk in pblks_tp:
+                if str(b_stk.get("block") or b_stk.get("type") or "").removeprefix("ui.") == "stack":
+                    stk_items = b_stk.get("items")
+                    if isinstance(stk_items, list) and len(stk_items) >= 2:
+                        first_b = str(stk_items[0].get("block") or "").removeprefix("ui.") if isinstance(stk_items[0], dict) else ""
+                        second_b = str(stk_items[1].get("block") or "").removeprefix("ui.") if isinstance(stk_items[1], dict) else ""
+                        if first_b in {"image_card", "image_gallery"} and second_b in {"structured_list_card", "section_band", "callout_banner"}:
+                            add(
+                                code="DOC_SCREENSHOT_BEFORE_CONTEXT",
+                                severity="P1_WARN",
+                                category="layout_geometry",
+                                page_id=pid_tp,
+                                block_id=str(b_stk.get("id") or "stack"),
+                                actual=f"Vertical stack places {first_b} above {second_b} (unexplained screenshot before its title/mechanism card)",
+                                expected="Place the capability title & 'what/how' explanation card ABOVE its screenshot proof (Label-Before-Screenshot scanpath order)",
+                                root_cause="Showing a dense screenshot before naming and explaining what it demonstrates violates top-down human information-extraction order.",
+                                fix_hint=f"Reverse the vertical order in stack '{b_stk.get('id')}' on {pid_tp}: put {second_b} (title + mechanism) first, then {first_b} proof below.",
+                                verify_cmd=default_verify,
+                            )
+            # 3) DOC_CONTINUED_ORDINAL_ACROSS_SIBLINGS: catch parallel independent cards continuing a shared ordinal sequence (e.g. ①② -> ③④)
+            _slc_cards = [
+                b for b in pblks_tp
+                if str(b.get("block") or "").removeprefix("ui.") == "structured_list_card"
+                and b.get("numbered", True) is not False
+                and isinstance(b.get("items"), list) and len(b["items"]) >= 2
+            ]
+            if len(_slc_cards) >= 2:
+                _ORD_MAP = {"①": 1, "②": 2, "③": 3, "④": 4, "⑤": 5, "⑥": 6, "01": 1, "02": 2, "03": 3, "04": 4, "1": 1, "2": 2, "3": 3, "4": 4}
+                _c0_nums = [_ORD_MAP.get(str(it.get("num") or "").strip()) for it in _slc_cards[0]["items"] if isinstance(it, dict)]
+                _c1_nums = [_ORD_MAP.get(str(it.get("num") or "").strip()) for it in _slc_cards[1]["items"] if isinstance(it, dict)]
+                if all(isinstance(x, int) for x in _c0_nums) and all(isinstance(x, int) for x in _c1_nums):
+                    if _c0_nums and _c1_nums and _c1_nums[0] == _c0_nums[-1] + 1 and _slc_cards[0].get("title") != _slc_cards[1].get("title"):
+                        add(
+                            code="DOC_CONTINUED_ORDINAL_ACROSS_SIBLINGS",
+                            severity="P1_WARN",
+                            category="typography_richtext",
+                            page_id=pid_tp,
+                            block_id=str(_slc_cards[1].get("id") or "structured_list_card"),
+                            actual=f"Independent sibling cards continue one ordinal sequence ({_c0_nums} -> {_c1_nums}) across separate topics ({_slc_cards[0].get('title')!r} vs {_slc_cards[1].get('title')!r})",
+                            expected="Independent parallel scenario cards should use numbered=false (semantic attributes without continued sequential numbers)",
+                            root_cause="Continuing ①② -> ③④ across two independent scenarios misleads readers into thinking Scenario 2 is a continuation of Scenario 1.",
+                            fix_hint=f"Set numbered=false on both parallel structured_list_card blocks on {pid_tp} so each card describes its own independent attributes cleanly.",
+                            verify_cmd=default_verify,
+                        )
+
+        # 6B-4: Constructive 11-Axis Register Syntax Advisory (Tier 2 P2_INFO)
         try:
             from presentation_register_syntax import analyze_register_syntax
             reg_lang = str(brief.get("language") or "zh-CN") if isinstance(brief, dict) else "zh-CN"
             reg_type = str(brief.get("report_type") or brief.get("deck_kind") or "operational_progress") if isinstance(brief, dict) else "operational_progress"
             preserved = brief.get("preserved_terms") if isinstance(brief, dict) else None
+            reg_dprof = str(brief.get("discourse_profile") or "").strip() if isinstance(brief, dict) else ""
             register_syntax_summary = analyze_register_syntax(
-                author_texts, report_type=reg_type, language=reg_lang, preserved_terms=preserved
+                author_texts, report_type=reg_type, language=reg_lang, preserved_terms=preserved,
+                discourse_profile=reg_dprof or None,
             )
             for adv in register_syntax_summary.get("advisories") or []:
                 add(

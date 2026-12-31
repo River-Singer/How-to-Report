@@ -196,8 +196,10 @@ class _Page:
     def body(self, fid, vid):
         c, cfg, v = self.content, self.config, self.variant
         if fid == "cover":
-            subject = _column(self.ident("subject"), [self.text("topic", c.get("topic", ""), "heading"),
-                self.text("subtitle", c.get("subtitle", ""), "hero")], gap=28)
+            # Generic cover template visual order: eyebrow (top header) -> hero_title (subtitle, 36-48pt) -> topic (subtopic)
+            # Corporate Theme Pack masters are rendered via presentation_svg._render_theme_pack_chrome and stay untouched.
+            subject = _column(self.ident("subject"), [self.text("subtitle", c.get("subtitle", ""), "hero"),
+                self.text("topic", c.get("topic", ""), "heading")], gap=24)
             meta = _column(self.ident("metadata"), [self.text(k, c.get(k, "")) for k in ("author", "department", "date")], gap=18)
             if vid == "arrow":
                 arrow = {"id": self.ident("direction-mark"), "type": "leaf", "aspect_ratio": 1.4,

@@ -171,7 +171,13 @@ def render_chat_dialogue(spec: dict, colors: dict | None = None, width: int = 60
     avatar_r = 14.0
     hdr_h = 34.0
     title = str(spec.get("title") or spec.get("heading") or "对话还原 · 需求与结果").strip()
-    ai_label = str(spec.get("ai_label") or "AI").strip()[:4]
+    raw_ai_label = str(spec.get("ai_label") or "AI").strip() or "AI"
+    ai_label_fs = 12.5
+    if any(ord(ch) > 127 for ch in raw_ai_label):
+        # r=14 avatar circle (28px diameter) cleanly fits 1 CJK glyph at 12.5px (>9pt floor) without shape overflow
+        ai_label = raw_ai_label[0]
+    else:
+        ai_label = raw_ai_label[:2]
 
     bubble_w = W - 118.0
     inner_text_w = bubble_w - 26.0
@@ -234,7 +240,7 @@ def render_chat_dialogue(spec: dict, colors: dict | None = None, width: int = 60
             cx = 23.0
             cy = cur_y + min(19.0, bh * 0.42)
             parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{avatar_r:.1f}" fill="{col["navy"]}"/>')
-            parts.append(f'<text x="{cx:.1f}" y="{cy + 4.5:.1f}" font-family="{col["font"]}" font-size="12.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(ai_label)}</text>')
+            parts.append(f'<text x="{cx:.1f}" y="{cy + ai_label_fs * 0.36:.1f}" font-family="{col["font"]}" font-size="{ai_label_fs:g}" font-weight="700" fill="#FFFFFF" text-anchor="middle">{_esc(ai_label)}</text>')
             parts.append(f'<path d="{_speech_bubble_path(bx, cur_y, bubble_w, bh, "left")}" fill="#FFFFFF" stroke="{col["line"]}" stroke-width="1.15"/>')
             t_fill = col["muted"]
 

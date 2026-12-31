@@ -79,6 +79,8 @@ def init_brief(
         "objective": "写清本次需要帮助受众形成的核心认知、判断或决策边界（不含研发技术实现）",
         "role_boundary": "",
         "governance_vetoes": [],
+        "discourse_profile": "",
+        "glossary": [],
         "economic_track": "internal_efficiency" if m == "pm" else "none",
         "sources": [
             {"id": "src-1", "path": "inputs/example.csv", "trust_tier": "L1", "verified_by_user": True, "note": "系统导出原始台账"},
@@ -275,6 +277,22 @@ def check_brief(brief: dict[str, Any]) -> dict[str, Any]:
                 "message": f"同级场景节律提醒：页面「{cur_t[:28]}」夹插在两个并列场景页（{prev_t[:18]} / {next_t[:18]}）之间，易打断平行主线；建议下沉至 Backup 或并入所属场景。",
             })
 
+    # Issue #5: Suggest reusing `advisory_readahead` (380 zh chars) for `explain` concept-teaching / worked-example / quiz decks
+    _rtype_chk = str(brief.get("report_type") or "").strip().lower()
+    _cprof_chk = str(brief.get("copy_profile") or brief.get("reading_mode") or "").strip().lower()
+    if _rtype_chk == "explain" and _cprof_chk in {"", "executive_speech", "executive", "speech", "default"}:
+        _teach_re = re.compile(
+            r"(?:教学|培训|课程|第[一二三四五六七八九十0-9]+课|例题|演练|测验|随堂|自测|术语释义|首次出现.{0,6}(?:解释|释义)|"
+            r"teaching|training|curriculum|worked\s+example|quiz|lesson\s+\d+)",
+            re.IGNORECASE,
+        )
+        if _teach_re.search(all_text_blob):
+            warnings.append({
+                "code": "explain_teaching_copy_profile_hint",
+                "suggested_copy_profile": "advisory_readahead",
+                "message": "检测到 explain 概念教学/例题/测验或术语首现释义场景：默认 executive_speech (200字) 易迫使压缩成电报式缩略语，建议显式复用 copy_profile: 'advisory_readahead'（主片 ≤380 字 / Backup ≤440 字）。",
+            })
+
     return {
         "schema": BD_BRIEF_SCHEMA,
         "valid": not errors,
@@ -361,6 +379,12 @@ def brief_to_storyline(brief: dict[str, Any]) -> dict[str, Any]:
     }
     if isinstance(brief.get("copy_profile") or brief.get("reading_mode"), str):
         out_sl["copy_profile"] = str(brief.get("copy_profile") or brief.get("reading_mode")).strip()
+    if isinstance(brief.get("discourse_profile"), str) and brief["discourse_profile"].strip():
+        out_sl["discourse_profile"] = brief["discourse_profile"].strip()
+    if isinstance(brief.get("header_mode"), str) and brief["header_mode"].strip():
+        out_sl["header_mode"] = brief["header_mode"].strip()
+    if isinstance(brief.get("glossary"), (list, dict)) and brief["glossary"]:
+        out_sl["glossary"] = brief["glossary"]
     role_boundary = str(brief.get("role_boundary") or "").strip()
     gov_vetoes = [str(v).strip() for v in (brief.get("governance_vetoes") or []) if str(v).strip()]
     if role_boundary:
