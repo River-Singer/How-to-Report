@@ -531,6 +531,7 @@ def parser():
     chk_svg.add_argument("--slot-height", type=float, default=440.0, help="Target layout slot height in px (default 440)")
     chk_svg.add_argument("--min-pt", type=float, default=9.0, help="Minimum scaled font floor in pt (default 9.0)")
     chk_svg.add_argument("--card-radius", type=float, default=None, help="Optional max card corner radius from active tokens.shape.cardRadius (e.g. 0 for sharp 90-degree tokens)")
+    chk_svg.add_argument("--allow-gradient", action="store_true", help="Allow <linearGradient>/<radialGradient> (ONLY for cover or hero_backdrop; body diagrams must stay flat solid)")
     geo_svg = commands.add_parser("geojson-svg", help="[Primary] 1-shot GeoJSON + scatter points -> Classic native SVG with automatic check-svg")
     geo_svg.add_argument("--geojson", required=True, type=Path, help="Input GeoJSON FeatureCollection path")
     geo_svg.add_argument("--points", default="", help="Optional JSON file path or inline JSON list of {lon, lat, r?, emphasis?, label?, color?}")
@@ -2194,14 +2195,47 @@ def execute(args):
             for_audience=(args.tokens is None),
         )
         if isinstance(result, dict):
+            authored_doc = None
             try:
+                authored_doc = read_json(args.input)
                 budget = copy_budget(
-                    read_json(args.input),
+                    authored_doc,
                     (args.assets or args.input.parent).resolve(),
                     layout_pages=result.get("pages"),
                 )
             except Exception as exc:
                 budget = {"status": "partial_unavailable", "reason": str(exc), "pages": []}
+            # Build block-id -> block-type lookup & catch cross-page duplicate authored block IDs upfront
+            # (previously collect_all_errors=True skipped validate_document, hiding dup 'h'/'f' until build!).
+            block_types_by_page: dict[str, dict[str, str]] = {}
+            dup_id_pages: dict[str, list[str]] = {}
+            if isinstance(authored_doc, dict) and isinstance(authored_doc.get("pages"), list):
+                def _walk_authored_blocks(node: Any, pid_s: str, bmap: dict[str, str], seen_on_page: set[str]) -> None:
+                    if isinstance(node, dict):
+                        bid_v = node.get("id")
+                        bname_v = node.get("block")
+                        if isinstance(bid_v, str) and bid_v.strip():
+                            bid_s = bid_v.strip()
+                            if isinstance(bname_v, str) and bname_v.strip():
+                                bmap[bid_s] = bname_v.strip()
+                            if bid_s not in seen_on_page:
+                                seen_on_page.add(bid_s)
+                                dup_id_pages.setdefault(bid_s, []).append(pid_s)
+                        for k_c in ("items", "blocks", "left", "right", "columns"):
+                            if isinstance(node.get(k_c), list):
+                                for ch in node[k_c]:
+                                    _walk_authored_blocks(ch, pid_s, bmap, seen_on_page)
+                    elif isinstance(node, list):
+                        for ch in node:
+                            _walk_authored_blocks(ch, pid_s, bmap, seen_on_page)
+                for apg in authored_doc["pages"]:
+                    if not isinstance(apg, dict) or not apg.get("id"):
+                        continue
+                    pid_s = str(apg["id"])
+                    bmap: dict[str, str] = {}
+                    seen_p: set[str] = set()
+                    _walk_authored_blocks(apg.get("blocks") or [], pid_s, bmap, seen_p)
+                    block_types_by_page[pid_s] = bmap
             if args.page and isinstance(budget.get("pages"), list):
                 selected = set(args.page)
                 budget["pages"] = [p for p in budget["pages"] if p["page_id"] in selected]
@@ -2262,14 +2296,45 @@ def execute(args):
                                 culprit = f" Tallest block: {tallest[0]} ({tallest[1]}px); heights={ranked_h}." if tallest else ""
                         else:
                             culprit = f" Participating body blocks: {block_roots[:5]}." if block_roots else ""
+                        pid_cur = str(pg.get("page_id") or "")
+                        bmap_cur = block_types_by_page.get(pid_cur) or {}
+                        tallest_id = tallest[0].split("--", 1)[0] if (isinstance(ch_h, dict) and ch_h and tallest) else (block_roots[0] if block_roots else "")
+                        tallest_kind = bmap_cur.get(tallest_id, "")
+                        is_cross_axis = "cross-axis width" in str(diag.get("reason") or "").lower()
+                        if is_cross_axis and (tallest_kind == "section_band" or "band" in str(diag.get("node_id") or "").lower()):
+                            knob_hint = "Set `columns: 2` on section_band (for 4 entries) or move section_band out of narrow split column."
+                        elif tallest_kind in {"chevron_flow", "cycle_loop", "step_sequence", "input_platform_output"}:
+                            target_h = max(140, int((tallest[1] if tallest else 240) - ov - 8))
+                            knob_hint = f"Set `compact: true` or `max_height: {target_h}` on `{tallest_id}` ({tallest_kind}), trim bullets, or set `page.gap: 6`."
+                        elif tallest_kind == "paired_evidence_card":
+                            knob_hint = f"Set `compact: true`, lower `image_height` (e.g. 140), or use `orientation: 'context_top'` on `{tallest_id}`."
+                        elif tallest_kind == "evidence_table":
+                            knob_hint = f"Shorten wrapping cells in `{tallest_id}` (evidence_table), remove duplicate stacked block above it, or move detail to backup."
+                        elif tallest_kind == "split":
+                            knob_hint = f"Set `compact: true` / `image_height` on children inside `{tallest_id}` (split), or drop a redundant stacked block / verdict_strip."
+                        else:
+                            knob_hint = "Set `compact: true` on diagram/card blocks, lower `image_height`, reduce `page.gap`, or remove redundant stacked blocks."
                         if getattr(args, "compact", False):
-                            entry["recovery_hint"] = f"Overflow {ov:.1f}px.{culprit} Shrink tallest block height."
+                            entry["recovery_hint"] = f"Overflow {ov:.1f}px.{culprit} {knob_hint}"
                         else:
                             entry["recovery_hint"] = (
-                                f"Vertical overflow of {ov:.1f}px.{culprit} Reduce the tallest block's height directly "
-                                "(shorten rows/lines in that block, raise chart aspect_ratio >=2.0, or split vertically stacked blocks side-by-side)."
+                                f"Vertical overflow of {ov:.1f}px.{culprit} {knob_hint} "
+                                "(or raise chart aspect_ratio >=2.0 / split vertically stacked blocks side-by-side)."
                             )
                     err_summary.append(entry)
+            # Emit early cross-page duplicate block ID diagnostics so authors fix 'h'/'f' in turn 1 instead of at build
+            selected_set = set(args.page) if args.page else None
+            for dup_bid, dup_pids in sorted(dup_id_pages.items()):
+                if len(dup_pids) > 1 and (selected_set is None or any(p in selected_set for p in dup_pids)):
+                    result["valid"] = False
+                    err_summary.append({
+                        "page_id": dup_pids[1],
+                        "code": "duplicate_object_id",
+                        "stage": "document_validation",
+                        "node_id": dup_bid,
+                        "reason": f"duplicate object ID '{dup_bid}' reused across {len(dup_pids)} pages: {dup_pids[:6]}",
+                        "recovery_hint": f"Prefix block ID '{dup_bid}' with each page_id (e.g. '{dup_pids[0]}-{dup_bid}', '{dup_pids[1]}-{dup_bid}') so all IDs are globally unique.",
+                    })
             budget_by_pid = {
                 str(cpg.get("page_id")): cpg
                 for cpg in (budget.get("pages") or [])
@@ -2386,6 +2451,7 @@ def execute(args):
             slot_height=float(args.slot_height),
             min_pt=float(args.min_pt),
             card_radius=(float(args.card_radius) if args.card_radius is not None else None),
+            allow_gradient=bool(getattr(args, "allow_gradient", False)),
         )
     if args.command == "geojson-svg":
         from presentation_zero_path import geojson_to_svg

@@ -1060,12 +1060,22 @@ def _b_hub_spoke(bid, spec, tokens):
 
 def _b_input_platform_output(bid, spec, tokens):
     palette = _accent_colors(tokens)
+    max_h = float(spec.get("max_height") or spec.get("_slot_height") or 0.0)
+    compact = bool(spec.get("compact")) or (0.0 < max_h <= 245.0)
+    head_pad = [10, 7, 10, 7] if compact else [12, 10, 12, 10]
+    item_pad = [10, 5, 10, 5] if compact else [12, 8, 12, 8]
+    col_pad = [10, 9, 10, 9] if compact else [12, 12, 12, 12]
+    col_gap = 6 if compact else 10
+    mod_pad = [8, 7, 8, 7] if compact else [10, 10, 10, 10]
+    mod_gap = 7 if compact else 10
+    center_pad = [12, 11, 12, 11] if compact else [16, 16, 16, 16]
+    center_gap = 8 if compact else 12
 
     def _side_col(cid, data, accent):
         fg = label_ink(_resolve_hex(accent, tokens))
         parts = [
             _col(f"{cid}-head", [_text_leaf(f"{cid}-ht", data["title"], role="bodyStrong", style={"color": fg, "align": "center"})],
-                 padding=[12, 10, 12, 10], surface={"fill": accent}),
+                 padding=head_pad, surface={"fill": accent}),
         ]
         for idx, item in enumerate(data.get("items", []), 1):
             if spec.get("card_style") or spec.get("style_variant"):
@@ -1079,9 +1089,9 @@ def _b_input_platform_output(bid, spec, tokens):
                 item_surface = {"fill": "surface", "stroke": "border", "stroke_width": 1}
             parts.append(_col(
                 f"{cid}-i{idx}", [_text_leaf(f"{cid}-i{idx}-t", item, role="label")],
-                padding=[12, 8, 12, 8], surface=item_surface,
+                padding=item_pad, surface=item_surface,
             ))
-        return _col(cid, parts, gap=10, padding=[12, 12, 12, 12], grow=1, basis=0, surface={"fill": "accentSurface"})
+        return _col(cid, parts, gap=col_gap, padding=col_pad, grow=1, basis=0, surface={"fill": "accentSurface"})
 
     left = _side_col(f"{bid}--in", spec["inputs"], palette[2] if len(palette) > 2 else "tertiary")
     plat = spec["platform"]
@@ -1092,16 +1102,22 @@ def _b_input_platform_output(bid, spec, tokens):
         p_parts.append(_text_leaf(f"{bid}--plat-sub", plat["subtitle"], role="caption", style={"color": p_fg, "align": "center"}))
     mod_nodes = [
         _col(f"{bid}--pm{i}", [_text_leaf(f"{bid}--pm{i}-t", m, role="labelStrong", style={"color": "primary", "align": "center"})],
-             padding=[10, 10, 10, 10], surface={"fill": "surface"})
+             padding=mod_pad, surface={"fill": "surface"})
         for i, m in enumerate(plat.get("modules", []), 1)
     ]
     if mod_nodes:
-        p_parts.append(_grid(f"{bid}--pmods", mod_nodes, [1] * min(len(mod_nodes), 2), column_gap=10, row_gap=10))
-    center = _col(f"{bid}--plat", p_parts, gap=12, padding=[16, 16, 16, 16], grow=1.5, basis=0, surface={"fill": p_accent})
+        # Balanced grid: when module count is odd >= 3 (e.g. 3 or 5), place even pairs in a 2-col
+        # grid and span the final module cleanly across full width so no dark quadrant hole remains.
+        if len(mod_nodes) >= 3 and len(mod_nodes) % 2 == 1:
+            p_parts.append(_grid(f"{bid}--pmods", mod_nodes[:-1], [1, 1], column_gap=mod_gap, row_gap=mod_gap))
+            p_parts.append(mod_nodes[-1])
+        else:
+            p_parts.append(_grid(f"{bid}--pmods", mod_nodes, [1] * min(len(mod_nodes), 2), column_gap=mod_gap, row_gap=mod_gap))
+    center = _col(f"{bid}--plat", p_parts, gap=center_gap, padding=center_pad, grow=1.5, basis=0, surface={"fill": p_accent})
     right = _side_col(f"{bid}--out", spec["outputs"], palette[1] if len(palette) > 1 else "secondary")
     flow = {"id": f"{bid}--flow", "type": "row", "gap": 24, "align": "stretch", "connect": "sequence", "children": [left, center, right]}
     if spec.get("heading"):
-        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), flow], gap=14)
+        return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), flow], gap=10 if compact else 14)
     flow["id"] = bid
     return flow
 
@@ -1239,7 +1255,12 @@ def _diagram_block(kind):
         gen_spec = dict(spec)
         if "canvas_width" not in gen_spec and isinstance(spec.get("_slot_width"), (int, float)):
             gen_spec["canvas_width"] = max(320, min(1180, int(round(spec["_slot_width"]))))
-        if isinstance(spec.get("_slot_height"), (int, float)):
+        pub_max_h = spec.get("max_height")
+        if isinstance(pub_max_h, (int, float)) and float(pub_max_h) > 0:
+            eff_h = max(120.0, float(pub_max_h) - (36.0 if spec.get("heading") else 0.0))
+            gen_spec["_slot_height"] = eff_h
+            gen_spec["_max_height"] = eff_h
+        elif isinstance(spec.get("_slot_height"), (int, float)):
             gen_spec["_max_height"] = max(140.0, float(spec["_slot_height"]) - (36.0 if spec.get("heading") else 0.0))
         gen_spec["_prefix"] = bid.replace(".", "-").replace(":", "-")
         if isinstance(tokens, dict):
@@ -1893,6 +1914,8 @@ def _b_section_band(bid, spec, tokens):
         accent_tok = str(spec.get("accent_color") or "secondary")
         accent_hex = _resolve_hex(accent_tok, tokens)
         navy_hex = "#1D4263"
+        cols_opt = spec.get("columns")
+        eff_cols = int(cols_opt) if isinstance(cols_opt, int) and 1 <= cols_opt < len(entries) else len(entries)
         entry_nodes = []
         for idx, ent in enumerate(entries):
             if not isinstance(ent, dict):
@@ -1928,15 +1951,16 @@ def _b_section_band(bid, spec, tokens):
                     role="body",
                     style={"color": "text", "font_size": 15.5, "line_height": 1.35},
                 ))
-            e_extra = {"surface": {"accent": {"kind": "rail", "color": "border", "thickness": 1, "gap": 12}}} if idx > 0 else {}
+            is_row_start = (idx % eff_cols == 0)
+            e_extra = {"surface": {"accent": {"kind": "rail", "color": "border", "thickness": 1, "gap": 12}}} if not is_row_start else {}
             entry_nodes.append(_col(
                 f"{bid}--e{idx}",
                 e_kids,
                 gap=6,
-                padding=[14 if idx > 0 else 0, 2, 4, 2],
+                padding=[14 if not is_row_start else 0, 2, 4, 2],
                 **e_extra,
             ))
-        band_grid = _grid(f"{bid}--entries", entry_nodes, [1] * len(entry_nodes), column_gap=int(spec.get("column_gap") or 12), row_gap=8)
+        band_grid = _grid(f"{bid}--entries", entry_nodes, [1] * eff_cols, column_gap=int(spec.get("column_gap") or 12), row_gap=10)
         fill_tok = spec.get("fill") or "#EDF5FC"
         border_tok = spec.get("border_color") or accent_hex
         band_surface = {
@@ -2245,9 +2269,12 @@ def _b_paired_evidence_card(bid, spec, tokens):
     if not isinstance(raw_items, list) or not 1 <= len(raw_items) <= 4:
         raise TemplateInputError(f"{bid} (paired_evidence_card): requires 'items' list with 1..4 entries")
 
+    _ORIENT_ALIASES = {"top_caption": "context_top", "text_above": "context_top", "caption_top": "context_top"}
     default_orient = str(spec.get("orientation") or "horizontal").strip().lower()
-    if default_orient not in {"horizontal", "vertical"}:
-        raise TemplateInputError(f"{bid} (paired_evidence_card): orientation must be 'horizontal' or 'vertical'")
+    default_orient = _ORIENT_ALIASES.get(default_orient, default_orient)
+    if default_orient not in {"horizontal", "vertical", "context_top"}:
+        raise TemplateInputError(f"{bid} (paired_evidence_card): orientation must be 'horizontal', 'vertical', or 'context_top'")
+    compact_mode = bool(spec.get("compact"))
     default_fit = str(spec.get("fit") or "contain").strip().lower()
     if default_fit not in {"contain", "cover"}:
         raise TemplateInputError(f"{bid} (paired_evidence_card): fit must be 'contain' or 'cover'")
@@ -2270,7 +2297,8 @@ def _b_paired_evidence_card(bid, spec, tokens):
         if not raw_path or not title:
             raise TemplateInputError(f"{bid} (paired_evidence_card): items[{idx}] requires non-empty 'path' and 'title'")
         orient = str(it.get("orientation") or default_orient).strip().lower()
-        if orient not in {"horizontal", "vertical"}:
+        orient = _ORIENT_ALIASES.get(orient, orient)
+        if orient not in {"horizontal", "vertical", "context_top"}:
             orient = default_orient
         fit_val = str(it.get("fit") or default_fit).strip().lower()
         badge_txt = str(it.get("badge") or f"图证 {idx + 1:02d}").strip()
@@ -2285,8 +2313,10 @@ def _b_paired_evidence_card(bid, spec, tokens):
         }
         if isinstance(img_h, (int, float)) and float(img_h) > 0:
             img_leaf["height"] = float(img_h)
+        elif orient == "context_top":
+            img_leaf["height"] = 148.0 if compact_mode else 188.0
         else:
-            img_leaf["height"] = 148.0 if orient == "vertical" else 160.0
+            img_leaf["height"] = 132.0 if compact_mode else (148.0 if orient == "vertical" else 160.0)
 
         img_frame_extra = {"surface": {"fill": "#FFFFFF", "stroke": border_hex, "stroke_width": 1.0, **shape_props}} if bordered else {}
         img_frame = _col(
@@ -2313,10 +2343,10 @@ def _b_paired_evidence_card(bid, spec, tokens):
             f"{bid}--p{idx}-title",
             title,
             role="heading",
-            style={"color": "primary", "weight": 700, "font_size": 16.5, "line_height": 1.25},
+            style={"color": "primary", "weight": 700, "font_size": 15.5 if (orient == "context_top" or compact_mode) else 16.5, "line_height": 1.22},
         )
         inner_pad_kids = []
-        if orient == "vertical":
+        if orient in {"vertical", "context_top"}:
             inner_pad_kids.append({
                 "id": f"{bid}--p{idx}-hdr",
                 "type": "row",
@@ -2328,14 +2358,15 @@ def _b_paired_evidence_card(bid, spec, tokens):
             inner_pad_kids.append(badge_node)
             inner_pad_kids.append(title_leaf)
         if detail:
-            inner_pad_kids.append(_rule_leaf(f"{bid}--p{idx}-div", height=1, fill="border"))
+            if not compact_mode:
+                inner_pad_kids.append(_rule_leaf(f"{bid}--p{idx}-div", height=1, fill="border"))
             inner_pad_kids.append(_text_leaf(
                 f"{bid}--p{idx}-det",
                 detail,
                 role="body",
-                style={"color": "muted", "font_size": 14.5, "line_height": 1.38},
+                style={"color": "muted", "font_size": 13.8 if (orient == "context_top" or compact_mode) else 14.5, "line_height": 1.32},
             ))
-        cap_kids.append(_col(f"{bid}--p{idx}-cap-in", inner_pad_kids, gap=6, padding=[12, 10, 12, 10]))
+        cap_kids.append(_col(f"{bid}--p{idx}-cap-in", inner_pad_kids, gap=5 if compact_mode else 6, padding=[10, 8, 10, 8] if (orient == "context_top" or compact_mode) else [12, 10, 12, 10]))
         cap_card = _col(
             f"{bid}--p{idx}-cap",
             cap_kids,
@@ -2353,6 +2384,8 @@ def _b_paired_evidence_card(bid, spec, tokens):
                 row_gap=0,
                 align="stretch",
             )
+        elif orient == "context_top":
+            pair_node = _col(f"{bid}--p{idx}", [cap_card, img_frame], gap=6)
         else:
             pair_node = _col(f"{bid}--p{idx}", [img_frame, cap_card], gap=6)
         pair_nodes.append(pair_node)
@@ -2455,10 +2488,10 @@ UI_BLOCKS: dict[str, _UIBlock] = {
     },
     "paired_evidence_card": {
         "group": "skeleton", "label": "1 对 1 图证配对同构卡（实图 + 同构说明卡原子绑定）",
-        "purpose": "将 1–4 张实拍/界面截图与各自说明卡严格 1 对 1 绑定，同组所有卡片自动共用统一深蓝顶条与徽标语法，支持横排（左图右文）或纵排（上图下文），杜绝同组样式分裂与抽象 L 型错配",
+        "purpose": "将 1–4 张实拍/界面截图与各自说明卡严格 1 对 1 绑定；多列并排截图强烈推荐 orientation='context_top'（上文卡 + 下全宽大图，遵循先文后图且截图清晰 3 倍），亦支持 horizontal/vertical",
         "relations": ["image-evidence", "paired-card", "sibling-isomorphism", "skeleton"],
         "required": ["items"],
-        "optional": ["heading", "orientation", "image_ratio", "columns", "gap", "image_height", "fit", "tone", "bordered"],
+        "optional": ["heading", "orientation", "image_ratio", "columns", "gap", "image_height", "compact", "fit", "tone", "bordered"],
         "compiler": _b_paired_evidence_card,
         "example": {
             "id": "pec1", "block": "paired_evidence_card",
@@ -2542,9 +2575,9 @@ UI_BLOCKS: dict[str, _UIBlock] = {
     },
     "input_platform_output": {
         "group": "architecture", "label": "输入 → 共享平台 → 输出三段式",
-        "purpose": "端到端呈现来源输入、核心处理平台模块与下游交付产物，带原生连线箭头",
+        "purpose": "端到端呈现来源输入、核心处理平台模块与下游交付产物，带原生连线箭头（奇数模块自动末行居中跨列无空角，支持 compact:true 紧凑排布）",
         "relations": ["ordered-sequence-or-cycle", "flow", "architecture"],
-        "required": ["inputs", "platform", "outputs"], "optional": ["heading"],
+        "required": ["inputs", "platform", "outputs"], "optional": ["heading", "compact", "max_height"],
         "compiler": _b_input_platform_output,
         "example": {"id": "ipo", "block": "input_platform_output", "heading": "企业汇报端到端生产链路", "inputs": {"title": "原始输入", "items": ["业务台账", "合同 SOW", "企业 PPTX 母版"]}, "platform": {"title": "HTR 双轨引擎", "subtitle": "测字 · 主题 · 原生导出", "modules": ["积木编译", "canvas_svg 转换", "Theme Pack 绑定", "9pt 防爆检查"]}, "outputs": {"title": "可编辑交付", "items": ["原生 PPTX 汇报稿", "数据可重算图表", "演讲备注与溯源单"]}},
     },
@@ -2630,9 +2663,9 @@ UI_BLOCKS: dict[str, _UIBlock] = {
     },
     "step_sequence": {
         "group": "diagram", "label": "弹性步序图（2–10 步 · 自动单行/S 形双行 + 图标）",
-        "purpose": "支持 2–10 编号执行卡（6–10 步自动切换 S 形双行变式）、语义图标、交付要点与责任闸门底条",
+        "purpose": "支持 2–10 编号执行卡（6–10 步自动切换 S 形双行变式）、语义图标（常用合法 icon: check, book, lock, server, shield, clock, users, cpu, bulb, target, database, warning, cloud-up）、交付要点与责任闸门底条",
         "relations": ["ordered-sequence-or-cycle", "steps", "playbook", "diagram"],
-        "required": ["steps"], "optional": ["heading", "variant", "canvas_width", "alt"],
+        "required": ["steps"], "optional": ["heading", "variant", "canvas_width", "compact", "max_height", "alt"],
         "compiler": _diagram_block("step_sequence"),
         "example": {"id": "sseq", "block": "step_sequence", "steps": [{"title": "口径冻结", "icon": "lock", "items": ["锁定近12月开票主体", "休眠壳转只读归档"], "owner": "项目赞助人", "gate": "周四 17:00"}, {"title": "白名单报备", "icon": "warning", "tone": "risk", "items": ["例外多主体上限 ≤15%", "大区提交签字清单"], "owner": "销售大区", "gate": "周五 12:00"}, {"title": "脚本全量压测", "icon": "cpu", "tone": "focus", "items": ["沙箱模拟 4,200 户并表", "校验应收账龄零偏差"], "owner": "IT 架构组", "gate": "下周一"}, {"title": "ERP 正式割接", "icon": "cloud-up", "items": ["切入前置校验规则", "双轨审计日志留痕"], "owner": "项目组", "gate": "下周三"}]},
     },
@@ -2734,9 +2767,9 @@ UI_BLOCKS: dict[str, _UIBlock] = {
     },
     "cycle_loop": {
         "group": "topology", "label": "循环飞轮图（3–6 阶段顺时针演进）",
-        "purpose": "中心主题配顺时针圆环箭头与外挂说明，表达 3–6 阶段持续演进循环",
+        "purpose": "中心主题配顺时针圆环箭头与外挂紧致说明卡，表达 3–6 阶段持续演进循环（支持 compact:true / max_height 控制高度）",
         "relations": ["ordered-sequence-or-cycle", "cycle", "topology"],
-        "required": ["center", "stages"], "optional": ["heading", "canvas_width", "alt"],
+        "required": ["center", "stages"], "optional": ["heading", "canvas_width", "compact", "max_height", "alt"],
         "compiler": _diagram_block("cycle_loop"),
         "example": {"id": "cycle", "block": "cycle_loop", "center": {"title": "数据质量治理", "subtitle": "持续演进"}, "stages": [{"title": "标准冻结", "detail": "明确主数据编码与字段口径", "tone": "focus"}, {"title": "清洗入库", "detail": "消除历史重名与冗余主体"}, {"title": "规则拦截", "detail": "放款与开票前自动比对异常"}, {"title": "审计复核", "detail": "定期抽查并回灌新规则"}]},
     },
@@ -2766,9 +2799,9 @@ UI_BLOCKS: dict[str, _UIBlock] = {
     },
     "chevron_flow": {
         "group": "activity", "label": "价值链大箭头图（3–6 阶段咬合递进）",
-        "purpose": "以首尾咬合水平大箭头呈现端到端价值链或阶段演进，下挂每阶段交付与指标",
+        "purpose": "以首尾咬合水平大箭头呈现端到端价值链或阶段演进，下挂自适应高度的交付卡与指标（支持 compact:true / max_height 紧凑控高）",
         "relations": ["ordered-sequence-or-cycle", "value-chain", "chevron", "diagram"],
-        "required": ["stages"], "optional": ["heading", "variant", "canvas_width", "alt"],
+        "required": ["stages"], "optional": ["heading", "variant", "canvas_width", "compact", "max_height", "alt"],
         "compiler": _diagram_block("chevron_flow"),
         "example": {"id": "chev", "block": "chevron_flow", "stages": [{"title": "线索受理", "items": ["统一客户一码通", "历史重名自动拦截"], "metric": "准入耗时 ≤ 10m"}, {"title": "规则前置校验", "tone": "focus", "items": ["去重哈希拦重推", "双口径比对自动冻结"], "metric": "错单拦截 ≥ 98%"}, {"title": "财务异常复核", "items": ["异常单定向路由", "白名单特批全留痕"], "metric": "复核时效 ≤ 4h"}, {"title": "自动结算归档", "items": ["ERP 账套直连入账", "凭证与审计日志对齐"], "metric": "月结零挂账"}]},
     },

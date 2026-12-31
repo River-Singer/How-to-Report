@@ -2599,8 +2599,8 @@ def cycle_loop_svg(spec, colors, where="cycle_loop"):
                      [(line, 14, True, "st") for line in title])
         details.append(st.get("detail") or "")
 
-    slot_h = float(spec.get("_slot_height") or 0.0)
-    compact_slot = 0.0 < slot_h < 420.0
+    slot_h = float(spec.get("max_height") or spec.get("_slot_height") or 0.0)
+    compact_slot = bool(spec.get("compact")) or (0.0 < slot_h < 420.0)
 
     def fit(rows, preferred, external):
         hub_r = max(70 if preferred else 0, radius(hub, 21))
@@ -2616,12 +2616,14 @@ def cycle_loop_svg(spec, colors, where="cycle_loop"):
             return None
         natural_h = math.ceil(2 * (ring_r + node_r + edge))
         height = max(440 if preferred else 0, natural_h)
-        if not preferred and compact_slot and natural_h <= slot_h:
+        if not preferred and compact_slot and (slot_h <= 0.0 or natural_h <= slot_h):
             height = natural_h
         cards = [[] for _ in stages]
         card_w = 0
         if external:
-            card_w = min(side - clearance, max(measure(t, 14) for t in details) + 34)
+            text_card_w = max(measure(t, 14) for t in details) + 36
+            target_card_w = max(236.0, text_card_w) if side >= 276.0 else text_card_w
+            card_w = min(side - clearance - 10.0, target_card_w) if side > clearance + 48.0 else min(side - clearance, text_card_w)
             if card_w <= 32:
                 return None
             try:
@@ -2725,9 +2727,13 @@ def cycle_loop_svg(spec, colors, where="cycle_loop"):
             for idx_c in range(len(side_list) - 2, -1, -1):
                 nxt = side_list[idx_c + 1]
                 side_list[idx_c]["y"] = min(side_list[idx_c]["y"], nxt["y"] - side_list[idx_c]["ch"] - gap_c)
+        ring_reach = max(ring_r, node_r + ring_r * max(abs(math.cos(a)) for a in angles))
+        side_avail = W / 2 - ring_reach
+        # Anchor external callout cards comfortably near the ring (compact radial leader instead of 260px stretched hairlines)
+        inset_pad = max(0.0, min(side_avail - card_w - 28.0, (side_avail - card_w) * 0.55)) if side_avail > card_w + 34.0 else 0.0
         for c in side_list:
             on_right = c["on_right"]
-            card_x = W - card_w if on_right else 0.0
+            card_x = (W - card_w - inset_pad) if on_right else inset_pad
             card_y = c["y"]
             ch = c["ch"]
             card_rx = 0 if colors.get("card_radius") == 0 else min(6, int(colors.get("card_radius") or 6))
@@ -2740,9 +2746,9 @@ def cycle_loop_svg(spec, colors, where="cycle_loop"):
             endpoint = card_y + ch / 2
             if abs(endpoint - c["ny"]) > .1:
                 turn = lx2 + (-clearance / 2 if on_right else clearance / 2)
-                svg.line(lx1, c["ny"], turn, c["ny"], colors["line"], sw=1.5, tag="sl")
+                svg.line(lx1, c["ny"], turn, c["ny"], colors["line"], sw=1.5, dash="4,3", tag="sl")
                 lx1 = turn
-            svg.line(lx1, c["ny"], lx2, endpoint, colors["line"], sw=1.5, tag="sl")
+            svg.line(lx1, c["ny"], lx2, endpoint, colors["line"], sw=1.5, dash="4,3", tag="sl")
             dty = card_y + ch / 2 - (len(c["dlines"]) - 1) * 10
             text_ink = colors.get("ink") or colors["dark"]
             for l in c["dlines"]:
@@ -3189,9 +3195,9 @@ def chevron_flow_svg(spec, colors, where="chevron_flow"):
         raise TemplateInputError(f"{where}: canvas width {W}px too narrow for {n} chevron stages")
 
     svg = _Svg(W, spec.get("_prefix", "ch"))
-    slot_h = float(spec.get("_slot_height") or 0.0)
-    compact_slot = (not two_rows) and 0.0 < slot_h < 250.0
-    chev_h = 66.0 if two_rows else (56.0 if (compact_slot and slot_h < 210.0) else (64.0 if compact_slot else 74.0))
+    slot_h = float(spec.get("max_height") or spec.get("_slot_height") or 0.0)
+    compact_slot = bool(spec.get("compact")) or ((not two_rows) and 0.0 < slot_h < 250.0)
+    chev_h = 66.0 if two_rows else (54.0 if (compact_slot and (slot_h == 0.0 or slot_h < 210.0)) else (62.0 if compact_slot else 72.0))
     has_cards = any(st.get("items") or st.get("metric") for st in stages)
     y_cursor = 0.0
     global_idx = 0
@@ -3200,7 +3206,8 @@ def chevron_flow_svg(spec, colors, where="chevron_flow"):
         rn = len(row_stages)
         r_seg_w = (W - gap * (rn - 1)) / rn
         card_plans = []
-        max_card_h = 116.0 if two_rows else (max(76.0, slot_h - chev_h - 14.0) if compact_slot else 160.0)
+        # Content-driven detail card floor (eliminates 70% empty gray box waste on 1-line stages!)
+        max_card_h = 56.0 if two_rows else (46.0 if compact_slot else 58.0)
         for st in row_stages:
             i = global_idx
             global_idx += 1
@@ -3216,7 +3223,11 @@ def chevron_flow_svg(spec, colors, where="chevron_flow"):
             metric = str(st.get("metric", "")).strip()
             if metric:
                 metric = _fit_sw_lines(metric, 13.5 if two_rows else 14, r_seg_w - 22, 1, f"{where}.stages[{i}].metric", bold=True)[0]
-            need_h = 14 + sum(len(il) * 19 + 12 for il in items) + (34 if metric else 0) + 8
+            pad_v = 8 if compact_slot else 12
+            row_step = 18 if compact_slot else 19
+            box_pad = 8 if compact_slot else 10
+            box_gap = 5 if compact_slot else 7
+            need_h = pad_v + sum(len(il) * row_step + box_pad + box_gap for il in items) + (32 if metric else 0) + (pad_v - box_gap if items else 6)
             max_card_h = max(max_card_h, need_h)
             card_plans.append((i, st, t_lines, sub, items, metric))
 
@@ -3261,26 +3272,29 @@ def chevron_flow_svg(spec, colors, where="chevron_flow"):
                     ty += 17
 
             if has_cards:
-                cy0 = y_cursor + chev_h + 12.0
+                cy0 = y_cursor + chev_h + (8.0 if compact_slot else 10.0)
                 card_bg = colors["white"] if tone in {"focus", "recommend", "risk"} else colors["surface"]
                 svg.rect(x0, cy0, r_seg_w, max_card_h, card_bg, stroke=stroke, sw=1.5 if tone != "neutral" else 1, rx=6, tag="cd")
-                iy = cy0 + 12.0
+                iy = cy0 + (8.0 if compact_slot else 12.0)
+                row_step = 18 if compact_slot else 19
+                box_pad = 8 if compact_slot else 10
+                box_gap = 5 if compact_slot else 7
                 for il in items:
-                    bh = len(il) * 19 + 10
+                    bh = len(il) * row_step + box_pad
                     svg.rect(x0 + 8, iy, r_seg_w - 16, bh, colors["surface"] if card_bg == colors["white"] else colors["white"],
                              stroke=colors["rule"], sw=1, rx=4, tag="ci")
-                    lty = iy + bh / 2 - (len(il) - 1) * 9.5
+                    lty = iy + bh / 2 - (len(il) - 1) * (row_step / 2.0)
                     for ln in il:
                         svg.text(x0 + r_seg_w / 2, lty, ln, 13.5 if two_rows else 14, colors["dark"], anchor="middle", tag="cit")
-                        lty += 19
-                    iy += bh + 7
+                        lty += row_step
+                    iy += bh + box_gap
                 if metric:
                     my = cy0 + max_card_h - 30.0
                     mbg = colors["accent"] if tone in {"focus", "recommend"} else (colors["risk_soft"] if tone == "risk" else colors["dark"])
                     mfg = _ink(mbg) if tone != "risk" else colors["risk"]
                     svg.rect(x0 + 8, my, r_seg_w - 16, 24, mbg, rx=4, tag="cm")
                     svg.text(x0 + r_seg_w / 2, my + 12, metric, 13.5 if two_rows else 14, mfg, bold=True, anchor="middle", tag="cmt")
-        y_cursor += chev_h + (max_card_h + 26.0 if has_cards else 20.0)
+        y_cursor += chev_h + (max_card_h + (16.0 if compact_slot else 22.0) if has_cards else 16.0)
     return svg.markup(bottom_pad=8)
 
 

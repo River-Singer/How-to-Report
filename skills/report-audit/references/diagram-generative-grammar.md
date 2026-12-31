@@ -54,4 +54,54 @@
 6. **金字塔 / 漏斗梯形收敛（`1180×380`）**：3–4 层居中对称梯形，每层宽度等差递减 `Δw=180..220`（顶层宽 `240`，底层宽 `880`），两侧自然形成底→顶收敛轮廓暗线，顶层设强调色。
 7. **公式/构成合成图（`A + B = C`，`1180×240`）**：左 `A` 与中 `B` 之间放等比加号圆徽章 `+`，右侧放等号/粗箭头 `=` / `→` 指向高亮合成结果 `C`（面积大于单项 `A/B` 以锚定视觉终点）。
 
-> **三角箭头几何铁律（防画反）**：右指箭头 `points="x_base,y-h  x_tip,y  x_base,y+h"` 必满足 `x_tip > x_base`；下指箭头必满足 `y_tip > y_base`；完成后一律跑 `report_engine.py check-svg` 拦截反向箭头、文字越界与 `<9pt` 缩放字号。
+> **三角箭头几何铁律（防画反）**：右指箭头 `points="x_base,y-h  x_tip,y  x_base,y+h"` 必满足 `x_tip > x_base`；下指箭头必满足 `y_tip > y_base`；完成后一律跑 `report_engine.py check-svg` 拦截反向箭头、文字越界、正文渐变与 `<9pt` 缩放字号。
+
+---
+
+## 四、双轨制图执行协议：Plan A（内置 `ui.*`）→ Plan B（规范手绘 `ui.custom_svg` 精绘工艺）
+
+> **反隐形技巧铁律**：Skill 中不存在任何“未写明却默认高手才会的秘籍”。所有制稿者（无论强弱模型）一律严格执行公开的 **Plan A → Plan B** 双轨协议：
+
+### Plan A（默认首选 · 覆盖 85–90% 页面：直接调用 L2 内置 `ui.*` 积木）
+- 常规流程、输入×平台×产出、闭环飞轮、步序卡、群聊交互、图文对照、规则明细表一律优先直调 L2 内置积木，并善用内置控高/排版参数：
+  - **防溢出控高旋钮**：`ui.chevron_flow`、`ui.input_platform_output`、`ui.cycle_loop`、`ui.step_sequence`、`ui.paired_evidence_card` 均已支持公开参数 `compact: true` 与 `max_height: <px>`；
+  - **多栏分节与先文后图**：`ui.section_band` 的 `entries` 支持 `columns: 2`（4 项自动 2×2 网格，放进窄分栏也不爆宽）；2–3 列实景截图优先设 `ui.paired_evidence_card` `orientation: "context_top"`（上文说明卡 + 下全宽清晰大图，避免横向压成邮票且严格遵循先文后图）；
+  - **同页去重铁律**：同一套“输入→核查→输出”内容用 1 个主积木讲清即可，禁止上方画 `input_platform_output`、下方又重复堆一张同等信息的 `evidence_table` + `callout_banner` 把页面撑爆；`verdict_strip` 只在确需收敛总结的页面使用，不机械每页都加。
+
+### Plan B（显式升级通道 · `ui.custom_svg` 精绘标准作业程序）
+- **准入条件（何时允许切 Plan B）**：**仅当**本页承载内置 `ui.*` 积木无法无损表达的专属空间隐喻或复合结构时（如：居中横贯双极分水岭“双刃剑”对比图、跨层异构系统/物理设备拓扑、定制公式合成+多端分流全景），方可在该页声明进入 Plan B 手绘 `ui.custom_svg`；严禁把普通列表或现成循环图偷懒改成无箭头方格 SVG。
+- **Plan B 六条可复现手绘工艺（让任意模型稳定画出咨询级原生 SVG）**：
+  1. **1:1 槽位画布映射**：主图通栏固定 `viewBox="0 0 1180 <H>"`，`<H>` 按页内实际可用高度精确取值（单图全占正文 `H=460..500`，顶部机制条 `H=110..135`，半页复合图 `H=220..280`），同时在 `custom_svg` 块上显式写 `"aspect_ratio": round(1180 / H, 3)` 与 `"fit": "contain"`，杜绝等比压扁缩字；
+  2. **先立点—线骨架，后填节点文案**：先画好唯一主视觉起点、显式正向箭头（严禁逆向箭与“目标→历史案例”因果倒置）与分栏网格坐标，再填入文字；
+  3. **三档字号 + 顶部 10–15% 语义色胶囊 KPI 锚点（消灭平权灰框）**：每张案例/要点卡顶部配 1 枚窄高对比胶囊（如深蓝 `#1D4263` / 强调蓝 `#0077C8` / 风险红 `#CB333B`，白字 `13.5–14px` Bold）+ 右侧同行**定量/关键结论亮色标粗**（`14–15px` Bold）+ 下方 1–2 行平实灰黑正文（`12.5–13.5px`，确保缩放后 `>=9pt`）；语义彩色面积总计控在 `10–15%`；
+  4. **纯色扁平 + 细描边 + 零渐变硬锁**：正文 SVG **绝对禁止 `<linearGradient>` / `<radialGradient>`**（`check-svg` 与 `doctor` 均硬阻断 `DOC_BODY_GRADIENT_FORBIDDEN`）；仅使用纯色填充（白 `#FFFFFF`、浅灰 `#F8FAFC`、深灰蓝 `#1D4263`、强调蓝 `#0077C8`、风险红 `#CB333B`）与 `1.0–1.5px` 细描边；
+  5. **防溢出宽度心算与显式分行公式**：每行可用净宽 `avail_w = box_w - 28`；按中文每字 `font_size × 1.02` px、英文/数字 `font_size × 0.58` px 估算行宽，超限时必须手拆多个 `<text>` 行（垂直行距 `dy = 1.38 × font_size`），严禁整段不换行冲出边框；
+  6. **强制过 `check-svg` 全绿验收**：写完即跑 `report_engine.py check-svg --svg assets/<name>.svg --slot-width <W> --slot-height <H> --card-radius 0`，必须同时通过 `too_small=0`、`clipped=0`、`overlap=0`、`shape_clipped=0`、`card_collision=0`、`vector_error_count=0`、`gradient_blocked=false`（`valid: true`）后方准写入 `author.json`。
+- **Plan B 完整可抄作业范例（居中分水岭双极对抗 + 下方收敛目标，零渐变 · 零因果倒置 · `1180×490`）**：
+  ```xml
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 490">
+    <!-- 1. 上半部左右分列案例区 (y=0..308): 左正极 x=0..565 / 右反极 x=615..1180, 每侧 3 卡高 94px 间距 13px -->
+    <!-- 每卡结构: 白底细边 + 左上语义胶囊(w=132,h=24) + 同行亮色结论(14.5px Bold) + 下方2行正文(13px, dy=19) -->
+    <rect x="0" y="0" width="565" height="94" fill="#FFFFFF" stroke="#0077C8" stroke-width="1.2"/>
+    <rect x="12" y="10" width="132" height="24" fill="#0077C8"/>
+    <text x="78" y="26.5" font-size="13.5" font-weight="700" fill="#FFFFFF" text-anchor="middle">正面案例一</text>
+    <text x="156" y="27" font-size="14.5" font-weight="700" fill="#0077C8">核心结论与量化提效 50%+</text>
+    <text x="12" y="56" font-size="13" fill="#334155">第一行具体业务场景与人机协作机制说明（控制在 36 字内）。</text>
+    <text x="12" y="76" font-size="13" fill="#334155">第二行可核验结果与把关边界。</text>
+    <!-- 右侧警示卡同构, 主色换 #CB333B, 放置于 x=615..1180 -->
+    <!-- 2. 居中横贯纯色蓝红双向分水岭箭头 (y=324..376, 严禁用 linearGradient!) -->
+    <polygon points="0,350 48,324 48,339 512,339 512,361 48,361 48,376" fill="#0077C8"/>
+    <polygon points="1180,350 1132,324 1132,339 668,339 668,361 1132,361 1132,376" fill="#CB333B"/>
+    <rect x="512" y="330" width="156" height="40" fill="#1D4263"/>
+    <text x="590" y="355.5" font-size="16" font-weight="700" fill="#FFFFFF" text-anchor="middle">核心双极主题</text>
+    <text x="275" y="355" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle">正向价值与提效</text>
+    <text x="905" y="355" font-size="14" font-weight="700" fill="#FFFFFF" text-anchor="middle">安全风险与警示</text>
+    <!-- 3. 向下收敛箭头 (由双极例证指向底部行动目标, 顺因果因→果!) + 底部高亮目标栏 (y=394..486) -->
+    <polygon points="590,392 581,378 599,378" fill="#1D4263"/>
+    <rect x="0" y="396" width="1180" height="90" fill="#EDF5FC" stroke="#1D4263" stroke-width="1.5"/>
+    <rect x="0" y="396" width="1180" height="28" fill="#1D4263"/>
+    <text x="16" y="415" font-size="14.5" font-weight="700" fill="#FFFFFF">落地行动目标（核心主张）</text>
+    <text x="16" y="449" font-size="14" fill="#0F172A">左栏正向举措 · 清晰可执行动作</text>
+    <text x="610" y="449" font-size="14" fill="#0F172A">右栏风控底线 · 常态宣贯与把关</text>
+  </svg>
+  ```

@@ -586,6 +586,7 @@ def inspect_svg_governance(
     min_pt: float = 9.0,
     card_radius: float | None = None,
     svg_label: str = "<inline>",
+    allow_gradient: bool = False,
 ) -> dict[str, Any]:
     """Single-Source-of-Truth SVG governance validator shared by check-svg CLI and doctor.
 
@@ -857,6 +858,16 @@ def inspect_svg_governance(
     except Exception:
         pass
 
+    # Body gradient gate (aligned with doctor DOC_BODY_GRADIENT_FORBIDDEN):
+    # forbids <linearGradient>/<radialGradient> in body diagrams unless allow_gradient=True.
+    gradient_tags = [
+        el.tag.rsplit("}", 1)[-1]
+        for el in root.iter()
+        if isinstance(el.tag, str) and el.tag.rsplit("}", 1)[-1] in {"linearGradient", "radialGradient"}
+    ]
+    gradient_count = len(gradient_tags)
+    gradient_blocked = (not allow_gradient) and (gradient_count > 0)
+
     valid = (
         (len(too_small) == 0)
         and (len(clipped) == 0)
@@ -866,8 +877,15 @@ def inspect_svg_governance(
         and (len(container_overflows) == 0)
         and (len(card_collisions) == 0)
         and (len(vector_errors) == 0)
+        and (not gradient_blocked)
     )
     hints: list[str] = []
+    if gradient_blocked:
+        hints.append(
+            f"Body SVG contains {gradient_count} gradient definition(s) ({', '.join(sorted(set(gradient_tags)))}) "
+            f"(DOC_BODY_GRADIENT_FORBIDDEN): replace fill='url(#...)' with solid flat hex fills "
+            f"(#0077C8 / #CB333B / #1D4263 / #F8FAFC), or pass --allow-gradient ONLY for cover/hero_backdrop."
+        )
     if vector_errors:
         hints.append(
             f"Vector direction conflict ({vector_errors[0].get('code')}): {vector_errors[0].get('detail')} "
@@ -939,6 +957,8 @@ def inspect_svg_governance(
         "vector_errors": vector_errors[:6],
         "vector_warning_count": len(vector_warnings),
         "vector_warnings": vector_warnings[:6],
+        "gradient_count": gradient_count,
+        "gradient_blocked": gradient_blocked,
         **({"vector_summary": vector_summary} if vector_summary else {}),
         "fix_hints": hints,
     }
@@ -1091,6 +1111,7 @@ def check_svg(
     slot_height: float = 440.0,
     min_pt: float = 9.0,
     card_radius: float | None = None,
+    allow_gradient: bool = False,
 ) -> dict[str, Any]:
     """Deterministic pre-build SVG validator: delegates to SSOT inspect_svg_governance."""
     raw = svg_path.read_text(encoding="utf-8-sig")
@@ -1101,6 +1122,7 @@ def check_svg(
         min_pt=min_pt,
         card_radius=card_radius,
         svg_label=str(svg_path),
+        allow_gradient=allow_gradient,
     )
 
 

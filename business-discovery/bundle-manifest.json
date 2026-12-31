@@ -114,7 +114,7 @@
     "scripts/write_boundary.py": "bfaa4cd4c5e43226436823abb05e06a14f78dbc10d4f21f4cbe91fdf3288daec"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "1.5.0",
+  "package_version": "1.5.1",
   "skill_name": "business-discovery",
   "supported_contract_version": "0.1"
 }

@@ -213,7 +213,7 @@
     "references/business-discovery-graph.md": "9caac7d3f5541965d28534fdf95bc2808a4abb7b5adfc5abc4977f61f1c99a4a",
     "references/business-discovery-state.md": "722c20456c2c3da805fae1ad26e3a29a4b2c1eb4f5daecff9cf93b0f8d524071",
     "references/content-decisions.md": "ed4609610d3cec04fd00a2aba27b464df026d1a589876680c301cfc02be7961a",
-    "references/diagram-generative-grammar.md": "d8fd7b19ea0fd85431a9e35051476fc406ac0fb0392350e789d183877fb53fb2",
+    "references/diagram-generative-grammar.md": "c80f357dc437f59116b51a5e3a0d206b4c6510fa97647fa40738ffd1c7653961",
     "references/diagram-logic-and-focus.md": "8e0296d126631f53a6b35fe32e740158ec90eea28662fd642890952b52db5ee4",
     "references/diagram-semiotics-and-weight.md": "739ecb2e79911649c9e09d9ad6c8da1eaf79eb9328256c7fbeec681d5f793e2f",
     "references/directed-challenge.md": "c390c1c86fbdcaafdba282a07d016023370d607445c330fafb8d27a35f796113",
@@ -309,7 +309,7 @@
     "scripts/write_boundary.py": "bfaa4cd4c5e43226436823abb05e06a14f78dbc10d4f21f4cbe91fdf3288daec"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "1.5.0",
+  "package_version": "1.5.1",
   "skill_name": "report-audit",
   "supported_contract_version": "0.1"
 }

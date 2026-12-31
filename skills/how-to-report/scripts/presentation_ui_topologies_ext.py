@@ -1384,7 +1384,7 @@ def porter_value_chain_svg(spec, tokens=None, where="porter_value_chain"):
     return "\n".join(out), W, H
 
 
-def _step_grid(steps, variant, width, limit, lines, where):
+def _step_grid(steps, variant, width, limit, lines, where, *, compact=False):
     """Measure every title, item and gate before assigning heights to the rows."""
     n = len(steps)
     default_cols = n if n <= 5 else (n + 1) // 2
@@ -1394,12 +1394,16 @@ def _step_grid(steps, variant, width, limit, lines, where):
         options = (n if variant == "horizontal" else (n + 1) // 2,)
     best = None
     failure = f"{where}: insufficient width for numbered steps"
+    line_step = 16 if compact else 19
+    hdr_base = 38 if compact else 48
+    pad_tail_foot = 12 if compact else 18
+    pad_tail_plain = 8 if compact else 12
     for cols in options:
         arrow_w = 22 if cols >= 5 else 28
         card_w = (width - arrow_w * (cols - 1)) / cols
         if card_w < 96:
             continue
-        row_gap = 26 if cols == 1 else 34
+        row_gap = (18 if compact else 26) if cols == 1 else (24 if compact else 34)
         title_size = 14 if cols >= 5 else 15
         rows = []
         wraps = 0
@@ -1419,10 +1423,10 @@ def _step_grid(steps, variant, width, limit, lines, where):
                                       if st.get(key) is not None and str(st[key]).strip())
                     footer = lines(gate, 13, card_w - 32, 2, f"{field}.owner_gate", True)
                     wraps += len(title) - 1 + sum(len(part) - 1 for part in body) + max(0, len(footer) - 1)
-                    header_h = 48 + (len(title) - 1) * 20
-                    body_h = sum(len(part) * 19 + 3 for part in body)
-                    footer_h = 6 + 19 * len(footer) if footer else 0
-                    height = max(height, header_h + body_h + footer_h + (18 if footer else 12))
+                    header_h = hdr_base + (len(title) - 1) * (18 if compact else 20)
+                    body_h = sum(len(part) * line_step + (2 if compact else 3) for part in body)
+                    footer_h = (4 if compact else 6) + line_step * len(footer) if footer else 0
+                    height = max(height, header_h + body_h + footer_h + (pad_tail_foot if footer else pad_tail_plain))
                     cards.append((title, body, footer, header_h, footer_h))
                 rows.append((height, cards))
         except TemplateInputError as exc:
@@ -1456,12 +1460,14 @@ def step_sequence_svg(spec, tokens=None, where="step_sequence"):
     if variant not in {"auto", "horizontal", "serpentine"}:
         raise TemplateInputError(f"{where}: variant must be auto / horizontal / serpentine")
     W = int(spec.get("canvas_width") or 1180)
+    compact = bool(spec.get("compact"))
     lines = _diagram_breaker()
     heading = lines(spec.get("inner_heading", ""), 16, W, 2, f"{where}.inner_heading", True)
-    top_y = 14 + 24 * len(heading)
-    limit = float(spec.get("_max_height") or 512) - top_y - 18
-    rows, title_size, card_w, arrow_w, row_gap, total = _step_grid(steps, variant, W, limit, lines, where)
-    H = top_y + total + 18
+    top_y = (8 if compact else 14) + 24 * len(heading)
+    bot_pad = 10 if compact else 18
+    limit = float(spec.get("_max_height") or 512) - top_y - bot_pad
+    rows, title_size, card_w, arrow_w, row_gap, total = _step_grid(steps, variant, W, limit, lines, where, compact=compact)
+    H = top_y + total + bot_pad
     if spec.get("_max_height") is not None and H > float(spec["_max_height"]):
         raise TemplateInputError(f"{where}: insufficient space for steps, need {H}px height")
     fstyle = str(spec.get("flow_style") or spec.get("style_variant") or "").strip().lower()
@@ -1507,12 +1513,13 @@ def step_sequence_svg(spec, tokens=None, where="step_sequence"):
                 ty = cy + 5 + 20 * (j - (len(title) - 1) / 2)
                 out.append(f'<text x="{x + 52:.1f}" y="{ty:.1f}" font-size="{title_size}" font-weight="700" fill="{ink}">{_esc(line)}</text>')
 
-            iy = y + header_h + 13
+            line_step = 16 if compact else 19
+            iy = y + header_h + (10 if compact else 13)
             for item in body:
                 out.append(f'<circle cx="{x + 18:.1f}" cy="{iy - 4:.1f}" r="2.5" fill="{sc}"/>')
                 for line in item:
                     out.append(f'<text x="{x + 28:.1f}" y="{iy:.1f}" font-size="13" fill="{p["ink"]}">{_esc(line)}</text>')
-                    iy += 19
+                    iy += line_step
                 iy += 3
             if footer:
                 fy = y + card_h - footer_h - 10
