@@ -36,7 +36,7 @@ import re
 from typing import Any
 import xml.etree.ElementTree as ET
 
-SALIENCY_GATE_VERSION = "2.0"
+SALIENCY_GATE_VERSION = "3.0"
 
 SLIDE_W = 1280.0
 SLIDE_H = 720.0
@@ -49,14 +49,11 @@ _CURVE_CMD_RE = re.compile(r"[CcQqSsTtAa]")
 _NON_CONTENT_ROLES = frozenset({"cover", "divider", "closing", "ending", "toc", "chapter"})
 
 
-def _parse_hex_rgb(val: Any) -> tuple[int, int, int] | None:
-    if not isinstance(val, str):
-        return None
-    m = _HEX_RE.search(val.strip())
-    if not m:
-        return None
-    hx = m.group(1)
-    return int(hx[0:2], 16), int(hx[2:4], 16), int(hx[4:6], 16)
+import point_vector_field as _pvf_shared  # type: ignore
+
+_parse_hex_rgb = _pvf_shared._parse_hex_rgb
+_parse_float = _pvf_shared._parse_float
+_svg_local_tag = _pvf_shared._svg_local_tag
 
 
 def _rel_luminance(rgb: tuple[int, int, int]) -> float:
@@ -185,17 +182,6 @@ def order_blocks_xy_cut(
 
     # Step 3: Base case for overlapping/interlocked elements
     return sorted(blocks, key=lambda b: (int(_box_coords(b)[1] // 48), int(_box_coords(b)[0])))
-
-
-def _svg_local_tag(el: ET.Element) -> str:
-    return el.tag.rsplit("}", 1)[-1].lower()
-
-
-def _parse_float(raw: Any, default: float = 0.0) -> float:
-    if raw is None:
-        return default
-    m = re.match(r"^\s*(-?\d+(?:\.\d+)?)", str(raw))
-    return float(m.group(1)) if m else default
 
 
 def _estimate_svg_text_width(text: str, fs: float) -> float:
@@ -352,6 +338,50 @@ def parse_svg_cognitive_structure(svg_raw: str) -> dict[str, Any]:
                         horiz_arrows += 2
                         double_headed_span = True
 
+    # Unify SVG vector & polygon parsing with SSOT `point_vector_field` so `svg_flow` in
+    # `spatial_reading_order` never contradicts `saliency.point_vector_field` (e.g., 7-vertex
+    # block arrows, composite shaft+tip arrows, directional chevrons, and static hexagons).
+    pv_nodes_count = 0
+    pv_arrows_count = 0
+    pv_has_bilateral = False
+    pv_has_cycle = False
+    pv_has_fanout = False
+    pv_has_horiz = False
+    pv_has_vert = False
+    try:
+        import point_vector_field as _pvf  # type: ignore
+        pvn, pvv, _ = _pvf.extract_svg_point_vector_primitives(svg_raw, frame=(0.0, 0.0, vb_w, vb_h), prefix="svg")
+        pv_nodes_count = len(pvn)
+        pv_arrows_count = len(pvv)
+        pv_has_bilateral = sum(1 for v in pvv if v.kind == "bilateral_arrow") >= 2
+        pv_has_cycle = sum(1 for v in pvv if v.kind == "cycle_arc") >= 3
+        pv_has_fanout = sum(1 for v in pvv if v.kind == "fanout") >= 2
+        pv_has_horiz = any(abs(v.dx) >= abs(v.dy) for v in pvv if v.kind in ("arrow", "chevron_flow", "bilateral_arrow"))
+        pv_has_vert = any(abs(v.dy) > abs(v.dx) for v in pvv if v.kind in ("arrow", "fanout"))
+        # Include polygon/circle nodes from SSOT parser when rect-only scan saw 0 panels (e.g., hexagons/hubs)
+        for pn in pvn:
+            if not any(
+                abs(pn.x0 - r["x0"]) < 10 and abs(pn.y0 - r["y0"]) < 10 and abs(pn.x1 - r["x1"]) < 10 and abs(pn.y1 - r["y1"]) < 10
+                for r in rects
+            ):
+                if pn.area < vb_area * 0.90 and pn.w >= 62 and pn.h >= 28:
+                    rects.append({
+                        "x0": pn.x0, "y0": pn.y0, "x1": pn.x1, "y1": pn.y1,
+                        "w": pn.w, "h": pn.h, "area": pn.area,
+                        "fill": "", "stroke": "",
+                    })
+    except Exception:
+        pass
+    arrows_count = max(arrows_count, pv_arrows_count)
+    if pv_has_bilateral:
+        double_headed_span = True
+    if pv_has_cycle:
+        curved_arrows = max(curved_arrows, 3)
+    if pv_has_horiz:
+        horiz_arrows = max(horiz_arrows, pv_arrows_count)
+    if pv_has_vert:
+        vert_arrows = max(vert_arrows, 1)
+
     # Filter major visual panels: keep non-nested top-level container rects (preferring cards/columns)
     cand_panels = [r for r in rects if r["area"] >= max(6000.0, vb_area * 0.015)]
     cand_panels.sort(key=lambda r: -r["area"])
@@ -437,13 +467,13 @@ def parse_svg_cognitive_structure(svg_raw: str) -> dict[str, Any]:
             "left_share": round(l_chars / tot_lr, 2),
         }
 
-    # Flow type classification
+    # Flow type classification (aligned with SSOT point_vector_field)
     has_top_full = any((sb["x1"] - sb["x0"]) >= vb_w * 0.68 and sb["y0"] < vb_h * 0.35 for sb in ordered_subs)
-    if double_headed_span or (len(left_nodes) >= 1 and len(right_nodes) >= 1 and arrows_count >= 2 and abs(len(left_nodes) - len(right_nodes)) <= 1 and not has_top_full):
+    if double_headed_span or pv_has_bilateral:
         flow_type = "bilateral_symmetric"
-    elif curved_arrows >= 3:
+    elif curved_arrows >= 3 or pv_has_cycle:
         flow_type = "cycle"
-    elif has_top_full and (len(left_nodes) + len(right_nodes)) >= 2 and arrows_count >= 2:
+    elif pv_has_fanout or (has_top_full and (len(left_nodes) + len(right_nodes)) >= 2 and arrows_count >= 2):
         flow_type = "fanout_top_down"
     elif arrows_count >= 1 and horiz_arrows >= vert_arrows:
         flow_type = "horizontal_flow"
@@ -892,6 +922,46 @@ def analyze_scene_saliency(
         for bid, s in svg_structures.items()
     }
 
+    # Whole-Canvas Point-Vector Field & Dual-Graph Differential Audit (v3.0)
+    pv_summary: dict[str, Any] | None = None
+    try:
+        import point_vector_field as _pvf  # type: ignore
+        pv_res = _pvf.analyze_scene_point_vector_field(scene, page_meta=meta)
+        if isinstance(pv_res, dict) and not pv_res.get("skipped"):
+            pv_summary = {
+                "anchor_id": pv_res.get("anchor_id"),
+                "anchor_mode": pv_res.get("anchor_mode"),
+                "node_count": pv_res.get("node_count"),
+                "explicit_count": pv_res.get("explicit_count"),
+                "implicit_count": pv_res.get("implicit_count"),
+                "implicit_kinds": pv_res.get("implicit_kinds") or [],
+                "priority_chain": (pv_res.get("priority_chain") or [])[:8],
+                "aesthetic": pv_res.get("aesthetic") or {},
+                "intent_alignment": pv_res.get("intent_alignment") or {"status": "N/A"},
+                "diagnostics": [d.get("code") for d in (pv_res.get("diagnostics") or [])],
+            }
+            existing_codes = {a.get("code") for a in advisories}
+            for pd_item in (pv_res.get("diagnostics") or []):
+                pcode = str(pd_item.get("code") or "")
+                # Propagate high-signal Point-Vector & Dual-Graph diagnostics without duplicating v2.0 text-wall/image-before-context
+                if pcode in {
+                    "PV_INTENT_VISUAL_GRAVITY_MISMATCH",
+                    "PV_EXPLICIT_VS_IMPLICIT_DIRECTION_CONFLICT",
+                    "PV_CAUSAL_VECTOR_INVERSION",
+                    "PV_DARKLINE_X_CROSSING",
+                    "PV_STATIC_HEXAGON_NO_FLOW",
+                } and pcode not in existing_codes:
+                    advisories.append({
+                        "code": pcode,
+                        "severity": str(pd_item.get("severity") or "P1_WARN"),
+                        "actual": pv_summary.get("intent_alignment") if pcode == "PV_INTENT_VISUAL_GRAVITY_MISMATCH" else pv_summary.get("aesthetic"),
+                        "expected": "Point-Vector field aligned with reporting intent, reading gravity, and causal direction",
+                        "message": str(pd_item.get("detail") or pcode),
+                    })
+                    existing_codes.add(pcode)
+    except Exception:
+        pv_summary = None
+
     return {
         "schema_version": SALIENCY_GATE_VERSION,
         "skipped": False,
@@ -905,6 +975,7 @@ def analyze_scene_saliency(
         "bottom_void_ratio": bottom_void_ratio,
         "scanpath_inversion": scanpath_inversion,
         "svg_structure": svg_summary or None,
+        "point_vector_field": pv_summary,
         "predicted_scanpath": [
             {
                 "scan_order": it["scan_order"],

@@ -394,12 +394,22 @@ def audit_chinese_financial_evidence(
                 })
                 break
 
-    # 4. Physical page citation verification
+    # 4. Physical page citation verification (exclude internal deck slide cross-references like "见第 7 页页脚" / "详见第 6 页")
+    _internal_before = re.compile(r"(?:详见|参见|见|转|参考|如下见|参见本稿|本稿|幻灯片|PPT)\s*$")
+    _internal_after = re.compile(r"^\s*(?:页脚|备查|备份|详表|明细|附图|图证|截图|图示|正文|汇总|backup)", re.I)
     cited_pages: list[int] = []
     for m in _ZH_PAGE_CITE_RE.finditer(draft):
         pg_s = m.group(1) or m.group(2) or m.group(3)
-        if pg_s:
-            cited_pages.append(int(pg_s))
+        if not pg_s:
+            continue
+        # Only exempt Chinese "第N页" when clearly framed as an internal slide cross-reference;
+        # always keep explicit physical PDF markers "[p.N]" / "p.N" intact.
+        if m.group(2):
+            prefix = draft[max(0, m.start() - 10):m.start()]
+            suffix = draft[m.end():min(len(draft), m.end() + 10)]
+            if _internal_before.search(prefix) or _internal_after.search(suffix):
+                continue
+        cited_pages.append(int(pg_s))
     invalid_pages = sorted({p for p in cited_pages if p not in norm_pages})
     if invalid_pages:
         findings.append({

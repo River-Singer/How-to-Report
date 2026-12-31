@@ -2599,6 +2599,9 @@ def cycle_loop_svg(spec, colors, where="cycle_loop"):
                      [(line, 14, True, "st") for line in title])
         details.append(st.get("detail") or "")
 
+    slot_h = float(spec.get("_slot_height") or 0.0)
+    compact_slot = 0.0 < slot_h < 420.0
+
     def fit(rows, preferred, external):
         hub_r = max(70 if preferred else 0, radius(hub, 21))
         node_r = max(50 if preferred else 0, max(radius(lines, 20) for lines in rows))
@@ -2611,7 +2614,10 @@ def cycle_loop_svg(spec, colors, where="cycle_loop"):
         side = W / 2 - max(ring_r, node_r + ring_r * max(abs(math.cos(a)) for a in angles))
         if side < edge:
             return None
-        height = max(440 if preferred else 0, math.ceil(2 * (ring_r + node_r + edge)))
+        natural_h = math.ceil(2 * (ring_r + node_r + edge))
+        height = max(440 if preferred else 0, natural_h)
+        if not preferred and compact_slot and natural_h <= slot_h:
+            height = natural_h
         cards = [[] for _ in stages]
         card_w = 0
         if external:
@@ -2631,7 +2637,7 @@ def cycle_loop_svg(spec, colors, where="cycle_loop"):
                     return None
         return hub_r, node_r, ring_r, height, rows, cards, card_w
 
-    plan = fit(nodes, True, any(details)) or fit(nodes, False, any(details))
+    plan = (fit(nodes, False, any(details)) if compact_slot else None) or fit(nodes, True, any(details)) or fit(nodes, False, any(details))
     if plan is None:
         # Narrow split: move the same details inside their own nodes. Search
         # line widths by glyph, minimizing the enclosing disk without shrinking type.
@@ -3183,7 +3189,9 @@ def chevron_flow_svg(spec, colors, where="chevron_flow"):
         raise TemplateInputError(f"{where}: canvas width {W}px too narrow for {n} chevron stages")
 
     svg = _Svg(W, spec.get("_prefix", "ch"))
-    chev_h = 66.0 if two_rows else 74.0
+    slot_h = float(spec.get("_slot_height") or 0.0)
+    compact_slot = (not two_rows) and 0.0 < slot_h < 250.0
+    chev_h = 66.0 if two_rows else (56.0 if (compact_slot and slot_h < 210.0) else (64.0 if compact_slot else 74.0))
     has_cards = any(st.get("items") or st.get("metric") for st in stages)
     y_cursor = 0.0
     global_idx = 0
@@ -3192,7 +3200,7 @@ def chevron_flow_svg(spec, colors, where="chevron_flow"):
         rn = len(row_stages)
         r_seg_w = (W - gap * (rn - 1)) / rn
         card_plans = []
-        max_card_h = 116.0 if two_rows else 160.0
+        max_card_h = 116.0 if two_rows else (max(76.0, slot_h - chev_h - 14.0) if compact_slot else 160.0)
         for st in row_stages:
             i = global_idx
             global_idx += 1

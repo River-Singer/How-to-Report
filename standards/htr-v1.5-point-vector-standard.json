@@ -1,0 +1,155 @@
+{
+  "schema": "compute-verification.standard.v1",
+  "standard_id": "htr-v1.5.0-point-vector-core",
+  "target_name": "How-to-Report v1.5.0 Whole-Canvas Point-Vector & Dual-Graph Audit Engine",
+  "tier": "production",
+  "locked_before_execution": true,
+  "approved_by": "htr-v1.5-release-gate",
+  "ub_mode": {
+    "enabled": true,
+    "target_files": [
+      "../skill-src/shared/scripts/point_vector_field.py",
+      "../skill-src/shared/scripts/saliency_gate.py"
+    ],
+    "target_functions": [
+      "point_vector_field.py:_parse_hex_rgb",
+      "point_vector_field.py:_parse_float",
+      "point_vector_field.py:_point_in_box",
+      "point_vector_field.py:_nearest_node",
+      "point_vector_field.py:_segments_intersect",
+      "point_vector_field.py:_clip_segment_to_boxes",
+      "point_vector_field.py:_parse_ordinal",
+      "point_vector_field.py:_node_semantic_role",
+      "point_vector_field.py:_is_chrome_block",
+      "point_vector_field.py:_element_text",
+      "point_vector_field.py:inspect_svg_vector_sanity",
+      "saliency_gate.py:_color_pop",
+      "saliency_gate.py:_estimate_svg_text_width"
+    ],
+    "max_crap": 10.0,
+    "min_crap_pass_rate": 0.90,
+    "crap_severity": "BLOCKER",
+    "max_dry_similarity": 0.80,
+    "dry_severity": "BLOCKER",
+    "min_mutation_kill_rate": 0.80,
+    "max_mutants_per_file": 20
+  },
+  "performance_budgets": {
+    "solve_slide_p95_ms_max": 25.0,
+    "svg_sanity_p95_ms_max": 15.0
+  },
+  "dimensions": {
+    "smoke": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "All primary Point-Vector & Saliency v3.0 entrypoints must import and succeed on happy-path scenes."
+    },
+    "unit": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "All geometric classifiers, 6 dark-line generators, Dual-Graph intent alignment, and causal inversion checks must pass 100%."
+    },
+    "integration": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Cross-module SSOT seams (point_vector_field -> saliency_gate -> check-svg -> audit_checklist) must agree with zero contradictions."
+    },
+    "system": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Real compiled slide scenes and SVG diagrams must evaluate cleanly end-to-end with valid telemetry."
+    },
+    "regression": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Targeted v1.5.0 Point-Vector and Wave 2 Saliency pytest suites must remain 100% green."
+    },
+    "coverage": {
+      "metric": "line_coverage",
+      "op": ">=",
+      "threshold": 0.85,
+      "severity": "BLOCKER",
+      "rationale": "Target Point-Vector & Saliency computational kernels must achieve >= 85% line coverage."
+    },
+    "numerical_precision": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Segment intersection coordinates, equal-leg triangle apex, reading potential Phi, and visual mass must stay within <= 1e-6 tolerance."
+    },
+    "boundary_extreme": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Empty, singleton, collinear, zero-size, overlapping, and 50-node dense layouts must run cleanly without overflow."
+    },
+    "special_values": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "NaN/Inf coordinates, None values, non-BMP emoji, CJK ordinals, and malformed SVG XML must be handled gracefully."
+    },
+    "numerical_stability": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Small coordinate perturbations (<= 0.5px) must preserve anchor origin, dark-line topology, and diagnostic classification."
+    },
+    "differential": {
+      "metric": "mismatch_count",
+      "op": "==",
+      "threshold": 0,
+      "severity": "BLOCKER",
+      "rationale": "Production segment intersection and isosceles apex geometry must match independent brute-force mathematical oracles with 0 mismatches."
+    },
+    "performance_benchmark": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Single-slide Point-Vector analysis p95 must stay <= 25ms and standalone SVG sanity p95 <= 15ms."
+    },
+    "soak_stability": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "200 repeated full-slide evaluations must show zero state leakage and bounded memory growth <= 15 MB."
+    },
+    "fault_injection": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Broken XML, missing frames, wrong field types, and non-list inputs must return structured safe outputs without unhandled crashes."
+    },
+    "reproducibility": {
+      "metric": "pass_rate",
+      "op": "==",
+      "threshold": 1.0,
+      "severity": "BLOCKER",
+      "rationale": "Canonical JSON SHA-256 hashes must be bit-for-bit identical across repeated runs and different PYTHONHASHSEED values."
+    },
+    "mutation": {
+      "metric": "kill_rate",
+      "op": ">=",
+      "threshold": 0.80,
+      "severity": "BLOCKER",
+      "rationale": "Mutation probe must kill >= 80% of injected AST mutants across target computational kernels."
+    }
+  }
+}

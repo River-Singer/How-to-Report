@@ -2449,6 +2449,7 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
                         },
                     )
                     if not sal.get("skipped"):
+                        pvf = sal.get("point_vector_field")
                         saliency_brief = {
                             "focal_block_id": sal.get("focal_block_id"),
                             "focal_dominance_ratio": sal.get("focal_dominance_ratio"),
@@ -2456,6 +2457,7 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
                             "micro_card_count": sal.get("micro_card_count"),
                             "bottom_void_ratio": sal.get("bottom_void_ratio"),
                             "svg_structure": sal.get("svg_structure"),
+                            **({"point_vector_field": pvf} if isinstance(pvf, dict) else {}),
                             "predicted_scanpath": [
                                 f"{it['scan_order']}:{it['block_id']}({int(round(it['saliency_share'] * 100))}%)"
                                 for it in (sal.get("predicted_scanpath") or [])
@@ -2631,7 +2633,7 @@ def build_auditor_inspect_brief(build_dir: Path, *, checklist_source=None) -> di
                 mandates_out[mk] = fresh_mandates[mk]
     return {
         "schema": "how-to-report.auditor-inspect-brief.v1",
-        "ingestion_version": "2.0",
+        "ingestion_version": "3.0",
         "project_id": receipt.get("project_id"),
         "revision": receipt.get("revision"),
         "page_count": len(pages_brief),

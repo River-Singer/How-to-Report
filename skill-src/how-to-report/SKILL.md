@@ -38,9 +38,11 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 
 ## 2. 四类载体分工与视觉克制铁律
 
-1. **按听众认知任务精准选型**（细则见 [数据表示选择](references/ppt-data-display.md) · [图示符号学](references/diagram-semiotics-and-weight.md) · [主次焦点](references/diagram-logic-and-focus.md)）：
+1. **按听众认知任务精准选型**（细则见 [数据表示选择](references/ppt-data-display.md) · [图示符号学](references/diagram-semiotics-and-weight.md) · [主次焦点](references/diagram-logic-and-focus.md) · [点线文法](references/diagram-generative-grammar.md)）：
    - **文字说明与解释（`prose`）**：`ui.kpi_strip` + `ui.section_band`（同级一/二/三左脊线齐平）/ `ui.structured_list_card`（编号+粗体导语双层卡）/ `ui.paired_evidence_card`（1 对 1 同构图证卡）呈背景原理与结构举措；`ui.callout_banner` 仅限 1–2 句单结论条且**默认平实中性（`tone: "neutral"`，禁给普通说明/边界框套蓝竖条与大蓝勾图标以免“为设计而设计”）**，禁装多要点或破坏同级序号脊线，不在背景页硬造依据列核算表；
-   - **图示拓扑（63 种原生 `ui.*`）**：呈逻辑/机制/流程/权责。`ui.house_pillars` 仅限三层垂直承重架构，常规清单改用表/卡片；顶条用轻透 `ui.interval_timeline`；**对话示范 / 目录树 / 两阶段验证环优先直调 `ui.chat_dialogue`、`ui.folder_anatomy`、`ui.two_phase_loop`**，少手写 `custom_svg`；
+   - **图示拓扑（L2 语义图示组件：60+ 原生 `ui.*`）**：原生 `ui.*` 是 L1 点—线骨架的现成结构组件（与 L3 视觉主题皮肤 `Theme Pack`/`custom_skin` 解耦），**一律优先直调原生组件，禁退化成纯文字卡堆叠**！
+     - 主干流：`ui.chevron_flow`/`ui.step_sequence`/`ui.input_platform_output`/`ui.process_flow`/`ui.fork_paths`；辐射与闭环：`ui.radial_focus_map`/`ui.hub_spoke`/`ui.cycle_loop`/`ui.causal_loop`/`ui.two_phase_loop`/`ui.venn_overlap`；层阶与对比：`ui.pyramid_tiers`/`ui.funnel_flow`/`ui.pros_cons_balance`/`ui.as_is_to_be`/`ui.dimension_compare`/`ui.swimlane_flow`/`ui.quadrant_matrix`；对话与目录：`ui.chat_dialogue`/`ui.folder_anatomy`；`ui.house_pillars` 仅限三层承重架构。
+     - 仅当超出现有组件表达范围时再手绘 `ui.custom_svg`，并严守 [点线文法](references/diagram-generative-grammar.md)（核心目标居焦点防头重脚轻、箭向顺阅读且因果不倒置、禁静态双尖六边形）。
    - **数据图表（68 种 `ui.ft_chart`）**：占比多类取 **Top 6 + 举例式中性灰 `Others`**（`chart.doughnut`/`treemap`），稀疏比价用 `lollipop`/`dot-plot`，流转用 `chart.sankey`，成本下降为优必设 `favorable_direction: "lower"`；全稿主片普通柱图占比 ≤60%；
    - **原生表格（`ui.evidence_table` / `ui.form_template`）**：精确论据与原样单据，禁多列 `A→B` 箭拼格与格内散文墙；三档可复算规则下，一步除法加页脚简式（**≤15** 字），多步派生自动配末尾 **`Backup · 测算依据`** 页。
 2. **去 HTML/SaaS 克制与企业母版**：坚持**去 HTML/SaaS** 扁平执行风（黑灰白主色 + ≤15% 语义点缀；Classic 强调蓝 `#0077C8`，风险红 `#CB333B`）；严守**并列平权同色律**与 `tokens.shape.cardRadius` 全局一致；企业三页母版按 **`封面(cover) → 正文(main) → 封底(closing) → 备查(backup)`** 排页。高管评审/决策页若加概念插画，须先向用户提案再落页；英文稿（`brief.language: "en-US"`）合并叙述栏并切 `Arial`。
@@ -83,6 +85,8 @@ python -B "<HTR>/scripts/report_engine.py" deliver --input author.json --output 
 | 能力全景/清单/架构 | `ui.digital_tree`（能力世界树）、`ui.evidence_table`/`ui.card_grid`（清单）、`ui.house_pillars`（仅 L3 三层承重架构） |
 | 比价/趋势/流转/桥 | `chart.lollipop`/`dot-plot`、`chart.area`/`column-line`、`chart.sankey`、`ui.budget_bridge` |
 | 高管版面/图文配对 | **`ui.section_band`**（同级脊线齐平）、**`ui.structured_list_card`**（编号+粗导语卡）、**`ui.paired_evidence_card`**（1 对 1 同构图证） |
+| 主干流程/三段机制 | `ui.chevron_flow`、`ui.step_sequence`、`ui.input_platform_output`、`ui.process_flow`、`ui.swimlane_flow` |
+| 中心辐射/闭环/对比/层阶 | `ui.radial_focus_map`、`ui.hub_spoke`、`ui.cycle_loop`、`ui.venn_overlap`、`ui.pros_cons_balance`、`ui.pyramid_tiers`、`ui.funnel_flow` |
 | 真实图证/拍板/分流 | `ui.image_card`/`ui.image_gallery`、`ui.decision_ask`（仅决策会）、`ui.triage_flow`、`ui.fork_paths` |
 
 **最小可编译 `author.json` 骨架（完整示例见 `assets/design-system/examples/gaze-guidance-deck.json`；`bd-brief.json` 骨架用 `bd_cli.py schema` 获取）**：

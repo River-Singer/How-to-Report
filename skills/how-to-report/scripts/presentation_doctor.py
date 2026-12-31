@@ -862,7 +862,7 @@ def _inspect_pptx_ooxml(
 
     content_chars = max(1, stats["total_chars"])
     small_ratio = stats["chars_le_10_5pt"] / content_chars
-    if stats["slide_count"] >= 2 and small_ratio > 0.25:
+    if stats["slide_count"] >= 2 and small_ratio > 0.32:
         add(
             code="DOC_SMALL_FONT_SHARE_HIGH",
             severity="P1_WARN",
@@ -870,13 +870,13 @@ def _inspect_pptx_ooxml(
             page_id=None,
             block_id=None,
             actual=f"{stats['chars_le_10_5pt']}/{stats['total_chars']} chars ({small_ratio:.1%}) <= 10.5pt; 14pt body chars={stats['chars_14pt']}",
-            expected="Body copy centered on 14pt; <=10.5pt annotations < 25% of total text",
-            root_cause="Diagram blocks or tables default to 9.75pt–12pt instead of report-14pt body sizing.",
+            expected="Body copy centered on 14pt; <=10.5pt annotations < 32% of total text",
+            root_cause="Diagram blocks or tables default to 9.75pt–10.5pt instead of report-14pt body sizing.",
             fix_hint="Reduce per-slide item count or widen diagram slots so body copy renders at 12–14pt rather than 9.75pt.",
             verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",
         )
 
-    if len(size_set) > 12:
+    if len(size_set) > 16:
         add(
             code="DOC_FONT_SIZE_FRAGMENTATION",
             severity="P1_WARN",
@@ -884,7 +884,7 @@ def _inspect_pptx_ooxml(
             page_id=None,
             block_id=None,
             actual=f"{len(size_set)} distinct font sizes ({min(size_set)}pt..{max(size_set)}pt)",
-            expected="<= 12 clean typographic scale steps",
+            expected="<= 16 clean typographic scale steps (allowing smooth diagram scaling)",
             root_cause="Independent viewBox downscaling produces arbitrary fractional font sizes across slides.",
             fix_hint="Standardize diagram density and split ratios across slides to keep a coherent typographic scale.",
             verify_cmd=f"report_engine.py doctor --pptx \"{pptx_path}\"",

@@ -836,6 +836,27 @@ def inspect_svg_governance(
             if ax0 < bx1 - 1.0 and ax1 > bx0 + 1.0 and ay0 < by1 - 1.0 and ay1 > by0 + 1.0:
                 overlaps.append({"a": t1, "b": t2})
 
+    # Point-Vector Direction & Causal Sanity Check (v1.5): catches backwards flow arrows,
+    # causal vector inversions, and static arrowless double-pointed hexagons before build.
+    vector_errors: list[dict[str, Any]] = []
+    vector_warnings: list[dict[str, Any]] = []
+    vector_summary: dict[str, Any] = {}
+    try:
+        import point_vector_field as _pvf  # type: ignore
+        vs = _pvf.inspect_svg_vector_sanity(raw_svg)
+        if isinstance(vs, dict) and vs.get("checked"):
+            vector_errors = list(vs.get("errors") or [])
+            vector_warnings = list(vs.get("warnings") or [])
+            vector_summary = {
+                "node_count": vs.get("node_count"),
+                "explicit_vectors": vs.get("explicit_vectors"),
+                "implicit_vectors": vs.get("implicit_vectors"),
+                "tension": vs.get("tension"),
+                "orderliness": vs.get("orderliness"),
+            }
+    except Exception:
+        pass
+
     valid = (
         (len(too_small) == 0)
         and (len(clipped) == 0)
@@ -844,8 +865,16 @@ def inspect_svg_governance(
         and (len(shape_clipped) == 0)
         and (len(container_overflows) == 0)
         and (len(card_collisions) == 0)
+        and (len(vector_errors) == 0)
     )
     hints: list[str] = []
+    if vector_errors:
+        hints.append(
+            f"Vector direction conflict ({vector_errors[0].get('code')}): {vector_errors[0].get('detail')} "
+            f"(for a right-pointing triangle arrow, place the tip vertex to the RIGHT of the two base vertices)."
+        )
+    for vw_item in vector_warnings[:3]:
+        hints.append(f"Vector warning ({vw_item.get('code')}): {vw_item.get('detail')}")
     if too_small:
         hints.append(f"Raise {len(too_small)} SVG <text> font-size(s) to >= {req_font_px}px (at scale={scale:.3f}, {req_font_px}px yields >= {min_pt:g}pt).")
     if clipped:
@@ -906,6 +935,11 @@ def inspect_svg_governance(
         "container_overflows": container_overflows[:12],
         "card_collision_count": len(card_collisions),
         "card_collisions": card_collisions[:12],
+        "vector_error_count": len(vector_errors),
+        "vector_errors": vector_errors[:6],
+        "vector_warning_count": len(vector_warnings),
+        "vector_warnings": vector_warnings[:6],
+        **({"vector_summary": vector_summary} if vector_summary else {}),
         "fix_hints": hints,
     }
 
