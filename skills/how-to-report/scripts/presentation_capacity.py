@@ -239,6 +239,20 @@ _BLOCK_ARCHETYPE = {
     "cycle_loop": "topology_canvas",
     "service_blueprint": "wide_schedule",
     "vsm_flow": "wide_schedule",
+    "chat_dialogue": "topology_canvas",
+    "folder_anatomy": "topology_canvas",
+    "two_phase_loop": "wide_schedule",
+    "digital_tree": "topology_canvas",
+    "kappa_flow_track": "flow_horizontal",
+    "radial_focus_map": "topology_canvas",
+    "convergent_funnel_arc": "topology_canvas",
+    "spatial_zone_canvas": "topology_canvas",
+    "section_band": "card_track",
+    "structured_list_card": "list_vertical",
+    "paired_evidence_card": "card_track",
+    "anchor_feature_grid": "topology_canvas",
+    "equation_synthesis": "wide_schedule",
+    "bipolar_watershed": "wide_schedule",
 }
 
 # Targeted per-block overrides where empirical layout constraints are sharper than archetype defaults.

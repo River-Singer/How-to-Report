@@ -3104,19 +3104,14 @@ def run_doctor(
                         verify_cmd=default_verify,
                     )
 
-        # Gate I (HTR v1.3.1): Anti-Topology-Degradation & Scanpath Information-Extraction Order
+        # Gate I (HTR v1.3.1 / v1.6.0 SSOT): Anti-Topology-Degradation & Scanpath Information-Extraction Order
         # 1) DOC_SECTION_BAND_TEXT_WALL: catch slides stacking >=3 section_band text strips with no diagram/chart/image topology.
         # 2) DOC_SCREENSHOT_BEFORE_CONTEXT: catch vertical stacks putting an unexplained image_card/image_gallery ABOVE its naming/mechanism card.
-        _REAL_VISUAL_BLOCKS = {
-            "custom_svg", "ft_chart", "interval_timeline", "status_track", "fork_paths", "composition_bar",
-            "process_flow", "swimlane_flow", "step_sequence", "sequence_diagram", "fishbone_cause",
-            "gantt_roadmap", "workstream_roadmap", "chevron_flow", "porter_value_chain", "house_pillars",
-            "architecture_frame", "business_capability_map", "entity_topology", "org_chart", "mind_map",
-            "tree_diagram", "decision_tree", "pyramid_tiers", "onion_layers", "cycle_loop",
-            "quadrant_matrix", "value_matrix", "dimension_compare", "relationship_matrix", "funnel_flow",
-            "venn_overlap", "bridge_gap", "as_is_to_be", "decision_ask", "triage_flow", "budget_bridge",
-            "hub_spoke", "chat_dialogue", "folder_anatomy", "two_phase_loop", "image_card", "image_gallery",
-            "paired_evidence_card",
+        from presentation_ui_blocks import DIAGRAM_BLOCKS as _ALL_DIAGRAM_BLOCKS
+        _REAL_VISUAL_BLOCKS = set(_ALL_DIAGRAM_BLOCKS) | {
+            "custom_svg", "ft_chart", "budget_bridge", "hub_spoke", "input_platform_output",
+            "image_card", "image_gallery", "paired_evidence_card",
+            "editorial_split", "annotated_illustration", "hero_backdrop", "spot_card_grid",
         }
         for pg_tp in all_pages:
             pid_tp = str(pg_tp.get("id") or "")

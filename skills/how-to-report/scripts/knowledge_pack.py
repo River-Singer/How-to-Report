@@ -64,6 +64,7 @@ TIER2_REF_FILES = frozenset({
     "workspace-contract.md",
     "host-capabilities.md",
     "graph-model.md",
+    "diagram-semiotics-and-weight.md",
 })
 
 # Compact high-ROI presentation/visual guidance cards eligible for the reserved visual quota slot

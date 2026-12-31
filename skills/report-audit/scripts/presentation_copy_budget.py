@@ -93,6 +93,8 @@ VISUAL_TOPOLOGY_BLOCKS = frozenset({
     "kappa_flow_track", "radial_focus_map", "convergent_funnel_arc", "spatial_zone_canvas", "digital_tree",
     # v1.1 native playbook & operational manual blocks
     "chat_dialogue", "folder_anatomy", "two_phase_loop",
+    # v1.6 executive diagram archetypes
+    "anchor_feature_grid", "equation_synthesis", "bipolar_watershed",
 })
 VERBATIM_ARTIFACT_BLOCKS = frozenset({"form_template"})
 NON_CONTENT_INTENTS = frozenset({"cover", "toc", "chapter", "section", "ending", "closing", "divider", "demo"})
@@ -216,8 +218,8 @@ def _walk(node, base: Path | None, acc: dict, *, in_table: bool = False, in_quot
             if key in SKIP_KEYS:
                 continue
             child_data = next_table or (is_chart_blk and key in {"data", "steps", "nodes", "links", "categories", "series", "unit", "period", "stage_labels", "segments"})
-            # Title/heading of a chat_dialogue window is still narrator chrome; turns are quoted UI speech.
-            child_quoted = next_quoted and not (bname == "chat_dialogue" and key in {"title", "heading"})
+            # Title/heading and mapping_panel of a chat_dialogue window are narrator chrome; turns are quoted UI speech.
+            child_quoted = next_quoted and not (bname == "chat_dialogue" and key in {"title", "heading", "window_badge", "mapping_panel"})
             if isinstance(value, str):
                 acc["text"].append(value)
                 if child_quoted:
@@ -1606,7 +1608,7 @@ def copy_budget(document: dict, base: Path | None = None, *, layout_pages: list[
             "content_slides": len(body_content_pages),
             "ratio": round(len(text_wall_pages) / len(body_content_pages), 2),
             "summary": f"整套 {len(body_content_pages)} 页正文中有 {len(text_wall_pages)} 页（{pct}%）为纯文字墙，缺少主图示、FT 图表或微图形",
-            "advice": "改用 page.blocks 积木轨，每页先运行 `report_engine.py route --intent \"...\" --used \"...\"` 匹配 29 弹性拓扑 / 68 FT 图表 / ui.custom_svg",
+            "advice": "改用 page.blocks 积木轨，每页先运行 `report_engine.py route --intent \"...\" --used \"...\"` 匹配 66 弹性拓扑 / 68 FT 图表 / ui.custom_svg",
         })
 
     def _series_scale_signature(raw_page: dict) -> dict[str, Any]:

@@ -107,14 +107,14 @@
     "scripts/evidence_fidelity.py": "03fd7a68f910a8808ed44070d43ea9fedd9fa02120d6f47597b7849db8d8f155",
     "scripts/facet_router.py": "1e536d1553a0e524b25992ce238e1d64252c7de72dbc1a23547f6710b4ffcdae",
     "scripts/fact_disposition.py": "9b790cdb803309974e1158b0a9c8ff55afb92813f8ec2b303afb640ff6d604fc",
-    "scripts/knowledge_pack.py": "b1ed1f545fcb2165c67dfcd293311eb94f949be4af7d3c56076843928ed277f8",
+    "scripts/knowledge_pack.py": "eae7e9e0e52b6070e35e7ed43dcb1a1a0563d47f9a6d5b5b686ccd6d10880178",
     "scripts/prose_lint.py": "fada81294e8418cf28b1a0a662e323a4be453a2de0d607611e2a646dea7209eb",
     "scripts/run_store.py": "8c4611a7548a6e3a1e80ab9bb58ed99bb6ebb0b5b80286fe618bab11318bce76",
     "scripts/validate_run.py": "76026ec39f894c3c2d32c1907e2223f70f9fac08ebc22dfdc6b0bba4b8b69ba5",
     "scripts/write_boundary.py": "bfaa4cd4c5e43226436823abb05e06a14f78dbc10d4f21f4cbe91fdf3288daec"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "1.5.1",
+  "package_version": "1.6.0",
   "skill_name": "business-discovery",
   "supported_contract_version": "0.1"
 }

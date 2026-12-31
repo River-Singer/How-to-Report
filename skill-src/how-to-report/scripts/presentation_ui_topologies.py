@@ -2566,6 +2566,15 @@ def decision_tree_svg(spec, colors, where="decision_tree"):
 # ============================================================================
 
 def cycle_loop_svg(spec, colors, where="cycle_loop"):
+    raw_var = str(spec.get("variant") or "").strip().lower()
+    raw_stages = spec.get("stages")
+    if raw_var in {"executive_cards", "executive_quad"} or (
+        isinstance(raw_stages, list)
+        and len(raw_stages) == 4
+        and any(isinstance(st, dict) and str(st.get("tag") or "").strip() for st in raw_stages)
+    ):
+        from presentation_ui_executive_diagrams import render_cycle_executive_quad
+        return render_cycle_executive_quad(spec, colors, where=where)
     center = spec.get("center")
     if not isinstance(center, dict) or not center.get("title"):
         raise TemplateInputError(f"{where}: center requires title")

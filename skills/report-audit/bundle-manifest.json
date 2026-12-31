@@ -13,7 +13,7 @@
     "assets/design-system/experience/schemas/asset-rationale.schema.json": "6170db4da4c1e61b3aed776d408176693d407dab7bb57c1598d7327a73385027",
     "assets/design-system/experience/schemas/experience-case.schema.json": "6a7ca6d5d79eeec25437e9a658c4d9c0104f80f47205caabcda9cfee956c906e",
     "assets/design-system/experience/schemas/report-intent.schema.json": "7d02df2bdfad1cc753b11e7171218adc8f0f360e7200b6d37a74dd29f74cd026",
-    "assets/design-system/visual-asset-registry.json": "f54938e36dbc08988c0320d69f297ee15d867b4c444dfe203987be6da3a599d1",
+    "assets/design-system/visual-asset-registry.json": "f2b3e0eb69a5e3a53bc272f8be5335d7c21a865ccae984787efa822e82a16c89",
     "assets/examples/experience-entry.json": "2f9df97f5b41cf90461fe7a92972a403fdec0921b919f91bf07eba94cff91d98",
     "assets/examples/foreign-audit/audit-report.md": "ec652b0f9bce095a6ce709694c1d624c57448e90ef0c05c2aa05cd73294e9e27",
     "assets/examples/foreign-audit/inputs/external-report.md": "da8eed368f98ee8673f0fa65e508e4925f443e7e3fc715ee624ff4592f5dacac",
@@ -297,7 +297,7 @@
     "scripts/pptx_facts.py": "87a554bbb2de85ee4a2636c7e2e295db4bfcecc346d43ca552ea2d1a106a3e9b",
     "scripts/pptx_visibility.py": "fea27fa981abfbe9fb864255662876f7a79383cf4aace57f2407bbbd091f3434",
     "scripts/presentation_audience_svg.py": "26b1cdbce04c4bdbfee9c6c915fd015eb1e53297c9440ed376c9fdcc8af3f8ed",
-    "scripts/presentation_copy_budget.py": "55c6aa13dc53352437f4eaf7d9b89b05bda3422ed84c2be54bc08d0f16395c6e",
+    "scripts/presentation_copy_budget.py": "e63978f2bfc6782edcfc7f59ddfe41ebdcb830d40b3bc9cf23b4950506a1cf0d",
     "scripts/presentation_document.py": "8ea9de3029365b3b5601685dba4736d85c6f8492d392778b71bb6531034ad8a5",
     "scripts/presentation_experience.py": "dd2803ba8dadc4e8c7d0cc154674531609b64ae4081ab95ab90a03582cc3b2c2",
     "scripts/presentation_semantic_compiler.py": "ecea2b503696869c316a0743524e1af0da0e1e5ae8375d7220d011035cc6d82d",
@@ -309,7 +309,7 @@
     "scripts/write_boundary.py": "bfaa4cd4c5e43226436823abb05e06a14f78dbc10d4f21f4cbe91fdf3288daec"
   },
   "generated_by": "tools/package_skills.py",
-  "package_version": "1.5.1",
+  "package_version": "1.6.0",
   "skill_name": "report-audit",
   "supported_contract_version": "0.1"
 }

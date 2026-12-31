@@ -137,6 +137,9 @@ def _mini_icon_svg(kind: str, x: float, y: float, size: float, color: str) -> st
 # 1. ui.chat_dialogue — True Speech-Bubble Chat Window (Zero Frame Overflow)
 # ---------------------------------------------------------------------------
 def render_chat_dialogue(spec: dict, colors: dict | None = None, width: int = 600, prefix: str = "cd", *, where: str = "", **_kw) -> tuple[str, float, float]:
+    if isinstance(spec.get("mapping_panel"), dict) and spec["mapping_panel"].get("items"):
+        from presentation_ui_executive_diagrams import render_chat_with_mapping
+        return render_chat_with_mapping(spec, colors, where=where or "chat_dialogue")
     width = int(spec.get("canvas_width") or width)
     prefix = str(spec.get("_prefix") or prefix)
     raw_turns = spec.get("turns") or spec.get("messages")

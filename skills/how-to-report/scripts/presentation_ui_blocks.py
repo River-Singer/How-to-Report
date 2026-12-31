@@ -43,15 +43,15 @@ CONTACT_SHEETS = {
     },
     "architecture": {
         "id": "sheet-04-architecture-review",
-        "title": "04 · 系统架构、能力地图、实体拓扑、辐射、组织、导图与手画/编排 SVG（13 项）",
+        "title": "04 · 系统架构、能力地图、实体拓扑、辐射、组织、导图与手画/编排 SVG（14 项）",
         "path": "assets/design-system/contact-sheets/04-architecture-review-blocks.png",
-        "blocks": ["architecture_frame", "business_capability_map", "entity_topology", "hub_spoke", "input_platform_output", "annotated_figure", "org_chart", "mind_map", "custom_svg", "editorial_split", "annotated_illustration", "hero_backdrop", "spot_card_grid"],
+        "blocks": ["architecture_frame", "business_capability_map", "entity_topology", "hub_spoke", "input_platform_output", "anchor_feature_grid", "annotated_figure", "org_chart", "mind_map", "custom_svg", "editorial_split", "annotated_illustration", "hero_backdrop", "spot_card_grid"],
     },
     "diagram": {
         "id": "sheet-05-argument-diagrams",
-        "title": "05 · 步序、时序、状态转换、流程、泳道、条件分流与归因图示（8 项）",
+        "title": "05 · 步序、时序、状态转换、流程、泳道、条件分流、公式推演与双极对抗图示（10 项）",
         "path": "assets/design-system/contact-sheets/05-argument-diagram-blocks.png",
-        "blocks": ["step_sequence", "sequence_diagram", "state_transition", "process_flow", "swimlane_flow", "fork_paths", "triage_flow", "fishbone_cause"],
+        "blocks": ["step_sequence", "sequence_diagram", "state_transition", "process_flow", "swimlane_flow", "fork_paths", "triage_flow", "fishbone_cause", "equation_synthesis", "bipolar_watershed"],
     },
     "topology": {
         "id": "sheet-06-topology-architecture",
@@ -1059,6 +1059,46 @@ def _b_hub_spoke(bid, spec, tokens):
 
 
 def _b_input_platform_output(bid, spec, tokens):
+    # v1.6.0 Executive Rich Pipeline upgrade: auto-route to native canvas_svg 3-column numbered
+    # executive pipeline when structured dicts, arrow_labels, timeline, or footer_box are passed.
+    _inp = spec.get("inputs") if isinstance(spec.get("inputs"), dict) else {}
+    _plat = spec.get("platform") if isinstance(spec.get("platform"), dict) else {}
+    _out = spec.get("outputs") if isinstance(spec.get("outputs"), dict) else {}
+    _raw_var = str(spec.get("variant") or "").strip().lower()
+    _rich_ipo = (
+        _raw_var in {"executive", "rich", "numbered"}
+        or bool(spec.get("arrow_labels"))
+        or bool(_inp.get("timeline"))
+        or isinstance(_out.get("footer_box"), dict)
+        or any(isinstance(x, dict) for x in (_inp.get("items") or []))
+        or any(isinstance(x, dict) for x in (_plat.get("modules") or _plat.get("rules") or []))
+        or any(isinstance(x, dict) for x in (_out.get("items") or []))
+    )
+    if _rich_ipo:
+        from presentation_ui_executive_diagrams import render_rich_ipo_pipeline
+        dcolors = _diagram_colors_for(tokens)
+        gen_spec = dict(spec)
+        if "canvas_width" not in gen_spec and isinstance(spec.get("_slot_width"), (int, float)):
+            gen_spec["canvas_width"] = max(860, min(1180, int(round(spec["_slot_width"]))))
+        pub_max_h = spec.get("max_height")
+        if isinstance(pub_max_h, (int, float)) and float(pub_max_h) > 0:
+            gen_spec["_slot_height"] = max(290.0, float(pub_max_h) - (36.0 if spec.get("heading") else 0.0))
+        markup, width, height = render_rich_ipo_pipeline(gen_spec, dcolors, where=f"{bid} (input_platform_output)")
+        _waist_cr = (tokens.get("shape") or {}).get("cardRadius") if isinstance(tokens, dict) else None
+        if isinstance(_waist_cr, (int, float)) and not isinstance(_waist_cr, bool):
+            from presentation_zero_path import normalize_svg_card_radius
+            markup = normalize_svg_card_radius(markup, float(_waist_cr))
+        ratio = round(width / height, 4)
+        leaf = {
+            "id": f"{bid}--art", "type": "leaf", "aspect_ratio": ratio,
+            "element": {"type": "canvas_svg", "svg": markup, "fallback": "reject", "min_text_pt": 9.0,
+                        "strict_shape_bounds": True, "alt": spec.get("alt") or spec.get("heading") or "input_platform_output"},
+        }
+        if spec.get("heading"):
+            return _col(bid, [_text_leaf(f"{bid}--heading", spec["heading"], role="heading"), leaf], gap=10)
+        leaf["id"] = bid
+        return leaf
+
     palette = _accent_colors(tokens)
     max_h = float(spec.get("max_height") or spec.get("_slot_height") or 0.0)
     compact = bool(spec.get("compact")) or (0.0 < max_h <= 245.0)
@@ -1229,6 +1269,7 @@ def _diagram_block(kind):
         from presentation_ui_v037_batch import V037_BATCH_GENERATORS
         from presentation_ui_gaze import GAZE_TOPOLOGY_GENERATORS
         from presentation_ui_playbook import PLAYBOOK_GENERATORS
+        from presentation_ui_executive_diagrams import EXECUTIVE_DIAGRAM_GENERATORS
         prism_var = _prism_morphological_variant(kind, spec, tokens)
         if prism_var:
             from presentation_ui_prism import (
@@ -1249,7 +1290,7 @@ def _diagram_block(kind):
             gen = (GENERATORS.get(kind) or TOPOLOGY_GENERATORS.get(kind)
                    or EXT_TOPOLOGY_GENERATORS.get(kind) or VSC_TOPOLOGY_GENERATORS.get(kind)
                    or V037_ARCHETYPE_GENERATORS.get(kind) or GAZE_TOPOLOGY_GENERATORS.get(kind)
-                   or PLAYBOOK_GENERATORS.get(kind))
+                   or PLAYBOOK_GENERATORS.get(kind) or EXECUTIVE_DIAGRAM_GENERATORS.get(kind))
         if gen is None:
             raise TemplateInputError(f"{bid}: unknown diagram generator {kind!r}")
         gen_spec = dict(spec)
@@ -2270,8 +2311,13 @@ def _b_paired_evidence_card(bid, spec, tokens):
         raise TemplateInputError(f"{bid} (paired_evidence_card): requires 'items' list with 1..4 entries")
 
     _ORIENT_ALIASES = {"top_caption": "context_top", "text_above": "context_top", "caption_top": "context_top"}
-    default_orient = str(spec.get("orientation") or "horizontal").strip().lower()
-    default_orient = _ORIENT_ALIASES.get(default_orient, default_orient)
+    _explicit_orient = str(spec.get("orientation") or "").strip().lower()
+    if _explicit_orient:
+        default_orient = _ORIENT_ALIASES.get(_explicit_orient, _explicit_orient)
+    else:
+        # Smart default (v1.6.0): multi-column screenshot comparisons auto-use 'context_top'
+        # (context card on top + full-width clear screenshot below) instead of crushing images side-by-side.
+        default_orient = "context_top" if int(spec.get("columns") or 1) >= 2 else "horizontal"
     if default_orient not in {"horizontal", "vertical", "context_top"}:
         raise TemplateInputError(f"{bid} (paired_evidence_card): orientation must be 'horizontal', 'vertical', or 'context_top'")
     compact_mode = bool(spec.get("compact"))
@@ -2574,12 +2620,18 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "example": {"id": "hspoke", "block": "hub_spoke", "hub": {"title": "共享数据与规则底座", "detail": "统一口径 · 单一事实源 · 版本追溯"}, "spokes": [{"title": "业务发现 BD", "detail": "主矛盾假说与分岔收束"}, {"title": "双轨成稿 HTR", "detail": "积木测排 + 原生图示"}, {"title": "盲读验收 Audit", "detail": "目标一致 + 视觉复核"}]},
     },
     "input_platform_output": {
-        "group": "architecture", "label": "输入 → 共享平台 → 输出三段式",
-        "purpose": "端到端呈现来源输入、核心处理平台模块与下游交付产物，带原生连线箭头（奇数模块自动末行居中跨列无空角，支持 compact:true 紧凑排布）",
+        "group": "architecture", "label": "输入 → 共享平台/核查机制 → 输出三段式管线（支持编号规则与状态标）",
+        "purpose": "端到端呈现来源输入、核心处理平台/编号核查规则（01..05）与状态标示产出（含把关边界框与带标注连线箭头）；传入结构化 dict 项或 arrow_labels/footer_box 自动升阶为原生高管三栏管线图",
         "relations": ["ordered-sequence-or-cycle", "flow", "architecture"],
-        "required": ["inputs", "platform", "outputs"], "optional": ["heading", "compact", "max_height"],
+        "required": ["inputs", "platform", "outputs"], "optional": ["heading", "arrow_labels", "variant", "compact", "max_height", "canvas_width", "alt"],
         "compiler": _b_input_platform_output,
-        "example": {"id": "ipo", "block": "input_platform_output", "heading": "企业汇报端到端生产链路", "inputs": {"title": "原始输入", "items": ["业务台账", "合同 SOW", "企业 PPTX 母版"]}, "platform": {"title": "HTR 双轨引擎", "subtitle": "测字 · 主题 · 原生导出", "modules": ["积木编译", "canvas_svg 转换", "Theme Pack 绑定", "9pt 防爆检查"]}, "outputs": {"title": "可编辑交付", "items": ["原生 PPTX 汇报稿", "数据可重算图表", "演讲备注与溯源单"]}},
+        "example": {
+            "id": "ipo", "block": "input_platform_output",
+            "arrow_labels": ["全量读取", "输出清单"],
+            "inputs": {"title": "① 输入材料", "items": [{"title": "业务规范口径", "detail": "制度与节点"}, {"title": "填报电子表", "detail": "标准附件"}]},
+            "platform": {"title": "② 核查硬口径", "tone": "focus", "modules": [{"badge": "01", "title": "覆盖与时限", "detail": "核对签收与截止"}, {"badge": "02", "title": "内容完整性", "detail": "查必填项与根因"}, {"badge": "03", "title": "条数上限", "detail": "超限自动标红"}]},
+            "outputs": {"title": "③ 输出实样", "items": [{"badge": "合规", "title": "甲组通过", "detail": "要件齐备", "tone": "focus"}, {"badge": "整改", "title": "乙组缺根因", "detail": "已定位缺项", "tone": "risk"}], "footer_box": {"title": "把关边界", "detail": "初查提醒，终审仍由人工把关"}},
+        },
     },
     "image_card": {
         "group": "architecture", "label": "真实图片 / 界面截图 / 架构图证卡（单图带图注）",
@@ -2766,12 +2818,12 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         "example": {"id": "onio", "block": "onion_layers", "layers": [{"label": "外圈 · 全部存量客盘", "metric": "4,200 家", "detail": "含 3 个直营与 2 个代理大区全量历史记录"}, {"label": "中圈 · 有效开票主体", "metric": "2,860 家", "detail": "剥离 1,340 家休眠壳后需纳入主库治理"}, {"label": "一期核心盘", "metric": "3,100+ 家", "detail": "默认并表先行落地，确保下周三准时割接", "tone": "focus"}]},
     },
     "cycle_loop": {
-        "group": "topology", "label": "循环飞轮图（3–6 阶段顺时针演进）",
-        "purpose": "中心主题配顺时针圆环箭头与外挂紧致说明卡，表达 3–6 阶段持续演进循环（支持 compact:true / max_height 控制高度）",
+        "group": "topology", "label": "循环飞轮图（3–8 阶段顺时针环 / 四角高管卡片飞轮）",
+        "purpose": "中心主题配顺时针圆环箭头与外挂说明卡；四阶段高管举措强烈推荐 variant='executive_cards'（四角深色顶栏编号卡 + 右上角胶囊标签 + 短虚线辐条 + 中心深色核与顺时针蓝弧轨道）",
         "relations": ["ordered-sequence-or-cycle", "cycle", "topology"],
-        "required": ["center", "stages"], "optional": ["heading", "canvas_width", "compact", "max_height", "alt"],
+        "required": ["center", "stages"], "optional": ["heading", "variant", "canvas_width", "compact", "max_height", "alt"],
         "compiler": _diagram_block("cycle_loop"),
-        "example": {"id": "cycle", "block": "cycle_loop", "center": {"title": "数据质量治理", "subtitle": "持续演进"}, "stages": [{"title": "标准冻结", "detail": "明确主数据编码与字段口径", "tone": "focus"}, {"title": "清洗入库", "detail": "消除历史重名与冗余主体"}, {"title": "规则拦截", "detail": "放款与开票前自动比对异常"}, {"title": "审计复核", "detail": "定期抽查并回灌新规则"}]},
+        "example": {"id": "cycle", "block": "cycle_loop", "variant": "executive_cards", "center": {"title": "数据质量治理", "subtitle": "持续演进机制"}, "stages": [{"badge": "01", "title": "标准冻结", "tag": "立规矩", "detail": "明确主数据编码与字段口径", "tone": "focus"}, {"badge": "02", "title": "清洗入库", "tag": "清存量", "detail": "消除历史重名与冗余主体"}, {"badge": "03", "title": "规则拦截", "tag": "控增量", "detail": "放款与开票前自动比对异常"}, {"badge": "04", "title": "审计复核", "tag": "固实效", "detail": "定期抽查并回灌新规则"}]},
     },
     "quadrant_matrix": {
         "group": "roadmap", "label": "2×2 决策象限图（连续双轴坐标定位）",
@@ -3157,18 +3209,25 @@ UI_BLOCKS: dict[str, _UIBlock] = {
         },
     },
     "chat_dialogue": {
-        "group": "diagram", "label": "真实气泡对话窗（人机协作多轮提示词还原 · 零破框）",
-        "purpose": "以带圆形头像与三角尖的真实圆角聊天气泡还原人机多轮对话（右蓝用户 / 左白 AI），自动测算各轮气泡高度与底部净距，彻底避免手写 custom_svg 气泡破框溢出",
+        "group": "diagram", "label": "真实气泡对话窗（支持右侧编号虚线箭头能力映射栏）",
+        "purpose": "以真实聊天气泡还原人机多轮交互与主动预警；传入 mapping_panel 时自动生成左对话窗 + ①..④ 水平虚线箭头 + 右侧对应能力映射卡（零孤岛断链），支持 window_badge 与 compact",
         "relations": ["dialogue-replay", "prompt-demo", "human-ai-chat", "playbook-manual"],
-        "required": ["turns"], "optional": ["title", "heading", "ai_label", "canvas_width", "alt"],
+        "required": ["turns"], "optional": ["title", "heading", "window_badge", "ai_label", "mapping_panel", "compact", "max_height", "canvas_width", "alt"],
         "compiler": _diagram_block("chat_dialogue"),
         "example": {
             "id": "cd1", "block": "chat_dialogue",
-            "title": "对话还原 · 需求澄清与纠偏",
+            "title": "群内交互演示", "window_badge": "内网受控",
             "turns": [
-                {"user": "读取源表生成手机端查座页，输姓名自动居中。", "ai": "已解析名单并产出单文件原型与核验脚本。"},
-                {"user": "界面偏挤，改为座椅俯视图并固定左侧排号。", "ai": "已重构座椅布局，自动核验全部通过。"},
+                {"user": "核查本周三份提报材料缺漏。", "ai": "已逐份比对：甲组全合规，乙组缺根因。"},
+                {"title": "定时巡检预警", "alert_badge": "主动提醒", "tone": "risk", "ai": "距截止余 2 天，2 项待补交，已通知责任人。"},
             ],
+            "mapping_panel": {
+                "title": "依托能力映射",
+                "items": [
+                    {"badge": "①", "title": "材料初审查漏", "tag": "技能模块", "detail": "按规程自动核对必填口径"},
+                    {"badge": "②", "title": "进度定时巡检", "tag": "主动规则", "tone": "risk", "detail": "读取台账识别临期并督办"},
+                ],
+            },
         },
     },
     "folder_anatomy": {
@@ -3222,6 +3281,73 @@ UI_BLOCKS: dict[str, _UIBlock] = {
             },
         },
     },
+    "anchor_feature_grid": {
+        "group": "architecture", "label": "左锚点里程碑卡 → 标注箭头 → 右 2×2 编号特性卡",
+        "purpose": "左侧呈现平台定位、上线时间里程碑与核心前提，经带文字标注的有向箭头引出右侧 2–4 张带左色条编号特性/功能卡片（可与顶部演进时间线组合）",
+        "relations": ["anchor-to-features", "platform-capabilities", "milestone-features", "architecture"],
+        "required": ["anchor", "features"], "optional": ["heading", "arrow_label", "compact", "max_height", "canvas_width", "alt"],
+        "compiler": _diagram_block("anchor_feature_grid"),
+        "example": {
+            "id": "afg1", "block": "anchor_feature_grid",
+            "arrow_label": "四大能力",
+            "anchor": {"header": "平台定位与节点", "highlight": "Q1 末正式开放", "title": "内网协作环境", "body": "依托既有权限与隔离机制，面向全员提供受控工具。"},
+            "features": [
+                {"badge": "01", "title": "统一入口", "detail": "工作台内直接触发任务", "tone": "focus"},
+                {"badge": "02", "title": "规程复用", "detail": "成熟步骤固化一键调用"},
+                {"badge": "03", "title": "问答有据", "detail": "回答自带制度出处标号"},
+                {"badge": "04", "title": "数据内网", "detail": "全流程受控守合规底线"},
+            ],
+        },
+    },
+    "equation_synthesis": {
+        "group": "diagram", "label": "构成公式推演（A + B → C）+ 可选 1→N 正交分支工作路线",
+        "purpose": "上区以「基础条件 (+) 核心构建模块 (→) 目标产物」直观阐明能力/系统构成公式；可选下区承接「依托基础 → 核心工作目标 → 1→N 正交总线分支」，一页闭合机制拆解与落地抓手",
+        "relations": ["formula-synthesis", "composition-equation", "goal-branching", "diagram"],
+        "required": ["base", "focus", "outcome"], "optional": ["heading", "roadmap", "compact", "canvas_width", "alt"],
+        "compiler": _diagram_block("equation_synthesis"),
+        "example": {
+            "id": "eq1", "block": "equation_synthesis",
+            "base": {"title": "平台既有基础", "items": [{"title": "通用模型", "detail": "读写归纳"}, {"title": "权限隔离", "detail": "内网控权"}]},
+            "focus": {"title": "重点培养两项能力", "columns": [{"title": "技能（Skill）", "subtitle": "按规办事", "detail": "固化审查步骤"}, {"title": "知识库", "subtitle": "查准说话", "detail": "导入标准制度"}]},
+            "outcome": {"badge": "目标", "title": "数字助手", "bullets": ["懂规范", "可复用"]},
+            "roadmap": {
+                "heading": "核心建设路线",
+                "arrow_label": "定目标",
+                "stage1": {"title": "① 依托基础", "items": [{"title": "内网平台"}, {"title": "制度台账"}]},
+                "stage2": {"title": "② 培养目标", "goal_title": "培育岗位能力包", "goal_detail": "聚焦高频痛点", "sub_title": "技能+知识", "sub_detail": "安全先行"},
+                "branches": [
+                    {"badge": "一", "title": "实操技能", "detail": "核对巡检自动跑", "tone": "focus"},
+                    {"badge": "二", "title": "业务知识库", "detail": "统一表库口径"},
+                ],
+            },
+        },
+    },
+    "bipolar_watershed": {
+        "group": "roadmap", "label": "双极对抗分水岭图（左正例 / 右警示 → 居中双向箭 → 收敛目标框）",
+        "purpose": "以左正（蓝标KPI正例卡）与右反（红标KPI风险警示卡）对称展开双面论证，经居中纯色扁平双向对抗分水岭箭与向下收敛因果箭头，直指底部深色目标行动承诺框（零渐变、因果顺向）",
+        "relations": ["double-edged", "bipolar-tradeoff", "positive-vs-risk", "convergent-target", "diagram"],
+        "required": ["left_cases", "right_cases"], "optional": ["heading", "watershed", "target", "canvas_width", "alt"],
+        "compiler": _diagram_block("bipolar_watershed"),
+        "example": {
+            "id": "bpw1", "block": "bipolar_watershed",
+            "left_cases": [
+                {"badge": "质检 · 甲例", "headline": "提效 40%+ · 人工终审", "detail": "嵌入质检初筛，专家聚焦复核。"},
+                {"badge": "客服 · 乙例", "headline": "满意度 95%+", "detail": "标准咨询自动答，疑难带摘要热转。"},
+            ],
+            "right_cases": [
+                {"badge": "网安 · 入侵", "headline": "损失千万 · 波及多企", "detail": "借漏洞渗入系统篡改付款指令。"},
+                {"badge": "信安 · 泄密", "headline": "源码外泄被追责", "detail": "向境外公网工具上传未公开资料。"},
+            ],
+            "watershed": {"center_label": "双刃剑", "left_label": "正面 · 提效协同", "right_label": "反面 · 安全红线"},
+            "target": {
+                "title": "双轨宣贯目标",
+                "items": [
+                    {"badge": "正向", "headline": "推广内网工具", "detail": "宣贯减负实效", "tone": "focus"},
+                    {"badge": "警示", "headline": "常敲安全警钟", "detail": "严禁外传涉密件", "tone": "risk"},
+                ],
+            },
+        },
+    },
 }
 
 DIAGRAM_BLOCKS = frozenset({
@@ -3239,6 +3365,7 @@ DIAGRAM_BLOCKS = frozenset({
     "causal_loop", "executive_dashboard", "governance_escalation", "data_lineage_flow",
     "kappa_flow_track", "radial_focus_map", "convergent_funnel_arc", "spatial_zone_canvas", "digital_tree",
     "chat_dialogue", "folder_anatomy", "two_phase_loop",
+    "anchor_feature_grid", "equation_synthesis", "bipolar_watershed",
 })
 
 # Explicit elastic capacity & variant knobs exposed directly in `discover` so AI never truncates dimensions.
@@ -3320,9 +3447,12 @@ ELASTIC_VARIANTS = {
     "convergent_funnel_arc": "2..5 上游分散输入经 κ-Curve 汇聚至中枢核心平台支柱，再平滑发散输出 1..3 项大数结果卡，天然闭合多因→破题→收益视线路径",
     "spatial_zone_canvas": "2..6 非矩形切角原生多边形分区（metaphor='house'|'campus_zones'）+ 可选屋顶 crown 与地基 foundation，seam-bleed 零缝隙分层",
     "digital_tree": "4..8 项非对称曲线枝干能力全景树（4 股主干连续弧线分叉 + 大小错落图标圆 + 浅蓝卫星气泡群 + 可选 2..4 项底部连续数字树根）；支持 color_mode='monochrome'（默认统一主色平权）或 'polychrome'（多彩分类平权）",
-    "chat_dialogue": "2..8 条气泡消息（支持 turns=[{user, ai}] 或 [{speaker, text}]）；圆形头像 + 三角尖圆角气泡 + 自动算高防破框",
+    "chat_dialogue": "2..8 条气泡消息（支持 turns=[{user, ai}]、主动预警卡片与右侧 mapping_panel 编号虚线箭头能力映射栏）；自动算高防破框",
     "folder_anatomy": "根目录卡 + 2..5 条正交分支文件行；按最长文件名自动测算胶囊列宽，杜绝截断与拥挤",
     "two_phase_loop": "阶段 ①（3..5 步对齐 + 修订折返）+ 阶段 ②（4..6 步小步验证循环 + 红虚线重验带遮罩），零线穿字",
+    "anchor_feature_grid": "左锚点/里程碑主卡 → 带文字标注有向箭 → 右侧 2×2 编号特性卡（奇数末项自动跨全宽），支持 compact/max_height 与顶部时间线组合",
+    "equation_synthesis": "上区 A (+) B (→) C 能力构成公式 + 可选下区 阶段①→阶段②→1→N 正交总线分支路线图，原生可编辑零溢框",
+    "bipolar_watershed": "左 1..4 正面 KPI 案例卡 + 右 1..4 风险 KPI 警示卡 → 居中纯色扁平双向对抗分水岭箭（零渐变）→ 向下收敛因果箭 → 底部深色行动目标框",
 }
 
 # Structured logic-relationship semantics and Whole-vs-Part focus guidance for all 45 curated blocks.
@@ -3950,6 +4080,27 @@ BLOCK_SEMANTICS = {
         "pair_with": ["ui.slide_header", "ui.split", "ui.source_footer"],
         "focus_cue": "仅高亮人工把关关键节点，红虚线重验带白底遮罩防线穿字",
     },
+    "anchor_feature_grid": {
+        "logic_relation": "左侧单一平台定位/里程碑锚点 → 带标注方向箭 → 右侧 2–4 项核心能力特性网格",
+        "when_to_use": ["介绍新上线工具/平台的定位、开放节点与四大核心功能特点，或与顶部演进时间线构成上下两段总览页"],
+        "when_not_to_use": ["严格先后执行步骤改用 ui.step_sequence；纯多对象对比用 ui.dimension_compare"],
+        "pair_with": ["ui.interval_timeline", "ui.slide_header", "ui.source_footer"],
+        "focus_cue": "左锚点深蓝顶栏与时间高亮块锁死 Hop 1，右 2×2 卡片左色条建立编号扫读节奏",
+    },
+    "equation_synthesis": {
+        "logic_relation": "能力构成公式（基础底座 + 团队共创能力 → 最终目标形态）+ 可选 1→N 正交分支工作抓手路线",
+        "when_to_use": ["解释新概念/新平台由哪几大部件构成，并顺势引出后续 2–4 条具体工作抓手或能力建设路径"],
+        "when_not_to_use": ["纯金额增减计算桥改用 ui.budget_bridge；多级上下级隶属用 ui.tree_diagram"],
+        "pair_with": ["ui.slide_header", "ui.source_footer"],
+        "focus_cue": "中区团队重点构建部分淡蓝高亮 + 右区深蓝结果锚定，下区正交总线收束 1→N 分支",
+    },
+    "bipolar_watershed": {
+        "logic_relation": "左正面价值案例 vs 右反面风险警示 → 居中双向对抗分水岭箭 → 向下收敛至底部双轨行动目标",
+        "when_to_use": ["双刃剑议题、正反案例对照、机遇与安全并重、推广与合规红线并重的收口宣贯页"],
+        "when_not_to_use": ["三套及以上多方案比选用 ui.option_cards；纯文字利弊短条用 ui.pros_cons_balance"],
+        "pair_with": ["ui.slide_header", "ui.source_footer"],
+        "focus_cue": "左蓝正例、右红警示、中间纯色扁平双向箭（严禁渐变）承上启下，向下箭头因果直指底部深色目标框",
+    },
 }
 
 
@@ -3980,6 +4131,9 @@ _BLOCK_HIGHLIGHT_KEYS: dict[str, str] = {
     "section_band": "tag_tone ('focus'|'risk'|'plain') / entries[].tone",
     "structured_list_card": "tone ('neutral'|'focus'|'risk') / items[].tone",
     "paired_evidence_card": "tone ('navy'|'focus'|'risk') — locked uniformly across all sibling items",
+    "anchor_feature_grid": "features[].tone ('focus'|'risk'|'slate')",
+    "equation_synthesis": "roadmap.branches[].tone ('focus'|'risk'|'navy')",
+    "bipolar_watershed": "target.items[].tone ('focus'|'risk'|'navy')",
 }
 
 _BLOCK_HARDCODED_COPY: dict[str, str] = {

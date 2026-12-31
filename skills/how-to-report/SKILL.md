@@ -40,8 +40,8 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 
 1. **按听众认知任务精准选型**（细则见 [数据表示选择](references/ppt-data-display.md) · [图示符号学](references/diagram-semiotics-and-weight.md) · [主次焦点](references/diagram-logic-and-focus.md) · [点线文法](references/diagram-generative-grammar.md)）：
    - **文字说明与解释（`prose`）**：`ui.kpi_strip` + `ui.section_band`（同级一/二/三左脊线齐平）/ `ui.structured_list_card`（编号+粗体导语双层卡）/ `ui.paired_evidence_card`（1 对 1 同构图证卡）呈背景原理与结构举措；`ui.callout_banner` 仅限 1–2 句单结论条且**默认平实中性（`tone: "neutral"`，禁给普通说明/边界框套蓝竖条与大蓝勾图标以免“为设计而设计”）**，禁装多要点或破坏同级序号脊线，不在背景页硬造依据列核算表；
-   - **图示拓扑（Plan A 内置 L2 组件优先 → Plan B 规范 `ui.custom_svg` 精绘）**：原生 `ui.*` 是 L1 点—线骨架的现成结构组件（与 L3 视觉主题皮肤解耦），**85%+ 页面一律走 Plan A 直调原生组件，禁退化成纯文字卡堆叠**（`chevron_flow`/`input_platform_output`/`cycle_loop`/`step_sequence`/`paired_evidence_card` 均支持 `compact: true`/`max_height` 控高，`section_band.entries` 支持 `columns: 2`，多列实景图优选 `paired_evidence_card` `orientation: "context_top"` 上文下图）：
-     - 主干流：`ui.chevron_flow`/`ui.step_sequence`/`ui.input_platform_output`/`ui.process_flow`/`ui.fork_paths`；辐射与闭环：`ui.radial_focus_map`/`ui.hub_spoke`/`ui.cycle_loop`/`ui.causal_loop`/`ui.two_phase_loop`/`ui.venn_overlap`；层阶与对比：`ui.pyramid_tiers`/`ui.funnel_flow`/`ui.pros_cons_balance`/`ui.as_is_to_be`/`ui.dimension_compare`/`ui.swimlane_flow`/`ui.quadrant_matrix`；对话与目录：`ui.chat_dialogue`/`ui.folder_anatomy`；`ui.house_pillars` 仅限三层承重架构。
+   - **图示拓扑（Plan A 内置 L2 组件优先 → Plan B 规范 `ui.custom_svg` 精绘）**：原生 `ui.*` 是 L1 点—线骨架的现成结构组件（与 L3 视觉主题皮肤解耦），**85%+ 页面一律走 Plan A 直调原生高管图示组件，禁退化成纯文字卡堆叠**（`chevron_flow`/`input_platform_output`/`cycle_loop`/`step_sequence`/`paired_evidence_card`/`anchor_feature_grid`/`equation_synthesis`/`chat_dialogue` 均支持 `compact: true`/`max_height` 控高，`section_band.entries` 支持 `columns: 2`，多列实景截图默认 `paired_evidence_card` `orientation: "context_top"` 上文下图）：
+     - 高管主力图示（零手绘即达专业视觉）：`ui.anchor_feature_grid`（左锚点→右 2×2 特性）、`ui.equation_synthesis`（A+B→C 公式+1→N 路线）、`ui.bipolar_watershed`（左正例/右警示→双向分水岭→底部目标）、富结构 `ui.input_platform_output`（编号核查规则+状态标+把关边界框）、`ui.chat_dialogue`（传 `mapping_panel` 自动连 ①..④ 虚线箭映射右栏）、`ui.cycle_loop`（四阶段设 `variant: "executive_cards"` 四角高管卡飞轮）；其余 60 种完整弹性拓扑见 §4 全量 O(1) 路由表。
      - **Plan B（仅当内置组件无法无损表达专属空间隐喻/复合拓扑时启用）**：严格按 [点线文法 §四](references/diagram-generative-grammar.md#四双轨制图执行协议plan-a内置-uiplan-b规范手绘-uicustom_svg-精绘工艺) 的 6 条可复现手绘工艺（1:1 `viewBox` 槽高映射、点线与正向箭先行、三档字号+10–15% 胶囊 KPI 锚点、纯色扁平**零渐变**、显式换行宽度心算、必过 `check-svg` 全绿）绘制 `ui.custom_svg`。
    - **数据图表（68 种 `ui.ft_chart`）**：占比多类取 **Top 6 + 举例式中性灰 `Others`**（`chart.doughnut`/`treemap`），稀疏比价用 `lollipop`/`dot-plot`，流转用 `chart.sankey`，成本下降为优必设 `favorable_direction: "lower"`；全稿主片普通柱图占比 ≤60%；
    - **原生表格（`ui.evidence_table` / `ui.form_template`）**：精确论据与原样单据，禁多列 `A→B` 箭拼格与格内散文墙；三档可复算规则下，一步除法加页脚简式（**≤15** 字），多步派生自动配末尾 **`Backup · 测算依据`** 页。
@@ -58,41 +58,44 @@ description: 做 PPT、写工作汇报、制作汇报材料/汇报方案、项�
 
 ---
 
-## 4. O(1) 零寻路 5 步快车道（严禁翻读 `scripts/*.py` 或 `--help`）
+## 4. O(1) 零寻路 5 步快车道（禁 `ls`/`grep`/`sed` 翻读 `scripts/*.py` 或 `references/` 全目录）
+
+> **执行效率硬规**：① 契约一律由 `bd_cli.py schema` 与 `report_engine.py schema <blocks>,brief` 一次取回，**禁翻读 `scripts/*.py` 或 `references/`**；② 无 PowerPoint/LibreOffice 的 Linux 容器直接 `deliver`（**不传 `--com`**），**禁排查字体或装渲染库**；③ 读完输入直奔 `bd_cli.py compile` → 批量 `schema` → Python 写 `author.json` → `measure --compact` → `deliver`。
 
 ```text
-# 0. 1 次盘清输入 + 1 步 BD 编译（可选 mandate 登记活约束）
+# 0. 盘清输入 + BD 编译（可选 mandate 登记活约束）
 python -B "<HTR>/scripts/report_engine.py" inspect-inputs inputs/
 python -B "<HTR>/scripts/bd_cli.py" compile --input bd-brief.json --storyline storyline.json --plan-md 汇报方案.md
-python -B "<HTR>/scripts/bd_cli.py" mandate --file mandate.json --add-forbidden "词A,词B" --role-boundary "探索与宣贯定位" --add-veto "治理禁忌" --add-mandate "30%趋势+70%实操"
+python -B "<HTR>/scripts/bd_cli.py" mandate --file mandate.json --add-forbidden "词A,词B" --role-boundary "定位" --add-veto "禁忌" --add-mandate "比例要求"
 
-# 1. 1 次批量取图/积木精确字段（>=4 项自动紧凑单行 JSON；含 custom_svg 自动附 16:9 px↔pt 字号表）+ 自绘 SVG 预检
-python -B "<HTR>/scripts/report_engine.py" schema ui.section_band,ui.structured_list_card,ui.paired_evidence_card,ui.chat_dialogue
+# 1. 路由图示 → 批量取精确字段（含 brief 枚举）+ 自绘 SVG 预检
+python -B "<HTR>/scripts/report_engine.py" route --intent "单页核心逻辑与关系"
+python -B "<HTR>/scripts/report_engine.py" schema brief,ui.anchor_feature_grid,ui.equation_synthesis,ui.bipolar_watershed,ui.input_platform_output,ui.chat_dialogue,ui.cycle_loop,ui.paired_evidence_card
 python -B "<HTR>/scripts/report_engine.py" check-svg --svg assets/custom.svg --slot-width 580 --slot-height 440 --card-radius 0
 
-# 2. 紧凑测量（必加 --compact，严禁传 `--full`）→ 单命令原子交付（底层封装 build --geometry-policy computed --for-audience + safe-fallback + doctor + checklist + 可选 --com）
+# 2. 紧凑测量（必加 --compact，禁 `--full`）→ 原子交付（等价 build --for-audience + doctor + export；本机有 PPT 时加 --com）
 python -B "<HTR>/scripts/report_engine.py" measure --compact --input author.json
-python -B "<HTR>/scripts/report_engine.py" deliver --input author.json --output built --pptx report.pptx --sources inputs/ --com
+python -B "<HTR>/scripts/report_engine.py" deliver --input author.json --output built --pptx report.pptx --sources inputs/
 ```
-> 其余核心动词：`discover --styles`（查皮肤）、`draft --storyline`（生成初稿骨架）、`geojson-svg`（离线地理边界矢量图）、`audit`（校验 2 文件独立审计）。长稿（≥10 页）分 3–4 段写页再合并为 `author.json`。
+> 其余动词：`discover --styles`、`discover --icons`、`draft --storyline`、`geojson-svg`、`audit`。长稿（≥10 页）分 3–4 段写页再合并。
 
-**7 大认知意图 → 多元积木/图表 O(1) 路由表**：
-| 认知意图 | 优先图表 / 积木 |
+**全量 66 弹性拓扑 + 核心积木/图表 O(1) 认知路由表（按需调 `route --intent` 精排）**：
+| 认知意图 | 优先内置原生图示 / 图表 / 积木 |
 |---|---|
-| 占比/构成 | `chart.doughnut`（Top 6 + 举例式 `Others`）、`chart.treemap`、`ui.composition_bar` |
-| 历程/时间线 | `ui.interval_timeline`（轻透圆点线）、`ui.status_track`、`ui.kappa_flow_track` |
-| 实操手册/对话/目录 | **`ui.chat_dialogue`**（真气泡对话）、**`ui.folder_anatomy`**（目录/Skill 解剖）、**`ui.two_phase_loop`**（两阶段验证环） |
-| 能力全景/清单/架构 | `ui.digital_tree`（能力世界树）、`ui.evidence_table`/`ui.card_grid`（清单）、`ui.house_pillars`（仅 L3 三层承重架构） |
-| 比价/趋势/流转/桥 | `chart.lollipop`/`dot-plot`、`chart.area`/`column-line`、`chart.sankey`、`ui.budget_bridge` |
-| 高管版面/图文配对 | **`ui.section_band`**（同级脊线齐平）、**`ui.structured_list_card`**（编号+粗导语卡）、**`ui.paired_evidence_card`**（1 对 1 同构图证） |
-| 主干流程/三段机制 | `ui.chevron_flow`、`ui.step_sequence`、`ui.input_platform_output`、`ui.process_flow`、`ui.swimlane_flow` |
-| 中心辐射/闭环/对比/层阶 | `ui.radial_focus_map`、`ui.hub_spoke`、`ui.cycle_loop`、`ui.venn_overlap`、`ui.pros_cons_balance`、`ui.pyramid_tiers`、`ui.funnel_flow` |
-| 真实图证/拍板/分流 | `ui.image_card`/`ui.image_gallery`、`ui.decision_ask`（仅决策会）、`ui.triage_flow`、`ui.fork_paths` |
+| 定位/构成/总览 | **`ui.anchor_feature_grid`**（左锚点→2×2 特性）、**`ui.equation_synthesis`**（A+B→C 公式+1→N 分支）、`ui.digital_tree`、`ui.business_capability_map`、`ui.executive_dashboard` |
+| 主干流/三段/泳道 | **`ui.input_platform_output`**（富规则/状态三栏管线）、`ui.chevron_flow`、`ui.step_sequence`、`ui.process_flow`、`ui.swimlane_flow`、`ui.sequence_diagram`、`ui.bpmn_gateway_flow`、`ui.porter_value_chain`、`ui.service_blueprint`、`ui.vsm_flow`、`ui.data_lineage_flow`、`ui.state_transition` |
+| 历程/排期/路线图 | `ui.interval_timeline`（等距/比例轴）、`ui.gantt_roadmap`、`ui.workstream_roadmap`、`ui.milestone_wave`、`ui.kappa_flow_track`、`ui.status_track`、`ui.kanban_board`、`ui.maturity_ladder` |
+| 实操对话/目录/复验 | **`ui.chat_dialogue`**（传 `mapping_panel` 自动连 ①..④ 虚线箭映射）、`ui.folder_anatomy`、`ui.two_phase_loop`、`ui.form_template` |
+| 双刃剑/对比/分流 | **`ui.bipolar_watershed`**（左正例/右警示→双向分水岭→底目标）、`ui.pros_cons_balance`、`ui.fork_paths`、`ui.as_is_to_be`、`ui.bridge_gap`、`ui.triage_flow`、`ui.dimension_compare`、`ui.option_cards`、`ui.organic_split_focus`、`ui.convergent_funnel_arc` |
+| 闭环/辐射/根因/拆解 | **`ui.cycle_loop`**（四阶段设 `variant: "executive_cards"` 四角高管飞轮）、`ui.causal_loop`、`ui.radial_focus_map`、`ui.hub_spoke`、`ui.fishbone_cause`、`ui.issue_tree`、`ui.tree_diagram`、`ui.decision_tree`、`ui.mind_map`、`ui.okr_cascade` |
+| 架构/层级/矩阵/治理 | `ui.architecture_frame`、`ui.entity_topology`、`ui.org_chart`、`ui.spatial_zone_canvas`、`ui.house_pillars`（仅三层承重）、`ui.pyramid_tiers`、`ui.onion_layers`、`ui.funnel_flow`、`ui.venn_overlap`、`ui.quadrant_matrix`、`ui.value_matrix`、`ui.relationship_matrix`、`ui.raci_matrix`、`ui.swot_grid`、`ui.risk_heatmap`、`ui.governance_escalation`、`ui.small_multiples` |
+| 定量图表与财务桥 | `chart.doughnut`/`treemap`、`ui.composition_bar`、`chart.lollipop`/`dot-plot`、`chart.area`/`column-line`、`chart.sankey`、`ui.budget_bridge` |
+| 高管版面/图证/拍板 | **`ui.paired_evidence_card`**（多列默认 `context_top` 上文下图）、`ui.section_band`、`ui.structured_list_card`、`ui.evidence_table`、`ui.card_grid`、`ui.image_card`/`ui.image_gallery`、`ui.decision_ask`（仅决策会） |
 
 **最小可编译 `author.json` 骨架（完整示例见 `assets/design-system/examples/gaze-guidance-deck.json`；`bd-brief.json` 骨架用 `bd_cli.py schema` 获取）**：
 ```json
 {"schema_version":"0.1","project_id":"demo","revision":1,
- "brief":{"language":"zh-CN","report_type":"explain","copy_profile":"executive_speech","audience":"管理层","palette_id":"classic","design_profile":"report-14pt","compliance_guardrails":{"forbidden_terms":[],"boundary_rules":[],"audience_mandates":[]}},
+ "brief":{"language":"zh-CN","report_type":"explain","discourse_profile":"zh_institutional","header_mode":"zh_nominal_topic","copy_profile":"executive_speech","audience":"管理层","palette_id":"classic","design_profile":"report-14pt","glossary":[{"canonical":"规范词","forbidden":["旧称1"]}],"compliance_guardrails":{"forbidden_terms":[],"boundary_rules":[],"audience_mandates":[]}},
  "sources":[{"id":"src-1","path":"inputs/data.csv","trust_tier":"L1"}],"facts":{},
  "pages":[
    {"id":"p0-cover","kind":"layout","intent":"cover","page_role":"cover","justify":"center","blocks":[{"id":"c1","block":"template_design","design":"design.cover/split","content":{"eyebrow":"专题汇报","hero_title":"主标题","topic":"副主题","author":"团队","date":"2026-12"}}]},
@@ -108,7 +111,7 @@ python -B "<HTR>/scripts/report_engine.py" deliver --input author.json --output 
 
 ## 5. SSOT 资产全景与按需参考索引
 
-- **资产**：**89 积木**（含 **63 弹性拓扑** + 3 高管版面原语 + `image_card`/`image_gallery` + 4 插画编排）、**25 模板**、**68 图表**、**24 皮肤**与 `ui.custom_svg`。
+- **资产**：**92 积木**（含 **66 弹性拓扑** + 3 高管版面原语 + `image_card`/`image_gallery` + 4 插画编排）、**25 模板**、**68 图表**、**24 皮肤**与 `ui.custom_svg`。
 - **积木图谱**：[01 骨架](assets/design-system/contact-sheets/01-skeleton-blocks.png) · [02 预算](assets/design-system/contact-sheets/02-budget-proposal-blocks.png) · [03 项目](assets/design-system/contact-sheets/03-activity-project-blocks.png) · [04 架构](assets/design-system/contact-sheets/04-architecture-review-blocks.png) · [05 论证](assets/design-system/contact-sheets/05-argument-diagram-blocks.png) · [06 拓扑](assets/design-system/contact-sheets/06-topology-architecture-blocks.png) · [07 路线](assets/design-system/contact-sheets/07-roadmap-value-blocks.png)。
 - **图表图标**：[FT1 比较](assets/design-system/contact-sheets/08-ft-charts-compare-rank.png) · [FT2 分布](assets/design-system/contact-sheets/09-ft-charts-time-dist.png) · [FT3 流向](assets/design-system/contact-sheets/10-ft-charts-part-flow-spatial.png) · [11 图标](assets/design-system/contact-sheets/11-semantic-icons-gallery.png)。
 

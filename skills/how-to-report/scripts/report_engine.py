@@ -2303,7 +2303,7 @@ def execute(args):
                         is_cross_axis = "cross-axis width" in str(diag.get("reason") or "").lower()
                         if is_cross_axis and (tallest_kind == "section_band" or "band" in str(diag.get("node_id") or "").lower()):
                             knob_hint = "Set `columns: 2` on section_band (for 4 entries) or move section_band out of narrow split column."
-                        elif tallest_kind in {"chevron_flow", "cycle_loop", "step_sequence", "input_platform_output"}:
+                        elif tallest_kind in {"chevron_flow", "cycle_loop", "step_sequence", "input_platform_output", "anchor_feature_grid", "equation_synthesis", "bipolar_watershed", "chat_dialogue"}:
                             target_h = max(140, int((tallest[1] if tallest else 240) - ov - 8))
                             knob_hint = f"Set `compact: true` or `max_height: {target_h}` on `{tallest_id}` ({tallest_kind}), trim bullets, or set `page.gap: 6`."
                         elif tallest_kind == "paired_evidence_card":
@@ -2531,10 +2531,26 @@ def execute(args):
             "brief": {
                 "id": "author.brief",
                 "kind": "document-envelope",
-                "purpose": "全稿配置与全局 Token 契约：`design_profile='report-14pt'` 默认已将 `tokens.shape.cardRadius` 锁定为 0（全稿原生积木与 59 种内置图示全直角，无需另写 tokens 字段）",
+                "purpose": "全稿配置、跨文化双轨、术语一致与字数分档契约（design_profile='report-14pt' 默认全直角 cardRadius=0；中文党政/国企上行设 discourse_profile='zh_institutional' + header_mode='zh_nominal_topic'；术语表写 glossary:[{canonical,forbidden}]）",
                 "required_fields": ["audience"],
-                "optional_fields": ["language", "report_type", "palette_id", "design_profile", "theme_pack", "custom_skin"],
-                "example": {"language": "zh-CN", "report_type": "advisory", "audience": "管理层", "palette_id": "classic", "design_profile": "report-14pt"},
+                "optional_fields": [
+                    "language", "report_type", "discourse_profile", "header_mode", "copy_profile",
+                    "palette_id", "design_profile", "glossary", "compliance_guardrails", "theme_pack", "custom_skin",
+                ],
+                "enums": {
+                    "report_type": ["explain", "proposal", "diagnosis", "decision", "governance", "advisory"],
+                    "discourse_profile": ["default", "zh_institutional", "en_executive"],
+                    "header_mode": ["topic_plus_takeaway", "zh_nominal_topic", "en_kicker_action"],
+                    "copy_profile": ["executive_speech", "advisory_readahead", "playbook_manual"],
+                },
+                "example": {
+                    "language": "zh-CN", "report_type": "explain",
+                    "discourse_profile": "zh_institutional", "header_mode": "zh_nominal_topic",
+                    "copy_profile": "executive_speech", "audience": "管理层",
+                    "palette_id": "classic", "design_profile": "report-14pt",
+                    "glossary": [{"canonical": "统一规范称谓", "forbidden": ["旧称1", "旧称2"]}],
+                    "compliance_guardrails": {"forbidden_terms": [], "boundary_rules": [], "audience_mandates": []},
+                },
             },
             "geojson-svg": {
                 "id": "cli.geojson-svg",
@@ -2548,7 +2564,7 @@ def execute(args):
         _CONTAINER_SCHEMAS["author.json"] = _CONTAINER_SCHEMAS["author"]
         for _alias in ("page.layout", "slide", "notes", "speaker_notes", "author.notes"):
             _CONTAINER_SCHEMAS[_alias] = _CONTAINER_SCHEMAS["page"]
-        for _alias in ("tokens", "tokens.shape", "cardRadius", "card_radius", "design_profile", "custom_skin"):
+        for _alias in ("tokens", "tokens.shape", "cardRadius", "card_radius", "design_profile", "custom_skin", "discourse_profile", "header_mode", "copy_profile", "glossary", "compliance_guardrails"):
             _CONTAINER_SCHEMAS[_alias] = _CONTAINER_SCHEMAS["brief"]
         # Map intuitive semantic block aliases directly to first-class UI blocks
         _UI_SEMANTIC_ALIASES = {
@@ -2558,9 +2574,13 @@ def execute(args):
             **{k: "composition_bar" for k in ("comparison_bars", "metric_compare", "bar_compare", "mini_bars")},
             **{k: "kpi_strip" for k in ("stat_cards", "kpi_compare")},
             **{k: "evidence_table" for k in ("comparison_table", "matrix_table")},
-            **{k: "chat_dialogue" for k in ("chat", "chat_window", "bubble_chat", "dialogue", "conversation")},
+            **{k: "chat_dialogue" for k in ("chat", "chat_window", "bubble_chat", "dialogue", "conversation", "chat_mapping")},
             **{k: "folder_anatomy" for k in ("dir_tree", "directory_tree", "file_tree", "skill_folder")},
             **{k: "two_phase_loop" for k in ("workflow_loop", "adversarial_loop", "verification_loop")},
+            **{k: "bipolar_watershed" for k in ("double_edged", "watershed", "bilateral_balance", "pros_cons_target", "double_edged_sword")},
+            **{k: "equation_synthesis" for k in ("formula_diagram", "equation_diagram", "composition_formula", "formula_roadmap")},
+            **{k: "anchor_feature_grid" for k in ("anchor_grid", "feature_grid", "milestone_features", "platform_features")},
+            **{k: "input_platform_output" for k in ("three_stage_pipeline", "ipo_pipeline", "review_pipeline")},
         }
         ui_names = set(ui_by_name.keys())
         items_out = []

@@ -251,10 +251,15 @@ class MixedCapacityTests(unittest.TestCase):
                 self.assertFalse(report["pages"])
 
     def test_rearranging_in_order_is_independent_of_cold_or_signed_slot_failure(self):
+        stack_peers_doc = _sample("chevron_flow", "slope", "DTC", None, relation="parallel_compare", rows=4, footer=True)
+        # v1.5.1+ content-driven chevron_flow shrinks 1-line stages; populate 3 concise lines per stage
+        # so t_layout genuinely overflows vertically and exercises the stack_peers -> l_left [2, 1] path.
+        for _st in _group(stack_peers_doc)["items"][0]["stages"]:
+            _st["items"] = list(_st.get("items") or []) + ["核对", "签收"]
         for doc, step, topology, widths in (
             (_sample("chevron_flow", "bump", "DTC", "D", relation="overview_detail"),
              "wide_diagram", "inverted_t", [2, 1]),
-            (_sample("chevron_flow", "slope", "DTC", None, relation="parallel_compare", rows=4, footer=True),
+            (stack_peers_doc,
              "stack_peers", "l_left", [2, 1]),
             (_sample("composition_bar", "frequency-polygons", "DCT", "T",
                      relation="summary_breakdown", rows=6, floor=.443),
